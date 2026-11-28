@@ -1,6 +1,6 @@
 /**
  * Style C power family, option-B parts (structure shapes A-power): the parts
- * a live reactor and battery bank gain around their core art
+ * a live reactor, battery bank and battery gain around their core art
  * (`withCoreParts`, structurePartsArt.ts). Every part is drawn inside its own
  * box from `structureParts` (`partBoxesPx`), in `structureParts` order, never
  * a copy of the coordinates. Design: diag/structure-shapes option B (the
@@ -11,6 +11,8 @@
  *    piped to the core, an output gauge under the core.
  *  - battery bank: two charge gauges (lit live with the charge, as the
  *    cells), an inverter with a roof tier, a fan housing with two fans.
+ *  - battery: a charge pod each side (a green charge gauge, lit live with
+ *    the cells) with its terminal rod and an amber tip lamp.
  * Build time only; the gauge segment layouts are built once per kind and
  * shared by the bake and the live overlays.
  */
@@ -34,6 +36,16 @@ const COOLANT = 0x34506e;
 /** Each part's index in `structureParts` (0 is the core). */
 export const REACTOR_PARTS = { wings: [1, 2], tanks: [3, 5], rings: [4, 6], gauge: 7, count: 8 } as const;
 export const BANK_PARTS = { gauges: [1, 2], inverter: 3, housing: 4, fans: [5, 6], count: 7 } as const;
+export const BATTERY_PARTS = { pods: [1, 2], count: 3 } as const;
+/** A battery pod's share of its part box, from the core side (the rest is
+ *  the terminal rod). */
+const POD_SHARE = 0.68;
+
+/** The charge pod of battery part box `b` (the end nearest the core). */
+export function batteryPod(b: PartBox): PartBox {
+  const w = (b.x1 - b.x0) * POD_SHARE;
+  return b.x0 + b.x1 > 0 ? { x0: b.x0, y0: b.y0, x1: b.x0 + w, y1: b.y1 } : { x0: b.x1 - w, y0: b.y0, x1: b.x1, y1: b.y1 };
+}
 
 // ── Gauge layout (shared by the bake and the live overlays) ────────────────
 
@@ -58,13 +70,15 @@ export function gaugeLayout(b: PartBox): GaugeLayout {
 const GAUGES = new Map<StructureKindId, readonly GaugeLayout[]>();
 
 /** A kind's level gauges (built once, shared): the bank's two charge
- *  gauges and the reactor's output gauge. */
+ *  gauges, the battery's two pod gauges and the reactor's output gauge. */
 export function kindGauges(kind: StructureKindId): readonly GaugeLayout[] {
   let g = GAUGES.get(kind);
   if (g === undefined) {
     const boxes = partBoxesPx(kind);
-    const idx: readonly number[] = kind === 'battery_bank' ? BANK_PARTS.gauges : kind === 'reactor' ? [REACTOR_PARTS.gauge] : [];
-    g = Object.freeze(idx.filter((i) => boxes[i] !== undefined).map((i) => gaugeLayout(boxes[i]!)));
+    const idx: readonly number[] = kind === 'battery_bank' ? BANK_PARTS.gauges : kind === 'reactor' ? [REACTOR_PARTS.gauge] : kind === 'battery' ? BATTERY_PARTS.pods : [];
+    // A battery's gauge is the well of its pod; the others fill their part.
+    const well = (b: PartBox): PartBox => (kind === 'battery' ? batteryPod(b) : b);
+    g = Object.freeze(idx.filter((i) => boxes[i] !== undefined).map((i) => gaugeLayout(well(boxes[i]!))));
     GAUGES.set(kind, g);
   }
   return g;
@@ -76,9 +90,20 @@ export const ptsOf = (b: PartBox, c: number): Pts => chamferBox(b.x0, b.y0, b.x1
 export const inset = (b: PartBox, d: number): PartBox => ({ x0: b.x0 + d, y0: b.y0 + d, x1: b.x1 - d, y1: b.y1 - d });
 export const mid = (b: PartBox): Pt => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
 
+/** The deck lip every part stands on (the core's deck plate, lift 4): its
+ *  raised art steps in by `LIP`, so a cable stud on the part's outer face
+ *  sits on the deck edge, never under a raised slab (stud audit). */
+const LIP = 7;
+function deckLip(c: StyleCtx, b: PartBox): PartBox {
+  const m = Math.min(b.x1 - b.x0, b.y1 - b.y0);
+  poly(c, ptsOf(b, m * 0.14), SLAB_DARK, 'metal', 4, 2);
+  return inset(b, LIP);
+}
+
 /** A raised slab on the whole part box (the core's `core` slab), with an
  *  optional stepped roof tier `up` in from its edge. Returns the slab. */
-export function slab(c: StyleCtx, b: PartBox, color = SLAB, lift = 16, up?: { d: number; color: number }): Pts {
+export function slab(c: StyleCtx, part: PartBox, color = SLAB, lift = 16, up?: { d: number; color: number }): Pts {
+  const b = deckLip(c, part);
   const m = Math.min(b.x1 - b.x0, b.y1 - b.y0);
   const out = core(c, ptsOf(b, m * 0.12), color, lift, (b.y1 - b.y0) > (b.x1 - b.x0) ? Math.PI / 2 : 0);
   if (up) core(c, ptsOf(inset(b, up.d), m * 0.1), up.color, lift * 0.5, 0);
@@ -110,7 +135,7 @@ export function pipe(c: StyleCtx, a: Pt, b: Pt, w: number): void {
 /** A segmented level gauge in its box: housing, dark well, segments; the
  *  first `lit` segments glow `color` (the rest are dark slots). */
 export function gauge(c: StyleCtx, g: GaugeLayout, lit: number, color: number): void {
-  const b = g.box, m = Math.min(b.x1 - b.x0, b.y1 - b.y0);
+  const b = deckLip(c, g.box), m = Math.min(b.x1 - b.x0, b.y1 - b.y0);
   core(c, ptsOf(b, m * 0.25), SLAB_DARK, 10, 0);
   poly(c, ptsOf(inset(b, m * 0.14), m * 0.15), SOOT, 'metal', -2, 2);
   for (let j = 0; j < g.n; j++) {
@@ -123,7 +148,8 @@ export function gauge(c: StyleCtx, g: GaugeLayout, lit: number, color: number): 
 
 /** An octagonal tank filling box `b` (flat sides on the box edges): a slab
  *  shell, a lighter collar, a coolant cap. */
-export function tank(c: StyleCtx, b: PartBox): void {
+export function tank(c: StyleCtx, part: PartBox): void {
+  const b = deckLip(c, part);
   const [cx, cy] = mid(b), r = (b.x1 - b.x0) / 2, R = r / Math.cos(Math.PI / 8);
   core(c, ngon(cx, cy, R, 8, Math.PI / 8), SLAB, 20, 0);
   poly(c, ngon(cx, cy, R * 0.78, 8, Math.PI / 8), SLAB_LIGHT, 'metal', 3, 2);
@@ -160,7 +186,8 @@ export function ringSegment(b: PartBox, j: number): Pts {
 
 /** A cooling fan filling box `b`: an octagonal housing, a dark well, six
  *  gunmetal blades round a hub (static: the bank's fans have no rig). */
-function fan(c: StyleCtx, b: PartBox): void {
+function fan(c: StyleCtx, part: PartBox): void {
+  const b = deckLip(c, part);
   const [cx, cy] = mid(b), h = (b.x1 - b.x0) / 2, R = h / Math.cos(Math.PI / 8), r = h / 1.08;
   core(c, ngon(cx, cy, R, 8, Math.PI / 8), SLAB_DARK, 8, 0);
   poly(c, ngon(cx, cy, r * 0.88, 24), SOOT, 'metal', -4, 2);
@@ -232,13 +259,31 @@ export function batteryBankParts(c: StyleCtx, boxes: readonly PartBox[]): void {
   for (const i of BANK_PARTS.fans) fan(c, boxes[i]!);
 }
 
+/** Battery: a charge pod each side of the core (its gauge lit live by the
+ *  overlay), a terminal rod out to an amber tip lamp. */
+export function batteryParts(c: StyleCtx, boxes: readonly PartBox[]): void {
+  if (boxes.length !== BATTERY_PARTS.count) return;
+  for (const g of kindGauges('battery')) {
+    const b = g.box, sx = Math.sign(b.x0 + b.x1);
+    const part = boxes[BATTERY_PARTS.pods[sx < 0 ? 0 : 1]!] ?? boxes[1]!;
+    const [, my] = mid(part), h = part.y1 - part.y0;
+    // The pod cradle fills the whole part (the solid part is the drawn one).
+    core(c, ptsOf(part, h * 0.22), SLAB_DARK, 6, 0);
+    const tip = sx > 0 ? part.x1 - h * 0.28 : part.x0 + h * 0.28;
+    pipe(c, [sx > 0 ? b.x1 - 4 : b.x0 + 4, my], [tip, my], h * 0.22);
+    gauge(c, g, 0, GAUGE_GREEN);
+    c.lit(tip, my, h * 0.2, LAMP_AMBER);
+  }
+}
+
 // ── Live overlays (the socket-nub status layer) ────────────────────────────
 
 const _fill = { color: 0, alpha: 0 };
 
-/** Light the bank's two charge gauges to charge fraction `f` (0..1). */
-export function drawBankGauges(g: GraphicsContext, f: number): void {
-  for (const gg of kindGauges('battery_bank')) {
+/** Light a store's charge gauges (the bank's two, the battery's two pods)
+ *  to charge fraction `f` (0..1). */
+export function drawStoreGauges(g: GraphicsContext, kind: StructureKindId, f: number): void {
+  for (const gg of kindGauges(kind)) {
     const lit = Math.min(gg.n, Math.round(f * gg.n));
     for (let j = 0; j < lit; j++) {
       const s = gg.segs;

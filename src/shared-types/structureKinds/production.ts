@@ -32,7 +32,7 @@ export const RECLAIMER: StructureKind = {
   id: 'reclaimer',
   displayName: 'Reclaimer',
   description: 'Breaks salvage down into minerals, with some alloy. A leaf node.',
-  radius: 327, // bounding circle of the option-B parts (556×342; `structureFootprintHalf`)
+  radius: 291, // bounding circle of the option-B parts (494×304; `structureFootprintHalf`)
   footprint: { w: 240, h: 200 },
   deckSlot: 'small',
   maxHealth: 1200,

@@ -12,7 +12,7 @@ describe('Builder links (0d slice 5)', () => {
   it('stores the socket pair canConnect picked, on the edge and on the Connection', () => {
     const B = new Builder();
     const hub = B.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    const sol = B.tryPlace({ kind: 'solar', x: 200, y: 590 }); // its 1040×916 box 100 u above the hub
+    const sol = B.tryPlace({ kind: 'solar', x: 200, y: 700 });
     const pick = makeCableSocketPick();
     expect(canConnect(B.nodes.get(`s${sol}`)!, B.nodes.get(`s${hub}`)!, B.adj, B.nodes, undefined, pick).ok).toBe(true);
     expect(B.tryLink(sol, hub)).toBe(true);
@@ -77,10 +77,10 @@ describe('one cable per connector socket (owner: no two connectors in one slot)'
   it('a bastion steps off a structure that blocks its line', () => {
     const B = new Builder();
     const end = B.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    // A battery (190 box) sits across every relay-hub socket pairing at y=0,
+    // A missile turret (190 box) sits across every relay-hub socket pairing at y=0,
     // studs and arcs alike, yet clears the line one nudge off. (A pylon is
     // too small: a side-stud cable can arc round it, and needs no nudge.)
-    expect(B.tryPlace({ kind: 'battery', x: 500, y: 0 })).toBe(1);
+    expect(B.tryPlace({ kind: 'missile_turret', x: 500, y: 0 })).toBe(1);
     const b = B.bastion(end, 330, 670, 0);
     expect(b).not.toBeNull();
     expect(Math.abs(b!.y)).toBe(BASTION_NUDGE);

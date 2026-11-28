@@ -36,14 +36,13 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   22: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
-  // 24, 25: reserved by sibling structure-shapes slices; empty here so an older
-  // save still migrates per kind. The slice that ships one fills its row.
-  24: [],
-  25: [],
+  // →25 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
+  25: ['solar'],
   // →26 (structure shapes A-power): the power footprints follow their option-B
   // parts. Wiping the connector wipes every saved cable network (owner OK).
   26: ['reactor', 'battery_bank', 'battery', 'connector'],
-  // 27: reserved by the Heavy slice (fills it on merge).
+  // →27 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89
+  // (deck margin); a smaller footprint cannot overlap anything, so nothing is wiped.
   27: [],
   // →28 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
   28: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],

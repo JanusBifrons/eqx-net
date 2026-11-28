@@ -19,6 +19,7 @@ import type { StructureStyleDef, StyleDrawerTable } from './structureStyleKit.js
 import type { StructureFamilyId } from './structureFamilies.js';
 import type { RigDrawHookTable } from './structureRigLook.js';
 import type { BodyStatusHookTable } from './structureSocketNubs.js';
+import { withPartsGauges } from './structurePartsGauges.js';
 import * as core from './structureStyleC.core.js';
 import * as power from './structureStyleC.power.js';
 import * as fences from './structureStyleC.fences.js';
@@ -53,5 +54,6 @@ export const STYLE_C: StructureStyleDef = {
 export const RIG_DRAW_HOOKS: RigDrawHookTable = Object.assign({}, ...families.map((f) => f.rigs));
 
 /** Kind -> its live body-state hook (charge cells, a dry reactor): every
- *  family's `status`, spread. Drawn on the socket-nub overlay. */
-export const BODY_STATUS_HOOKS: BodyStatusHookTable = Object.assign({}, ...families.map((f) => f.status ?? {}));
+ *  family's `status`, spread, plus the parts gauges (structurePartsGauges.ts).
+ *  Drawn on the socket-nub overlay. */
+export const BODY_STATUS_HOOKS: BodyStatusHookTable = withPartsGauges(Object.assign({}, ...families.map((f) => f.status ?? {})));

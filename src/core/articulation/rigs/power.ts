@@ -7,7 +7,7 @@
  */
 import type { PartDef, RigDef } from '../rig.js';
 import type { RigKindMap } from './rigFamily.js';
-import { getStructureKind } from '../../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES, getStructureKind } from '../../../shared-types/structureKinds.js';
 
 // ── solar-tracker (solar) ────────────────────────────────────────────────────
 //
@@ -22,16 +22,22 @@ import { getStructureKind } from '../../../shared-types/structureKinds.js';
 // radius (hypot(half long, half deep)) stays under half the pitch, so turning
 // panels never overlap one another or leave the footprint.
 
-/** Panel centres (host frame, game units): columns × rows. */
+/** Panel centres as drawn for the 700 × 300 array (columns × rows). */
 export const SOLAR_PANEL_XS = [-225, -75, 75, 225] as const;
 export const SOLAR_PANEL_YS = [-76, 76] as const;
-/** Panel half extents in its own frame: across (x, the face normal) and along (y). */
+/** Panel half extents in its own frame as drawn: across (x, the face
+ *  normal) and along (y). */
 export const SOLAR_PANEL_HALF_DEEP = 26;
 export const SOLAR_PANEL_HALF_LONG = 62;
+/** The array as built (structure shapes A-solar): the option-B core part is
+ *  the 700 × 300 outline scaled by the shape's `coreScale`, so the whole
+ *  drawn array (pedestals, panels, their pitch) is scaled by it too; game
+ *  units = drawn units × this. */
+export const SOLAR_ARRAY_SCALE = STRUCTURE_B_SHAPES.solar?.coreScale ?? 1;
 
 function panel(id: string, x: number, y: number): PartDef {
   return {
-    id, parent: null, anchorX: x, anchorY: y,
+    id, parent: null, anchorX: x * SOLAR_ARRAY_SCALE, anchorY: y * SOLAR_ARRAY_SCALE,
     joint: { type: 'hinge', min: -Math.PI, max: Math.PI },
     rest: 0, layer: 'plane', kind: 'cosmetic', aim: true,
   };

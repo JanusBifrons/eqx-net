@@ -85,7 +85,7 @@ export const SOLAR: StructureKind = {
   id: 'solar',
   displayName: 'Solar Panel',
   description: 'Power generator. Attaches to a hub and feeds the grid once built.',
-  radius: 381, // bounding circle of the 700×300 footprint
+  radius: 667, // bounding circle of the option-B parts (1000×880; `structureFootprintHalf`)
   footprint: { w: 700, h: 300 },
   deckSlot: 'hex',
   maxHealth: 300,
@@ -103,7 +103,7 @@ export const MINER: StructureKind = {
   id: 'miner',
   displayName: 'Mining Tower',
   description: 'Drills asteroids in range for minerals (power-gated). A leaf node.',
-  radius: 353, // bounding circle of the option-B parts (594×380; `structureFootprintHalf`)
+  radius: 314, // bounding circle of the option-B parts (528×338; `structureFootprintHalf`)
   footprint: { w: 240, h: 240 },
   deckSlot: 'small',
   maxHealth: 2000,
@@ -174,7 +174,7 @@ export const BATTERY: StructureKind = {
   displayName: 'Battery',
   description:
     'Stores surplus power and discharges to keep the grid running through a deficit. A leaf node.',
-  radius: 135, // bounding circle of the 190×190 footprint
+  radius: 346, // bounding circle of the option-B parts (634×276; the catalogue box stays 190×190)
   footprint: { w: 190, h: 190 },
   deckSlot: 'small',
   maxHealth: 800,

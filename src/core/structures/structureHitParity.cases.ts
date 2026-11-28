@@ -39,6 +39,7 @@ export const PARITY_TARGETS: readonly ParityTarget[] = [
     { name: `plain ${deg}`, kind: PLAIN_KIND, deg, mirror: false, posA: null, posB: null },
   ]),
   { name: 'shipyard mirrored 0', kind: 'shipyard', deg: 0, mirror: true, posA: null, posB: null },
+  ...[0, 90, 30].map((deg): ParityTarget => ({ name: `solar ${deg}`, kind: 'solar', deg, mirror: false, posA: null, posB: null })),
   { name: 'gate shut 180', kind: 'shield_gate', deg: 180, mirror: false, posA: 0, posB: 0 },
   { name: 'teleporter shut 270', kind: 'teleporter', deg: 270, mirror: false, posA: 0, posB: 0 },
   { name: 'plain 30', kind: PLAIN_KIND, deg: 30, mirror: false, posA: null, posB: null },

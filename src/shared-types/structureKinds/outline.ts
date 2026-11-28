@@ -267,8 +267,8 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
   coreScale: null,
   boxes: [[-480, -300, -340, 300], [-340, -300, 480, -100], [-340, 100, 480, 300]],
   polys: [
-    [[-334, -332], [334, -332], [366, -364], [124, -504], [-124, -504], [-366, -364]],
-    [[-334, 332], [334, 332], [366, 364], [143, 493], [-143, 493], [-366, 364]],
+    [[-334, -316], [334, -316], [366, -348], [124, -504], [-124, -504], [-366, -348]],
+    [[-334, 316], [334, 316], [366, 348], [143, 493], [-143, 493], [-366, 348]],
   ],
 };
 
@@ -287,12 +287,23 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // third of a hex) with 130 u room as fp11 drew them.
   reactor: { coreScale: 0.918, boxes: [[-492, -276, -334, -39], [-492, 39, -334, 276], [324, -206, 462, -69], [288, -243, 498, -33], [324, 69, 462, 206], [288, 33, 498, 243], [-118, 315, 118, 413]] },
   battery_bank: { coreScale: 0.971, boxes: [[-478, -250, -364, 250], [364, -250, 478, 250], [-166, -478, 166, -332], [-166, 332, 166, 478], [-130, 348, -15, 463], [15, 348, 130, 463]] },
-  solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
+  // Wings, inverter, gauge; then the spine (a 140 u walkway, a quarter of the
+  // core's width, from the gauge through the core to the inverter, in two
+  // halves overlapping each end by 4 u) and the two arms joining the wings to
+  // the core's ends at mid-height.
+  solar: {
+    coreScale: 0.8,
+    boxes: [[-500, -260, -330, 260], [330, -260, 500, 260], [-140, 320, 140, 440], [-120, -440, 120, -350],
+      [-70, -354, 70, -116], [-70, 116, 70, 324], [-334, -32, -276, 32], [276, -32, 334, 32]],
+  },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,
-  miner: { coreScale: 0.989, boxes: [[-261, -24, -119, 24], [-297, -47, -249, 47], [131, -24, 261, 24], [249, -47, 297, 47], [-59, -190, 59, -142]] },
-  reclaimer: { coreScale: 0.982, boxes: [[139, -64, 278, -21], [139, 21, 278, 64], [-278, -64, -139, -21], [-278, 21, -139, 64], [-54, -171, 54, -128]] },
+  // A-heavy: the miner and reclaimer are their S4 shapes scaled by 0.89 (core
+  // and boxes alike), so every part keeps 150 u inside its small slot
+  // (rhombus 1300 x 750: |x|/650 + |y|/375 <= 0.5385).
+  miner: { coreScale: 0.88, boxes: [[-232, -21, -106, 21], [-264, -42, -222, 42], [117, -21, 232, 21], [222, -42, 264, 42], [-53, -169, 53, -126]] },
+  reclaimer: { coreScale: 0.874, boxes: [[124, -57, 247, -19], [124, 19, 247, 57], [-247, -57, -124, -19], [-247, 19, -124, 57], [-48, -152, 48, -114]] },
   // Intake racks (top wedge) solid; the output pad (bottom wedge) a zone.
   assembly_plant: {
     coreScale: 1, boxes: [],
@@ -384,14 +395,16 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
  *  (`structureFootprintHalf`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  // S2c, power.
+  'reactor', 'battery_bank', 'solar',
   // S4, heavy industry + mining.
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
   // S5, the Shipyard.
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
-  // S2c / A-power, the power family (the Solar goes live on its own slice).
-  'reactor', 'battery_bank',
+  // S2c / A-power, the power family; A-solar, the Solar.
+  'reactor', 'battery_bank', 'battery', 'solar',
   // S6, turrets + defence. shield_pylon has B data but is NOT live: it is the
   // deck fence post, and its 656 u arms would block the gates and roads at
   // the plate corners.
