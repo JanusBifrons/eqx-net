@@ -24,7 +24,7 @@ export const BASE_LOOP_OPTS = {
     loop('turret', 300, -1100), loop('shield_pylon', -350, -1450), loop('shield_pylon', 350, -1450),
     // A relay off each of the Shipyard's side sockets (its bow takes no cable),
     // then the pads (paired at seed), one on each relay.
-    loop('connector', 1400, 700), loop('connector', 1400, -700), loop('teleporter', 2150, 450), loop('teleporter', 2150, -550),
+    loop('connector', 1400, 700), loop('connector', 1400, -700), loop('teleporter', 2150, 450), loop('teleporter', 2150, -600),
   ],
   prebuiltStructuresOwner: PREBUILT_ADOPT_OWNER,
   prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,
