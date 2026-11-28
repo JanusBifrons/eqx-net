@@ -75,7 +75,7 @@ export {
   structureKindToIndex,
   structureKindFromIndex,
 } from './structureKinds/lookup.js';
-export { STRUCTURE_OUTLINE_FAMILY, STRUCTURE_PARTS_STYLE, structureOutline, structureParts } from './structureKinds/outline.js';
+export { STRUCTURE_B_SHAPES, STRUCTURE_OUTLINE_FAMILY, STRUCTURE_PARTS_STYLE, structureFootprintHalf, structureOutline, structureParts } from './structureKinds/outline.js';
 export type { StructureOutlineFamily } from './structureKinds/outline.js';
 export {
   STRUCTURE_SOCKET_SPACING,

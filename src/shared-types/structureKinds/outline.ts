@@ -204,17 +204,42 @@ export function structureOutline(
   }
 }
 
-// ── Structure parts (structure-shapes option B, slice S0) ──────────────────
+// ── Structure parts (structure-shapes option B) ────────────────────────────
 // A kind's solid shape is a LIST OF PARTS: polygons in the kind frame (local
 // GAME space, Y-up, unrotated). Each part may itself be concave; the core
 // side splits each one with `convexParts` (shipHullDecomp.ts). The parts come
 // from the outline family above (the one shape seam; there is no separate
-// parts table). S0: every kind has exactly ONE part, its house-style outline,
-// so nothing reads differently yet. Later slices give kinds their own parts.
+// parts table). S0: every kind had ONE part, its house-style outline. S2a: the
+// power family gains its option-B shape (`STRUCTURE_B_SHAPES`); every other
+// kind keeps the single outline part.
 
 /** The style whose outline the parts follow: the house look (the same id as
  *  `SOCKET_OUTLINE_STYLE`; a test keeps them equal). */
 export const STRUCTURE_PARTS_STYLE = 'c';
+
+type BBox = readonly [number, number, number, number];
+
+/** One kind's option-B shape, from `diag/structure-shapes/src/fp11.json`
+ *  (game units, kind frame). `coreScale`: the house outline scaled about the
+ *  centre is the core part. `boxes`: the extra parts, each `[x0, y0, x1, y1]`
+ *  with Y DOWN exactly as written there (the design board is SVG, and
+ *  `gen8fp.cjs` flips y the same way for `off`), so the builder negates y
+ *  into game space. */
+interface StructureBShape {
+  readonly coreScale: number;
+  readonly boxes: readonly BBox[];
+}
+
+/** S2a, the power family. Art, sockets and the hologram still follow the
+ *  outline (later slices). Nothing reads these parts for a rule yet: the
+ *  footprint slice wires them into placement, hits and the collider. */
+export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
+  reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
+  battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
+  solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
+  battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
+  connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+});
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -222,14 +247,26 @@ function freezePart(poly: readonly OutlinePoint[]): StructurePart {
   return Object.freeze(poly.map((p) => Object.freeze({ x: p.x, y: p.y })));
 }
 
+/** A Y-down `[x0, y0, x1, y1]` box as a CCW game-space (Y-up) rectangle. */
+function bBoxPart([x0, y0, x1, y1]: BBox): OutlinePoint[] {
+  const gy0 = -y1;
+  const gy1 = -y0;
+  return [{ x: x0, y: gy0 }, { x: x1, y: gy0 }, { x: x1, y: gy1 }, { x: x0, y: gy1 }];
+}
+
+function buildParts(id: StructureKindId): readonly StructurePart[] {
+  const outline = structureOutline(id, STRUCTURE_PARTS_STYLE);
+  const b = STRUCTURE_B_SHAPES[id];
+  if (b === undefined) return Object.freeze([freezePart(outline)]);
+  const core = outline.map((p) => ({ x: p.x * b.coreScale, y: p.y * b.coreScale }));
+  return Object.freeze([freezePart(core), ...b.boxes.map((box) => freezePart(bBoxPart(box)))]);
+}
+
+const KIND_IDS = Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[];
+
 /** Per-kind parts, built once at module load (never in a hot loop). */
 const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
-  Object.fromEntries(
-    (Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[]).map((id) => [
-      id,
-      Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]),
-    ]),
-  ) as Record<StructureKindId, readonly StructurePart[]>,
+  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
 );
 
 /** The kind's solid parts in the kind frame (frozen, shared; do not mutate).
@@ -237,4 +274,35 @@ const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]
 export function structureParts(kindId: string | null | undefined): readonly StructurePart[] {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_PARTS[id];
+}
+
+type HalfBox = Readonly<{ hw: number; hh: number }>;
+
+/** A kind's unrotated footprint half extents: a B-shape kind's is the
+ *  SYMMETRIC bbox of all its parts (max |x|, max |y|); every other kind keeps
+ *  its catalogue footprint box. */
+function footprintHalf(id: StructureKindId): HalfBox {
+  const { w, h } = getStructureKind(id).footprint;
+  if (STRUCTURE_B_SHAPES[id] === undefined) return Object.freeze({ hw: w / 2, hh: h / 2 });
+  let hw = 0;
+  let hh = 0;
+  for (const part of STRUCTURE_PARTS[id]) {
+    for (const p of part) {
+      hw = Math.max(hw, Math.abs(p.x));
+      hh = Math.max(hh, Math.abs(p.y));
+    }
+  }
+  return Object.freeze({ hw, hh });
+}
+
+/** Per-kind footprint half extents, built once at module load. */
+const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
+);
+
+/** A kind's unrotated parts-bbox half extents (frozen, shared); unread until
+ *  the footprint slice wires it into `structureHalfExtentsInto`. Unknown kind ⇒ the Capital's. */
+export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
+  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
+  return STRUCTURE_FOOTPRINT_HALF[id];
 }
