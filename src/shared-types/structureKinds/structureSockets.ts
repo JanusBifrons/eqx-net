@@ -194,14 +194,14 @@ function isPadKind(id: string): id is TeleporterKind {
 
 /** Faces (outward normal, local game space) that take no socket: a cable
  *  there would cross where ships come and go (rule 4b). */
-const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: number; readonly ny: number }>> = {
+export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: number; readonly ny: number }>> = {
   // The bow: finished hulls launch out of the slipway along +x.
   shipyard: { nx: 1, ny: 0 },
 };
 
 /** The edge loop sockets sit on (CCW, game space): the house-look outline, or
  *  for a live option-B kind the outer hull of its parts (rule 4b). */
-function socketOutline(id: StructureKindId): readonly P[] {
+export function structureSocketOutline(id: StructureKindId): readonly P[] {
   if (!STRUCTURE_B_SHAPES_LIVE.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
   const pts: [number, number][] = [];
   for (const part of structureParts(id)) for (const p of part) pts.push([p.x, p.y]);
@@ -209,7 +209,7 @@ function socketOutline(id: StructureKindId): readonly P[] {
 }
 
 function outlineSockets(id: StructureKindId): readonly StructureSocket[] {
-  const poly = socketOutline(id);
+  const poly = structureSocketOutline(id);
   const free = SOCKET_FREE_FACES[id];
   // Rule 5: a kind with a landing pad (`keepClear`: freight dock, Capital
   // crane bay) takes no cable on its pad side (the stud would sit under the

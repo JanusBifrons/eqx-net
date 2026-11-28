@@ -18,12 +18,13 @@ const loop = (kind: string, x: number, y: number, more?: { rot?: number; recipe?
 export const BASE_LOOP_OPTS = {
   prebuiltStructures: [
     loop('capital', 0, 0, { rot: 90 }), loop('connector', 0, 380), loop('connector', 0, -380), loop('connector', 420, 0),
-    loop('solar', 450, 500), loop('solar', -450, 500), loop('solar', 450, -500),
+    loop('solar', 450, 700), loop('solar', -450, 500), loop('solar', 450, -700),
     loop('shipyard', 1000, 0, { recipe: 'build_interceptor' }),
     loop('refinery', -450, -600), loop('connector', 0, -950), loop('cargo_bay', -400, -1100),
     loop('turret', 300, -1100), loop('shield_pylon', -350, -1450), loop('shield_pylon', 350, -1450),
-    // The relay west of the two pads, then the pads (paired at seed).
-    loop('connector', 1615, -50), loop('teleporter', 2150, 450), loop('teleporter', 2150, -550),
+    // A relay off each of the Shipyard's side sockets (its bow takes no cable),
+    // then the pads (paired at seed), one on each relay.
+    loop('connector', 1400, 700), loop('connector', 1400, -700), loop('teleporter', 2150, 450), loop('teleporter', 2150, -550),
   ],
   prebuiltStructuresOwner: PREBUILT_ADOPT_OWNER,
   prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,
