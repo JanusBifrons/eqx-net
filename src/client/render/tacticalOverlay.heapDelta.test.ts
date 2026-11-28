@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { gunGroupModel } from '../../core/combat/gunGroupModel.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
+import { shipExtent } from './art/fields.js';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, type TacticalSink } from './tacticalOverlay.js';
 
 function postGcHeap(): number {
@@ -22,9 +23,9 @@ describe('tactical overlay heap-delta', () => {
       closePath() { acc++; }, fill(st) { acc += st.alpha; }, stroke(st) { acc += st.width; },
     };
     const geom = new TacticalOverlayGeom();
-    geom.set(gunGroupModel(getShipKind('battleship')));
+    geom.set(gunGroupModel(getShipKind('battleship')), shipExtent('battleship'));
     const s = new TacticalDrawScratch();
-    const step = (i: number): void => drawTacticalOverlay(sink, geom, i, -i, i * 0.01, 0.02 + (i % 50) * 0.01, s);
+    const step = (i: number): void => drawTacticalOverlay(sink, geom, i, -i, i * 0.01, 0.02 + (i % 50) * 0.01, s); // crosses the per-turret wedge zoom
     for (let i = 0; i < 2_000; i++) step(i);
     const before = postGcHeap();
     for (let i = 0; i < 20_000; i++) step(i);
