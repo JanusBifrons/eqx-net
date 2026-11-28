@@ -12,7 +12,7 @@ import {
   SHIPYARD_WALL_HALF_L, SHIPYARD_WALL_HALF_T, SHIPYARD_WALL_TRAVEL, SHIPYARD_WALL_Y,
 } from '../../../core/articulation/rigs/heavyIndustry.js';
 import {
-  CRANE, HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, chamferBox, chevron,
+  CRANE, HAZARD, LAMP_AMBER, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, chamferBox, chevron,
   core, deck, glow, grime, lamp, ngon, poly, rivets, stencil, strip, walkway, weld, wornStripe,
   type StyleCtx, type StyleDrawerTable,
 } from './structureStyleKit.js';
@@ -25,7 +25,18 @@ import { drawShipyardWedges } from './structureStyleC.shipyardWedges.js';
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'h5';
+export const version = 'h6';
+
+/** The yard's marker lights: blue beside the bow lights, red at the corners. */
+const SHIPYARD_MARKER_BLUE = 0x6fb8ff;
+const SHIPYARD_MARKER_RED = 0xff4a4a;
+
+/** A marker light: dark housing, glowing lens, and its light on the deck. */
+function bowLight(c: StyleCtx, x: number, y: number, r: number, color: number): void {
+  poly(c, ngon(x, y, r, 16), SLAB_DARK, 'metal', 6, 2);
+  glow(c, ngon(x, y, r * 0.68, 16), color, 0.95);
+  lamp(c, x, y, r * 0.5, color);
+}
 
 /** Shipyard (`shipyard`, 960 × 600 frame + two corner wedges to 960 × 1008, mock-up C "build frame" for sub-caps).
  *  Baked here: the deck, a sunken slipway down the middle with keel blocks
@@ -73,7 +84,13 @@ function shipyard(c: StyleCtx): void {
   rivets(c, [-445, -180], [-445, 180], 16);
   // Bow mouth: hazard chevrons pointing out of the slip, lamps either side.
   for (let k = 0; k < 3; k++) poly(c, chevron(x1 - 70 + k * 24, 0, 18, 60, 6, 1), HAZARD, 'hazard', 1, 0.6);
-  for (const s of [-1, 1]) lamp(c, x1 - 8, s * (sw + 14), 4, LAMP_WHITE);
+  // Bow lights (the approved design): a big amber pair either side of the
+  // mouth, a small blue marker outboard of each, red lights at the corners.
+  for (const s of [-1, 1]) {
+    bowLight(c, x1 - 2, s * 64, 24, LAMP_AMBER);
+    bowLight(c, x1 + 6, s * (sw + 12), 10, SHIPYARD_MARKER_BLUE);
+    for (const e of [-1, 1]) bowLight(c, e * 440, s * 262, 10, SHIPYARD_MARKER_RED);
+  }
   wornStripe(c, chamferBox(-340, -296, 680, 592, 8), 0, -sw - 50, 10, 72);
   stencil(c, '12', 300, -sw - 70, 28);
   if (c.livery) c.sigils.push({ x: -405, y: 120, r: 26 });

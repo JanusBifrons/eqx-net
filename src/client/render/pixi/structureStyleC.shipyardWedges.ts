@@ -85,9 +85,11 @@ function depth(w: ShipyardWedge, t: number): number {
 /** Shared by both wedges: deck plate, the base slab, rivets and stripe
  *  along the inner edge, amber work lamps at the inner corners. */
 function wedgeShell(c: StyleCtx, w: ShipyardWedge, plate: number, salt: number): Pts {
-  const [cx, cy] = centroid(w.pts);
+  const [cx] = centroid(w.pts);
   poly(c, w.pts, DECK, 'metal', 4, 3, { seams: 32, seamAngle: Math.PI / 2 });
-  const slab = core(c, scalePts(w.pts, 0.94, 0.9, cx, cy), plate, 18, 0);
+  // Scaled about a point just inside the inner edge, so the slab sits close
+  // against the yard (a poly must stay inside the part, so not flush).
+  const slab = core(c, scalePts(w.pts, 0.96, 0.92, cx, w.side * (w.yIn + 30)), plate, 18, 0);
   const yr = w.side * (w.yIn + 10);
   rivets(c, [-w.xIn + 30, yr], [w.xIn - 30, yr], 18);
   wornStripe(c, slab, Math.PI / 2, depth(w, 0.17), 10, salt);
