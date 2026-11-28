@@ -17,6 +17,9 @@ export interface ParityTarget {
   /** Door positions A / B (0 shut .. DOOR_POS_MAX open); null ⇒ the rest pose. */
   readonly posA: number | null;
   readonly posB: number | null;
+  /** Rays sized to this footprint (w, h) instead of the catalogue box: a
+   *  live option-B kind whose parts reach far past it (S6, the turrets). */
+  readonly fp?: readonly [number, number];
 }
 
 /** A plain (non-gate) kind with a non-square footprint (360 × 240). */
@@ -40,6 +43,11 @@ export const PARITY_TARGETS: readonly ParityTarget[] = [
   { name: 'teleporter shut 270', kind: 'teleporter', deg: 270, mirror: false, posA: 0, posB: 0 },
   { name: 'plain 30', kind: PLAIN_KIND, deg: 30, mirror: false, posA: null, posB: null },
   { name: 'plain 240', kind: PLAIN_KIND, deg: 240, mirror: false, posA: null, posB: null },
+  // S6, turrets + defence: hit as their option-B parts, rays over the parts' box.
+  { name: 'bolt turret 0', kind: 'laser_bolt_turret', deg: 0, mirror: false, posA: null, posB: null, fp: [652, 242] },
+  { name: 'bolt turret 30', kind: 'laser_bolt_turret', deg: 30, mirror: false, posA: null, posB: null, fp: [652, 242] },
+  { name: 'territory lock 0', kind: 'territory_lock', deg: 0, mirror: false, posA: null, posB: null, fp: [858, 876] },
+  { name: 'barbette 90', kind: 'coastal_barbette_16in', deg: 90, mirror: false, posA: null, posB: null, fp: [962, 884] },
 ];
 
 /** Structure centre for every case (off the origin on purpose). */

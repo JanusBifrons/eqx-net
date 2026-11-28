@@ -17,8 +17,9 @@ import { fillWarpStructureFootprint } from '../galaxy/warpTarget.js';
 import { CABLE_CURVE_SEGMENTS, isCablePolylineBlocked } from './cableCurve.js';
 import { edgeDistance, isConnectionLineBlocked, type GridNode } from './Grid.js';
 import { gateColliderBoxes } from './gateGeometry.js';
+import { isHexPadKind } from '../../shared-types/teleport.js';
 import {
-  playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
+  HEX_CHAMBER_TURN_STEP, playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
   snapRotationToStep, type StructureRotationStep,
   structureHalfExtents, structureTurnedBoxInto, STRUCTURE_KINDS_LIST,
 } from '../../shared-types/structureKinds.js';
@@ -139,23 +140,24 @@ describe('cable routing: turned bodies and turned landing pads', () => {
     expect(isCablePolylineBlocked(a, b, poly, box, new Map([['bar', bar]]))).toBe(false);
     expect(isCablePolylineBlocked(a, b, poly, box, new Map([['bar', node('bar', 0, 0, 0, 200, 20)]]))).toBe(true);
   });
-  it("a cable through a 30° Capital's turned pad corner is blocked (the axis pad misses it)", () => {
-    // Capital pad: local centre (0, 410), 500 × 240. Local point (240, 100)
-    // from the pad centre is inside the turned pad; in world it is y ≈ 561.6,
-    // above the axis pad's top (355 + 120 = 475) and off the body.
+  it("a cable through a 30° freight dock's turned pad corner is blocked (the axis pad misses it)", () => {
+    // structure-shapes S9: the dock is the only pad kind (the Capital lost its
+    // crane bay). Dock pad: local centre (0, 460), 900 × 500. Local point
+    // (420, 200) from the pad centre is inside the turned pad; in world it is
+    // y ≈ 781.6, above the axis pad's top (460 + 250 = 710) and off the body.
     const c = Math.cos(30 * DEG), s = Math.sin(30 * DEG);
-    const padX = -410 * s, padY = 410 * c;
-    const px = padX + 240 * c - 100 * s, py = padY + 240 * s + 100 * c;
-    const ext = structureHalfExtents('capital', 30);
-    const cap = node('cap', 0, 0, 30, ext.hw, ext.hh, 'capital');
+    const padX = -460 * s, padY = 460 * c;
+    const px = padX + 420 * c - 200 * s, py = padY + 420 * s + 200 * c;
+    const ext = structureHalfExtents('freight_dock', 30);
+    const dock = node('dock', 0, 0, 30, ext.hw, ext.hh, 'freight_dock');
     const a = node('a', px - 15, py, 0, 1, 1);
     const b = node('b', px + 15, py, 0, 1, 1);
     const { poly, box } = straightCable(px - 15, py, px + 15, py);
-    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['cap', cap]]))).toBe(true);
-    expect(isConnectionLineBlocked(a, b, new Map([['cap', cap]]))).toBe(true);
-    // The same capital unturned has its pad elsewhere: clear.
-    const cap0 = node('cap', 0, 0, 0, 280, 280, 'capital');
-    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['cap', cap0]]))).toBe(false);
+    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['dock', dock]]))).toBe(true);
+    expect(isConnectionLineBlocked(a, b, new Map([['dock', dock]]))).toBe(true);
+    // The same dock unturned has its pad elsewhere: clear.
+    const dock0 = node('dock', 0, 0, 0, 500, 200, 'freight_dock');
+    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['dock', dock0]]))).toBe(false);
   });
 });
 
@@ -183,9 +185,10 @@ describe('warp line vs a turned structure', () => {
 });
 
 describe('quarter-turn-only kinds (gates, doors, teleporters)', () => {
-  it('the step table gives a quarter turn to exactly the kinds with gate part boxes, 30° to the rest', () => {
+  it('the step table gives a quarter turn to exactly the kinds with gate part boxes, 60° from 30° to the hex chambers, 30° to the rest', () => {
     for (const k of STRUCTURE_KINDS_LIST) {
       const step = playerStructureRotationStep(k.id);
+      if (isHexPadKind(k.id)) { expect([k.id, step]).toEqual([k.id, HEX_CHAMBER_TURN_STEP]); continue; }
       expect([k.id, step.stepDeg === 90]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);
       expect([k.id, step.stepDeg, step.offsetDeg]).toEqual([k.id, gateColliderBoxes(k.id) !== null ? 90 : 30, 0]);
       expect(Object.isFrozen(step)).toBe(true);
@@ -200,8 +203,9 @@ describe('quarter-turn-only kinds (gates, doors, teleporters)', () => {
     expect(playerRoomRotationStep(false, 'solar').stepDeg).toBe(90);
     expect(snapPlayerStructureRotation(30, true)).toBe(30);
   });
-  it('the table can express a 60° step from a 30° offset (stub entry, no real kind)', () => {
-    const hexStep: StructureRotationStep = Object.freeze({ stepDeg: 60, offsetDeg: 30 });
+  it('a 60° step from a 30° offset (the hex chamber, S7)', () => {
+    const hexStep: StructureRotationStep = playerStructureRotationStep('teleporter');
+    expect(hexStep).toEqual({ stepDeg: 60, offsetDeg: 30 });
     expect([0, 29, 31, 60, 89, 91, 150, 330, 359, -30, 400].map((d) => snapRotationToStep(d, hexStep)))
       .toEqual([30, 30, 30, 90, 90, 90, 150, 330, 330, 330, 30]);
   });

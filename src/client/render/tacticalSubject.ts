@@ -1,6 +1,6 @@
 /**
  * Tactical overlay slice 4: the ship the tactical overlay is drawn round
- * (range rings by `AimFeedbackRenderer.updateTactical`, facing lines by
+ * (stencils and aim wedges by `AimFeedbackRenderer.updateTactical`; its aim lines hidden by
  * `MountVisualManager.setTacticalShip`). `view` is set from the main thread
  * (`IRenderer.setTactical`: the control mode whose Tactical switch is on, or
  * null); the subject is resolved in the renderer each frame because the

@@ -2,7 +2,7 @@
  * Structure geometry — hull points, rotations and footprint half extents.
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
-import { isTeleporterKind } from '../teleport.js';
+import { isHexPadKind, isTeleporterKind } from '../teleport.js';
 import { structureFootprintHalf } from './outline.js';
 
 // ── Unified entity hull (unified-hull plan) ────────────────────────────────
@@ -79,6 +79,10 @@ export type StructureRotationStep = Readonly<{ stepDeg: number; offsetDeg: numbe
 export const QUARTER_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: 90, offsetDeg: 0 });
 /** The free 30° step on a `deck` room. */
 export const FREE_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: STRUCTURE_ROTATION_STEP_DEG, offsetDeg: 0 });
+/** The one-hex chamber's step (structure shapes S7): 60° from a 30° offset,
+ *  the six turns at which its flat-top hex lines up with the pointy-top deck
+ *  cells (as a road, `roadTurnDeg`). */
+export const HEX_CHAMBER_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: 60, offsetDeg: 30 });
 
 /** The step table: how a PLAYER's building of this kind turns on a `deck`
  *  room. Quarter-turn-only kinds (`QUARTER_TURN_STEP`) are the kinds with
@@ -86,11 +90,14 @@ export const FREE_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: ST
  *  posts and door leaves are kind-frame polygons, `gateColliderParts` /
  *  `writeDoorLeafParts`, and their physics colliders world-axis boxes,
  *  `gateWorldAxisBoxes`). Must list exactly the kinds `gateColliderBoxes`
- *  answers for (`turnedBoxHits.test.ts`). One exception: a deck fence gate
+ *  answers for (`turnedBoxHits.test.ts`). The hex chamber pads
+ *  (`isHexPadKind`: polygon parts, `gateColliderParts`) take
+ *  `HEX_CHAMBER_TURN_STEP`. One exception: a deck fence gate
  *  takes its seam's turn (30° / 90° / 150°, `deckPlacement.ts` `'edge'`
  *  slot); weapons then hit its true turned parts. Every other kind turns by
  *  the free 30° step. */
 export function playerStructureRotationStep(kindId: string | null | undefined): StructureRotationStep {
+  if (isHexPadKind(kindId)) return HEX_CHAMBER_TURN_STEP;
   return kindId === 'shield_gate' || kindId === 'shield_airlock' || kindId === 'shipyard' || isTeleporterKind(kindId)
     ? QUARTER_TURN_STEP
     : FREE_TURN_STEP;
@@ -139,8 +146,9 @@ export function structureHalfExtentsInto<T extends { hw: number; hh: number }>(
   rotDeg: number | null | undefined,
   out: T,
 ): T {
-  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
-  const { hw, hh } = structureFootprintHalf(id);
+  // The kind's footprint box: the catalogue box, or a live option-B kind's
+  // symmetric parts bbox (`structureFootprintHalf`; unknown kind ⇒ Capital).
+  const { hw, hh } = structureFootprintHalf(kindId);
   // The NEAREST quarter turn decides the swap (30° keeps the box, 60° swaps).
   // At a 30° step this is NOT the real box: hit tests turn it back with
   // `structureTurnedBoxInto` (records keep this box by design).

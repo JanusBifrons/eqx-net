@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { gunGroupModel } from './gunGroupModel.js';
 import { mountWeaponReach } from './mountReach.js';
-import { getShipKind } from '../../shared-types/shipKinds.js';
+import { getShipKind, SHIP_KINDS_LIST } from '../../shared-types/shipKinds.js';
 import { resolveInstanceMounts, resolveSlotMounts } from '../../shared-types/shipKinds/slots.js';
 
 describe('gunGroupModel', () => {
@@ -64,5 +64,23 @@ describe('gunGroupModel', () => {
     expect(gunGroupModel(kind, [{ slotId: latentId, weaponId: 'laser' }])).toBe(a);
     expect(a).not.toBe(gunGroupModel(kind));
     expect(gunGroupModel(getShipKind('gunship'))).not.toBe(gunGroupModel(kind));
+  });
+  // Owner 2026-11-28: capital AA covers the whole ship and a bit beyond (a
+  // battleship is ~2.9 km long), so every capital's AA group reaches 3 km,
+  // while the fighter's bolt (the same 40 mm look) keeps its 1.4 km.
+  it('every capital AA group reaches ~3 km; the fighter gun keeps its ~1.4 km', () => {
+    const bb = gunGroupModel(getShipKind('battleship'));
+    expect(bb.groups.find((g) => g.slotId === 'aa')!.reach).toBeCloseTo(3000, -1);
+    const capitals = SHIP_KINDS_LIST.filter((k) => k.sizeClass === 'capital');
+    let checked = 0;
+    for (const kind of capitals) {
+      const aa = gunGroupModel(kind).groups.find((g) => g.slotId === 'aa');
+      if (!aa || aa.mounts.length === 0) continue;
+      expect(aa.reach, kind.id).toBeCloseTo(3000, -1);
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(5);
+    const fighter = gunGroupModel(getShipKind('fighter'));
+    for (const g of fighter.groups) expect(g.reach).toBeCloseTo(1428, -1);
   });
 });
