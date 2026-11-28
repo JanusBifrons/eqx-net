@@ -22,7 +22,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ConnectorRenderer } from './ConnectorRenderer.js';
-import { getStructureKind } from '../../../shared-types/structureKinds.js';
+import { getStructureKind, structureFootprintHalf } from '../../../shared-types/structureKinds.js';
 import type {
   RenderMirror,
   SwarmRenderState,
@@ -492,10 +492,10 @@ describe('ConnectorRenderer — placement connection preview', () => {
 describe('ConnectorRenderer placement preview: the ghost keeps its rotation (0d)', () => {
   it('a rotated non-square ghost is checked with its rotated box, kind and rot', () => {
     const kind = (['shipyard', 'shield_gate', 'solar'] as const).find((k) => {
-      const fp = getStructureKind(k).footprint;
-      return fp.w !== fp.h;
+      const fp = structureFootprintHalf(k);
+      return fp.hw !== fp.hh;
     })!;
-    const fp = getStructureKind(kind).footprint;
+    const fp = structureFootprintHalf(kind); // the footprint box (a live B shape's parts bbox)
     const swarm = new Map<number, SwarmRenderState>([[1, structureEntry('capital', 0, 0)]]);
     const structures = new Map<number, StructureRenderState>([[1, structureState({ connTo: [] })]]);
     const mirror: RenderMirror = {
@@ -511,7 +511,7 @@ describe('ConnectorRenderer placement preview: the ghost keeps its rotation (0d)
     const ghost = (r as unknown as { _ghostNode: { kind: string; rot: number; halfW: number; halfH: number } })._ghostNode;
     expect(ghost.kind).toBe(kind);
     expect(ghost.rot).toBeCloseTo(Math.PI / 2, 12);
-    expect(ghost.halfW).toBe(fp.h / 2);
-    expect(ghost.halfH).toBe(fp.w / 2);
+    expect(ghost.halfW).toBe(fp.hh);
+    expect(ghost.halfH).toBe(fp.hw);
   });
 });

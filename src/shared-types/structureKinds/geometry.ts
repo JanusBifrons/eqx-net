@@ -3,6 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { isTeleporterKind } from '../teleport.js';
+import { structureFootprintHalf } from './outline.js';
 
 // ── Unified entity hull (unified-hull plan) ────────────────────────────────
 /**
@@ -139,14 +140,14 @@ export function structureHalfExtentsInto<T extends { hw: number; hh: number }>(
   rotDeg: number | null | undefined,
   out: T,
 ): T {
-  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
-  const { w, h } = getStructureKind(id).footprint;
+  // The footprint box: a live B-shape kind's parts bbox, else the catalogue box.
+  const { hw, hh } = structureFootprintHalf(kindId);
   // The NEAREST quarter turn decides the swap (30° keeps the box, 60° swaps).
   // At a 30° step this is NOT the real box: hit tests turn it back with
   // `structureTurnedBoxInto` (records keep this box by design).
   const quarter = normaliseStructureQuarterTurn(rotDeg) % 180 !== 0;
-  out.hw = quarter ? h / 2 : w / 2;
-  out.hh = quarter ? w / 2 : h / 2;
+  out.hw = quarter ? hh : hw;
+  out.hh = quarter ? hw : hh;
   return out;
 }
 

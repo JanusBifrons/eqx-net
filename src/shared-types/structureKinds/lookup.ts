@@ -39,8 +39,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  416×72, SHIELD_AIRLOCK 320×260 → 392×260, SHIELD_PYLON 72×72 → 120×120
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
- *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 17;
+ *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  →21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
+ *  plus two corner wedges), footprint 960×600 → 960×1008: an old yard could
+ *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`). */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 21;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

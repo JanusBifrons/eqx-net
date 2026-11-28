@@ -30,6 +30,7 @@ import {
   GATE_SPAN_THICKNESS,
   emitterAnchor,
   gateColliderBoxes,
+  gateColliderParts,
   gateColliderPolygons,
   gateGapHalf,
   gateTypeOf,
@@ -38,12 +39,13 @@ import {
   localToWorld,
   worldToLocal,
 } from './gateGeometry.js';
-import { STRUCTURE_KINDS } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_KINDS, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 import { GATE_DEPTH, GATE_POSTS, GATE_POST_W } from '../../shared-types/structureKinds/gatePosts.js';
 import { RECIPES } from '../../shared-types/recipes.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { tuningFor } from '../../shared-types/shipScale/lookup.js';
-import { SHIPYARD_KEEL_X } from '../articulation/rigs/heavyIndustry.js';
+import { SHIPYARD_BAY_COUNT, SHIPYARD_KEEL_X, SHIPYARD_SLIP_HALF_W, SHIPYARD_SLIP_X0, shipyardBayKeel } from '../articulation/rigs/heavyIndustry.js';
 import { PAD_SPECS, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
 
 const TICK = 100;
@@ -318,35 +320,71 @@ describe('Shield Airlock logic', () => {
   });
 });
 
-describe('Shipyard collider (loop 3M): the slipway is open from the keel out of the bow', () => {
+describe('Shipyard collider (loop 3M, structure shapes S5): the slipway is open from the keel out of the bow', () => {
   const { w, h } = STRUCTURE_KINDS.shipyard.footprint;
-  const boxes = gateColliderBoxes('shipyard')!;
+  const half = structureFootprintHalf('shipyard');
+  const parts = gateColliderParts('shipyard')!;
   const yardHulls = Object.values(RECIPES).flatMap((r) =>
     r.processors.includes('shipyard') ? r.outputs.flatMap((o) => ('hull' in o ? [o.hull] : [])) : []);
-  /** Distance from (x, y) to the nearest solid part (0 inside one). */
+  /** Distance from (x, y) to the nearest solid part (0 inside one). Parts are convex CCW. */
   const clearance = (x: number, y: number): number => {
     let d = Infinity;
-    for (const b of boxes) {
-      const dx = Math.max(0, Math.abs(x - b.cx) - b.hw), dy = Math.max(0, Math.abs(y - b.cy) - b.hh);
-      d = Math.min(d, Math.hypot(dx, dy));
+    for (const p of parts) {
+      let inside = true, edge = Infinity;
+      for (let i = 0; i < p.length; i++) {
+        const a = p[i]!, b = p[(i + 1) % p.length]!;
+        const ex = b.x - a.x, ey = b.y - a.y;
+        if (ex * (y - a.y) - ey * (x - a.x) < 0) inside = false;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey)));
+        edge = Math.min(edge, Math.hypot(x - a.x - t * ex, y - a.y - t * ey));
+      }
+      d = Math.min(d, inside ? 0 : edge);
     }
     return d;
   };
 
-  it('its parts sit inside the footprint; the stern and both sides stay solid', () => {
-    for (const b of boxes) {
-      expect(Math.abs(b.cx) + b.hw).toBeLessThanOrEqual(w / 2 + 1e-9);
-      expect(Math.abs(b.cy) + b.hh).toBeLessThanOrEqual(h / 2 + 1e-9);
+  it('the collider is the option-B parts: the frame plus the two corner wedges', () => {
+    expect(STRUCTURE_B_SHAPES_LIVE.has('shipyard')).toBe(true);
+    expect(parts).toEqual(structureParts('shipyard'));
+    expect(parts.length).toBe(5);
+  });
+
+  it('parity: the frame boxes are the footprint yard minus the slip (SHIPYARD_SLIP_* constants)', () => {
+    const hw = w / 2, hh = h / 2, sideH = (hh - SHIPYARD_SLIP_HALF_W) / 2, sideW = (hw - SHIPYARD_SLIP_X0) / 2;
+    expect(gateColliderBoxes('shipyard')!.slice(0, 3)).toEqual([
+      { cx: (-hw + SHIPYARD_SLIP_X0) / 2, cy: 0, hw: (SHIPYARD_SLIP_X0 + hw) / 2, hh },
+      { cx: SHIPYARD_SLIP_X0 + sideW, cy: SHIPYARD_SLIP_HALF_W + sideH, hw: sideW, hh: sideH },
+      { cx: SHIPYARD_SLIP_X0 + sideW, cy: -(SHIPYARD_SLIP_HALF_W + sideH), hw: sideW, hh: sideH },
+    ]);
+  });
+
+  it('its parts sit inside the footprint (the parts bbox); the stern, both sides and both wedges stay solid', () => {
+    for (const p of parts) for (const v of p) {
+      expect(Math.abs(v.x)).toBeLessThanOrEqual(half.hw + 1e-9);
+      expect(Math.abs(v.y)).toBeLessThanOrEqual(half.hh + 1e-9);
     }
+    expect(half).toEqual({ hw: w / 2, hh: 504 });
     expect(clearance(-w / 2 + 1, 0), 'stern headhouse').toBe(0);
     expect(clearance(0, h / 2 - 1), 'port side').toBe(0);
     expect(clearance(0, -h / 2 + 1), 'starboard side').toBe(0);
+    expect(clearance(0, 450), 'parts store').toBe(0);
+    expect(clearance(0, -450), 'control room').toBe(0);
   });
 
   it('the yard-built sub-caps fit the slip; the Barge (a capital) does not', () => {
     for (const k of ['interceptor', 'gunship', 'heavy']) expect(yardHulls).toContain(k);
     for (const k of ['interceptor', 'gunship', 'heavy']) expect(shipyardSlipFits(k), k).toBe(true);
     expect(shipyardSlipFits('barge')).toBe(false);
+  });
+
+  it('every hull that fits, shield bubble and all, spawns clear of every solid part in each bay', () => {
+    for (const kind of yardHulls.filter(shipyardSlipFits)) {
+      const r = getShipKind(kind).radius + tuningFor(kind).shieldPad;
+      for (let bay = 0; bay < SHIPYARD_BAY_COUNT; bay++) {
+        const k = shipyardBayKeel(bay);
+        expect(clearance(k.x, k.y), `${kind} in bay ${bay}`).toBeGreaterThan(r);
+      }
+    }
   });
 
   it('every hull that fits, shield bubble and all, clears the frame from the keel to past the bow', () => {
