@@ -7,6 +7,7 @@ import { RIG_DRAW_HOOKS, STYLE_C, STYLE_C_FAMILIES } from './structureStyleC.js'
 import { RIG_FAMILIES } from '../../../core/articulation/rigCatalogue.js';
 import { structureStyleVersion } from './structureStyles.js';
 import { bakeKey } from '../art/bake.js';
+import { structurePartsArtVersion } from './structurePartsArt.js';
 
 describe('structure families', () => {
   it('every catalogue kind is in exactly one family, and nothing else is', () => {
@@ -37,9 +38,11 @@ describe('structure families', () => {
   it("a family's version rides only its own kinds' bake keys", () => {
     for (const [fam, f] of Object.entries(STYLE_C_FAMILIES)) {
       for (const id of Object.keys(f.kinds)) {
-        expect(structureStyleVersion('c', id), id).toBe(f.version);
+        // A kind with option-B parts art adds its version (structurePartsArt.ts).
+        const v = (f.version ?? '') + structurePartsArtVersion(id);
+        expect(structureStyleVersion('c', id), id).toBe(v);
         const key = bakeKey({ type: 'struct', id, seed: 1, rot: 0, style: 'c' });
-        expect(key.endsWith(f.version ? `:Sc.${f.version}` : ':Sc'), `${fam} ${key}`).toBe(true);
+        expect(key.endsWith(v ? `:Sc.${v}` : ':Sc'), `${fam} ${key}`).toBe(true);
       }
     }
     expect(structureStyleVersion('current', 'reactor')).toBe('');

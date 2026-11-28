@@ -51,7 +51,7 @@ export const DP_MOUNT_5IN: StructureKind = {
   id: 'dp_mount_5in',
   displayName: '5" DP Mount',
   description: 'A twin 5"/38 dual-purpose mount. Prefers gunships and light capitals. Uses munitions. A leaf node.',
-  radius: 142, // bounding circle of the 200×200 footprint
+  radius: 349, // bounding circle of the option-B parts (656×235; `structureFootprintHalf`)
   footprint: { w: 200, h: 200 },
   deckSlot: 'small',
   maxHealth: 1800,
@@ -124,7 +124,7 @@ export const COASTAL_BARBETTE_16IN: StructureKind = {
   id: 'coastal_barbette_16in',
   displayName: '16" Barbette',
   description: 'Twin battleship guns under a casemate (145° of fire). Out-ranges most ships. Uses munitions. A leaf node.',
-  radius: 368, // bounding circle of the 520×520 footprint
+  radius: 654, // bounding circle of the option-B parts (962×884; `structureFootprintHalf`)
   footprint: { w: 520, h: 520 },
   deckSlot: 'hex',
   maxHealth: 6000,

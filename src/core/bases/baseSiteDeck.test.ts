@@ -113,7 +113,8 @@ describe('chooseBaseSite deck option (base platforms 24)', () => {
     const de = deckExtent(dense.placements), se = deckExtent(grown.placements);
     expect(area(de)).toBeLessThan(area(se));
     const soft = rockField();
-    const within = { x: 0, y: 0, r: 12_000 };
+    // Wide enough for the sparse deck once option-B footprints grew it (structure shapes G1).
+    const within = { x: 0, y: 0, r: 14_000 };
     const ds = chooseBaseSite(de, [], soft, { ...OPTS, within, deck: true });
     const ss = chooseBaseSite(se, [], soft, { ...OPTS, within, deck: true });
     expect(ds).not.toBeNull();

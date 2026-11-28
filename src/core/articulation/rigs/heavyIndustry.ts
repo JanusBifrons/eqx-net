@@ -250,10 +250,12 @@ function buildTracks(): TrackDef[] {
 
 export const SHIPYARD_FRAME_DEF: RigDef = {
   id: 'shipyard-frame',
-  // Draw order (over layer): lights, the hull and its fittings, clamps, walls, the gantry.
+  // Draw order (over layer): lights, the bay gauge, the hull and its fittings, clamps, walls, the gantry.
   parts: [
     { id: 'keel', parent: null, anchorX: SHIPYARD_KEEL_X, anchorY: 0, joint: lockedHinge, rest: 0, layer: 'over', kind: 'cosmetic', outline: box(-2, -2, 2, 2) },
     ...SHIPYARD_LIGHT_XS.map((_, i) => light(i)),
+    // The control room's bay bars, lit from the row by the client (no track).
+    { id: 'bay-gauge', parent: null, anchorX: 0, anchorY: 0, joint: lockedHinge, rest: 0, layer: 'over', kind: 'cosmetic', outline: box(-2, -2, 2, 2) },
     ...SHIPYARD_HULL_BLOCK_XS.map((_, j) => hullBlock(j)),
     ...SHIPYARD_FIT_STAGES.map(fit),
     ...SHIPYARD_CLAMP_XS.map((x, i) => clamp(`clamp-port-${i}`, x, 1)),

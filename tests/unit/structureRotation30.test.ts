@@ -51,12 +51,11 @@ describe('structure rotation — 30° steps (base platforms 15)', () => {
   });
 
   it('half extents: quarter turns unchanged; an odd 30° turn uses the nearest quarter (axis-aligned until bp-16)', () => {
-    // Solar's option-B footprint (structure shapes S2c): 1040×916.
-    expect(structureHalfExtents('solar', 0)).toEqual({ hw: 520, hh: 458 });
-    expect(structureHalfExtents('solar', 90)).toEqual({ hw: 458, hh: 520 });
-    expect(structureHalfExtents('solar', 30)).toEqual({ hw: 520, hh: 458 });
-    expect(structureHalfExtents('solar', 60)).toEqual({ hw: 458, hh: 520 });
-    expect(structureHalfExtents('solar', 150)).toEqual({ hw: 520, hh: 458 });
+    expect(structureHalfExtents('solar', 0)).toEqual({ hw: 500, hh: 440 });
+    expect(structureHalfExtents('solar', 90)).toEqual({ hw: 440, hh: 500 });
+    expect(structureHalfExtents('solar', 30)).toEqual({ hw: 500, hh: 440 });
+    expect(structureHalfExtents('solar', 60)).toEqual({ hw: 440, hh: 500 });
+    expect(structureHalfExtents('solar', 150)).toEqual({ hw: 500, hh: 440 });
   });
 
   it('two-sided: every rotation survives server angle → swarm encode → client decode → degrees', () => {

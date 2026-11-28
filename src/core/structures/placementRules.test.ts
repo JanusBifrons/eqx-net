@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { PLACEMENT_REJECTION_TEXT, placementRejection, placementRejectionNotice, canPlaceStructureAt, type PlacementRejection } from './placementRules.js';
-import { getStructureKind, structureFootprintHalf } from '../../shared-types/structureKinds.js';
+import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { structureFootprintHalf } from '../../shared-types/structureKinds/outline.js';
 import type { GridObstacle } from './Grid.js';
 
 // Phase V (plan soft-leaping-truffle v2): structures are rotated BOXES
-// (footprints), not circles. Capital 560×560; Solar 1040×916 (its option-B
-// parts' box, structure shapes S2c).
+// (footprints), not circles. Capital 560×560, Solar 1000×880 (its option-B
+// parts' bbox, structure shapes A-solar).
 const CAP = getStructureKind('capital').footprint; // 560×560
-const SOLAR_HALF = structureFootprintHalf('solar');
-const SOLAR = { w: 2 * SOLAR_HALF.hw, h: 2 * SOLAR_HALF.hh }; // 1040×916
+const SOLAR = structureFootprintHalf('solar'); // half 500×440
 const capitalAt = (x: number, y: number) => ({ x, y, radius: getStructureKind('capital').radius, halfW: CAP.w / 2, halfH: CAP.h / 2 });
 
 describe('placementRules — canPlaceStructureAt / placementRejection (rotated footprint boxes)', () => {
@@ -21,18 +21,18 @@ describe('placementRules — canPlaceStructureAt / placementRejection (rotated f
     const structures = [capitalAt(0, 0)];
     // A solar whose box intrudes into the Capital's box → overlap.
     expect(placementRejection('solar', 300, 0, structures)).toBe('overlap-structure');
-    // Exactly touching (280 + 520 = 800) is legal; one unit closer overlaps.
-    expect(placementRejection('solar', 800, 0, structures)).toBeNull();
-    expect(placementRejection('solar', 799, 0, structures)).toBe('overlap-structure');
+    // Exactly touching (280 + 500 = 780) is legal; one unit closer overlaps.
+    expect(placementRejection('solar', 780, 0, structures)).toBeNull();
+    expect(placementRejection('solar', 779, 0, structures)).toBe('overlap-structure');
   });
 
   it('a quarter turn swaps the footprint: a rotated Solar fits where an upright one overlaps', () => {
     const structures = [capitalAt(0, 0)];
-    // Upright Solar (1040 wide) at x = 760 → half 520 → overlaps the Capital (280).
-    expect(placementRejection('solar', 760, 0, structures, null, 0)).toBe('overlap-structure');
-    // Rotated 90° it is 916 wide → half 458 → 760 − 458 = 302 > 280 → legal.
-    expect(placementRejection('solar', 760, 0, structures, null, 90)).toBeNull();
-    expect(SOLAR.w).toBeGreaterThan(SOLAR.h);
+    // Upright Solar (1000 wide) at x = 770 → half 500 → overlaps the Capital (280).
+    expect(placementRejection('solar', 770, 0, structures, null, 0)).toBe('overlap-structure');
+    // Rotated 90° it is 880 wide → half 440 → 770 − 440 = 330 > 280 → legal.
+    expect(placementRejection('solar', 770, 0, structures, null, 90)).toBeNull();
+    expect(SOLAR.hw).toBeGreaterThan(SOLAR.hh);
   });
 
   it('rejects overlapping an ASTEROID obstacle (box vs circle)', () => {

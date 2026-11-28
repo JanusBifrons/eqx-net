@@ -48,10 +48,10 @@ describe('canConnect picks the cable socket pair (0d slice 4)', () => {
       const solar = real('s', 'solar', 0, 0, rot);
       for (let k = 0; k < 16; k++) {
         const ang = (k / 16) * Math.PI * 2;
-        // Just clear of the Solar's 1040×916 box (in its turned frame), so the
+        // Just clear of the Solar's option-B box (in its turned frame), so the
         // cable from its outline sockets stays in reach.
-        const la = ang - rot, cx = Math.abs(Math.cos(la)), cy = Math.abs(Math.sin(la));
-        const r = Math.min(cx > 1e-9 ? 652 / cx : Infinity, cy > 1e-9 ? 590 / cy : Infinity);
+        const e = structureHalfExtents('solar', 0), la = ang - rot, cx = Math.abs(Math.cos(la)), cy = Math.abs(Math.sin(la));
+        const r = Math.min(cx > 1e-9 ? (e.hw + 132) / cx : Infinity, cy > 1e-9 ? (e.hh + 132) / cy : Infinity);
         const con = real('c', 'connector', Math.cos(ang) * r, Math.sin(ang) * r);
         pick.a = pick.b = -2;
         expect(canConnect(solar, con, NONE, map(solar, con), undefined, pick), `rot ${rot} dir ${k}`).toEqual({ ok: true });
@@ -160,8 +160,8 @@ describe('one cable per stud on a socket-bound building (owner rule)', () => {
 
   it('two connectors east of a battery get two different battery sockets', () => {
     const bat = real('bat', 'battery', 0, 0, 0, { maxConnections: 4 });
-    const c1 = real('c1', 'connector', 400, 150);
-    const c2 = real('c2', 'connector', 400, -150);
+    const c1 = real('c1', 'connector', 450, 220);
+    const c2 = real('c2', 'connector', 450, -220);
     const nodes = map(bat, c1, c2);
     const adj = new Map<string, Connection[]>();
     const [s1] = link(bat, c1, adj, nodes);
@@ -170,7 +170,7 @@ describe('one cable per stud on a socket-bound building (owner rule)', () => {
     expect(s2).not.toBe(s1);
     expect(linkSocketMask('bat', adj.get('bat')!)).toBe(((1 << s1) | (1 << s2)) >>> 0);
     // Either argument order reads the battery's used studs (the west one is free).
-    const c3 = real('c3', 'connector', -400, 0);
+    const c3 = real('c3', 'connector', -700, 0);
     nodes.set('c3', c3);
     expect(canConnect(c3, bat, adj, nodes, undefined, pick).ok).toBe(true);
     expect([s1, s2]).not.toContain(pick.b);
@@ -181,7 +181,7 @@ describe('one cable per stud on a socket-bound building (owner rule)', () => {
     const nodes = map(bat);
     const adj = new Map<string, Connection[]>();
     // One connector per side: each takes the stud facing it.
-    const sides: Array<[number, number]> = [[400, 0], [0, 400], [-400, 0], [0, -400]];
+    const sides: Array<[number, number]> = [[700, 0], [0, 400], [-700, 0], [0, -400]];
     const used: number[] = [];
     sides.forEach(([x, y], i) => {
       const c = real(`c${i}`, 'connector', x, y);
@@ -230,12 +230,12 @@ describe('one cable per stud on a socket-bound building (owner rule)', () => {
 
   it('the build preview (sockets from connSockSelf) and the server (from links) pick the same pair', () => {
     const bat = real('bat', 'battery', 0, 0, 0, { maxConnections: 4 });
-    const c1 = real('c1', 'connector', 400, 150);
+    const c1 = real('c1', 'connector', 450, 220);
     const nodes = map(bat, c1);
     const adj = new Map<string, Connection[]>();
     link(bat, c1, adj, nodes);
     // The server: real links carrying their sockets.
-    const ghost = real('__ghost__', 'connector', 400, -150);
+    const ghost = real('__ghost__', 'connector', 450, -220);
     expect(canConnect(ghost, bat, adj, map(bat, c1, ghost), undefined, pick).ok).toBe(true);
     const server = [pick.a, pick.b];
     // The preview: link stand-ins (the client's pooled `previewConn` shape:

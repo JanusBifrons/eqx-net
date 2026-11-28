@@ -21,7 +21,7 @@ import { chamber, chamberStatus } from './structureStyleC.transport.chamber.js';
 import { ASTROLABE_RIG_HOOK, alienGate } from './structureStyleC.transport.astrolabe.js';
 import { road, roadStatus } from './structureStyleC.transport.road.js';
 import { dockOver, dockUnder } from './structureStyleC.transport.dockB.js';
-import { withCoreParts } from './structurePartsArt.js';
+import { footprintFramePx, withCoreParts } from './structurePartsArt.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
@@ -114,7 +114,7 @@ function dock(c: StyleCtx): void {
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
   // Structure shapes A-freight: the option-B dock once its parts are live.
-  freight_dock: withCoreParts('freight_dock', dock, dockOver, dockUnder),
+  freight_dock: withCoreParts('freight_dock', dock, dockOver, (c, b) => dockUnder({ ...c, frame: footprintFramePx('freight_dock') }, b)),
   road,
   // Teleporter redesign T4: the chamber (structureStyleC.transport.chamber.ts).
   teleporter: chamber,

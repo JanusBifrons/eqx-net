@@ -29,11 +29,15 @@
  *      chamfered outline (every non-hex family in the house look) the short
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
- *   4b. A kind whose option-B parts are live (`STRUCTURE_B_SHAPES_LIVE`, the
- *      Shipyard): the edges are those of the parts' outer hull (the shape the
- *      player sees: a socket on the old core box would face into a part),
- *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
- *      bow, where hulls leave the slipway) gets none on that face.
+ *   4b. A live option-B kind takes its sockets from its parts, not its old
+ *      core outline (a stud on the core box would face into a part). A kind
+ *      in `SOCKET_ON_PARTS_HULL` (parts that fill their hull: the Shipyard)
+ *      uses the edges of the parts' outer hull, and a kind with a launch
+ *      face (`SOCKET_FREE_FACES`, the Shipyard's bow, where hulls leave the
+ *      slipway) gets none on that face. A kind in `PART_FACE_SOCKET_KINDS`
+ *      (parts with gaps between them: the power family) uses the OUTER faces
+ *      of its parts, a part edge no part point lies beyond, so a stud always
+ *      sits on a solid face at the building's edge, never across a gap.
  *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
  *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
@@ -191,6 +195,41 @@ function isPadKind(id: string): id is TeleporterKind {
   return (TELEPORTER_KINDS as readonly string[]).includes(id);
 }
 
+/** Rule 4b's kinds: live option-B kinds whose style C art draws every part
+ *  (A-power). A family joins once its drawer fills its parts. */
+export const PART_FACE_SOCKET_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  'reactor', 'battery_bank', 'battery',
+]);
+
+/** Rule 4b: studs on the outer faces of a live option-B kind's parts. */
+function partFaceSockets(id: StructureKindId): readonly StructureSocket[] {
+  const parts = structureParts(id);
+  const skipCorners = STRUCTURE_OUTLINE_FAMILY[id] !== 'hex';
+  const out: StructureSocket[] = [];
+  for (const poly of parts) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const ex = b.x - a.x, ey = b.y - a.y, len = Math.hypot(ex, ey);
+      if (len < 1e-9) continue;
+      if (skipCorners && Math.abs(ex) > 1e-9 && Math.abs(ey) > 1e-9) continue;
+      const nx = ey / len, ny = -ex / len;
+      // An outer face: nothing of the building lies past its line.
+      let outer = true;
+      for (const q of parts) for (const p of q) if ((p.x - a.x) * nx + (p.y - a.y) * ny > 1e-6) outer = false;
+      if (!outer) continue;
+      const count = Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        out.push(freezeSocket(a.x + ex * t, a.y + ey * t, nx, ny));
+      }
+    }
+  }
+  // Index order as an outline's: counter-clockwise from due east.
+  const ang = (k: StructureSocket): number => { const a = Math.atan2(k.y, k.x); return a < -1e-9 ? a + 2 * Math.PI : Math.max(0, a); };
+  out.sort((p, q) => ang(p) - ang(q));
+  return Object.freeze(out);
+}
+
 /** Faces (outward normal, local game space) that take no socket: a cable
  *  there would cross where ships come and go (rule 4b). */
 export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: number; readonly ny: number }>> = {
@@ -198,10 +237,16 @@ export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: n
   shipyard: { nx: 1, ny: 0 },
 };
 
+/** Kinds whose sockets sit on the outer hull of their live option-B parts
+ *  (rule 4b). Only kinds whose parts fill that hull opt in: on a concave
+ *  layout (the S4 Miner's arms) the hull bridges empty space and a stud
+ *  there would float, so those keep the house-look outline of their core. */
+export const SOCKET_ON_PARTS_HULL: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'freight_dock']);
+
 /** The edge loop sockets sit on (CCW, game space): the house-look outline, or
- *  for a live option-B kind the outer hull of its parts (rule 4b). */
+ *  for a `SOCKET_ON_PARTS_HULL` kind the outer hull of its parts (rule 4b). */
 export function structureSocketOutline(id: StructureKindId): readonly P[] {
-  if (!STRUCTURE_B_SHAPES_LIVE.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
+  if (!SOCKET_ON_PARTS_HULL.has(id) || !STRUCTURE_B_SHAPES_LIVE.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
   const pts: [number, number][] = [];
   for (const part of structureParts(id)) for (const p of part) pts.push([p.x, p.y]);
   return convexHull(pts).map(([x, y]) => ({ x, y }));
@@ -269,7 +314,8 @@ export function structureSockets(kindId: string | null | undefined): readonly St
       (id === 'shield_gate' ? postSockets(GATE_POSTS)
         : id === 'shield_airlock' ? postSockets(AIRLOCK_POSTS)
           : isPadKind(id) ? padSockets(id)
-            : outlineSockets(id));
+            : PART_FACE_SOCKET_KINDS.has(id) && STRUCTURE_B_SHAPES_LIVE.has(id) ? partFaceSockets(id)
+              : outlineSockets(id));
     CACHE.set(id, list);
   }
   return list;

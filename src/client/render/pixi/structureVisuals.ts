@@ -15,9 +15,9 @@
  */
 import { isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
-import { mixColor, type PolyOp, type Pts } from './structureStyleKit.js';
+import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
 import { structureStyleDrawer } from './structureStyles.js';
-import { partsArtFootprint } from './structurePartsArt.js';
+import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
@@ -106,7 +106,8 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
     const polys: PolyOp[] = [];
     drawStyle({ kindId, styleId: opts.style!, W, H, accent, seed, live, livery, polys, sigils, bands, lit, ...(opts.arms !== undefined ? { arms: opts.arms } : {}) });
     if (opts.built === false) for (const p of polys) p.alpha = (p.alpha ?? 1) * 0.45;
-    return livery ? { rects, lights, footprint: fp, sigils, bands, polys } : { rects, lights, footprint: fp, polys };
+    const sfp = styleFootprint(kindId, fp); // several solid parts (the Shipyard's wedges): their bbox
+    return livery ? { rects, lights, footprint: sfp, sigils, bands, polys } : { rects, lights, footprint: sfp, polys };
   }
 
   switch (kindId) {
@@ -652,5 +653,5 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       slab(rects, x0, y0, W, H, mixColor(STEEL, accent, 0.25), 6);
   }
   if (opts.built === false) for (const r of rects) r.alpha *= 0.45;
-  return livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp };
+  return withRectCoreParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp });
 }

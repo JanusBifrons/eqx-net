@@ -177,6 +177,34 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     the top speed with boost allowed; the virtual pilot's own boost gate
     (nose on course, speed gap, the pool pays) presses it. Shorter legs fly
     the full cruise. No reserve is kept (as the old wingman).
+  - **Group Move shapes (formations F2):** `spreadMoveSlots`
+    (`fleet/fleetSpreadMove.ts`) is the ONE slot generator for a group Move;
+    the shape is `wedge`, `lineAbreast`, `column` or `keepShape`, and
+    `DEFAULT_GROUP_MOVE_SHAPE` (`wedge`) is what a group Move uses until the
+    picker (F4) sends one. Slots live in the TRAVEL frame: forward = from the
+    group's centre to the goal (+x if the group already sits on it), left =
+    forward turned 90°. The goal is the LEAD slot:
+    - `wedge`: tip on the goal; slot k (k ≥ 1) is rank ⌈k/2⌉ on the left arm
+      (odd k) or the right arm (even k), `rank × spacing / √2` back and the
+      same out to the side (45° arms: one spacing per step, the rank-1 pair
+      √2 spacings apart).
+    - `lineAbreast`: centre on the goal, then alternately left / right at
+      `rank × spacing` across travel (an even count has one more on the left).
+    - `column`: head on the goal, slot k `k × spacing` behind it.
+    - `keepShape`: the group's current layout translated so its largest hull
+      (by `spacing`) lands on the goal: the fleet warp's arrival rule, reused
+      by calling `fleetArrivalPoses` (its sector-bound clamp included).
+
+    `spacing` is the largest mover's `flockSeparation` (#18). Wedge, line and
+    column are assigned as before (outermost ship first, each the free slot
+    nearest its place in the group, measured from the formation's centre),
+    then an uncross pass swaps any pair whose swapped slots are shorter in
+    total until none is: a pair whose straight paths cross is always shorter
+    swapped, so no two paths cross. `keepShape` keeps every offset, so its
+    paths are parallel. All scratch is reused (`FleetSpreadScratch`, #14).
+    Flock followers are not shaped (a later slice). Lock:
+    `fleetSpreadMove.test.ts` (every shape, n = 1..10, two travel
+    directions), `FleetCommandSubsystem.test.ts` (a group Move flies a wedge).
   - **Group Move pace (formations F1):** one Move to ships of different
     speeds flies the group at its slowest ship's NO-BOOST top speed
     (`makePilotHandling(...).cruiseSpeed`, upgrades in): each ship's speed
@@ -292,9 +320,10 @@ side, §0). What the owner tells the ship is its fleet ORDERS
 - **Order** (`move`, `stop`, `attack`): a one-off on top of the mode; when it
   completes the mode resumes from where the ship is now. `stop` brakes to a
   halt and guards the spot; a `move`
-  of several ships to one point gives each its own spot in a hex cluster
-  `flockSeparation` apart (`FleetCommandSubsystem.spreadMove`), so they never
-  pile onto one point and shove (RTS stop drift, 2026-11-14).
+  of several ships to one point gives each its own slot of a formation shape
+  (default a wedge), `flockSeparation` apart (`FleetCommandSubsystem.spreadMove`,
+  "Group Move shapes" in section 0), so they never pile onto one point and
+  shove (RTS stop drift, 2026-11-14).
 - **Salvage order** (`salvage { targetId }`): only a live wreck piece (kind 4) or scrap (kind 3, never a loot pod) by its `swarm-<n>` id; ships with a mining tool (`hasMiningTool`) take it, the rest of the command escort the first of them; no miner ⇒ nothing (`features/fleetSalvageOrder.ts`). Salvage groups lock and fire on the piece, guns never (`features/wingmanSalvage.ts`; Hold fire stops only the guns); the hull travels into reach, holds, retargets along the piece's split lineage and finishes when the wreck is gone, the hold is full or nothing left is workable (`features/wingmanSalvageOrder.ts`), sending fleet status on retarget and finish. What it cuts reaches the hold through `LootCollectors.forEachSalvager` / `LootSubsystem.collectTick`; no auto-unload. The panel reads the hull as "Salvaging" (`orderKind === 'salvage'` in `fleet/fleetView.ts` `describeActivity`; a retreat still says why).
 - **Stance** (`aggressive`, `defensive`, `holdFire`): the brain's attitude
   (`applyHullStance`).
@@ -761,7 +790,7 @@ slice 12, §0).
 - Size-dependent radii from `shipTuning` (`guardRadiusMin`, `wingmanArrive`, #18); stats via `wingmanConfigFor(kind, statAlloc, fireRange?)` (also carries `aiRole` for hunt sensor range and morale weights).
 - **Modes (slice 8):** `setMode(caller, ids, mode, { x?, y?, route?, escortId? })` mirrors the `set_mode` wire message. An escort target may be ANY live ship (owner 2026-11-27): a fleet hull of any owner (`ownerOf` non-null), the one the caller flies (`pilotShipOf`), or a ship the optional `isLiveShip` hook vouches for (the room: a swarm DRONE record, i.e. an NPC ship, or a pilot's live active ship by shipInstanceId); never the ship itself, a rock, pod, structure, wreck or unknown id, which leave that ship defending where it is. Stance rules are unchanged: escorting a neutral starts no fight, and a hit on a foreign escorted ship turns no escorts (`ownedHullRetaliates` marks only the hit ship's owner's ships). `set_mode` maps the client's names into the fleet's id space (a pilot's playerId → their active shipInstanceId, `swarm-<n>` → the swarm record id) and the status stream maps them back (`wireShipId`). An escorted NPC's eviction (`SwarmEvictor` `escortGone`) re-applies its escorts (`reapplyEscortsOf`), so they hold where they are, like an escorted fleet hull leaving. Lock: `tests/integration/sectorRoom/escortAnyShip.test.ts`. Hunt asks the optional `nearestHostile(shipId, x, y, range, out)` hook (target choice belongs to the room / targeting slice).
 - **Squads (slice 15b; flying since Part B slice 10, §0):** members follow the squad LEADER as a loose pack (`formSquad(caller, ids)`, roles re-applied on form / leader change / member removal / squad mode). A command whose ids cover every AI-flown member is SQUAD-WIDE: an order goes to the leader only (members' orders cleared), a mode becomes `squad.mode` (flown by the leader, re-applied to any new AI leader), stance goes to all. A subset: orders go to those ships, which rejoin their slots after; a MODE takes those ships out of the squad. Members follow the AI leader's `targetId` per stance. **Pilot-led:** if `pilotShipOf(owner)` is a squad member that is not attached, it becomes `leaderId` and the members form up on it (resolved through the room's `resolvePoseInto`; attached ships resolve through `readPose`); on release (re-`attach`) it leads as AI on the squad mode. The room must call `detach(id, { keepSquad: true })` when the owner takes a member's helm, and `forgetSquadMember(id)` when a pilot-flown member dies / is abandoned. `statusFor` rows carry `squadLeaderId`. Lock: `FleetCommandSubsystem.squads.test.ts` (real `PhysicsWorld`, input held between re-plans like the worker).
-- **Group moves spread (RTS stop drift, 2026-11-14):** a `move` that sends 2+ ships (loose ships and whole squads' leaders) to one point gives each its own spot (`spreadMove`: hex cluster spaced by the largest mover's `shipTuning(kind).flockSeparation`, #18; outermost ship picks first, nearest its place in the group), through the entry's reused `moveOrder` (no allocation). Sent to one point they arrived hull to hull and shoved. Lock: `FleetCommandSubsystem.test.ts`, `tests/integration/sectorRoom/wingmanStopSettles.test.ts`.
+- **Group moves spread (RTS stop drift, 2026-11-14):** a `move` that sends 2+ ships (loose ships and whole squads' leaders) to one point gives each its own spot (`spreadMove`: the slots of a formation shape, default wedge, spaced by the largest mover's `shipTuning(kind).flockSeparation`, #18; outermost ship picks first, nearest its place in the group, then an uncross pass; "Group Move shapes" in section 0), through the entry's reused `moveOrder` (no allocation). Sent to one point they arrived hull to hull and shoved. Lock: `FleetCommandSubsystem.test.ts`, `tests/integration/sectorRoom/wingmanStopSettles.test.ts`.
 - Kill switch `EQX_DISABLE_WINGMEN=1` (attach is a no-op). Lock: `FleetCommandSubsystem.test.ts`.
 - **Fleet warp** (`engage_transit.shipIds`) is a `TransitOrchestrator` branch keyed per GROUP, never a fleet order: its only drop point is `detachWingman` → `dropHull`; every fleet order / mode / stance handler calls `fleetCommandIssued`, and `reclaimLingeringHull` calls `noteTakeControls` before its detach. Story: [fleet-command](../../src/server/fleet-command.md) "Fleet warp".
 - **Wired into `SectorRoom` (slice 4; the AI-pilot half lives in `rooms/features/wingmanPilots.ts`):** every LINGERING hull is AI-flown. `attachWingman(id)` runs at every entry into `lingeringSlots` (spectate/pilot-swap displace, onJoin fresh-spawn displace, snapshot restore, cross-sector `receiveLingeringHull`, after the REKEY/SPAWN) and `detachWingman(id)` at every exit (reclaim BEFORE the REKEY back, quiet teleporter removal, abandon→scrap, lingering death via `onLingeringHullDeath`, `evictOwnerlessShip`). Adding a new `lingeringSlots.set` / `.delete`? Call the matching helper next to it. Detach posts neutral controls so a queued wingman INPUT can't become the reclaimed hull's held input.

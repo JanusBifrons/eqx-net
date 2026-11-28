@@ -120,7 +120,7 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
 
 describe('growBase deck option (base platforms 23)', () => {
   it('bumps the growth version', () => {
-    expect(BASE_GROWTH_VERSION).toBe(33);
+    expect(BASE_GROWTH_VERSION).toBe(37);
   });
 
   it('flag off: output byte-identical to before the slice (default and explicit false)', () => {
@@ -167,10 +167,12 @@ describe('growBase deck option (base platforms 23)', () => {
       expect(seen.size).toBe(have.size);
       // Every building stands on a plate that exists (the deck rule above
       // checks it too), and the base keeps what it bought (bar the fence and
-      // its own connectors).
+      // its own connectors). Generators and roads are left out: a dense deck
+      // may meet the same draw with fewer, bigger generators (a reactor for
+      // several solars) once wide option-B leaves crowd the plates.
       // (A fence post or gate on the deck's outer seam touches it from outside.)
       for (const p of b.placements) if (!FENCE.has(p.kind)) expect(plates.plateAtWorld('o', p.x, p.y), `${p.kind} on a plate`).toBe(true);
-      const bought = (g: GrownBase) => g.placements.filter((p) => !isConnectorKind(p.kind) && p.kind !== 'shield_pylon' && p.kind !== 'shield_gate').length;
+      const bought = (g: GrownBase) => g.placements.filter((p) => !isConnectorKind(p.kind) && p.kind !== 'shield_pylon' && p.kind !== 'shield_gate' && p.kind !== 'road' && !(p.kind !== 'capital' && getStructureKind(p.kind).powerOutput > 0)).length;
       expect(bought(b)).toBeGreaterThanOrEqual(bought(flat) - 2);
       expect(b.netPower).toBeGreaterThanOrEqual(0);
     });

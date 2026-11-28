@@ -229,11 +229,13 @@ export const SHOWCASE_DEFENCE_OPTS = {
     { kind: 'connector', x: -400, y: 0 },
     { kind: 'connector', x: 400, y: 600 },
     { kind: 'connector', x: 0, y: -400 },
-    // Side solars stand on end (300 u wide) beside their relays.
-    { kind: 'solar', x: 650, y: 0, rot: 90 },
-    { kind: 'solar', x: -650, y: 0, rot: 90 },
-    { kind: 'solar', x: -400, y: 750 },
-    { kind: 'battery', x: 700, y: 650 },
+    // Side solars stand on end (916 u wide) beside their relays; the north
+    // one sits past the crane bay pad.
+    { kind: 'solar', x: 1050, y: 0, rot: 90 },
+    { kind: 'solar', x: -1050, y: 0, rot: 90 },
+    { kind: 'solar', x: -300, y: 1050 },
+    // The battery's option-B parts (634×276, structure shapes A-power) sit east of the relay.
+    { kind: 'battery', x: 850, y: 650 },
     { kind: 'shield_pylon', x: -300, y: -560 },
     { kind: 'shield_pylon', x: 300, y: -560 },
     { kind: 'laser_bolt_turret', x: -150, y: -400 },
@@ -370,8 +372,8 @@ const COASTAL_PLANT: ReadonlyArray<{ kind: StructureKindId; x: number; y: number
   { kind: 'capital', x: 0, y: -1400, rot: 180 }, // turned as when it had a crane bay pad (kept since S9)
   { kind: 'connector', x: 700, y: -1400 },
   { kind: 'connector', x: -700, y: -1400 },
-  { kind: 'reactor', x: 700, y: -2000 },
-  { kind: 'reactor', x: -700, y: -2000 },
+  { kind: 'reactor', x: 900, y: -2100 },
+  { kind: 'reactor', x: -900, y: -2100 },
 ];
 const COASTAL_STOCK = { munitions: 400, fuel: 400 } as const;
 /** Relays along y = SPINE_Y every 600 u (inside the 600 u edge-to-edge link

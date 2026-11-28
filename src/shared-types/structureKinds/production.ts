@@ -32,7 +32,7 @@ export const RECLAIMER: StructureKind = {
   id: 'reclaimer',
   displayName: 'Reclaimer',
   description: 'Breaks salvage down into minerals, with some alloy. A leaf node.',
-  radius: 157, // bounding circle of the 240×200 footprint
+  radius: 291, // bounding circle of the option-B parts (494×304; `structureFootprintHalf`)
   footprint: { w: 240, h: 200 },
   deckSlot: 'small',
   maxHealth: 1200,
@@ -151,7 +151,7 @@ export const FREIGHT_DOCK: StructureKind = {
   id: 'freight_dock',
   displayName: 'Freight Dock',
   description: 'Where trade convoys dock; holds cargo and sets import and export orders. A leaf node.',
-  radius: 539, // bounding circle of the 1000×400 footprint (Ladder A medium)
+  radius: 453, // bounding circle of the option-B parts (`structureFootprintHalf`; was 539, the 1000×400 catalogue box)
   footprint: { w: 1000, h: 400 },
   deckSlot: 'hex',
   // No landing pad (structure shapes S8b): its option-B shape is live
@@ -173,7 +173,7 @@ export const DEEP_CORE_RIG: StructureKind = {
   id: 'deep_core_rig',
   displayName: 'Deep Core Rig',
   description: 'A huge mining platform: drills a large asteroid for minerals and crystal. A hub (4 links); rare.',
-  radius: 538, // bounding circle of the 760×760 footprint
+  radius: 706, // bounding circle of the option-B parts (944×1050; `structureFootprintHalf`)
   footprint: { w: 760, h: 760 },
   deckSlot: 'hex',
   maxHealth: 8000,
@@ -204,7 +204,7 @@ export const ORE_PROCESSING_COMPLEX: StructureKind = {
   id: 'ore_processing_complex',
   displayName: 'Ore Processing Complex',
   description: 'A huge refinery: smelts alloy and grows silicon in bulk, with better yields. A hub (4 links); rare.',
-  radius: 517, // bounding circle of the 840×600 footprint
+  radius: 665, // bounding circle of the option-B parts (840×1030; `structureFootprintHalf`)
   footprint: { w: 840, h: 600 },
   deckSlot: 'hex',
   maxHealth: 9000,
@@ -221,7 +221,7 @@ export const ASSEMBLY_PLANT: StructureKind = {
   id: 'assembly_plant',
   displayName: 'Assembly Plant',
   description: 'A huge plant that assembles machinery or consumer goods (needs a blueprint). A hub (4 links); rare.',
-  radius: 553, // bounding circle of the 900×640 footprint
+  radius: 676, // bounding circle of the option-B parts (900×1008; `structureFootprintHalf`)
   footprint: { w: 900, h: 640 },
   deckSlot: 'hex',
   maxHealth: 10000,
@@ -257,7 +257,7 @@ export const AUTOCANNON_TURRET: StructureKind = {
   id: 'autocannon_turret',
   displayName: 'Autocannon Turret',
   description: 'Fires kinetic shells at hostiles in range. Uses munitions from base storage. A leaf node.',
-  radius: 114, // bounding circle of the 160×160 footprint
+  radius: 295, // bounding circle of the option-B parts (540×236; `structureFootprintHalf`)
   footprint: { w: 160, h: 160 },
   deckSlot: 'small',
   maxHealth: 1400,

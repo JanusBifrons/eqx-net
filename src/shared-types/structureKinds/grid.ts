@@ -85,8 +85,8 @@ export const SOLAR: StructureKind = {
   id: 'solar',
   displayName: 'Solar Panel',
   description: 'Power generator. Attaches to a hub and feeds the grid once built.',
-  radius: 693, // bounding circle of the option-B parts (1040×916; `structureFootprintHalf`)
-  footprint: { w: 700, h: 300 }, // the outline box the parts are scaled from
+  radius: 667, // bounding circle of the option-B parts (1000×880; `structureFootprintHalf`)
+  footprint: { w: 700, h: 300 },
   deckSlot: 'hex',
   maxHealth: 300,
   maxConnections: 1,
@@ -103,7 +103,7 @@ export const MINER: StructureKind = {
   id: 'miner',
   displayName: 'Mining Tower',
   description: 'Drills asteroids in range for minerals (power-gated). A leaf node.',
-  radius: 170, // bounding circle of the 240×240 footprint
+  radius: 314, // bounding circle of the option-B parts (528×338; `structureFootprintHalf`)
   footprint: { w: 240, h: 240 },
   deckSlot: 'small',
   maxHealth: 2000,
@@ -174,7 +174,7 @@ export const BATTERY: StructureKind = {
   displayName: 'Battery',
   description:
     'Stores surplus power and discharges to keep the grid running through a deficit. A leaf node.',
-  radius: 135, // bounding circle of the 190×190 footprint
+  radius: 346, // bounding circle of the option-B parts (634×276; the catalogue box stays 190×190)
   footprint: { w: 190, h: 190 },
   deckSlot: 'small',
   maxHealth: 800,
@@ -223,7 +223,7 @@ export const LASER_BOLT_TURRET: StructureKind = {
   id: 'laser_bolt_turret',
   displayName: 'Bolt Turret',
   description: 'Fires travelling bolts at hostile drones in range (power-gated). A leaf node.',
-  radius: 107, // bounding circle of the 150×150 footprint
+  radius: 348, // bounding circle of the option-B parts (652×242; `structureFootprintHalf`)
   footprint: { w: 150, h: 150 },
   deckSlot: 'small',
   maxHealth: 600,
@@ -261,7 +261,7 @@ export const MISSILE_TURRET: StructureKind = {
   id: 'missile_turret',
   displayName: 'Missile Turret',
   description: 'Launches homing missiles at hostile drones in range (power-gated). A leaf node.',
-  radius: 135, // bounding circle of the 190×190 footprint
+  radius: 345, // bounding circle of the option-B parts (660×197; `structureFootprintHalf`)
   footprint: { w: 190, h: 190 },
   deckSlot: 'small',
   maxHealth: 800,
