@@ -18,8 +18,9 @@ import { artSettled } from './capitals.js';
  *  2. tap the Move hex, then tap a point on the far side of the battleship,
  *     so the straight line from the wing to it runs through the hull;
  *  3. watch the wing fly round the battleship and settle on the point.
- * The camera is the command view's own, zoomed out (`zoom`) as a player
- * would to see the whole pass; `?touchviz=1` draws the fingers.
+ * The camera is the command view's own at its zoom-out floor; the player
+ * first pans the map up (a quick drag) so the stern and the open water
+ * round it are in view. `?touchviz=1` draws the fingers.
  */
 interface Hull { id: string; kind: string; x: number; y: number; sx: number; sy: number }
 
@@ -77,7 +78,7 @@ export const moveRoundShip: Shot = {
   viewport: 'phone-landscape',
   target: {
     room: 'battle-mixed',
-    params: { shipKind: 'battleship', startMode: 'command', art: 'machined', fx: 'new', zoom: 0.02, touchviz: 1 },
+    params: { shipKind: 'battleship', startMode: 'command', art: 'machined', fx: 'new', zoom: 0.03, touchviz: 1 },
   },
   hud: 'full',
   durationMs: 60_000,
@@ -97,6 +98,18 @@ export const moveRoundShip: Shot = {
     const t0 = Date.now();
     const mark = (what: string): void => ctx.log(`  [move-round ${((Date.now() - t0) / 1000).toFixed(1)} s] ${what}`);
     await ctx.sleep(1500);
+
+    // 0. Pan the map up (a quick drag, before the hold that starts a box):
+    //    the battleship fills the height at the zoom floor, so this brings
+    //    its stern and the water round it up into the open middle.
+    {
+      const vw = page.viewportSize()!.width, vh = page.viewportSize()!.height;
+      const p = pad.finger();
+      await p.down(0.4 * vw, 0.62 * vh);
+      await p.dragTo(0.4 * vw, 0.62 * vh - 0.3 * vh, { ms: 300 });
+      await p.up();
+      await ctx.sleep(900);
+    }
 
     // 1. Hold still, then drag a box round the fighter wing.
     const hs = await ownHulls(page);
@@ -123,29 +136,31 @@ export const moveRoundShip: Shot = {
     const fx = fighters.reduce((a, h) => a + h.x, 0) / fighters.length;
     const fy = fighters.reduce((a, h) => a + h.y, 0) / fighters.length;
     const R = getShipKind('battleship').radius;
-    // A player taps open map, never a HUD button: try points past the hull
-    // (the line from the wing still runs through it) until one is on the
-    // game surface and clear of the HUD.
-    const base = Math.atan2(bs.y - fy, bs.x - fx);
-    let gx = 0, gy = 0;
+    // A player taps open map in the middle of the screen (clear of the tabs,
+    // the order hexes and the rail, so the wing stays in view), on the far
+    // side of the battleship so the straight line runs through the hull.
+    // Screen px per game unit and the y sign, from the live camera.
+    const bS = (await screenOf(page, bs.x, bs.y))!, bX = (await screenOf(page, bs.x + 1000, bs.y))!, bY = (await screenOf(page, bs.x, bs.y + 1000))!;
+    const kx = (bX.x - bS.x) / 1000, ky = (bY.y - bS.y) / 1000;
+    let gx = 0, gy = 0, best = -1;
     let tap: { x: number; y: number } | null = null;
-    search: for (const past of [R + 2500, R + 1800, R + 1200]) {
-      for (const off of [0, 0.25, -0.25, 0.5, -0.5]) {
-        const px = bs.x + Math.cos(base + off) * past, py = bs.y + Math.sin(base + off) * past;
-        // The straight line wing → point must cross the hull.
+    const vw = page.viewportSize()!.width, vh = page.viewportSize()!.height;
+    for (let sy = 0.25 * vh; sy <= 0.75 * vh; sy += 12) {
+      for (let sx = 0.2 * vw; sx <= 0.65 * vw; sx += 12) {
+        const px = bs.x + (sx - bS.x) / kx, py = bs.y + (sy - bS.y) / ky;
+        const dB = Math.hypot(px - bs.x, py - bs.y);
+        if (dB < R + 1000) continue;
+        // Far side of the battleship from the wing ...
+        if ((px - bs.x) * (bs.x - fx) + (py - bs.y) * (bs.y - fy) <= 0) continue;
+        // ... and the straight line wing → point runs through the hull.
         const lx = px - fx, ly = py - fy, ll = Math.hypot(lx, ly);
-        if (Math.abs((bs.x - fx) * ly - (bs.y - fy) * lx) / ll > 0.7 * R) continue;
-        const s = await screenOf(page, px, py);
-        if (!s) continue;
-        const clear = await page.evaluate(([sx, sy]) => {
-          const vw = window.innerWidth, vh = window.innerHeight;
-          // Open middle of the screen: clear of the tabs (top left), the
-          // order hexes (bottom right) and the rail, so the wing stays in view.
-          if (sx < 0.2 * vw || sy < 0.2 * vh || sx > 0.65 * vw || sy > 0.8 * vh) return false;
-          const el = document.elementFromPoint(sx, sy);
+        if (Math.abs((bs.x - fx) * ly - (bs.y - fy) * lx) / ll > 0.5 * R) continue;
+        if (dB <= best) continue;
+        const clear = await page.evaluate(([cx, cy]) => {
+          const el = document.elementFromPoint(cx, cy);
           return !!el && !!el.closest('[data-testid="game-surface"]');
-        }, [s.x, s.y] as const).catch(() => false);
-        if (clear) { gx = px; gy = py; tap = s; break search; }
+        }, [sx, sy] as const).catch(() => false);
+        if (clear) { best = dB; gx = px; gy = py; tap = { x: sx, y: sy }; }
       }
     }
     if (tap) await pad.finger().tap(tap.x, tap.y);
