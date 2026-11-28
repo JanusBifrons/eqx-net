@@ -535,19 +535,22 @@ export function structureRowsForTests(state: StructureRowsState, slice: readonly
 
 /** Perf scene `base-flow`: a working player base whose cables carry flow every
  *  grid pulse. The Capital (pad west) feeds three arms through connectors:
- *  north and south each hold two Miners on rocks plus a three-Solar spur, east
- *  is five Solars, turned on end (300 u wide). 1490 power for 240 of Miners,
- *  so every Miner drills and its minerals ride the cables to the Capital each
- *  second. */
+ *  north and south each hold two Miners on rocks plus a three-Solar spur (a
+ *  pair on one relay, the end Solar on the next), east is a relay spine with
+ *  two Solar pairs and an end Solar. The option-B Solars (1040×916) need the
+ *  spur and spine relays: three Solars no longer fit round one Connector.
+ *  1490 power for 240 of Miners, so every Miner drills and its minerals ride
+ *  the cables to the Capital each second. */
 function baseFlowArm(sy: 1 | -1): { kind: string; x: number; y: number }[] {
   return [
     { kind: 'connector', x: 0, y: 470 * sy },
     { kind: 'miner', x: -400, y: 800 * sy },
     { kind: 'miner', x: 400, y: 800 * sy },
     { kind: 'connector', x: 0, y: 1000 * sy },
-    { kind: 'solar', x: -430, y: 1320 * sy },
-    { kind: 'solar', x: 430, y: 1320 * sy },
-    { kind: 'solar', x: 0, y: 1700 * sy },
+    { kind: 'solar', x: -650, y: 1400 * sy },
+    { kind: 'solar', x: 650, y: 1400 * sy },
+    { kind: 'connector', x: 0, y: 1650 * sy },
+    { kind: 'solar', x: 0, y: 2400 * sy },
   ];
 }
 export const BASE_FLOW_OPTS = {
@@ -555,23 +558,23 @@ export const BASE_FLOW_OPTS = {
     { kind: 'capital', x: 0, y: 0, rot: 90 },
     ...baseFlowArm(1),
     ...baseFlowArm(-1),
+    // The east spine first, then its Solars (each takes a face of its relay).
     { kind: 'connector', x: 470, y: 0 },
-    // The relay before its flanking Solars: their cables fan out from the
-    // first connector, and the spine must stay a cable width clear of them.
     { kind: 'connector', x: 1000, y: 0 },
-    { kind: 'solar', x: 800, y: -450, rot: 90 },
-    { kind: 'solar', x: 800, y: 450, rot: 90 },
-    // The end Solar first, a little below the axis so it takes the lower east
-    // face (one cable per connector socket); the upper flank's cable then has the
-    // upper east face, a cable width clear of it.
-    { kind: 'solar', x: 1700, y: -40, rot: 90 },
-    { kind: 'solar', x: 1300, y: 450, rot: 90 },
-    { kind: 'solar', x: 1300, y: -450, rot: 90 },
+    { kind: 'connector', x: 1600, y: 0 },
+    { kind: 'connector', x: 2200, y: 0 },
+    { kind: 'connector', x: 2800, y: 0 },
+    { kind: 'solar', x: 1700, y: -700 },
+    { kind: 'solar', x: 1700, y: 700 },
+    { kind: 'solar', x: 2700, y: -750, rot: 90 },
+    { kind: 'solar', x: 2700, y: 750, rot: 90 },
+    { kind: 'solar', x: 3700, y: 0 },
   ],
   prebuiltStructuresOwner: 'perf-base',
-  /** One rock beside each Miner (≈ 460 u, inside its 800 u range). */
+  /** One rock beside each Miner (≈ 600 u, inside its 800 u range), outboard
+   *  of it and clear of every Solar. */
   scenarioAsteroids: [
-    { x: -750, y: 1100, radius: 40 }, { x: 750, y: 1100, radius: 40 },
-    { x: -750, y: -1100, radius: 40 }, { x: 750, y: -1100, radius: 40 },
+    { x: -1000, y: 750, radius: 40 }, { x: 1000, y: 750, radius: 40 },
+    { x: -1000, y: -750, radius: 40 }, { x: 1000, y: -750, radius: 40 },
   ],
 };
