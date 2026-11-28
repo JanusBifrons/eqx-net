@@ -6,6 +6,9 @@
  * grab radius reaches there (a hull parked on the pad, the Capital's own tap
  * slop over the pad's inner strip) must not swallow the course. A tap on the
  * Capital's body still opens its card.
+ *
+ * structure-shapes S9: the Capital lost its crane bay (hover drop); the
+ * freight dock is the only pad kind, so the cases run on a dock.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { RendererInputController } from './rendererInputController.js';
@@ -33,13 +36,14 @@ function setup(mirror: RenderMirror) {
   return { ctl, feedback };
 }
 
-/** base-build-test: the Capital at (0, 0) turned 90°, its pad west, centre
- *  (-410, 0), spanning x -530..-290; I fly a Mining Skiff 285 u short of it. */
+/** A freight dock at (0, 0) turned 90°, its pad west, centre (-460, 0),
+ *  spanning x -710..-210 (body x -200..200, a 10 u gap); I fly a Mining Skiff 285 u
+ *  short of it. */
 function mirror(extraShips: Array<[string, { kind: string; x: number; y: number }]> = []): RenderMirror {
   return {
     localPlayerId: 'me',
-    ships: new Map([['me', { kind: 'mining-skiff', x: -695, y: 0 }], ...extraShips]),
-    swarm: new Map([[1, { kind: 2, shipKind: 'capital', radius: 396, x: 0, y: 0, angle: Math.PI / 2 }]]),
+    ships: new Map([['me', { kind: 'mining-skiff', x: -745, y: 0 }], ...extraShips]),
+    swarm: new Map([[1, { kind: 2, shipKind: 'freight_dock', radius: 539, x: 0, y: 0, angle: Math.PI / 2 }]]),
   } as unknown as RenderMirror;
 }
 
@@ -52,28 +56,28 @@ function tap(ctl: RendererInputController, gameX: number, gameY: number): void {
 
 describe('Fly mode: a tap on a crane bay pad sets the helm course', () => {
   it('a hull parked on the pad does not swallow the course tap', () => {
-    const { ctl, feedback } = setup(mirror([['hull-2', { kind: 'fighter', x: -410, y: 0 }]]));
-    tap(ctl, -410, 10);
+    const { ctl, feedback } = setup(mirror([['hull-2', { kind: 'fighter', x: -460, y: 0 }]]));
+    tap(ctl, -460, 10);
     expect(feedback.helmCourseSeq).toBe(1);
-    expect(feedback.helmCourseX).toBe(-410);
+    expect(feedback.helmCourseX).toBe(-460);
     expect(feedback.helmCourseY).toBe(10);
     expect(ctl._focusId).toBeNull();
   });
 
-  it("the pad's strip beside the Capital is a course, not the Capital", () => {
+  it("the pad's strip beside the dock is a course, not the dock", () => {
     const { ctl, feedback } = setup(mirror());
-    tap(ctl, -298, 40);
+    tap(ctl, -215, 40);
     expect(feedback.helmCourseSeq).toBe(1);
     expect(ctl._focusId).toBeNull();
   });
 
   it('the open pad is a course', () => {
     const { ctl, feedback } = setup(mirror());
-    tap(ctl, -410, 0);
+    tap(ctl, -460, 0);
     expect(feedback.helmCourseSeq).toBe(1);
   });
 
-  it("a tap on the Capital's body still opens its card (no course)", () => {
+  it("a tap on the dock's body still opens its card (no course)", () => {
     const { ctl, feedback } = setup(mirror());
     tap(ctl, -100, 0);
     expect(feedback.helmCourseSeq).toBe(0);

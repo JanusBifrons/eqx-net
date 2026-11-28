@@ -63,10 +63,10 @@ describe('build mirror — the shared local→world transform (4A)', () => {
     }
   });
 
-  it('keep-clear pads go through the same transform (mirror flips the pad offset)', () => {
+  it('keep-clear pads go through the same transform (the freight dock apron; mirror flips the pad offset)', () => {
     for (const rot of [0, 90, 180, 270]) {
-      const plain = { ...keepClearBox('capital', CX, CY, rot)! };
-      const flipped = { ...keepClearBox('capital', CX, CY, rot, true)! };
+      const plain = { ...keepClearBox('freight_dock', CX, CY, rot)! };
+      const flipped = { ...keepClearBox('freight_dock', CX, CY, rot, true)! };
       expect(flipped.hw).toBe(plain.hw);
       expect(flipped.hh).toBe(plain.hh);
       // The pad's local offset (cx, cy) maps through structureLocalToWorld.

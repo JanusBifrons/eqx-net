@@ -1,14 +1,12 @@
 /**
- * restyle/bay-reach — a ship parked on its own Capital's crane bay is "at"
- * that Capital for module install and repair (`nearStorage`: the deposit
- * circle OR the structure's own crane bay). The bay is the Capital's only
- * drop-off (3f) and lies past the 400 u circle (centre 410 u out, far edge
- * 490), so a pilot who parks at home to unload must be able to repair and
- * install there too. A ship 600 u off the Capital's side (not on the bay)
- * still can't.
+ * restyle/bay-reach, then structure-shapes S9: module install and repair at
+ * the Capital. The Capital has no crane bay since S9 (owner decision 8: hover
+ * drop, like a Cargo Bay), so "at" the Capital (`nearStorage`) is its 400 u
+ * deposit circle: a ship hovering there to unload can repair and install.
+ * Where the old bay's far edge was (485 u out), or 600 u off the side, it
+ * can't.
  *
- * Capital at (0, 0), rot 0: its bay is `CAPITAL.keepClear`, centre world
- * (0, 410) (`CAPITAL_BAY`).
+ * Capital at (0, 0), rot 0.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -18,7 +16,7 @@ import type { SectorState } from '../../../src/server/rooms/schema/SectorState.j
 import type { StructureRecord } from '../../../src/server/structures/StructureRegistry.js';
 import type { BlueprintResult } from '../../../src/shared-types/blueprints.js';
 import { legacyBlueprintItem } from '../../../src/shared-types/items.js';
-import { CAPITAL_BAY, DOCK_BAY_INSET } from '../../../src/core/articulation/rigCatalogue.js';
+import { DEPOSIT_RANGE } from '../../../src/server/cargo/storageReach.js';
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -29,10 +27,7 @@ async function until(pred: () => boolean, ms: number): Promise<boolean> {
   return pred();
 }
 
-/** The bay's far edge (5 u inside the served band): 485 u from the centre. */
-const FAR_Y = CAPITAL_BAY.cy + CAPITAL_BAY.padHalfH - DOCK_BAY_INSET - 5;
-
-describe('SectorRoom integration — repair and install from the Capital\'s crane bay', () => {
+describe('SectorRoom integration — repair and install hovering by the Capital', () => {
   let harness: SectorTestHarness | undefined;
   afterEach(async () => {
     if (harness) await harness.cleanup();
@@ -42,8 +37,8 @@ describe('SectorRoom integration — repair and install from the Capital\'s cran
   async function boot(x: number, y: number): Promise<{ cr: Room<SectorState>; cap: StructureRecord; shipId: string; capEid: number }> {
     const pid = randomUUID();
     harness = await bootSectorTestServer({ sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [] });
-    // Ship first, then the Capital placed around it (a join never spawns
-    // within a hull's clearance of a structure; the bay is closer than that).
+    // Ship first, then the Capital placed beside it (a join never spawns
+    // within a hull's clearance of a structure).
     // The Capital is placed from its packed crate in the hold (#1000).
     const cr = await harness.connectActive(pid, { spawnX: x, spawnY: y, shipKind: 'fighter', initialHull: 50, initialWallet: 1000, initialCargo: withCapitalCrates() });
     let shipId = '';
@@ -73,9 +68,9 @@ describe('SectorRoom integration — repair and install from the Capital\'s cran
     return harness!.getServerRoom()!.state.ships.get(shipId)!.health;
   }
 
-  for (const [label, x, y] of [['the bay centre', 0, CAPITAL_BAY.cy], ['the bay\'s far edge', 0, FAR_Y]] as const) {
-    it(`a ship parked on ${label} (${Math.round(Math.hypot(x, y))} u out) can repair and install`, { timeout: 40_000 }, async () => {
-      expect(Math.hypot(x, y), 'past the 400 u circle').toBeGreaterThan(400);
+  for (const [label, x, y] of [['its +y side', 0, 340], ['its -x side', -340, 0]] as const) {
+    it(`a ship hovering by ${label} (340 u out) can repair and install`, { timeout: 40_000 }, async () => {
+      expect(Math.hypot(x, y), 'inside the 400 u circle').toBeLessThan(DEPOSIT_RANGE);
       const { cr, shipId, capEid } = await boot(x, y);
       cr.send('repair_ship', { type: 'repair_ship' });
       expect(await until(() => healthOf(shipId) > 50, 5_000), 'repair at home').toBe(true);
@@ -84,7 +79,16 @@ describe('SectorRoom integration — repair and install from the Capital\'s cran
     });
   }
 
-  it('a ship 600 u off the Capital\'s side (not on the bay) can neither repair nor install', { timeout: 40_000 }, async () => {
+  it('where the old crane bay far edge was (485 u out) it cannot: no bay since S9', { timeout: 40_000 }, async () => {
+    const { cr, shipId, capEid } = await boot(0, 485);
+    cr.send('repair_ship', { type: 'repair_ship' });
+    await new Promise((res) => setTimeout(res, 400));
+    expect(healthOf(shipId)).toBe(50);
+    const r = await install(cr, capEid);
+    expect(r.ok).toBe(false);
+  });
+
+  it('a ship 600 u off the Capital\'s side can neither repair nor install', { timeout: 40_000 }, async () => {
     const { cr, shipId, capEid } = await boot(600, 0);
     cr.send('repair_ship', { type: 'repair_ship' });
     await new Promise((res) => setTimeout(res, 400));

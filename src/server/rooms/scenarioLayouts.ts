@@ -17,9 +17,9 @@
  *
  *   Capital 50 + 2 Solars 60 − Miner 60 − Turret 15 = +35 ⇒ powered.
  *   An asteroid sits in the Miner's range; a drone in the Turret's range.
- *   The Capital is turned 90° so its crane bay (structure-restyle 3i, its
- *   `keepClear` pad) opens WEST onto empty space: at rot 0 the pad covers
- *   Connector N and both Solars and placement drops them (`overlap-pad`).
+ *   The Capital is turned 90°: it once had a crane bay pad (structure-restyle
+ *   3i) opening WEST onto empty space. Since structure-shapes S9 it has no
+ *   pad (hover drop); the turn is kept so the layout is unchanged.
  *   `prebuiltLayouts.test.ts` guards every layout here.
  *
  * Also here: applying a layout (`seedStructureScenario`, the testMode room
@@ -86,7 +86,7 @@ export const GATE_TEST_PREBUILT = [
 ] as const;
 
 export const SCENARIO = {
-  /** Turned 90°: its crane bay pad faces west, centre world (-410, 0). */
+  /** Turned 90° (where its old crane bay pad faced west; no pad since S9). */
   capital: { x: 0, y: 0, rot: 90 },
   connectorN: { x: 0, y: 380 },
   connectorS: { x: 0, y: -380 },
@@ -233,10 +233,10 @@ export const RIG_UNLOAD = {
 
 /**
  * structure-restyle 3i stills: "first load home". The pilot's own Capital
- * alone at (0, 0); its built-in crane bay is past its +y edge (pad centre
- * (0, 410)). A film joins south with a load aboard
- * (`?spawnX=0&spawnY=1600&initialAngle=3.1416&initialCargo=`), flies onto the
- * bay and stops; the real bay dwell runs the Capital's crane.
+ * alone at (0, 0). A film joins south with a load aboard
+ * (`?spawnX=0&spawnY=1600&initialAngle=3.1416&initialCargo=`), flies in and
+ * hovers by it; since structure-shapes S9 the Capital takes the hover drop
+ * (no crane bay).
  */
 export const RIG_HOME = {
   sectorKey: 'showcase-rig-home',

@@ -61,10 +61,10 @@ describe('SectorRoom integration — cargo access (C1)', () => {
     let shipId = '';
     for (const [, s] of (r.state as SectorState).ships) if (s.playerId === pid && s.isActive) shipId = s.shipInstanceId;
 
-    // Parked on the Capital's crane bay (bay centre = Capital + (0, 410), 410 u
-    // centre to centre, past the 400 u hover range): the crane would bank a
-    // withdrawal straight back without the manual-cargo rule.
-    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: -410 });
+    // Holding by the Capital (340 u centre to centre, inside the 400 u hover
+    // range; structure-shapes S9: hover drop, no crane bay): the hover drop
+    // would bank a withdrawal straight back without the manual-cargo rule.
+    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: -340 });
     expect(await until(() => [...internal.structureRegistry.all()].some((s) => s.owner === pid), 5_000)).toBe(true);
     const cap = [...internal.structureRegistry.all()].find((s) => s.owner === pid)!;
     cap.hold = { goods: { alloy: 10 }, blueprints: [] };
