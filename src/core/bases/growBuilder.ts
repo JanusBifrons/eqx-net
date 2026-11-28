@@ -1,7 +1,7 @@
 /** The base generator's placement checker (`growBase.ts`, step 2: "Lay
  *  out"): every placement passes the real `placementRejection` and every
  *  edge the real `canConnect`, AS the base is built. */
-import { getStructureKind, isConnectorKind, structureHalfExtents, structureSockets, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isConnectorKind, structureFootprintHalf, structureHalfExtents, structureSockets, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { canConnect, type GridNode } from '../structures/Grid.js';
 import { Connection } from '../structures/Connection.js';
 import {
@@ -266,7 +266,7 @@ export function tallestFrom(kinds: readonly StructureKindId[]): number[] {
  *  below a hub: the biggest third take the hubs' outward slots (a hub seats
  *  up to three), the rest go above and below. At least half a connector. */
 export function upDownGunReach(posts: readonly StructureKindId[], rotOf: (k: StructureKindId) => number): number {
-  const area = (k: StructureKindId): number => getStructureKind(k).footprint.w * getStructureKind(k).footprint.h;
+  const area = (k: StructureKindId): number => structureFootprintHalf(k).hw * structureFootprintHalf(k).hh;
   const upDown = [...posts].sort((a, b) => area(b) - area(a)).slice(Math.ceil(posts.length / 3));
   return Math.max(getStructureKind('connector').footprint.h / 2, ...upDown.map((k) => leafReach(k, rotOf(k))));
 }

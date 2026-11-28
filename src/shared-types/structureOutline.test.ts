@@ -3,6 +3,7 @@ import {
   STRUCTURE_KINDS_LIST,
   STRUCTURE_OUTLINE_FAMILY,
   getStructureKind,
+  structureFootprintHalf,
   structureHullPoints,
   structureOutline,
 } from './structureKinds.js';
@@ -122,12 +123,13 @@ describe('structureOutline', () => {
   });
 
   it('structureHullPoints still returns the footprint box (Stage 3 flips it)', () => {
-    const { w, h } = getStructureKind('solar').footprint;
+    // Solar is a live option-B kind: the box is its parts' bbox (structure shapes S2c).
+    const { hw, hh } = structureFootprintHalf('solar');
     expect(structureHullPoints('solar')).toEqual([
-      { x: -w / 2, y: -h / 2 },
-      { x: w / 2, y: -h / 2 },
-      { x: w / 2, y: h / 2 },
-      { x: -w / 2, y: h / 2 },
+      { x: -hw, y: -hh },
+      { x: hw, y: -hh },
+      { x: hw, y: hh },
+      { x: -hw, y: hh },
     ]);
   });
 

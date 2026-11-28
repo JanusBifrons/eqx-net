@@ -415,7 +415,7 @@ export function wornStripe(c: StyleCtx, pts: Pts, ang: number, off: number, w: n
   let lo = Infinity, hi = -Infinity;
   for (const [x, y] of band) { const s = x * tx + y * ty; lo = Math.min(lo, s); hi = Math.max(hi, s); }
   const r = rng(c.seed * 104729 + salt);
-  const out = artFramePx(c.kindId, c.styleId);
+  const out = c.frame ?? artFramePx(c.kindId, c.styleId);
   let s = lo;
   while (s < hi - 2) {
     const len = Math.min(hi - s, 10 + r() * 26);
