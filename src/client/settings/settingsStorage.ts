@@ -23,6 +23,9 @@ export interface PersistedSettings {
    *  per-user so a future feature can let the player set it. */
   homePosX: number;
   homePosY: number;
+  /** Tactical overlay on in Fly / in Command (separate per view, default off; state/tacticalOverlay.ts). */
+  tacticalFly: boolean;
+  tacticalCommand: boolean;
 }
 
 function isArrivalMode(v: unknown): v is ArrivalMode {
@@ -52,6 +55,8 @@ function decode(parsed: unknown): Partial<PersistedSettings> | null {
   if (typeof obj['homePosY']        === 'number' && Number.isFinite(obj['homePosY'])) {
     out.homePosY = obj['homePosY'];
   }
+  if (typeof obj['tacticalFly']     === 'boolean') out.tacticalFly     = obj['tacticalFly'];
+  if (typeof obj['tacticalCommand'] === 'boolean') out.tacticalCommand = obj['tacticalCommand'];
   return out;
 }
 

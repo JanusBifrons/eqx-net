@@ -44,6 +44,9 @@ export interface FxKillSwitches {
    *  NPC callsign labels (`AI 00F`) and the server-position ghost. Gameplay
    *  visuals are untouched. */
   cleanWorld: boolean;
+  /** `?tactical=1` — dev preview of the tactical overlay (range rings, ticks,
+   *  swing wedges) round the local ship, until its toggle lands. */
+  tacticalDev: boolean;
 }
 
 export function readFxKillSwitches(
@@ -74,5 +77,6 @@ export function readFxKillSwitches(
     // the URL so the worker renderer sees it too; `noselfdmg=0` turns them on.
     selfDmgNumbersDisabled: !/\bnoselfdmg=0\b/.test(search),
     cleanWorld: /\bcleanworld=1\b/.test(search),
+    tacticalDev: /\btactical=1\b/.test(search),
   };
 }

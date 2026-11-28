@@ -69,7 +69,7 @@ import { canManageBuildings } from '../structures/buildingManagement.js';
 import { sendStructureAction, sendUpgradeStructure } from '../structures/structureActionsClient.js';
 import { DECONSTRUCT_HOLD_MS, useManageData } from '../components/StructureManageActions.js';
 import { useHoldPress } from '../components/useHoldPress.js';
-import { useLeftoverActions, useMoreMenu, withLeftovers } from './doHexLeftovers.js';
+import { tacticalHex, useLeftoverActions, useMoreMenu, withLeftovers } from './doHexLeftovers.js';
 
 const CELL_CLASS = 'eqx-do-hex-cell';
 /** Only the clipped hex button takes a touch, never its cell's square box. */
@@ -234,6 +234,8 @@ function TargetHexes({ touch, rendererRef }: SetProps): JSX.Element | null {
 function FleetHexes({ touch, rendererRef }: SetProps): JSX.Element | null {
   const setRightPanel = useUIStore((s) => s.setRightPanel);
   const fleet = useFleetStripItems();
+  const tacticalOn = useUIStore((s) => s.tacticalCommand);
+  const setTactical = useUIStore((s) => s.setTactical);
   const left = useLeftoverActions('fleet', rendererRef);
   const more = useMoreMenu();
   const [sub, setSub] = useState<FleetHexSub>(null);
@@ -246,7 +248,8 @@ function FleetHexes({ touch, rendererRef }: SetProps): JSX.Element | null {
   if (none) {
     return <><DoHexGrid hexes={withLeftovers([], left.extras, more, 'Details')} label="Selection" set="focus" />{left.loot}</>;
   }
-  const hexes = sub === null ? withLeftovers(own, left.extras, more, 'Orders') : own;
+  const tactical = tacticalHex(tacticalOn, (on) => setTactical('command', on));
+  const hexes = sub === null ? withLeftovers(own, left.extras, more, 'Orders', [tactical]) : own;
   const menu = hexes[0]?.key === 'more-panel';
   return (
     <>
@@ -267,6 +270,8 @@ export function sharedFireMode(groups: readonly Pick<FcGroupSummary, 'mode'>[]):
 function FlyHexes({ touchInput }: { touchInput: Pick<TouchInput, 'setBoostHeld'> }): JSX.Element | null {
   const setRightPanel = useUIStore((s) => s.setRightPanel);
   const groups = useUIStore((s) => s.fcGroups);
+  const tacticalOn = useUIStore((s) => s.tacticalFly);
+  const setTactical = useUIStore((s) => s.setTactical);
   const { items, loot, extras } = useLeftoverActions('fly', NO_RENDERER);
   const more = useMoreMenu();
   const [sub, setSub] = useState<FlyHexSub>(null);
@@ -283,7 +288,8 @@ function FlyHexes({ touchInput }: { touchInput: Pick<TouchInput, 'setBoostHeld'>
     openCargo: () => setRightPanel('hold'),
     openMore: () => setRightPanel(useUIStore.getState().selection.focusId !== null ? 'details' : 'contacts'),
   });
-  const hexes = sub === null ? withLeftovers(own, extras, more, 'Details') : own;
+  const tactical = tacticalHex(tacticalOn, (on) => setTactical('fly', on));
+  const hexes = sub === null ? withLeftovers(own, extras, more, 'Details', [tactical]) : own;
   const menu = hexes[0]?.key === 'more-panel';
   return (
     <>

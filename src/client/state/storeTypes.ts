@@ -24,6 +24,7 @@ import type { SectorStructurePresence } from '../../shared-types/galaxyPresence.
 import type { ShieldToggleUi } from './shieldToggleUi.js';
 import type { RightPanelUi } from './rightPanel.js';
 import type { ArtBakeUi } from './artBakeUi.js';
+import type { TacticalUi } from './tacticalOverlay.js';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
@@ -209,7 +210,7 @@ export interface UIHealthStats {
   longtask: { count30s: number; maxMs30s: number };
 }
 
-export interface UIStore extends ShieldToggleUi, RightPanelUi, ArtBakeUi {
+export interface UIStore extends ShieldToggleUi, RightPanelUi, ArtBakeUi, TacticalUi {
   connectionStatus: ConnectionStatus;
   sectorName: string;
   hullPct: number;

@@ -155,26 +155,45 @@ export function useMoreMenu(): MoreMenu {
   return { open, setOpen };
 }
 
+/** The Tactical overlay switch (range rings, turret swings), always behind
+ *  More (owner 2026-11-28); lit while on. A toggle: a tap keeps the More
+ *  sub-set open so the new state shows. */
+export function tacticalHex(on: boolean, setOn: (on: boolean) => void): DoHex {
+  return {
+    key: 'tactical', testId: 'do-hex-tactical', icon: <EqxIcon name="contacts" />, word: 'Tactical',
+    tooltip: on ? 'Tactical: on (range rings, turret swings)' : 'Tactical: off', tone: 'primary',
+    lit: on, onPress: () => setOn(!on), state: on ? 'on' : 'off',
+  };
+}
+
 /** `hexes` with the `extras` added: free cells first (before More), else
  *  behind More as a sub-set (the old More as `panelWord`, the extras, Back).
- *  Pure. */
-export function withLeftovers(hexes: readonly DoHex[], extras: readonly StripAction[], more: MoreMenu, panelWord: string): DoHex[] {
+ *  `pinned` hexes (the Tactical switch) always go behind More, so with any
+ *  pinned the More is always the sub-set; a pinned tap keeps it open. Pure. */
+export function withLeftovers(
+  hexes: readonly DoHex[], extras: readonly StripAction[], more: MoreMenu, panelWord: string,
+  pinned: readonly DoHex[] = [],
+): DoHex[] {
   const xs = extras.map(leftoverHex).filter((h): h is DoHex => h !== null);
-  if (xs.length === 0) return [...hexes];
+  if (xs.length === 0 && pinned.length === 0) return [...hexes];
   const mi = hexes.findIndex((h) => h.key === 'more');
-  if (hexes.length + xs.length <= DO_HEX_MAX || mi < 0) {
-    return mi < 0 ? [...hexes, ...xs] : [...hexes.slice(0, mi), ...xs, ...hexes.slice(mi)];
-  }
-  const moreHex = hexes[mi]!;
+  if (mi < 0) return [...hexes, ...xs, ...pinned];
+  const fits = hexes.length + xs.length <= DO_HEX_MAX;
+  const own = fits ? [...hexes.slice(0, mi), ...xs, ...hexes.slice(mi)] : [...hexes];
+  if (fits && pinned.length === 0) return own;
+  const moreAt = fits ? mi + xs.length : mi;
+  const moreHex = own[moreAt]!;
   if (!more.open) {
-    return hexes.map((h, i) => (i === mi
+    return own.map((h, i) => (i === moreAt
       ? { ...h, tooltip: 'More actions', onPress: () => more.setOpen(true), state: 'menu' }
       : h));
   }
   const close = (fn: () => void) => (): void => { more.setOpen(false); fn(); };
+  const behind = fits ? [] : xs.slice(0, DO_HEX_MAX - 2 - pinned.length);
   return [
     { ...moreHex, key: 'more-panel', testId: 'do-hex-more-panel', word: panelWord, onPress: close(moreHex.onPress) },
-    ...xs.slice(0, DO_HEX_MAX - 2).map((h) => ({ ...h, onPress: close(h.onPress) })),
+    ...behind.map((h) => ({ ...h, onPress: close(h.onPress) })),
+    ...pinned,
     {
       key: 'back', testId: 'do-hex-back', icon: <EqxIcon name="back" />, word: 'Back', tooltip: 'Back',
       tone: 'neutral', role: 'cancel', onPress: () => more.setOpen(false),
