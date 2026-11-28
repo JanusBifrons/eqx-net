@@ -18,7 +18,8 @@ import { artSettled } from './capitals.js';
  *  2. tap the Move hex, then tap a point on the far side of the battleship,
  *     so the straight line from the wing to it runs through the hull;
  *  3. watch the wing fly round the battleship and settle on the point.
- * The camera is the command view's own; `?touchviz=1` draws the fingers.
+ * The camera is the command view's own, zoomed out (`zoom`) as a player
+ * would to see the whole pass; `?touchviz=1` draws the fingers.
  */
 interface Hull { id: string; kind: string; x: number; y: number; sx: number; sy: number }
 
@@ -76,7 +77,7 @@ export const moveRoundShip: Shot = {
   viewport: 'phone-landscape',
   target: {
     room: 'battle-mixed',
-    params: { shipKind: 'battleship', startMode: 'command', art: 'machined', fx: 'new', zoom: 0.03, touchviz: 1 },
+    params: { shipKind: 'battleship', startMode: 'command', art: 'machined', fx: 'new', zoom: 0.02, touchviz: 1 },
   },
   hud: 'full',
   durationMs: 60_000,
@@ -138,7 +139,9 @@ export const moveRoundShip: Shot = {
         if (!s) continue;
         const clear = await page.evaluate(([sx, sy]) => {
           const vw = window.innerWidth, vh = window.innerHeight;
-          if (sx < 40 || sy < 40 || sx > vw - 40 || sy > vh - 40) return false;
+          // Open middle of the screen: clear of the tabs (top left), the
+          // order hexes (bottom right) and the rail, so the wing stays in view.
+          if (sx < 0.2 * vw || sy < 0.2 * vh || sx > 0.65 * vw || sy > 0.8 * vh) return false;
           const el = document.elementFromPoint(sx, sy);
           return !!el && !!el.closest('[data-testid="game-surface"]');
         }, [s.x, s.y] as const).catch(() => false);
