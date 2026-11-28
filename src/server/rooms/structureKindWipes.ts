@@ -23,6 +23,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   17: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
+  // →26 (structure shapes P10): the plate chamber, 2120×2120 → 3451×3638.
+  26: ['teleporter_large'],
 });
 
 export interface StructureMigration<T> {

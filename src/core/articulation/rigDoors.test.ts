@@ -17,7 +17,7 @@ import { AIRLOCK_DOOR_OPEN_TRAVEL, DOOR_LEAF_THICKNESS } from './rigs/fences.js'
 import { DOOR_POS_MAX, gateColliderParts } from '../structures/gateGeometry.js';
 import { doorLeafCount, doorRestPos, gateHitParts, writeDoorLeafParts } from '../structures/doorLeafBoxes.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
-import { PAD_SPECS, isHexPadKind, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
+import { PAD_SPECS, isPolyPadKind, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
 
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
@@ -272,9 +272,10 @@ describe('tp-doors (teleporter chamber)', () => {
       expect(rig.idleClip).toBe(0);
     });
 
-    // The hex chamber (S7) keeps today's leaves until the telescoping doors
-    // (D1); its door stubs are polygons, so the stub check is the square's only.
-    it.skipIf(isHexPadKind(kind))(`${kind}: no clip = OPEN: both doorways fully clear, each leaf inside its wall stub`, () => {
+    // The hex (S7) and plate (P10) chambers keep today's leaves until the
+    // telescoping doors (D1); their door stubs are polygons, so the stub check
+    // is the square's only (no square chamber is left).
+    it.skipIf(isPolyPadKind(kind))(`${kind}: no clip = OPEN: both doorways fully clear, each leaf inside its wall stub`, () => {
       at(rig, pose, null, 0);
       for (const id of IDS) {
         const b = boxOf(rig, pose, id);

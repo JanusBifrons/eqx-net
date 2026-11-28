@@ -3,7 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
-import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
+import { FLOWER_CHAMBER_PARTS, HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
 // A structure's FORM is an OUTLINE polygon inside its footprint box: never a
@@ -251,12 +251,17 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // collider (`gateColliderParts`) also reads.
   teleporter: { polys: HEX_CHAMBER_PARTS },
   pocket_pad: { polys: HEX_CHAMBER_PARTS },
+  // P10 — the Large Teleporter's plate chamber: the seven-hex deck plate's
+  // flower, walls on its keep line, eight towers on the petal tips, a doorway
+  // at each end. THE one source is `FLOWER_CHAMBER_PARTS` (`teleportPadFloor.ts`).
+  teleporter_large: { polys: FLOWER_CHAMBER_PARTS },
 });
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them). The footprint slices flip each kind, with
- *  placement and the collider, in one go. S7: the hex chamber pads. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['teleporter', 'pocket_pad']);
+ *  placement and the collider, in one go. S7: the hex chamber pads. P10: the
+ *  Large Teleporter's plate chamber. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['teleporter', 'pocket_pad', 'teleporter_large']);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 

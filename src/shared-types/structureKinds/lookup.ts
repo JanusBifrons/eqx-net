@@ -42,8 +42,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
  *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18–22 are the
- *  sibling structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
+ *  sibling structure-shapes slices' bumps.
+ *  →26 (structure shapes P10): TELEPORTER_LARGE becomes the plate chamber,
+ *  2120×2120 → 3451×3638 (`STRUCTURE_KIND_WIPES[26]`). 24–25 are left for
+ *  the sibling slices; the conductor merges the numbers. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 26;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

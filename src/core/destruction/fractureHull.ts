@@ -108,7 +108,9 @@ export {
  *  without `extraCuts`; v13: without a wide slice); detail and history in
  *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail.
  *  v14 (structure shapes S7): the teleporter / transit pad hull is the
- *  one-hex chamber, so their break-up input changed (algorithm unchanged). */
+ *  one-hex chamber, so their break-up input changed (algorithm unchanged).
+ *  P10 (still v14, unreleased): the Large Teleporter hull becomes the plate
+ *  chamber, the same kind of input-only change. */
 export const FRACTURE_ALGO_VERSION = 14;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */

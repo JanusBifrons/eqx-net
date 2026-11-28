@@ -91,14 +91,16 @@ export const TELEPORTER: StructureKind = {
   color: 0x9b7bff,
 };
 
-/** Large Teleporter: the same, sized for capital ships to come. */
+/** Large Teleporter: the same, sized for capital ships to come. P10: a plate
+ *  chamber filling one seven-hex deck plate (`FLOWER_CHAMBER_PARTS`); the
+ *  footprint is the parts' box (walls on the plate's keep line). */
 export const TELEPORTER_LARGE: StructureKind = {
   id: 'teleporter_large',
   displayName: 'Large Teleporter',
   description:
     'A massive pad paired with one partner, sized for the largest hulls. A jump swaps whatever sits on both pads. Charges from spare power.',
-  radius: 1500, // bounding circle of the 2120×2120 footprint
-  footprint: { w: 2120, h: 2120 },
+  radius: 2508, // bounding circle of the 3451×3638 footprint
+  footprint: { w: 3451, h: 3638 },
   deckSlot: 'plate',
   maxHealth: 8000,
   maxConnections: 1,

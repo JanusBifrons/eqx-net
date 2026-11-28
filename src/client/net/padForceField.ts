@@ -8,7 +8,7 @@
  * (`round`, `padPushHalf`). Writes `out` in place (#14).
  */
 import type { PadForceField } from '@core/physics/forceFields';
-import { TP_PHASE, isHexPadKind, isPadChamberKind, isRoundPadKind, padPushHalf, type TeleporterKind } from '../../shared-types/teleport.js';
+import { PAD_SPECS, TP_PHASE, isPadChamberKind, isRoundPadKind, padPushHalf, type TeleporterKind } from '../../shared-types/teleport.js';
 
 export function writePadForceField(
   out: PadForceField, kind: TeleporterKind, x: number, y: number, angle: number, phase: number,
@@ -19,6 +19,6 @@ export function writePadForceField(
   out.active = phase === TP_PHASE.CLOSING;
   out.doorAngle = isPadChamberKind(kind) ? angle : undefined;
   out.round = isRoundPadKind(kind);
-  out.hex = isHexPadKind(kind); // S7: the same field the server sets (#15)
+  out.floor = PAD_SPECS[kind].floor; // S7/P10: the same field the server sets (#15)
   return out;
 }
