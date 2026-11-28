@@ -45,8 +45,8 @@ function gasBase() {
   r.constructionProgress = r.constructionCost;
   health.set(relay, getStructureKind('connector').maxHealth);
   registry.topologyDirty = true;
-  placement.place(OWNER, 'solar', 450, 500);
-  const gas = placement.place(OWNER, 'gas_collector', -250, 450)!;
+  placement.place(OWNER, 'solar', 600, 500); // clear of the Gas Collector's option-B footprint (1018 square)
+  const gas = placement.place(OWNER, 'gas_collector', -300, 1000)!;
   let now = 0;
   const pulse = () => grid.pulse(now += 1000);
   for (let i = 0; i < 120; i++) pulse();

@@ -8,6 +8,7 @@ import {
   structureHalfExtents,
   normaliseStructureRotation,
   structureHullPoints,
+  structureFootprintHalf,
   getStructureKind,
   isStructureKindId,
   structureKindFromIndex,
@@ -202,8 +203,10 @@ describe('structureKinds catalogue', () => {
       expect(pts.length, k.id).toBe(4);
       const xs = pts.map((p) => p.x);
       const ys = pts.map((p) => p.y);
-      expect(Math.max(...xs) - Math.min(...xs), k.id).toBe(k.footprint.w);
-      expect(Math.max(...ys) - Math.min(...ys), k.id).toBe(k.footprint.h);
+      // The footprint: the catalogue box, or a live option-B kind's parts bbox.
+      const { hw, hh } = structureFootprintHalf(k.id);
+      expect(Math.max(...xs) - Math.min(...xs), k.id).toBe(2 * hw);
+      expect(Math.max(...ys) - Math.min(...ys), k.id).toBe(2 * hh);
     }
     // Unknown id, no radius ⇒ the Capital's box (forgiving, like getStructureKind).
     expect(structureHullPoints('not-a-kind')).toEqual(structureHullPoints(DEFAULT_STRUCTURE_KIND));

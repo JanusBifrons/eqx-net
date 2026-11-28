@@ -126,7 +126,7 @@ describe('a Refinery on a starter base (base-loop take F7: the card read UNPOWER
     const b = starterBase();
     b.yard.recipe = undefined; // just the Refinery working
     b.build('connector', 450, -350);
-    const refinery = b.registry.get(b.build('refinery', 900, -350))!;
+    const refinery = b.registry.get(b.build('refinery', 1080, -350))!;
     b.registry.topologyDirty = true;
     refinery.recipe = 'refine_ice_fuel';
     b.registry.get(b.capital)!.hold = { goods: { ice: 200 }, blueprints: [] };

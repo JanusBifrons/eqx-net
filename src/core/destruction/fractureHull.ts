@@ -106,8 +106,11 @@ export {
  *  2026-11-15 "one cut per beam"); v13 burned gap (a wide slice runs through
  *  the kill point as given). Each is byte-identical without a cut (v12:
  *  without `extraCuts`; v13: without a wide slice); detail and history in
- *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail. */
-export const FRACTURE_ALGO_VERSION = 13;
+ *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail.
+ *  v14 (structure shapes S2c): the power buildings' outlines are their
+ *  option-B parts, so their wreck pieces change.
+ *  v15 (structure shapes S3): the same for storage + light production. */
+export const FRACTURE_ALGO_VERSION = 15;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

@@ -241,12 +241,28 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+  // S3, storage + light production.
+  storage_vault: { coreScale: 1.169, boxes: [[-481, -221, -321, -60], [-518, -258, -284, -23], [-481, 60, -321, 221], [-518, 23, -284, 258], [-200, 311, 200, 451], [-241, -421, 241, -351], [150, -431, 241, -341]] },
+  cargo_bay: { coreScale: 0.816, boxes: [[142, -18, 261, 18], [261, -36, 309, 36], [-261, -18, -142, 18], [-309, -36, -261, 36], [-59, -190, 59, -142]] },
+  habitat_module: { coreScale: 0.696, boxes: [[137, -57, 262, 57], [-216, -40, -137, 40], [273, -34, 330, 34]] },
+  tower_module: { coreScale: 0.949, boxes: [[-251, -17, -125, 17], [137, -57, 262, 57], [273, -34, 330, 34]] },
+  gas_collector: { coreScale: 2.021, boxes: [[357, -65, 509, 65], [222, 222, 379, 379], [-65, 357, 65, 509], [-379, 222, -222, 379], [-509, -65, -357, 65], [-379, -379, -222, -222], [-65, -509, 65, -357], [222, -379, 379, -222]] },
+  refinery: { coreScale: 1.493, boxes: [[-486, -142, -324, 142], [329, -208, 481, -56], [292, -245, 519, -18], [329, 56, 481, 208], [292, 18, 519, 245]] },
+  smelter: { coreScale: 1.618, boxes: [[-146, -478, 146, -333], [343, -83, 489, 83], [-520, -125, -343, 125]] },
+  silicon_works: { coreScale: 1.895, boxes: [[-195, -487, -43, -336], [43, -487, 195, -336], [-520, -173, -346, 173], [-476, -108, -390, 108], [346, -108, 520, 108]] },
+  hydroponics: { coreScale: 0.6, boxes: [[-252, -46, -160, 46], [-273, -67, -139, 67], [160, -46, 252, 46], [139, -67, 273, 67]] },
+  fabricator: { coreScale: 1.263, boxes: [[-130, -498, 130, -346], [346, -173, 520, 173], [-152, 346, 152, 476], [-509, -130, -401, 130]] },
+  research_lab: { coreScale: 1.478, boxes: [[-517, -95, -327, 95], [-169, 338, 169, 475], [-127, 354, -21, 459], [21, 354, 127, 459], [370, -148, 475, 148]] },
 });
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
- *  weapon hits land on them). Empty until the footprint slices flip each kind,
- *  with placement and the collider, in one go. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+ *  weapon hits land on them), and their footprint is the parts' bbox
+ *  (`structureFootprintHalf`). S3: storage + light production; each footprint
+ *  slice flips its kinds, with placement and the collider, in one go. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  'storage_vault', 'cargo_bay', 'habitat_module', 'tower_module',
+  'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
+]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -325,8 +341,8 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated parts-bbox half extents (frozen, shared); unread until
- *  the footprint slice wires it into `structureHalfExtentsInto`. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the ONE source
+ *  `structureHalfExtentsInto` and `structureHullPoints` read. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];
