@@ -24,6 +24,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // 17→18 (structure-shapes S9): the Capital lost its crane bay pad; a smaller
   // keep-clear area cannot overlap anything, so nothing is wiped.
   18: [],
+  // 19→20 (structure shapes S4): the heavy industry + mining footprints follow their option-B parts.
+  20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
 });
 
 export interface StructureMigration<T> {
