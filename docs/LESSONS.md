@@ -3443,3 +3443,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** `rts-fleet-warp` arrival test found 0 own parked hulls in ashfront (sometimes even before the newShip rejoin).
 - **Cause:** ashfront is an entry sector (`ENTRY_SECTOR_KEYS`): Living World squads warp in there. At `timeScale=4` a squad killed the parked Fighters within seconds (trace stills: drone flock and damage numbers on the spawn spot).
 - **Fix:** specs that need hulls to survive start outside greenfall, ashfront and abyssal-gate.
+
+## 2026-11-28 — AI: a steering fix in HullAvoid changed combat dodge timing
+- **Symptom:** making `HullAvoid` judge a big hull by when its edge is reached (not closest approach) made the dogfight flap tests fail (`runOpen.test.ts`: more nose flips).
+- **Cause:** `HullAvoid` is shared by combat and Move legs; any timing change moves every duel.
+- **Fix:** plan-ahead steering for Move legs is a context-steering writer (`addDangerFromDisc`, `pilot/hullDetour.ts`); leave HullAvoid as the last-moment guard. A head-on detour must latch its side, or a slow-turning capital flips sides and stalls.

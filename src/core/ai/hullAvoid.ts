@@ -71,7 +71,9 @@ export class HullAvoid {
     this.bestT = Infinity;
     this.bestSide = 0;
     if (ships !== undefined) {
-      const n = ships.queryNeighbours(self.x, self.y, reach, SHIP_AVOID_K, this.idx, self.id);
+      // Widened by the biggest hull this tick: a battleship's side can be
+      // close while its centre is kilometres off (owner report 2026-11-28).
+      const n = ships.queryNeighbours(self.x, self.y, reach + (ships.maxRadius ?? 0), SHIP_AVOID_K, this.idx, self.id);
       this.scan(self, h, radius, shieldPad, ships, n, accel, false);
     }
     if (debris !== undefined && debris.count > 0) {

@@ -269,8 +269,12 @@ export interface ShipTuning {
   /** Smallest guard radius round an NPC's guard post (`HostileDroneBehaviour.setGuardPost`):
    *  a post smaller than this would leave a big hull no room to turn. */
   guardRadiusMin: number;
-  /** RTS Move order arrival radius (AI pilot travel); a big hull can't park on a dot. */
+  /** Course arrival radius (nav waypoints, patrol legs, flock courses); a big hull can't park on a dot. */
   wingmanArrive: number;
+  /** An owner's Move is done inside this of its spot (`modes/travelMode.ts`, `pilot/moveTo.ts`):
+   *  a capital only a small share of its hull off (`MOVE_ARRIVE_HULL_FRAC`), so a spot
+   *  closer than `wingmanArrive` still moves it. */
+  moveArrive: number;
   /** Wreck break-up outward push at / far from the kill point (u/s, as the
    *  speed of the WHOLE hull; a piece gets this / sqrt(mass share) x `pushScale`).
    *  Proportional to radius. Why and history: capital-destruction.md. */
@@ -327,6 +331,9 @@ export interface ShipTuning {
 
 const CACHE = new WeakMap<object, ShipTuning>();
 
+/** A capital's Move arrival band, per unit of hull radius (`moveArrive`). */
+export const MOVE_ARRIVE_HULL_FRAC = 0.15;
+
 /** Wreck push at the kill point / far from it, per unit of hull radius per
  *  second (`wreckPushMax` / `wreckPushMin`). */
 export const WRECK_PUSH_MAX_PER_RADIUS = 0.01;
@@ -377,6 +384,7 @@ export function shipTuning(kind: ShipKind): ShipTuning {
     attackRunOvershoot: Math.max(BASE.attackRunOvershoot * sp, kind.radius * 4),
     guardRadiusMin: ct.clearHull ? Math.max(BASE.guardRadiusMin * sp, kind.radius * 2) : BASE.guardRadiusMin * sp,
     wingmanArrive: ct.clearHull ? Math.max(BASE.wingmanArrive * sp, kind.radius * 1.5) : BASE.wingmanArrive * sp,
+    moveArrive: ct.clearHull ? Math.max(BASE.wingmanArrive * sp, kind.radius * MOVE_ARRIVE_HULL_FRAC) : BASE.wingmanArrive * sp,
     wreckPushMax: WRECK_PUSH_MAX_PER_RADIUS * kind.radius,
     wreckPushMin: WRECK_PUSH_MIN_PER_RADIUS * kind.radius,
     wreckSeparate: WRECK_SEPARATE_PER_RADIUS * kind.radius,

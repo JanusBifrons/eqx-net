@@ -141,6 +141,14 @@ export const PATROL_INWARD_GAIN = 1.0;
  *  which the drone ramps thrust down so per-kind damping brakes it to a stop
  *  (the "slow down and come to a stop in formation, don't float past" feel). */
 export const MOVE_ARRIVE_SLOW_RADIUS = 300;
+/** Fly-to detour round hulls (`pilot/hullDetour.ts`): look this many seconds
+ *  of the ship's speed (at least its cruise) along the leg for a hull in the way. */
+export const MOVE_DETOUR_LOOK_S = 5;
+/** The detour keeps this multiple of `hullClearance` off a hull, a margin over
+ *  the last-moment dodge's clearance so a tangent pass never trips it. */
+export const MOVE_DETOUR_CLEAR_MUL = 1.2;
+/** Interest lobe sharpness toward the goal while detouring (1 broad, 4 tight). */
+export const MOVE_DETOUR_INTEREST_SHAPE = 2;
 /** The fly-to's settle band (`ai/pilot/moveTo.ts`) as a share of the hull
  *  radius: a parked or guarding ship this close to its spot counts as there
  *  (never less than one tap's coast). Keeps a big hull from tapping thrust

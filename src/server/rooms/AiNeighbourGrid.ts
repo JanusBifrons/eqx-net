@@ -49,6 +49,8 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
   readonly cell: number;
   private readonly inv: number;
   count = 0;
+  /** Largest hull radius added since the last `begin` (`IAiNeighbourQuery.maxRadius`). */
+  maxRadius = 0;
   /** Queries since the last `begin` (this tick so far). */
   queriesThisTick = 0;
   /** Queries in the previous complete build window. */
@@ -86,6 +88,7 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
   begin(): void {
     this.head.fill(-1);
     this.count = 0;
+    this.maxRadius = 0;
     this.lastTickQueries = this.queriesThisTick;
     this.queriesThisTick = 0;
   }
@@ -119,6 +122,7 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
     // A non-finite pose would poison every query's distances; never expected.
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const i = this.count++;
+    if (radius > this.maxRadius) this.maxRadius = radius;
     if (i >= this.xs.length) this.grow(i + 1);
     this.ids[i] = id;
     this.xs[i] = x; this.ys[i] = y; this.vxs[i] = vx; this.vys[i] = vy;
