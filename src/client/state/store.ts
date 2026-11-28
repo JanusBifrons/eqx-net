@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { loadSettings, saveSettings } from '../settings/settingsStorage.js';
+import { loadSettings, saveSettings, type PersistedSettings } from '../settings/settingsStorage.js';
 import { loadShipKind, saveShipKind } from '../settings/shipSelectionStorage.js';
 import type { UserId } from '../settings/userPrefs.js';
 import { DEFAULT_SHIP_KIND } from '../../shared-types/shipKinds.js';
@@ -18,6 +18,7 @@ import type {
 } from './storeTypes.js';
 import { closeBuildPanel, rightPanelSlice } from './rightPanel.js';
 import { ART_BAKE_REARM, artBakeSlice } from './artBakeUi.js';
+import { tacticalPrefs, tacticalSlice } from './tacticalOverlay.js';
 export { selectDrawerOpen } from './rightPanel.js';
 
 // Re-export the type surface so existing import sites (40+ files using
@@ -67,19 +68,7 @@ const initialHomePosY      = initialPersisted.homePosY         ?? 0;
  *  argument. Updated by `applyUserPrefs`. */
 let activeUserId: UserId = null;
 
-function persistSettings(
-  state: Pick<
-    UIStore,
-    | 'showDevOverlay'
-    | 'showLogPanel'
-    | 'showServerGhost'
-    | 'arrivalMode'
-    | 'arrivalTargetX'
-    | 'arrivalTargetY'
-    | 'homePosX'
-    | 'homePosY'
-  >,
-): void {
+function persistSettings(state: PersistedSettings): void {
   saveSettings(activeUserId, {
     showDevOverlay:  state.showDevOverlay,
     showLogPanel:    state.showLogPanel,
@@ -89,6 +78,8 @@ function persistSettings(
     arrivalTargetY:  state.arrivalTargetY,
     homePosX:        state.homePosX,
     homePosY:        state.homePosY,
+    tacticalFly:     state.tacticalFly,
+    tacticalCommand: state.tacticalCommand,
   });
 }
 
@@ -202,6 +193,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   lastFireMs: null,
   ...rightPanelSlice(set),
   ...artBakeSlice(set, get),
+  ...tacticalSlice(set, () => persistSettings(get()), initialPersisted),
   // Living Galaxy P5 — the live galaxy map is the first screen on load. The
   // `?room=`/`?galaxy=` deep-links still override to 'game' via App's autoJoin
   // effect; `meta` is retired from the default path (kept reachable via
@@ -606,6 +598,7 @@ export function applyUserPrefs(userId: UserId): void {
     arrivalTargetY:  persisted.arrivalTargetY  ?? 0,
     homePosX:        persisted.homePosX        ?? 0,
     homePosY:        persisted.homePosY        ?? 0,
+    ...tacticalPrefs(persisted),
     selectedShipKind: shipKind,
   });
 }

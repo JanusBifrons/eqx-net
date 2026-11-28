@@ -170,15 +170,17 @@ describe('Fly do-hexes (S3b)', () => {
     expect(screen.getByTestId('stub-loot')).toBeTruthy();
   });
 
-  it('Cargo opens the hold; More opens Details with something tapped, else Contacts', () => {
+  it('Cargo opens the hold; More (its sub-set, with Tactical) opens Details with something tapped, else Contacts', () => {
     mount();
     fireEvent.click(screen.getByTestId('do-hex-cargo'));
     expect(useUIStore.getState().rightPanel).toBe('hold');
     act(() => { useUIStore.setState({ rightPanel: null }); });
     fireEvent.click(screen.getByTestId('do-hex-more'));
+    fireEvent.click(screen.getByTestId('do-hex-more-panel'));
     expect(useUIStore.getState().rightPanel).toBe('contacts');
     act(() => { useUIStore.setState({ rightPanel: null, selection: { ids: [], focusId: 'enemy', focusKind: 'ship' } }); });
     fireEvent.click(screen.getByTestId('do-hex-more'));
+    fireEvent.click(screen.getByTestId('do-hex-more-panel'));
     expect(useUIStore.getState().rightPanel).toBe('details');
   });
 
