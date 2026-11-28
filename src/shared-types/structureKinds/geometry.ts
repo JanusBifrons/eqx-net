@@ -3,6 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { isTeleporterKind } from '../teleport.js';
+import { structureFootprintHalf } from './outline.js';
 
 // ── Unified entity hull (unified-hull plan) ────────────────────────────────
 /**
@@ -25,9 +26,8 @@ export function structureHullPoints(
 ): Array<{ x: number; y: number }> {
   let hw: number, hh: number;
   if (kindId != null && isStructureKindId(kindId)) {
-    const { w, h } = getStructureKind(kindId).footprint;
-    hw = w / 2;
-    hh = h / 2;
+    // A live B-shape kind: its parts' bbox (`structureFootprintHalf`).
+    ({ hw, hh } = structureFootprintHalf(kindId));
   } else if (radius !== undefined && radius > 0) {
     // A KINDLESS structure (test fixtures, e.g. `structurePoses`): a square
     // sized by its radius — never the Capital's 560 u box.
@@ -139,14 +139,14 @@ export function structureHalfExtentsInto<T extends { hw: number; hh: number }>(
   rotDeg: number | null | undefined,
   out: T,
 ): T {
-  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
-  const { w, h } = getStructureKind(id).footprint;
+  // A live B-shape kind's box is its parts' bbox (`structureFootprintHalf`).
+  const f = structureFootprintHalf(kindId);
   // The NEAREST quarter turn decides the swap (30° keeps the box, 60° swaps).
   // At a 30° step this is NOT the real box: hit tests turn it back with
   // `structureTurnedBoxInto` (records keep this box by design).
   const quarter = normaliseStructureQuarterTurn(rotDeg) % 180 !== 0;
-  out.hw = quarter ? h / 2 : w / 2;
-  out.hh = quarter ? w / 2 : h / 2;
+  out.hw = quarter ? f.hh : f.hw;
+  out.hh = quarter ? f.hw : f.hh;
   return out;
 }
 

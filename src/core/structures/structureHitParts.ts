@@ -6,14 +6,15 @@
  * (`gateHitParts`); any other kind is its `structureParts` (S2b: its true
  * outline, or its option-B parts once live), each split convex at load. The
  * outline sits inside the old footprint box, so a plain kind can only lose
- * hits the box gave, never gain one (`structureHitParity.test.ts`). The
- * physics collider (`structureHullPoints`) is a separate later slice.
+ * hits the box gave, never gain one (`structureHitParity.test.ts`). A live
+ * B kind's physics collider is its parts too (`structureColliderPolygons`, S8b).
  */
 import { getStructureKind, isStructureKindId, DEFAULT_STRUCTURE_KIND, structureParts } from '../../shared-types/structureKinds.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
 import { doorLeafReach, gateHitParts } from './doorLeafBoxes.js';
-import { boxPolygon, gateColliderParts } from './gateGeometry.js';
+import { boxPolygon, gateColliderParts, gateColliderPolygons } from './gateGeometry.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 type Parts = ReadonlyArray<ReadonlyArray<Vec2>>;
 
@@ -90,4 +91,26 @@ export function structureHitBound(kind: string | null | undefined): number {
     BOUNDS.set(key, r);
   }
   return r;
+}
+
+/**
+ * A structure's physics collider parts as fresh, mutable convex CCW polygons
+ * (kind frame), or null for a kind whose collider is its one convex hull
+ * (`structureHullPoints`). A gate is its posts (`gateColliderPolygons`); a
+ * kind whose option-B shape is live (structure shapes S8b: the freight dock)
+ * is its B parts, split convex (`structureShapeParts`), so a ship parks on
+ * the open apron between the island and the crane pivots. The ONE source for
+ * the server body (`SwarmSpawner.spawnStructure`), the client's predicted
+ * body (`structureClientLeaf`) and nav (`RoomNav`): invariant #15. `mirror`
+ * flips x (and the winding back to CCW). Spawn time only (allocates).
+ */
+export function structureColliderPolygons(kind: string | null | undefined, mirror?: boolean): Array<Array<{ x: number; y: number }>> | null {
+  const gate = gateColliderPolygons(kind, mirror);
+  if (gate !== null) return gate;
+  if (kind == null || !isStructureKindId(kind) || !STRUCTURE_B_SHAPES_LIVE.has(kind)) return null;
+  const f = mirror === true ? -1 : 1;
+  return structureShapeParts(kind).map((p) => {
+    const q = p.map((v) => ({ x: f * v.x, y: v.y }));
+    return mirror === true ? q.reverse() : q;
+  });
 }

@@ -264,7 +264,7 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
  *  in the kind frame (game space, Y up), CCW from the top vertex; null
- *  without one. Fresh array. Inert until the dock's live slice. */
+ *  without one. Fresh array. S8b: the freight dock's crane bay (`craneRig.ts`). */
 export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
   const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
   if (r === undefined) return null;
@@ -278,17 +278,20 @@ export function structureBApron(kindId: string | null | undefined): OutlinePoint
 }
 
 /** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
- *  per crane; empty without cranes. Fresh array. Inert until the dock's
- *  crane slice. */
+ *  per crane; empty without cranes. Fresh array. S8b: the freight dock's two
+ *  crane arms (`craneRig.ts`). */
 export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
   const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
-  return c === undefined ? [] : c.map(([x, y]) => ({ x, y: -y }));
+  return c === undefined ? [] : c.map(([x, y]) => ({ x: x + 0, y: 0 - y }));
 }
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
- *  weapon hits land on them). Empty until the footprint slices flip each kind,
- *  with placement and the collider, in one go. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+ *  weapon hits land on them), the footprint is their bbox
+ *  (`structureFootprintHalf`, read by `structureHalfExtentsInto`) and the
+ *  physics collider is the parts (`structureColliderPolygons`, core). Each
+ *  footprint slice flips one kind, with placement and the collider, in one go.
+ *  S8b: the freight dock (its crane bay is the apron, two arms). */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['freight_dock']);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -367,8 +370,9 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated parts-bbox half extents (frozen, shared); unread until
- *  the footprint slice wires it into `structureHalfExtentsInto`. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the parts'
+ *  bbox for a live B kind, else the catalogue box. `structureHalfExtentsInto`
+ *  and `structureHullPoints` read it. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];

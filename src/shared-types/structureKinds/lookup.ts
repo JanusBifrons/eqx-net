@@ -39,8 +39,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  416×72, SHIELD_AIRLOCK 320×260 → 392×260, SHIELD_PYLON 72×72 → 120×120
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
- *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 17;
+ *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  →24 (structure shapes S8b): FREIGHT_DOCK loses its `keepClear` pad and
+ *  goes option B (island, tubs, two cranes, hex apron); its footprint is the
+ *  parts' bbox. A saved dock (or a structure on its old pad) could overlap on
+ *  restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[24]`). The number
+ *  is provisional: the conductor renumbers on merge. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 24;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

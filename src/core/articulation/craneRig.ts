@@ -9,10 +9,18 @@
  * +x along its footprint width, +y along its height), as `structureOutline`
  * uses. Angles: `a` -> `(cos a, sin a)` (same as `ik.ts`).
  */
-import { CAPITAL, FREIGHT_DOCK, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
-import { box, type PartDef, type RigDef } from './rig.js';
+import { CAPITAL, FREIGHT_DOCK, structureFootprintHalf, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES_LIVE, structureBApron, structureBCranes } from '../../shared-types/structureKinds/outline.js';
+import { box, type ClipDef, type PartDef, type RigDef } from './rig.js';
 
 // ── dock-crane (freight_dock) ────────────────────────────────────────────────
+//
+// Structure shapes S8b: the dock is option B now (`STRUCTURE_B_SHAPES_LIVE`):
+// today's dock at half size is the island, two crane bases sit at its short
+// ends and the whole hex round it is the APRON (`structureBApron`, inradius
+// 520) ships park on. Its bay is that apron, served by TWO arms (see "Apron
+// bays" below); there is no pad, lip or open edge. The notes from here to
+// "Crane bays" describe the pad bay the Capital still uses.
 //
 // Medium dock (structure-restyle 2c++, Ladder A "M"): the footprint comes from
 // the kind catalogue (`FREIGHT_DOCK.footprint`, 1000 × 400, half extents
@@ -73,42 +81,154 @@ import { box, type PartDef, type RigDef } from './rig.js';
 // inside the apron (542). Tower x +120: the stowed boom (390 along -x, 398
 // with its end) ends at -278, on the 560 roof (edge -280).
 
+/** One crane arm on a bay (host frame). Its parts are `plinth`, `boom`,
+ *  `jib`, `clamp` + `suffix`, its clips `arm` + `suffix` + `-reach` /
+ *  `-hold` / `-retract`; the first arm's suffix is '' (so a one-arm bay
+ *  and the dock's first arm keep today's ids). */
+export interface CraneArm {
+  readonly suffix: string;
+  readonly pivotX: number;
+  readonly pivotY: number;
+  /** The plinth's facing (rad): the boom's joint 0. */
+  readonly facing: number;
+  readonly boom: number;
+  readonly jib: number;
+  /** Boom joint limits, stowed and READY values (about `facing`). */
+  readonly boomMin: number;
+  readonly boomMax: number;
+  readonly boomRest: number;
+  readonly boomReady: number;
+  /** Elbow swing side (`IkChainDef.swingSide`). */
+  readonly swingX: number;
+  readonly swingY: number;
+  readonly reachClip: string;
+  readonly holdClip: string;
+  readonly retractClip: string;
+}
+
 /** One kind's crane bay, in its host frame (centre origin, y-up, rot 0). */
 export interface CraneBay {
   readonly kindId: string;
   readonly rigId: string;
-  /** Host footprint half extents; the open (bay) edge is y = +halfH. */
+  /** Host footprint half extents; a pad bay's open edge is y = +halfH. */
   readonly halfW: number;
   readonly halfH: number;
-  /** Crane pivot: the roof tower's centre, `towerInset` in from the open edge. */
+  /** The first arm's pivot (a pad bay: the roof tower's centre,
+   *  `towerInset` in from the open edge). */
   readonly towerInset: number;
   readonly pivotX: number;
   readonly pivotY: number;
-  /** The pad (the kind's `keepClear` box): centre and half extents. */
+  /** The arms (one on a pad bay, two on the dock's apron). */
+  readonly arms: readonly CraneArm[];
+  /** > 0: an APRON bay, a pointy-top hex of this inradius round the host
+   *  centre (no pad box, no lip). 0: a pad bay (the box below). */
+  readonly apronInradius: number;
+  /** Pad bay: the pad (the kind's `keepClear` box), centre and half extents.
+   *  Apron bay: (cx, cy) is the park point (where a convoy hauler parks,
+   *  `craneBayWorldCentre`), the half extents the apron's bbox. */
   readonly cx: number;
   readonly cy: number;
   readonly padHalfW: number;
   readonly padHalfH: number;
 }
 
+/** A pad bay's arm: boom and jib 390 each. */
+const ARM_LEN = 390;
+
+function arm(
+  suffix: string, pivotX: number, pivotY: number, facing: number, len: number,
+  boomMin: number, boomMax: number, boomRest: number, boomReady: number, swingX: number, swingY: number,
+): CraneArm {
+  const id = `arm${suffix}`;
+  return {
+    suffix, pivotX, pivotY, facing, boom: len, jib: len, boomMin, boomMax, boomRest, boomReady, swingX, swingY,
+    reachClip: `${id}-reach`, holdClip: `${id}-hold`, retractClip: `${id}-retract`,
+  };
+}
+
 /** A bay from the kind catalogue: its `keepClear` box IS the pad (ONE
- *  definition, so the crane, the bay rule and placement agree). */
+ *  definition, so the crane, the bay rule and placement agree). One arm. */
 function craneBayOf(kind: StructureKind, rigId: string, towerInset: number, pivotX: number): CraneBay {
   const pad = kind.keepClear;
   if (pad === undefined) throw new Error(`crane bay ${kind.id}: the kind has no keepClear pad`);
   const halfH = kind.footprint.h / 2;
+  const pivotY = halfH - towerInset;
   return {
-    kindId: kind.id, rigId, halfW: kind.footprint.w / 2, halfH, towerInset, pivotX, pivotY: halfH - towerInset,
-    cx: pad.cx, cy: pad.cy, padHalfW: pad.w / 2, padHalfH: pad.h / 2,
+    kindId: kind.id, rigId, halfW: kind.footprint.w / 2, halfH, towerInset, pivotX, pivotY,
+    arms: [arm('', pivotX, pivotY, Math.PI / 2, ARM_LEN, -2.8, 2.4, Math.PI / 2, 0, 0, 1)],
+    apronInradius: 0, cx: pad.cx, cy: pad.cy, padHalfW: pad.w / 2, padHalfH: pad.h / 2,
   };
 }
 
-/** The freight dock's bay: tower centred, 60 in. */
-export const FREIGHT_DOCK_BAY: CraneBay = craneBayOf(FREIGHT_DOCK, 'dock-crane', 60, 0);
+// ── Apron bays (structure shapes S8b) ────────────────────────────────────────
+//
+// A live option-B kind with an apron and crane pivots (the freight dock): the
+// bay is the apron hex, one arm per pivot. Arms 430 + 430 = 860: each reaches
+// the whole apron, edge to edge (the far corner (520, 300) is 853 from the
+// pivot (-278.5, 0)), so either arm can serve any ship. 360° each (boom
+// limits ±π about the plinth, which faces OUT from the island: left arm π,
+// right arm 0; the elbow swings out the same way, never back over the
+// island). Stowed: the boom lies back over the island 0.2 rad off its long
+// axis, the jib folded over it (the arms are a half turn apart, so the
+// stowed booms run parallel, ≈ 110 apart, and never cross). READY: the boom
+// out across the apron's side (left arm +y, right arm −y), jib still folded,
+// as on a pad bay. One ship at a time today (one clip record per structure
+// on the wire): the server serves with the arm nearer the ship
+// (`craneArmNearest`). The park point (0, 460) is the open strip past the
+// top tubs (they end at y 313; the inset apron reaches y 554 there).
+
+const APRON_ARM_LEN = 430;
+const STOW_TILT = 0.2;
+
+function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay | null {
+  if (!(STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(kind.id)) return null;
+  const apron = structureBApron(kind.id);
+  const pivots = structureBCranes(kind.id);
+  if (apron === null || pivots.length === 0) return null;
+  const inradius = Math.abs(apron[1]!.x);
+  const half = structureFootprintHalf(kind.id);
+  const arms = pivots.map((p, i) => {
+    const out = p.x < 0 ? -1 : 1; // the side of the island the arm stands on
+    return arm(i === 0 ? '' : `-${String.fromCharCode(97 + i)}`, p.x, p.y, out < 0 ? Math.PI : 0, APRON_ARM_LEN,
+      -Math.PI, Math.PI, STOW_TILT - Math.PI, -Math.PI / 2, out, 0);
+  });
+  const first = arms[0]!;
+  return {
+    kindId: kind.id, rigId, halfW: half.hw, halfH: half.hh, towerInset: half.hh - first.pivotY,
+    pivotX: first.pivotX, pivotY: first.pivotY, arms, apronInradius: inradius,
+    cx: 0, cy: 460, padHalfW: inradius, padHalfH: inradius / (Math.sqrt(3) / 2),
+  };
+}
+
+/** The freight dock's bay: the option-B apron with two arms (S8b); a pad bay
+ *  (tower centred, 60 in) only while its B shape is not live. */
+export const FREIGHT_DOCK_BAY: CraneBay = craneBayOfApron(FREIGHT_DOCK, 'dock-crane') ?? craneBayOf(FREIGHT_DOCK, 'dock-crane', 60, 0);
 /** The Capital's built-in bay (first load home): tower 140 in, 120 right of centre. */
 export const CAPITAL_BAY: CraneBay = craneBayOf(CAPITAL, 'capital-crane', 140, 120);
 /** Every kind with a crane bay. */
 export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY, CAPITAL_BAY];
+
+/** The arm of `bay` whose pivot is nearest host-frame (lx, ly) (the first
+ *  on a tie). Alloc-free. */
+export function craneArmNearest(bay: CraneBay, lx: number, ly: number): CraneArm {
+  let best = bay.arms[0]!;
+  let bestD = Infinity;
+  for (let i = 0; i < bay.arms.length; i++) {
+    const a = bay.arms[i]!;
+    const d = (lx - a.pivotX) ** 2 + (ly - a.pivotY) ** 2;
+    if (d < bestD - 1e-6) { best = a; bestD = d; }
+  }
+  return best;
+}
+
+/** The arm of `bay` that plays clip `clipId`, or null. Alloc-free. */
+export function craneArmOfClip(bay: CraneBay, clipId: string): CraneArm | null {
+  for (let i = 0; i < bay.arms.length; i++) {
+    const a = bay.arms[i]!;
+    if (a.reachClip === clipId || a.holdClip === clipId || a.retractClip === clipId) return a;
+  }
+  return null;
+}
 
 /** The crane bay a structure kind carries, or null. Alloc-free. */
 export function craneBayFor(kindId: string): CraneBay | null {
@@ -122,17 +242,17 @@ export const FREIGHT_DOCK_HALF_H = FREIGHT_DOCK_BAY.halfH;
 export const DOCK_CRANE_TOWER_INSET = FREIGHT_DOCK_BAY.towerInset;
 export const DOCK_CRANE_PIVOT_X = FREIGHT_DOCK_BAY.pivotX;
 export const DOCK_CRANE_PIVOT_Y = FREIGHT_DOCK_BAY.pivotY;
-export const DOCK_CRANE_BOOM = 390;
-export const DOCK_CRANE_JIB = 390;
-/** Pad half-extents the crane is sized to reach (450 × 250). */
+/** The dock's arm lengths (each arm; a pad bay's are 390). */
+export const DOCK_CRANE_BOOM = FREIGHT_DOCK_BAY.arms[0]!.boom;
+export const DOCK_CRANE_JIB = FREIGHT_DOCK_BAY.arms[0]!.jib;
+/** The dock's apron bbox half extents (a pad bay: its pad's). */
 export const DOCK_BAY_HALF_W = FREIGHT_DOCK_BAY.padHalfW;
 export const DOCK_BAY_HALF_H = FREIGHT_DOCK_BAY.padHalfH;
-/** Bay centre in the dock's host frame (game units, y-up): outside the open edge. */
+/** The dock's park point in its host frame (game units, y-up): on the apron. */
 export const DOCK_BAY_CX = FREIGHT_DOCK_BAY.cx;
 export const DOCK_BAY_CY = FREIGHT_DOCK_BAY.cy;
 /** Gap between a bay's open (+y) edge and its pad's near edge (10). */
 const bayGap = (b: CraneBay): number => b.cy - b.padHalfH - b.halfH;
-const DOCK_BAY_GAP = bayGap(FREIGHT_DOCK_BAY);
 /** Clip reach / retract time: ~1 s of game time. */
 export const DOCK_CRANE_REACH_TICKS = 60;
 
@@ -148,19 +268,30 @@ export const DOCK_CRANE_REACH_TICKS = 60;
  *  is not served, while the pad still holds three haulers side by side. */
 export const DOCK_BAY_INSET = 40;
 
-/** True when host-frame point (lx, ly) is on the landing bay, at least
- *  `DOCK_BAY_INSET` inside its edges. The dock body (y ≤ 200) and the 10 u
- *  gap are never in the bay. A plain box test: the bay is axis-aligned in the
- *  host frame. */
+/** True when host-frame point (lx, ly) is on the freight dock's apron, at
+ *  least `DOCK_BAY_INSET` inside its edges (`inCraneBay`). */
 export function inDockBay(lx: number, ly: number): boolean {
   return inCraneBay(FREIGHT_DOCK_BAY, lx, ly);
 }
 
 /** The same rule on any kind's bay (`craneBayFor`): host-frame point
- *  (lx, ly) on `bay`'s pad, at least `DOCK_BAY_INSET` inside its edges. */
+ *  (lx, ly) on `bay`'s pad (or apron), at least `DOCK_BAY_INSET` inside
+ *  its edges. */
 export function inCraneBay(bay: CraneBay, lx: number, ly: number): boolean {
-  return Math.abs(lx - bay.cx) <= bay.padHalfW - DOCK_BAY_INSET
-    && Math.abs(ly - bay.cy) <= bay.padHalfH - DOCK_BAY_INSET;
+  return onCraneBayArea(bay, lx, ly, DOCK_BAY_INSET);
+}
+
+/** Host-frame point (lx, ly) at least `inset` inside `bay`'s area: a pad
+ *  bay's axis-aligned box, or an apron bay's pointy-top hex (flat sides at
+ *  x = ±inradius). The island and crane bases inside the apron are solid, so
+ *  no ship centre is ever on them. Alloc-free. */
+export function onCraneBayArea(bay: CraneBay, lx: number, ly: number, inset: number): boolean {
+  if (bay.apronInradius > 0) {
+    const r = bay.apronInradius - inset;
+    const ax = Math.abs(lx);
+    return ax <= r && ax * 0.5 + Math.abs(ly) * (Math.sqrt(3) / 2) <= r;
+  }
+  return Math.abs(lx - bay.cx) <= bay.padHalfW - inset && Math.abs(ly - bay.cy) <= bay.padHalfH - inset;
 }
 
 /** structure-restyle 3h — the world centre of `bay` on a host at (x, y)
@@ -221,21 +352,55 @@ export function dockUnloadHoldTicks(load: number, capacity: number): number {
   else if (f > 1) f = 1;
   return Math.round(DOCK_UNLOAD_HOLD_MIN_TICKS + DOCK_UNLOAD_HOLD_LOAD_TICKS * f);
 }
-const BOOM_REST = Math.PI / 2;
 const JIB_FOLD = 3.0;
 const APRON_MARGIN = 12;
-const APRON_X = DOCK_BAY_HALF_W + APRON_MARGIN;
-const APRON_DEPTH = DOCK_BAY_GAP + 2 * DOCK_BAY_HALF_H + APRON_MARGIN;
+/** How far a bay's area reaches from its host centre: an apron's corner, or
+ *  a pad's far corner with the painted margin. */
+function bayFarReach(b: CraneBay): number {
+  if (b.apronInradius > 0) return b.apronInradius / (Math.sqrt(3) / 2);
+  return Math.hypot(Math.abs(b.cx) + b.padHalfW + APRON_MARGIN, b.cy + b.padHalfH + APRON_MARGIN);
+}
 /** A freight dock's deposit circle (around its centre): covers the whole
- *  landing apron, rounded up to 50 (= 900 at 1000 × 400). */
-export const DOCK_DEPOSIT_RANGE = Math.ceil(Math.hypot(DOCK_BAY_CX + APRON_X, FREIGHT_DOCK_HALF_H + APRON_DEPTH) / 50) * 50;
+ *  apron, rounded up to 50 (= 650 for the option-B apron, inradius 520). */
+export const DOCK_DEPOSIT_RANGE = Math.ceil(bayFarReach(FREIGHT_DOCK_BAY) / 50) * 50;
 
 const lockedHinge = { type: 'hinge', min: 0, max: 0 } as const;
 
-/** The crane parts on `bay`: the apron under its pad, the arm on its tower. */
+/** One arm's parts: plinth, boom, jib, clamp (ids + `a.suffix`). */
+function armParts(a: CraneArm): PartDef[] {
+  const s = a.suffix;
+  return [
+    // Plinth: the fixed slewing base on its tower / crane base (the style C
+    // art draws that under it), facing `a.facing`.
+    {
+      id: `plinth${s}`, parent: null, anchorX: a.pivotX, anchorY: a.pivotY,
+      baseAngle: a.facing, joint: lockedHinge, rest: 0, layer: 'over', kind: 'cosmetic',
+      outline: [-24, -24, 24, -24, 30, 0, 24, 24, -24, 24, -30, 0],
+    },
+    {
+      id: `boom${s}`, parent: `plinth${s}`, anchorX: 0, anchorY: 0,
+      joint: { type: 'hinge', min: a.boomMin, max: a.boomMax }, rest: a.boomRest, layer: 'over', kind: 'cosmetic',
+      outline: box(-10, -17, a.boom + 8, 17),
+    },
+    {
+      id: `jib${s}`, parent: `boom${s}`, anchorX: a.boom, anchorY: 0,
+      joint: { type: 'hinge', min: 0, max: 2 * Math.PI }, rest: JIB_FOLD, layer: 'over', kind: 'cosmetic',
+      outline: box(-8, -13, a.jib, 13),
+    },
+    // Clamp head at the jib tip (its origin IS the IK end effector).
+    {
+      id: `clamp${s}`, parent: `jib${s}`, anchorX: a.jib, anchorY: 0,
+      joint: lockedHinge, rest: 0, layer: 'over', kind: 'cosmetic',
+      outline: [-6, -18, 15, -18, 21, -9, 12, -9, 12, 9, 21, 9, 15, 18, -6, 18],
+    },
+  ];
+}
+
+/** The crane parts on `bay`: a pad bay's painted apron under its pad, then
+ *  every arm. An apron bay has no lip (the dock art paints the apron). */
 function craneParts(bay: CraneBay): readonly PartDef[] {
   const gap = bayGap(bay);
-  return [
+  const lip: PartDef[] = bay.apronInradius > 0 ? [] : [
     // Under band: the painted landing apron over the bay floor, from the open
     // (+y) edge outward (no collider, no motion).
     {
@@ -246,30 +411,8 @@ function craneParts(bay: CraneBay): readonly PartDef[] {
         bay.cx + bay.padHalfW + APRON_MARGIN, gap + 2 * bay.padHalfH + APRON_MARGIN,
       ),
     },
-    // Plinth: the fixed slewing base on top of the roof crane tower (the
-    // style C dock art draws the tower under it), facing out over the pad (+y).
-    {
-      id: 'plinth', parent: null, anchorX: bay.pivotX, anchorY: bay.pivotY,
-      baseAngle: Math.PI / 2, joint: lockedHinge, rest: 0, layer: 'over', kind: 'cosmetic',
-      outline: [-24, -24, 24, -24, 30, 0, 24, 24, -24, 24, -30, 0],
-    },
-    {
-      id: 'boom', parent: 'plinth', anchorX: 0, anchorY: 0,
-      joint: { type: 'hinge', min: -2.8, max: 2.4 }, rest: BOOM_REST, layer: 'over', kind: 'cosmetic',
-      outline: box(-10, -17, DOCK_CRANE_BOOM + 8, 17),
-    },
-    {
-      id: 'jib', parent: 'boom', anchorX: DOCK_CRANE_BOOM, anchorY: 0,
-      joint: { type: 'hinge', min: 0, max: 2 * Math.PI }, rest: JIB_FOLD, layer: 'over', kind: 'cosmetic',
-      outline: box(-8, -13, DOCK_CRANE_JIB, 13),
-    },
-    // Clamp head at the jib tip (its origin IS the IK end effector).
-    {
-      id: 'clamp', parent: 'jib', anchorX: DOCK_CRANE_JIB, anchorY: 0,
-      joint: lockedHinge, rest: 0, layer: 'over', kind: 'cosmetic',
-      outline: [-6, -18, 15, -18, 21, -9, 12, -9, 12, 9, 21, 9, 15, 18, -6, 18],
-    },
   ];
+  return [...lip, ...bay.arms.flatMap(armParts)];
 }
 
 // Path (structure-restyle 2g). A crane never passes through its own dock:
@@ -298,41 +441,42 @@ function craneParts(bay: CraneBay): readonly PartDef[] {
 //    down). An aborted reach retracts from its current tip, which lies on the
 //    reach's line, so it retraces the same path.
 //  holds the zone property for reach, retract and abort.
-const CRANE_IK = {
-  chain: ['boom', 'jib'], tipX: DOCK_CRANE_JIB, tipY: 0, bend: 1, swingSide: { x: 0, y: 1 },
-} as const;
-/** Reach / retract: the tip runs straight between READY and the target. */
-const CRANE_PATH_IK = { ...CRANE_IK, tipPath: true } as const;
 const READY = DOCK_CRANE_REACH_TICKS / 2;
-const BOOM_READY = 0;
 
-/** The crane rig on `bay` (same arm and clips on every kind). */
+/** One arm's three clips (reach, hold, retract) on its own chain. */
+function armClips(a: CraneArm): ClipDef[] {
+  const boom = `boom${a.suffix}`, jib = `jib${a.suffix}`;
+  const ik = { chain: [boom, jib], tipX: a.jib, tipY: 0, bend: 1, swingSide: { x: a.swingX, y: a.swingY } } as const;
+  /** Reach / retract: the tip runs straight between READY and the target. */
+  const pathIk = { ...ik, tipPath: true } as const;
+  return [
+    {
+      id: a.reachClip, ik: pathIk,
+      tracks: [
+        { part: boom, keys: [{ tick: READY, value: a.boomReady }, { tick: DOCK_CRANE_REACH_TICKS, fromTarget: true }] },
+        { part: jib, keys: [{ tick: READY, value: JIB_FOLD, foldMirror: true, ease: 'out' }, { tick: DOCK_CRANE_REACH_TICKS, fromTarget: true }] },
+      ],
+    },
+    {
+      id: a.holdClip, ik,
+      tracks: [
+        { part: boom, keys: [{ tick: 0, fromTarget: true }] },
+        { part: jib, keys: [{ tick: 0, fromTarget: true }] },
+      ],
+    },
+    {
+      id: a.retractClip, ik: pathIk,
+      tracks: [
+        { part: boom, keys: [{ tick: 0, fromTarget: true }, { tick: READY, value: a.boomReady }, { tick: DOCK_CRANE_REACH_TICKS, value: a.boomRest }] },
+        { part: jib, keys: [{ tick: 0, fromTarget: true }, { tick: READY, value: JIB_FOLD, foldMirror: true }, { tick: DOCK_CRANE_REACH_TICKS, value: JIB_FOLD, ease: 'in' }] },
+      ],
+    },
+  ];
+}
+
+/** The crane rig on `bay`: every arm with its own clips (the same arm and
+ *  clip shapes on every kind). A clip moves only its own arm; the others
+ *  rest stowed. */
 export function craneRigDef(bay: CraneBay): RigDef {
-  return {
-    id: bay.rigId,
-    parts: craneParts(bay),
-    clips: [
-      {
-        id: 'arm-reach', ik: CRANE_PATH_IK,
-        tracks: [
-          { part: 'boom', keys: [{ tick: READY, value: BOOM_READY }, { tick: DOCK_CRANE_REACH_TICKS, fromTarget: true }] },
-          { part: 'jib', keys: [{ tick: READY, value: JIB_FOLD, foldMirror: true, ease: 'out' }, { tick: DOCK_CRANE_REACH_TICKS, fromTarget: true }] },
-        ],
-      },
-      {
-        id: 'arm-hold', ik: CRANE_IK,
-        tracks: [
-          { part: 'boom', keys: [{ tick: 0, fromTarget: true }] },
-          { part: 'jib', keys: [{ tick: 0, fromTarget: true }] },
-        ],
-      },
-      {
-        id: 'arm-retract', ik: CRANE_PATH_IK,
-        tracks: [
-          { part: 'boom', keys: [{ tick: 0, fromTarget: true }, { tick: READY, value: BOOM_READY }, { tick: DOCK_CRANE_REACH_TICKS, value: BOOM_REST }] },
-          { part: 'jib', keys: [{ tick: 0, fromTarget: true }, { tick: READY, value: JIB_FOLD, foldMirror: true }, { tick: DOCK_CRANE_REACH_TICKS, value: JIB_FOLD, ease: 'in' }] },
-        ],
-      },
-    ],
-  };
+  return { id: bay.rigId, parts: craneParts(bay), clips: bay.arms.flatMap(armClips) };
 }

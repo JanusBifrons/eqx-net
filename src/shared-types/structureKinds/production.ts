@@ -154,10 +154,10 @@ export const FREIGHT_DOCK: StructureKind = {
   radius: 539, // bounding circle of the 1000×400 footprint (Ladder A medium)
   footprint: { w: 1000, h: 400 },
   deckSlot: 'hex',
-  // The landing pad: 900 × 500 past the open (+y) edge with a 10 u gap
-  // (y 210..710), centre (0, 460). The ONE definition: `DOCK_BAY_*`
-  // (rigCatalogue) derive from it.
-  keepClear: { cx: 0, cy: 460, w: 900, h: 500 },
+  // No landing pad (structure shapes S8b): its option-B shape is live
+  // (`STRUCTURE_B_SHAPES`), and ships park on the hex apron round the island
+  // (`FREIGHT_DOCK_BAY`, rigCatalogue). The footprint box above is the
+  // catalogue size only; rules read the parts' bbox (`structureFootprintHalf`).
   maxHealth: 2500,
   maxConnections: 1,
   isHub: false,
