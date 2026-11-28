@@ -141,6 +141,30 @@ export const PATROL_INWARD_GAIN = 1.0;
  *  which the drone ramps thrust down so per-kind damping brakes it to a stop
  *  (the "slow down and come to a stop in formation, don't float past" feel). */
 export const MOVE_ARRIVE_SLOW_RADIUS = 300;
+/** Fly-to detour round hulls (`pilot/hullDetour.ts`): look this many seconds
+ *  of the ship's speed (at least its cruise) along the leg for a hull in the way. */
+export const MOVE_DETOUR_LOOK_S = 5;
+/** The detour keeps this multiple of `hullClearance` off a hull, a margin over
+ *  the last-moment dodge's clearance so a tangent pass never trips it. */
+export const MOVE_DETOUR_CLEAR_MUL = 1.2;
+/** The detour flies round a hull moving slower than this share of my cruise
+ *  (parked, holding a slot, or slow next to me). A faster one is moving
+ *  ground: its disc would be stale at once, and a wingmate a few hull radii
+ *  off on a group Move inside my 1.2-clearance disc bent every outer ship
+ *  outward round it (2026-11-28); `HullAvoid` handles movers by velocity. */
+export const MOVE_DETOUR_STATIC_FRAC = 0.25;
+/** The turn-fit cap on a Move never holds a ship below this share of its
+ *  cruise: a capital whose nose comes round slowly near its slot crawled at
+ *  ~15 u/s from 900 u out (group Move, 2026-11-28); the brake ramp still
+ *  slows it into the slot. */
+export const MOVE_TURN_FIT_FLOOR_FRAC = 0.25;
+/** A capital (nose-only thrust) flies a Move's turn along its nose at this
+ *  share of the arc speed that just meets the goal (`turnFitSpeed`), with
+ *  no floor: it moves off at once and is nose-on sooner (the full arc turns
+ *  twice the bearing; 3.5 km off the beam a battleship took ~160 s on it). */
+export const MOVE_TURN_ARC_FRAC = 0.5;
+/** Interest lobe sharpness toward the goal while detouring (1 broad, 4 tight). */
+export const MOVE_DETOUR_INTEREST_SHAPE = 2;
 /** The fly-to's settle band (`ai/pilot/moveTo.ts`) as a share of the hull
  *  radius: a parked or guarding ship this close to its spot counts as there
  *  (never less than one tap's coast). Keeps a big hull from tapping thrust
@@ -149,12 +173,6 @@ export const MOVE_SETTLE_HULL_FRAC = 0.05;
 /** Once settled, the ship flies again only when it drifts past this many
  *  settle bands (hysteresis: no on/off thrust at the band's edge). */
 export const MOVE_SETTLE_RELEASE_MUL = 2;
-/** A capital's fly-to in open space keeps the goal inside its turning
- *  circle: speed ≤ this share of maxAngvel × the radius of the circle along
- *  its nose through the goal (`dist / 2 sin φ`). Faster, a slow-turning hull
- *  that sets off while still turning (a battleship, ~1.2°/s) swings past a
- *  near goal and circles it. */
-export const MOVE_TURN_REACH_FRAC = 0.5;
 /** Travel (RTS Part B slice 9, `setTravel`): a leg longer than this many
  *  guard radii (`shipTuning.guardRadiusMin`, #18) flies at the top speed and
  *  may boost (the old wingman's long-leg rule, 3 × its guard radius). */
@@ -162,13 +180,6 @@ export const TRAVEL_LONG_LEG_GUARD_MUL = 3;
 /** Travel is done inside `shipTuning.wingmanArrive` and slower than this
  *  share of the max speed (nearly stopped; the old wingman's arrival rule). */
 export const TRAVEL_ARRIVE_SPEED_FRAC = 0.03;
-/** A short travel leg arrives tighter than `wingmanArrive`: within this
- *  share of the leg (measured from where the order found the ship), never
- *  under `TRAVEL_ARRIVE_MIN_FRAC` of `wingmanArrive`. A battleship (arrive
- *  ~1.5 hull radii) told to move 3.5 km goes there instead of counting as
- *  arrived where it sits. */
-export const TRAVEL_ARRIVE_LEG_FRAC = 0.25;
-export const TRAVEL_ARRIVE_MIN_FRAC = 0.25;
 /** Travel state (`getTravelState`): none, on the way, arrived. */
 export const TRAVEL_NONE = 0;
 export const TRAVEL_ON_THE_WAY = 1;
@@ -216,6 +227,11 @@ export const FORM_UP_TIMEOUT_MUL = 3;
  *  angle with this cosine (20°). A slow-turning hull (a battleship, ~1.2°/s)
  *  sets off creeping round its turn; holding would not shorten the turn. */
 export const FORM_UP_TURN_COS = Math.cos((20 * Math.PI) / 180);
+/** A group Move forms up only when every follower's own trip to its slot is
+ *  at least this many of its turning radii (`pilotTurnRadius`): a ship that
+ *  cannot turn into a formation and back on the way (six destroyers, ~1°/s,
+ *  9 km turning radius, on a 10 km Move) flies straight to its slot. */
+export const FORM_UP_TURN_LEG_MUL = 2;
 /** Formation slots: a follower keeps clear of its LEADER's hull by the two
  *  radii plus this share of its own `flockSeparation` (`FlockSlotOffset.
  *  leaderClear`), flying round a big leader to a slot on its far side. */

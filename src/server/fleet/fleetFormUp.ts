@@ -13,7 +13,7 @@
  */
 import { beginFormUp, makeFormUpWait, stepFormUp } from '../../core/ai/formUpWait.js';
 import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocking.js';
-import { FLOCK_SLOT_HEADING_MIN_FRAC, FORM_UP_TURN_COS } from '../../core/ai/hostileDroneTuning.js';
+import { FLOCK_SLOT_HEADING_MIN_FRAC, FORM_UP_TURN_COS, FORM_UP_TURN_LEG_MUL } from '../../core/ai/hostileDroneTuning.js';
 import { facingOf } from '../../core/ai/virtualPilot.js';
 import type { FleetEntry, FleetPose as Pose, TempFormUp } from './fleetCommandTypes.js';
 import { fillSquadSlotSizes } from './squadFollowSlot.js';
@@ -38,8 +38,31 @@ export function beginTempFormUp(f: TempFormUp, spacing: number): void {
 }
 
 /**
+ * After `spreadMoveSlots(n, ...)`: may this Move form up? False when a
+ * follower (any mover but the first largest hull, the leader-to-be) has a
+ * trip to its slot (its pose to `outX/Y`) shorter than
+ * `FORM_UP_TURN_LEG_MUL` of its turning radii: it could not turn into the
+ * formation and back on the way, so the group flies straight to its slots.
+ * `pose` is the caller's scratch; an unread pose does not block.
+ */
+export function formUpFits(
+  movers: readonly (FleetEntry | null)[], n: number, s: FleetSpreadScratch, readPose: (id: string, out: Pose) => boolean, pose: Pose,
+): boolean {
+  let lead = 0;
+  for (let i = 1; i < n; i++) if (movers[i]!.spacing > movers[lead]!.spacing) lead = i;
+  for (let i = 0; i < n; i++) {
+    if (i === lead || !readPose(movers[i]!.id, pose)) continue;
+    const leg = Math.hypot(s.outX[i]! - pose.x, s.outY[i]! - pose.y);
+    if (leg < FORM_UP_TURN_LEG_MUL * movers[i]!.turnRadius) return false;
+  }
+  return true;
+}
+
+/**
  * After `spreadMoveSlots(n, ...)` on `movers`: pick the leader (largest
- * `spacing`, ties to the first), give it the lead slot (slot 0, the goal) by
+ * `spacing`; ties to the mover the spread gave the lead slot, else the
+ * first: ties to the first put a line's END ship in the lead, and the rest
+ * crossed behind it to reach their wedge slots), give it the lead slot (slot 0, the goal) by
  * swapping with the mover that had it, and write the squad order into
  * `memberIds`: the leader, then the others by slot. Returns the leader's index.
  */
@@ -56,6 +79,7 @@ export function layOutTempSquad(movers: readonly (FleetEntry | null)[], n: numbe
     }
   }
   const had = bySlot[0]!;
+  if (movers[had]!.spacing === movers[lead]!.spacing) lead = had;
   if (had !== lead) {
     let k = 1;
     while (bySlot[k] !== lead) k++;
@@ -140,7 +164,13 @@ export function formUpGap(
     const lp = leaderPose;
     formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, heading ?? lp.angle, offset.along, offset.across,
       heading === undefined ? m.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC : Infinity, slotPt);
-    const d = Math.hypot(pose.x - slotPt.x, pose.y - slotPt.y);
+    // Ahead of its slot along the travel frame only its sideways error is
+    // waited for: the leader setting off brings the slot to it (it waits for
+    // it, never flies back: `FlockMode.slotGoal`). Holding for the whole
+    // error turned six destroyers abreast round to wedge slots behind them;
+    // ignoring it all left them 5000 u wide of the wedge (group Move).
+    const ex = pose.x - slotPt.x, ey = pose.y - slotPt.y, along = ex * slotPt.fx + ey * slotPt.fy;
+    const d = along > 0 ? Math.abs(ex * slotPt.fy - ey * slotPt.fx) : Math.hypot(ex, ey);
     if (d > worst) worst = d;
     const own = sizes[k]!;
     if (out !== undefined && own > 0 && d / own > out.gapSpacings) out.gapSpacings = d / own;

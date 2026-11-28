@@ -1,6 +1,8 @@
 /**
  * Formations F3 "Form up, then go": a Move on 2+ loose ships makes a
- * TEMPORARY squad on the squad path. Leader = the largest hull (ties: the
+ * TEMPORARY squad on the squad path (when the followers can turn into it:
+ * `formUpFits`). Leader = the largest hull (ties: the one the spread gave
+ * the lead slot, else the
  * first id); the others follow in their formation slots (F2b); the leader
  * flies the Move at the group pace (F1) and waits until the followers are on
  * their slots (the leader-wait, `core/ai/formUpWait.ts`). The squad

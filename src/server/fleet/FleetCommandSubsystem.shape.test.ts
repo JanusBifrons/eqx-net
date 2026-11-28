@@ -10,6 +10,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { Client } from 'colyseus';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
 import { clearFleetOrder } from './fleetShipOrders.js';
+import { turnSlotsToHeading } from './fleetFormUp.js';
+import { facingOf } from '../../core/ai/virtualPilot.js';
 import { DEFAULT_GROUP_MOVE_SHAPE, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
@@ -43,13 +45,16 @@ function harness() {
 
 const IDS = START.map((_, i) => `s${i}`);
 
+let lastLead: string | null = null;
+
 /** Each ship's Move point after one group Move to (5000, 0), sorted: with a
  *  temporary squad (F3) the followers get theirs when the leader arrives at
- *  the goal (the lead slot). */
+ *  the goal (the lead slot). The leader is kept in `lastLead`. */
 function movePoints(shape?: FleetFormationShape): string[] {
   const sys = harness();
   sys.applyOrder('alice', IDS, shape === undefined ? { kind: 'move', x: 5000, y: 0 } : { kind: 'move', x: 5000, y: 0, shape });
   const lead = sys.squadOf(IDS[0]!)?.leaderId ?? null;
+  lastLead = lead;
   if (lead !== null) { sys.refreshSquads(); clearFleetOrder(sys.ordersOf(lead)!); sys.refreshSquads(); }
   return IDS.map((id) => {
     const o = id === lead ? { x: 5000, y: 0 } : sys.ordersOf(id)!.order as { x: number; y: number };
@@ -57,12 +62,15 @@ function movePoints(shape?: FleetFormationShape): string[] {
   }).sort();
 }
 
-/** What `spreadMoveSlots` lays out for the same ships and shape. */
+/** What `spreadMoveSlots` lays out for the same ships and shape, turned
+ *  into the frame the squad flies them in (leader → goal, `turnSlotsToHeading`). */
 function expectedPoints(shape: FleetFormationShape): string[] {
   const s = makeFleetSpreadScratch(8);
   const spacing = shipTuning(FIGHTER).flockSeparation;
   START.forEach(([x, y], i) => { s.offX[i] = x; s.offY[i] = y; s.size[i] = spacing; });
   spreadMoveSlots(START.length, 5000, 0, s, shape);
+  const li = lastLead === null ? -1 : IDS.indexOf(lastLead);
+  if (li >= 0) turnSlotsToHeading(START.length, 5000, 0, s, facingOf(5000 - START[li]![0], -START[li]![1]));
   return IDS.map((_, i) => `${s.outX[i]!.toFixed(3)},${s.outY[i]!.toFixed(3)}`).sort();
 }
 

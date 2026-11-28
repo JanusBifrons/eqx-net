@@ -155,9 +155,9 @@ const MEET_STEPS = 16;
 const PART_OWNER_IN = 0.05, PART_OWNER_SIDE = 0.01;
 
 /**
- * A rig part drawn past the hull (the Capital's landing pad: the crane rig's
+ * A rig part drawn past the hull (the freight dock's landing pad: the crane rig's
  * `lip` apron beyond the open edge) was clipped away by every piece's mask,
- * so a dead Capital lost its pad. As a barrel past the hull
+ * so a dead dock (then the Capital too) lost its pad. As a barrel past the hull
  * (`addBarrelOverhangs`), the part goes whole with the piece it attaches to:
  * the piece holding the hull just inside where the line from the part's
  * centre to the structure's centre meets it; no other piece draws it. A part

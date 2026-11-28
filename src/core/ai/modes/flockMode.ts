@@ -48,6 +48,7 @@ import { brakingSpeed, DEFAULT_PILOT_PARAMS, facingOf, type PilotHandling } from
 import {
   MODE_GOAL_FLY, type IPilotMode, type PilotModeContext, type PilotModeGoal, type PilotOrderModes,
 } from '../tactics/manoeuvre.js';
+import type { MoveToHelm } from '../pilot/moveTo.js';
 
 export class FlockMode implements IPilotMode {
   /** The leader this ship follows; null = none (it leads or flies alone).
@@ -83,6 +84,9 @@ export class FlockMode implements IPilotMode {
   private slotHeading = NaN;
   /** Keep this far from the leader's centre (`FlockSlotOffset.leaderClear`). */
   private leaderClear = 0;
+  /** The brain's fly-to: a formation slot's leg rounds a parked hull on its
+   *  hull detour (`MoveToHelm.roundHull`), as a Move does. */
+  helm: MoveToHelm | null = null;
   /** This tick's slot point (#14). */
   private readonly slot: FormationSlotPoint = makeFormationSlotPoint();
 
@@ -203,21 +207,38 @@ export class FlockMode implements IPilotMode {
    * speed, never boosting. Faces the wanted velocity; settled on a slot of a
    * stopped leader it faces the leader's travel heading. A straight line to
    * the slot through the leader's hull (`leaderClear`) is flown round it
-   * (`detour`).
+   * (`detour`), and one through any other parked hull on the Move's hull
+   * detour (`helm`): a slot path keeps the steering rule, never through a hull.
    */
   private slotGoal(self: AiEntity, h: PilotHandling, pace: number, out: PilotModeGoal): void {
     const slot = this.slot;
     const d = Math.hypot(slot.x - self.x, slot.y - self.y);
-    let ex = slot.x - self.x, ey = slot.y - self.y;
-    if (this.detour(self)) { ex = this.detourPt.x - self.x; ey = this.detourPt.y - self.y; }
+    const hm = this.helm;
+    let tx = slot.x, ty = slot.y, round = this.detour(self);
+    if (round) { tx = this.detourPt.x; ty = this.detourPt.y; }
+    else if (hm !== null && hm.slotClear(self, tx, ty)) { tx = hm.detour.slotX; ty = hm.detour.slotY; round = true; }
+    let ex = tx - self.x, ey = ty - self.y;
+    const hull = hm !== null && hm.roundHull(self, tx, ty);
+    if (hull) { ex = hm.detour.dirX; ey = hm.detour.dirY; round = true; }
     const e = Math.hypot(ex, ey);
-    let vx = this.leader.vx, vy = this.leader.vy;
+    // Rounding a hull, the leader's velocity is not added: it would carry
+    // the follower on through the hull its slot sweeps across.
+    let vx = hull ? 0 : this.leader.vx, vy = hull ? 0 : this.leader.vy;
     if (d > 1e-6 && e > 1e-6) {
       const c = Math.min(pace, brakingSpeed(h, d));
-      vx += (ex / e) * c; vy += (ey / e) * c;
+      const s = hull ? Math.max(c, Math.hypot(this.leader.vx, this.leader.vy)) : c;
+      vx += (ex / e) * s; vy += (ey / e) * s;
     }
     const calm = h.cruiseSpeed * CALM_CRUISE_FRAC;
     vx += this.acc.x * calm; vy += this.acc.y * calm;
+    // Ahead of its slot in a fixed travel frame (a temporary squad), never
+    // fly back along it: wait for the slot to come (the leader sets off for
+    // it, `formUpGap`). Six destroyers abreast turned round to wedge slots
+    // behind them, then round again once the leader went (group Move).
+    const along = vx * slot.fx + vy * slot.fy;
+    if (!round && this.slotHeading === this.slotHeading && along < 0 && (slot.x - self.x) * slot.fx + (slot.y - self.y) * slot.fy < 0) {
+      vx -= along * slot.fx; vy -= along * slot.fy;
+    }
     const v = Math.hypot(vx, vy);
     if (v > h.maxSpeed) { vx *= h.maxSpeed / v; vy *= h.maxSpeed / v; }
     const still = v < h.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC;

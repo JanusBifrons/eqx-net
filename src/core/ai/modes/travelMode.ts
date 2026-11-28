@@ -4,7 +4,7 @@
  * arrive at the full cruise; a leg longer than `TRAVEL_LONG_LEG_GUARD_MUL`
  * guard radii asks for the top speed and lets the pilot boost (its own gate:
  * nose on course, a real speed gap, the pool pays), the old wingman's
- * long-leg rule. Arrived (inside `wingmanArrive`, nearly stopped: `isDone`)
+ * long-leg rule. Arrived (inside `moveArrive`, nearly stopped: `isDone`)
  * the brain guards the point. The course is the brain's shared fly-to (nav
  * routes live there).
  *
@@ -25,8 +25,6 @@ import {
   DRONE_AIM_TOLERANCE_CLOSE,
   POINT_BLANK_RATIO,
   TRAVEL_ARRIVED,
-  TRAVEL_ARRIVE_LEG_FRAC,
-  TRAVEL_ARRIVE_MIN_FRAC,
   TRAVEL_ARRIVE_SPEED_FRAC,
   TRAVEL_LONG_LEG_GUARD_MUL,
   TRAVEL_NONE,
@@ -76,10 +74,6 @@ export class TravelMode implements IPilotMode {
   /** Out of `legLeashCentre`: the nearest point of the leg to the ship. */
   leashX = 0;
   leashY = 0;
-  /** The leg length (u): self to the point when the order first flew, NaN
-   *  until then; re-measured only when the point moves. Sets the arrival
-   *  radius (`arriveRadius`). */
-  legLen = NaN;
   /** The lead point of the last `fireOnTheWay` that held the trigger. */
   aimX = 0;
   aimY = 0;
@@ -94,7 +88,7 @@ export class TravelMode implements IPilotMode {
    * while the pool pays) and does not stop to fight: it still picks a target
    * (its locks and trigger follow it) but fires only at one already in its
    * sights, never turning toward it or chasing. Arrived (inside
-   * `shipTuning.wingmanArrive`, nearly stopped) it guards the point
+   * `shipTuning.moveArrive`, nearly stopped) it guards the point
    * (`getTravelState` ⇒ arrived). Ends a hunt and the guard post (the
    * leash would hold it to the old post); a guard post, a hunt or a stop
    * ends the travel. Hold fire still wins (no target, no trigger).
@@ -104,7 +98,6 @@ export class TravelMode implements IPilotMode {
     o.course.setCourse(x, y, false, o);
     o.guard.clear();
     o.search.on = false;
-    if (x !== this.x || y !== this.y || this.state === TRAVEL_NONE) this.legLen = NaN;
     this.state = TRAVEL_ON_THE_WAY;
     this.x = x;
     this.y = y;
@@ -144,25 +137,13 @@ export class TravelMode implements IPilotMode {
     this.leashY = ay + by * t;
   }
 
-  /** The arrival radius: `wingmanArrive`, or a share of a shorter leg
-   *  (`TRAVEL_ARRIVE_LEG_FRAC`, never under `TRAVEL_ARRIVE_MIN_FRAC` of
-   *  `wingmanArrive`), so a capital told to move less than its own arrival
-   *  radius still goes (formations F3 live film). */
-  arriveRadius(ctx: PilotModeContext): number {
-    const self = ctx.self;
-    if (Number.isNaN(this.legLen)) this.legLen = Math.hypot(this.x - self.x, this.y - self.y);
-    const w = shipTuning(ctx.kind).wingmanArrive;
-    const leg = this.legLen * TRAVEL_ARRIVE_LEG_FRAC;
-    return Math.max(w * TRAVEL_ARRIVE_MIN_FRAC, leg < w ? leg : w);
-  }
-
-  /** Arrived: inside `arriveRadius` of the travel point, nearly stopped. */
+  /** Arrived: inside `moveArrive` of the travel point, nearly stopped. */
   isDone(ctx: PilotModeContext): boolean {
     const self = ctx.self;
-    const r = this.arriveRadius(ctx);
+    const t = shipTuning(ctx.kind);
     const dx = this.x - self.x;
     const dy = this.y - self.y;
-    return dx * dx + dy * dy <= r * r
+    return dx * dx + dy * dy <= t.moveArrive * t.moveArrive
       && Math.hypot(self.vx, self.vy) <= ctx.handling.maxSpeed * TRAVEL_ARRIVE_SPEED_FRAC;
   }
 
@@ -184,10 +165,8 @@ export class TravelMode implements IPilotMode {
       // Arrived: the calm fly-to holds the point.
       out.cruiseCap = -1;
       out.boost = false;
-      out.arrive = -1;
       return;
     }
-    out.arrive = this.arriveRadius(ctx);
     const t = shipTuning(ctx.kind);
     const h = ctx.handling;
     const dx = this.x - ctx.self.x;

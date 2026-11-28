@@ -51,7 +51,7 @@ import {
   ROLE_LEADER, ROLE_MEMBER, ROLE_NONE, type FleetCommandHooks, type FleetCommandOptions, type FleetEntry, type FleetPose,
   type FleetShipInputs, type FleetShipStatus, type FleetSquad, type SquadState,
 } from './fleetCommandTypes.js';
-import { beginTempFormUp, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading, turnSlotsToHeading } from './fleetFormUp.js';
+import { beginTempFormUp, formUpFits, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading, turnSlotsToHeading } from './fleetFormUp.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 export type { FleetCommandHooks, FleetCommandOptions, FleetPose, FleetShipInputs, FleetShipStatus, FleetSquad } from './fleetCommandTypes.js';
@@ -794,6 +794,7 @@ export class FleetCommandSubsystem {
     const movers = this.movers, s = this.spread;
     if (n < FLEET_SQUAD_MIN || n > FLEET_SQUAD_MAX) return false;
     for (let i = 0; i < n; i++) if (movers[i]!.squadId !== null) return false;
+    if (!formUpFits(movers, n, s, this.readPose, this.pose)) return false;
     const sq = this.tempPool.pop() ?? {
       id: `tmp-${this.nextTemp++}`, ownerId: '', leaderId: '', memberIds: [], mode: null, modeData: {}, appliedLeader: null,
       dirty: true, index: 0, cmdStamp: 0, cmdWhole: false, temporary: true, formUp: makeTempFormUp(),

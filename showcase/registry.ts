@@ -38,6 +38,7 @@ import { waveAttack } from './shots/waveAttack.js';
 import { levelUp } from './shots/levelUp.js';
 import { spectator } from './shots/spectator.js';
 import { rtsCommand } from './shots/rtsCommand.js';
+import { moveRoundShip } from './shots/moveRoundShip.js';
 import { warp } from './shots/warp.js';
 import { scale } from './shots/scale.js';
 import { mobile } from './shots/mobile.js';
@@ -149,6 +150,7 @@ export const SHOTS: readonly Shot[] = [
   levelUp,
   spectator,
   rtsCommand,
+  moveRoundShip,
   radar,
   warp,
   scale,

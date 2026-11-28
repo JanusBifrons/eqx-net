@@ -290,13 +290,20 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     `temporary: true` and a `formUp` record, pooled in
     `FleetCommandSubsystem.tempPool` (ids `tmp-<n>`), built by `formTemp`
     after the slots (`spreadMoveSlots`) and pace (F1) are set
-    (`fleet/fleetFormUp.ts` `layOutTempSquad`). The largest hull
-    (`flockSeparation`; ties to the first mover) leads: it takes the lead
+    (`fleet/fleetFormUp.ts` `layOutTempSquad`), unless a follower could
+    not turn into the formation on the way: its own trip to its slot is
+    under `FORM_UP_TURN_LEG_MUL` (2) of its turning radii (`formUpFits`,
+    `FleetPaced.turnRadius`; six destroyers on a 10 km Move have a 9 km
+    turning radius), and then each flies straight to its slot as a plain
+    group Move. The largest hull (`flockSeparation`; ties to the mover the
+    spread gave the lead slot, else the first, so a line's end ship never
+    leads its line) leads: it takes the lead
     slot (the goal) and the Move. The others drop their order and follow
     in their F2b slots, in the order of the slots the generator gave them,
     so each still holds its own slot Move (`moveOrder`, paced) for the
     arrival. Each tick `refreshSquads` → `stepTemp` measures the worst
-    follower-to-slot gap beside the leader's live pose (`formUpGap`, the
+    follower-to-slot gap (a follower AHEAD of its slot along the travel
+    frame counts only its sideways error: the slot comes to it) beside the leader's live pose (`formUpGap`, the
     same `formationSlotOffset` + `formationSlotPoint` the follower flies)
     and runs the leader-wait (`core/ai/formUpWait.ts`): the leader holds
     (the hook gets its Move at speed 0, the stored order unchanged) until

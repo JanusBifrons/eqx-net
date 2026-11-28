@@ -353,14 +353,10 @@ export interface PilotModeGoal {
   ty: number;
   /** Fly-to cruise cap (-1 = the calm cruise). */
   cruiseCap: number;
-  /** An owner order's arrival radius (u), read only with `cruiseCap` >= 0:
-   *  inside it the fly-to keeps its nose and brakes (`modes/travelMode.ts`);
-   *  -1 = the kind's `wingmanArrive`. */
-  arrive: number;
 }
 
 export function makePilotModeGoal(params: Readonly<PilotParams>): PilotModeGoal {
-  return { kind: MODE_GOAL_FLY, facing: 0, vx: 0, vy: 0, boost: false, params, tx: 0, ty: 0, cruiseCap: -1, arrive: -1 };
+  return { kind: MODE_GOAL_FLY, facing: 0, vx: 0, vy: 0, boost: false, params, tx: 0, ty: 0, cruiseCap: -1 };
 }
 
 /** The order state on the peacetime modes, as one order setter sees the

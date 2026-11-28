@@ -141,9 +141,10 @@ describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film
     h.sys.refreshSquads();
     h.setNow(500);
     placeOnLine(h, 0, 1);
-    // One fighter 3 fighter spacings off its slot: far under a battleship
-    // spacing, but not on its slot.
-    h.poses.get('f1')!.y += 3 * F_SEP;
+    // One fighter 3 fighter spacings BEHIND its slot (ahead of it, only a
+    // sideways error is waited for: the slot comes to it): far under a
+    // battleship spacing, but not on its slot.
+    h.poses.get('f1')!.y -= 3 * F_SEP;
     h.sys.refreshSquads();
     expect(h.leaderSpeed(), 'a fighter off its slot: hold').toBe(0);
   });

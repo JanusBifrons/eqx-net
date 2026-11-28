@@ -155,7 +155,9 @@ describe('growBase — valid under the real building rules', () => {
     }
   });
 
-  it("no structure stands on a landing pad (freight dock or Capital crane bay), across many seeds", () => {
+  // structure-shapes S9: the freight dock is the only landing-pad kind (the
+  // Capital takes cargo by hover drop, no pad), so only docks are checked.
+  it("no structure stands on a freight dock's landing pad, and the Capital has none, across many seeds", () => {
     let docks = 0;
     let capitals = 0;
     for (const tier of ['outpost', 'settlement', 'stronghold', 'citadel'] as const) {
@@ -163,9 +165,9 @@ describe('growBase — valid under the real building rules', () => {
         for (let seed = 1; seed <= 12; seed++) {
           const b = growBase(profile(tier, role, seed % 2 === 0), seed * 977 + 13, ['asteroid', 'nebula', 'minerals']);
           b.placements.forEach((d, di) => {
-            if (d.kind === 'capital') capitals++;
-            else if (d.kind === 'freight_dock') docks++;
-            else return;
+            if (d.kind === 'capital') { capitals++; expect(keepClearBox(d.kind, d.x, d.y, d.rot ?? 0)).toBeNull(); return; }
+            if (d.kind !== 'freight_dock') return;
+            docks++;
             const pad = { ...keepClearBox(d.kind, d.x, d.y, d.rot ?? 0)! };
             b.placements.forEach((o, oi) => {
               if (oi === di) return;
