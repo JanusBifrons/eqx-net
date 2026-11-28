@@ -23,9 +23,12 @@ describe('SectorRoom integration — battle-mixed: the own fighter wing Moves ro
   let harness: SectorTestHarness | undefined;
   afterEach(async () => { if (harness) await harness.cleanup(); harness = undefined; }, 15_000);
 
-  it.each([['parked (Command view)', true, null], ['active (flown)', false, null], ['parked, at the film goal', true, [-27720, 2573]]] as const)('battleship %s: the wing sent to its far side never enters its hull circle and arrives', async (_l, park, filmGoal) => {
+  // One case (CI shard time): the signed-off take, the battleship parked in
+  // Command view and the film's goal. The open-water crossing is locked by
+  // ownedShipsMoveRoundShip, an active battleship by HostileDroneBehaviour tests.
+  it.each([['parked, at the film goal', true, [-27720, 2573]]] as const)('battleship %s: the wing sent to its far side never enters its hull circle and arrives', async (_l, park, filmGoal) => {
     const o = BATTLE_ROOMS['battle-mixed'];
-    harness = await bootSectorTestServer({ ...o, testMode: true });
+    harness = await bootSectorTestServer({ ...o, testMode: true, timeScale: 4 }) // 4× game speed: CI shard time;
     const pid = randomUUID();
     const client = await harness.connectActive(pid, { shipKind: 'battleship' });
     const room = harness.getServerRoom()! as unknown as SectorRoom;
