@@ -5,11 +5,14 @@
  * spread into the catalogue (`rigCatalogue.ts`). Kind -> family:
  * client/render/pixi/structureFamilies.ts (core never imports it).
  */
-import type { RigDef } from '../rig.js';
+import type { PartDef, RigDef } from '../rig.js';
 import { FREIGHT_DOCK_BAY, craneRigDef } from '../craneRig.js';
 import type { RigKindMap } from './rigFamily.js';
-import { doorClip, leaf } from './fences.js';
+import { doorClip, leaf, slideLeaf } from './fences.js';
 import { PAD_SPECS, padDoorwayHalf, padHalfExtent, type TeleporterKind } from '../../../shared-types/teleport.js';
+import {
+  HEX_DOOR_SECTIONS, HEX_DOOR_SECTION_LEN, HEX_DOOR_SECTION_THICKNESS, hexDoorSectionCentre,
+} from '../../../shared-types/teleportPadFloor.js';
 import { ASTROLABE_FX_PARTS, ASTROLABE_RINGS } from '../../galaxy/alienGateAstrolabe.js';
 
 /** The freight dock's crane (bay geometry and arm: `craneRig.ts`). */
@@ -32,8 +35,17 @@ export const DOCK_CRANE_DEF: RigDef = craneRigDef(FREIGHT_DOCK_BAY);
 // the clip's end pose when no clip record exists (never driven, or cleared),
 // so an idle pad stands open and only the jump cycle shuts it.
 
+// Structure shapes D1: on the one-hex chamber (`floor: 'hex'`) the stub beside
+// each doorway is too short for a whole leaf, so each leaf is the board's
+// TELESCOPING leaf: three nested sections (`hexDoorSectionCentre`), parts
+// `leaf-<a|b>-<left|right>-<0..2>` (0 innermost), each sliding in a straight
+// line from its shut place to the open stack in the stub. The same one clip;
+// each section has its own travel. The large (square) teleporter keeps the
+// one-piece leaves: its stubs are as long as its leaves.
+
 /** The chamber door rig for a pad kind's size. */
 function tpDoorsDef(id: string, kind: TeleporterKind): RigDef {
+  if (PAD_SPECS[kind].floor === 'hex') return hexDoorsDef(id);
   const len = padDoorwayHalf(kind);
   const y = padHalfExtent(kind) - PAD_SPECS[kind].post / 2;
   const parts = [
@@ -45,7 +57,25 @@ function tpDoorsDef(id: string, kind: TeleporterKind): RigDef {
   return { id, parts, clips: [doorClip('door', parts.map((p) => p.id), len)], idleClip: 'door' };
 }
 
-/** Chamber doors on the 800 pads (teleporter, transit pad). */
+/** The hex chamber's telescoping doors: 4 leaves × HEX_DOOR_SECTIONS sections. */
+function hexDoorsDef(id: string): RigDef {
+  const parts: PartDef[] = [];
+  for (const [end, sy] of [['a', 1], ['b', -1]] as const) {
+    for (const [name, sx] of [['left', -1], ['right', 1]] as const) {
+      for (let i = 0; i < HEX_DOOR_SECTIONS; i++) {
+        const shut = hexDoorSectionCentre(i, false), open = hexDoorSectionCentre(i, true);
+        parts.push(slideLeaf(
+          `leaf-${end}-${name}-${i}`, sx * shut.x, sy * shut.y, HEX_DOOR_SECTION_LEN, HEX_DOOR_SECTION_THICKNESS,
+          sx * (open.x - shut.x), sy * (open.y - shut.y),
+        ));
+      }
+    }
+  }
+  const travel = parts.map((p) => (p.joint.type === 'slide' ? p.joint.max : 0));
+  return { id, parts, clips: [doorClip('door', parts.map((p) => p.id), travel)], idleClip: 'door' };
+}
+
+/** Chamber doors on the one-hex chamber (teleporter, transit pad): telescoping. */
 export const TP_DOORS_DEF: RigDef = tpDoorsDef('tp-doors', 'teleporter');
 /** Chamber doors on the 2120 large teleporter. */
 export const TP_DOORS_LARGE_DEF: RigDef = tpDoorsDef('tp-doors-large', 'teleporter_large');

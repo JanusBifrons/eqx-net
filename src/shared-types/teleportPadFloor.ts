@@ -106,6 +106,51 @@ export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
   return Object.freeze(out);
 })();
 
+// ── Telescoping blast doors (structure shapes D1) ───────────────────────────
+//
+// The owner's pick (board 0b · A, `diag/structure-shapes/src/door.part.js`):
+// the stub beside a hex doorway is only 71 u (doorway edge 160 to the corner
+// tower's inner face 231), too short for a 160 leaf. So each leaf is three
+// nested SECTIONS. Shut, they run edge to edge across their half of the
+// doorway, overlapping at the seams, staggered a little across the wall. Open,
+// all three sit stacked three deep in the stub pocket, clear of the tower.
+// Each section slides in a straight line from its shut place to its open one
+// (the rig's slide joint), so the inner section travels farthest and the
+// shut part of a moving door stays covered with no gap.
+//
+// Geometry below is for the RIGHT leaf (+x) of the +y doorway; the other
+// three leaves are its mirror images in x and y. `y` here is the local y of
+// the section's centre; "outward" is +y (space side of the +y doorway).
+
+/** Nested sections per hex door leaf. */
+export const HEX_DOOR_SECTIONS = 3;
+/** One section's thickness across the wall (local y). Three stacked = 54,
+ *  inside the 80 wall band. */
+export const HEX_DOOR_SECTION_THICKNESS = 18;
+/** One section's length: a third of the leaf plus 6 of seam overlap. */
+export const HEX_DOOR_SECTION_LEN = HEX_CHAMBER_DOOR_HALF / HEX_DOOR_SECTIONS + 6;
+/** Gap between the doorway edge and the open stack. */
+export const HEX_DOOR_POCKET_GAP = 4;
+/** Shut sections step this far across the wall, one to the next. */
+const HEX_DOOR_SHUT_STAGGER = 4;
+/** The wall band's centre line (local |y| of the doorway sides). */
+export const HEX_DOOR_LINE = (HEX_CHAMBER_FLOOR + HEX_CHAMBER_OUTER) / 2;
+
+/**
+ * Centre of section `i` (0 = innermost, at the doorway centre line; the last
+ * at the jamb) of the right leaf of the +y doorway, shut (`open` false) or
+ * fully open, in the kind frame. Shut: the sections tile [0, door half] with
+ * equal seam overlaps; open: all at the same x, stacked across the band.
+ */
+export function hexDoorSectionCentre(i: number, open: boolean): { x: number; y: number } {
+  const n = HEX_DOOR_SECTIONS, len = HEX_DOOR_SECTION_LEN, mid = (n - 1) / 2;
+  if (open) {
+    return { x: HEX_CHAMBER_DOOR_HALF + HEX_DOOR_POCKET_GAP + len / 2, y: HEX_DOOR_LINE + (mid - i) * HEX_DOOR_SECTION_THICKNESS };
+  }
+  const step = (HEX_CHAMBER_DOOR_HALF - len) / (n - 1);
+  return { x: i * step + len / 2, y: HEX_DOOR_LINE + (mid - i) * HEX_DOOR_SHUT_STAGGER };
+}
+
 function ccw<T extends { x: number; y: number }>(poly: T[]): T[] {
   let a = 0;
   for (let i = 0; i < poly.length; i++) {
