@@ -62,7 +62,7 @@ export const STRUCTURE_OUTLINE_FAMILY: Readonly<Record<StructureKindId, Structur
     teleporter: 'hex',
     teleporter_large: 'hex',
     alien_gate: 'cluster',
-    pocket_pad: 'chamfer',
+    pocket_pad: 'hex', // S7: the teleporter's one-hex chamber
     aa_quad_40mm: 'chamfer',
     dp_mount_5in: 'chamfer',
     coastal_casemate_8in: 'chamfer',
