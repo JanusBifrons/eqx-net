@@ -10,14 +10,15 @@
  * fired at anything the group's centre-measured lock covered.
  *
  * Repro (player battleship at the origin facing +y, AA group in MAN):
- *   1. a hostile battleship alongside, centres 1,700 u apart, hull within the
+ *   1. a hostile battleship alongside, centres 3,300 u apart, hull within the
  *      starboard AA mounts' reach: the AA group's shots are accepted;
- *   2. a small drone 1,550 u off the beam (inside the group's centre-measured
- *      lock reach, so the lock holds) but further than 1,428 u from every AA
+ *   2. a small drone 3,700 u off the beam (inside the group's centre-measured
+ *      lock reach, so the lock holds) but further than the AA reach from every AA
  *      mount: every AA shot is refused, spending no energy (on main the
  *      server accepted them once the turrets had trained).
  * The lock is held with the `harness.lockTarget` trigger (#19); locks at any
- * distance are a separate change.
+ * distance are a separate change. Capital AA reach is 3,003 u (`aa_bolt`,
+ * owner 2026-11-28; it was the fighter bolt's 1,428 u when this was written).
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -77,10 +78,10 @@ describe('SectorRoom integration — a player turret fires by its own range to t
   let harness: SectorTestHarness | undefined;
   afterEach(async () => { if (harness) await harness.cleanup(); harness = undefined; }, 10_000);
 
-  it('the AA fires at a battleship alongside (hull in reach, centres 1.7 km apart)', async () => {
+  it('the AA fires at a battleship alongside (hull in reach, centres 3.3 km apart)', async () => {
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, peacefulDrones: true, asteroidConfig: [],
-      dronePoses: [{ kind: 'battleship', x: 1_700, y: 0, angle: 0 }],
+      dronePoses: [{ kind: 'battleship', x: 3_300, y: 0, angle: 0 }],
     });
     const r = await fireAa(harness, 'battleship');
     expect(r.accepted, `AA shots accepted (${r.rejected} refused)`).toBeGreaterThan(0);
@@ -89,7 +90,7 @@ describe('SectorRoom integration — a player turret fires by its own range to t
   it('the AA is refused at a drone out of every AA mount\'s reach, spending no energy', async () => {
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, peacefulDrones: true, asteroidConfig: [],
-      dronePoses: [{ kind: 'heavy', x: 1_550, y: 0, angle: 0 }],
+      dronePoses: [{ kind: 'heavy', x: 3_700, y: 0, angle: 0 }],
     });
     const r = await fireAa(harness, 'heavy');
     expect(r.rejected, 'every AA shot was answered').toBeGreaterThan(0);

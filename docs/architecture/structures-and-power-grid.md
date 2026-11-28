@@ -1002,6 +1002,7 @@ corruption); now gated on `rec.kind === 1`. See [docs/architecture/structures-an
   - **The snapshot carries only `structureTargets`** (flat triples).
   - **Binary channel:** a sleeping out-of-interest structure rides only every `STRUCTURE_OUT_OF_INTEREST_FULL_EVERY` (5th) full refresh. Room state owns structure lifetime on the client.
   - **Test view:** `_internals.getStructuresSlice()` is the pre-A2 row shape rebuilt from room state.
+  - **Gauge fields (structure-shapes S10):** `ammoFill`, `fuelFill`, `stunFill` (uint8 each, appended last) carry gauge levels in whole steps of 1/`GAUGE_STEPS` (16), rounded up so anything left reads one step (`encodeGaugeSteps` / `decodeGaugeSteps`, `structureStateWire.ts`). `ammoFill` = an ammo-using kind's magazine (`rec.ammo` of `AMMO_SHOTS_PER_UNIT`); `fuelFill` = a fuelled kind's burning unit (`fuelTimer` of `fuelEveryPulses`, 0 unfuelled); `stunFill` = a shield emitter's longest wall stun left (`ShieldWallManager.stunRemainingMsFor` of `SHIELD_WALL_STUN_MS`). Written by `writeGaugeRow` (`structureStateRows.ts`); decoded to 0..1 on `StructureRenderState` (undefined ⇒ empty). A Research Lab's job progress rides `prodFrac` (`ResearchLabSubsystem.jobFraction`), and `prodState` is sent for every kind (not just processors), so the lab and gas collector work states reach the client. A draining gauge patches at most 16 times; a full or idle one costs nothing. Lock: `tests/unit/structureGaugeWire.test.ts` (schema round trip, server row → client row).
 
 ### Server rules in full (moved from src/server/CLAUDE.md)
 

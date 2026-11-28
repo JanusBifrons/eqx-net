@@ -349,5 +349,11 @@ export function fxProjectileStyle(weaponId: string | undefined, isBeam: boolean)
   if (weaponId === 'pulse-orb') return null;
   if (weaponId === 'railgun') return 'slug';
   if (weaponId !== undefined && NAVAL_SHELL_WEAPON_IDS.has(weaponId)) return 'shell';
-  return weaponId === 'laser' ? 'bolt' : 'tracer';
+  return isBoltWeapon(weaponId) ? 'bolt' : 'tracer';
+}
+
+/** Does `weaponId` fly as a BOLT (bolt sprite / fx streak): the fighter
+ *  `laser` and the capital AA's `aa_bolt` (the same 40 mm look). */
+export function isBoltWeapon(weaponId: string | undefined): boolean {
+  return weaponId === 'laser' || weaponId === 'aa_bolt';
 }

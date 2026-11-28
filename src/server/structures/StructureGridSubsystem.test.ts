@@ -45,9 +45,10 @@ function makeHarness(
   // while the 600 u connection range stayed fixed. Scaling every layout
   // coordinate by the same factor keeps each test's relationships (overlap,
   // in-range, line of sight) intact without re-deriving every pose by hand.
-  // structure-restyle 3i: the Capital keeps its crane bay pad clear on its +y
-  // side, where these layouts put their relays and leaves. Every test here
-  // turns the Capital 180° (pad on -y, unused) unless it asks for a rotation.
+  // structure-restyle 3i gave the Capital a crane bay pad on its +y side, so
+  // every test here turns the Capital 180° unless it asks for a rotation.
+  // structure-shapes S9 removed the pad (hover drop); the turn is kept so the
+  // layouts' socket picks stay as they were.
   const bound = placement.place.bind(placement);
   const origPlace: typeof bound = (owner, kind, x, y, opts) =>
     bound(owner, kind, x, y, kind === 'capital' && opts?.rot === undefined ? { ...opts, rot: 180 } : opts);

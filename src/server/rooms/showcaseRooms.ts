@@ -221,9 +221,9 @@ export const SHOWCASE_DEFENCE_OPTS = {
     // solar on each side relay + a solar and battery north, the two turrets on
     // the south relay, and the shield wall across the southern approach (each
     // pylon taps a side relay; the pair links across the gap). Every side is
-    // in use, and the Capital's crane bay pad (its +y `keepClear`, y 290..530)
-    // is solid to cables, so the north relay hangs off the east relay, past
-    // the pad, with the solar and battery beside it.
+    // in use. The north relay hangs off the east relay with the solar and
+    // battery beside it (laid out round the Capital's old crane bay pad; the
+    // Capital has no pad since structure-shapes S9, the layout is kept).
     { kind: 'capital', x: 0, y: 0 },
     { kind: 'connector', x: 400, y: 0 },
     { kind: 'connector', x: -400, y: 0 },
@@ -296,8 +296,8 @@ export const SHOWCASE_SWARM_OPTS = {
 /**
  * The pilot's home base, roster-backed (real sectorKey, outside the galaxy
  * graph) so cargo can be hauled home: join with `initialCargo` far to the
- * south-west, fly past the Miner drilling its asteroid, and park in the
- * Capital's crane bay to unload. Peaceful — no drones.
+ * south-west, fly past the Miner drilling its asteroid, and hover by the
+ * Capital to unload (hover drop, structure-shapes S9). Peaceful — no drones.
  */
 export const SHOWCASE_HOMESTEAD_OPTS = {
   sectorKey: 'showcase-homestead',
@@ -367,7 +367,7 @@ export const SHOWCASE_TELEPORT_OPTS = {
 /** The power plant + magazine every coastal showcase battery runs on: the
  *  Capital with a Reactor on each flank (fuel and munitions stocked). */
 const COASTAL_PLANT: ReadonlyArray<{ kind: StructureKindId; x: number; y: number; rot?: number }> = [
-  { kind: 'capital', x: 0, y: -1400, rot: 180 }, // crane bay pad (solid to cables) south, off the spine link
+  { kind: 'capital', x: 0, y: -1400, rot: 180 }, // turned as when it had a crane bay pad (kept since S9)
   { kind: 'connector', x: 700, y: -1400 },
   { kind: 'connector', x: -700, y: -1400 },
   { kind: 'reactor', x: 700, y: -2000 },

@@ -170,7 +170,8 @@ describe('StructureClientLeaf (kind 2) — static, no AI, no shield, damageable 
     // collider built from the same points. Replaces the old circular collider.
     expect(spawn.args[5]).toEqual(structureHullPoints('capital', 24)); // entry radius 24
     expect(pw.calls.some((c) => c.m === 'lockBody')).toBe(true);
-    expect(pw.calls.some((c) => c.m === 'attachRig'), 'the Capital carries its crane rig (3i)').toBe(true);
+    // structure-shapes S9: the Capital has no crane bay (hover drop), so no rig.
+    expect(pw.calls.some((c) => c.m === 'attachRig'), 'the Capital carries no rig since S9').toBe(false);
     expect(ai.calls.length).toBe(0);
     expect(ctx.registeredAiId).toBeNull();
   });
