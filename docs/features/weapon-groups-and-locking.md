@@ -28,7 +28,7 @@ main guns effectively can't lock a fighter; its AA can.
 
 **Lock range: your longest gun.** You can lock out to the reach of your own
 longest weapon (hull to hull, as the contact list shows distance): a fighter's
-laser about 1.4 km, a battleship's 16" guns about 39 km. Base guns follow the
+laser about 1.4 km (a capital's AA about 3 km), a battleship's 16" guns about 39 km. Base guns follow the
 same rule with their own gun. The farther the target, the slower the lock.
 Past your lock range nothing locks, and a lock you hold breaks a moment after
 the target moves out. Firing also needs the
