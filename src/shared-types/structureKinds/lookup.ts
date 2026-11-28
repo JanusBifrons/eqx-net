@@ -55,9 +55,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  20→21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
  *  plus two corner wedges), footprint 960×600 → 960×1008: an old yard could
  *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`).
+ *  →22 (structure shapes S2c): Reactor, Battery Bank and Solar take their
+ *  option-B parts and footprint (`STRUCTURE_B_SHAPES_LIVE`); saved ones are
+ *  wiped (`STRUCTURE_KIND_WIPES[22]`).
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
- *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 22 is a
- *  sibling structure-shapes slice's bump. */
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). */
 export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version

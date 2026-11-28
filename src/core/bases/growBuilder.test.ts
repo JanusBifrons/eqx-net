@@ -12,7 +12,7 @@ describe('Builder links (0d slice 5)', () => {
   it('stores the socket pair canConnect picked, on the edge and on the Connection', () => {
     const B = new Builder();
     const hub = B.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    const sol = B.tryPlace({ kind: 'solar', x: 200, y: 500 });
+    const sol = B.tryPlace({ kind: 'solar', x: 200, y: 590 }); // its 1040×916 box 100 u above the hub
     const pick = makeCableSocketPick();
     expect(canConnect(B.nodes.get(`s${sol}`)!, B.nodes.get(`s${hub}`)!, B.adj, B.nodes, undefined, pick).ok).toBe(true);
     expect(B.tryLink(sol, hub)).toBe(true);
@@ -33,9 +33,10 @@ describe('Builder links (0d slice 5)', () => {
   it('refuses a placement on the curved cable even off the straight centre line', () => {
     const B = new Builder();
     const hub = B.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    // (Off to the side, so the solar's bottom-edge socket bends the cable well
-    // clear of the straight line; it has no corner sockets to angle from.)
-    const sol = B.tryPlace({ kind: 'solar', x: 600, y: 450 });
+    // (Off to the side, so the hydroponics' edge socket bends the cable well
+    // clear of the straight line. A Solar no longer works here: its option-B
+    // box reaches past its sockets, so it cannot sit close enough to curve.)
+    const sol = B.tryPlace({ kind: 'hydroponics', x: 600, y: 450 });
     expect(B.tryLink(sol, hub)).toBe(true);
     const [sa, sb] = B.edgeSockets[0]!;
     const poly = new Float64Array(CABLE_CURVE_FLOATS);
@@ -52,7 +53,7 @@ describe('Builder links (0d slice 5)', () => {
     // Without the link the same spot is free, so the cable is what refuses it.
     const free = new Builder();
     free.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    free.tryPlace({ kind: 'solar', x: 600, y: 450 });
+    free.tryPlace({ kind: 'hydroponics', x: 600, y: 450 });
     expect(free.tryPlace({ kind: 'connector', x: bx, y: by })).toBeGreaterThanOrEqual(0);
     expect(B.tryPlace({ kind: 'connector', x: bx, y: by })).toBe(-1);
   });

@@ -22,7 +22,7 @@
  * `canConnect`, checked AS the base is built (a slot that fails is skipped), so
  * the result is buildable by construction; `growBase.test.ts` re-checks it.
  */
-import { COASTAL_DEFENCE_KINDS, getStructureKind, structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { COASTAL_DEFENCE_KINDS, getStructureKind, structureFootprintHalf, structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { RECIPES, packRecipeFor } from '../../shared-types/recipes.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
 import { keepClearBox } from '../structures/placementRules.js';
@@ -75,8 +75,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  28→29 (base platforms 34): roads take no cable (no anchor link); placements unchanged.
  *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
  *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
- *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot. */
-export const BASE_GROWTH_VERSION = 32;
+ *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
+ *  32→33 (structure shapes S2c + S3): Reactor, Battery Bank and Solar (1038×860, 996×996, 1040×916) and the storage + light production kinds take their option-B footprints. */
+export const BASE_GROWTH_VERSION = 33;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured

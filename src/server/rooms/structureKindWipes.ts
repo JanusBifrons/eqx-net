@@ -30,6 +30,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
   // 20→21 (structure shapes S5): the Shipyard's option-B parts grow its footprint.
   21: ['shipyard'],
+  // →22 (structure shapes S2c): the power buildings take their option-B footprints
+  // (S2c's own 18 is S9's on main).
+  22: ['reactor', 'battery_bank', 'solar'],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
 });
