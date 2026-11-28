@@ -11,7 +11,7 @@
  */
 import { getStructureKind, isStructureKindId, structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import { scalePts, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
+import { artFramePx, scalePts, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
 
 /** A part's bounds in the kind's Pixi frame (y down), x0 < x1, y0 < y1. */
 export interface PartBox { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
@@ -74,7 +74,8 @@ export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, draw
     const fp = getStructureKind(kind).footprint;
     const p0 = c.polys.length, s0 = c.sigils.length, b0 = c.bands.length;
     const lit = c.lit;
-    drawCore({ ...c, W: fp.w, H: fp.h, lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
+    // The core fits its own art frame (never a part's: it is scaled after).
+    drawCore({ ...c, W: fp.w, H: fp.h, frame: c.frame ?? artFramePx(kind, c.styleId), lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
     for (let i = p0; i < c.polys.length; i++) {
       const p = c.polys[i]!;
       p.pts = scalePts(p.pts, s);

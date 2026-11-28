@@ -23,7 +23,7 @@ import {
 } from './structureStyleKit.js';
 import type { PartBox } from './structurePartsArt.js';
 import {
-  boxChamfer, boxMid, boxShort, bridgeToCore, gaugeLayout, insetBox, partGauge, partLamp, partSlab, partTier, pipe, ringGauge, slats,
+  boxChamfer, boxMid, boxShort, bridgeToCore, gaugeLayout, insetBox, PART_LIP, partDeckLip, partGauge, partLamp, partSlab, partTier, pipe, ringGauge, slats,
   type PartGaugeSpec,
 } from './structurePartsKit.js';
 
@@ -149,8 +149,8 @@ const octIn = (b: PartBox, k = 1) => { const [x, y] = boxMid(b); return ngon(x, 
  *  (lit live) piped to the pod. */
 function gardenPod(c: StyleCtx, k: PartBox, pod: PartBox, gauge: PartBox, salt: number): void {
   bridgeToCore(c, k, pod, 14, 2);
-  const hull = core(c, octIn(pod), SLAB, 18, 0);
-  poly(c, octIn(pod, 0.8), SLAB_DARK, 'metal', 3, 2);
+  const pl = partDeckLip(c, pod), hull = core(c, octIn(pl), SLAB, 18, 0);
+  poly(c, octIn(pl, 0.8), SLAB_DARK, 'metal', 3, 2);
   poly(c, octIn(pod, 0.62), POD_GLASS, 'paint', 4, 2);
   const [px, py] = boxMid(pod), m = boxShort(pod);
   poly(c, strip([px - m * 0.2, py], [px + m * 0.2, py], 5), SOOT, 'metal', 5, 0.8);
@@ -166,8 +166,9 @@ export function habitatParts(c: StyleCtx, boxes: readonly PartBox[]): void {
   if (boxes.length !== HABITAT_PARTS.count) return;
   const k = boxes[0]!, h = boxes[HABITAT_PARTS.hatch]!, m = boxShort(h);
   bridgeToCore(c, k, h, 12, 2);
-  core(c, octIn(h), SLAB, 16, 0);
-  poly(c, octIn(h, 0.72), HATCH_BLUE, 'metal', 4, 2);
+  const hl = partDeckLip(c, h);
+  core(c, octIn(hl), SLAB, 16, 0);
+  poly(c, octIn(hl, 0.72), HATCH_BLUE, 'metal', 4, 2);
   const [hx, hy] = boxMid(h);
   poly(c, strip([hx, hy - m * 0.24], [hx, hy + m * 0.24], 5), SOOT, 'metal', 5, 0.8);
   partLamp(c, h.x0 + m * 0.2, h.y0 + m * 0.2, 3, LAMP_AMBER);
@@ -178,10 +179,12 @@ export function habitatParts(c: StyleCtx, boxes: readonly PartBox[]): void {
 export function spireParts(c: StyleCtx, boxes: readonly PartBox[]): void {
   if (boxes.length !== SPIRE_PARTS.count) return;
   const k = boxes[0]!, t = boxes[SPIRE_PARTS.truss]!, [, ty] = boxMid(t), w = t.y1 - t.y0;
+  partDeckLip(c, t);
   poly(c, boxChamfer({ x0: t.x0 + w * 0.6, y0: t.y0, x1: Math.min(t.x1 + 10, k.x0 + 10), y1: t.y1 }, 3), SLAB_DARK, 'metal', 4, 1);
   truss(c, [t.x0 + w * 0.6, ty], [Math.min(t.x1 + 10, k.x0 + 10), ty], w - 6, CRANE, 9);
-  // The beacon on the truss tip: a dark collar, the red lamp.
-  poly(c, ngon(t.x0 + w / 2, ty, w / 2, 8, Math.PI / 8), SLAB_DARK, 'metal', 10, 1);
-  partLamp(c, t.x0 + w / 2, ty, w * 0.3, BEACON_RED);
+  // The beacon on the truss tip (in by the deck lip): a dark collar, the red lamp.
+  const bx = t.x0 + PART_LIP + w / 2;
+  poly(c, ngon(bx, ty, w / 2, 8, Math.PI / 8), SLAB_DARK, 'metal', 10, 1);
+  partLamp(c, bx, ty, w * 0.3, BEACON_RED);
   gardenPod(c, k, boxes[SPIRE_PARTS.pod]!, boxes[SPIRE_PARTS.gauge]!, 99);
 }

@@ -28,15 +28,28 @@ export const boxShort = (b: PartBox): number => Math.min(b.x1 - b.x0, b.y1 - b.y
 export const boxInside = (inner: PartBox, outer: PartBox): boolean =>
   inner !== outer && inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1;
 
-/** A raised slab over the whole part box, seams along its long side.
- *  Returns the slab polygon. */
-export function partSlab(c: StyleCtx, b: PartBox, color = SLAB, lift = 16): Pts {
+/** How far a part's raised art steps in from its box: the deck lip. */
+export const PART_LIP = 7;
+
+/** The deck lip every part stands on (the core's deck plate, lift 4): its
+ *  raised art steps in by `PART_LIP`, so a cable stud on the part's outer
+ *  face sits on the deck edge, never under a raised slab (stud audit).
+ *  Returns the box the raised art fills. */
+export function partDeckLip(c: StyleCtx, b: PartBox): PartBox {
+  poly(c, boxChamfer(b, boxShort(b) * 0.14), SLAB_DARK, 'metal', 4, 2);
+  return insetBox(b, PART_LIP);
+}
+
+/** A raised slab over the whole part box (on its deck lip), seams along its
+ *  long side. Returns the slab polygon. */
+export function partSlab(c: StyleCtx, part: PartBox, color = SLAB, lift = 16): Pts {
+  const b = partDeckLip(c, part);
   return core(c, boxChamfer(b, boxShort(b) * 0.12), color, lift, (b.y1 - b.y0) > (b.x1 - b.x0) ? Math.PI / 2 : 0);
 }
 
-/** A stepped roof tier `d` in from the box edge (lower than its slab). */
+/** A stepped roof tier `d` in from the slab's edge (inside the deck lip; lower than its slab). */
 export function partTier(c: StyleCtx, b: PartBox, d: number, color: number, lift = 8): Pts {
-  const t = insetBox(b, d);
+  const t = insetBox(b, PART_LIP + d);
   return core(c, boxChamfer(t, boxShort(t) * 0.1), color, lift, 0);
 }
 
@@ -123,7 +136,7 @@ export function gaugeLayout(b: PartBox): GaugeLayout {
 /** A segmented level gauge in its box: housing, dark well, segments; the
  *  first `lit` segments glow `color` (the rest are dark slots). */
 export function partGauge(c: StyleCtx, g: GaugeLayout, lit: number, color: number): void {
-  const b = g.box, m = boxShort(b);
+  const b = partDeckLip(c, g.box), m = boxShort(b);
   core(c, boxChamfer(b, m * 0.25), SLAB_DARK, 10, 0);
   poly(c, boxChamfer(insetBox(b, m * 0.14), m * 0.15), SOOT, 'metal', -2, 2);
   for (let j = 0; j < g.n; j++) {
@@ -164,7 +177,8 @@ export function ringGauge(c: StyleCtx, b: PartBox, frac: number, color: number):
 
 /** A cooling fan filling box `b`: an octagonal housing, a dark well, six
  *  gunmetal blades round a hub (static: no rig). */
-export function partFan(c: StyleCtx, b: PartBox): void {
+export function partFan(c: StyleCtx, part: PartBox): void {
+  const b = partDeckLip(c, part);
   const [cx, cy] = boxMid(b), h = (b.x1 - b.x0) / 2, R = h / Math.cos(Math.PI / 8), r = h / 1.08;
   core(c, ngon(cx, cy, R, 8, Math.PI / 8), SLAB_DARK, 8, 0);
   poly(c, ngon(cx, cy, r * 0.88, 24), SOOT, 'metal', -4, 2);

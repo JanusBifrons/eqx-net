@@ -39,7 +39,7 @@
  * Among overlapping candidates the NEAREST centre wins.
  */
 import type { RenderMirror } from '@core/contracts/IRenderer';
-import { getStructureKind, isStructureKindId } from '../../shared-types/structureKinds.js';
+import { isStructureKindId, structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import { getShipKind } from '@shared-types/shipKinds';
 import { pointInOrientedBox, structureTurnedBoxInto } from '../../shared-types/structureKinds/geometry.js';
 import { isParkedHull, isShipIAmFlying } from './shipOwnership.js';
@@ -128,14 +128,14 @@ export function pickEntityAt(
         // Phase V — a structure is its (quarter-turn) footprint box, not its
         // bounding circle: a tap in the empty corner beside a long Solar must
         // not select it. Inline (no allocation — runs on pointer-move hover).
-        const fp = getStructureKind(sw.shipKind).footprint;
+        const fp = structureFootprintHalf(sw.shipKind); // live B-shape kinds: the parts' box
         // A 30° deck step tests the real turned box (`pickTurn` scratch).
         const quarter = Math.round((sw.angle * 2) / Math.PI) % 2 !== 0;
-        if (structureTurnedBoxInto((quarter ? fp.h : fp.w) / 2, (quarter ? fp.w : fp.h) / 2, sw.angle * RAD_TO_DEG, pickTurn)) {
+        if (structureTurnedBoxInto(quarter ? fp.hh : fp.hw, quarter ? fp.hw : fp.hh, sw.angle * RAD_TO_DEG, pickTurn)) {
           hit = pointInOrientedBox(worldX, worldY, sw.x, sw.y, pickTurn.hw, pickTurn.hh, pickTurn.cos, pickTurn.sin, slop);
         } else {
-          const hw = (quarter ? fp.h : fp.w) / 2 + slop;
-          const hh = (quarter ? fp.w : fp.h) / 2 + slop;
+          const hw = (quarter ? fp.hh : fp.hw) + slop;
+          const hh = (quarter ? fp.hw : fp.hh) + slop;
           hit = Math.abs(dx) <= hw && Math.abs(dy) <= hh;
         }
       } else {

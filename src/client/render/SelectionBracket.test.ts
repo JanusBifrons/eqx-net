@@ -12,7 +12,9 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { RenderMirror } from '@core/contracts/IRenderer';
-import { MIN_HALF_PX, SelectionBracket } from './SelectionBracket.js';
+import { MIN_HALF_PX, resolveSelectable, SelectionBracket } from './SelectionBracket.js';
+import { getStructureKind, structureFootprintHalf } from '@shared-types/structureKinds';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 vi.mock('pixi.js', () => {
   class FakeContainer {
@@ -115,6 +117,7 @@ describe('SelectionBracket', () => {
   // bracket must hug the structure's (quarter-turn) footprint box, as the pick does.
   describe('structures: the bracket hugs the footprint box, not the bounding radius', () => {
     const yard = (angle: number) => ({ x: -1488, y: -405, radius: 567, kind: 2, shipKind: 'shipyard', angle });
+    const YARD = structureFootprintHalf('shipyard');
     function drawnBox(b: SelectionBracket): { x0: number; x1: number; y0: number; y1: number } {
       const g = gfxOf(b);
       const pts = [...g.moveTo.mock.calls, ...g.lineTo.mock.calls] as [number, number][];
@@ -123,12 +126,12 @@ describe('SelectionBracket', () => {
       return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
     }
 
-    it('a Shipyard at default rotation: wide box, 960 x 600 plus the pad', () => {
+    it('a Shipyard at default rotation: its parts box (S5) plus the pad', () => {
       const m = mirror({ swarm: new Map([[7, yard(0)]]) as never });
       bracket.draw(m, new Set(), 'swarm-7', project, 1);
       const box = drawnBox(bracket);
-      expect(box.x1 - box.x0).toBeCloseTo(960 + 16);
-      expect(box.y1 - box.y0).toBeCloseTo(600 + 16);
+      expect(box.x1 - box.x0).toBeCloseTo(2 * YARD.hw + 16);
+      expect(box.y1 - box.y0).toBeCloseTo(2 * YARD.hh + 16);
       expect((box.x0 + box.x1) / 2).toBeCloseTo(-1488);
       expect((box.y0 + box.y1) / 2).toBeCloseTo(405); // pixiY = -gameY
     });
@@ -137,8 +140,42 @@ describe('SelectionBracket', () => {
       const m = mirror({ swarm: new Map([[7, yard(Math.PI / 2)]]) as never });
       bracket.draw(m, new Set(), 'swarm-7', project, 1);
       const box = drawnBox(bracket);
-      expect(box.x1 - box.x0).toBeCloseTo(600 + 16);
-      expect(box.y1 - box.y0).toBeCloseTo(960 + 16);
+      expect(box.x1 - box.x0).toBeCloseTo(2 * YARD.hh + 16);
+      expect(box.y1 - box.y0).toBeCloseTo(2 * YARD.hw + 16);
+    });
+  });
+
+  // Structure shapes C1: a kind on its option-B parts (`STRUCTURE_B_SHAPES_LIVE`)
+  // is framed by its true parts box (`structureFootprintHalf`), not the old
+  // catalogue footprint; every other kind keeps its catalogue box.
+  describe('structures: the bracket reads the shared footprint (live B-shape kinds)', () => {
+    const at = (kind: string, angle: number) => mirror({ swarm: new Map([[3, { x: 0, y: 0, radius: 100, kind: 2, shipKind: kind, angle }]]) as never });
+    const out = { x: 0, y: 0, r: 0, hw: 0, hh: 0 };
+
+    it('a live kind matches structureFootprintHalf, both quarter turns', () => {
+      expect(STRUCTURE_B_SHAPES_LIVE.has('reactor')).toBe(true);
+      const fp = structureFootprintHalf('reactor');
+      expect(resolveSelectable(at('reactor', 0), 'swarm-3', out)).toBe(true);
+      expect(out.hw).toBeCloseTo(fp.hw);
+      expect(out.hh).toBeCloseTo(fp.hh);
+      expect(resolveSelectable(at('reactor', Math.PI / 2), 'swarm-3', out)).toBe(true);
+      expect(out.hw).toBeCloseTo(fp.hh);
+      expect(out.hh).toBeCloseTo(fp.hw);
+    });
+
+    it('every live kind is framed by its parts box', () => {
+      for (const kind of STRUCTURE_B_SHAPES_LIVE) {
+        const fp = structureFootprintHalf(kind);
+        resolveSelectable(at(kind, 0), 'swarm-3', out);
+        expect([out.hw, out.hh], kind).toEqual([fp.hw, fp.hh]);
+      }
+    });
+
+    it('a non-live kind keeps its catalogue footprint box', () => {
+      expect(STRUCTURE_B_SHAPES_LIVE.has('capital')).toBe(false);
+      const { w, h } = getStructureKind('capital').footprint;
+      resolveSelectable(at('capital', 0), 'swarm-3', out);
+      expect([out.hw, out.hh]).toEqual([w / 2, h / 2]);
     });
   });
 });

@@ -59,8 +59,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  option-B parts and footprint (`STRUCTURE_B_SHAPES_LIVE`); saved ones are
  *  wiped (`STRUCTURE_KIND_WIPES[22]`).
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
- *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`).
+ *  →26 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
+ *  CONNECTOR take their option-B parts (scaled to their deck slot), so their
+ *  footprints grow (`STRUCTURE_KIND_WIPES[26]`; the connector wipe drops every
+ *  saved cable network). 19 is S3's (storage + light production); 18, 22, 24
+ *  and 25 are the sibling structure-shapes slices' bumps. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 26;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

@@ -29,11 +29,11 @@
  *      chamfered outline (every non-hex family in the house look) the short
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
- *   4b. A kind whose option-B shape is live (`isBShapeLive`): the same rule
- *      on the edge of its B footprint (`structureParts`: the core plus its
- *      boxes) instead of the outline. Every part edge is a candidate; a socket
- *      inside another part, or whose outward ray runs into any part (a face
- *      turned in, a pocket), gets none, so only the outer edge carries studs.
+ *   4b. A live option-B kind listed in `PART_FACE_SOCKET_KINDS` (its art draws every part):
+ *      the same, on the OUTER faces of its parts: a part edge no part point
+ *      lies beyond (an edge of the outer hull), so a stud always sits on a
+ *      solid face at the building's edge, never inside a wing or in a gap
+ *      between two parts.
  *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
  *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
@@ -49,7 +49,7 @@
 import { GATE_POSTS, AIRLOCK_POSTS } from './gatePosts.js';
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { PAD_SPECS, TELEPORTER_KINDS, padPostCenters, padPostNormals, type TeleporterKind } from '../teleport.js';
-import { STRUCTURE_OUTLINE_FAMILY, isBShapeLive, structureOutline, structureParts } from './outline.js';
+import { STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, structureOutline, structureParts } from './outline.js';
 import { structureLocalToWorld } from './geometry.js';
 import type { StructureKindId } from './types.js';
 
@@ -110,8 +110,7 @@ export const STRUCTURE_SOCKET_OVERRIDES: Partial<Record<StructureKindId, readonl
 };
 
 /** Does the ray from (px, py) along (dx, dy) hit any outline edge other than
- *  edge `skip` (within `maxT`)? Used to drop sockets in concave pockets.
- *  `skip` -1 tests every edge (another part's outline). */
+ *  edge `skip` (within `maxT`)? Used to drop sockets in concave pockets. */
 function rayHitsOutline(poly: readonly P[], skip: number, px: number, py: number, dx: number, dy: number, maxT: number): boolean {
   const n = poly.length;
   for (let i = 0; i < n; i++) {
@@ -191,25 +190,51 @@ function isPadKind(id: string): id is TeleporterKind {
   return (TELEPORTER_KINDS as readonly string[]).includes(id);
 }
 
-/** Is (px, py) strictly inside `poly` (even-odd; a point on its edge may
- *  land either way, which the outward-ray test then settles)? */
-function insidePoly(poly: readonly P[], px: number, py: number): boolean {
-  let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]!;
-    const b = poly[j]!;
-    if (a.y > py !== b.y > py && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) c = !c;
+/** Rule 4b's kinds: live option-B kinds whose style C art draws every part
+ *  (A-power, S3). A family joins once its drawer fills its parts. */
+export const PART_FACE_SOCKET_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  'reactor', 'battery_bank', 'battery',
+  // S3, storage + light production.
+  'storage_vault', 'cargo_bay', 'habitat_module', 'tower_module',
+  'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
+]);
+
+/** Rule 4b: studs on the outer faces of a live option-B kind's parts. */
+function partFaceSockets(id: StructureKindId): readonly StructureSocket[] {
+  const parts = structureParts(id);
+  const skipCorners = STRUCTURE_OUTLINE_FAMILY[id] !== 'hex';
+  const out: StructureSocket[] = [];
+  for (const poly of parts) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const ex = b.x - a.x, ey = b.y - a.y, len = Math.hypot(ex, ey);
+      if (len < 1e-9) continue;
+      if (skipCorners && Math.abs(ex) > 1e-9 && Math.abs(ey) > 1e-9) continue;
+      const nx = ey / len, ny = -ex / len;
+      // An outer face: nothing of the building lies past its line.
+      let outer = true;
+      for (const q of parts) for (const p of q) if ((p.x - a.x) * nx + (p.y - a.y) * ny > 1e-6) outer = false;
+      if (!outer) continue;
+      const count = Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        out.push(freezeSocket(a.x + ex * t, a.y + ey * t, nx, ny));
+      }
+    }
   }
-  return c;
+  // Index order as an outline's: counter-clockwise from due east.
+  const ang = (k: StructureSocket): number => { const a = Math.atan2(k.y, k.x); return a < -1e-9 ? a + 2 * Math.PI : Math.max(0, a); };
+  out.sort((p, q) => ang(p) - ang(q));
+  return Object.freeze(out);
 }
 
-/** Rule 4 / 4b: the kind's live B parts, else its one house-look outline. */
 function outlineSockets(id: StructureKindId): readonly StructureSocket[] {
-  const polys: readonly (readonly P[])[] = isBShapeLive(id) ? structureParts(id) : [structureOutline(id, SOCKET_OUTLINE_STYLE)];
+  const poly = structureOutline(id, SOCKET_OUTLINE_STYLE);
   // Rule 5: a kind with a landing pad (`keepClear`: freight dock, Capital
   // crane bay) takes no cable on its pad side (the stud would sit under the
   // hazard strip and the cable would run across the pad ships land on).
   const pad = getStructureKind(id).keepClear;
+  const n = poly.length;
   const oneFace = id === 'connector';
   // House-look outlines of every non-hex family alternate cut corner, long
   // side (`symmetricChamferOutline`): the cut edges are the diagonal ones.
@@ -217,48 +242,32 @@ function outlineSockets(id: StructureKindId): readonly StructureSocket[] {
   const skipCorners = STRUCTURE_OUTLINE_FAMILY[id] !== 'hex' && id !== 'shield_pylon';
   // Ray reach for the pocket test: past the whole outline.
   let reach = 0;
-  for (const poly of polys) for (const p of poly) reach = Math.max(reach, Math.hypot(p.x, p.y));
+  for (const p of poly) reach = Math.max(reach, Math.hypot(p.x, p.y));
   reach *= 4;
   const out: StructureSocket[] = [];
-  for (let pi = 0; pi < polys.length; pi++) {
-    const poly = polys[pi]!;
-    const n = poly.length;
-    for (let i = 0; i < n; i++) {
-      const a = poly[i]!;
-      const b = poly[(i + 1) % n]!;
-      const ex = b.x - a.x;
-      const ey = b.y - a.y;
-      const len = Math.hypot(ex, ey);
-      if (len < 1e-9) continue;
-      if (skipCorners && Math.abs(ex) > 1e-9 && Math.abs(ey) > 1e-9) continue;
-      // CCW outline ⇒ outward normal is the edge direction turned clockwise.
-      const nx = ey / len;
-      const ny = -ex / len;
-      if (pad !== undefined && edgeFacesPad(pad, a, b, nx, ny)) continue;
-      const count = oneFace ? 1 : Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
-      for (let k = 0; k < count; k++) {
-        const t = (k + 0.5) / count;
-        const x = a.x + ex * t;
-        const y = a.y + ey * t;
-        if (rayHitsOutline(poly, i, x, y, nx, ny, reach)) continue;
-        if (polys.length > 1 && coveredByOtherPart(polys, pi, x, y, nx, ny, reach)) continue;
-        if (pad !== undefined && (onPad(pad, x, y) || facesPad(pad, x, y, nx, ny))) continue;
-        out.push(freezeSocket(x, y, nx, ny));
-      }
+  for (let i = 0; i < n; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % n]!;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len = Math.hypot(ex, ey);
+    if (len < 1e-9) continue;
+    if (skipCorners && Math.abs(ex) > 1e-9 && Math.abs(ey) > 1e-9) continue;
+    // CCW outline ⇒ outward normal is the edge direction turned clockwise.
+    const nx = ey / len;
+    const ny = -ex / len;
+    if (pad !== undefined && edgeFacesPad(pad, a, b, nx, ny)) continue;
+    const count = oneFace ? 1 : Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
+    for (let k = 0; k < count; k++) {
+      const t = (k + 0.5) / count;
+      const x = a.x + ex * t;
+      const y = a.y + ey * t;
+      if (rayHitsOutline(poly, i, x, y, nx, ny, reach)) continue;
+      if (pad !== undefined && (onPad(pad, x, y) || facesPad(pad, x, y, nx, ny))) continue;
+      out.push(freezeSocket(x, y, nx, ny));
     }
   }
   return Object.freeze(out);
-}
-
-/** Rule 4b: is a part-edge point (outward normal nx, ny) not on the B
- *  footprint's outer edge: inside another part, or facing into one? */
-function coveredByOtherPart(polys: readonly (readonly P[])[], self: number, x: number, y: number, nx: number, ny: number, reach: number): boolean {
-  for (let q = 0; q < polys.length; q++) {
-    if (q === self) continue;
-    const other = polys[q]!;
-    if (insidePoly(other, x, y) || rayHitsOutline(other, -1, x, y, nx, ny, reach)) return true;
-  }
-  return false;
 }
 
 const CACHE = new Map<StructureKindId, readonly StructureSocket[]>();
@@ -279,7 +288,8 @@ export function structureSockets(kindId: string | null | undefined): readonly St
       (id === 'shield_gate' ? postSockets(GATE_POSTS)
         : id === 'shield_airlock' ? postSockets(AIRLOCK_POSTS)
           : isPadKind(id) ? padSockets(id)
-            : outlineSockets(id));
+            : PART_FACE_SOCKET_KINDS.has(id) && STRUCTURE_B_SHAPES_LIVE.has(id) ? partFaceSockets(id)
+              : outlineSockets(id));
     CACHE.set(id, list);
   }
   return list;

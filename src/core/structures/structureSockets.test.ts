@@ -11,10 +11,11 @@ import {
   structureSocketToWorld,
 } from '../../shared-types/structureKinds.js';
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
-import { isBShapeLive, structureParts } from '../../shared-types/structureKinds/outline.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
 import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
+import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
+import { STRUCTURE_B_SHAPES_LIVE, structureParts } from '../../shared-types/structureKinds/outline.js';
 
 type P = { x: number; y: number };
 
@@ -44,9 +45,25 @@ function inside(p: P, poly: readonly P[]): boolean {
 const isGate = (k: string): boolean => gateTypeOf(k) !== null;
 /** Kinds off rule 4 (outline): bespoke overrides and teleporter pads (posts). */
 const offOutline = (k: string): boolean =>
-  k in STRUCTURE_SOCKET_OVERRIDES || (TELEPORTER_KINDS as readonly string[]).includes(k);
+  k in STRUCTURE_SOCKET_OVERRIDES || (TELEPORTER_KINDS as readonly string[]).includes(k) || partFace(k);
+/** Rule 4b: a live option-B power kind takes its studs on its parts' outer faces. */
+const partFace = (k: string): boolean =>
+  (PART_FACE_SOCKET_KINDS as ReadonlySet<string>).has(k) && (STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(k);
 
 describe('structureSockets', () => {
+  it('rule 4b: the studs of a part-face kind sit on a part edge with nothing of the building past it', () => {
+    for (const kind of STRUCTURE_KINDS_LIST) {
+      if (!partFace(kind.id)) continue;
+      const parts = structureParts(kind.id);
+      const socks = structureSockets(kind.id);
+      expect(socks.length, kind.id).toBeGreaterThan(0);
+      for (const s of socks) {
+        expect(Math.min(...parts.map((p) => distToOutline(s, p))), kind.id).toBeLessThan(1e-6);
+        for (const p of parts) for (const q of p) expect((q.x - s.x) * s.nx + (q.y - s.y) * s.ny, kind.id).toBeLessThanOrEqual(1e-6);
+      }
+    }
+  });
+
   it('every socket-bound kind: link cap at every level fits its sockets (one cable per socket)', () => {
     const clamped: string[] = [];
     for (const kind of STRUCTURE_KINDS_LIST) {
@@ -75,16 +92,15 @@ describe('structureSockets', () => {
     console.log(`[structureSockets] top-level cap clamped to sockets: ${clamped.join(', ')}`);
   });
 
-  it('every outline socket lies on the house-look outline (a live option-B kind: its parts) with a unit outward normal', () => {
+  it('every outline socket lies on the house-look outline with a unit outward normal', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
       if (isGate(kind.id) || offOutline(kind.id)) continue;
-      // Rule 4b: a live option-B kind's sockets sit on the outer edge of its parts.
-      const polys = isBShapeLive(kind.id) ? structureParts(kind.id) : [structureOutline(kind.id, SOCKET_OUTLINE_STYLE)];
+      const poly = structureOutline(kind.id, SOCKET_OUTLINE_STYLE);
       for (const s of structureSockets(kind.id)) {
-        expect(Math.min(...polys.map((poly) => distToOutline(s, poly))), kind.id).toBeLessThan(1e-6);
+        expect(distToOutline(s, poly), kind.id).toBeLessThan(1e-6);
         expect(Math.hypot(s.nx, s.ny), kind.id).toBeCloseTo(1, 9);
-        expect(polys.some((poly) => inside({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5 }, poly)), `${kind.id} normal points in`).toBe(false);
-        expect(polys.some((poly) => inside({ x: s.x - s.nx * 0.5, y: s.y - s.ny * 0.5 }, poly)), `${kind.id} back is outside`).toBe(true);
+        expect(inside({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5 }, poly), `${kind.id} normal points in`).toBe(false);
+        expect(inside({ x: s.x - s.nx * 0.5, y: s.y - s.ny * 0.5 }, poly), `${kind.id} back is outside`).toBe(true);
       }
     }
   });
