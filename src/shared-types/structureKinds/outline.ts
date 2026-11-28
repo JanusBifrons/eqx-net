@@ -3,6 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
+import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
 // A structure's FORM is an OUTLINE polygon inside its footprint box: never a
@@ -223,13 +224,16 @@ type BBox = readonly [number, number, number, number];
 
 /** One kind's option-B shape, from `diag/structure-shapes/src/fp11.json`
  *  (game units, kind frame). `coreScale`: the house outline scaled about the
- *  centre is the core part. `boxes`: the extra parts, each `[x0, y0, x1, y1]`
- *  with Y DOWN exactly as written there (the design board is SVG, and
- *  `gen8fp.cjs` flips y the same way for `off`), so the builder negates y
- *  into game space. */
+ *  centre is the core part (absent: no core, e.g. the open chamber floor).
+ *  `boxes`: the extra parts, each `[x0, y0, x1, y1]` with Y DOWN exactly as
+ *  written there (the design board is SVG, and `gen8fp.cjs` flips y the same
+ *  way for `off`), so the builder negates y into game space. `polys`: extra
+ *  parts as polygons already in GAME space (Y-up, CCW), e.g. the hex
+ *  chamber's slanted walls and towers (`span11.json`, turned flat-top). */
 interface StructureBShape {
-  readonly coreScale: number;
-  readonly boxes: readonly BBox[];
+  readonly coreScale?: number;
+  readonly boxes?: readonly BBox[];
+  readonly polys?: ReadonlyArray<ReadonlyArray<Readonly<OutlinePoint>>>;
 }
 
 /** S2a, the power family. Art, sockets and the hologram still follow the
@@ -241,12 +245,18 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+  // S7 — the one-hex teleporter chamber and the transit pad (the same
+  // chamber): walls on the keep line, six towers, no core (the floor is open).
+  // THE one source is `HEX_CHAMBER_PARTS` (`teleportPadFloor.ts`), which the
+  // collider (`gateColliderParts`) also reads.
+  teleporter: { polys: HEX_CHAMBER_PARTS },
+  pocket_pad: { polys: HEX_CHAMBER_PARTS },
 });
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
- *  weapon hits land on them). Empty until the footprint slices flip each kind,
- *  with placement and the collider, in one go. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+ *  weapon hits land on them). The footprint slices flip each kind, with
+ *  placement and the collider, in one go. S7: the hex chamber pads. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['teleporter', 'pocket_pad']);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -261,13 +271,16 @@ function bBoxPart([x0, y0, x1, y1]: BBox): OutlinePoint[] {
   return [{ x: x0, y: gy0 }, { x: x1, y: gy0 }, { x: x1, y: gy1 }, { x: x0, y: gy1 }];
 }
 
-/** A kind's option-B parts (core + boxes), or null without a B shape. */
+/** A kind's option-B parts (core + boxes + polys), or null without a B shape. */
 function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   const b = STRUCTURE_B_SHAPES[id];
   if (b === undefined) return null;
-  const outline = structureOutline(id, STRUCTURE_PARTS_STYLE);
-  const core = outline.map((p) => ({ x: p.x * b.coreScale, y: p.y * b.coreScale }));
-  return Object.freeze([freezePart(core), ...b.boxes.map((box) => freezePart(bBoxPart(box)))]);
+  const out: StructurePart[] = [];
+  const scale = b.coreScale;
+  if (scale !== undefined) out.push(freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE).map((p) => ({ x: p.x * scale, y: p.y * scale }))));
+  for (const box of b.boxes ?? []) out.push(freezePart(bBoxPart(box)));
+  for (const poly of b.polys ?? []) out.push(freezePart(poly));
+  return Object.freeze(out);
 }
 
 function buildParts(id: StructureKindId): readonly StructurePart[] {

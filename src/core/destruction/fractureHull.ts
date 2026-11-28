@@ -106,8 +106,10 @@ export {
  *  2026-11-15 "one cut per beam"); v13 burned gap (a wide slice runs through
  *  the kill point as given). Each is byte-identical without a cut (v12:
  *  without `extraCuts`; v13: without a wide slice); detail and history in
- *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail. */
-export const FRACTURE_ALGO_VERSION = 13;
+ *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail.
+ *  v14 (structure shapes S7): the teleporter / transit pad hull is the
+ *  one-hex chamber, so their break-up input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 14;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

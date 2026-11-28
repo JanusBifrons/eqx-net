@@ -39,8 +39,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  416×72, SHIELD_AIRLOCK 320×260 → 392×260, SHIELD_PYLON 72×72 → 120×120
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
- *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 17;
+ *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18–22 are the
+ *  sibling structure-shapes slices' bumps. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

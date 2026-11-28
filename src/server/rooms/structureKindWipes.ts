@@ -21,6 +21,8 @@ export type StructureKindWipes = Readonly<Record<number, readonly string[]>>;
 export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // 16→17 (base platforms): every kind gained `deckSlot`; no size or stat changed.
   17: [],
+  // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
+  23: ['teleporter', 'pocket_pad'],
 });
 
 export interface StructureMigration<T> {
