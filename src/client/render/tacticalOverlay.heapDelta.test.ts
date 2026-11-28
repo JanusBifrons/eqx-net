@@ -5,7 +5,6 @@
 import { describe, it, expect } from 'vitest';
 import { gunGroupModel } from '../../core/combat/gunGroupModel.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
-import { shipExtent } from './art/fields.js';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, type TacticalSink } from './tacticalOverlay.js';
 
 function postGcHeap(): number {
@@ -19,13 +18,15 @@ describe('tactical overlay heap-delta', () => {
   it('20 000 frames of drawTacticalOverlay grow the heap < 200 KB', () => {
     let acc = 0;
     const sink: TacticalSink = {
-      circle(x, y, r) { acc += r; }, moveTo(x) { acc += x; }, lineTo(x) { acc += x; },
-      closePath() { acc++; }, fill(st) { acc += st.alpha; }, stroke(st) { acc += st.width; },
+      moveTo(x) { acc += x; }, lineTo(x) { acc += x; },
+      closePath() { acc++; }, fill(st) { acc += st.alpha; }, cut() { acc++; }, stroke(st) { acc += st.width; },
     };
     const geom = new TacticalOverlayGeom();
-    geom.set(gunGroupModel(getShipKind('battleship')), shipExtent('battleship'));
+    geom.set(gunGroupModel(getShipKind('battleship')));
     const s = new TacticalDrawScratch();
-    const step = (i: number): void => drawTacticalOverlay(sink, geom, i, -i, i * 0.01, 0.02 + (i % 50) * 0.01, s); // crosses the per-turret wedge zoom
+    const layers = [{ mask: sink, fill: sink }, { mask: sink, fill: sink }, { mask: sink, fill: sink }];
+    const angles = (getShipKind('battleship').mounts ?? []).map((_, i) => i * 0.01);
+    const step = (i: number): void => drawTacticalOverlay(sink, layers, sink, geom, i, -i, i * 0.01, 0.0005 + (i % 50) * 0.002, angles, s); // crosses every ruler spacing
     for (let i = 0; i < 2_000; i++) step(i);
     const before = postGcHeap();
     for (let i = 0; i < 20_000; i++) step(i);

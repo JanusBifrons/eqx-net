@@ -6,9 +6,8 @@ import { hullHalfBeam, lockMarkFrame, threatDiamondHalf, threatPointerRadius, th
 import { acquiringPct, acquiringRank } from '../hud/lockPct';
 import { arcSubpath } from './arcSubpath';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
-import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom } from './tacticalOverlay';
+import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, type TacticalAimLayer } from './tacticalOverlay';
 import type { TacticalSubject } from './tacticalSubject';
-import { shipExtent } from './art/fields';
 import type { ShipRenderState } from '@core/contracts/IRenderer';
 
 /**
@@ -26,6 +25,8 @@ import type { ShipRenderState } from '@core/contracts/IRenderer';
  * capital (a hull-sized mark on a battleship was two stray lines across the
  * screen, showcase `capital-guns-fighter` 2026-11-10).
  */
+/** Tactical aim-fill layers pooled (one per gun group drawn; a ship has at most a handful). */
+const TACTICAL_AIM_LAYERS = 6;
 const CORNER_FRAC = 0.35;
 const DASH_ON = 14;
 const DASH_OFF = 10;
@@ -55,8 +56,11 @@ export function outrankedOnTarget(groups: ReadonlyArray<{ l: ReadonlyArray<LockE
 }
 
 export class AimFeedbackRenderer {
-  /** Tactical overlay round the subject ship (range rings, ticks, swing wedges), under the lock marks. */
+  /** Tactical overlay round the subject ship (coverage stencils, distance arcs, aim wedges), under the lock marks. */
   private readonly tac = new Graphics();
+  /** Per-group aim fill layers (`fill` masked by its wedges, `mask`: never stacks); then aim edges + ruler marks. */
+  private readonly tacLayers: { mask: Graphics; fill: Graphics }[] = [];
+  private readonly tacAim = new Graphics();
   private readonly tacGeom = new TacticalOverlayGeom();
   private readonly tacScratch = new TacticalDrawScratch();
   /** The kind + activated-mount list the geometry was built for (rebuilt only on a change). */
@@ -85,7 +89,16 @@ export class AimFeedbackRenderer {
     this.fc.visible = false;
     this.tagLayer.visible = false;
     this.tac.visible = false;
+    this.tacAim.visible = false;
     parent.addChild(this.tac);
+    for (let i = 0; i < TACTICAL_AIM_LAYERS; i++) {
+      const mask = new Graphics(), fill = new Graphics();
+      fill.mask = mask;
+      fill.visible = false;
+      parent.addChild(mask, fill);
+      this.tacLayers.push({ mask, fill });
+    }
+    parent.addChild(this.tacAim);
     parent.addChild(this.fc);
     parent.addChild(this.tagLayer);
   }
@@ -124,19 +137,32 @@ export class AimFeedbackRenderer {
     const sprite = key !== null ? sprites.get(key) : undefined;
     let kindId: string | null | undefined;
     let activated: ShipRenderState['activatedMounts'];
-    if (sprite !== undefined && subject.swarmId >= 0) kindId = mirror.swarm?.get(subject.swarmId)?.shipKind;
-    else if (sprite !== undefined) { const ship = mirror.ships.get(key!); kindId = ship?.kind; activated = ship?.activatedMounts; }
-    if (sprite === undefined || !kindId) { this.tac.visible = false; return; }
+    // The live gun angles MountVisualManager turns the guns by (same sources).
+    let angles: ReadonlyArray<number> | undefined;
+    if (sprite !== undefined && subject.swarmId >= 0) {
+      const e = mirror.swarm?.get(subject.swarmId);
+      kindId = e?.shipKind; angles = e?.displayMountAngles ?? e?.mountAngles;
+    } else if (sprite !== undefined) { const ship = mirror.ships.get(key!); kindId = ship?.kind; activated = ship?.activatedMounts; angles = ship?.mountAngles; }
+    if (sprite === undefined || !kindId) { this.hideTactical(); return; }
     const kind = getShipKind(kindId);
     if (kind !== this.tacticalKind || activated !== this.tacticalActivated) {
       this.tacticalKind = kind;
       this.tacticalActivated = activated;
-      this.tacGeom.set(gunGroupModel(kind, activated), shipExtent(kind.id)); // hull radius: the drawn outline (cold path)
+      this.tacGeom.set(gunGroupModel(kind, activated)); // cold path
     }
-    const g = this.tac;
-    g.clear();
-    drawTacticalOverlay(g, this.tacGeom, sprite.x, -sprite.y, -sprite.rotation, zoom, this.tacScratch);
-    g.visible = this.tacGeom.groupCount > 0;
+    const g = this.tac, a = this.tacAim, layers = this.tacLayers;
+    g.clear(); a.clear();
+    for (let i = 0; i < layers.length; i++) { layers[i]!.mask.clear(); layers[i]!.fill.clear(); }
+    drawTacticalOverlay(g, layers as ReadonlyArray<TacticalAimLayer>, a, this.tacGeom, sprite.x, -sprite.y, -sprite.rotation, zoom, angles, this.tacScratch);
+    const on = this.tacGeom.groupCount > 0;
+    g.visible = on; a.visible = on;
+    for (let i = 0; i < layers.length; i++) layers[i]!.fill.visible = on && i < this.tacScratch.aimLayers;
+  }
+
+  private hideTactical(): void {
+    this.tac.visible = false;
+    this.tacAim.visible = false;
+    for (let i = 0; i < this.tacLayers.length; i++) this.tacLayers[i]!.fill.visible = false;
   }
 
   private key(k: string): { swarm: number; player: string | null } {
