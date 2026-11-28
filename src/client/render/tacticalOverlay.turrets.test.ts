@@ -73,7 +73,8 @@ describe('tactical overlay per-turret wedges (battleship)', () => {
     drawTacticalOverlay(g, geom, x, y, angle, zoomIn, s);
     expect(s.wedges).toBe(0);
     expect(s.turretWedges).toBe(limited.length);
-    expect(g.wedges.length).toBe(limited.length);
+    // The group range outlines (closed too) are drawn after the wedges.
+    expect(g.wedges.length).toBe(limited.length + model.groups.length);
     // The mount sits where MountVisualManager draws it: sprite-local (localX, -localY) turned by the sprite rotation (-angle).
     const sx = x, sy = -y, rot = -angle, c = Math.cos(rot), sn = Math.sin(rot);
     limited.forEach(({ m, grp }, i) => {

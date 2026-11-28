@@ -1,6 +1,7 @@
 /**
  * Tactical overlay, world space (slice 3): round a SUBJECT ship, one range
- * ring per gun group (radius = the group's reach, in its HUD colour), faint
+ * outline per gun group, drawn from its turrets (the outer boundary of its
+ * mounts' reach circles, `tacticalReachOutline`; in its HUD colour), faint
  * dashed tick rings every 10 km inside the largest ring, and a swing wedge
  * outline for each group whose guns cannot cover the full circle (the union
  * of its mounts' arcs, turned with the hull).
@@ -22,6 +23,7 @@
 import type { GunGroupModel } from '../../core/combat/gunGroupModel.js';
 import { groupColour } from '../hud/groupColours.js';
 import { arcSubpath } from './arcSubpath.js';
+import { drawReachOutline, OutlineJoin, reachOutlineInto } from './tacticalReachOutline.js';
 import { arcWedgeScreenAnglesInto, isArcLimited, type ArcWedgeAngles } from './pixi/connectorVisual.js';
 
 /** Tick-ring spacing: 10 km (1 km = 1000 world units). */
@@ -65,6 +67,9 @@ export interface TacticalGroupGeom {
    *  (catalogue; sprite-local (localX, -localY)) and hull-relative arc. */
   readonly turrets: number[];
   turretCount: number;
+  /** Range outline from the turrets (`reachOutlineInto`), sprite-local. */
+  readonly outline: number[];
+  outlineCount: number;
 }
 
 /** The subject's overlay geometry, rebuilt only when its gun-group model changes. */
@@ -91,11 +96,12 @@ export class TacticalOverlayGeom {
     for (let gi = 0; gi < model.groups.length; gi++) {
       const grp = model.groups[gi]!;
       let geo = this.groups[gi];
-      if (!geo) { geo = { reach: 0, colour: 0, arcs: [], arcCount: 0, turrets: [], turretCount: 0 }; this.groups[gi] = geo; }
+      if (!geo) { geo = { reach: 0, colour: 0, arcs: [], arcCount: 0, turrets: [], turretCount: 0, outline: [], outlineCount: 0 }; this.groups[gi] = geo; }
       geo.reach = grp.reach;
       geo.colour = groupColour(grp.colour);
       mergeArcsInto(geo, grp.mounts);
       turretsInto(geo, grp.mounts);
+      geo.outlineCount = reachOutlineInto(geo.outline, grp.mounts);
       if (grp.reach > this.maxReach) this.maxReach = grp.reach;
     }
     this.groupCount = model.groups.length;
@@ -177,6 +183,7 @@ export class TacticalDrawScratch {
   readonly angles: ArcWedgeAngles = { start: 0, end: 0 };
   readonly strokeStyle = { color: 0, alpha: 0, width: 0 };
   readonly pie = new PieEdge();
+  readonly join = new OutlineJoin();
   /** Last frame's counts (tests / debug). */
   rings = 0;
   ticks = 0;
@@ -188,7 +195,7 @@ export class TacticalDrawScratch {
  * Draw `geom` round a ship at game (x, y) facing `angle`, at camera `scale`
  * (line widths stay ~constant on screen). Wedges (per group, or per turret
  * when zoomed in) first, then tick rings, then
- * the group rings on top. Allocates nothing (#14).
+ * the group range outlines (from the turrets) on top. Allocates nothing (#14).
  */
 export function drawTacticalOverlay(g: TacticalSink, geom: TacticalOverlayGeom, x: number, y: number, angle: number, scale: number, s: TacticalDrawScratch): void {
   s.rings = 0; s.ticks = 0; s.wedges = 0; s.turretWedges = 0;
@@ -233,8 +240,9 @@ export function drawTacticalOverlay(g: TacticalSink, geom: TacticalOverlayGeom, 
   }
   for (let gi = 0; gi < geom.groupCount; gi++) {
     const geo = geom.groups[gi]!;
-    if (geo.reach <= 0) continue;
-    g.circle(cx, cy, geo.reach);
+    if (geo.reach <= 0 || geo.outlineCount === 0) continue;
+    drawReachOutline(g, s.join, geo.outline, geo.outlineCount, cx, cy, angle, ca, sa, geo.reach);
+    g.closePath();
     stroke.color = geo.colour; stroke.alpha = TACTICAL_LOOK.ringAlpha; stroke.width = TACTICAL_LOOK.ringWidthPx * px;
     g.stroke(stroke);
     s.rings++;

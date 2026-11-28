@@ -4,7 +4,7 @@ import { getShipKind } from '../../shared-types/shipKinds.js';
 import { groupColour } from '../hud/groupColours.js';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, TACTICAL_TICK_SPACING, type TacticalSink } from './tacticalOverlay.js';
 
-/** Records circles, closed paths (wedges) and strokes. */
+/** Records circles, closed paths (wedges and range outlines) and strokes. */
 function recorder(): TacticalSink & { circles: number[]; circleColours: number[]; closes: number; strokeColours: number[] } {
   const r = {
     circles: [] as number[], circleColours: [] as number[], closes: 0, strokeColours: [] as number[], pendingCircle: -1,
@@ -23,7 +23,7 @@ function recorder(): TacticalSink & { circles: number[]; circleColours: number[]
 describe('tactical overlay (battleship)', () => {
   const model = gunGroupModel(getShipKind('battleship'));
 
-  it('one ring per gun group at its reach, in its group colour; ticks every 10 km', () => {
+  it('one range outline per gun group, in its group colour; ticks every 10 km', () => {
     const geom = new TacticalOverlayGeom();
     geom.set(model, 1);
     expect(geom.groupCount).toBe(model.groups.length);
@@ -37,8 +37,9 @@ describe('tactical overlay (battleship)', () => {
     const g = recorder();
     const s = new TacticalDrawScratch();
     drawTacticalOverlay(g, geom, 100, 200, 0.3, 0.05, s);
-    expect(g.circles).toEqual(model.groups.map((grp) => grp.reach));
-    expect(g.circleColours).toEqual(model.groups.map((grp) => groupColour(grp.colour)));
+    // Outlines from the turrets (tacticalOverlay.reach.test.ts), drawn last, one per group.
+    expect(g.circles).toEqual([]);
+    expect(g.strokeColours.slice(-model.groups.length)).toEqual(model.groups.map((grp) => groupColour(grp.colour)));
     expect(s.rings).toBe(model.groups.length);
     expect(s.ticks).toBe(geom.tickCount);
   });
@@ -55,7 +56,7 @@ describe('tactical overlay (battleship)', () => {
     const s = new TacticalDrawScratch();
     drawTacticalOverlay(g, geom, 0, 0, 0, 1, s);
     expect(s.wedges).toBe(2);
-    expect(g.closes).toBe(2);
+    expect(g.closes).toBe(2 + model.groups.length);
   });
 
   it('set() with the same model is a no-op; null clears', () => {

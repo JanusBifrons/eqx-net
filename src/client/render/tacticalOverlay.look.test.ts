@@ -52,8 +52,9 @@ describe('tactical overlay look (battleship)', () => {
     geom.set(model, hull);
     const g = recorder();
     drawTacticalOverlay(g, geom, 10, 20, 0.4, scale, new TacticalDrawScratch());
-    const wedges = g.strokes.filter((st) => st.closed);
-    const rings = g.strokes.filter((st) => st.circle);
+    // Draw order: wedges, ticks, then one range outline per group last.
+    const rings = g.strokes.slice(-model.groups.length);
+    const wedges = g.strokes.slice(0, -model.groups.length).filter((st) => st.closed);
     const ticks = g.strokes.filter((st) => st.color === TACTICAL_TICK_COLOUR && !st.closed && !st.circle);
     expect(wedges.length).toBeGreaterThan(0);
     for (const w of wedges) {
