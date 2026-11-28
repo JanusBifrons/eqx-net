@@ -982,12 +982,13 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
 
   it('a Bolt Turret fires a dodgeable PROJECTILE on its fireRateMs cadence — no stutter (WS-8 §C)', () => {
     // Drone straight +y of the turret so the bolt velocity is a clean (0, +speed).
-    const drone = { id: 'swarm-7', entityId: 7, x: -210, y: 900 };
+    const drone = { id: 'swarm-7', entityId: 7, x: -480, y: 900 };
     const h = makeHarness(undefined, drone);
     h.placement.place(OWNER, 'capital', 0, 0);
     relayConnectorRaw(h, 0, 380);
     h.placeRaw(OWNER, 'solar', 450, 500); // power the grid
-    const bolt = h.placeRaw(OWNER, 'laser_bolt_turret', -210, 420)!;
+    // x -480: a cable's length clear of the relay connector (the S6 Bolt Turret is 652 u wide).
+    const bolt = h.placeRaw(OWNER, 'laser_bolt_turret', -480, 420)!;
     for (let i = 0; i < 120; i++) h.pulse();
     expect(h.registry.get(bolt)!.isConstructed).toBe(true);
 

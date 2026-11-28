@@ -241,12 +241,29 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+  // S6, turrets + defence (the kinds with fp11 data, plus the Territory Lock;
+  // turret, the gates, the other coastal guns, aa_quad_40mm and siege_gun_80cm
+  // keep their outline as one part).
+  shield_pylon: { coreScale: 1.955, boxes: [[141, -53, 246, 53], [258, -35, 328, 35], [-270, -18, -129, 18]] },
+  laser_bolt_turret: { coreScale: 1.61, boxes: [[133, -60, 241, 60], [253, -36, 326, 36], [-229, -48, -133, 48]] },
+  missile_turret: { coreScale: 1.199, boxes: [[-262, -51, -137, 51], [137, -51, 262, 51], [273, -34, 330, 34]] },
+  autocannon_turret: { coreScale: 1.475, boxes: [[-248, -47, -153, 47], [-270, -69, -132, 69], [153, -47, 248, 47], [132, -69, 270, 69]] },
+  dp_mount_5in: { coreScale: 1.173, boxes: [[129, -59, 258, 59], [270, -35, 328, 35], [-211, -41, -129, 41]] },
+  mine_layer: { coreScale: 1.066, boxes: [[129, -59, 258, 59], [270, -35, 328, 35], [-270, -23, -129, 23]] },
+  territory_lock: { coreScale: 1.523, boxes: [[-87, -522, 87, -370], [-511, 152, -337, 305], [337, 152, 511, 305]] },
+  coastal_barbette_16in: { coreScale: 1.12, boxes: [[-520, -146, -354, 146], [354, -146, 520, 146], [-83, -478, 83, -333], [-146, 333, 146, 426]] },
 });
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
- *  weapon hits land on them). Empty until the footprint slices flip each kind,
- *  with placement and the collider, in one go. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+ *  weapon hits land on them), and their footprint is the parts' bbox
+ *  (`structureFootprintHalf`). Each footprint slice flips its kinds, with
+ *  placement and the collider, in one go. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  // S6, turrets + defence.
+  // shield_pylon has B data but is NOT live: it is the deck fence post, and its
+  // 656 u arms would block the gates and roads at the plate corners.
+  'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock',
+]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -325,8 +342,8 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated parts-bbox half extents (frozen, shared); unread until
- *  the footprint slice wires it into `structureHalfExtentsInto`. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the ONE source
+ *  `structureHalfExtentsInto` and `structureHullPoints` read. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];
