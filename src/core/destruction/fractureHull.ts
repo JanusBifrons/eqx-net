@@ -107,8 +107,9 @@ export {
  *  the kill point as given). Each is byte-identical without a cut (v12:
  *  without `extraCuts`; v13: without a wide slice); detail and history in
  *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail.
- *  v14 (structure shapes S4): the heavy industry + mining kinds' outer hull
- *  follows their option-B parts, so their break-up input changed. */
+ *  v14 (structure shapes S4 + S5): the heavy industry + mining kinds' and
+ *  the Shipyard's outer hull follows their option-B parts, so their break-up
+ *  input changed. */
 export const FRACTURE_ALGO_VERSION = 14;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */

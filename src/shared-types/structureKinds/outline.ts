@@ -226,9 +226,11 @@ type BBox = readonly [number, number, number, number];
  *  centre is the core part. `boxes`: the extra parts, each `[x0, y0, x1, y1]`
  *  with Y DOWN exactly as written there (the design board is SVG, and
  *  `gen8fp.cjs` flips y the same way for `off`), so the builder negates y
- *  into game space. */
+ *  into game space. `coreScale: null`: no outline core, the boxes ARE the
+ *  core (the Shipyard: today's frame with its slipway open). `polys`: extra
+ *  non-box parts, Y-down vertex lists as `span11.json` `wedges` writes them. */
 interface StructureBShape {
-  readonly coreScale: number;
+  readonly coreScale: number | null;
   readonly boxes: readonly BBox[];
   /** Extra solid parts that are not boxes (the `span11.json` wedges, a
    *  slanted leg): each a simple polygon of `[x, y]`, Y DOWN like `boxes`. */
@@ -247,19 +249,37 @@ interface StructureBShape {
 
 type YDownPoly = readonly (readonly [number, number])[];
 
+/** S5, the Shipyard (`span11.json`, round 9, one hex): today's 960 × 600
+ *  yard (its stern headhouse and two sides; the slipway, |y| < 100 from the
+ *  stern end x = -340 out of the bow, stays open: `gateGeometry.ts`
+ *  `SHIPYARD_BOXES` is derived from these parts and a parity test pins them to
+ *  the slip constants), plus the two corner wedges the hex leaves: the parts
+ *  store (+y) and the control room (-y). Its five bay bars and lights are
+ *  gauges inside those parts, not parts. */
+const SHIPYARD_B_SHAPE: StructureBShape = {
+  coreScale: null,
+  boxes: [[-480, -300, -340, 300], [-340, -300, 480, -100], [-340, 100, 480, 300]],
+  polys: [
+    [[-334, -332], [334, -332], [366, -364], [124, -504], [-124, -504], [-366, -364]],
+    [[-334, 332], [334, 332], [366, 364], [143, 493], [-143, 493], [-366, 364]],
+  ],
+};
+
 /** S2a, the power family. S4, heavy industry + mining: the miner and
  *  reclaimer are near-fits (`fp11.json`); the assembly plant, ore complex and
  *  deep core rig are the one-hex big-six designs (`span11.json`), each keeping
  *  today's core (coreScale 1, the rig's derrick 0.85). Their gauge boxes sit
- *  inside a wedge or house, so they are art, not parts. Art, sockets and the
- *  hologram still follow the outline (later slices). A kind's parts become
- *  rules (hits, footprint) only once it is in `STRUCTURE_B_SHAPES_LIVE`. */
+ *  inside a wedge or house, so they are art, not parts. S5, the Shipyard
+ *  (above). Art, sockets and the hologram still follow the outline (later
+ *  slices). A kind's parts become rules (hits, footprint) only once it is in
+ *  `STRUCTURE_B_SHAPES_LIVE`. */
 export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
   reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
   battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
   solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+  shipyard: SHIPYARD_B_SHAPE,
   miner: { coreScale: 0.989, boxes: [[-261, -24, -119, 24], [-297, -47, -249, 47], [131, -24, 261, 24], [249, -47, 297, 47], [-59, -190, 59, -142]] },
   reclaimer: { coreScale: 0.982, boxes: [[139, -64, 278, -21], [139, 21, 278, 64], [-278, -64, -139, -21], [-278, 21, -139, 64], [-54, -171, 54, -128]] },
   // Intake racks (top wedge) solid; the output pad (bottom wedge) a zone.
@@ -322,11 +342,14 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
 }
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
- *  weapon hits land on them). Empty until the footprint slices flip each kind,
- *  with placement and the collider, in one go. */
+ *  weapon hits land on them) and their footprint is the parts' bbox
+ *  (`structureFootprintHalf`). The footprint slices flip each kind, with
+ *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   // S4, heavy industry + mining.
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
+  // S5, the Shipyard.
+  'shipyard',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
@@ -357,13 +380,14 @@ function bPolyPart(poly: YDownPoly): OutlinePoint[] {
 function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   const b = STRUCTURE_B_SHAPES[id];
   if (b === undefined) return null;
-  const outline = structureOutline(id, STRUCTURE_PARTS_STYLE);
-  const core = outline.map((p) => ({ x: p.x * b.coreScale, y: p.y * b.coreScale }));
-  return Object.freeze([
-    freezePart(core),
-    ...b.boxes.map((box) => freezePart(bBoxPart(box))),
-    ...(b.polys ?? []).map((poly) => freezePart(bPolyPart(poly))),
-  ]);
+  const parts: StructurePart[] = [];
+  if (b.coreScale !== null) {
+    const s = b.coreScale;
+    parts.push(freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE).map((p) => ({ x: p.x * s, y: p.y * s }))));
+  }
+  for (const box of b.boxes) parts.push(freezePart(bBoxPart(box)));
+  for (const poly of b.polys ?? []) parts.push(freezePart(bPolyPart(poly)));
+  return Object.freeze(parts);
 }
 
 function buildParts(id: StructureKindId): readonly StructurePart[] {
@@ -427,8 +451,8 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated parts-bbox half extents (frozen, shared): the footprint
- *  box `structureHalfExtentsInto` turns. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the box
+ *  `structureHalfExtentsInto` turns. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];
