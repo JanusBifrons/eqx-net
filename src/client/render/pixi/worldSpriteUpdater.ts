@@ -52,6 +52,7 @@ export function updateEntitySprites(mirror: RenderMirror, ctx: RendererFrameCtx)
   r.mountVisuals.setTacticalShip(r.tactical.resolve(mirror, r.input._focusId)); // tactical subject: all its facing lines
   r.cameraDirector.applyHullZoom(mirror);
   r.mountVisuals.setFrame(r.fxNow(), r.effects?.getQuality() ?? 'medium');
+  r.mountVisuals.setZoom(r.world.scale.x); // guides stay >= 1 screen px wide
   // Seamless hand-over (RTS Part A): move re-keyed ships' state BEFORE the
   // sprite pass, so it finds each sprite under its new key (no rebuild).
   forEachShipRekey(mirror.pendingShipRekeys, r.rekeyShip);

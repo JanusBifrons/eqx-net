@@ -49,7 +49,7 @@ import { LitShipMesh } from './art/litShipShader.js';
 import { litPass } from './art/litPass.js';
 import { MachinedShipSprite } from './art/MachinedShipSprite.js';
 import type { ShipArt } from './art/ArtService.js';
-import { bakedHullPaint } from './art/fields.js';
+import { bakedHullPaint, shipExtent } from './art/fields.js';
 
 /** A gun's (or AA barrel's) two layers: baked sun frames cross-faded, or
  *  (GPU-lit art) one lit mesh in `a`, lit by `litPass`, and `b` unused. */
@@ -80,7 +80,7 @@ export function gunLayers(art: ShipArt, parent: Container, x: number): GunLayers
   return { a, b, lit: false };
 }
 import { isStructureKindId } from '../../shared-types/structureKinds';
-import { getShipKind, type WeaponMount } from '../../shared-types/shipKinds';
+import { DEFAULT_SHIP_KIND, getShipKind, type WeaponMount } from '../../shared-types/shipKinds';
 import { shipPrimaryColor } from '@core/geometry/shipHullOutline';
 import { aimLineLengthForMount } from './aimLineLength';
 import { moveKey } from './shipRekey.js';
@@ -207,6 +207,8 @@ const AIM_LINE_DASH_OFF = 4;
  *  ("lasers don't come out of the exact tip of the barrel"). */
 const BARREL_HALF_WIDTH = 1.2;
 const BARREL_LENGTH = GLOBAL_SHIP_TUNING.muzzleClearance;
+/** Guide dash size by hull size (#18): a capital framed on screen dashes like a fighter (fighters 1). */
+const aimDashScale = (kindId: string | undefined): number => Math.max(1, shipExtent(kindId ?? DEFAULT_SHIP_KIND) / shipExtent(DEFAULT_SHIP_KIND));
 
 export class MountVisualManager {
   private readonly clusters = new Map<string, MountCluster>();
@@ -222,6 +224,7 @@ export class MountVisualManager {
   /** The tactical overlay's subject ship (sprite key, `setTacticalShip`): every
    *  mount of it shows its aim line while Tactical is on. */
   private tacticalShip: string | null = null;
+  private lineWidthScale = 1;
   /** Machined guns currently drawn (for `__eqxArtStats().turrets`). */
   private machinedGuns = 0;
   /** Shots matched to a Machined gun so far (for `__eqxArtStats().turretShots`). */
@@ -361,6 +364,8 @@ export class MountVisualManager {
 
   /** Per frame, before the sprite updates: the tactical subject (null: none). */
   setTacticalShip(shipId: string | null): void { this.tacticalShip = shipId; }
+  /** Camera zoom, per frame: new-look guides are never under 1 screen px wide. */
+  setZoom(zoom: number): void { this.lineWidthScale = Math.max(1, 1 / Math.max(zoom, 1e-3)); }
 
   /** Machined guns drawn now, or -1 when the new look is off. */
   machinedGunCount(): number { return this.actx?.turrets ? this.machinedGuns : -1; }
@@ -396,7 +401,7 @@ export class MountVisualManager {
    */
   ensureForShip(shipId: string, kindId: string | undefined, parent: Container | Graphics): Container {
     const kind = getShipKind(kindId ?? null);
-    return this.ensureForMounts(shipId, kindId, kind.mounts ?? EMPTY_MOUNTS, shipPrimaryColor(kind), parent);
+    return this.ensureForMounts(shipId, kindId, kind.mounts ?? EMPTY_MOUNTS, shipPrimaryColor(kind), parent, undefined, aimDashScale(kindId));
   }
 
   /**
@@ -419,7 +424,7 @@ export class MountVisualManager {
       return existing.container;
     }
     if (existing) this.removeShip(shipId);
-    return this.ensureForMounts(shipId, kindId, mounts, color, parent, sig);
+    return this.ensureForMounts(shipId, kindId, mounts, color, parent, sig, aimDashScale(kindId));
   }
 
   /**
@@ -443,6 +448,7 @@ export class MountVisualManager {
     color: number,
     parent: Container | Graphics,
     mountSig?: string,
+    dashScale = 1,
   ): Container {
     const existing = this.clusters.get(id);
     if (existing && existing.kindId === kindId && existing.mountSig === mountSig) return existing.container;
@@ -458,7 +464,7 @@ export class MountVisualManager {
     if (mounts.length > 0) {
       for (const mount of mounts) {
         const turret = buildTurretGfx(mount, color);
-        const aimLine = buildAimLineGfx(mount, color);
+        const aimLine = buildAimLineGfx(mount, color, dashScale);
         aimLine.visible = this.aimLinesVisible;
         // Position in ship-local space. Pixi-up convention: ship-forward is
         // −y, so we flip Y when laying out the local offset.
@@ -839,6 +845,7 @@ export class MountVisualManager {
         // New look: guides for the local ship's active weapon while a hostile
         // is in range, and for every mount of the tactical subject.
         gfx.aimLine.visible = this.aimLinesVisible && (shipId === this.tacticalShip || (shipId === this.localId && this.localAim.includes(mount.id)));
+        gfx.aimLine.scale.x = this.lineWidthScale; // the line runs along y: x scales its width only
       }
     }
   }
@@ -909,16 +916,16 @@ export function buildTurretGfx(_mount: WeaponMount, color: number): Graphics {
  * Phase 4b colours this constant; Phase 4b.3 will modulate the alpha or
  * colour by whether the slot's `pickTarget` has acquired something.
  */
-function buildAimLineGfx(mount: WeaponMount, color: number): Graphics {
+function buildAimLineGfx(mount: WeaponMount, color: number, dashScale: number): Graphics {
   const g = new Graphics();
   const start = BARREL_LENGTH;
   // R2.14 — length tracks the mount's bound weapon's effective reach (the pure
   // `aimLineLengthForMount`) instead of a hardcoded 500 (which drew the
   // interceptor's beam guide at 2× its 250 hitscan range).
   const end = BARREL_LENGTH + aimLineLengthForMount(mount);
-  const step = AIM_LINE_DASH_ON + AIM_LINE_DASH_OFF;
+  const on = AIM_LINE_DASH_ON * dashScale, step = (AIM_LINE_DASH_ON + AIM_LINE_DASH_OFF) * dashScale;
   for (let s = start; s < end; s += step) {
-    const dashEnd = Math.min(s + AIM_LINE_DASH_ON, end);
+    const dashEnd = Math.min(s + on, end);
     g.moveTo(0, -s).lineTo(0, -dashEnd);
   }
   g.stroke({ color, width: 1, alpha: 0.25 });

@@ -6,14 +6,14 @@
  * range (`setLocalAim`); classic keeps them always on.
  */
 import { describe, it, expect } from 'vitest';
-import { Container, Texture } from 'pixi.js';
+import { Container, Texture, type Graphics } from 'pixi.js';
 import { MountVisualManager } from './MountVisualManager.js';
 import { MachinedShipSprite } from './art/MachinedShipSprite.js';
 import { MachinedFlatSprite } from './art/MachinedFlatSprite.js';
 import type { ArtHandle, ArtService, ShipArt } from './art/ArtService.js';
 import type { ShipArtCtx } from './art/shipArtSprites.js';
 import type { BakeJob } from './art/bake.js';
-import { liveryGrey } from './art/fields.js';
+import { liveryGrey, shipExtent } from './art/fields.js';
 import { getShipKind } from '../../shared-types/shipKinds';
 import { getStructureKind } from '../../shared-types/structureKinds';
 
@@ -124,6 +124,30 @@ describe('MountVisualManager — Machined turrets', () => {
     mvm.setTacticalShip(null);
     frame();
     expect([guides(local), guides(remote), guides(npc)]).toEqual([[false, false], [false, false], [false, false]]);
+  });
+
+  it('tactical on a capital at its own zoom: facing lines are at least 1 px wide and dashed at fighter size on screen', () => {
+    // Real path (stills, PR #1398): a battleship framed to ~240 px of a 360 px
+    // viewport drew 1-world-unit, 6-unit-dash guides: ~0.04 px wide, unseen.
+    const { ctx } = fakeCtx();
+    const mvm = new MountVisualManager();
+    mvm.setArt(ctx);
+    const hull = new MachinedShipSprite(art());
+    mvm.ensureForShip('me', 'battleship', hull);
+    const zoom = 240 / (2 * shipExtent('battleship'));
+    mvm.setLocalAim('me', []);
+    mvm.setTacticalShip('me');
+    mvm.setZoom(zoom);
+    mvm.applyMountAngles('me', getShipKind('battleship').mounts!, undefined);
+    const lines = (hull.children[hull.children.length - 1] as Container).children.filter((_, i) => i % 3 === 0) as Graphics[];
+    expect(lines.length).toBe(getShipKind('battleship').mounts!.length);
+    for (const g of lines) {
+      expect(g.visible).toBe(true);
+      const stroke = g.context.instructions.find((i) => i.action === 'stroke') as unknown as { data: { style: { width: number }; path: { instructions: Array<{ action: string; data: number[] }> } } };
+      expect(stroke.data.style.width * g.scale.x * zoom).toBeGreaterThanOrEqual(1);
+      const [a, b] = stroke.data.path.instructions;
+      expect(Math.abs(b!.data[1]! - a!.data[1]!) * zoom).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
