@@ -1,7 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { getShipKind } from '@shared-types/shipKinds';
-import { getStructureKind, isStructureKindId } from '../../shared-types/structureKinds.js';
+import { isStructureKindId, structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import { orientedBoxBoundsInto, structureTurnedBoxInto } from '../../shared-types/structureKinds/geometry.js';
 import { interpolateSwarmPose, type InterpolatedPose } from '../net/swarmInterpolation';
 import { mainThreadNowMs } from './mainThreadNow.js';
@@ -88,15 +88,15 @@ export function resolveSelectable(mirror: RenderMirror, id: string, out: Selecta
     // A structure's bounding radius is its footprint's half-DIAGONAL: a long
     // kind (the 960x600 Shipyard) would get a box far taller than the yard.
     // Frame its (quarter-turn) footprint box instead, as `pickEntityAt` hits it.
-    const fp = getStructureKind(sw.shipKind).footprint;
+    const fp = structureFootprintHalf(sw.shipKind); // live B-shape kinds: the parts' box
     // At a 30° deck step: the bound of the real turned box (cheap, and it
     // still frames the whole structure).
     const quarter = Math.round((sw.angle * 2) / Math.PI) % 2 !== 0;
-    if (structureTurnedBoxInto((quarter ? fp.h : fp.w) / 2, (quarter ? fp.w : fp.h) / 2, sw.angle * RAD_TO_DEG, _turnScratch)) {
+    if (structureTurnedBoxInto(quarter ? fp.hh : fp.hw, quarter ? fp.hw : fp.hh, sw.angle * RAD_TO_DEG, _turnScratch)) {
       orientedBoxBoundsInto(_turnScratch.hw, _turnScratch.hh, _turnScratch.cos, _turnScratch.sin, out);
     } else {
-      out.hw = (quarter ? fp.h : fp.w) / 2;
-      out.hh = (quarter ? fp.w : fp.h) / 2;
+      out.hw = quarter ? fp.hh : fp.hw;
+      out.hh = quarter ? fp.hw : fp.hh;
     }
   } else {
     out.hw = sw.radius;

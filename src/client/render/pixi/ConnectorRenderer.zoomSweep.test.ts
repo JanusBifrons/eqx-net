@@ -77,18 +77,26 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
     const r = new ConnectorRenderer();
     const view = new Float64Array(4);
     r.viewBounds = view;
-    // Looking at one corner of the base, zoomed in (viewHalf 512).
-    const cx = -3800, cy = -3800;
+    // Looking at one corner of the base, zoomed in (viewHalf 512): centred on
+    // the blueprint nearest pixi (-3800, -3800), so the lattice layout (its
+    // footprints grow with the option-B shapes) always leaves one on screen.
+    let cx = 0, cy = 0, best = Infinity;
+    for (const [id, sw] of m.swarm) {
+      if (m.structures!.get(id)!.built) continue;
+      const d = Math.hypot(sw.x + 3800, -sw.y + 3800);
+      if (d < best) { best = d; cx = sw.x; cy = -sw.y; }
+    }
     for (let i = 0; i <= 20; i++) r.update(m, phoneView(view, cx, cy, 512 * Math.pow(1.5, i / 20)), i * 16);
     const vb = view;
     const pad = 900; // a status bar / bolt sits just above its structure
     let outside = 0;
     let total = 0;
-    const instr = (r.gfx.context as unknown as { instructions: { data: { path?: { instructions: { data: unknown[] }[] } } }[] }).instructions;
+    const instr = (r.gfx.context as unknown as { instructions: { data: { path?: { instructions: { action?: string; data: unknown[] }[] } } }[] }).instructions;
     for (const ins of instr) {
       for (const p of ins.data.path?.instructions ?? []) {
         const x = p.data[0], y = p.data[1];
         if (typeof x !== 'number' || typeof y !== 'number') continue;
+        if (p.action === 'moveTo' && x === 0 && y === 0) continue; // the empty pen start a fresh path opens with (no point is drawn there)
         total++;
         if (x < vb[0]! - pad || x > vb[2]! + pad || y < vb[1]! - pad || y > vb[3]! + pad) outside++;
       }
