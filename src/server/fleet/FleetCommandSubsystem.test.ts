@@ -59,7 +59,7 @@ describe('FleetCommandSubsystem', () => {
     expect(o.guardPostY).toBe(-50);
   });
 
-  it('a move of several ships to one point gives each its own spot round it (RTS stop drift)', () => {
+  it('a move of several ships to one point gives each its own slot of a wedge led from it (RTS stop drift, formations F2)', () => {
     const { sys, add, issued } = harness();
     // A column north-south, west of the target.
     add('n', 'alice', 0, 300);
@@ -75,13 +75,17 @@ describe('FleetCommandSubsystem', () => {
       return o as { x: number; y: number };
     });
     for (let i = 0; i < pts.length; i++) {
-      // Round the point: the cluster's first ring.
-      expect(Math.hypot(pts[i]!.x - 5000, pts[i]!.y)).toBeLessThanOrEqual(spacing + 1e-6);
+      // The default shape is a wedge: tip on the point, arms trailing back
+      // (west, against travel) at 45°, within two ranks of the tip.
+      expect(pts[i]!.x).toBeLessThanOrEqual(5000 + 1e-6);
+      expect(Math.abs(Math.abs(pts[i]!.y) - (5000 - pts[i]!.x))).toBeLessThan(1e-6);
+      expect(Math.hypot(pts[i]!.x - 5000, pts[i]!.y)).toBeLessThanOrEqual(2 * spacing + 1e-6);
       for (let j = i + 1; j < pts.length; j++) {
         expect(Math.hypot(pts[i]!.x - pts[j]!.x, pts[i]!.y - pts[j]!.y), 'spots a spacing apart')
           .toBeGreaterThanOrEqual(spacing - 1e-6);
       }
     }
+    expect(pts.filter((q) => Math.hypot(q.x - 5000, q.y) < 1e-6), 'one ship on the tip').toHaveLength(1);
     // Each keeps its side of the group: the north ship takes a northern spot.
     expect(pts[0]!.y).toBeGreaterThan(pts[2]!.y);
     // One ship goes to the very point.

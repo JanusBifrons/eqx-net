@@ -180,7 +180,8 @@ export class StructureState extends Schema {
   @type('uint16') bpRuns?: number;
   /** Production: the slot blueprint's glance quality (0–100). */
   @type('uint8') bpQuality?: number;
-  /** Loop 3L: the loaded cycle's progress, 0..PROD_FRAC_MAX (shared-types/production.ts). */
+  /** Loop 3L: the loaded cycle's progress, 0..PROD_FRAC_MAX (shared-types/production.ts);
+   *  a Research Lab's job progress (S10). */
   @type('uint8') prodFrac?: number;
   /** Loop 3R: a Shipyard's build bay + queued count (`encodeProdBay`, shared-types/production.ts). */
   @type('uint8') prodBay?: number;
@@ -236,6 +237,13 @@ export class StructureState extends Schema {
    *  storage holds a blueprint for the kind's recipe i (`decodeBpAvail`,
    *  shared-types/production.ts). The slot blueprint rides prodQ1 bits 24..30. */
   @type('uint32') bpAvail?: number;
+  /** Structure-shapes S10 — gauge levels in steps of 1/GAUGE_STEPS
+   *  (`encodeGaugeSteps`, shared-types/structureStateWire.ts): an ammo-using
+   *  kind's magazine, a fuelled kind's burning unit, a shield emitter's stun
+   *  left. Appended (append-only field order); written by `writeGaugeRow`. */
+  @type('uint8') ammoFill?: number;
+  @type('uint8') fuelFill?: number;
+  @type('uint8') stunFill?: number;
 }
 
 /** A proximity mine (Mine Layer). Static, so room state carries it: the join

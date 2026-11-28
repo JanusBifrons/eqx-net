@@ -109,7 +109,8 @@ describe('structureSockets', () => {
 
   it('every landing-pad kind (keepClear): no socket on, facing or pointing into its pad', () => {
     const padKinds = STRUCTURE_KINDS_LIST.filter((k) => k.keepClear !== undefined).map((k) => k.id);
-    expect(padKinds).toEqual(expect.arrayContaining(['freight_dock', 'capital']));
+    // structure-shapes S9: the Capital lost its crane bay (hover drop).
+    expect(padKinds).toEqual(['freight_dock']);
     for (const id of padKinds) {
       const pad = getStructureKind(id).keepClear!;
       const sockets = structureSockets(id);

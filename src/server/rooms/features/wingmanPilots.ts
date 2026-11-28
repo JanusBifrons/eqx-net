@@ -119,7 +119,7 @@ export class WingmanPilots {
     this.h.fleet.attach(
       shipInstanceId,
       ship.playerId,
-      { kind: getShipKind(ship.kind) },
+      { kind: getShipKind(ship.kind), statAlloc: ship.statAlloc },
       { x: this.h.sabF32()[b + SLOT_X_OFF]!, y: this.h.sabF32()[b + SLOT_Y_OFF]! },
     );
     // RTS slice 5: the hull locks and fires through the player pipeline. Its

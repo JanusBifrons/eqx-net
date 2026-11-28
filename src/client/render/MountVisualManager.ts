@@ -219,8 +219,8 @@ export class MountVisualManager {
    *  range (empty otherwise). Only these show aim lines in the new look. */
   private localId: string | null = null;
   private localAim: readonly string[] = EMPTY_IDS;
-  /** The tactical overlay's subject ship (sprite key, `setTacticalShip`): every
-   *  mount of it shows its aim line while Tactical is on. */
+  /** The tactical overlay's subject ship (sprite key, `setTacticalShip`): its
+   *  aim lines are off while Tactical is on (the overlay's aim wedges show its aim). */
   private tacticalShip: string | null = null;
   /** Machined guns currently drawn (for `__eqxArtStats().turrets`). */
   private machinedGuns = 0;
@@ -837,8 +837,8 @@ export class MountVisualManager {
       }
       if (this.actx?.turrets) {
         // New look: guides for the local ship's active weapon while a hostile
-        // is in range, and for every mount of the tactical subject.
-        gfx.aimLine.visible = this.aimLinesVisible && (shipId === this.tacticalShip || (shipId === this.localId && this.localAim.includes(mount.id)));
+        // is in range; none on the tactical subject (its aim wedges replace them).
+        gfx.aimLine.visible = this.aimLinesVisible && shipId !== this.tacticalShip && shipId === this.localId && this.localAim.includes(mount.id);
       }
     }
   }

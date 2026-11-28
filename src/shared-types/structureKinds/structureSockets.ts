@@ -34,8 +34,8 @@
  *      player sees: a socket on the old core box would face into a part),
  *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
  *      bow, where hulls leave the slipway) gets none on that face.
- *   5. Landing pads: a kind with a `keepClear` pad (the freight dock, the
- *      Capital's crane bay) has NO socket on its pad side (owner: no
+ *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
+ *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
  *      facing the pad is dropped whole, and so is any socket sitting on the
  *      pad or whose outward ray runs into it. The pad is solid to cables

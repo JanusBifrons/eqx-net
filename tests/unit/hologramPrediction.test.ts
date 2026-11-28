@@ -26,8 +26,9 @@ import type { ClientSpawnCtx } from '../../src/client/net/entity/IClientEntityLe
 
 /** The LERP_THRESHOLD the reconciler treats as a correction is 0.05 u. */
 const CORRECTION_U = 0.05;
-/** The Capital carries a crane rig: a ghost must not have its solid parts either. */
-const KIND = 'capital';
+/** The shield gate carries a rig (its doors; the Capital lost its crane rig
+ *  in structure-shapes S9): a ghost must not have its solid parts either. */
+const KIND = 'shield_gate';
 const RADIUS = 24;
 const { hw } = structureHalfExtents(KIND, 0);
 
