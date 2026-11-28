@@ -521,16 +521,29 @@ export function isArcLimited(arcMin: number, arcMax: number): boolean {
   return arcMax - arcMin < Math.PI * 2 - 1e-6;
 }
 
-/** Fill + edge params for the placement firing-arc wedge: very faint fill,
- *  ~1 screen-px edge (scale-aware, like the rings). */
-export function arcWedgeVisualParams(scale: number): {
+/** Fill + edge params for a firing-arc wedge (placement ghost, tactical overlay). */
+export interface ArcWedgeVisual {
   color: number;
   fillAlpha: number;
   lineAlpha: number;
   width: number;
-} {
+}
+
+/** Fill + edge params for the placement firing-arc wedge, written INTO `out`
+ *  (no alloc, #14): very faint fill, ~1 screen-px edge (scale-aware, like the
+ *  rings). The tactical overlay draws its per-gun-group wedges with these. */
+export function arcWedgeVisualInto(out: ArcWedgeVisual, scale: number): ArcWedgeVisual {
   const safeScale = scale > 0 ? scale : 1;
-  return { color: ARC_WEDGE_COLOR, fillAlpha: 0.06, lineAlpha: 0.22, width: Math.max(1 / safeScale, 1) };
+  out.color = ARC_WEDGE_COLOR;
+  out.fillAlpha = 0.06;
+  out.lineAlpha = 0.22;
+  out.width = Math.max(1 / safeScale, 1);
+  return out;
+}
+
+/** Allocating wrapper for `arcWedgeVisualInto` (placement preview, tests). */
+export function arcWedgeVisualParams(scale: number): ArcWedgeVisual {
+  return arcWedgeVisualInto({ color: 0, fillAlpha: 0, lineAlpha: 0, width: 0 }, scale);
 }
 
 /** log2(1.03) in half-octave units: a key steps up only 3 % past its boundary. */

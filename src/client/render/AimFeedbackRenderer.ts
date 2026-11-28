@@ -5,6 +5,8 @@ import { ACQUIRE_COLOUR, FAILSAFE_COLOUR, THREAT_COLOUR, groupColour } from '../
 import { hullHalfBeam, lockMarkFrame, threatDiamondHalf, threatPointerRadius, threatRingRadius, THREAT_TIP_PX, type LockMarkFrame } from './lockMarkFrame';
 import { acquiringPct, acquiringRank } from '../hud/lockPct';
 import { arcSubpath } from './arcSubpath';
+import { gunGroupModel } from '@core/combat/gunGroupModel';
+import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom } from './tacticalOverlay';
 
 /**
  * Fire-control world-space feedback for the local pilot: lock rings and
@@ -50,6 +52,14 @@ export function outrankedOnTarget(groups: ReadonlyArray<{ l: ReadonlyArray<LockE
 }
 
 export class AimFeedbackRenderer {
+  /** Tactical overlay round the subject ship (range rings, ticks, swing wedges), under the lock marks. */
+  private readonly tac = new Graphics();
+  private readonly tacGeom = new TacticalOverlayGeom();
+  private readonly tacScratch = new TacticalDrawScratch();
+  /** Tactical subject: a ship id, or the local ship when `tacticalFollowsLocal`. */
+  private tacticalSubject: string | null = null;
+  private tacticalFollowsLocal = false;
+  private tacticalKind: unknown = null;
   /** Lock rings, group brackets, firing lines, threats, guide. */
   private readonly fc = new Graphics();
   /** Parsed lock keys → swarm entityId (or -1 + player id), so per-frame draws never slice. */
@@ -72,19 +82,34 @@ export class AimFeedbackRenderer {
   constructor(parent: Container) {
     this.fc.visible = false;
     this.tagLayer.visible = false;
+    this.tac.visible = false;
+    parent.addChild(this.tac);
     parent.addChild(this.fc);
     parent.addChild(this.tagLayer);
   }
 
   /** Draw nothing this frame (HUD mode below `full`, `IRenderer.setHudOverlays`). */
   hide(): void {
+    this.tac.visible = false;
     this.fc.visible = false;
     this.tagLayer.visible = false;
     this.lastFcLocks = 0;
     this.lastThreats = 0;
   }
 
+  /** Show the tactical overlay round ship `shipId` (null: none). */
+  setTacticalSubject(shipId: string | null): void {
+    this.tacticalSubject = shipId;
+    this.tacticalFollowsLocal = false;
+  }
+
+  /** Tactical subject = the local ship, whatever its id (`?tactical=1` dev flag for now). */
+  setTacticalFollowsLocal(on: boolean): void {
+    this.tacticalFollowsLocal = on;
+  }
+
   update(mirror: RenderMirror, zoom: number): void {
+    this.drawTactical(mirror, zoom);
     const localId = mirror.localPlayerId;
     const ship = localId ? mirror.ships.get(localId) : undefined;
     if (!ship) {
@@ -96,6 +121,22 @@ export class AimFeedbackRenderer {
     // Keep strokes a steady on-screen width across zoom.
     const px = 1 / Math.max(0.05, zoom);
     this.drawFireControl(mirror, ship.x, ship.y, px);
+  }
+
+  /** The tactical overlay pass: model rebuilt only on a kind change, draw alloc-free (#14). */
+  private drawTactical(mirror: RenderMirror, zoom: number): void {
+    const id = this.tacticalFollowsLocal ? mirror.localPlayerId : this.tacticalSubject;
+    const ship = id ? mirror.ships.get(id) : undefined;
+    if (!ship) { this.tac.visible = false; return; }
+    const kind = getShipKind(ship.kind ?? null);
+    if (kind !== this.tacticalKind) {
+      this.tacticalKind = kind;
+      this.tacGeom.set(gunGroupModel(kind));
+    }
+    const g = this.tac;
+    g.clear();
+    drawTacticalOverlay(g, this.tacGeom, ship.x, ship.y, ship.angle, zoom, this.tacScratch);
+    g.visible = this.tacGeom.groupCount > 0;
   }
 
   private key(k: string): { swarm: number; player: string | null } {

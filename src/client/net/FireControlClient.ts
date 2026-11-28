@@ -15,7 +15,7 @@ import { FcMountPicker, fcNeedsPick, type FcMountDef } from './fcMountPick';
 import { hasTurretFireControl, mountWeaponReach, weaponIdReach, type MountRangeTarget } from '@core/combat/mountReach';
 import { getWeapon, type WeaponDef, type WeaponId } from '@core/combat/WeaponCatalogue';
 import { canAfford, resolveSlotEnergyCost } from '@core/combat/Energy';
-import { resolveSlotMounts } from '@shared-types/shipKinds/slots';
+import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { LockLineClient } from './fireControl/LockLineClient';
 import { BlockedLineMirror, type LineRay } from '../combat/blockedLineMirror.js';
 import { getShipKind, type WeaponMount } from '@shared-types/shipKinds';
@@ -208,29 +208,27 @@ export class FireControlClient {
     this._fcMountLastTick.clear();
     const kind = getShipKind(kindStr);
     this._fcPerMount = hasTurretFireControl(kind);
-    const slots = kind.slots ?? [];
-    for (let si = 0; si < slots.length; si++) {
-      const slot = slots[si]!;
-      const mounts = resolveSlotMounts(kind, slot.id);
-      let cd = 0;
-      let reach = 0;
-      for (let mi = 0; mi < mounts.length; mi++) {
-        const m = mounts[mi]!;
-        const w = getWeapon(m.weaponId);
-        if (w.cooldownTicks > cd) cd = w.cooldownTicks;
-        const r = mountWeaponReach(m);
-        if (r > reach) reach = r;
-        this._fcMountGroup.set(m.id, slot.id);
-        this._fcMountDef.set(m.id, { mount: m, ordinal: mi, reach: r, group: mounts });
+    // The one builder of per-group reach / colour / mounts (core gunGroupModel);
+    // activated latent mounts sit in no group, as before.
+    const groups = gunGroupModel(kind).groups;
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi]!;
+      const slot = g.slot;
+      const mounts = g.slotMounts;
+      for (let mi = 0; mi < g.mounts.length; mi++) {
+        const gm = g.mounts[mi]!;
+        this._fcMountGroup.set(gm.mount.id, slot.id);
+        this._fcMountDef.set(gm.mount.id, { mount: gm.mount, ordinal: gm.ordinal, reach: gm.reach, group: mounts });
       }
+      const cd = g.cooldownTicks;
       this._fcInfo.set(slot.id, {
         cooldownMs: (cd * 1000) / 60,
         cooldownTicks: cd,
         mode: getWeapon(mounts[0]?.weaponId ?? 'hitscan').mode,
-        reach,
+        reach: g.reach,
         energyCost: resolveSlotEnergyCost(kind, slot.id),
         name: slot.displayName,
-        colour: slot.colour ?? si,
+        colour: g.colour,
         capacity: slot.lockCapacity ?? (kind.sizeClass === 'capital' ? 3 : 1),
       });
     }
