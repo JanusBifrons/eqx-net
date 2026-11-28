@@ -60,7 +60,9 @@ describe('light production: munitions works and reclaimer (style C)', () => {
       expect(structureStyleDrawer('c', id), id).toBe(muniKinds[id]);
       expect(muniKinds[id]).not.toBe(kinds.refinery);
       expect(hasBodyStatus(id), id).toBe(true);
-      expect(BODY_STATUS_HOOKS[id], id).toBe(muniStatus[id]);
+      // The reclaimer's hook is wrapped with its parts gauge (structurePartsGauges.ts).
+      if (id === 'reclaimer') expect(BODY_STATUS_HOOKS[id], id).toBeDefined();
+      else expect(BODY_STATUS_HOOKS[id], id).toBe(muniStatus[id]);
     }
     expect(muniKinds.munitions_works).not.toBe(muniKinds.reclaimer);
   });

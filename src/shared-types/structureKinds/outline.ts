@@ -291,8 +291,11 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,
-  miner: { coreScale: 0.989, boxes: [[-261, -24, -119, 24], [-297, -47, -249, 47], [131, -24, 261, 24], [249, -47, 297, 47], [-59, -190, 59, -142]] },
-  reclaimer: { coreScale: 0.982, boxes: [[139, -64, 278, -21], [139, 21, 278, 64], [-278, -64, -139, -21], [-278, 21, -139, 64], [-54, -171, 54, -128]] },
+  // A-heavy: the miner and reclaimer are their S4 shapes scaled by 0.89 (core
+  // and boxes alike), so every part keeps 150 u inside its small slot
+  // (rhombus 1300 x 750: |x|/650 + |y|/375 <= 0.5385).
+  miner: { coreScale: 0.88, boxes: [[-232, -21, -106, 21], [-264, -42, -222, 42], [117, -21, 232, 21], [222, -42, 264, 42], [-53, -169, 53, -126]] },
+  reclaimer: { coreScale: 0.874, boxes: [[124, -57, 247, -19], [124, 19, 247, 57], [-247, -57, -124, -19], [-247, 19, -124, 57], [-48, -152, 48, -114]] },
   // Intake racks (top wedge) solid; the output pad (bottom wedge) a zone.
   assembly_plant: {
     coreScale: 1, boxes: [],

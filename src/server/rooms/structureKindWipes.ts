@@ -38,6 +38,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // →26 (structure shapes A-power): the power footprints follow their option-B
   // parts. Wiping the connector wipes every saved cable network (owner OK).
   26: ['reactor', 'battery_bank', 'battery', 'connector'],
+  // →27 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89
+  // (deck margin); a smaller footprint cannot overlap anything, so nothing is wiped.
+  27: [],
 });
 
 export interface StructureMigration<T> {

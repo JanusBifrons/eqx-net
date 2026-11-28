@@ -26,7 +26,7 @@ export interface PartsCtx {
   /** The kind's zones (not solid; the assembly output pad), pixi space. */
   zones: readonly Pts[];
   /** A plate inside frame `f` (dropped if any point falls outside it). */
-  put(f: Pts, pts: Pts, color: number, mat: PolyMat, lift: number, bevel: number, extra?: Partial<PolyOp>): void;
+  put(f: Pts, pts: Pts, color: number, mat: PolyMat, lift: number, bevel: number, extra?: Partial<PolyOp>): boolean;
   /** A hard work lamp at (x, y), only where it lands inside `f`. */
   lamp(f: Pts, x: number, y: number, r: number, color: number): void;
   /** An owner sigil slot, only where its disc sits inside `f`. */
@@ -34,6 +34,9 @@ export interface PartsCtx {
   /** A worn accent stripe across `f` (direction `ang`, offset `off`, `w`
    *  wide), broken into seeded segments; the owner's band follows it. */
   worn(f: Pts, ang: number, off: number, w: number, salt: number): void;
+  /** Where a gauge window's glass landed (x, y, w, h, px): only the gauge
+   *  collector (structurePartsGauges.ts) listens; the bake ignores it. */
+  gauge?(x: number, y: number, w: number, h: number): void;
 }
 
 /** Draws one kind's polygon parts (a `PartsCtx`); `polyParts` turns it into
@@ -54,20 +57,29 @@ const toPx = (part: readonly XY[]): Pt[] => part.map((p) => [p.x, -p.y] as const
 export function polyParts(kindId: StructureKindId, draw: PolyPartsDrawer): (c: StyleCtx) => void {
   return (s) => {
     const under: PolyOp[] = [];
-    const c: PartsCtx = {
-      kindId, accent: s.accent, seed: s.seed, live: s.live, livery: s.livery,
-      parts: structureParts(kindId).map(toPx),
-      zones: (STRUCTURE_B_SHAPES[kindId]?.zones ?? []).map((z) => z.map(([x, y]) => [x, y] as const)),
-      put: (f, pts, color, mat, lift, bevel, extra) => {
-        if (pts.length >= 3 && fits(f, pts, 0)) under.push({ pts, color, mat, lift, bevel, ...extra });
-      },
-      lamp: (f, x, y, r, color) => { if (polyEdgeDist(f, x, y) > r * 0.5) s.lit(x, y, r, color); },
-      sigil: (f, x, y, r) => { if (s.livery && polyEdgeDist(f, x, y) > r) s.sigils.push({ x, y, r }); },
-      worn: (f, ang, off, w, salt) => wornIn(c, s.bands, f, ang, off, w, salt),
-    };
-    draw(c);
+    draw(partsCtx(kindId, s, under));
     s.polys.unshift(...under);
   };
+}
+
+/** The `PartsCtx` over style context `s`: plates into `under`; lamps,
+ *  sigils and bands into `s`; gauge windows to `gauge`, when given. */
+export function partsCtx(kindId: StructureKindId, s: StyleCtx, under: PolyOp[], gauge?: PartsCtx['gauge']): PartsCtx {
+  const c: PartsCtx = {
+    kindId, accent: s.accent, seed: s.seed, live: s.live, livery: s.livery,
+    parts: structureParts(kindId).map(toPx),
+    zones: (STRUCTURE_B_SHAPES[kindId]?.zones ?? []).map((z) => z.map(([x, y]) => [x, y] as const)),
+    put: (f, pts, color, mat, lift, bevel, extra) => {
+      if (pts.length < 3 || !fits(f, pts, 0)) return false;
+      under.push({ pts, color, mat, lift, bevel, ...extra });
+      return true;
+    },
+    lamp: (f, x, y, r, color) => { if (polyEdgeDist(f, x, y) > r * 0.5) s.lit(x, y, r, color); },
+    sigil: (f, x, y, r) => { if (s.livery && polyEdgeDist(f, x, y) > r) s.sigils.push({ x, y, r }); },
+    worn: (f, ang, off, w, salt) => wornIn(c, s.bands, f, ang, off, w, salt),
+    ...(gauge !== undefined ? { gauge } : {}),
+  };
+  return c;
 }
 
 /** `wornStripe` for a part: the band of `f`, cut into seeded segments of
@@ -138,13 +150,13 @@ export function hazardDashes(c: PartsCtx, f: Pts, x: number, y: number, w: numbe
 
 /** A gauge housing over the box (x, y, w, h): a slab with a dark sunken
  *  window and graduation ticks. The window glass is baked dead (`dead`);
- *  the level it shows is live state (a later overlay). */
+ *  the level it shows is live state (structurePartsGauges.ts lights it). */
 export function gaugeIn(c: PartsCtx, f: Pts, x: number, y: number, w: number, h: number, house: number, dead: number, lift: number): void {
   const m = Math.min(w, h);
   c.put(f, chamferBox(x, y, w, h, m * 0.18), house, 'metal', lift, Math.max(1.5, m * 0.08), { roof: [2, m * 0.12] });
   const ix = x + m * 0.16, iy = y + m * 0.16, iw = w - m * 0.32, ih = h - m * 0.32;
   c.put(f, chamferBox(ix, iy, iw, ih, m * 0.08), SLAB_DARK, 'metal', -2, 1);
-  c.put(f, chamferBox(ix + 2, iy + 2, iw - 4, ih - 4, m * 0.06), dead, 'glow', -0.8, 1, { alpha: 0.85 });
+  if (c.put(f, chamferBox(ix + 2, iy + 2, iw - 4, ih - 4, m * 0.06), dead, 'glow', -0.8, 1, { alpha: 0.85 })) c.gauge?.(ix + 2, iy + 2, iw - 4, ih - 4);
   const along = iw >= ih;
   const n = 4;
   for (let i = 1; i < n; i++) {

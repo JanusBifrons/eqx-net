@@ -8,7 +8,7 @@
  * from its part's own polygon (`structureParts`, `PartsCtx.parts`), never a
  * hard-coded coordinate; the part index order is the B table's
  * (core, boxes, polys). Gauge glass is baked dead: the level it shows is
- * live state for a later overlay.
+ * live state (structurePartsGauges.ts).
  */
 import {
   CONTAINERS, CRANE, HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, RUST, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, STENCIL,
@@ -17,7 +17,7 @@ import {
 } from './structureStyleKit.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 import {
-  gaugeIn, hazardDashes, hubIn, rivetsIn, shrink, slabPart, trussIn, polyParts, type PartsCtx,
+  gaugeIn, hazardDashes, hubIn, rivetsIn, shrink, slabPart, trussIn, polyParts, type PartsCtx, type PolyPartsDrawer,
 } from './structurePartsKit.js';
 
 /** Dead gauge glass (amber level windows) and the hopper throat's glow. */
@@ -310,6 +310,15 @@ function deepCoreRig(c: PartsCtx): void {
   pumpTank(c, p[5]!);
   rigOreBin(c, p[6]!);
 }
+
+/** The polygon parts drawers by kind (the gauge collector, structurePartsGauges.ts, reruns them). */
+export const HEAVY_POLY_PARTS: Readonly<Partial<Record<StructureKindId, PolyPartsDrawer>>> = {
+  miner,
+  reclaimer,
+  assembly_plant: assemblyPlant,
+  ore_processing_complex: oreProcessing,
+  deep_core_rig: deepCoreRig,
+};
 
 /** Parts drawers by kind, for the one parts seam (`withCoreParts`): the
  *  miner and reclaimer wrap their style C core, the rest the rect plan. */

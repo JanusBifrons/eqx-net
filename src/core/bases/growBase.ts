@@ -77,8 +77,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
  *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
  *  33 is the Solar's (structure shapes A-solar).
- *  →34 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints. */
-export const BASE_GROWTH_VERSION = 34;
+ *  →34 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints.
+ *  →35 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin). */
+export const BASE_GROWTH_VERSION = 35;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured

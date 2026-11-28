@@ -112,8 +112,10 @@ export {
  *  option-B parts (S7: the one-hex chamber), so their break-up input changed
  *  (algorithm unchanged).
  *  v16 (structure shapes A-power): the reactor, battery bank, battery and
- *  connector outer hulls follow their option-B parts (15 is the Solar's). */
-export const FRACTURE_ALGO_VERSION = 16;
+ *  connector outer hulls follow their option-B parts (15 is the Solar's).
+ *  v17 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
+ *  to 0.89, so their break-up input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 17;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

@@ -56,9 +56,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  →26 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
  *  CONNECTOR take their option-B parts (scaled to their deck slot), so their
  *  footprints grow (`STRUCTURE_KIND_WIPES[26]`; the connector wipe drops every
- *  saved cable network). 18, 19, 22, 24 and 25 are the sibling
+ *  saved cable network).
+ *  →27 (structure shapes A-heavy): MINER and RECLAIMER shrink to 0.89 (core
+ *  and parts) to keep the 150 u deck margin. A smaller footprint cannot
+ *  overlap on restore and cables re-derive, so nothing is wiped
+ *  (`STRUCTURE_KIND_WIPES[27] = []`). 18, 19, 22, 24 and 25 are the sibling
  *  structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 26;
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 27;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved
