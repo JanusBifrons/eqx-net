@@ -45,10 +45,16 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  so no kind is wiped (`STRUCTURE_KIND_WIPES[18] = []`); cables re-derive
  *  on restore (auto-connect sweep, `socketReseat`), so the Capital's shifted
  *  socket indices need no migration.
- *  →21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
+ *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
+ *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
+ *  option-B parts, so their footprint grows; a saved one could overlap.
+ *  20→21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
  *  plus two corner wedges), footprint 960×600 → 960×1008: an old yard could
- *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 21;
+ *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`).
+ *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
+ *  are the sibling structure-shapes slices' bumps. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

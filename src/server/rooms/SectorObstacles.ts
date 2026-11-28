@@ -78,17 +78,17 @@ export function rockParts(rec: SwarmEntityRecord): GridObstacle['parts'] {
   return p;
 }
 
-/** A teleporter's world-axis collider boxes per kind, by quarter turn (+4 when
- *  mirrored): built once each, so `structureBoxes` allocates nothing after. */
+/** A teleporter's world-axis collider boxes per kind, by 30° turn (+12 when
+ *  mirrored; S7: the hex chamber turns 30° + 60°·k on a deck): built once
+ *  each, so `structureBoxes` allocates nothing after. */
 const padBoxCache = new Map<string, Float32Array[]>();
 const NO_BOXES = new Float32Array(0);
 
 function padBoxes(r: StructureRecord): Float32Array {
-  const rad = ((r.rot ?? 0) * Math.PI) / 180;
-  const q = (((Math.round(rad / (Math.PI / 2)) % 4) + 4) % 4) + (r.mirror === true ? 4 : 0);
+  const q = (((Math.round((r.rot ?? 0) / 30) % 12) + 12) % 12) + (r.mirror === true ? 12 : 0);
   let byTurn = padBoxCache.get(r.kind);
   if (byTurn === undefined) { byTurn = []; padBoxCache.set(r.kind, byTurn); }
-  return byTurn[q] ??= gateWorldAxisBoxes(r.kind, (q % 4) * (Math.PI / 2), q >= 4) ?? NO_BOXES;
+  return byTurn[q] ??= gateWorldAxisBoxes(r.kind, ((q % 12) * 30 * Math.PI) / 180, q >= 12) ?? NO_BOXES;
 }
 
 export class SectorObstacles implements HullSink, WallSink {

@@ -14,7 +14,7 @@ import {
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
-import { TELEPORTER_KINDS } from '../../shared-types/teleport.js';
+import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
 
 type P = { x: number; y: number };
 
@@ -91,7 +91,8 @@ describe('structureSockets', () => {
   it('non-hex kinds (chamfered in the house look): no socket on a cut corner, one on each long side (pylon keeps its corners)', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
       // The Ancients' gate has no sockets at all (no posts, no cables; redesign A3).
-      if (STRUCTURE_OUTLINE_FAMILY[kind.id] === 'hex' || isGate(kind.id) || kind.id === 'alien_gate') continue;
+      // The one-hex chamber (S7) is hex-shaped: a socket on each corner tower (below).
+      if (STRUCTURE_OUTLINE_FAMILY[kind.id] === 'hex' || isGate(kind.id) || kind.id === 'alien_gate' || isHexPadKind(kind.id)) continue;
       const sockets = structureSockets(kind.id);
       const diagonal = sockets.filter((s) => Math.abs(s.nx) > 1e-9 && Math.abs(s.ny) > 1e-9).length;
       if (kind.id === 'shield_pylon') {
@@ -209,12 +210,16 @@ describe('teleporter chamber sockets (redesign T1)', () => {
     for (const s of got) if (s.ny !== 0) expect(Math.abs(s.x)).toBeGreaterThanOrEqual(450);
   });
 
-  it('small teleporter and transit pad: sockets unchanged', () => {
-    const want = [[-360, -400, 0, -1], [400, -360, 1, 0], [360, 400, 0, 1], [-400, 360, -1, 0]];
+  it('small teleporter and transit pad (S7 hex chamber): one socket on each corner tower, facing out', () => {
     for (const k of ['teleporter', 'pocket_pad']) {
       const got = structureSockets(k);
-      expect(got.length).toBe(4);
-      got.forEach((s, i) => near(s, want[i]!));
+      expect(got.length).toBe(6);
+      got.forEach((s, i) => {
+        const a = (i * Math.PI) / 3;
+        expect(Math.hypot(s.nx, s.ny)).toBeCloseTo(1);
+        expect(Math.atan2(s.ny, s.nx)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 2);
+        expect(Math.hypot(s.x, s.y)).toBeCloseTo(582, 0); // tower ring 542 + half the 80 tower
+      });
     }
   });
 });

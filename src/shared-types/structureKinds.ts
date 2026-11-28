@@ -100,6 +100,7 @@ export {
   snapRotationToStep,
   QUARTER_TURN_STEP,
   FREE_TURN_STEP,
+  HEX_CHAMBER_TURN_STEP,
   snapPlayerStructureRotation,
   structureTurnedBoxInto,
   pointInOrientedBox,
