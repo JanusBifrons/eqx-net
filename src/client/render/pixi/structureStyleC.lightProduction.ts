@@ -16,13 +16,16 @@ import * as hydro from './structureStyleC.lightProduction.hydro.js';
 import * as smelt from './structureStyleC.lightProduction.smelt.js';
 import { WORK_DARK, WORK_ON, WORK_STARVED, bakeSlits, workGlowStatus, type WorkMark, type WorkSlit } from './structureStyleC.lightProduction.work.js';
 import * as muni from './structureStyleC.lightProduction.muni.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { coreScaledStatus } from './structurePartsKit.js';
+import { gasCollectorParts, refineryParts, siliconWorksParts, smelterParts } from './structureStyleC.lightProductionParts.js';
 
 export { SLIT_DEAD } from './structureStyleC.lightProduction.work.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'r2';
+export const version = 'r2-b1';
 
 /** The refinery's work-glow slits (x, y, w, h in px, the drawer's frame):
  *  one on each tank bunker, two on the column. Baked as dead glass
@@ -73,20 +76,28 @@ export const REFINERY_STARVED = WORK_STARVED;
 /** This family's live body state (`BodyStatusHook`, drawn on the socket-nub
  *  overlay, structureSocketNubs.ts): every kind lit only while it works. */
 export const status: BodyStatusHookTable = {
-  refinery: workGlowStatus(REFINERY_SLITS, REFINERY_MARK),
   ...muni.status,
   ...gaslab.status,
   ...hydro.status,
   ...smelt.status,
+  // Live option-B shapes: the overlay follows the core art's scale (structurePartsKit.ts).
+  refinery: coreScaledStatus('refinery', workGlowStatus(REFINERY_SLITS, REFINERY_MARK)),
+  gas_collector: coreScaledStatus('gas_collector', gaslab.status.gas_collector!),
+  smelter: coreScaledStatus('smelter', smelt.status.smelter!),
+  silicon_works: coreScaledStatus('silicon_works', smelt.status.silicon_works!),
 };
 
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
-  refinery,
   ...muni.kinds,
   ...gaslab.kinds,
   ...hydro.kinds,
   ...smelt.kinds,
+  // Live option-B shapes: the core art scaled onto the core part, the parts around it (structurePartsArt.ts).
+  refinery: withCoreParts('refinery', refinery, refineryParts),
+  gas_collector: withCoreParts('gas_collector', gaslab.kinds.gas_collector!, gasCollectorParts),
+  smelter: withCoreParts('smelter', smelt.kinds.smelter!, smelterParts),
+  silicon_works: withCoreParts('silicon_works', smelt.kinds.silicon_works!, siliconWorksParts),
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,

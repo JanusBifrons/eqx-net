@@ -16,11 +16,14 @@ import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { unpoweredCode } from './structureStyleC.fences.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { coreScaledStatus } from './structurePartsKit.js';
+import { cargoBayParts, storageVaultParts } from './structureStyleC.storageParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'v3';
+export const version = 'v3-b1';
 
 /** Cargo hold containers, in fill order (bottom row first, left to right;
  *  +y is down): centres in the 320 x 200 drawing. Each has a fill strip on
@@ -355,14 +358,15 @@ function drawSpireDark(g: GraphicsContext, code: number, kind: StructureKindId):
 export const status: BodyStatusHookTable = {
   habitat_module: { code: unpoweredCode, draw: drawHabitatDark } satisfies BodyStatusHook,
   tower_module: { code: unpoweredCode, draw: drawSpireDark } satisfies BodyStatusHook,
-  storage_vault: { code: vaultCode, draw: drawVaultFill } satisfies BodyStatusHook,
-  cargo_bay: { code: bayCode, draw: drawBayFill } satisfies BodyStatusHook,
+  storage_vault: coreScaledStatus('storage_vault', { code: vaultCode, draw: drawVaultFill } satisfies BodyStatusHook),
+  cargo_bay: coreScaledStatus('cargo_bay', { code: bayCode, draw: drawBayFill } satisfies BodyStatusHook),
 };
 
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
-  cargo_bay: cargoHold,
-  storage_vault: storageVault,
+  // A live option-B shape: the core art scaled onto the core part, the parts around it (structurePartsArt.ts).
+  cargo_bay: withCoreParts('cargo_bay', cargoHold, cargoBayParts),
+  storage_vault: withCoreParts('storage_vault', storageVault, storageVaultParts),
   habitat_module: habitat,
   tower_module: spire,
 };

@@ -382,6 +382,13 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
 ]);
 
+/** Is the kind's option-B shape live (`STRUCTURE_B_SHAPES_LIVE`)? The one
+ *  test the fittings (cable sockets, placement ghost, build hologram) read to
+ *  switch from the outline to `structureParts`. Unknown kind ⇒ false. */
+export function isBShapeLive(kindId: string | null | undefined): boolean {
+  return kindId != null && isStructureKindId(kindId) && STRUCTURE_B_SHAPES_LIVE.has(kindId);
+}
+
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
 function freezePart(poly: readonly OutlinePoint[]): StructurePart {
