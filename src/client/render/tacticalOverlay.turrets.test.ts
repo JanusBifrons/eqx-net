@@ -14,7 +14,7 @@ import {
   TACTICAL_TURRET_WEDGE_HULL_PX, TACTICAL_TURRET_WEDGE_PX, type TacticalSink,
 } from './tacticalOverlay.js';
 
-/** Records each closed path's first point (its pie centre), its farthest point and its fill colour. */
+/** Records each closed path's first point (its pie centre), its farthest point and its stroke colour. */
 function recorder(): TacticalSink & { wedges: Array<{ x: number; y: number; far: number; colour: number }> } {
   let start: { x: number; y: number } | null = null;
   let far = 0;
@@ -25,8 +25,7 @@ function recorder(): TacticalSink & { wedges: Array<{ x: number; y: number; far:
     moveTo(x: number, y: number) { start = { x, y }; far = 0; },
     lineTo(x: number, y: number) { if (start) far = Math.max(far, Math.hypot(x - start.x, y - start.y)); },
     closePath() { if (start) closed = { x: start.x, y: start.y, far }; },
-    fill(st: { color: number }) { if (closed) r.wedges.push({ ...closed, colour: st.color }); closed = null; },
-    stroke() {},
+    stroke(st: { color: number }) { if (closed) r.wedges.push({ ...closed, colour: st.color }); closed = null; },
   };
   return r;
 }
