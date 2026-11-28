@@ -10,7 +10,7 @@ import { ALIEN_GATE_SEAL_RADIUS } from '../../shared-types/alienGateSeal.js';
 import { rigForStructureKind } from '../articulation/rigCatalogue.js';
 import { createRigPose, evaluateRig } from '../articulation/evaluate.js';
 import { gateColliderBoxes } from '../structures/gateGeometry.js';
-import { doorLeafCount, gateHitBoxes } from '../structures/doorLeafBoxes.js';
+import { doorLeafCount, gateHitParts } from '../structures/doorLeafBoxes.js';
 
 const LANE = (2 * Math.PI) / ASTROLABE_LANES;
 /** Distance of an angle from the nearest lane-aligned angle (rad). */
@@ -200,7 +200,7 @@ describe('alien gate rig: looks only', () => {
   it('no posts, colliders or hit boxes (redesign A3), no door leaves', () => {
     expect(gateColliderBoxes('alien_gate')).toEqual([]);
     expect(doorLeafCount('alien_gate')).toBe(0);
-    expect(gateHitBoxes('alien_gate', 0)?.length).toBe(0);
+    expect(gateHitParts('alien_gate')?.length).toBe(0);
   });
 
   it('the inner ring is the one that seals, at its inner edge round the light pool (owner 2026-11-26)', () => {

@@ -43,7 +43,7 @@ import { shipSplashRadius, shipSweepHit } from '../../core/combat/shipHitShape.j
 import { wreckSweepHit } from '../../core/destruction/wreckHits.js';
 import { ProjectileBroadphase } from './ProjectileBroadphase.js';
 import { isWeaponTransparent } from '../net/SwarmEntityRegistry.js';
-import { projectileSweepCircle, projectileSweepBox } from '../../core/combat/Weapons.js';
+import { projectileSweepCircle } from '../../core/combat/Weapons.js';
 import {
   SLOT_X_OFF,
   SLOT_Y_OFF,
@@ -119,7 +119,9 @@ export interface ShipPose {
 /** The swarm record fields the sweep reads. */
 export interface SwarmCandidate {
   id: string; slot: number; radius: number; kind?: number; shipKind?: string;
-  halfW?: number; halfH?: number; turnDeg?: number; boxes?: Float32Array;
+  halfW?: number; halfH?: number;
+  /** Structures: weapon-hit parts, kind frame (`SwarmEntityRecord.hitParts`). */
+  hitParts?: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>; hitBound?: number;
   /** A ship's shield is down: hit on its hull, not its bubble. */
   shieldDown?: boolean;
   /** Capital wreck pieces (kind 4): convex parts, body-local. */
@@ -440,7 +442,9 @@ export class ProjectilePipeline {
       const reg = d.swarmRegistry;
       if (this.bpStale || (reg.version ?? this.bpVersion) !== this.bpVersion) this.rebuildBroadphase();
       const bp = this.bp;
-      bp.query(proj.x, proj.y, stepX, stepY, proj.radius);
+      // 2 × radius: a structure part grown by the radius reaches √2 × radius
+      // past its bound at a mitred corner.
+      bp.query(proj.x, proj.y, stepX, stepY, 2 * proj.radius);
       for (let k = 0; k < bp.outCount; k++) {
         const i = bp.out[k]!;
         const rec = bp.recs[i]!;
@@ -524,8 +528,9 @@ export class ProjectilePipeline {
     // Capital wreck pieces (kind 4, S2a) and cut-field rocks (C1b) block
     // shots: circle, then their parts.
     if (rec.kind === 4 || rec.wreckParts !== undefined) return wreckSweepHit(rec.wreckParts, rec.radius, proj.x, proj.y, stepX, stepY, proj.radius, cx, cy, angle);
-    return rec.halfW !== undefined && rec.halfH !== undefined
-      ? projectileSweepBox(proj.x, proj.y, stepX, stepY, proj.radius, cx, cy, rec.halfW, rec.halfH, rec.boxes, rec.turnDeg)
+    // A structure: its turned parts, grown by the bolt's radius (mitred).
+    return rec.hitParts !== undefined
+      ? wreckSweepHit(rec.hitParts, rec.hitBound ?? rec.radius, proj.x, proj.y, stepX, stepY, proj.radius, cx, cy, angle, true)
       : rec.kind === 1 && rec.shipKind
         // A ship: the same shape as if a player flew it (`shipHitShape.ts`,
         // owner's rule 2026-11-13): bubble while its shield is up, hull once

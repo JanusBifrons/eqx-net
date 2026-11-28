@@ -7,7 +7,9 @@ import type { WarpStructureFootprint, WarpStructureSource } from '../nav/warpLin
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import { STRUCTURE_KINDS_LIST, STRUCTURE_ROTATIONS, structureHalfExtents } from '../../shared-types/structureKinds.js';
-import { gateWorldAxisBoxes } from '../structures/gateGeometry.js';
+import { boxPolygon } from '../structures/gateGeometry.js';
+import { gateHitParts } from '../structures/doorLeafBoxes.js';
+import { structureFootprintParts } from '../structures/structureHitParts.js';
 
 /** Array-backed structure source, as a server registry would wrap. */
 class Boxes implements WarpStructureSource {
@@ -16,7 +18,7 @@ class Boxes implements WarpStructureSource {
   footprint(i: number, out: WarpStructureFootprint): void { Object.assign(out, this.list[i]!); }
 }
 const box = (x: number, y: number, halfW: number, halfH: number): WarpStructureFootprint =>
-  ({ x, y, halfW, halfH, boxes: undefined });
+  ({ x, y, halfW, halfH, angle: 0, parts: [boxPolygon(0, 0, halfW, halfH)] });
 
 const margin = warpStopMargin(getShipKind('fighter'));
 // Ship at the origin, rim point 20 km east; a 1 km box 10 km out blocks it.
@@ -86,20 +88,24 @@ describe('isWarpTarget', () => {
 
 describe('fillWarpStructureFootprint', () => {
   it('agrees with structureHalfExtents for every kind and rotation', () => {
-    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, boxes: undefined };
+    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, angle: 0, parts: [] };
     for (const { id: kind } of STRUCTURE_KINDS_LIST) {
       for (const rot of STRUCTURE_ROTATIONS) {
         const { hw, hh } = structureHalfExtents(kind, rot);
         fillWarpStructureFootprint(kind, 12, -34, rot, null, out);
-        expect(out).toEqual({ x: 12, y: -34, halfW: hw, halfH: hh, boxes: undefined, rotDeg: rot % 90 === 0 ? undefined : rot });
+        expect(out).toEqual({
+          x: 12, y: -34, halfW: hw, halfH: hh, rotDeg: rot % 90 === 0 ? undefined : rot,
+          angle: (rot * Math.PI) / 180, parts: structureFootprintParts(kind),
+        });
       }
     }
   });
 
-  it('carries a gate part boxes through', () => {
-    const boxes = gateWorldAxisBoxes('shield_gate', Math.PI / 2)!;
-    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, boxes: undefined };
-    fillWarpStructureFootprint('shield_gate', 0, 0, 90, boxes, out);
-    expect(out.boxes).toBe(boxes);
+  it('carries a gate hit parts through', () => {
+    const parts = gateHitParts('shield_gate')!;
+    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, angle: 0, parts: [] };
+    fillWarpStructureFootprint('shield_gate', 0, 0, 90, parts, out);
+    expect(out.parts).toBe(parts);
+    expect(out.angle).toBeCloseTo(Math.PI / 2, 12);
   });
 });

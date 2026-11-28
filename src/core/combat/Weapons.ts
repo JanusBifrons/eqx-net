@@ -1,7 +1,6 @@
 import type { PhysicsWorld } from '../physics/World.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
 import { getWeapon } from './WeaponCatalogue.js';
-import { structureTurnedBoxInto } from '../../shared-types/structureKinds/geometry.js';
 import type { HitscanWeaponDef, ProjectileWeaponDef, WeaponDef } from './WeaponCatalogue.js';
 
 const _hitscan = getWeapon('hitscan') as HitscanWeaponDef;
@@ -125,105 +124,6 @@ export function segmentNearCircle(
   return px * px + py * py <= r * r;
 }
 
-const turnScratch = { hw: 0, hh: 0, cos: 1, sin: 0 };
-
-/**
- * Ray vs a structure footprint centred on (cx, cy): (hw, hh) is the stored
- * NEAREST-QUARTER box (`structureHalfExtents`). `rotDeg` (degrees; absent or
- * a quarter turn ⇒ that axis box, byte-identical) at a 30° deck step hits the
- * REAL turned box (`structureTurnedBoxInto`): the ray is taken into the box's
- * frame (a turn keeps distances). `boxes` (a gate's parts) wins over both;
- * those kinds turn only in quarters (`isStructureQuarterTurnOnly`). Slab clip.
- * Returns the distance to the entry point (0 when the ray starts inside), or
- * null on a miss. Allocation-free.
- */
-export function rayHitsBox(
-  fromX: number, fromY: number,
-  dirX: number, dirY: number,
-  maxDist: number,
-  cx: number, cy: number,
-  hw: number, hh: number,
-  boxes?: Float32Array,
-  /** A wide beam's half-width (`beamHalfWidth`): the box is hit on its
-   *  outline rounded by it (exact, round corners). 0 ⇒ the thin ray. */
-  halfWidth = 0,
-  /** The structure's turn in degrees (30° steps); absent ⇒ the axis box. */
-  rotDeg?: number,
-): number | null {
-  if (boxes) return rayHitsBoxParts(fromX, fromY, dirX, dirY, maxDist, cx, cy, boxes, 0, halfWidth);
-  if (rotDeg !== undefined && structureTurnedBoxInto(hw, hh, rotDeg, turnScratch)) {
-    const c = turnScratch.cos, s = turnScratch.sin, ox = fromX - cx, oy = fromY - cy;
-    const lfx = ox * c + oy * s, lfy = -ox * s + oy * c;
-    const ldx = dirX * c + dirY * s, ldy = -dirX * s + dirY * c;
-    return halfWidth > 0
-      ? capsuleHitsAabb(lfx, lfy, ldx, ldy, maxDist, 0, 0, turnScratch.hw, turnScratch.hh, halfWidth)
-      : rayHitsAabb(lfx, lfy, ldx, ldy, maxDist, 0, 0, turnScratch.hw, turnScratch.hh);
-  }
-  return halfWidth > 0
-    ? capsuleHitsAabb(fromX, fromY, dirX, dirY, maxDist, cx, cy, hw, hh, halfWidth)
-    : rayHitsAabb(fromX, fromY, dirX, dirY, maxDist, cx, cy, hw, hh);
-}
-
-/**
- * A ray against a structure made of several boxes (a gate's posts and walls):
- * `boxes` is flat `[offsetX, offsetY, halfW, halfH, ...]` from the centre,
- * each padded by `pad`. The nearest hit wins; the gap between parts is open.
- * Alloc-free.
- */
-export function rayHitsBoxParts(
-  fromX: number, fromY: number,
-  dirX: number, dirY: number,
-  maxDist: number,
-  cx: number, cy: number,
-  boxes: Float32Array,
-  pad: number,
-  /** A wide beam's half-width (see `rayHitsBox`); 0 ⇒ the thin ray. */
-  halfWidth = 0,
-): number | null {
-  let best: number | null = null;
-  for (let i = 0; i + 3 < boxes.length; i += 4) {
-    const bx = cx + boxes[i]!, by = cy + boxes[i + 1]!, bw = boxes[i + 2]! + pad, bh = boxes[i + 3]! + pad;
-    const t = halfWidth > 0
-      ? capsuleHitsAabb(fromX, fromY, dirX, dirY, maxDist, bx, by, bw, bh, halfWidth)
-      : rayHitsAabb(fromX, fromY, dirX, dirY, maxDist, bx, by, bw, bh);
-    if (t !== null && (best === null || t < best)) best = t;
-  }
-  return best;
-}
-
-function rayHitsAabb(
-  fromX: number, fromY: number,
-  dirX: number, dirY: number,
-  maxDist: number,
-  cx: number, cy: number,
-  hw: number, hh: number,
-): number | null {
-  let tMin = 0;
-  let tMax = maxDist;
-  const minX = cx - hw, maxX = cx + hw, minY = cy - hh, maxY = cy + hh;
-  if (Math.abs(dirX) < 1e-12) {
-    if (fromX < minX || fromX > maxX) return null;
-  } else {
-    let t1 = (minX - fromX) / dirX;
-    let t2 = (maxX - fromX) / dirX;
-    if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
-    if (t1 > tMin) tMin = t1;
-    if (t2 < tMax) tMax = t2;
-    if (tMin > tMax) return null;
-  }
-  if (Math.abs(dirY) < 1e-12) {
-    if (fromY < minY || fromY > maxY) return null;
-  } else {
-    let t1 = (minY - fromY) / dirY;
-    let t2 = (maxY - fromY) / dirY;
-    if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
-    if (t1 > tMin) tMin = t1;
-    if (t2 < tMax) tMax = t2;
-    if (tMin > tMax) return null;
-  }
-  return tMin;
-}
-
 /**
  * First contact of a disc of radius `r` swept from (fx, fy) along the unit
  * ray against the circle (cx, cy, 0): the ray against a circle of radius `r`.
@@ -242,27 +142,6 @@ function discEntry(
   if (disc < 0) return null;
   const t = -b - Math.sqrt(disc);
   return t <= maxDist ? t : null;
-}
-
-/**
- * A wide beam (a disc of radius `r` swept down the ray: a capsule) vs an
- * axis-aligned box: the ray against the box's outline rounded by `r`, which
- * is the union of the box grown by `r` in x, the box grown by `r` in y and
- * a disc at each corner, so the first contact is the nearest entry of the
- * six. Exact (round corners, like a Rapier ball cast). Alloc-free.
- */
-function capsuleHitsAabb(
-  fx: number, fy: number, dx: number, dy: number, maxDist: number,
-  cx: number, cy: number, hw: number, hh: number, r: number,
-): number | null {
-  let best = rayHitsAabb(fx, fy, dx, dy, maxDist, cx, cy, hw + r, hh);
-  const t = rayHitsAabb(fx, fy, dx, dy, maxDist, cx, cy, hw, hh + r);
-  if (t !== null && (best === null || t < best)) best = t;
-  for (let k = 0; k < 4; k++) {
-    const d = discEntry(fx, fy, dx, dy, maxDist, cx + (k & 1 ? hw : -hw), cy + (k & 2 ? hh : -hh), r);
-    if (d !== null && (best === null || d < best)) best = d;
-  }
-  return best;
 }
 
 /**
@@ -325,40 +204,6 @@ function capsuleHitsConvexLocal(
   return best <= maxDist ? best : null;
 }
 
-/** Swept projectile (radius `projRadius`) vs a structure box: the box grown
- *  by the projectile radius, then a ray along the step. Same return shape as
- *  `projectileSweepCircle`. */
-export function projectileSweepBox(
-  fromX: number, fromY: number,
-  stepX: number, stepY: number,
-  projRadius: number,
-  cx: number, cy: number,
-  hw: number, hh: number,
-  boxes?: Float32Array,
-  /** The structure's turn in degrees (see `rayHitsBox`); absent ⇒ axis box. */
-  rotDeg?: number,
-): { entry: number; hitX: number; hitY: number } | null {
-  const segLen = Math.hypot(stepX, stepY);
-  if (segLen < 1e-6) return null;
-  const dirX = stepX / segLen;
-  const dirY = stepY / segLen;
-  let entry: number | null;
-  if (boxes) {
-    entry = rayHitsBoxParts(fromX, fromY, dirX, dirY, segLen, cx, cy, boxes, projRadius);
-  } else if (rotDeg !== undefined && structureTurnedBoxInto(hw, hh, rotDeg, turnScratch)) {
-    // The real turned box: the step in the box's frame (a turn keeps distances).
-    const c = turnScratch.cos, s = turnScratch.sin, ox = fromX - cx, oy = fromY - cy;
-    entry = rayHitsAabb(
-      ox * c + oy * s, -ox * s + oy * c, dirX * c + dirY * s, -dirX * s + dirY * c,
-      segLen, 0, 0, turnScratch.hw + projRadius, turnScratch.hh + projRadius,
-    );
-  } else {
-    entry = rayHitsAabb(fromX, fromY, dirX, dirY, segLen, cx, cy, hw + projRadius, hh + projRadius);
-  }
-  if (entry === null) return null;
-  return { entry, hitX: fromX + dirX * entry, hitY: fromY + dirY * entry };
-}
-
 /**
  * Swept circle-vs-circle collision for a one-tick projectile step.
  *
@@ -411,9 +256,6 @@ export function rayHitsConvexPolygon(
    *  this radius swept down the ray (a capsule). 0 ⇒ the thin ray. */
   halfWidth = 0,
 ): number | null {
-  const n = vertices.length;
-  if (n < 3) return null;
-
   // Transform ray into entity-local space: subtract centre, then rotate by
   // -angle so the polygon is in its canonical orientation.
   const cosA = Math.cos(-angle);
@@ -422,6 +264,21 @@ export function rayHitsConvexPolygon(
   const localY = (fromX - cx) * sinA + (fromY - cy) * cosA;
   const localDx = dirX * cosA - dirY * sinA;
   const localDy = dirX * sinA + dirY * cosA;
+  return convexHitLocal(localX, localY, localDx, localDy, maxDist, vertices, halfWidth, 0);
+}
+
+/**
+ * The ray (lx, ly) + t·(ldx, ldy) against one CCW convex polygon in its own
+ * frame: a wide beam (`halfWidth` > 0, the outline rounded by it) or the thin
+ * ray against the polygon with every edge pushed out by `pad` (mitred
+ * corners: a box grown by `pad` is exactly the padded box). Alloc-free.
+ */
+function convexHitLocal(
+  localX: number, localY: number, localDx: number, localDy: number, maxDist: number,
+  vertices: ReadonlyArray<Vec2>, halfWidth: number, pad: number,
+): number | null {
+  const n = vertices.length;
+  if (n < 3) return null;
   if (halfWidth > 0) return capsuleHitsConvexLocal(localX, localY, localDx, localDy, maxDist, halfWidth, vertices);
 
   // Slab clip: track entering/exiting t along the ray as we test each edge.
@@ -437,7 +294,8 @@ export function rayHitsConvexPolygon(
     const nx = ey;
     const ny = -ex;
     const denom = localDx * nx + localDy * ny;
-    const numer = (localX - a.x) * nx + (localY - a.y) * ny;
+    // The edge line pushed out by `pad` (the normal is not unit: scale by its length).
+    const numer = (localX - a.x) * nx + (localY - a.y) * ny - (pad > 0 ? pad * Math.sqrt(nx * nx + ny * ny) : 0);
     if (denom === 0) {
       // Ray parallel to this edge: outside the half-space → no hit.
       if (numer > 0) return null;
@@ -459,11 +317,12 @@ export function rayHitsConvexPolygon(
 }
 
 /**
- * Nearest ray-vs-ship-polygon entry: min over the precomputed hull
- * triangles of `rayHitsConvexPolygon`. Each triangle is a CCW convex
- * polygon (>=3 verts) so the existing slab-clip applies unchanged. Used
- * by the server hitscan path ONLY when the target shield is down — the
- * cheap bounding-circle reject runs first (see SectorRoom).
+ * Nearest ray-vs-parts entry: min over the CCW convex parts (a ship hull's
+ * triangles, a wreck piece's or rock's parts, a structure's turned parts) of
+ * the convex slab clip, the ray taken into the parts' frame ONCE. Used by
+ * the server hitscan path ONLY when a ship's shield is down (the cheap
+ * bounding-circle reject runs first, see SectorRoom), by `wreckRayHit` and
+ * by structures (`structureHitParts`).
  */
 export function rayHitsShipPolygon(
   fromX: number, fromY: number,
@@ -473,10 +332,19 @@ export function rayHitsShipPolygon(
   triangles: ReadonlyArray<ReadonlyArray<Vec2>>,
   /** A wide beam's half-width (see `rayHitsConvexPolygon`); 0 ⇒ thin. */
   halfWidth = 0,
+  /** Thin ray only: every part's edges pushed out by this (mitred corners),
+   *  a projectile's radius on a structure (`sweptSegmentHitsShipPolygon`). */
+  pad = 0,
 ): number | null {
+  const cosA = Math.cos(-angle);
+  const sinA = Math.sin(-angle);
+  const localX = (fromX - cx) * cosA - (fromY - cy) * sinA;
+  const localY = (fromX - cx) * sinA + (fromY - cy) * cosA;
+  const localDx = dirX * cosA - dirY * sinA;
+  const localDy = dirX * sinA + dirY * cosA;
   let best: number | null = null;
-  for (const tri of triangles) {
-    const d = rayHitsConvexPolygon(fromX, fromY, dirX, dirY, maxDist, cx, cy, angle, tri, halfWidth);
+  for (let i = 0; i < triangles.length; i++) {
+    const d = convexHitLocal(localX, localY, localDx, localDy, maxDist, triangles[i]!, halfWidth, pad);
     if (d !== null && (best === null || d < best)) best = d;
   }
   return best;
@@ -486,22 +354,24 @@ export function rayHitsShipPolygon(
  * Swept one-tick projectile step vs the ship hull polygon. Mirrors
  * `projectileSweepCircle`\u2019s return shape (entry distance + hit point,
  * negative entry clamped to 0) so the caller\u2019s best-entry logic is
- * unchanged. The projectile RADIUS is intentionally ignored (the cheap
- * circle broadphase already used projRadius+shipRadius; refining to the
- * tighter bare-hull polygon is the intended shield-down behaviour — the
- * rim band between hull and circle is a deliberate miss).
+ * unchanged. The projectile RADIUS is intentionally ignored for a ship (the
+ * cheap circle broadphase already used projRadius+shipRadius; refining to the
+ * tighter bare-hull polygon is the intended shield-down behaviour — the rim
+ * band between hull and circle is a deliberate miss). `pad`: a structure's
+ * parts are grown by the projectile's radius (mitred, as the old padded box).
  */
 export function sweptSegmentHitsShipPolygon(
   fromX: number, fromY: number,
   stepX: number, stepY: number,
   cx: number, cy: number, angle: number,
   triangles: ReadonlyArray<ReadonlyArray<Vec2>>,
+  pad = 0,
 ): { entry: number; hitX: number; hitY: number } | null {
   const segLen = Math.hypot(stepX, stepY);
   if (segLen < 1e-6) return null;
   const dirX = stepX / segLen;
   const dirY = stepY / segLen;
-  const d = rayHitsShipPolygon(fromX, fromY, dirX, dirY, segLen, cx, cy, angle, triangles);
+  const d = rayHitsShipPolygon(fromX, fromY, dirX, dirY, segLen, cx, cy, angle, triangles, 0, pad);
   if (d === null) return null;
   const t = d > 0 ? d : 0;
   return { entry: t, hitX: fromX + dirX * t, hitY: fromY + dirY * t };

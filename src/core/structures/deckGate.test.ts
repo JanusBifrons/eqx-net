@@ -2,15 +2,17 @@
  * Base platforms slice 21 — "gates where a road crosses a fence". On a deck a
  * shield gate snaps to a hex edge midpoint turned along the seam
  * (`snapPlacementToDeck`, `'edge'` slot), needs no road (roads are optional,
- * owner ruling), and its hit boxes follow
- * the 30° seam turn (quarter turns unchanged).
+ * owner ruling), and its hit parts follow
+ * the 30° seam turn: kind-frame polygons turned by the gate's angle
+ * (structure shapes S1a; quarter turns unchanged).
  */
 import { describe, it, expect } from 'vitest';
 import { snapPlacementToDeck } from './deckPlacement.js';
 import { placementRejection, type PlacementDeck, type PlacementFootprint } from './placementRules.js';
 import { gateColliderBoxes, gateWorldAxisBoxes } from './gateGeometry.js';
-import { gateHitBoxes } from './doorLeafBoxes.js';
-import { rayHitsBoxParts } from '../combat/Weapons.js';
+import { gateHitParts } from './doorLeafBoxes.js';
+import { structureHitBound } from './structureHitParts.js';
+import { wreckRayHit } from '../destruction/wreckHits.js';
 import type { DeckSnap } from '../hex/deckSnap.js';
 import { DECK_HEX_INRADIUS, isDeckSeamEnd, isOnDeckEdgeMid } from '../hex/deckCorners.js';
 import { hexCornerInto, type HexPoint } from '../hex/hex.js';
@@ -102,7 +104,7 @@ describe('deck gate placement: roads are optional', () => {
   });
 });
 
-describe('gate hit boxes at a seam turn (slice 21)', () => {
+describe('gate hit parts at a seam turn (slice 21)', () => {
   it('quarter turns are unchanged: the local boxes, swapped on 90° / 270°', () => {
     const local = gateColliderBoxes('shield_gate')!;
     for (const q of [0, 1, 2, 3]) {
@@ -117,26 +119,32 @@ describe('gate hit boxes at a seam turn (slice 21)', () => {
     }
   });
 
-  it('30°: each post box is centred on the turned post and bounds its turned box', () => {
-    const a = Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
-    const local = gateColliderBoxes('shield_gate')!;
-    const out = gateWorldAxisBoxes('shield_gate', a)!;
-    local.forEach((b, i) => {
-      expect(out[i * 4]).toBeCloseTo(b.cx * c - b.cy * s, 3);
-      expect(out[i * 4 + 1]).toBeCloseTo(b.cx * s + b.cy * c, 3);
-      expect(out[i * 4 + 2]).toBeCloseTo(b.hw * c + b.hh * s, 3);
-      expect(out[i * 4 + 3]).toBeCloseTo(b.hw * s + b.hh * c, 3);
-    });
+  it('the axis-box view snaps to the nearest quarter (never a loose bound)', () => {
+    expect([...gateWorldAxisBoxes('shield_gate', Math.PI / 6)!]).toEqual([...gateWorldAxisBoxes('shield_gate', 0)!]);
   });
 
   it('30°: a shot through the shut gate (along its travel axis) hits; one past its end misses', () => {
     const a = Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
-    const boxes = gateHitBoxes('shield_gate', a)!;
+    const parts = gateHitParts('shield_gate')!, R = structureHitBound('shield_gate');
     // Local +y (travel axis) in world: (-s, c). Fire from 500 out, back through the centre.
-    const hit = rayHitsBoxParts(-s * -500, c * -500, -s, c, 1000, 0, 0, boxes, 0);
+    const hit = wreckRayHit(parts, R, -s * -500, c * -500, -s, c, 1000, 0, 0, a);
     expect(hit).not.toBeNull();
     // 400 u along the gate's long axis (past its 208 u half-width).
     const ox = 400 * c, oy = 400 * s;
-    expect(rayHitsBoxParts(ox + s * 500, oy - c * 500, -s, c, 1000, 0, 0, boxes, 0)).toBeNull();
+    expect(wreckRayHit(parts, R, ox + s * 500, oy - c * 500, -s, c, 1000, 0, 0, a)).toBeNull();
+  });
+
+  it('30°: the true turned post, not its world-axis bound — a shot past a post corner misses', () => {
+    const a = Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
+    const local = gateColliderBoxes('shield_gate')!;
+    const parts = gateHitParts('shield_gate')!, R = structureHitBound('shield_gate');
+    // The outer post's local (+x, +y) corner, pushed 2 u further out along
+    // local +x: inside the post's world-axis bound, outside the post.
+    const b = local.reduce((m, q) => (q.cx > m.cx ? q : m));
+    const lx = b.cx + b.hw + 2, ly = b.cy + b.hh;
+    const wx = lx * c - ly * s, wy = lx * s + ly * c;
+    // A ray along local +y (world (-s, c)) through that point, from below.
+    const fx = wx + s * 600, fy = wy - c * 600;
+    expect(wreckRayHit(parts, R, fx, fy, -s, c, 1200, 0, 0, a)).toBeNull();
   });
 });

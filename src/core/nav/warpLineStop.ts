@@ -16,7 +16,8 @@
  *
  * Pure and allocation-free (invariant #14): module scratch only.
  */
-import { rayHitsBox } from '../combat/Weapons.js';
+import { rayHitsShipPolygon } from '../combat/Weapons.js';
+import type { Vec2 } from '../swarm/asteroidShape.js';
 import { pointInOrientedBox, structureTurnedBoxInto } from '../../shared-types/structureKinds/geometry.js';
 import { COARSE_NAV_CELL, type CoarseFieldMap } from './coarseField.js';
 
@@ -26,12 +27,13 @@ export const WARP_FIELD_STEP = COARSE_NAV_CELL / 8;
 /** How close (world u) the field's stop is found to the rock body's edge. */
 export const WARP_FIELD_TOLERANCE = 1;
 
-/** One structure's footprint in world space: the same shape every hit test
- *  uses (`rayHitsBox`): `halfW`/`halfH` are the nearest-quarter box
+/** One structure's footprint in world space. The line is blocked by `parts`,
+ *  the same kind-frame polygons every weapon hit tests (`structureHitParts`:
+ *  a gate's posts, towers and live door leaves, else the footprint box),
+ *  turned by `angle`. `halfW`/`halfH` are the nearest-quarter box
  *  (`structureHalfExtents(kind, rotation)`) and `rotDeg`, set only at a 30°
- *  deck step, turns it into the real box (`structureTurnedBoxInto`).
- *  `boxes`: a gate's parts (flat `[offX, offY, halfW, halfH, ...]` from the
- *  centre, as on its swarm record), else undefined. */
+ *  deck step on a non-gate, turns it into the real box
+ *  (`structureTurnedBoxInto`): the start-inside test. */
 export interface WarpStructureFootprint {
   x: number;
   y: number;
@@ -39,7 +41,10 @@ export interface WarpStructureFootprint {
   halfH: number;
   /** The turn in degrees at a 30° step, else undefined (the axis box). */
   rotDeg?: number | undefined;
-  boxes: Float32Array | undefined;
+  /** The structure's turn in radians (the parts' frame). */
+  angle: number;
+  /** Kind-frame hit parts (shared: never mutate here). */
+  parts: ReadonlyArray<ReadonlyArray<Vec2>>;
 }
 
 /** The sector's structures, injected by the caller (core reads no server or
@@ -66,7 +71,7 @@ export function newWarpLineStop(): WarpLineStop {
   return { x: 0, y: 0, blocked: false, shortBy: 0 };
 }
 
-const fp: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, rotDeg: undefined, boxes: undefined };
+const fp: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, rotDeg: undefined, angle: 0, parts: [] };
 const fpTurn = { hw: 0, hh: 0, cos: 1, sin: 0 };
 const clearScratch = newWarpLineStop();
 
@@ -153,9 +158,9 @@ function structureHit(
     src.footprint(i, fp);
     // A structure whose footprint holds the start is ignored: a ship parked
     // inside its own base (or in a gate's passage) can warp out of it.
-    structureTurnedBoxInto(fp.halfW, fp.halfH, fp.boxes === undefined ? fp.rotDeg : undefined, fpTurn);
+    structureTurnedBoxInto(fp.halfW, fp.halfH, fp.rotDeg, fpTurn);
     if (pointInOrientedBox(fx, fy, fp.x, fp.y, fpTurn.hw, fpTurn.hh, fpTurn.cos, fpTurn.sin)) continue;
-    const t = rayHitsBox(fx, fy, ux, uy, best, fp.x, fp.y, fp.halfW, fp.halfH, fp.boxes, 0, fp.rotDeg);
+    const t = rayHitsShipPolygon(fx, fy, ux, uy, best, fp.x, fp.y, fp.angle, fp.parts);
     if (t !== null && t < best) best = t;
   }
   return best;

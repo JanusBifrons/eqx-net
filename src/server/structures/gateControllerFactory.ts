@@ -8,6 +8,7 @@ import type { GateRelation } from '../../shared-types/gateAccess.js';
 import { GateController, type GateShipBuffer } from './GateController.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 import type { RigClipCmd } from './structureRigClip.js';
+import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 
 export interface GateControllerDeps {
   registry: StructureRegistry;
@@ -20,8 +21,8 @@ export interface GateControllerDeps {
   supplyFrac(id: string): number;
   setActive(rec: StructureRecord, active: boolean): void;
   post(cmd: RigClipCmd): void;
-  /** The gate's swarm-record hit boxes (door leaves re-posed each update). */
-  hitBoxes?(id: string): Float32Array | undefined;
+  /** The gate's swarm-record hit parts (door leaves re-posed each update). */
+  hitParts?(id: string): ReadonlyArray<ReadonlyArray<Vec2>> | undefined;
 }
 
 export function buildGateController(d: GateControllerDeps): GateController {
@@ -46,6 +47,6 @@ export function buildGateController(d: GateControllerDeps): GateController {
     supplyFrac: d.supplyFrac,
     setActive: d.setActive,
     post: d.post,
-    hitBoxes: d.hitBoxes,
+    hitParts: d.hitParts,
   });
 }

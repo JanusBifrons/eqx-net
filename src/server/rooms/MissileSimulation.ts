@@ -50,7 +50,7 @@
 
 import { pickTarget, type MountTargetView } from '../../core/ai/WeaponMountController.js';
 import { isDirectorBotId } from '../livingworld/directorBotIds.js';
-import { projectileSweepCircle, projectileSweepBox } from '../../core/combat/Weapons.js';
+import { projectileSweepCircle } from '../../core/combat/Weapons.js';
 import { shipSweepHit } from '../../core/combat/shipHitShape.js';
 import {
   SLOT_X_OFF, SLOT_Y_OFF, SLOT_VX_OFF, SLOT_VY_OFF, SLOT_ANGLE_OFF,
@@ -173,7 +173,7 @@ export interface PendingImpulse {
  *  based filter is a leaky abstraction). */
 interface SwarmRecLookup {
   get(id: string): { entityId: number; radius: number; kind: number } | null | undefined;
-  all(): Iterable<{ id: string; slot: number; radius: number; kind: number; halfW?: number; halfH?: number; turnDeg?: number; boxes?: Float32Array; wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>; shipKind?: string | null; shieldDown?: boolean }>;
+  all(): Iterable<{ id: string; slot: number; radius: number; kind: number; hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>; hitBound?: number; wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>; shipKind?: string | null; shieldDown?: boolean }>;
 }
 
 export interface MissileSimulationDeps {
@@ -771,8 +771,8 @@ export class MissileSimulation {
       const cy = this.deps.sabF32[b + SLOT_Y_OFF]!;
       const sweep = rec.kind === 4 || rec.wreckParts !== undefined
         ? wreckSweepHit(rec.wreckParts, rec.radius, m.x, m.y, stepX, stepY, mr, cx, cy, this.deps.sabF32[b + SLOT_ANGLE_OFF]!)
-        : rec.halfW !== undefined && rec.halfH !== undefined
-          ? projectileSweepBox(m.x, m.y, stepX, stepY, mr, cx, cy, rec.halfW, rec.halfH, rec.boxes, rec.turnDeg)
+        : rec.hitParts !== undefined // a structure: its turned parts, grown by the missile's radius
+          ? wreckSweepHit(rec.hitParts, rec.hitBound ?? rec.radius, m.x, m.y, stepX, stepY, mr, cx, cy, this.deps.sabF32[b + SLOT_ANGLE_OFF]!, true)
           : rec.kind === 1 && rec.shipKind
             ? shipSweepHit(rec.shipKind, !rec.shieldDown, m.x, m.y, stepX, stepY, mr, cx, cy, this.deps.sabF32[b + SLOT_ANGLE_OFF]!)
             : projectileSweepCircle(m.x, m.y, stepX, stepY, mr, cx, cy, rec.radius);

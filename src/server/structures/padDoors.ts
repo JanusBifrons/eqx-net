@@ -6,8 +6,8 @@
  * cycle instead of from ship occupancy (NOT a gate type: no gate access, no
  * shield emitter): one `DoorTrack` per pad (`doorMotion.ts`, the one door
  * clock), scrubbed onto the pad's `tp-doors` rig with `startStructureRigClip`
- * (both doorways ride the one `door` clip), the leaf hit boxes re-posed with
- * `writeDoorLeafBoxes`, and the segment on the room-state row through
+ * (both doorways ride the one `door` clip), the leaf hit parts re-posed with
+ * `writeDoorLeafParts`, and the segment on the room-state row through
  * `writePadDoorRow` (`doorMotionRow.ts`).
  *
  * Speed follows power like the gatehouse: level = `doorLevelFromSupply` of the
@@ -34,10 +34,11 @@ import {
 import { isFreeTeleporterKind, isPadChamberKind } from '../../shared-types/teleport.js';
 import type { StructureRecord } from './StructureRegistry.js';
 import { startStructureRigClip, type RigClipCmd } from './structureRigClip.js';
-import { writeDoorLeafBoxes } from './doorLeafBoxes.js';
+import { writeDoorLeafParts } from './doorLeafBoxes.js';
+import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 import type { PadDoorDriver } from './padDoorDriver.js';
 
-/** A pad's rotation in radians (`onPad`, `padPushDir`, the leaf boxes). */
+/** A pad's rotation in radians (`onPad`, `padPushDir`). */
 export function padAngle(rec: { readonly rot?: number }): number {
   return ((rec.rot ?? 0) * Math.PI) / 180;
 }
@@ -53,8 +54,8 @@ export interface PadDoorHooks {
   setActive(rec: StructureRecord, active: boolean): void;
   /** Post a worker command (`RIG_CLIP`). */
   post(cmd: RigClipCmd): void;
-  /** The pad's swarm-record hit boxes (`gateHitBoxes`; leaf tail re-posed). */
-  hitBoxes?(id: string): Float32Array | undefined;
+  /** The pad's swarm-record hit parts (`gateHitParts`; leaf tail re-posed). */
+  hitParts?(id: string): ReadonlyArray<ReadonlyArray<Vec2>> | undefined;
 }
 
 export class PadDoors implements PadDoorDriver {
@@ -97,8 +98,8 @@ export class PadDoors implements PadDoorDriver {
       startStructureRigClip(rec, 'door', seg.t0, this.h.post, undefined, undefined, this.scrub);
     }
     const pos = doorPosAt(t.seg, tick);
-    const boxes = this.h.hitBoxes?.(rec.id);
-    if (boxes !== undefined) writeDoorLeafBoxes(rec.kind, padAngle(rec), pos, pos, boxes);
+    const parts = this.h.hitParts?.(rec.id);
+    if (parts !== undefined) writeDoorLeafParts(rec.kind, pos, pos, parts);
     if (!isFreeTeleporterKind(rec.kind)) this.h.setActive(rec, doorMoving(t, tick));
     return changed;
   }

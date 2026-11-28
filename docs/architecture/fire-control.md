@@ -370,7 +370,7 @@ is hit, and the beam stops on it.
   trailing `halfWidth` and sweep a disc of that radius down the ray (a capsule):
   `shipRayHit` (shield bubble grown by it; hull polygon by the exact
   capsule-vs-convex-polygon first contact), `wreckRayHit` (pieces),
-  `rayHitsConvexPolygon` (rocks, scrap), `rayHitsBox` (structure footprints and
+  `rayHitsConvexPolygon` (rocks, scrap), `wreckRayHit` on `structureHitParts` (structure footprints and
   gate parts: the box's outline rounded by the half-width, round corners), and
   `rayHitsSphere(r + halfWidth)` for plain circles. 0 takes the old code path.
 - **Server.** `PlayerFireResolver.hitscan` and `AiFireResolver.hitscan` pass the
