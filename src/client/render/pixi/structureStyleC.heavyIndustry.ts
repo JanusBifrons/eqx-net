@@ -20,13 +20,14 @@ import type { RigDrawHookTable } from './structureRigLook.js';
 import {
   SHIPYARD_BAY_MARK_XS, shipyardKeelContext, shipyardLightContext, shipyardPartShow, shipyardPrintContext, shipyardRowClip,
 } from './structureStyleC.shipyardBuild.js';
+import { drawShipyardWedges } from './structureStyleC.shipyardWedges.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'h4';
+export const version = 'h5';
 
-/** Shipyard (`shipyard`, 960 × 600, mock-up C "build frame" for sub-caps).
+/** Shipyard (`shipyard`, 960 × 600 frame + two corner wedges to 960 × 1008, mock-up C "build frame" for sub-caps).
  *  Baked here: the deck, a sunken slipway down the middle with keel blocks
  *  (its mouth open at the bow, +x, with hazard chevrons) marked into
  *  its build bays (loop 3R), the clamp ledges
@@ -76,6 +77,8 @@ function shipyard(c: StyleCtx): void {
   wornStripe(c, chamferBox(-340, -296, 680, 592, 8), 0, -sw - 50, 10, 72);
   stencil(c, '12', 300, -sw - 70, 28);
   if (c.livery) c.sigils.push({ x: -405, y: 120, r: 26 });
+  // The round-9 corner wedges (parts store, control room): structureParts.
+  drawShipyardWedges(c);
 }
 
 // ── shipyard-frame rig part art (in each part's own Pixi frame, y down) ──────
