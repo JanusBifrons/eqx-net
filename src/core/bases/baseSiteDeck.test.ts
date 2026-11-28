@@ -108,12 +108,19 @@ describe('chooseBaseSite deck option (base platforms 24)', () => {
   // Slice 25: a dense (asteroid-field) base reserves a smaller deck, so the
   // same site in the same field clears fewer rocks.
   it('a dense base is sited by its smaller dense deck and clears no more rock', () => {
-    const dense = growBase(PROFILE, 7, [], { deck: true, dense: true });
+    // Structure shapes SCAP: the Capital's ring fortress fills the origin
+    // plate and no fence post stands on its seams, so every fenced deck rings
+    // all six plates round it: a settlement is 7 plates dense or sparse. A
+    // stronghold is big enough for the dense deck to be the smaller one (its
+    // decks need the wider search circle).
+    const big: BaseProfile = { ...PROFILE, tier: 'stronghold', wealth: 50_000 };
+    const dense = growBase(big, 7, [], { deck: true, dense: true });
+    const sparse = growBase(big, 7, [], { deck: true });
     const area = (e: { x0: number; x1: number; y0: number; y1: number }): number => (e.x1 - e.x0) * (e.y1 - e.y0);
-    const de = deckExtent(dense.placements), se = deckExtent(grown.placements);
+    const de = deckExtent(dense.placements), se = deckExtent(sparse.placements);
     expect(area(de)).toBeLessThan(area(se));
     const soft = rockField();
-    const within = { x: 0, y: 0, r: 12_000 };
+    const within = { x: 0, y: 0, r: 20_000 };
     const ds = chooseBaseSite(de, [], soft, { ...OPTS, within, deck: true });
     const ss = chooseBaseSite(se, [], soft, { ...OPTS, within, deck: true });
     expect(ds).not.toBeNull();

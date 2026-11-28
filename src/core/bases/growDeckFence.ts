@@ -11,9 +11,11 @@
  *     the row base's mid-side gates), the boundary seam nearest it (within
  *     45°) whose inside hex is open floor gets a `road` tile on that hex
  *     (turned along the road network, `growDeckRoads.ts`) and a `shield_gate` on the seam
- *     (a gate needs no road; generated bases lay one anyway). A deck with no open
- *     boundary hex (a dense base packs every one) lays one fresh plate first:
- *     the newest plate is on the outside, all of it open floor.
+ *     (a gate needs no road; generated bases lay one anyway). A deck with
+ *     fewer than two open boundary hexes near a bearing (a dense base packs
+ *     every one; the Capital's plate is all fortress) lays fresh plates first,
+ *     up to three, until it has two: the newest plate is on the outside, all
+ *     of it open floor.
  *  3. A `shield_pylon` on every boundary corner; the two posts of each seam
  *     link (`DECK_LINK_SEAM_FENCE`, a wall) except on a gate's seam, where the
  *     gate links to both (`DECK_LINK_SEAM_GATE`), as a player's gate cuts it.
@@ -121,6 +123,11 @@ function placeSnapped(L: DeckLayout, kind: string, x: number, y: number): number
   return L.B.tryPlace(p);
 }
 
+/** Fewest gates a ring wants (a road runs between two), and the most fresh
+ *  plates laid to find them when the deck packs every boundary hex. */
+const MIN_GATES = 2;
+const MIN_GATE_PLATES = 3;
+
 /** Most plates laid to move the ring off blocked corners. */
 const MAX_WIDEN = 12;
 
@@ -159,7 +166,7 @@ export function layDeckFence(L: DeckLayout, opts: DeckFenceOptions = {}): DeckFe
   const prefer = opts.preferGates ?? new Set<string>();
   let seams = clearBoundary(L);
   let gates = chooseGates(L, seams, prefer);
-  if (gates.length === 0 && L.layNext()) {
+  for (let n = 0; n < MIN_GATE_PLATES && gates.length < MIN_GATES && L.layNext(); n++) {
     seams = clearBoundary(L);
     gates = chooseGates(L, seams, prefer);
   }

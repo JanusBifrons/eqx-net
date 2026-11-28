@@ -96,7 +96,7 @@ const deckBasesScene = (deck: boolean): PerfScene => ({
     : 'The same two fenced NPC bases off the deck: straight-row fence (comparison arm)',
   room: { deck, sceneScript: [{ atMs: 20_000, action: 'end' }] },
   prebuiltLayout: 'deck-bases',
-  spawn: { x: 6175, y: 0 },
+  spawn: { x: 7505, y: 0 },
   camera: { x: 10_800, y: 3200, zoom: 0.25 },
   durationMs: 20_000,
   minSwarm: 0,

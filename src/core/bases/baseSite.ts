@@ -15,7 +15,7 @@
  * plate centre (`deck` option), so its plates sit on the world's deck lattice
  * and the rock is cleared from the whole deck, not just its buildings.
  */
-import { isConnectorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
+import { isPlateAnchorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
 import { keepClearBox } from '../structures/placementRules.js';
 import { HEX_DIRS, pixelToAxialInto, type AxialHex, type HexPoint } from '../hex/hex.js';
 import { DECK_HEX_FLAT, DECK_HEX_SIZE, deckHexCentreInto, plateCentreWorldInto, type PlateIndex } from '../hex/plates.js';
@@ -60,7 +60,7 @@ export function deckExtent(placements: readonly GrownPlacement[]): BaseExtent {
   const p: HexPoint = { x: 0, y: 0 };
   const hw = DECK_HEX_FLAT / 2, hh = DECK_HEX_SIZE;
   for (const a of placements) {
-    if (!isConnectorKind(a.kind) || !plateCentreAtWorldInto(a.x, a.y, plate)) continue;
+    if (!isPlateAnchorKind(a.kind) || !plateCentreAtWorldInto(a.x, a.y, plate)) continue;
     pixelToAxialInto(a.x, a.y, DECK_HEX_SIZE, c);
     for (let k = -1; k < HEX_DIRS.length; k++) {
       const d = k < 0 ? null : HEX_DIRS[k]!;

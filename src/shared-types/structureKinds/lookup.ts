@@ -103,6 +103,19 @@ export function isConnectorKind(kind: string | null | undefined): boolean {
 }
 
 /**
+ * Does this kind ANCHOR a deck plate when it sits on a plate centre (the deck
+ * rule's one answer: `PlateSet`, `isPlateAnchor`, the deck links and the
+ * standing rule)? Every connector kind, and the Capital (structure shapes
+ * SCAP): its ring fortress fills its whole plate and seeds a base's deck, so
+ * it lays that plate itself, in open space, with no connector under it. It
+ * is NOT a connector: it still links only to connectors (`capital-only`),
+ * and every neighbouring plate's anchor is one.
+ */
+export function isPlateAnchorKind(kind: string | null | undefined): boolean {
+  return isConnectorKind(kind) || kind === 'capital';
+}
+
+/**
  * Flat deck tiles (base platforms): kinds that lie ON the deck. Their body is
  * a permanent hologram (the blueprint ghost body, never turned solid:
  * `server/structures/blueprintBody.ts`), so ships fly over them, navigation

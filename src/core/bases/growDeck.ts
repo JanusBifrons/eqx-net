@@ -4,10 +4,13 @@
  * (`growBase.ts`) plans what a base buys exactly as before; with the growth
  * option `deck` on (the room's `deck` flag) this lays it out on plates
  * instead of rows:
- *  1. A connector on the centre of the ORIGIN plate (0, 0) anchors the first
- *     plate (a system placement, like the `?room=deck` test room's prebuilt
- *     anchor: there is no deck to stand on yet).
- *  2. The Capital, then each building biggest first, takes the first free slot on a laid plate
+ *  1. The Capital on the centre of the ORIGIN plate (0, 0) anchors the first
+ *     plate (structure shapes SCAP: its ring fortress fills the whole plate,
+ *     so it IS the plate's anchor, `isPlateAnchorKind`; no connector under
+ *     it). It starts the deck in open space by the player's own rule (a
+ *     plate-anchor kind on a plate centre lays a new plate), and the origin
+ *     plate holds nothing else.
+ *  2. Each building, biggest first, takes the first free slot on a laid plate
  *     (plates in lay order, then the plate's outer hexes in `RING_ORDER`,
  *     every other hex first; the middle hex is the anchor's yard): a `'hex'`
  *     kind the hex centre, a `'small'` kind one of its three rhombi. Space is
@@ -77,6 +80,9 @@ export function deckHexesPerPlate(opts: GrowBaseOptions): number {
 /** Outer-hex fill order, as indices into `HEX_DIRS`: every other hex first,
  *  so the hexes a plate leaves empty are spread round it. */
 const RING_ORDER = [0, 2, 4, 1, 3, 5] as const;
+/** Anchors whose solid parts fill their whole plate (the Capital's ring
+ *  fortress): no building or road takes any of the plate's seven hexes. */
+const PLATE_FILLING_ANCHORS: ReadonlySet<string> = new Set(['capital']);
 
 const snap: DeckSnap = { x: 0, y: 0, q: 0, r: 0, rhombus: -1, rot: -1, slot: 'hex' };
 const pt: HexPoint = { x: 0, y: 0 };
@@ -129,12 +135,15 @@ export class DeckLayout {
    *  no building takes one. */
   constructor(private readonly perPlate: number, private readonly reserved: ReadonlySet<string> = new Set()) {}
 
-  /** Lay plate (i, j): a connector snapped to its centre, linked to every
-   *  laid neighbour's anchor. Returns false (nothing left) when refused. */
-  layPlate(i: number, j: number): boolean {
+  /** Lay plate (i, j): an anchor of `kind` (a plate-anchor kind: a
+   *  connector, or the Capital on the origin plate) snapped to its centre,
+   *  linked to every laid neighbour's anchor. An anchor whose parts fill the
+   *  plate (`PLATE_FILLING_ANCHORS`) leaves none of its hexes free. Returns
+   *  false (nothing left) when refused. */
+  layPlate(i: number, j: number, kind: GrownPlacement['kind'] = 'connector'): boolean {
     plateCentreWorldInto(i, j, pt);
-    snapPlacementToDeck('connector', pt.x, pt.y, snap);
-    const a = this.B.tryPlace({ kind: 'connector', x: snap.x, y: snap.y });
+    snapPlacementToDeck(kind, pt.x, pt.y, snap);
+    const a = this.B.tryPlace({ kind, x: snap.x, y: snap.y });
     if (a < 0) return false;
     let linked = this.laid.length === 0;
     for (const d of PLATE_DIRS) {
@@ -144,7 +153,12 @@ export class DeckLayout {
     if (!linked) { this.B.undoLast(); return false; }
     plateCentreHexInto(i, j, hex);
     this.laid.push({ i, j, anchor: a, q: hex.q, r: hex.r });
-    this.used.push(0);
+    const fills = PLATE_FILLING_ANCHORS.has(kind);
+    this.used.push(fills ? Infinity : 0);
+    if (fills) {
+      this.hexFull.add(`${hex.q},${hex.r}`);
+      for (const d of HEX_DIRS) this.hexFull.add(`${hex.q + d.q},${hex.r + d.r}`);
+    }
     return true;
   }
 
@@ -241,8 +255,8 @@ export class DeckLayout {
 
 /**
  * Lay a planned base on the deck (see the header). `wants` is everything the
- * base bought plus its power, in any order; the Capital is added. Returns the
- * filled `Builder` (index 0 is the origin plate's anchor); `hexesPerPlate`
+ * base bought plus its power, in any order; the Capital is added as the origin
+ * plate's anchor. Returns the filled `Builder` (index 0 is that Capital); `hexesPerPlate`
  * caps the outer hexes holding buildings per plate; a building that
  * fits neither a laid plate nor one fresh plate is left out.
  *
@@ -300,12 +314,12 @@ function layDeckOnce(wants: readonly Want[], hexesPerPlate: number, guns: readon
   const pass = (fence: DeckFence | null): DeckPass => ({
     L, fence, opts, inside: L.laid.length, base: { B: L.B, fencePylons: fence?.pylons ?? 0, fenceGates: fence?.gates ?? 0 },
   });
-  if (!L.layPlate(0, 0)) return pass(null);
+  if (!L.layPlate(0, 0, 'capital')) return pass(null);
   const sized = (ws: readonly Want[]): Want[] => ws.filter((w) => {
     const s = getStructureKind(w.kind).deckSlot;
     return s === 'hex' || s === 'small';
   }).sort((a, b) => area(b) - area(a));
-  for (const w of sized([{ kind: 'capital' }, ...wants])) {
+  for (const w of sized(wants)) {
     // Past the laid plates, one fresh plate: a building that fits no empty
     // plate never will, so it is left out rather than laying plate after plate.
     if (L.place(w, 0) < 0 && L.layNext()) L.place(w, L.laid.length - 1);
@@ -349,9 +363,9 @@ function roads(B: Builder): number {
   return n;
 }
 
-/** The Capital first, then the rest biggest first (they need the room). */
+/** Biggest first (they need the room). */
 function area(w: Want): number {
-  return w.kind === 'capital' ? Infinity : getStructureKind(w.kind).footprint.w * getStructureKind(w.kind).footprint.h;
+  return getStructureKind(w.kind).footprint.w * getStructureKind(w.kind).footprint.h;
 }
 
 /** A laid deck base: its builder and fence tally. */

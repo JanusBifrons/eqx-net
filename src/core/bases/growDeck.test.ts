@@ -4,7 +4,7 @@
  * byte-identical to before the slice.
  */
 import { describe, expect, it } from 'vitest';
-import { getStructureKind, isConnectorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isConnectorKind, isPlateAnchorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
 import { canConnect, type GridNode } from '../structures/Grid.js';
 import { Connection } from '../structures/Connection.js';
 import { placementRejection, type PlacementFootprint } from '../structures/placementRules.js';
@@ -100,7 +100,7 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
   const PI = { i: 0, j: 0 };
   const h = { q: 0, r: 0 };
   for (const p of b.placements) {
-    if (isConnectorKind(p.kind) && plateCentreAtWorldInto(p.x, p.y, PI)) { anchors.add(`${PI.i},${PI.j}`); continue; }
+    if (isPlateAnchorKind(p.kind) && plateCentreAtWorldInto(p.x, p.y, PI)) { anchors.add(`${PI.i},${PI.j}`); continue; }
     // The fence stands on seams; a gate's road is open floor (slice 26).
     if (FENCE.has(p.kind) || p.kind === 'road') continue;
     // A small kind sits on a rhombus of its hex: that hex is the one used.
@@ -120,7 +120,7 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
 
 describe('growBase deck option (base platforms 23)', () => {
   it('bumps the growth version', () => {
-    expect(BASE_GROWTH_VERSION).toBe(32);
+    expect(BASE_GROWTH_VERSION).toBe(33);
   });
 
   it('flag off: output byte-identical to before the slice (default and explicit false)', () => {
@@ -144,12 +144,13 @@ describe('growBase deck option (base platforms 23)', () => {
       // Slice 26: a fenced deck rings itself (growDeckFence.test.ts checks the ring).
       if (fenced) expect(b.fencePylons * b.fenceGates).toBeGreaterThan(0);
       else expect(b.fencePylons + b.fenceGates).toBe(0);
-      // Every connector is a plate anchor; one per plate.
+      // Every connector (and the Capital, the origin plate's anchor: structure
+      // shapes SCAP) is a plate anchor; one per plate.
       const PI = { i: 0, j: 0 };
-      const conns = b.placements.filter((p) => isConnectorKind(p.kind));
+      const conns = b.placements.filter((p) => isPlateAnchorKind(p.kind));
       for (const c of conns) expect(plateCentreAtWorldInto(c.x, c.y, PI), `connector (${c.x}, ${c.y}) on a plate centre`).toBe(true);
       expect(plates.plateCount('o')).toBe(conns.length);
-      expect(b.placements[0]!.x === 0 && b.placements[0]!.y === 0 && b.placements[0]!.kind === 'connector').toBe(true);
+      expect(b.placements[0]!.x === 0 && b.placements[0]!.y === 0 && b.placements[0]!.kind === 'capital').toBe(true);
       // Contiguous: every plate reaches the origin through bordering plates.
       const list: Array<[number, number]> = [];
       plates.forEachPlate('o', (i, j) => list.push([i, j]));
@@ -170,7 +171,7 @@ describe('growBase deck option (base platforms 23)', () => {
       // its own connectors).
       // (A fence post or gate on the deck's outer seam touches it from outside.)
       for (const p of b.placements) if (!FENCE.has(p.kind)) expect(plates.plateAtWorld('o', p.x, p.y), `${p.kind} on a plate`).toBe(true);
-      const bought = (g: GrownBase) => g.placements.filter((p) => !isConnectorKind(p.kind) && p.kind !== 'shield_pylon' && p.kind !== 'shield_gate').length;
+      const bought = (g: GrownBase) => g.placements.filter((p) => !isConnectorKind(p.kind) && p.kind !== 'capital' && p.kind !== 'shield_pylon' && p.kind !== 'shield_gate').length;
       expect(bought(b)).toBeGreaterThanOrEqual(bought(flat) - 2);
       expect(b.netPower).toBeGreaterThanOrEqual(0);
     });

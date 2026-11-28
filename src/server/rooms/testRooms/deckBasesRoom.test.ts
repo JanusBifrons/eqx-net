@@ -13,8 +13,8 @@ import { NpcBaseSubsystem } from '../../bases/NpcBaseSubsystem.js';
 import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND } from '../../../core/structures/deckLinks.js';
 import { connectorOnRoadHex, DECK_ROAD_KIND, isRoadBesideDeckGate } from '../../../core/structures/deckGateRoad.js';
 import { HEX_DIRS, pixelToAxialInto } from '../../../core/hex/hex.js';
-import { DECK_HEX_SIZE } from '../../../core/hex/plates.js';
-import { isConnectorKind, structureHalfExtents } from '../../../shared-types/structureKinds.js';
+import { DECK_HEX_SIZE, plateOfHexInto } from '../../../core/hex/plates.js';
+import { isConnectorKind, isPlateAnchorKind, structureHalfExtents } from '../../../shared-types/structureKinds.js';
 import { DECK_BASES_DENSE_AT, DECK_BASES_DENSE_EXT, DECK_BASES_GAP, DECK_BASES_OPTS, DECK_BASES_SPARSE_AT, DECK_BASES_SPARSE_EXT, DECK_BASES_SPECS } from './deckBasesRoom.js';
 
 function seedRoomBases() {
@@ -38,6 +38,18 @@ function seedRoomBases() {
   return { registry, seeded: DECK_BASES_SPECS.map((s) => sub.seed(s)) };
 }
 
+
+/** How many of the owner's plates hold a building (not an anchor, fence or road). */
+function buildingPlates(registry: StructureRegistry, owner: string): number {
+  const plates = new Set<string>();
+  for (const rec of registry.all()) {
+    if (rec.owner !== owner || isPlateAnchorKind(rec.kind) || rec.kind === DECK_FENCE_POST_KIND || rec.kind === DECK_FENCE_GATE_KIND || rec.kind === DECK_ROAD_KIND) continue;
+    const h = pixelToAxialInto(rec.x, rec.y, DECK_HEX_SIZE, { q: 0, r: 0 });
+    const p = plateOfHexInto(h.q, h.r, { i: 0, j: 0 });
+    plates.add(`${p.i},${p.j}`);
+  }
+  return plates.size;
+}
 
 /** On the owner's deck: the centre on a plate, or (a fence post/gate on a
  *  seam, as the placement rule allows) a point 2 u around it on one. */
@@ -66,7 +78,12 @@ describe('deck-bases test room (base platforms 27)', () => {
     expect(dense!.owner).toBe(dOwner);
     const sPlates = registry.plates.plateCount(sOwner), dPlates = registry.plates.plateCount(dOwner);
     expect(dPlates).toBeGreaterThan(0);
-    expect(dPlates).toBeLessThan(sPlates);
+    // Structure shapes SCAP: the Capital's ring fortress fills the origin plate
+    // and no fence post stands on its seams, so a fenced deck rings all six
+    // plates round it: at this size both bases lay 7 inside. The dense one
+    // still packs its buildings onto fewer plates.
+    expect(dPlates).toBeLessThanOrEqual(sPlates);
+    expect(buildingPlates(registry, dOwner)).toBeLessThan(buildingPlates(registry, sOwner));
     // Every piece stands on its own deck, never on the other base's.
     for (const rec of registry.all()) {
       const other = rec.owner === sOwner ? dOwner : sOwner;

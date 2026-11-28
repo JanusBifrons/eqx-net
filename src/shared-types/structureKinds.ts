@@ -66,6 +66,7 @@ export {
   UNBUILDABLE_STRUCTURE_KINDS,
   isBuildableStructureKind,
   isConnectorKind,
+  isPlateAnchorKind,
   FLAT_DECK_STRUCTURE_KINDS,
   isFlatDeckKind,
   DECK_ONLY_STRUCTURE_KINDS,
