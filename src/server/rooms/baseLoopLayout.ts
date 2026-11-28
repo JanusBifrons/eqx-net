@@ -23,7 +23,7 @@ export const BASE_LOOP_OPTS = {
     loop('refinery', -450, -600), loop('connector', 0, -950), loop('cargo_bay', -400, -1100),
     loop('turret', 300, -1100), loop('shield_pylon', -350, -1450), loop('shield_pylon', 350, -1450),
     // The relay west of the two pads, then the pads (paired at seed).
-    loop('connector', 1615, -50), loop('teleporter', 2150, 450), loop('teleporter', 2150, -550),
+    loop('connector', 1615, -300), loop('teleporter', 2090, 400), loop('teleporter', 2090, -1000),
   ],
   prebuiltStructuresOwner: PREBUILT_ADOPT_OWNER,
   prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,
