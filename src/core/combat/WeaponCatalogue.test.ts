@@ -213,7 +213,7 @@ describe('WeaponCatalogue — TTK targets (lock the math, not the literals)', ()
 describe('WeaponCatalogue — tractor beam (salvage plan PR 11)', () => {
   it('is appended last, deals no damage, renews a lease longer than its cooldown, and keeps dRef ≤ hold', () => {
     const w = getWeapon('tractor');
-    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('tractor');
+    expect(WEAPON_IDS.indexOf('tractor')).toBe(WEAPON_IDS.indexOf('mining_laser') + 1);
     expect(w.damage).toBe(0);
     const t = w.tractor!;
     expect(t.leaseTicks).toBeGreaterThan(w.cooldownTicks);
@@ -225,6 +225,25 @@ describe('WeaponCatalogue — tractor beam (salvage plan PR 11)', () => {
   });
   it('MountWeaponIdSchema matches WEAPON_IDS (catalogue parity)', () => {
     expect([...MountWeaponIdSchema.options]).toEqual([...WEAPON_IDS]);
+  });
+});
+
+describe('WeaponCatalogue — capital AA bolt (owner 2026-11-28)', () => {
+  const aa = getWeapon('aa_bolt');
+  const bolt = getWeapon('laser');
+  it('is appended last: the fighter bolt with a 3 km capital reach', () => {
+    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('aa_bolt');
+    expect(isWeaponId('aa_bolt')).toBe(true);
+    expect(aa.mode).toBe('projectile');
+    expect(weaponAutoFireRange(aa)).toBeCloseTo(3000, -1);
+    expect(weaponAutoFireRange(bolt)).toBeLessThan(weaponAutoFireRange(aa) / 2);
+    expect(aa.damage).toBe(bolt.damage);
+    expect(aa.cooldownTicks).toBe(bolt.cooldownTicks);
+    expect(aa.energyCost).toBe(bolt.energyCost);
+  });
+  it('every capital AA mount carries it; no fighter does', () => {
+    expect((getShipKind('battleship')!.mounts ?? []).filter((m) => m.id.startsWith('aa-')).every((m) => m.weaponId === 'aa_bolt')).toBe(true);
+    expect((getShipKind('fighter')!.mounts ?? []).some((m) => m.weaponId === 'aa_bolt')).toBe(false);
   });
 });
 
