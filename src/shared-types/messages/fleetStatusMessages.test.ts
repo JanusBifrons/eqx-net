@@ -4,8 +4,11 @@ import {
   FLEET_STATUS_MODES,
   FLEET_STATUS_ORDERS,
   FLEET_STATUS_STANCES,
+  FLEET_STATUS_MAX_LOCKS,
   FleetStatusMessageSchema,
   decodeFleetStatusRow,
+  fleetLocksSlot,
+  pickIdForLockKey,
   encodeFleetStatusRow,
   type FleetStatusRowWire,
 } from './fleetStatusMessages.js';
@@ -76,5 +79,57 @@ describe('fleet_status wire format', () => {
     );
     expect(FLEET_STATUS_ACTIVITIES.length).toBe(10); // + searching (RTS Part B slice 9), blocked (navigation slice 9)
     expect(FLEET_STATUS_ACTIVITIES[9]).toBe('blocked');
+  });
+});
+
+describe('fleet_status lock slot (14)', () => {
+  const rt = (row: FleetStatusRowWire): FleetStatusRowWire =>
+    decodeFleetStatusRow(FleetStatusMessageSchema.parse(JSON.parse(JSON.stringify({ type: 'fleet_status', s: [encodeFleetStatusRow(row)] }))).s[0]!);
+
+  it('round-trips locks (acquiring and locked) with a shield', () => {
+    const row: FleetStatusRowWire = {
+      id: 'h1', mode: 'defend', stance: 'aggressive', activity: 'attacking', targetId: 'swarm-3', shieldPct: 70,
+      locks: [{ targetId: 'swarm-3', locked: true }, { targetId: 'pilot-9', locked: false }],
+    };
+    expect(rt(row)).toEqual(row);
+  });
+
+  it('sends a null shield to reach slot 14, and decodes it as no shield', () => {
+    const row: FleetStatusRowWire = { id: 'h1', mode: 'defend', stance: 'defensive', activity: 'idle', targetId: null, locks: [{ targetId: 'swarm-1', locked: false }] };
+    const t = encodeFleetStatusRow(row);
+    expect(t[13]).toBeNull();
+    expect(rt(row)).toEqual(row);
+  });
+
+  it('an older sender (no slot 14) parses with no locks', () => {
+    const row: FleetStatusRowWire = { id: 'h1', mode: 'defend', stance: 'defensive', activity: 'idle', targetId: null, shieldPct: 10 };
+    expect(encodeFleetStatusRow(row).length).toBe(14);
+    expect(rt(row).locks).toBeUndefined();
+  });
+
+  it('rejects more than FLEET_STATUS_MAX_LOCKS locks or a bad stage', () => {
+    const base = encodeFleetStatusRow({ id: 'h', mode: 'defend', stance: 'defensive', activity: 'idle', targetId: null, shieldPct: 0 });
+    const many = Array.from({ length: FLEET_STATUS_MAX_LOCKS + 1 }, (_, i) => [`swarm-${i}`, 2]);
+    expect(FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [[...base, many]] }).success).toBe(false);
+    expect(FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [[...base, [['swarm-1', 3]]]] }).success).toBe(false);
+  });
+
+  it('pickIdForLockKey maps fire-control keys to pick ids', () => {
+    expect(pickIdForLockKey('s:42')).toBe('swarm-42');
+    expect(pickIdForLockKey('p:player-1')).toBe('player-1');
+    expect(pickIdForLockKey('x:1')).toBeNull();
+    expect(pickIdForLockKey('s')).toBeNull();
+  });
+
+  it('fleetLocksSlot: one entry per target at its best stage, released skipped, capped', () => {
+    const groups = [
+      { l: [{ t: 's:1', s: 1 }, { t: 's:2', s: 2, r: 1 as const }, { t: '', s: 0 }] },
+      { l: [{ t: 's:1', s: 2 }, { t: 'p:pilot', s: 0 }] },
+      { l: [{ t: 's:5', s: 1 }, { t: 's:6', s: 1 }, { t: 's:7', s: 1 }] },
+    ];
+    expect(fleetLocksSlot(groups)).toEqual([['swarm-1', 2], ['pilot', 0], ['swarm-5', 1], ['swarm-6', 1]]);
+    expect(fleetLocksSlot(undefined)).toBeNull();
+    expect(fleetLocksSlot([{ l: [{ t: 's:2', s: 2, r: 1 as const }] }])).toBeNull();
+    expect(fleetLocksSlot([{ l: [{ t: 'p:sid', s: 2 }] }], (id) => `w-${id}`)).toEqual([['w-sid', 2]]);
   });
 });
