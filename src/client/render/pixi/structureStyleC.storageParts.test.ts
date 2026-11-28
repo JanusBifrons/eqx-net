@@ -2,7 +2,7 @@
  * Option-B parts art for storage + light production (structure shapes
  * A-storage1): each live kind draws its core art scaled onto the core part and
  * art on every extra part, read from `structureParts`, inside its footprint;
- * its live overlay follows the core's scale.
+ * its live overlay follows the core's scale, and its part gauges show real data.
  */
 import { describe, it, expect } from 'vitest';
 import { GraphicsContext } from 'pixi.js';
@@ -12,12 +12,23 @@ import { polyEdgeDist } from './structureStyleKit.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import { BAY_PARTS, VAULT_PARTS } from './structureStyleC.storageParts.js';
-import { GAS_PARTS, REFINERY_PARTS, SILICON_PARTS, SMELTER_PARTS } from './structureStyleC.lightProductionParts.js';
+import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { BAY_PARTS, HABITAT_PARTS, SPIRE_PARTS, VAULT_PARTS } from './structureStyleC.storageParts.js';
+import {
+  FAB_PARTS, GAS_PARTS, HYDRO_PARTS, LAB_PARTS, REFINERY_PARTS, SILICON_PARTS, SMELTER_PARTS,
+} from './structureStyleC.lightProductionParts.js';
+import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 
 const KINDS: Record<string, number> = {
   storage_vault: VAULT_PARTS.count, cargo_bay: BAY_PARTS.count, gas_collector: GAS_PARTS.count,
   smelter: SMELTER_PARTS.count, refinery: REFINERY_PARTS.count, silicon_works: SILICON_PARTS.count,
+  habitat_module: HABITAT_PARTS.count, tower_module: SPIRE_PARTS.count, hydroponics: HYDRO_PARTS.count,
+  fabricator: FAB_PARTS.count, research_lab: LAB_PARTS.count,
+};
+/** The kinds with live part gauges, and the real value each reads. */
+const GAUGED: Record<string, Partial<StructureRenderState>> = {
+  storage_vault: { fillPct: 60 }, refinery: { prodFrac: 0.6 }, hydroponics: { prodFrac: 0.6 }, fabricator: { prodFrac: 0.6 },
+  research_lab: { prodFrac: 0.6 }, habitat_module: { prodFrac: 0.6 }, tower_module: { prodFrac: 0.6 },
 };
 const plan = (kind: string, live = true) => buildStructureVisual(kind, { accent: 0x66ccaa, style: 'c', livery: true, powered: live });
 
@@ -81,8 +92,23 @@ describe('storage + light production B parts (style C)', () => {
     }
     // The refinery's right tank slit spans x 100..124 in the core drawing: scaled with the core.
     const g = new GraphicsContext();
-    BODY_STATUS_HOOKS.refinery!.draw(g, 1, 'refinery');
+    BODY_STATUS_HOOKS.refinery!.draw(g, PART_GAUGE_LEVELS + 1, 'refinery'); // the work glow alone, gauges at 0
     expect(g.bounds.maxX).toBeGreaterThan(124 * structureArtCoreScale('refinery') - 1);
     g.destroy();
+  });
+
+  it('part gauges show the real value: more code with it, lit on the gauge parts', () => {
+    for (const [kind, val] of Object.entries(GAUGED)) {
+      const hook = BODY_STATUS_HOOKS[kind as StructureKindId]!;
+      const base = { kind, built: true, powered: true, fillPct: 0, prodFrac: 0 } as unknown as StructureRenderState;
+      const full = { ...base, ...val } as StructureRenderState;
+      const c0 = hook.code(kind as StructureKindId, base, 0, 1), c1 = hook.code(kind as StructureKindId, full, 0, 1);
+      expect(c1 % (PART_GAUGE_LEVELS + 1), kind).toBeGreaterThan(0);
+      expect(c0 % (PART_GAUGE_LEVELS + 1), kind).toBe(0);
+      const g = new GraphicsContext();
+      hook.draw(g, c1, kind as StructureKindId);
+      expect(g.bounds.width, kind).toBeGreaterThan(0);
+      g.destroy();
+    }
   });
 });

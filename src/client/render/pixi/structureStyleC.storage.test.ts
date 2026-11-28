@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { structureStyleDrawer, structureStyleVersion } from './structureStyles.js';
 import { insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
+import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
 import { kinds, version, WINDOW_DEAD, WINDOW_DIM, WINDOW_WARM } from './structureStyleC.storage.js';
 
 const HAB = ['habitat_module', 'tower_module'] as const;
@@ -30,7 +31,8 @@ describe('storage: style C habitat and spire', () => {
         const v = buildStructureVisual(id, { accent: 0xf2c46b, style: 'c', livery: true, powered: live });
         expect(v.polys!.length, id).toBeGreaterThan(60);
         expect(v.rects, id).toEqual([]);
-        const out = outlinePx(id, 'c');
+        // A live option-B kind's art fits its footprint box.
+        const out = structureArtCoreScale(id) !== 1 ? footprintFramePx(id) : outlinePx(id, 'c');
         for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
         for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
         for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);

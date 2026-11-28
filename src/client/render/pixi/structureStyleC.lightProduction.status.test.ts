@@ -13,6 +13,7 @@ import {
 import { NO_SUPPLY_RED } from './structureStyleC.power.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { LAMP_AMBER } from './structureStyleKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
 import { PROD_STATE } from '../../../shared-types/production.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 
@@ -23,12 +24,17 @@ function row(prodState: number | undefined, built = true, powered = true, prodMi
   };
 }
 
+/** The live hook packs its part gauges' level under the work code
+ *  (`withPartGauges`): the work code is the quotient. */
+const Q1 = PART_GAUGE_LEVELS + 1;
+const workCode = (st: StructureRenderState | undefined): number => Math.floor(bodyStatusCode('refinery', st) / Q1);
+
 interface FillIns { action: string; data: { style: { color: number; alpha: number } } }
 
 /** The fills drawn for `code` ({ colour, alpha }), and how many strokes. */
 function drawn(code: number): { fills: Array<{ color: number; alpha: number }>; strokes: Array<{ color: number }> } {
   const g = new GraphicsContext();
-  status.refinery!.draw(g, code, 'refinery');
+  status.refinery!.draw(g, code * Q1, 'refinery');
   const fills: Array<{ color: number; alpha: number }> = [];
   const strokes: Array<{ color: number }> = [];
   for (const ins of g.instructions as unknown as FillIns[]) {
@@ -45,20 +51,20 @@ describe('refinery: lit only while working, red mark when starved', () => {
   });
 
   it('code from the row: running = working, starved = starved, else dark', () => {
-    expect(bodyStatusCode('refinery', row(PROD_STATE.running))).toBe(REFINERY_WORKING);
-    expect(bodyStatusCode('refinery', row(PROD_STATE.starved, true, true, 3))).toBe(REFINERY_STARVED);
+    expect(workCode(row(PROD_STATE.running))).toBe(REFINERY_WORKING);
+    expect(workCode(row(PROD_STATE.starved, true, true, 3))).toBe(REFINERY_STARVED);
     // A chunk recipe starves with no named good.
-    expect(bodyStatusCode('refinery', row(PROD_STATE.starved))).toBe(REFINERY_STARVED);
+    expect(workCode(row(PROD_STATE.starved))).toBe(REFINERY_STARVED);
     for (const s of [undefined, PROD_STATE.none, PROD_STATE.blocked, PROD_STATE.unpowered, PROD_STATE.needsBlueprint]) {
-      expect(bodyStatusCode('refinery', row(s)), `${s}`).toBe(REFINERY_DARK);
+      expect(workCode(row(s)), `${s}`).toBe(REFINERY_DARK);
     }
-    expect(bodyStatusCode('refinery', undefined)).toBe(REFINERY_DARK);
+    expect(workCode(undefined)).toBe(REFINERY_DARK);
   });
 
   it('unbuilt or unpowered is dark, whatever prodState says', () => {
     for (const s of [PROD_STATE.running, PROD_STATE.starved]) {
-      expect(bodyStatusCode('refinery', row(s, false)), `unbuilt ${s}`).toBe(REFINERY_DARK);
-      expect(bodyStatusCode('refinery', row(s, true, false)), `unpowered ${s}`).toBe(REFINERY_DARK);
+      expect(workCode(row(s, false)), `unbuilt ${s}`).toBe(REFINERY_DARK);
+      expect(workCode(row(s, true, false)), `unpowered ${s}`).toBe(REFINERY_DARK);
     }
   });
 

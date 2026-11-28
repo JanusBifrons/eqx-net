@@ -11,6 +11,7 @@ import {
   structureSocketToWorld,
 } from '../../shared-types/structureKinds.js';
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
+import { isBShapeLive, structureParts } from '../../shared-types/structureKinds/outline.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
 import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
@@ -74,15 +75,16 @@ describe('structureSockets', () => {
     console.log(`[structureSockets] top-level cap clamped to sockets: ${clamped.join(', ')}`);
   });
 
-  it('every outline socket lies on the house-look outline with a unit outward normal', () => {
+  it('every outline socket lies on the house-look outline (a live option-B kind: its parts) with a unit outward normal', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
       if (isGate(kind.id) || offOutline(kind.id)) continue;
-      const poly = structureOutline(kind.id, SOCKET_OUTLINE_STYLE);
+      // Rule 4b: a live option-B kind's sockets sit on the outer edge of its parts.
+      const polys = isBShapeLive(kind.id) ? structureParts(kind.id) : [structureOutline(kind.id, SOCKET_OUTLINE_STYLE)];
       for (const s of structureSockets(kind.id)) {
-        expect(distToOutline(s, poly), kind.id).toBeLessThan(1e-6);
+        expect(Math.min(...polys.map((poly) => distToOutline(s, poly))), kind.id).toBeLessThan(1e-6);
         expect(Math.hypot(s.nx, s.ny), kind.id).toBeCloseTo(1, 9);
-        expect(inside({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5 }, poly), `${kind.id} normal points in`).toBe(false);
-        expect(inside({ x: s.x - s.nx * 0.5, y: s.y - s.ny * 0.5 }, poly), `${kind.id} back is outside`).toBe(true);
+        expect(polys.some((poly) => inside({ x: s.x + s.nx * 0.5, y: s.y + s.ny * 0.5 }, poly)), `${kind.id} normal points in`).toBe(false);
+        expect(polys.some((poly) => inside({ x: s.x - s.nx * 0.5, y: s.y - s.ny * 0.5 }, poly)), `${kind.id} back is outside`).toBe(true);
       }
     }
   });

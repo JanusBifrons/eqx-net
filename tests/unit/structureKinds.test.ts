@@ -9,7 +9,6 @@ import {
   structureHalfExtents,
   normaliseStructureRotation,
   structureHullPoints,
-  structureFootprintHalf,
   getStructureKind,
   isStructureKindId,
   structureKindFromIndex,

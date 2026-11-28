@@ -193,10 +193,10 @@ const _gfill = { color: 0, alpha: 0 };
 function litPartGauge(g: GraphicsContext, b: PartBox, spec: PartGaugeSpec, f: number): void {
   _gfill.color = spec.color; _gfill.alpha = 0.9;
   if (spec.shape === 'bar') {
-    const L = gaugeLayout(b), lit = Math.round(f * L.n);
+    const L = gaugeLayout(b), lit = f > 0 ? Math.max(1, Math.round(f * L.n)) : 0;
     for (let j = 0; j < lit; j++) { g.rect(L.segs[4 * j]!, L.segs[4 * j + 1]!, L.segs[4 * j + 2]!, L.segs[4 * j + 3]!); g.fill(_gfill); }
   } else if (spec.shape === 'ring') {
-    const segs = ringSegs(b), lit = Math.round(f * segs.length);
+    const segs = ringSegs(b), lit = f > 0 ? Math.max(1, Math.round(f * segs.length)) : 0;
     for (let j = 0; j < lit; j++) { g.poly(segs[j] as number[]); g.fill(_gfill); }
   } else {
     // The dial's needle sweeps 270° clockwise from lower left.

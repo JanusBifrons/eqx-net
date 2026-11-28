@@ -5,20 +5,26 @@
  * box from `structureParts` (`partBoxesPx`), in `structureParts` order, never
  * a copy of the coordinates. Design: diag/structure-shapes option B, redrawn
  * in the machined vocabulary of the core art (structurePartsKit.ts).
- *  - storage vault: two side silo stacks (a slab with a teal hatch tier),
+ *  - storage vault: two side silo stacks (a slab with a teal tank whose
+ *    orange ring gauge the live overlay lights with the fill, `VAULT_GAUGES`),
  *    a loading dock below with a hazard sill and a dock lamp, a gantry rail
  *    above with its crane cab.
  *  - cargo bay: two crane booms out to the sides, each ending in a cap block
  *    carrying a container, a control cabin above.
+ *  - habitat module: an airlock hatch on one end; on the other a garden pod
+ *    (a green dome) and a small upkeep gauge (`CREW_GAUGES`).
+ *  - residential spire: a beacon truss on one end, the garden pod and the
+ *    upkeep gauge on the other.
  * Build time only.
  */
 import {
-  CRANE, HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, chamferBox, mixColor, poly,
+  CRANE, HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, chamferBox, core, mixColor, ngon, poly,
   rivets, strip, truss, wornStripe, type StyleCtx,
 } from './structureStyleKit.js';
 import type { PartBox } from './structurePartsArt.js';
 import {
-  boxChamfer, boxMid, boxShort, bridgeToCore, insetBox, partLamp, partSlab, partTier, slats,
+  boxChamfer, boxMid, boxShort, bridgeToCore, gaugeLayout, insetBox, partGauge, partLamp, partSlab, partTier, pipe, ringGauge, slats,
+  type PartGaugeSpec,
 } from './structurePartsKit.js';
 
 /** Panel colours (the design's teal hatches, slate-blue and orange
@@ -33,6 +39,22 @@ const CAB_GLASS = 0x24384a;
  *  outer slab with a nested tier. */
 export const VAULT_PARTS = { tiers: [1, 3], stacks: [2, 4], dock: 5, rail: 6, cab: 7, count: 8 } as const;
 export const BAY_PARTS = { booms: [1, 3], caps: [2, 4], cabin: 5, count: 6 } as const;
+export const HABITAT_PARTS = { pod: 1, hatch: 2, gauge: 3, count: 4 } as const;
+export const SPIRE_PARTS = { truss: 1, pod: 2, gauge: 3, count: 4 } as const;
+
+/** Gauge colours: the vault's fill orange (the core silos' lit amber), the
+ *  crew modules' upkeep green. */
+export const VAULT_RING = 0xffb24a;
+export const CREW_GREEN = 0x6fd88a;
+const POD_GLASS = mixColor(SLAB, 0x4caf62, 0.7);
+const HATCH_BLUE = mixColor(SLAB_LIGHT, 0x5a6a9a, 0.35);
+const BEACON_RED = 0xff3b4a;
+
+/** The live part gauges (`withPartGauges`, structurePartsKit.ts): the
+ *  vault's tank rings show its fill, the crew modules' bar their upkeep. */
+export const VAULT_GAUGES: readonly PartGaugeSpec[] = VAULT_PARTS.tiers.map((part) => ({ part, shape: 'ring' as const, color: VAULT_RING }));
+export const HABITAT_GAUGES: readonly PartGaugeSpec[] = [{ part: HABITAT_PARTS.gauge, shape: 'bar', color: CREW_GREEN }];
+export const SPIRE_GAUGES: readonly PartGaugeSpec[] = [{ part: SPIRE_PARTS.gauge, shape: 'bar', color: CREW_GREEN }];
 
 /** A grid of square hatch panels across a box (`cols` × `rows`). */
 function hatches(c: StyleCtx, b: PartBox, cols: number, rows: number, color: number): void {
@@ -56,8 +78,11 @@ export function storageVaultParts(c: StyleCtx, boxes: readonly PartBox[]): void 
     bridgeToCore(c, k, outer, 12, 2);
     const slab = partSlab(c, outer, SLAB, 18);
     rivets(c, [outer.x0 + 12, outer.y0 + 10], [outer.x0 + 12, outer.y1 - 10], 14);
-    partTier(c, inner, 0, VAULT_TEAL, 10);
-    hatches(c, inner, 2, 2, VAULT_HATCH);
+    // The tank: its ring gauge (lit live with the fill), a teal cap with a hatch.
+    ringGauge(c, inner, 0, VAULT_RING);
+    const [tx, ty] = boxMid(inner), tr = (inner.x1 - inner.x0) * 0.36;
+    core(c, ngon(tx, ty, tr, 8, Math.PI / 8), VAULT_TEAL, 12, 0);
+    poly(c, ngon(tx, ty, tr * 0.55, 8, Math.PI / 8), VAULT_HATCH, 'paint', 3, 1.5, { seams: tr / 4, seamAngle: 0 });
     wornStripe(c, slab, Math.PI / 2, n === 0 ? outer.y0 + 12 : outer.y1 - 12, 8, 91 + n);
   });
   // Loading dock: a dark slab, three hatches, a hazard sill on its outer edge, the dock lamp.
@@ -114,4 +139,49 @@ export function cargoBayParts(c: StyleCtx, boxes: readonly PartBox[]): void {
   wornStripe(c, cs, Math.PI / 2, cabin.y0 + 18, 6, 97);
   const [cx] = boxMid(cabin);
   partLamp(c, cx, cabin.y0 + 10, 3.5, LAMP_WHITE);
+}
+
+/** An octagon filling box `b` (flat sides on its edges). */
+const octIn = (b: PartBox, k = 1) => { const [x, y] = boxMid(b); return ngon(x, y, (boxShort(b) / 2) * k / Math.cos(Math.PI / 8), 8, Math.PI / 8); };
+
+/** The crew modules' garden pod: an octagonal housing, a collar, a green
+ *  dome with a dark rib, piped to the core; then the small upkeep gauge
+ *  (lit live) piped to the pod. */
+function gardenPod(c: StyleCtx, k: PartBox, pod: PartBox, gauge: PartBox, salt: number): void {
+  bridgeToCore(c, k, pod, 14, 2);
+  const hull = core(c, octIn(pod), SLAB, 18, 0);
+  poly(c, octIn(pod, 0.8), SLAB_DARK, 'metal', 3, 2);
+  poly(c, octIn(pod, 0.62), POD_GLASS, 'paint', 4, 2);
+  const [px, py] = boxMid(pod), m = boxShort(pod);
+  poly(c, strip([px - m * 0.2, py], [px + m * 0.2, py], 5), SOOT, 'metal', 5, 0.8);
+  wornStripe(c, hull, Math.PI / 2, pod.y0 + m * 0.12, 7, salt);
+  partLamp(c, pod.x1 - m * 0.2, pod.y0 + m * 0.2, 3.5, LAMP_WHITE);
+  const [, gy] = boxMid(gauge);
+  pipe(c, [pod.x1 - 8, gy], [gauge.x0 + 8, gy], 10);
+  partGauge(c, gaugeLayout(gauge), 0, CREW_GREEN);
+}
+
+/** Habitat module: an airlock hatch, the garden pod and its upkeep gauge. */
+export function habitatParts(c: StyleCtx, boxes: readonly PartBox[]): void {
+  if (boxes.length !== HABITAT_PARTS.count) return;
+  const k = boxes[0]!, h = boxes[HABITAT_PARTS.hatch]!, m = boxShort(h);
+  bridgeToCore(c, k, h, 12, 2);
+  core(c, octIn(h), SLAB, 16, 0);
+  poly(c, octIn(h, 0.72), HATCH_BLUE, 'metal', 4, 2);
+  const [hx, hy] = boxMid(h);
+  poly(c, strip([hx, hy - m * 0.24], [hx, hy + m * 0.24], 5), SOOT, 'metal', 5, 0.8);
+  partLamp(c, h.x0 + m * 0.2, h.y0 + m * 0.2, 3, LAMP_AMBER);
+  gardenPod(c, k, boxes[HABITAT_PARTS.pod]!, boxes[HABITAT_PARTS.gauge]!, 98);
+}
+
+/** Residential spire: a beacon truss, the garden pod and its upkeep gauge. */
+export function spireParts(c: StyleCtx, boxes: readonly PartBox[]): void {
+  if (boxes.length !== SPIRE_PARTS.count) return;
+  const k = boxes[0]!, t = boxes[SPIRE_PARTS.truss]!, [, ty] = boxMid(t), w = t.y1 - t.y0;
+  poly(c, boxChamfer({ x0: t.x0 + w * 0.6, y0: t.y0, x1: Math.min(t.x1 + 10, k.x0 + 10), y1: t.y1 }, 3), SLAB_DARK, 'metal', 4, 1);
+  truss(c, [t.x0 + w * 0.6, ty], [Math.min(t.x1 + 10, k.x0 + 10), ty], w - 6, CRANE, 9);
+  // The beacon on the truss tip: a dark collar, the red lamp.
+  poly(c, ngon(t.x0 + w / 2, ty, w / 2, 8, Math.PI / 8), SLAB_DARK, 'metal', 10, 1);
+  partLamp(c, t.x0 + w / 2, ty, w * 0.3, BEACON_RED);
+  gardenPod(c, k, boxes[SPIRE_PARTS.pod]!, boxes[SPIRE_PARTS.gauge]!, 99);
 }

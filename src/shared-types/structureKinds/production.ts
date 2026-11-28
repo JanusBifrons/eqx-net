@@ -14,7 +14,7 @@ export const GAS_COLLECTOR: StructureKind = {
   id: 'gas_collector',
   displayName: 'Gas Collector',
   description: 'Collects gas from a nebula (nebula sectors only; power-gated). A leaf node.',
-  radius: 213, // bounding circle of the 300×300 footprint
+  radius: 696, // bounding circle of the option-B parts (984×984; `structureFootprintHalf`)
   footprint: { w: 300, h: 300 },
   deckSlot: 'hex',
   maxHealth: 1500,
@@ -49,7 +49,7 @@ export const SMELTER: StructureKind = {
   id: 'smelter',
   displayName: 'Smelter',
   description: 'Smelts minerals into alloy. A leaf node.',
-  radius: 223, // bounding circle of the 360×260 footprint
+  radius: 680, // bounding circle of the option-B parts (1000×920; `structureFootprintHalf`)
   footprint: { w: 360, h: 260 },
   deckSlot: 'hex',
   maxHealth: 1800,
@@ -66,7 +66,7 @@ export const REFINERY: StructureKind = {
   id: 'refinery',
   displayName: 'Refinery',
   description: 'Refines ice into fuel, or cracks gas into fuel and polymer. A leaf node.',
-  radius: 243, // bounding circle of the 380×300 footprint
+  radius: 553, // bounding circle of the option-B parts (1000×472; `structureFootprintHalf`)
   footprint: { w: 380, h: 300 },
   deckSlot: 'hex',
   maxHealth: 1800,
@@ -83,7 +83,7 @@ export const SILICON_WORKS: StructureKind = {
   id: 'silicon_works',
   displayName: 'Silicon Works',
   description: 'Grows silicon from crystal and minerals. A leaf node.',
-  radius: 227, // bounding circle of the 320×320 footprint
+  radius: 685, // bounding circle of the option-B parts (1000×936; `structureFootprintHalf`)
   footprint: { w: 320, h: 320 },
   deckSlot: 'hex',
   maxHealth: 1600,
@@ -100,7 +100,7 @@ export const HYDROPONICS: StructureKind = {
   id: 'hydroponics',
   displayName: 'Hydroponics Bay',
   description: 'Grows provisions from ice and power. A leaf node.',
-  radius: 233, // bounding circle of the 420×200 footprint
+  radius: 282, // bounding circle of the option-B parts (546×134; `structureFootprintHalf`)
   footprint: { w: 420, h: 200 },
   deckSlot: 'small',
   maxHealth: 1200,
@@ -117,7 +117,7 @@ export const FABRICATOR: StructureKind = {
   id: 'fabricator',
   displayName: 'Fabricator',
   description: 'Fabricates components or electronics (needs a blueprint). A leaf node.',
-  radius: 300, // bounding circle of the 480×360 footprint
+  radius: 693, // bounding circle of the option-B parts (1000×958; `structureFootprintHalf`)
   footprint: { w: 480, h: 360 },
   deckSlot: 'hex',
   maxHealth: 2200,
@@ -238,7 +238,7 @@ export const RESEARCH_LAB: StructureKind = {
   id: 'research_lab',
   displayName: 'Research Lab',
   description: 'Researches, copies and combines blueprints held in your base storage (needs power). A leaf node.',
-  radius: 250, // bounding circle of the 400×300 footprint
+  radius: 679, // bounding circle of the option-B parts (1000×918; `structureFootprintHalf`)
   footprint: { w: 400, h: 300 },
   deckSlot: 'hex',
   maxHealth: 1800,

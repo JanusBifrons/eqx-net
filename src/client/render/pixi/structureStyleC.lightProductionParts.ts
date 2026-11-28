@@ -13,18 +13,28 @@
  *  - smelter: two furnace wings (heat fins, a dark furnace mouth) and an ore
  *    hopper with a grate.
  *  - refinery: a ladder-rung distillation column with a red beacon, two
- *    stepped blue storage tanks joined by a pipe.
+ *    stepped blue storage tanks joined by a pipe, each cap ringed by a blue
+ *    gauge the live overlay lights with the cycle (`REFINERY_GAUGES`).
  *  - silicon works: two wafer bays and a clean room with violet wafer cells,
  *    a scrubber stack.
+ *  - hydroponics: a nutrient tank each end (a blue window in a ring gauge,
+ *    lit with the grow cycle), piped to the core.
+ *  - fabricator: a press head above, a stamping column to one side, the
+ *    output pad below (hazard dashes) and a cycle gauge on the other side.
+ *  - research lab: a dial (its needle the job's progress), a fan housing with
+ *    two fans below, a violet progress gauge on the other side.
+ * Live part gauges show the row's real cycle / job progress (`prodFrac`,
+ * `withPartGauges`, structurePartsKit.ts).
  * Build time only.
  */
 import {
-  LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, chamferBox, core, glow, mixColor, ngon, poly,
+  HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, chamferBox, core, glow, mixColor, ngon, poly,
   rivets, wornStripe, type StyleCtx,
 } from './structureStyleKit.js';
 import type { PartBox } from './structurePartsArt.js';
 import {
-  boxChamfer, boxMid, boxShort, bridgeToCore, insetBox, partLamp, partSlab, partTier, pipe, slats,
+  boxChamfer, boxMid, boxShort, bridgeToCore, gaugeLayout, insetBox, partFan, partGauge, partLamp, partSlab, partTier, pipe,
+  ringGauge, slats, type PartGaugeSpec,
 } from './structurePartsKit.js';
 import { SLIT_DEAD } from './structureStyleC.lightProduction.work.js';
 
@@ -44,6 +54,26 @@ export const GAS_PARTS = { pods: [1, 2, 3, 4, 5, 6, 7, 8], count: 9 } as const;
 export const SMELTER_PARTS = { hopper: 1, furnaces: [2, 3], count: 4 } as const;
 export const REFINERY_PARTS = { column: 1, caps: [2, 4], tanks: [3, 5], count: 6 } as const;
 export const SILICON_PARTS = { bays: [1, 2], room: 3, roomTier: 4, scrubber: 5, count: 6 } as const;
+export const HYDRO_PARTS = { windows: [1, 3], tanks: [2, 4], count: 5 } as const;
+export const FAB_PARTS = { press: 1, column: 2, pad: 3, gauge: 4, count: 5 } as const;
+export const LAB_PARTS = { dial: 1, housing: 2, fans: [3, 4], gauge: 5, count: 6 } as const;
+
+/** Live gauge colours (the design's): tank blue, cycle cyan, lab violet. */
+export const GAUGE_TANK = 0x7fb0ff;
+export const GAUGE_CYCLE = 0x6fd3ff;
+export const GAUGE_VIOLET = 0xa58cff;
+const WINDOW_BLUE = mixColor(SLAB_LIGHT, 0x7fb0ff, 0.55);
+const SLATE = mixColor(SLAB_LIGHT, 0x5a6a9a, 0.3);
+const DIAL_FACE = mixColor(SLAB_LIGHT, 0x9aa6b8, 0.45);
+
+/** The live part gauges (`withPartGauges`): each lit with the row's
+ *  `prodFrac` (the cycle, or the lab's job). */
+export const REFINERY_GAUGES: readonly PartGaugeSpec[] = REFINERY_PARTS.caps.map((part) => ({ part, shape: 'ring' as const, color: GAUGE_TANK }));
+export const HYDRO_GAUGES: readonly PartGaugeSpec[] = HYDRO_PARTS.tanks.map((part) => ({ part, shape: 'ring' as const, color: GAUGE_TANK }));
+export const FAB_GAUGES: readonly PartGaugeSpec[] = [{ part: FAB_PARTS.gauge, shape: 'bar', color: GAUGE_CYCLE }];
+export const LAB_GAUGES: readonly PartGaugeSpec[] = [
+  { part: LAB_PARTS.gauge, shape: 'bar', color: GAUGE_VIOLET }, { part: LAB_PARTS.dial, shape: 'dial', color: LAMP_AMBER },
+];
 
 /** Gas collector: eight compressor pods round the core. */
 export function gasCollectorParts(c: StyleCtx, boxes: readonly PartBox[]): void {
@@ -112,8 +142,9 @@ export function refineryParts(c: StyleCtx, boxes: readonly PartBox[]): void {
     const b = boxes[ti]!, cap = boxes[REFINERY_PARTS.caps[n]!]!, [cx, cy] = boxMid(cap), r = (cap.x1 - cap.x0) / 2;
     bridgeToCore(c, k, b, 14, 2);
     const slab = partSlab(c, b, TANK_BLUE, 18);
-    core(c, ngon(cx, cy, r / Math.cos(Math.PI / 8), 8, Math.PI / 8), TANK_CAP, 12, 0);
-    poly(c, ngon(cx, cy, r * 0.62, 8, Math.PI / 8), mixColor(TANK_CAP, SLAB_DARK, 0.45), 'metal', 2, 2);
+    ringGauge(c, cap, 0, GAUGE_TANK);
+    core(c, ngon(cx, cy, r * 0.78, 8, Math.PI / 8), TANK_CAP, 12, 0);
+    poly(c, ngon(cx, cy, r * 0.5, 8, Math.PI / 8), mixColor(TANK_CAP, SLAB_DARK, 0.45), 'metal', 2, 2);
     poly(c, ngon(cx, cy, r * 0.18, 8), SLAB_DARK, 'metal', 4, 1);
     wornStripe(c, slab, 0, n === 0 ? b.x1 - 12 : b.x0 + 12, 6, 142 + n);
     partLamp(c, b.x1 - 12, n === 0 ? b.y0 + 12 : b.y1 - 12, 3.5, LAMP_AMBER);
@@ -153,4 +184,87 @@ export function siliconWorksParts(c: StyleCtx, boxes: readonly PartBox[]): void 
   core(c, ngon(sx, sy, boxShort(sc) * 0.24, 8, Math.PI / 8), SLAB_LIGHT, 22, 0);
   poly(c, ngon(sx, sy, boxShort(sc) * 0.14, 8, Math.PI / 8), SOOT, 'metal', -3, 1.5);
   partLamp(c, sc.x1 - 12, sc.y0 + 12, 3.5, LAMP_AMBER);
+}
+
+/** Hydroponics: a nutrient tank each end, its window ringed by a gauge. */
+export function hydroponicsParts(c: StyleCtx, boxes: readonly PartBox[]): void {
+  if (boxes.length !== HYDRO_PARTS.count) return;
+  const k = boxes[0]!;
+  HYDRO_PARTS.tanks.forEach((ti, n) => {
+    const t = boxes[ti]!, w = boxes[HYDRO_PARTS.windows[n]!]!, [cx, cy] = boxMid(w), r = boxShort(w) / 2;
+    bridgeToCore(c, k, t, 16, 1);
+    const slab = partSlab(c, t, SLAB_DARK, 16);
+    ringGauge(c, t, 0, GAUGE_TANK);
+    core(c, ngon(cx, cy, r / Math.cos(Math.PI / 8), 8, Math.PI / 8), SLAB, 14, 0);
+    poly(c, ngon(cx, cy, r * 0.82, 8, Math.PI / 8), SLAB_LIGHT, 'metal', 3, 2);
+    poly(c, ngon(cx, cy, r * 0.6, 8, Math.PI / 8), WINDOW_BLUE, 'paint', 4, 2);
+    pipe(c, [cx - r * 0.55, cy], [cx + r * 0.55, cy], 4);
+    wornStripe(c, slab, 0, n === 0 ? t.x0 + 10 : t.x1 - 10, 6, 160 + n);
+    partLamp(c, n === 0 ? t.x0 + 12 : t.x1 - 12, t.y0 + 12, 3.5, LAMP_AMBER);
+  });
+}
+
+/** Fabricator: a press head, a stamping column, the output pad, a gauge. */
+export function fabricatorParts(c: StyleCtx, boxes: readonly PartBox[]): void {
+  if (boxes.length !== FAB_PARTS.count) return;
+  const k = boxes[0]!;
+  const p = boxes[FAB_PARTS.press]!, pm = boxShort(p);
+  bridgeToCore(c, k, p, (p.x1 - p.x0) * 0.25, 1);
+  const ps = partSlab(c, p, SLAB, 20);
+  const pt = insetBox(p, pm * 0.16);
+  core(c, boxChamfer(pt, boxShort(pt) * 0.3), SLATE, 10, 0);
+  const [px, py] = boxMid(p);
+  for (const dx of [-0.22, 0, 0.22]) {
+    const x = px + dx * (pt.x1 - pt.x0);
+    poly(c, chamferBox(x - 4, py - pm * 0.16, 8, pm * 0.32, 2), SOOT, 'metal', -2, 1);
+  }
+  wornStripe(c, ps, Math.PI / 2, p.y0 + 12, 7, 170);
+  partLamp(c, p.x1 - 14, p.y0 + 14, 3.5, LAMP_WHITE);
+  const col = boxes[FAB_PARTS.column]!, cm = boxShort(col);
+  bridgeToCore(c, k, col, 26, 1);
+  partSlab(c, col, SLAB_DARK, 18);
+  partTier(c, col, cm * 0.12, SLAB, 12);
+  const inner = insetBox(col, cm * 0.24);
+  core(c, boxChamfer(inner, boxShort(inner) * 0.35), SLATE, 14, Math.PI / 2);
+  const [cx] = boxMid(col);
+  for (let j = 0; j < 4; j++) {
+    const y = inner.y0 + (inner.y1 - inner.y0) * (0.2 + 0.2 * j);
+    poly(c, chamferBox(cx - 7, y - 2.5, 14, 5, 1), SOOT, 'metal', 1, 0.5);
+  }
+  partLamp(c, col.x1 - 14, col.y1 - 14, 3.5, LAMP_AMBER);
+  // The output pad: a low dark apron, its edge dashed in hazard paint.
+  const pad = boxes[FAB_PARTS.pad]!;
+  bridgeToCore(c, k, pad, (pad.x1 - pad.x0) * 0.25, 1);
+  partSlab(c, pad, SLAB_DARK, 6);
+  const e = insetBox(pad, boxShort(pad) * 0.12), dash = 22, gap = 14;
+  for (let x = e.x0 + 18; x + dash <= e.x1 - 18; x += dash + gap) {
+    for (const y of [e.y0, e.y1]) poly(c, chamferBox(x, y - 2.5, dash, 5, 1), HAZARD, 'paint', 0.6, 0.4);
+  }
+  const g = boxes[FAB_PARTS.gauge]!;
+  bridgeToCore(c, k, g, 18, 2);
+  partGauge(c, gaugeLayout(g), 0, GAUGE_CYCLE);
+  partLamp(c, (g.x0 + g.x1) / 2, g.y0 + 10, 3, LAMP_WHITE);
+}
+
+/** Research lab: a dial, a fan housing with two fans, a progress gauge. */
+export function researchLabParts(c: StyleCtx, boxes: readonly PartBox[]): void {
+  if (boxes.length !== LAB_PARTS.count) return;
+  const k = boxes[0]!;
+  const d = boxes[LAB_PARTS.dial]!, dm = boxShort(d), [dx, dy] = boxMid(d);
+  bridgeToCore(c, k, d, 24, 1);
+  const ds = partSlab(c, d, SLAB, 18);
+  poly(c, ngon(dx, dy, dm * 0.44, 24), SLAB_DARK, 'metal', 4, 2);
+  poly(c, ngon(dx, dy, dm * 0.39, 24), DIAL_FACE, 'paint', 3, 1.5);
+  poly(c, ngon(dx, dy, dm * 0.05, 8), SOOT, 'metal', 3, 0.5);
+  wornStripe(c, ds, 0, d.x0 + 12, 7, 180);
+  partLamp(c, dx + dm * 0.32, dy - dm * 0.32, 5, LAMP_AMBER);
+  const h = boxes[LAB_PARTS.housing]!;
+  bridgeToCore(c, k, h, (h.x1 - h.x0) * 0.3, 1);
+  const hs = partSlab(c, h, SLAB, 16);
+  wornStripe(c, hs, Math.PI / 2, h.y1 - 10, 6, 181);
+  for (const i of LAB_PARTS.fans) partFan(c, boxes[i]!);
+  partLamp(c, h.x1 - 12, h.y0 + 12, 3.5, LAMP_WHITE);
+  const g = boxes[LAB_PARTS.gauge]!;
+  bridgeToCore(c, k, g, 22, 1);
+  partGauge(c, gaugeLayout(g), 0, GAUGE_VIOLET);
 }

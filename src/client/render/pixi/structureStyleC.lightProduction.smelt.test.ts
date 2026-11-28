@@ -14,6 +14,7 @@ import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { NO_SUPPLY_RED } from './structureStyleC.power.js';
 import { SLIT_DEAD, WORK_DARK, WORK_ON, WORK_STARVED, type WorkMark, type WorkSlit } from './structureStyleC.lightProduction.work.js';
 import * as family from './structureStyleC.lightProduction.js';
+import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
 import {
   SILICON_MARK, SILICON_SLITS, SMELTER_MARK, SMELTER_SLITS, kinds, status,
 } from './structureStyleC.lightProduction.smelt.js';
@@ -22,6 +23,9 @@ const KINDS: ReadonlyArray<readonly ['smelter' | 'silicon_works', ReadonlyArray<
   ['smelter', SMELTER_SLITS, SMELTER_MARK],
   ['silicon_works', SILICON_SLITS, SILICON_MARK],
 ];
+
+/** A live option-B kind's art fits its footprint box; others their outline. */
+const isLive = (id: string): boolean => structureArtCoreScale(id) !== 1;
 
 interface Ins { action: string; data: { style: { color: number; alpha: number } } }
 
@@ -41,11 +45,13 @@ describe('lightProduction: smelter and silicon works', () => {
   it('each kind is registered in the style table and the body-status table', () => {
     for (const [id] of KINDS) {
       expect(typeof kinds[id], id).toBe('function');
-      expect(family.kinds[id], id).toBe(kinds[id]);
-      expect(structureStyleDrawer('c', id), id).toBe(kinds[id]);
+      // A live option-B kind's family entries wrap these (`withCoreParts`, `coreScaledStatus`).
+      if (!isLive(id)) expect(family.kinds[id], id).toBe(kinds[id]);
+      expect(structureStyleDrawer('c', id), id).toBe(family.kinds[id]);
       expect(structureStyleVersion('c', id), id).toBe(family.version);
       expect(hasBodyStatus(id), id).toBe(true);
-      expect(BODY_STATUS_HOOKS[id], id).toBe(status[id]);
+      if (!isLive(id)) expect(family.status[id], id).toBe(status[id]);
+      expect(BODY_STATUS_HOOKS[id], id).toBe(family.status[id]);
       expect(kinds[id]).not.toBe(family.kinds.refinery);
     }
     expect(kinds.smelter).not.toBe(kinds.silicon_works);
@@ -56,7 +62,7 @@ describe('lightProduction: smelter and silicon works', () => {
       for (const live of [true, false]) {
         const v = buildStructureVisual(id, { accent: 0xff8844, style: 'c', livery: true, powered: live });
         expect(v.polys!.length, id).toBeGreaterThan(150);
-        const out = outlinePx(id, 'c');
+        const out = isLive(id) ? footprintFramePx(id) : outlinePx(id, 'c');
         for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
         for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
         for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
@@ -72,7 +78,9 @@ describe('lightProduction: smelter and silicon works', () => {
       expect(slits.length, id).toBeLessThanOrEqual(6);
       const polys = buildStructureVisual(id, { accent: 0xff8844, style: 'c', powered: true }).polys!;
       const dead = polys.filter((p) => p.mat === 'glow' && p.color === SLIT_DEAD);
-      expect(dead, id).toHaveLength(slits.length);
+      // A live kind's parts may bake their own dead glass (the smelter's furnace mouths).
+      if (isLive(id)) expect(dead.length, id).toBeGreaterThanOrEqual(slits.length);
+      else expect(dead, id).toHaveLength(slits.length);
       const out = outlinePx(id, 'c');
       expect(polyEdgeDist(out, mark[0], mark[1]), id).toBeGreaterThan(mark[2]);
     }
