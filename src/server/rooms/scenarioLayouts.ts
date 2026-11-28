@@ -79,7 +79,7 @@ export const GATE_TEST = {
 export const GATE_TEST_PREBUILT = [
   { kind: 'capital', x: 0, y: 0, rot: 90 },
   { kind: 'connector', x: 0, y: 380 },
-  { kind: 'solar', x: 450, y: 500 },
+  { kind: 'solar', x: 700, y: 800 },
   { kind: 'connector', x: 0, y: -380 },
   { kind: 'shield_gate', ...GATE_TEST.openGate, gateAccess: 'open' },
   { kind: 'shield_gate', ...GATE_TEST.lockedGate, gateAccess: 'owner' },
@@ -90,9 +90,9 @@ export const SCENARIO = {
   capital: { x: 0, y: 0, rot: 90 },
   connectorN: { x: 0, y: 380 },
   connectorS: { x: 0, y: -380 },
-  /** 700 u wide: each stands clear of the north Connector on its side. */
-  solarNE: { x: 450, y: 500 },
-  solarNW: { x: -450, y: 500 },
+  /** 1040×916: each stands clear of the north Connector on its side. */
+  solarNE: { x: 700, y: 800 },
+  solarNW: { x: -700, y: 800 },
   minerSW: { x: -220, y: -420 },
   turretSE: { x: 170, y: -400 },
   /** In the Miner's 800 u range (≈ 556 u away). */
