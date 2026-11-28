@@ -542,8 +542,8 @@ export function structureRowsForTests(state: StructureRowsState, slice: readonly
 function baseFlowArm(sy: 1 | -1): { kind: string; x: number; y: number }[] {
   return [
     { kind: 'connector', x: 0, y: 470 * sy },
-    { kind: 'miner', x: -400, y: 800 * sy },
-    { kind: 'miner', x: 400, y: 800 * sy },
+    { kind: 'miner', x: -350, y: 800 * sy },
+    { kind: 'miner', x: 350, y: 800 * sy },
     { kind: 'connector', x: 0, y: 1000 * sy },
     { kind: 'solar', x: -430, y: 1320 * sy },
     { kind: 'solar', x: 430, y: 1320 * sy },
@@ -569,7 +569,7 @@ export const BASE_FLOW_OPTS = {
     { kind: 'solar', x: 1300, y: -450, rot: 90 },
   ],
   prebuiltStructuresOwner: 'perf-base',
-  /** One rock beside each Miner (≈ 460 u, inside its 800 u range). */
+  /** One rock beside each Miner (≈ 500 u, inside its 800 u range). */
   scenarioAsteroids: [
     { x: -750, y: 1100, radius: 40 }, { x: 750, y: 1100, radius: 40 },
     { x: -750, y: -1100, radius: 40 }, { x: 750, y: -1100, radius: 40 },
