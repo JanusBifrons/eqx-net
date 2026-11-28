@@ -21,7 +21,7 @@ import type {
   SectorSnapshotLingeringHull,
 } from './SectorSnapshot.js';
 import { CURRENT_SCHEMA_VERSION } from './SectorSnapshot.js';
-import { STRUCTURE_KIND_CATALOGUE_VERSION } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_KIND_CATALOGUE_VERSION, getStructureKind } from '../../shared-types/structureKinds.js';
 import { restoreRecipeQueue } from '../structures/productionQueue.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 
@@ -433,6 +433,49 @@ describe('SectorPersistence — structure-catalogue version gate (campaign 6.2)'
     p.hydrate();
     expect(restoredStructures).not.toHaveBeenCalled();
     expect(restoredHulls).toHaveBeenCalledTimes(1);
+  });
+
+  it('a base saved off the deck (before 24) is cleared and its cost refunded to the owner (deck only P)', () => {
+    vi.useFakeTimers();
+    try {
+      const restored = vi.fn();
+      const built = makeStructure({ id: 'a', kind: 'solar' });
+      const blueprint = makeStructure({ id: 'b', kind: 'battery', isConstructed: false, constructionProgress: 7 });
+      const npc = makeStructure({ id: 'c', kind: 'connector', owner: 'npc:core:base-1' });
+      const { deps } = makeDeps([built, blueprint, npc], restored);
+      const credits = new Map<string, number>();
+      const wallet = { credit: (p: string, n: number) => { credits.set(p, (credits.get(p) ?? 0) + n); return credits.get(p)!; } };
+      let saves = 0;
+      const save = deps.saveRow;
+      const p = new SectorPersistence({ ...deps, saveRow: (k, pl) => { saves += 1; save(k, pl); }, refundWallet: () => wallet });
+      p.persist();
+      const payload = JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload;
+      payload.structureCatalogueVersion = 23;
+      deps.saveRow('galaxy-sol', payload);
+      p.hydrate();
+      // Cleared: nothing comes back.
+      expect(restored).not.toHaveBeenCalled();
+      // Built: the kind's cost; a blueprint: the minerals delivered; NPC: nothing.
+      expect(credits.get('player-alice')).toBe(getStructureKind('solar').constructionCost + 7);
+      expect([...credits.keys()]).toEqual(['player-alice']);
+      // The live version is stamped soon, so a second start refunds nothing.
+      vi.advanceTimersByTime(STRUCTURE_PERSIST_COALESCE_MS + 10);
+      expect(saves).toBe(2);
+      expect((JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload).structureCatalogueVersion)
+        .toBe(STRUCTURE_KIND_CATALOGUE_VERSION);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a sealed room (no wallet) clears without paying', () => {
+    const { deps } = makeDeps([makeStructure({ kind: 'solar' })], () => undefined);
+    const p = new SectorPersistence({ ...deps, refundWallet: () => null });
+    p.persist();
+    const payload = JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload;
+    payload.structureCatalogueVersion = 23;
+    deps.saveRow('galaxy-sol', payload);
+    expect(() => p.hydrate()).not.toThrow();
   });
 });
 

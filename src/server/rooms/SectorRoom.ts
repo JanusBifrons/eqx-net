@@ -1946,7 +1946,7 @@ export class SectorRoom extends Room<SectorState> {
             'SELECT snapshot, created_at FROM game_snapshots WHERE sector_id = ? ORDER BY created_at DESC LIMIT 1',
           )
           .get(key) as { snapshot: string; created_at: number } | undefined,
-      logger,
+      logger, refundWallet: () => (paysRealCredits(this.sectorKey) ? getWallet() : null), // deck only P: wiped bases refund
     });
 
     // Per-client binary swarm packet broadcaster. Encodes the swarm

@@ -39,7 +39,9 @@ import {
 import type { FleetSavedSquad } from '../fleet/fleetPersistence.js';
 import type { PackedItem } from '../../shared-types/items.js';
 import type { SavedDoor } from '../../core/structures/gateLogic.js';
-import { migrateStructureRows, type StructureKindWipes } from './structureKindWipes.js';
+import { migrateStructureRows, wipeRefund, type StructureKindWipes } from './structureKindWipes.js';
+import type { Wallet } from '../economy/Wallet.js';
+import { walletOwnerOf } from '../../shared-types/relations.js';
 
 /** The minimal structure shape `persist()` reads (a subset of `StructureRecord`). */
 export interface PersistableStructure {
@@ -141,6 +143,9 @@ export interface SectorPersistenceDeps {
   logger: Logger;
   /** Job 4H — per-kind wipe table (tests inject one). Absent ⇒ `STRUCTURE_KIND_WIPES`. */
   structureKindWipes?: StructureKindWipes;
+  /** Deck only P — the wallet a wiped structure's cost goes back to
+   *  (`wipeRefund`). Absent or null (a sealed sandbox) ⇒ no refund. */
+  refundWallet?: () => Pick<Wallet, 'credit'> | null;
 }
 
 /** Campaign 6.3 — coalesce window for event-driven persists (`persistSoon`).
@@ -360,6 +365,22 @@ export class SectorPersistence {
           ? 'structure catalogue version mismatch — structures fresh-spawn'
           : 'structure catalogue version bump — flagged kinds wiped',
       );
+      // Deck only P ("refund and clear"): each wiped building's cost goes back
+      // to its owner's wallet, then the live version is stamped soon so the
+      // refund pays once.
+      const wallet = d.refundWallet?.() ?? null;
+      let refunded = 0;
+      for (const r of migration.dropped) {
+        const to = walletOwnerOf(r.owner);
+        const n = wipeRefund(r);
+        if (wallet === null || to === null || n === 0) continue;
+        wallet.credit(to, n, 'structure_wipe_refund');
+        refunded += n;
+      }
+      if (refunded > 0) {
+        d.logger.info({ sectorKey, refunded }, 'wiped structures refunded to their owners');
+        this.persistSoon();
+      }
     }
     if (structures.length > 0) {
       try {
