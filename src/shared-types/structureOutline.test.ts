@@ -167,7 +167,8 @@ describe('structureOutline', () => {
     // stage 4 family 1: Solar 700×300, Reactor + Battery Bank 600×600.
     // Re-pinned for the 1e-6 rounding (same outlines). Re-pinned in family 2 (v15):
     // gate 416×72, airlock 392×260, pylon 120×120. Re-pinned in S7 (v23): the
-    // teleporter + transit pad 1199×1038 (the one-hex chamber).
-    expect(hh.toString(16)).toBe('1944ac95');
+    // teleporter + transit pad 1199×1038 (the one-hex chamber); the transit
+    // pad's outline family is now 'hex' too (its style C hull was a chamfer).
+    expect(hh.toString(16)).toBe('f8d1c8aa');
   });
 });
