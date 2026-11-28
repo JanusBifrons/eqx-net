@@ -25,7 +25,7 @@ describe('tactical overlay (battleship)', () => {
 
   it('one ring per gun group at its reach, in its group colour; ticks every 10 km', () => {
     const geom = new TacticalOverlayGeom();
-    geom.set(model);
+    geom.set(model, 1);
     expect(geom.groupCount).toBe(model.groups.length);
     model.groups.forEach((grp, gi) => {
       expect(geom.groups[gi]!.reach).toBe(grp.reach);
@@ -45,7 +45,7 @@ describe('tactical overlay (battleship)', () => {
 
   it('a wedge only for groups whose arcs do not close the circle', () => {
     const geom = new TacticalOverlayGeom();
-    geom.set(model);
+    geom.set(model, 1);
     const byId = new Map(model.groups.map((grp, gi) => [grp.slotId, geom.groups[gi]!.arcCount]));
     // main: fore + aft ±135° cover all round; aa: port + starboard ±92° overlap; sec: two ±80° broadsides.
     expect(byId.get('main')).toBe(0);
@@ -60,11 +60,11 @@ describe('tactical overlay (battleship)', () => {
 
   it('set() with the same model is a no-op; null clears', () => {
     const geom = new TacticalOverlayGeom();
-    geom.set(model);
+    geom.set(model, 1);
     const first = geom.groups[0];
-    geom.set(model);
+    geom.set(model, 1);
     expect(geom.groups[0]).toBe(first);
-    geom.set(null);
+    geom.set(null, 0);
     expect(geom.groupCount).toBe(0);
     const s = new TacticalDrawScratch();
     drawTacticalOverlay(recorder(), geom, 0, 0, 0, 1, s);

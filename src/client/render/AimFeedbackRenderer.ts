@@ -8,6 +8,7 @@ import { arcSubpath } from './arcSubpath';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom } from './tacticalOverlay';
 import type { TacticalSubject } from './tacticalSubject';
+import { shipExtent } from './art/fields';
 import type { ShipRenderState } from '@core/contracts/IRenderer';
 
 /**
@@ -130,7 +131,7 @@ export class AimFeedbackRenderer {
     if (kind !== this.tacticalKind || activated !== this.tacticalActivated) {
       this.tacticalKind = kind;
       this.tacticalActivated = activated;
-      this.tacGeom.set(gunGroupModel(kind, activated));
+      this.tacGeom.set(gunGroupModel(kind, activated), shipExtent(kind.id)); // hull radius: the drawn outline (cold path)
     }
     const g = this.tac;
     g.clear();

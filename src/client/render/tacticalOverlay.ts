@@ -10,6 +10,12 @@
  * `arcWedgeScreenAnglesInto`, `isArcLimited`, `arcSubpath`); it builds no
  * reach or arc data of its own. Hosted by `AimFeedbackRenderer`.
  *
+ * Zoomed in (the subject's hull radius × camera scale ≥
+ * `TACTICAL_TURRET_WEDGE_HULL_PX` screen px) the group wedges give way to one
+ * short wedge per arc-limited turret (`isArcLimited`; all-round AA mounts get
+ * none), from the mount's spot on the hull, in its group colour. Facing lines
+ * are MountVisualManager's aim lines, not drawn here.
+ *
  * Two paths: `TacticalOverlayGeom.set` (cold, on a kind change: derives the
  * per-group rings + merged arcs) and `drawTacticalOverlay` (per frame: draws
  * them; no allocation, #14). Game space is Y-up, Pixi Y-down: points at (x, -y).
@@ -39,6 +45,10 @@ const TICK_DASHES_MAX = 120;
 const RING_ALPHA_GAIN = 2.6;
 const RING_WIDTH_GAIN = 1.5;
 const TWO_PI = Math.PI * 2;
+/** Per-turret wedges show once the subject's hull radius is this many screen px. */
+export const TACTICAL_TURRET_WEDGE_HULL_PX = 90;
+/** Per-turret wedge radius, screen px: a short fan round the mount, not its reach. */
+export const TACTICAL_TURRET_WEDGE_PX = 28;
 
 /** One gun group's drawn geometry. */
 export interface TacticalGroupGeom {
@@ -49,6 +59,10 @@ export interface TacticalGroupGeom {
   readonly arcs: number[];
   /** Arcs in use; 0 = the group covers the full circle (no wedge). */
   arcCount: number;
+  /** Arc-limited turrets, flat [localX, localY, lo, hi, …]: mount offset
+   *  (catalogue; sprite-local (localX, -localY)) and hull-relative arc. */
+  readonly turrets: number[];
+  turretCount: number;
 }
 
 /** The subject's overlay geometry, rebuilt only when its gun-group model changes. */
@@ -57,11 +71,15 @@ export class TacticalOverlayGeom {
   readonly groups: TacticalGroupGeom[] = [];
   groupCount = 0;
   maxReach = 0;
+  /** The subject's hull radius (world units), for the zoom-in threshold. */
+  hullRadius = 0;
   /** Tick rings at 10 km, 20 km, … : `floor(maxReach / 10 km)`. */
   tickCount = 0;
 
-  /** Point at `model` (null: nothing to draw). Same model = no work. */
-  set(model: GunGroupModel | null): void {
+  /** Point at `model` for a hull of `hullRadius` world units (null: nothing
+   *  to draw). Same model = no work. */
+  set(model: GunGroupModel | null, hullRadius: number): void {
+    this.hullRadius = hullRadius;
     if (model === this.model) return;
     this.model = model;
     this.groupCount = 0;
@@ -71,10 +89,11 @@ export class TacticalOverlayGeom {
     for (let gi = 0; gi < model.groups.length; gi++) {
       const grp = model.groups[gi]!;
       let geo = this.groups[gi];
-      if (!geo) { geo = { reach: 0, colour: 0, arcs: [], arcCount: 0 }; this.groups[gi] = geo; }
+      if (!geo) { geo = { reach: 0, colour: 0, arcs: [], arcCount: 0, turrets: [], turretCount: 0 }; this.groups[gi] = geo; }
       geo.reach = grp.reach;
       geo.colour = groupColour(grp.colour);
       mergeArcsInto(geo, grp.mounts);
+      turretsInto(geo, grp.mounts);
       if (grp.reach > this.maxReach) this.maxReach = grp.reach;
     }
     this.groupCount = model.groups.length;
@@ -122,6 +141,18 @@ function mergeArcsInto(geo: TacticalGroupGeom, mounts: GunGroupModel['groups'][n
   geo.arcCount = n;
 }
 
+/** `mounts`' arc-limited turrets into `geo.turrets` (cold path, a kind change). */
+function turretsInto(geo: TacticalGroupGeom, mounts: GunGroupModel['groups'][number]['mounts']): void {
+  const t = geo.turrets;
+  t.length = 0;
+  for (let i = 0; i < mounts.length; i++) {
+    const m = mounts[i]!;
+    if (!isArcLimited(m.arcMin, m.arcMax)) continue;
+    t.push(m.mount.localX, m.mount.localY, m.baseAngle + m.arcMin, m.baseAngle + m.arcMax);
+  }
+  geo.turretCount = t.length / 4;
+}
+
 /** The Graphics calls the overlay makes (a Pixi `Graphics` fits). */
 export interface TacticalSink {
   circle(x: number, y: number, r: number): unknown;
@@ -152,32 +183,41 @@ export class TacticalDrawScratch {
   rings = 0;
   ticks = 0;
   wedges = 0;
+  turretWedges = 0;
 }
 
 /**
  * Draw `geom` round a ship at game (x, y) facing `angle`, at camera `scale`
- * (line widths stay ~constant on screen). Wedges first, then tick rings, then
+ * (line widths stay ~constant on screen). Wedges (per group, or per turret
+ * when zoomed in) first, then tick rings, then
  * the group rings on top. Allocates nothing (#14).
  */
 export function drawTacticalOverlay(g: TacticalSink, geom: TacticalOverlayGeom, x: number, y: number, angle: number, scale: number, s: TacticalDrawScratch): void {
-  s.rings = 0; s.ticks = 0; s.wedges = 0;
+  s.rings = 0; s.ticks = 0; s.wedges = 0; s.turretWedges = 0;
   if (geom.groupCount === 0) return;
   const cx = x, cy = -y;
-  const fill = s.fillStyle, stroke = s.strokeStyle;
+  const stroke = s.strokeStyle;
   const wv = arcWedgeVisualInto(s.wedge, scale);
   s.pie.g = g;
+  const perTurret = geom.hullRadius * scale >= TACTICAL_TURRET_WEDGE_HULL_PX;
+  const tr = TACTICAL_TURRET_WEDGE_PX / (scale > 0 ? scale : 1);
+  // The sprite turns by -angle; a mount at sprite-local (lx, -ly) lands at
+  // (cx + lx·cos a − ly·sin a, cy − (lx·sin a + ly·cos a)).
+  const ca = Math.cos(angle), sa = Math.sin(angle);
   for (let gi = 0; gi < geom.groupCount; gi++) {
     const geo = geom.groups[gi]!;
     if (geo.reach <= 0) continue;
+    if (perTurret) {
+      const t = geo.turrets;
+      for (let k = 0; k < geo.turretCount; k++) {
+        const lx = t[k * 4]!, ly = t[k * 4 + 1]!;
+        pieWedge(g, s, cx + lx * ca - ly * sa, cy - (lx * sa + ly * ca), tr, angle, t[k * 4 + 2]!, t[k * 4 + 3]!, geo.colour, wv);
+        s.turretWedges++;
+      }
+      continue;
+    }
     for (let k = 0; k < geo.arcCount; k++) {
-      const w = arcWedgeScreenAnglesInto(s.angles, angle, 0, geo.arcs[k * 2]!, geo.arcs[k * 2 + 1]!);
-      g.moveTo(cx, cy);
-      arcSubpath(s.pie, cx, cy, geo.reach, w.start, w.end);
-      g.closePath();
-      fill.color = geo.colour; fill.alpha = wv.fillAlpha;
-      g.fill(fill);
-      stroke.color = geo.colour; stroke.alpha = wv.lineAlpha; stroke.width = wv.width;
-      g.stroke(stroke);
+      pieWedge(g, s, cx, cy, geo.reach, angle, geo.arcs[k * 2]!, geo.arcs[k * 2 + 1]!, geo.colour, wv);
       s.wedges++;
     }
   }
@@ -202,4 +242,16 @@ export function drawTacticalOverlay(g: TacticalSink, geom: TacticalOverlayGeom, 
     g.stroke(stroke);
     s.rings++;
   }
+}
+
+/** One filled + edged pie from (px, py), radius `r`, over hull-relative arc [lo, hi]. */
+function pieWedge(g: TacticalSink, s: TacticalDrawScratch, px: number, py: number, r: number, angle: number, lo: number, hi: number, colour: number, wv: ArcWedgeVisual): void {
+  const w = arcWedgeScreenAnglesInto(s.angles, angle, 0, lo, hi);
+  g.moveTo(px, py);
+  arcSubpath(s.pie, px, py, r, w.start, w.end);
+  g.closePath();
+  s.fillStyle.color = colour; s.fillStyle.alpha = wv.fillAlpha;
+  g.fill(s.fillStyle);
+  s.strokeStyle.color = colour; s.strokeStyle.alpha = wv.lineAlpha; s.strokeStyle.width = wv.width;
+  g.stroke(s.strokeStyle);
 }
