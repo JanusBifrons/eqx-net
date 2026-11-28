@@ -155,6 +155,13 @@ export class ResearchLabSubsystem {
     }
   }
 
+  /** Structure-shapes S10 — the lab's job progress, 0..1 (0 = idle): its
+   *  room row's `prodFrac`, from the job board the pulse advances (#16). */
+  jobFraction(lab: StructureRecord): number {
+    const job = lab.uid !== undefined ? this.d.board().get(lab.uid) : undefined;
+    return job !== undefined && job.pulses > 0 ? Math.min(1, job.done / job.pulses) : 0;
+  }
+
   /** The lab's work state for the room row (the client's work glow). Its
    *  blueprints are taken at start, so a running job never waits on an input:
    *  no `starved`. A finished job with no storage to deliver into is
