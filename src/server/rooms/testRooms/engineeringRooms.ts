@@ -511,12 +511,13 @@ export function defineEngineeringRooms(gameServer: Server): void {
       asteroidConfig: [],
       peacefulDrones: true,
       structureGridPulseMs: 100,
-      // Phase V footprints — the shared powered scenario grid (see scenarioLayouts.ts).
+      // The shared powered scenario base, laid on the deck (scenarioLayouts.ts).
+      deck: true,
       prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
       scenarioAsteroids: [{ ...SCENARIO.asteroid }],
       scenarioDrones: [{ ...SCENARIO.drone }],
-      defaultSpawnX: 900,
-      defaultSpawnY: 900,
+      defaultSpawnX: SCENARIO.spawn.x,
+      defaultSpawnY: SCENARIO.spawn.y,
       maxClients: 4,
     })
     .filterBy(['testId']);

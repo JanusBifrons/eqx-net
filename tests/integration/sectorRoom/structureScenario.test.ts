@@ -6,7 +6,7 @@
  * run in this environment).
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { RIG_SANDBOX_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../../../src/server/rooms/scenarioLayouts.js';
+import { RIG_SANDBOX_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_POSES, STRUCTURE_SCENARIO_PREBUILT } from '../../../src/server/rooms/scenarioLayouts.js';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 
 describe('SectorRoom integration — structure scenario seeding (Phase 3-5)', () => {
@@ -20,23 +20,24 @@ describe('SectorRoom integration — structure scenario seeding (Phase 3-5)', ()
       // Item D threads asteroids into the LOS check). Only `scenarioAsteroids`
       // — placed clear of every connecting segment — should exist.
       asteroidConfig: [],
-      prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT], // phase V footprints (scenarioLayouts.ts)
+      deck: true,
+      prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT], // laid on the deck (scenarioLayouts.ts)
       scenarioAsteroids: [{ ...SCENARIO.asteroid }],
       scenarioDrones: [{ ...SCENARIO.drone }],
     });
     await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    // All seven structures exist (capital + 2 connector relays + 4 leaves),
-    // built, and the grid is powered (WS-5 capital-only-connectors topology).
+    // Every laid structure exists (the Capital, the Connector anchoring the
+    // next plate, its leaves), built, and the grid is powered.
     const structures = [...internals.structureRegistry.all()];
-    expect(structures.length).toBe(7);
+    expect(structures.length).toBe(STRUCTURE_SCENARIO_POSES.length);
     for (const s of structures) expect(s.isConstructed).toBe(true);
     const capital = structures.find((s) => s.kind === 'capital')!;
     const miner = structures.find((s) => s.kind === 'miner')!;
     const turret = structures.find((s) => s.kind === 'turret')!;
-    // The Capital links to the 2 Connector relays (leaves hang off the relays).
-    expect(internals.structureRegistry.connectionCount(capital.id)).toBe(2);
+    // The Capital links to the next plate's Connector (leaves hang off it).
+    expect(internals.structureRegistry.connectionCount(capital.id)).toBe(1);
 
     // Mining: a pulse grows the bank (miner powered, asteroid in range).
     const bankBefore = capital.minerals;

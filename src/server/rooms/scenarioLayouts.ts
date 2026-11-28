@@ -86,33 +86,46 @@ export const GATE_TEST_PREBUILT = [
   { kind: 'shield_gate', ...GATE_TEST.lockedGate, gateAccess: 'owner' },
 ] as const;
 
-export const SCENARIO = {
-  /** Turned 90° (where its old crane bay pad faced west; no pad since S9). */
-  capital: { x: 0, y: 0, rot: 90 },
-  connectorN: { x: 0, y: 380 },
-  connectorS: { x: 0, y: -380 },
-  /** 700 u wide: each stands clear of the north Connector on its side. */
-  solarNE: { x: 450, y: 500 },
-  solarNW: { x: -450, y: 500 },
-  minerSW: { x: -420, y: -480 },
-  turretSE: { x: 170, y: -400 },
-  /** In the Miner's 800 u range (≈ 497 u away). */
-  asteroid: { x: -800, y: -800, radius: 30 },
-  /** In the Turret's 600 u range (550 u below it). */
-  drone: { x: 170, y: -950 },
-} as const;
-
-/** The full powered scenario grid, in an order auto-connect wires correctly
- *  (hubs before their leaves). */
+/** The full powered scenario base, laid on the deck by the base generator
+ *  (`prebuiltPoses`): the Capital on the origin plate, a Connector plate
+ *  beside it holding two Solars, a Miner and a Turret. */
 export const STRUCTURE_SCENARIO_PREBUILT = [
-  { kind: 'capital', ...SCENARIO.capital },
-  { kind: 'connector', ...SCENARIO.connectorN },
-  { kind: 'connector', ...SCENARIO.connectorS },
-  { kind: 'solar', ...SCENARIO.solarNE },
-  { kind: 'solar', ...SCENARIO.solarNW },
-  { kind: 'miner', ...SCENARIO.minerSW },
-  { kind: 'turret', ...SCENARIO.turretSE },
+  { kind: 'capital' },
+  { kind: 'solar' },
+  { kind: 'solar' },
+  { kind: 'miner' },
+  { kind: 'turret' },
 ] as const;
+
+/** Where the scenario base's structures were laid (deck only s2). */
+export const STRUCTURE_SCENARIO_POSES = prebuiltPoses(STRUCTURE_SCENARIO_PREBUILT);
+
+/** The laid pose of the `nth` `kind` in the scenario base. */
+function laid(kind: string, nth = 0): { x: number; y: number; rot: number } {
+  const p = STRUCTURE_SCENARIO_POSES.filter((q) => q.kind === kind)[nth]!;
+  return { x: p.x, y: p.y, rot: p.rot ?? 0 };
+}
+
+/** Points on the scenario base, read off the laid deck (the names are the old
+ *  hand layout's; the integration tests still spread them). */
+export const SCENARIO = (() => {
+  const capital = laid('capital');
+  const connectorN = laid('connector');
+  const solarNE = laid('solar', 0);
+  const solarNW = laid('solar', 1);
+  const minerSW = laid('miner');
+  const turretSE = laid('turret');
+  return {
+    capital, connectorN, solarNE, solarNW, minerSW, turretSE,
+    /** In the Miner's 800 u range (500 u south of it). */
+    asteroid: { x: minerSW.x, y: minerSW.y - 500, radius: 30 },
+    /** In the Turret's 600 u range (550 u below it). */
+    drone: { x: turretSE.x, y: turretSE.y - 550 },
+    /** Open deck floor between the Capital, the first Solar and the Miner:
+     *  where a pilot joins (every structure in reach of the camera). */
+    spawn: { x: solarNE.x + 350, y: (solarNE.y + minerSW.y) / 2 },
+  } as const;
+})();
 
 /** `base-build-test` (Sunday base loop): the scenario's Capital, its north
  *  Connector and both Solars — a small powered starter base and nothing else

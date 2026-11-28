@@ -73,8 +73,8 @@ export const cockpitHaul: Shot = {
     await ctx.sleep(500);
     // Past the Miner to the Capital's west side, where its bay opens.
     await flyRoute(ctx, [[-950, -950], [-560, -200]], { cruise: 200, arrive: 200, maxMs: 9000 });
-    const { x: bx, y: by } = keepClearBox('capital', SCENARIO.capital.x, SCENARIO.capital.y, SCENARIO.capital.rot)!;
-    const bay = { x: bx, y: by };
+    // No keep-clear bay on the ring fortress (S9): park at the Capital itself.
+    const bay = keepClearBox('capital', SCENARIO.capital.x, SCENARIO.capital.y, SCENARIO.capital.rot) ?? SCENARIO.capital;
     if (!(await parkAt(ctx, bay.x, bay.y, 10_000))) ctx.log('cockpit-haul: not still on the bay');
     // Hands off while the crane works; the take ends once it has banked the
     // hold and swung back.

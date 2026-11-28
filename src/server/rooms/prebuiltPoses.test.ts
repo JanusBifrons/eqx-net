@@ -5,7 +5,34 @@
  */
 import { describe, expect, it } from 'vitest';
 import { layDeckBase } from '../../core/bases/growDeck.js';
-import { prebuiltPoses } from './prebuiltPoses.js';
+import { structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { StructureRegistry } from '../structures/StructureRegistry.js';
+import { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
+import { prebuiltPoses, type PrebuiltPose } from './prebuiltPoses.js';
+import { SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
+
+/** Place `poses` in order in a deck room; the ones refused. */
+function deckRejections(poses: readonly PrebuiltPose[]): string[] {
+  const registry = new StructureRegistry();
+  registry.deck = true;
+  let n = 0;
+  const placement = new StructurePlacementSubsystem({
+    spawnStructure: () => true, seedHealth: () => {}, despawn: () => {}, clamp: (x, y) => ({ x, y }), nextId: () => `s${n++}`, registry,
+  });
+  const out: string[] = [];
+  for (const p of poses) if (placement.place('owner', p.kind, p.x, p.y, { rot: p.rot }) === null) out.push(`${p.kind} (${p.x}, ${p.y})`);
+  return out;
+}
+
+/** Gap from (x, y) to the nearest laid footprint box (0 = inside one). */
+function clearance(x: number, y: number): number {
+  let min = Infinity;
+  for (const p of STRUCTURE_SCENARIO_POSES) {
+    const { hw, hh } = structureHalfExtents(p.kind as StructureKindId, p.rot ?? 0);
+    min = Math.min(min, Math.hypot(Math.max(0, Math.abs(x - p.x) - hw), Math.max(0, Math.abs(y - p.y) - hh)));
+  }
+  return min;
+}
 
 describe('prebuiltPoses', () => {
   it('passes hand poses through unchanged', () => {
@@ -39,5 +66,19 @@ describe('prebuiltPoses', () => {
     expect(() => prebuiltPoses([{ kind: 'capital' }, { kind: 'teleporter_large' }])).toThrow(/teleporter_large #0/);
     // Two Capitals: the deck lays one.
     expect(() => prebuiltPoses([{ kind: 'capital' }, { kind: 'capital' }])).toThrow(/capital #1/);
+  });
+});
+
+describe('the structure scenario base (deck only s2)', () => {
+  it('seeds whole in a deck room', () => {
+    expect(deckRejections(STRUCTURE_SCENARIO_POSES)).toEqual([]);
+  });
+
+  it('its rock is in the Miner reach, its drone in the Turret reach, its spawn on open floor', () => {
+    expect(Math.hypot(SCENARIO.asteroid.x - SCENARIO.minerSW.x, SCENARIO.asteroid.y - SCENARIO.minerSW.y)).toBeLessThan(800);
+    expect(Math.hypot(SCENARIO.drone.x - SCENARIO.turretSE.x, SCENARIO.drone.y - SCENARIO.turretSE.y)).toBeLessThan(600);
+    expect(clearance(SCENARIO.asteroid.x, SCENARIO.asteroid.y)).toBeGreaterThan(SCENARIO.asteroid.radius);
+    expect(clearance(SCENARIO.drone.x, SCENARIO.drone.y)).toBeGreaterThan(100);
+    expect(clearance(SCENARIO.spawn.x, SCENARIO.spawn.y)).toBeGreaterThan(200);
   });
 });

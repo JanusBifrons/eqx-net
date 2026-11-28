@@ -161,7 +161,8 @@ export function defineScenarioRooms(gameServer: Server): void {
     // behaviour), so the squad never fired at the base; the spec passed only
     // when a drone happened to ram a structure (2026-11-08).
     structureGridPulseMs: 100,
-    // Phase V footprints — the shared powered scenario grid (see scenarioLayouts.ts).
+    // The shared powered scenario base, laid on the deck (scenarioLayouts.ts).
+    deck: true,
     prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
     // Fixed sentinel UUID (the server rejects non-UUID playerIds). The wave spec
     // joins AS this id so the seeded base is owned by the present player and the
@@ -169,16 +170,16 @@ export function defineScenarioRooms(gameServer: Server): void {
     // tests/e2e/wave-attack.spec.ts WAVE_OWNER_ID.
     prebuiltStructuresOwner: 'face0000-0000-4000-8000-000000000001',
     scenarioAsteroids: [{ ...SCENARIO.asteroid }],
-    defaultSpawnX: 0,
-    defaultSpawnY: 900,
+    defaultSpawnX: SCENARIO.spawn.x,
+    defaultSpawnY: SCENARIO.spawn.y,
     maxClients: 4,
     // Every run must start from the seeded READY base: a saved snapshot brought
     // back the last run's razed base and parked hull (2026-11-08).
     persistSector: false,
-    // The wave lands within bolt reach of the Solar NW (-250, 400) and outside
-    // the Turret's 600 u (it sits at 150, -400), so the attack lands in the
-    // spec's window instead of after a flight from anywhere in the sector.
-    testWaveArrival: { x: -900, y: 700 },
+    // The wave lands within bolt reach of the far Solar (700 u off it) and
+    // outside the Turret's 600 u, so the attack lands in the spec's window
+    // instead of after a flight from anywhere in the sector.
+    testWaveArrival: { x: SCENARIO.solarNW.x, y: SCENARIO.solarNW.y + 700 },
     // Waves ignore owner presence in play, so without this a wave fired at
     // server boot and landed before a spec that ran later joined (2026-11-09).
     waveNeedsOwner: true,
