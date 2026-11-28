@@ -43,12 +43,14 @@ export function squadFollowSlot(
   return formationSlotOffset(slot, spacing, shape, scratch);
 }
 
-/** A squad member's AI pilot brain flies in its slot on `leaderId` (the
- *  room's `applyHullMode`, RTS Part B slice 10): no hunt, no guard leash. */
+/** A squad member's AI pilot brain flies in its slot of `shape` on
+ *  `leaderId` (the room's `applyHullMode`, RTS Part B slice 10; the squad's
+ *  shape, formations F4): no hunt, no guard leash. */
 export function followSquadLeader(
   brain: IAiBehaviour, leaderId: string, memberIds: readonly string[], id: string, ships: SquadShipKinds,
+  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE,
 ): void {
   brain.setHunt?.(false);
   brain.clearGuardPost?.();
-  brain.setFlockFollow?.(leaderId, memberIds, squadFollowSlot(memberIds, leaderId, id, ships));
+  brain.setFlockFollow?.(leaderId, memberIds, squadFollowSlot(memberIds, leaderId, id, ships, shape));
 }

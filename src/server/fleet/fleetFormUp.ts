@@ -1,0 +1,103 @@
+/**
+ * Form up, then go (formations F3): the pieces of a TEMPORARY squad that
+ * `FleetCommandSubsystem` calls. A group Move of loose ships becomes a squad
+ * on the squad path: the largest hull leads (ties: the first mover) and flies
+ * the Move from the lead slot; the others follow in their formation slots
+ * (F2b, `squadFollowSlot.ts`), in the order of the slots the ONE group-Move
+ * generator gave them (`spreadMoveSlots`), so when the squad dissolves at the
+ * goal each flies its own Move to exactly that slot. The leader holds until
+ * the followers are on their slots (`core/ai/formUpWait.ts`).
+ *
+ * Command-time pieces run on `onMessage`, the gap on the room tick: all
+ * allocation-free (#14), over reused scratch.
+ */
+import { beginFormUp, makeFormUpWait, stepFormUp } from '../../core/ai/formUpWait.js';
+import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocking.js';
+import { FLOCK_SLOT_HEADING_MIN_FRAC } from '../../core/ai/hostileDroneTuning.js';
+import type { FleetEntry, FleetPose as Pose, TempFormUp } from './fleetCommandTypes.js';
+import {
+  DEFAULT_GROUP_MOVE_SHAPE, formationSlotOffset,
+  type FleetFormationShape, type FleetSpreadScratch, type FormationSlotOffset,
+} from './fleetSpreadMove.js';
+
+export function makeTempFormUp(): TempFormUp {
+  return { ...makeFormUpWait(), spacing: 0, issuedHold: false };
+}
+
+/** A fresh temporary squad (or a new Move for one): wait again. */
+export function beginTempFormUp(f: TempFormUp, spacing: number): void {
+  beginFormUp(f);
+  f.spacing = spacing;
+  f.issuedHold = false;
+}
+
+/**
+ * After `spreadMoveSlots(n, ...)` on `movers`: pick the leader (largest
+ * `spacing`, ties to the first), give it the lead slot (slot 0, the goal) by
+ * swapping with the mover that had it, and write the squad order into
+ * `memberIds`: the leader, then the others by slot. Returns the leader's index.
+ */
+export function layOutTempSquad(movers: readonly (FleetEntry | null)[], n: number, s: FleetSpreadScratch, memberIds: string[]): number {
+  let lead = 0;
+  for (let i = 1; i < n; i++) if (movers[i]!.spacing > movers[lead]!.spacing) lead = i;
+  const used = s.used, bySlot = s.order;
+  for (let k = 0; k < n; k++) used[k] = 0;
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
+      if (used[k] === 1 || s.outX[i] !== s.slotX[k] || s.outY[i] !== s.slotY[k]) continue;
+      used[k] = 1; bySlot[k] = i;
+      break;
+    }
+  }
+  const had = bySlot[0]!;
+  if (had !== lead) {
+    let k = 1;
+    while (bySlot[k] !== lead) k++;
+    bySlot[k] = had; bySlot[0] = lead;
+    s.outX[had] = s.slotX[k]!; s.outY[had] = s.slotY[k]!;
+    s.outX[lead] = s.slotX[0]!; s.outY[lead] = s.slotY[0]!;
+  }
+  memberIds.length = 0;
+  for (let k = 0; k < n; k++) memberIds.push(movers[bySlot[k]!]!.id);
+  return lead;
+}
+
+const offset: FormationSlotOffset = { along: 0, across: 0 };
+const slotPt = makeFormationSlotPoint();
+
+/**
+ * The worst follower-to-slot distance of a temporary squad: each follower's
+ * slot beside the leader's live pose, laid out exactly as it flies it
+ * (`squadFollowSlot` + the brain's `formationSlotPoint`) in the squad's
+ * `shape` (formations F4; keepShape makes no temporary squad, so it never
+ * reaches here: it reads as the default). -1 when the leader pose cannot be read. `leaderPose` / `pose` are the caller's scratch.
+ */
+export function formUpGap(
+  memberIds: readonly string[], leaderId: string, spacing: number, byId: ReadonlyMap<string, FleetEntry>,
+  readPose: (id: string, out: Pose) => boolean, leaderPose: Pose, pose: Pose,
+  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE,
+): number {
+  if (!readPose(leaderId, leaderPose)) return -1;
+  const slots = shape === 'keepShape' ? 'wedge' : shape;
+  let k = 0, worst = 0;
+  for (let i = 0; i < memberIds.length; i++) {
+    const id = memberIds[i]!;
+    if (id === leaderId) continue;
+    k++;
+    const m = byId.get(id);
+    if (m === undefined || !readPose(id, pose)) continue;
+    formationSlotOffset(k, spacing, slots, offset);
+    const lp = leaderPose;
+    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, lp.angle, offset.along, offset.across,
+      m.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC, slotPt);
+    const d = Math.hypot(pose.x - slotPt.x, pose.y - slotPt.y);
+    if (d > worst) worst = d;
+  }
+  return worst;
+}
+
+/** One leader-wait check: true while the leader of the Move `leader` flies
+ *  should hold. The pace is the leader's own paced speed (u/s). */
+export function stepTempFormUp(f: TempFormUp, nowMs: number, gap: number, leader: FleetEntry): boolean {
+  return stepFormUp(f, nowMs, gap, f.spacing, leader.moveOrder.speed * leader.topSpeed);
+}

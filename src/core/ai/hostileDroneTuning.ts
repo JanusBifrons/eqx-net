@@ -185,6 +185,15 @@ export const FLOCK_CATCH_UP = 1.25;
 /** Formation slots (F2b): a leader slower than this share of the
  *  follower's cruise lays the slots out along its facing, not its drift. */
 export const FLOCK_SLOT_HEADING_MIN_FRAC = 0.1;
+/** Form up, then go (F3, `formUpWait.ts`): the leader of a group Move goes
+ *  once every follower is within this many spacings of its formation slot. */
+export const FORM_UP_SLOT_TOL_MUL = 1;
+/** ...and holds again on the way when one falls this many spacings behind. */
+export const FORM_UP_REGROUP_MUL = 3;
+/** The wait's time budget: this many times the time the farthest follower
+ *  (at the first check) needs at the group pace, so a stuck ship never
+ *  freezes the group. */
+export const FORM_UP_TIMEOUT_MUL = 3;
 
 // ── Combat context steering (AI steering plan slice 2c) ─────────────────
 /** Neighbours read per combat tick (nearest first). */

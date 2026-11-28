@@ -67,10 +67,13 @@ describe('FleetCommandSubsystem', () => {
     add('s', 'alice', 0, -300);
     add('w', 'alice', -300, 0);
     sys.applyOrder('alice', ['n', 'm', 's', 'w'], { kind: 'move', x: 5000, y: 0 });
-    expect([...issued].sort(), 'each ship is told its own order').toEqual(['m', 'n', 's', 'w']);
+    // Form up, then go (F3): the first of the equal hulls leads the Move; the
+    // others follow it and keep their own slot Move for the arrival.
+    expect([...issued], 'the leader is told the Move').toEqual(['n']);
+    expect(sys.squadOf('w')!.leaderId).toBe('n');
     const spacing = shipTuning(FIGHTER.kind).flockSeparation;
     const pts = ['n', 'm', 's', 'w'].map((id) => {
-      const o = sys.ordersOf(id)!.order!;
+      const o = sys.statusFor('alice').find((s) => s.id === id)!.order!;
       expect(o.kind).toBe('move');
       return o as { x: number; y: number };
     });

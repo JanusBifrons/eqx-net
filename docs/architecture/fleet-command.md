@@ -232,7 +232,7 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     layout, so its followers keep the pack. Lock:
     `HostileDroneBehaviour.flockSlots.test.ts` (holds a slot through a 90°
     turn at the leader's speed; the slotless pack does not),
-    `squadFollowSlot.test.ts`. Not yet: form up before the go (F3).
+    `squadFollowSlot.test.ts`. Form up before the go: F3, below.
   - **Formation picker (formations F4):** the Move `fleet_order` carries an
     optional `shape` (`FleetFormationShapeSchema`, a `z.enum` over the
     shared list; refused on any other order kind; absent = Wedge, so an old
@@ -249,14 +249,20 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     shape and opens the `formation` sub-set IN the honeycomb (the four shapes
     plus Back, current lit, the Stance sub-set's pattern); a pick holds it and
     returns to the orders. On desktop the left strip draws the same fly-out.
-    Not yet: the shape is not stored on the SQUAD (a squad's Move goes to its
-    leader only, so its members' follow slots stay Wedge), so it is not
-    persisted either; that lands with or after F3, with a split of
-    `FleetCommandSubsystem.ts` (at its cap). Lock:
+    The picked shape rides the F3 TEMPORARY squad too: `formTemp` stores it
+    on the squad (`FleetSquad.shape`), the followers' slots come from it
+    (`followSquadLeader` → `squadFollowSlot`, `wingmanPilots.ts`) and so
+    does the leader-wait's gap (`formUpGap`). `keepShape` makes no
+    temporary squad (no fixed slots): each ship flies its own slot Move. Not
+    yet: a standing squad (`form_squad`) has no shape of its own (a Move to
+    it goes to its leader; its members keep Wedge slots), and no shape is
+    saved. Lock:
     `FleetCommandSubsystem.shape.test.ts` (schema = shared list, every shape
     reaches `spreadMoveSlots`, absent = Wedge, a bad shape is dropped as
     malformed), `shipActionsClient.fleet.test.ts` (every shape passes the
-    server schema), `fleetFormationHex.test.tsx`, `gameRafLoop.orders.test.ts`.
+    server schema), `fleetFormationHex.test.tsx`, `gameRafLoop.orders.test.ts`,
+    `FleetCommandSubsystem.formUpShape.test.ts` (a Line abreast Move's followers
+    hold line-abreast slots beside the leader).
   - **Group Move pace (formations F1):** one Move to ships of different
     speeds flies the group at its slowest ship's NO-BOOST top speed
     (`makePilotHandling(...).cruiseSpeed`, upgrades in): each ship's speed
@@ -267,6 +273,39 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     sub-cap's boosted top speed is about twice its thrust-only speed: a
     slowest ship left at fraction 1 would boost away from the rest. Every
     paced fraction is below 1, so no paced ship boosts on that Move.
+  - **Form up, then go (formations F3):** a Move on 2+ LOOSE ships (none in
+    a squad, at most `FLEET_SQUAD_MAX`) makes a TEMPORARY squad on the squad
+    path, not a second grouping structure: a `SquadState` with
+    `temporary: true` and a `formUp` record, pooled in
+    `FleetCommandSubsystem.tempPool` (ids `tmp-<n>`), built by `formTemp`
+    after the slots (`spreadMoveSlots`) and pace (F1) are set
+    (`fleet/fleetFormUp.ts` `layOutTempSquad`). The largest hull
+    (`flockSeparation`; ties to the first mover) leads: it takes the lead
+    slot (the goal) and the Move. The others drop their order and follow
+    in their F2b slots, in the order of the slots the generator gave them,
+    so each still holds its own slot Move (`moveOrder`, paced) for the
+    arrival. Each tick `refreshSquads` → `stepTemp` measures the worst
+    follower-to-slot gap beside the leader's live pose (`formUpGap`, the
+    same `formationSlotOffset` + `formationSlotPoint` the follower flies)
+    and runs the leader-wait (`core/ai/formUpWait.ts`): the leader holds
+    (the hook gets its Move at speed 0, the stored order unchanged) until
+    every follower is within `FORM_UP_SLOT_TOL_MUL` spacings of its slot,
+    holds again past `FORM_UP_REGROUP_MUL` spacings, and stops waiting for
+    good after `FORM_UP_TIMEOUT_MUL` × the farthest follower's time at the
+    pace (the game clock, the `now` option). It dissolves (`dissolveTemp`)
+    when the leader's order is no longer its Move (arrived:
+    `completeHullTravel`; or replaced), when any member gets a new order or
+    mode (`applyOrder` / `setMode` / `formSquad`), or when a member leaves
+    (detach, even `keepSquad`). Then every follower flies its own Move to
+    its slot round the goal (the `spreadMoveSlots` layout) and arrival
+    completion guards it there; every mode resumes as before. Never saved
+    (`exportShip` / `exportSquads` skip it), never disbanded by the owner,
+    and the status line shows no squad (`squadId` null) and the follower's
+    slot Move as its order. `setMoveSpeed` re-paces the leader and the
+    followers' slot Moves. A player-made squad is never touched: a Move
+    that includes any squad member keeps the plain group Move (F2), and a
+    player squad has no leader-wait. Single-ship Moves are unchanged.
+    Lock: `formUpWait.test.ts`, `FleetCommandSubsystem.formUp.test.ts`.
   - **Holding the point:** inside `wingmanArrive` of its post a holding ship
     only brakes (no taps onto the exact point: with the nose kept, a sideways
     offset of a few units was never closed and the ship tapped forward and
