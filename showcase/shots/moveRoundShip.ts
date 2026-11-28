@@ -17,7 +17,8 @@ import { artSettled } from './capitals.js';
  *  1. hold still on the map, then drag a box round the fighter wing;
  *  2. tap the Move hex, then tap a point on the far side of the battleship,
  *     so the straight line from the wing to it runs through the hull;
- *  3. watch the wing fly round the battleship and settle on the point.
+ *  3. watch the wing fly round the battleship and reach the point (the
+ *     room's fleet is on Hunt, so from there it sets off hunting).
  * The camera is the command view's own at its zoom-out floor; the player
  * first pans the map up (a quick drag) so the stern and the open water
  * round it are in view. `?touchviz=1` draws the fingers.
@@ -81,7 +82,7 @@ export const moveRoundShip: Shot = {
     params: { shipKind: 'battleship', startMode: 'command', art: 'machined', fx: 'new', zoom: 0.03, touchviz: 1 },
   },
   hud: 'full',
-  durationMs: 60_000,
+  durationMs: 48_000,
   endsWithRun: true,
   async prepare(ctx) {
     const ok = await waitUntil(ctx, async () => {
@@ -115,7 +116,7 @@ export const moveRoundShip: Shot = {
     const hs = await ownHulls(page);
     const fighters = hs.filter((h) => h.kind === 'fighter');
     const bs = hs.find((h) => h.kind === 'battleship')!;
-    const boxPad = 14;
+    const boxPad = 32;
     const x0 = Math.min(...fighters.map((h) => h.sx)) - boxPad, x1 = Math.max(...fighters.map((h) => h.sx)) + boxPad;
     const y0 = Math.min(...fighters.map((h) => h.sy)) - boxPad, y1 = Math.max(...fighters.map((h) => h.sy)) + boxPad;
     const f = pad.finger();
@@ -142,7 +143,9 @@ export const moveRoundShip: Shot = {
     // Screen px per game unit and the y sign, from the live camera.
     const bS = (await screenOf(page, bs.x, bs.y))!, bX = (await screenOf(page, bs.x + 1000, bs.y))!, bY = (await screenOf(page, bs.x, bs.y + 1000))!;
     const kx = (bX.x - bS.x) / 1000, ky = (bY.y - bS.y) / 1000;
-    let gx = 0, gy = 0, best = -1;
+    // Nearest the middle of the open map wins, so the wing settles in view.
+    const mx = 0.36 * page.viewportSize()!.width, my = 0.55 * page.viewportSize()!.height;
+    let gx = 0, gy = 0, best = Infinity;
     let tap: { x: number; y: number } | null = null;
     const vw = page.viewportSize()!.width, vh = page.viewportSize()!.height;
     for (let sy = 0.25 * vh; sy <= 0.75 * vh; sy += 12) {
@@ -155,12 +158,13 @@ export const moveRoundShip: Shot = {
         // ... and the straight line wing → point runs through the hull.
         const lx = px - fx, ly = py - fy, ll = Math.hypot(lx, ly);
         if (Math.abs((bs.x - fx) * ly - (bs.y - fy) * lx) / ll > 0.5 * R) continue;
-        if (dB <= best) continue;
+        const dM = Math.hypot(sx - mx, sy - my);
+        if (dM >= best) continue;
         const clear = await page.evaluate(([cx, cy]) => {
           const el = document.elementFromPoint(cx, cy);
           return !!el && !!el.closest('[data-testid="game-surface"]');
         }, [sx, sy] as const).catch(() => false);
-        if (clear) { best = dB; gx = px; gy = py; tap = { x: sx, y: sy }; }
+        if (clear) { best = dM; gx = px; gy = py; tap = { x: sx, y: sy }; }
       }
     }
     if (tap) await pad.finger().tap(tap.x, tap.y);
@@ -179,7 +183,7 @@ export const moveRoundShip: Shot = {
     // 3. Watch: log each fighter's closest pass to the battleship's centre.
     const ids = new Set(fighters.map((h) => h.id));
     const minD = new Map<string, number>();
-    const end = Date.now() + 50_000;
+    const end = Date.now() + 36_000;
     let lastLog = 0;
     while (Date.now() < end) {
       const now = await ownHulls(page);
