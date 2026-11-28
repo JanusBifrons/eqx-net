@@ -546,44 +546,23 @@ export function structureRowsForTests(state: StructureRowsState, slice: readonly
 }
 
 /** Perf scene `base-flow`: a working player base whose cables carry flow every
- *  grid pulse. The Capital (pad west) feeds three arms through connectors:
- *  north and south each hold two Miners on rocks plus a three-Solar spur, east
- *  is five Solars, turned on end (300 u wide). 1490 power for 240 of Miners,
- *  so every Miner drills and its minerals ride the cables to the Capital each
- *  second. */
-function baseFlowArm(sy: 1 | -1): { kind: string; x: number; y: number }[] {
-  return [
-    { kind: 'connector', x: 0, y: 470 * sy },
-    { kind: 'miner', x: -350, y: 800 * sy },
-    { kind: 'miner', x: 350, y: 800 * sy },
-    { kind: 'connector', x: 0, y: 1000 * sy },
-    { kind: 'solar', x: -430, y: 1320 * sy },
-    { kind: 'solar', x: 430, y: 1320 * sy },
-    { kind: 'solar', x: 0, y: 1700 * sy },
-  ];
-}
+ *  grid pulse, laid on the deck (deck only s4): the Capital, four Miners and
+ *  eleven Solars (1370 power for 240 of Miners). Each Miner has a rock 500 u
+ *  out the back of its hex (inside its 800 u reach), so every Miner drills and
+ *  its minerals ride the cables to the Capital each second. */
+export const BASE_FLOW_PREBUILT = [
+  { kind: 'capital' },
+  ...Array.from({ length: 4 }, () => ({ kind: 'miner' }) as const),
+  ...Array.from({ length: 11 }, () => ({ kind: 'solar' }) as const),
+] as const;
+/** The laid base (what the room seeds). */
+export const BASE_FLOW_POSES = prebuiltPoses(BASE_FLOW_PREBUILT);
 export const BASE_FLOW_OPTS = {
-  prebuiltStructures: [
-    { kind: 'capital', x: 0, y: 0, rot: 90 },
-    ...baseFlowArm(1),
-    ...baseFlowArm(-1),
-    { kind: 'connector', x: 470, y: 0 },
-    // The relay before its flanking Solars: their cables fan out from the
-    // first connector, and the spine must stay a cable width clear of them.
-    { kind: 'connector', x: 1000, y: 0 },
-    { kind: 'solar', x: 800, y: -450, rot: 90 },
-    { kind: 'solar', x: 800, y: 450, rot: 90 },
-    // The end Solar first, a little below the axis so it takes the lower east
-    // face (one cable per connector socket); the upper flank's cable then has the
-    // upper east face, a cable width clear of it.
-    { kind: 'solar', x: 1700, y: -40, rot: 90 },
-    { kind: 'solar', x: 1300, y: 450, rot: 90 },
-    { kind: 'solar', x: 1300, y: -450, rot: 90 },
-  ],
+  deck: true,
+  prebuiltStructures: BASE_FLOW_PREBUILT,
   prebuiltStructuresOwner: 'perf-base',
-  /** One rock beside each Miner (≈ 500 u, inside its 800 u range). */
-  scenarioAsteroids: [
-    { x: -750, y: 1100, radius: 40 }, { x: 750, y: 1100, radius: 40 },
-    { x: -750, y: -1100, radius: 40 }, { x: 750, y: -1100, radius: 40 },
-  ],
+  scenarioAsteroids: BASE_FLOW_POSES.filter((p) => p.kind === 'miner').map((m) => {
+    const r = ((m.rot ?? 0) * Math.PI) / 180;
+    return { x: m.x - 500 * Math.sin(r), y: m.y + 500 * Math.cos(r), radius: 40 };
+  }),
 };

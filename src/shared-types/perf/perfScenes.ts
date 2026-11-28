@@ -250,41 +250,42 @@ export const PERF_SCENES: readonly PerfScene[] = [
   {
     // Structure restyle 0d: socket cables flow (comets) only on a grid pulse,
     // so a quiet NPC base measures nothing. Four Miners drill rocks and haul
-    // minerals to the Capital every second along 21 cables, the base filling
-    // the view. A/B: `--base-params fx=classic` (no cable flow).
+    // minerals to the Capital every second along the deck's cables (deck only
+    // s4: laid by the base generator; the camera holds the Capital and the
+    // Miner hex). A/B: `--base-params fx=classic` (no cable flow).
     id: 'base-flow',
-    title: 'A working player base: Miners feed the Capital along 21 flowing cables',
+    title: 'A working player base: Miners feed the Capital along flowing cables',
     room: { droneCount: 0, asteroidConfig: [], sectorFeatures: [], sceneScript: [{ atMs: 30_000, action: 'end' }] },
     prebuiltLayout: 'base-flow',
-    spawn: { x: -1400, y: 0 },
-    camera: { x: 300, y: 0, zoom: 0.45 },
+    spawn: { x: 2750, y: 0 },
+    camera: { x: 1950, y: 0, zoom: 0.2 },
     durationMs: 30_000,
     minSwarm: 20,
   },
   {
     // Plan step 4I: the Sunday base loop on a phone. The pilot's own base
-    // (adopted on join) in sol-prime's belt clearing: Capital, 3 Solars, a
-    // Shipyard building an Interceptor (40 s cycle, so the build animates the
-    // whole window), Refinery, Cargo Bay, Turret, two Shield Pylons and their
-    // wall; a Mining Skiff and two Interceptors of the pilot's parked beside it.
-    // Teleporter redesign T6: a powered Teleporter pair and an Ancients' gate
-    // east of the Shipyard; the camera sits 1,100 u further east than before so
-    // the gate is on a sideways phone's screen too.
+    // (adopted on join), a fenced deck base in sol-prime's centre clearing
+    // (deck only s4): Capital, 12 Solars, a Shipyard building an Interceptor
+    // (40 s cycle, so the build animates the whole window), Refinery, Cargo
+    // Bay, the shield fence with its wall up and the Turret on a bastion; a
+    // Mining Skiff and two Interceptors of the pilot's parked inside the fence.
+    // A powered Teleporter pair west of the Capital and an Ancients' gate past
+    // the fence; the camera holds pads and gate on a sideways phone's screen.
     // The no-field arm: `--base HEAD --base-env EQX_SCENE_GALAXY_FIELD=0`.
     id: 'base-loop',
     title: 'The Sunday-loop base in an asteroid sector: Shipyard building, shield wall up, teleporters by a gate',
     room: {
       droneCount: 0, asteroidConfig: [], sectorFeatures: [],
       sceneScript: [
-        { atMs: 0, action: 'fleet', tag: 'skiff', kind: 'mining-skiff', count: 1, x: 95_500, y: 80_100, stance: 'holdFire' },
-        { atMs: 0, action: 'fleet', tag: 'wing', kind: 'interceptor', count: 2, x: 95_500, y: 79_700, spread: 150, stance: 'holdFire' },
+        { atMs: 0, action: 'fleet', tag: 'skiff', kind: 'mining-skiff', count: 1, x: -1500, y: -3250, stance: 'holdFire' },
+        { atMs: 0, action: 'fleet', tag: 'wing', kind: 'interceptor', count: 2, x: -1250, y: -4000, spread: 150, stance: 'holdFire' },
         { atMs: 30_000, action: 'end' },
       ],
     },
     prebuiltLayout: 'base-loop',
     galaxyField: 'sol-prime',
-    spawn: { x: 95_600, y: 80_600 },
-    camera: { x: 98_026, y: 80_199, zoom: 0.32 },
+    spawn: { x: -1250, y: -2750 },
+    camera: { x: -3000, y: -2785, zoom: 0.125 },
     durationMs: 30_000,
     minSwarm: 14,
   },
