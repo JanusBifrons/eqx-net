@@ -29,8 +29,8 @@
  *      chamfered outline (every non-hex family in the house look) the short
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
- *   5. Landing pads: a kind with a `keepClear` pad (the freight dock, the
- *      Capital's crane bay) has NO socket on its pad side (owner: no
+ *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
+ *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
  *      facing the pad is dropped whole, and so is any socket sitting on the
  *      pad or whose outward ray runs into it. The pad is solid to cables
@@ -43,7 +43,7 @@
  */
 import { GATE_POSTS, AIRLOCK_POSTS } from './gatePosts.js';
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
-import { TELEPORTER_KINDS, padPostCenters, padPostHalf, padPostNormals, type TeleporterKind } from '../teleport.js';
+import { TELEPORTER_KINDS, padPostCenters, padPostNormals, padTowerReach, type TeleporterKind } from '../teleport.js';
 import { STRUCTURE_OUTLINE_FAMILY, structureOutline } from './outline.js';
 import { structureLocalToWorld } from './geometry.js';
 import type { StructureKindId } from './types.js';
@@ -170,14 +170,16 @@ function postSockets(posts: readonly (readonly [number, number])[]): readonly St
 
 /** A teleporter pad: one socket per post (a chamber's tower), on its outer
  *  face; `padPostNormals` gives the face (a square chamber's side, a hex
- *  chamber's radius, S7; a plate chamber's petal, P10). */
+ *  chamber's radius, S7; a plate chamber's petal tip, S7b). A polygon
+ *  chamber's towers are axis-square while their normals slant, so the socket
+ *  sits where the normal leaves the tower (`padTowerReach`). */
 function padSockets(kind: TeleporterKind): readonly StructureSocket[] {
   const posts = padPostCenters(kind);
   const normals = padPostNormals(kind);
-  const half = padPostHalf(kind);
   return Object.freeze(posts.map(([x, y], i) => {
     const [nx, ny] = normals[i]!;
-    return freezeSocket(x + nx * half, y + ny * half, nx, ny);
+    const reach = padTowerReach(kind, nx, ny);
+    return freezeSocket(x + nx * reach, y + ny * reach, nx, ny);
   }));
 }
 

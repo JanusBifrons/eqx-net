@@ -40,13 +40,24 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
  *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  17→18 (structure-shapes S9): CAPITAL loses its crane bay `keepClear` pad
+ *  (hover drop instead). A smaller keep-clear area cannot cause an overlap,
+ *  so no kind is wiped (`STRUCTURE_KIND_WIPES[18] = []`); cables re-derive
+ *  on restore (auto-connect sweep, `socketReseat`), so the Capital's shifted
+ *  socket indices need no migration.
+ *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
+ *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
+ *  option-B parts, so their footprint grows; a saved one could overlap.
+ *  20→21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
+ *  plus two corner wedges), footprint 960×600 → 960×1008: an old yard could
+ *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`).
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
- *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18–22 are the
- *  sibling structure-shapes slices' bumps.
- *  →26 (structure shapes P10): TELEPORTER_LARGE becomes the plate chamber,
- *  2120×2120 → 3451×3638 (`STRUCTURE_KIND_WIPES[26]`). 24–25 are left for
- *  the sibling slices; the conductor merges the numbers. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 26;
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
+ *  are the sibling structure-shapes slices' bumps.
+ *  →30 (structure shapes S7b): TELEPORTER_LARGE becomes the plate chamber,
+ *  2120×2120 → 3347×3638 (`STRUCTURE_KIND_WIPES[30]`). 24–29 are the
+ *  sibling slices' bumps (Capital, Solar, power, heavy industry, defence, freight). */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 30;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

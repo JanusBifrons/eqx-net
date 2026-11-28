@@ -13,7 +13,10 @@ import {
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
-import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
+import {
+  FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, TELEPORTER_KINDS, flowerTowerReach, hexTowerReach, isHexPadKind,
+  padHalfExtent, padPostCenters,
+} from '../../shared-types/teleport.js';
 
 type P = { x: number; y: number };
 
@@ -110,7 +113,8 @@ describe('structureSockets', () => {
 
   it('every landing-pad kind (keepClear): no socket on, facing or pointing into its pad', () => {
     const padKinds = STRUCTURE_KINDS_LIST.filter((k) => k.keepClear !== undefined).map((k) => k.id);
-    expect(padKinds).toEqual(expect.arrayContaining(['freight_dock', 'capital']));
+    // structure-shapes S9: the Capital lost its crane bay (hover drop).
+    expect(padKinds).toEqual(['freight_dock']);
     for (const id of padKinds) {
       const pad = getStructureKind(id).keepClear!;
       const sockets = structureSockets(id);
@@ -182,16 +186,18 @@ describe('teleporter chamber sockets (redesign T1)', () => {
     expect(s.ny).toBeCloseTo(e[3]!, 9);
   };
 
-  it('large teleporter: one stud per tower outer face, none on a doorway', () => {
-    const w = 980 / 3;
-    const want = [
-      [-980, -1060, 0, -1], [1060, -980, 1, 0], [1060, -w, 1, 0], [1060, w, 1, 0],
-      [980, 1060, 0, 1], [-1060, 980, -1, 0], [-1060, w, -1, 0], [-1060, -w, -1, 0],
-    ];
+  it('large teleporter (S7b plate chamber): one socket per tower, on its hull along the petal tip, none on a doorway', () => {
     const got = structureSockets('teleporter_large');
-    expect(got.length).toBe(want.length);
-    got.forEach((s, i) => near(s, want[i]!));
-    for (const s of got) if (s.ny !== 0) expect(Math.abs(s.x)).toBeGreaterThanOrEqual(450);
+    expect(got.length).toBe(FLOWER_TOWER_CENTERS.length);
+    got.forEach((s, i) => {
+      const [tx, ty] = FLOWER_TOWER_CENTERS[i]!, [nx, ny] = FLOWER_TOWER_NORMALS[i]!;
+      const k = flowerTowerReach(nx, ny);
+      near(s, [tx + nx * k, ty + ny * k, nx, ny]);
+      // The ±x towers face straight out (their flat face, 66.5); the slanted
+      // ones past the chamfer.
+      expect(k).toBeCloseTo(Math.abs(ny) < 1e-9 ? FLOWER_TOWER_SIDE / 2 : 76.79, 2);
+      expect(Math.abs(s.y)).toBeLessThan(padHalfExtent('teleporter_large') - 600); // far from the doorway ends
+    });
   });
 
   it('small teleporter and transit pad (S7 hex chamber): one socket on each corner tower, facing out', () => {
@@ -202,7 +208,11 @@ describe('teleporter chamber sockets (redesign T1)', () => {
         const a = (i * Math.PI) / 3;
         expect(Math.hypot(s.nx, s.ny)).toBeCloseTo(1);
         expect(Math.atan2(s.ny, s.nx)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 2);
-        expect(Math.hypot(s.x, s.y)).toBeCloseTo(582, 0); // tower ring 542 + half the 80 tower
+        // Where the radius leaves the tower: its outer face (582) at the ±x
+        // towers, the flat ±y face of the square tower at the slanted ones.
+        const [tx, ty] = padPostCenters(k as 'teleporter')[i]!;
+        expect(Math.hypot(s.x - tx, s.y - ty)).toBeCloseTo(hexTowerReach(s.nx, s.ny), 6);
+        expect(Math.hypot(s.x, s.y)).toBeCloseTo(i % 3 === 0 ? 582 : 588, 0);
       });
     }
   });

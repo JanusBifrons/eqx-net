@@ -99,8 +99,8 @@ export const TELEPORTER_LARGE: StructureKind = {
   displayName: 'Large Teleporter',
   description:
     'A massive pad paired with one partner, sized for the largest hulls. A jump swaps whatever sits on both pads. Charges from spare power.',
-  radius: 2508, // bounding circle of the 3451×3638 footprint
-  footprint: { w: 3451, h: 3638 },
+  radius: 2472, // bounding circle of the 3347×3638 footprint
+  footprint: { w: 3347, h: 3638 },
   deckSlot: 'plate',
   maxHealth: 8000,
   maxConnections: 1,

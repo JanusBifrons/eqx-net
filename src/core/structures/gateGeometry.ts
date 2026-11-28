@@ -30,9 +30,9 @@ import {
 } from '../../shared-types/structureKinds/gatePosts.js';
 import { PAD_SPECS, TELEPORTER_KINDS, isPadChamberKind, isPolyPadKind, isTeleporterKind, padChamberParts, padPostCenters } from '../../shared-types/teleport.js';
 import { padChamberWalls } from './padChamber.js';
-import { STRUCTURE_KINDS } from '../../shared-types/structureKinds/lookup.js';
 import { structureLocalToWorld } from '../../shared-types/structureKinds/geometry.js';
-import { SHIPYARD_SLIP_HALF_W, SHIPYARD_SLIP_X0 } from '../articulation/rigs/heavyIndustry.js';
+import { structureParts } from '../../shared-types/structureKinds/outline.js';
+import { SHIPYARD_SLIP_HALF_W } from '../articulation/rigs/heavyIndustry.js';
 import { getShipKind, isShipKindId } from '../../shared-types/shipKinds.js';
 import { tuningFor } from '../../shared-types/shipScale/lookup.js';
 
@@ -126,19 +126,21 @@ const PAD_BOXES: Readonly<Record<string, readonly LocalBox[]>> = Object.freeze(
   ),
 );
 
-/** Shipyard (loop 3M): the stern headhouse and the two sides are solid; the
- *  slipway down the middle (|y| < SHIPYARD_SLIP_HALF_W, stern end of the slip
- *  to the bow edge) is open, like a teleporter pad, so a finished hull printed
- *  on the keel flies out of the bow mouth (+x) without touching the frame. */
-const SHIPYARD_BOXES: readonly LocalBox[] = (() => {
-  const { w, h } = STRUCTURE_KINDS.shipyard.footprint;
-  const hw = w / 2, hh = h / 2, sideH = (hh - SHIPYARD_SLIP_HALF_W) / 2, sideW = (hw - SHIPYARD_SLIP_X0) / 2;
-  return Object.freeze([
-    { cx: (-hw + SHIPYARD_SLIP_X0) / 2, cy: 0, hw: (SHIPYARD_SLIP_X0 + hw) / 2, hh },
-    { cx: SHIPYARD_SLIP_X0 + sideW, cy: SHIPYARD_SLIP_HALF_W + sideH, hw: sideW, hh: sideH },
-    { cx: SHIPYARD_SLIP_X0 + sideW, cy: -(SHIPYARD_SLIP_HALF_W + sideH), hw: sideW, hh: sideH },
-  ]);
-})();
+/** Shipyard (loop 3M, structure shapes S5): its solid parts are its option-B
+ *  `structureParts` (one source, `outline.ts`): the stern headhouse, the two
+ *  sides and the hex's two corner wedges. The slipway down the middle
+ *  (|y| < SHIPYARD_SLIP_HALF_W, stern end of the slip to the bow edge) is open,
+ *  like a teleporter pad, so a finished hull printed on the keel flies out of
+ *  the bow mouth (+x) without touching the frame. The collider and hits use
+ *  the exact polygons (`gateColliderParts`); these boxes are each part's
+ *  bbox (exact for the frame, a bound for a wedge) for the axis-box readers
+ *  only (`gateWorldAxisBoxes`). */
+const SHIPYARD_PARTS = structureParts('shipyard');
+const SHIPYARD_BOXES: readonly LocalBox[] = Object.freeze(SHIPYARD_PARTS.map((part) => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const v of part) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
+  return Object.freeze({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2, hh: (y1 - y0) / 2 });
+}));
 
 /** Does a `hullKind` hull, shield bubble and all (#18: its tuning's
  *  `shieldPad`), fit down the Shipyard's open slipway? The sub-caps do; a
@@ -324,7 +326,8 @@ const PART_CACHE = new Map<string, readonly [readonly Part[], readonly Part[]]>(
 /**
  * The solid collider parts of a gate, pad or the Shipyard (`gateColliderBoxes`)
  * as CCW POLYGONS in the kind frame, frozen and shared (never mutate). Every
- * part is a rectangle but a polygon chamber's (`padChamberParts`); the physics body, weapon hits and line of sight
+ * part is a rectangle bar the Shipyard's wedges and a polygon chamber's
+ * (`padChamberParts`); the physics body, weapon hits and line of sight
  * all read these. `mirror` flips local x (build mirror; the Shipyard's parts
  * are lopsided), the winding kept CCW. null ⇒ the structure is its footprint.
  */
@@ -337,7 +340,11 @@ export function gateColliderParts(kind: string | null | undefined, mirror?: bool
   if (!boxes) return null;
   let e = PART_CACHE.get(kind!);
   if (e === undefined) {
-    const build = (f: number): readonly Part[] => Object.freeze(boxes.map((b) => Object.freeze(boxPolygon(f * b.cx, b.cy, b.hw, b.hh).map((v) => Object.freeze(v)))));
+    // The Shipyard's parts are polygons (its wedges); a mirror flips x and so
+    // reverses the order to keep CCW. Every other kind's parts are its boxes.
+    const build = (f: number): readonly Part[] => kind === 'shipyard'
+      ? Object.freeze(SHIPYARD_PARTS.map((p) => { const q = p.map((v) => Object.freeze({ x: f * v.x, y: v.y })); return Object.freeze(f < 0 ? q.reverse() : q); }))
+      : Object.freeze(boxes.map((b) => Object.freeze(boxPolygon(f * b.cx, b.cy, b.hw, b.hh).map((v) => Object.freeze(v)))));
     e = [build(1), build(-1)];
     PART_CACHE.set(kind!, e);
   }

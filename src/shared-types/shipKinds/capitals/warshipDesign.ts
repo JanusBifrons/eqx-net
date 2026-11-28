@@ -273,7 +273,7 @@ export function warshipDesign(id: CapitalClassId, style: CapitalStyle, map: Capi
   for (const [t0, t1, w] of s.superstructure) part(rect(0, yAt((t0 + t1) / 2), B * w, L * (t1 - t0)), s.colors.upper, 'superstructure');
   for (const [tt, len, w] of s.stacks) part(rect(0, yAt(tt), B * w, L * len, 0.45), s.colors.stack, 'stack');
   // Quad-40 mm AA: working mounts in their tubs (review round 2026-11-07).
-  // Four barrels firing in turn (laser bolts), facing outboard; they engage
+  // Four barrels firing in turn (`aa_bolt`: the laser bolt at a capital's ~3 km reach), facing outboard; they engage
   // only small craft and, traverse-limited, struggle against close, crossing
   // targets (core/combat/mountTargeting.ts).
   AA[id].forEach(([tt, xb], i) => {
@@ -283,7 +283,7 @@ export function warshipDesign(id: CapitalClassId, style: CapitalStyle, map: Capi
       mounts.push({
         id: `aa-${side > 0 ? 's' : 'p'}${i + 1}`, localX: cx, localY: L / 2 - tt * L,
         baseAngle: side > 0 ? -Math.PI / 2 : Math.PI / 2, arcMin: -1.6, arcMax: 1.6,
-        rotationSpeed: AA_TRAVERSE, weaponId: 'laser', size: 'AA', barrels: 4,
+        rotationSpeed: AA_TRAVERSE, weaponId: 'aa_bolt', size: 'AA', barrels: 4,
       });
     }
   });

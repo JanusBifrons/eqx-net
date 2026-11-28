@@ -232,6 +232,19 @@ export class ShieldWallManager {
     return any;
   }
 
+  /** Structure-shapes S10 — the longest stun left (ms, 0 = none) on any of
+   *  emitter `id`'s walls: the per-emitter summary its room row carries
+   *  (`stunFill`). Walls are few; no allocation. */
+  stunRemainingMsFor(id: string, nowMs: number): number {
+    let left = 0;
+    for (const w of this.walls.values()) {
+      if (w.postA !== id && w.postB !== id) continue;
+      const ms = w.stunnedUntilMs - nowMs;
+      if (ms > left) left = ms;
+    }
+    return left;
+  }
+
   /**
    * If a blocking wall lies along a shot's UNIT ray within `maxDist`, absorb
    * the shot at the NEAREST such wall (apply its grid-power damage model) and

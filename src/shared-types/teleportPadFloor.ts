@@ -84,9 +84,54 @@ function towerPart(cx: number, cy: number): ReadonlyArray<Pt> {
   ]);
 }
 
+/** How far a ray from a corner tower's centre along the unit (nx, ny)
+ *  runs before it leaves the tower (its chamfered square, `towerPart`): the
+ *  radial cable socket sits there, on the tower's outer hull. 40 straight out
+ *  at the ±x towers; past the flat face at the slanted ones. */
+export function hexTowerReach(nx: number, ny: number): number {
+  return towerReach(HEX_TOWER_SIDE, HEX_TOWER_CHAMFER, nx, ny);
+}
+
+/** `hexTowerReach` for any chamfered square tower (side, chamfer): the plate
+ *  chamber's towers (`flowerTowerReach`) read the same rule. */
+function towerReach(side: number, chamfer: number, nx: number, ny: number): number {
+  const h = side / 2, ax = Math.abs(nx), ay = Math.abs(ny);
+  const cut = (2 * h - chamfer) / (ax + ay);
+  return Math.min(ax > 0 ? h / ax : Infinity, ay > 0 ? h / ay : Infinity, cut);
+}
+
+/** Keep the side of `poly` where n · p ≤ d (Sutherland–Hodgman, one plane). */
+function clipPlane(poly: ReadonlyArray<{ x: number; y: number }>, nx: number, ny: number, d: number): Array<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const sa = nx * a.x + ny * a.y - d, sb = nx * b.x + ny * b.y - d;
+    if (sa <= 0) out.push(a);
+    if ((sa <= 0) !== (sb <= 0)) {
+      const t = sa / (sa - sb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+
+/** A wall part ended at the corner towers: cut at each tower's radial outer
+ *  face (ring + half the side). The hull hex's corners (599 u) lie past the
+ *  towers (582 u), so an uncut wall would poke a thin tip out beyond its
+ *  tower, over the tower's radial cable socket. */
+function endAtTowers(poly: ReadonlyArray<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+  let out = poly.slice();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    out = clipPlane(out, Math.cos(a), Math.sin(a), HEX_TOWER_RING + HEX_TOWER_SIDE / 2);
+  }
+  return out;
+}
+
 /** The hex chamber's solid parts, kind frame, every one convex and CCW: the
  *  four slanted walls, the four door-side stubs (doorway edge to the hex
- *  corner) and the six towers. THE one source: the B shape table
+ *  corner), each ended at the corner towers (`endAtTowers`), and the six
+ *  towers. THE one source: the B shape table
  *  (`outline.ts`), the collider (`gateColliderParts`) and the hit parts all
  *  read it. Symmetric about both axes, so a build mirror changes nothing. */
 export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
@@ -101,14 +146,68 @@ export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
       const [ix, ox] = i === 1 ? [i0.x, o0.x] : [i1.x, o1.x];
       const right = [{ x: d, y: s * ri }, { x: ix, y: s * ri }, { x: ox, y: s * ro }, { x: d, y: s * ro }];
       const left = right.map((p) => ({ x: -p.x, y: p.y }));
-      for (const poly of [right, left]) out.push(freeze(ccw(poly)));
+      for (const poly of [right, left]) out.push(freeze(ccw(endAtTowers(poly))));
     } else {
-      out.push(freeze(ccw([i0, o0, o1, i1])));
+      out.push(freeze(ccw(endAtTowers([i0, o0, o1, i1]))));
     }
   }
   for (const [x, y] of HEX_TOWER_CENTERS) out.push(towerPart(x, y));
   return Object.freeze(out);
 })();
+
+// ── Telescoping blast doors (structure shapes D1) ───────────────────────────
+//
+// The owner's pick (board 0b · A, `diag/structure-shapes/src/door.part.js`):
+// the stub beside a hex doorway is only 71 u (doorway edge 160 to the corner
+// tower's inner face 231), too short for a 160 leaf. So each leaf is three
+// nested SECTIONS. Shut, they run edge to edge across their half of the
+// doorway, overlapping at the seams, staggered a little across the wall. Open,
+// all three sit stacked three deep in the stub pocket, clear of the tower.
+// Each section slides in a straight line from its shut place to its open one
+// (the rig's slide joint), so the inner section travels farthest and the
+// shut part of a moving door stays covered with no gap.
+//
+// Geometry below is for the RIGHT leaf (+x) of the +y doorway; the other
+// three leaves are its mirror images in x and y. `y` here is the local y of
+// the section's centre; "outward" is +y (space side of the +y doorway).
+
+/** Nested sections per hex door leaf. */
+export const HEX_DOOR_SECTIONS = 3;
+/** One section's thickness across the wall (local y). Three stacked = 54,
+ *  inside the 80 wall band. */
+export const HEX_DOOR_SECTION_THICKNESS = 18;
+/** One section's length: a third of the leaf plus 6 of seam overlap. */
+export function chamberDoorSectionLen(doorHalf: number): number {
+  return doorHalf / HEX_DOOR_SECTIONS + 6;
+}
+export const HEX_DOOR_SECTION_LEN = chamberDoorSectionLen(HEX_CHAMBER_DOOR_HALF);
+/** Gap between the doorway edge and the open stack. */
+export const HEX_DOOR_POCKET_GAP = 4;
+/** Shut sections step this far across the wall, one to the next. */
+const HEX_DOOR_SHUT_STAGGER = 4;
+/** The wall band's centre line (local |y| of the doorway sides). */
+export const HEX_DOOR_LINE = (HEX_CHAMBER_FLOOR + HEX_CHAMBER_OUTER) / 2;
+
+/**
+ * Centre of section `i` (0 = innermost, at the doorway centre line; the last
+ * at the jamb) of the right leaf of the +y doorway, shut (`open` false) or
+ * fully open, in the kind frame. Shut: the sections tile [0, door half] with
+ * equal seam overlaps; open: all at the same x, stacked across the band.
+ */
+export function hexDoorSectionCentre(i: number, open: boolean): { x: number; y: number } {
+  return chamberDoorSectionCentre(HEX_CHAMBER_DOOR_HALF, HEX_DOOR_LINE, i, open);
+}
+
+/** `hexDoorSectionCentre` for any polygon chamber: half doorway `doorHalf`,
+ *  wall band centre line `line` (the plate chamber: `FLOWER_DOOR_LINE`). */
+export function chamberDoorSectionCentre(doorHalf: number, line: number, i: number, open: boolean): { x: number; y: number } {
+  const n = HEX_DOOR_SECTIONS, len = chamberDoorSectionLen(doorHalf), mid = (n - 1) / 2;
+  if (open) {
+    return { x: doorHalf + HEX_DOOR_POCKET_GAP + len / 2, y: line + (mid - i) * HEX_DOOR_SECTION_THICKNESS };
+  }
+  const step = (doorHalf - len) / (n - 1);
+  return { x: i * step + len / 2, y: line + (mid - i) * HEX_DOOR_SHUT_STAGGER };
+}
 
 function ccw<T extends { x: number; y: number }>(poly: T[]): T[] {
   let a = 0;
@@ -204,20 +303,43 @@ const FLOWER_FLOOR_MAX_Y = FLOWER_CHAMBER_FLOOR_POLY.reduce((m, p) => Math.max(m
  *  one's outward normal: its petal centre to its tip (the tip's bisector). */
 const FLOWER_TOWERS = (() => {
   const mid = insetPoly(PLATE_OUTLINE, FLOWER_TOWER_INSET);
-  const towers: Array<{ c: readonly [number, number]; n: readonly [number, number] }> = [];
+  const towers: Array<{ v: number; c: readonly [number, number]; n: readonly [number, number] }> = [];
   for (let i = 0; i < mid.length; i++) {
     if (i % 3 === 2 || i === 0 || i === 1 || i === 9 || i === 10) continue; // notches; tips beside the doors
     const k = Math.floor(i / 3), tip = PLATE_OUTLINE[i]!, m = mid[i]!;
     const nx = tip.x - PLATE_PITCH * Math.cos((k * Math.PI) / 3), ny = tip.y - PLATE_PITCH * Math.sin((k * Math.PI) / 3);
     const l = Math.hypot(nx, ny);
-    towers.push({ c: Object.freeze([Math.round(m.y), Math.round(m.x)] as const), n: Object.freeze([ny / l, nx / l] as const) });
+    towers.push({ v: i, c: Object.freeze([Math.round(m.y), Math.round(m.x)] as const), n: Object.freeze([ny / l, nx / l] as const) });
   }
   const ang = (c: readonly [number, number]): number => { const a = Math.atan2(c[1], c[0]); return a < 0 ? a + 2 * Math.PI : a; };
   towers.sort((a, b) => ang(a.c) - ang(b.c));
-  return { c: Object.freeze(towers.map((t) => t.c)), n: Object.freeze(towers.map((t) => t.n)) };
+  return { c: Object.freeze(towers.map((t) => t.c)), n: Object.freeze(towers.map((t) => t.n)), all: towers };
 })();
 export const FLOWER_TOWER_CENTERS: ReadonlyArray<readonly [number, number]> = FLOWER_TOWERS.c;
 export const FLOWER_TOWER_NORMALS: ReadonlyArray<readonly [number, number]> = FLOWER_TOWERS.n;
+
+/** How far a ray from a plate-chamber tower's centre along the unit (nx, ny)
+ *  runs before it leaves the tower (`hexTowerReach` for the bigger tower). */
+export function flowerTowerReach(nx: number, ny: number): number {
+  return towerReach(FLOWER_TOWER_SIDE, FLOWER_TOWER_CHAMFER, nx, ny);
+}
+
+/** The door wall's band centre line (local |y| of the doorway ends). */
+export const FLOWER_DOOR_LINE = FLOWER_CHAMBER_FLOOR + FLOWER_CHAMBER_WALL / 2;
+
+/** A plate-chamber wall (kind frame) ended at the towers on its own two
+ *  plate vertices: cut at each tower's outer face along its normal (centre +
+ *  half the side), as the hex walls (`endAtTowers`). Only its own towers: the
+ *  outline is concave, so one tower's plane would cut a far wall. */
+function flowerEndAtTowers(poly: ReadonlyArray<Pt>, v0: number, v1: number): Array<{ x: number; y: number }> {
+  let out: Array<{ x: number; y: number }> = poly.slice();
+  for (const t of FLOWER_TOWERS.all) {
+    if (t.v !== v0 && t.v !== v1) continue;
+    const [nx, ny] = t.n;
+    out = clipPlane(out, nx, ny, nx * t.c[0] + ny * t.c[1] + FLOWER_TOWER_SIDE / 2);
+  }
+  return out;
+}
 
 /** A chamfered square tower of side `side` at (cx, cy) as a CCW octagon. */
 function octTower(cx: number, cy: number, side: number, chamfer: number): ReadonlyArray<Pt> {
@@ -229,8 +351,10 @@ function octTower(cx: number, cy: number, side: number, chamfer: number): Readon
 }
 
 /** The plate chamber's solid parts, kind frame, every one convex and CCW: 16
- *  wall trapezoids along the keep line, 4 door stubs (the door edges' wall
- *  either side of each doorway) and 8 towers. THE one source: the B shape
+ *  wall trapezoids along the keep line, each ended at the towers on its own
+ *  corners (`flowerEndAtTowers`), 4 door stubs (the door edges' wall either
+ *  side of each doorway; the corners beside the doors have no tower) and 8
+ *  towers. THE one source: the B shape
  *  (`outline.ts`) and the collider (`gateColliderParts`) read it. Symmetric
  *  about both axes, so a build mirror changes nothing. */
 export const FLOWER_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
@@ -238,7 +362,7 @@ export const FLOWER_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
   const o = FLOWER_OUTER_PLATE, n = FLOWER_INNER_PLATE, d = FLOWER_CHAMBER_DOOR_HALF, len = o.length;
   for (let i = 0; i < len; i++) {
     const j = (i + 1) % len, o0 = o[i]!, o1 = o[j]!, i0 = n[i]!, i1 = n[j]!;
-    if (!FLOWER_DOOR_EDGES.includes(i)) { out.push(toKind([o0, o1, i1, i0])); continue; }
+    if (!FLOWER_DOOR_EDGES.includes(i)) { out.push(freeze(ccw(flowerEndAtTowers(toKind([o0, o1, i1, i0]), i, j)))); continue; }
     // A door edge (plate frame: x constant, y from o0.y to o1.y): a stub
     // from each end to the doorway jamb at y = ±d.
     const s0 = Math.sign(o0.y), s1 = Math.sign(o1.y);

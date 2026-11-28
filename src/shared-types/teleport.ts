@@ -15,6 +15,7 @@ import {
   FLOWER_CHAMBER_DOOR_HALF, FLOWER_CHAMBER_FLOOR, FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS,
   FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS,
   HEX_TOWER_SIDE, onFlowerFloor, onHexFloor, type PadFloor,
+  FLOWER_DOOR_LINE, HEX_DOOR_LINE, chamberDoorSectionCentre, chamberDoorSectionLen, flowerTowerReach, hexTowerReach,
 } from './teleportPadFloor.js';
 
 // The pad floors, the hex and plate chambers, the closing push and the arrival
@@ -22,9 +23,9 @@ import {
 export {
   FLOWER_CHAMBER_DOOR_HALF, FLOWER_CHAMBER_FLOOR, FLOWER_CHAMBER_FLOOR_POLY, FLOWER_CHAMBER_KEEP, FLOWER_CHAMBER_OUTLINE,
   FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE,
-  flowerFloorHalfWidth, onFlowerFloor,
+  flowerFloorHalfWidth, onFlowerFloor, flowerTowerReach, FLOWER_DOOR_LINE,
   HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
-  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
+  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, hexTowerReach, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
   type PadFloor,
 } from './teleportPadFloor.js';
 
@@ -116,6 +117,28 @@ export function padChamberParts(kind: string | null | undefined): ReadonlyArray<
   if (!isTeleporterKind(kind)) return null;
   const f = PAD_SPECS[kind].floor;
   return f === 'hex' ? HEX_CHAMBER_PARTS : f === 'flower' ? FLOWER_CHAMBER_PARTS : null;
+}
+
+/** How far a tower's cable socket sits from its centre along the unit (nx,
+ *  ny): where the ray leaves the tower hull (`hexTowerReach`,
+ *  `flowerTowerReach`); half the post on a square chamber. */
+export function padTowerReach(kind: TeleporterKind, nx: number, ny: number): number {
+  const f = PAD_SPECS[kind].floor;
+  return f === 'hex' ? hexTowerReach(nx, ny) : f === 'flower' ? flowerTowerReach(nx, ny) : PAD_SPECS[kind].post / 2;
+}
+
+/** A polygon chamber's door-section length (`chamberDoorSectionLen`). */
+export function padDoorSectionLen(kind: TeleporterKind): number {
+  return chamberDoorSectionLen(PAD_SPECS[kind].doorHalf);
+}
+
+/** Centre of telescoping section `i` of a polygon chamber's right leaf of the
+ *  +y doorway, shut or open, kind frame (`chamberDoorSectionCentre`): on the
+ *  wall band's centre line, open stacked beside the doorway (the plate
+ *  chamber: in the flat-side corner, where the door wall meets the next). */
+export function padDoorSectionCentre(kind: TeleporterKind, i: number, open: boolean): { x: number; y: number } {
+  const line = PAD_SPECS[kind].floor === 'flower' ? FLOWER_DOOR_LINE : HEX_DOOR_LINE;
+  return chamberDoorSectionCentre(PAD_SPECS[kind].doorHalf, line, i, open);
 }
 
 // ── Charge ──────────────────────────────────────────────────────────────────
@@ -283,11 +306,12 @@ export function isPadChamberKind(kind: string | null | undefined): kind is 'tele
  * Half-width of a chamber's doorway (local x; the doorways are the local ±y
  * ends): the pad's explicit `doorHalf`. 320 wide on the small pads (the
  * biggest non-capital hull, a cruiser, is 260 across with its shield) and 430
- * on the large pad (P10: the plate chamber); no capital fits through either.
- * A ship-scale test checks every hull against it (invariant #18). On the hex
- * chamber the stub beside the doorway is only 71 u (39 u on the plate
- * chamber): today's leaves overlap the towers / walls when open until the
- * telescoping leaves (D1).
+ * on the large pad (S7b: the plate chamber); no capital fits through either.
+ * A ship-scale test checks every hull against it (invariant #18). The stub
+ * beside a doorway is short (71 u on the hex chamber, 38 u at the floor on
+ * the plate chamber), so each leaf is three telescoping sections that stack
+ * in it (`padDoorSectionCentre`; on the plate chamber in the flat-side
+ * corner, where the door wall turns into the next wall).
  */
 export function padDoorwayHalf(kind: TeleporterKind): number {
   return PAD_SPECS[kind].doorHalf;

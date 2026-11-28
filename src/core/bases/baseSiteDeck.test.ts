@@ -126,4 +126,4 @@ describe('chooseBaseSite deck option (base platforms 24)', () => {
 });
 
 /** Taken with the spike tip's `baseSite.ts` before slice 24. */
-const FINGERPRINTS = ['e27b058', 'e27b058', 'a598701c', '59b5708a'];
+const FINGERPRINTS = ['d95e9cfa', 'd95e9cfa', '74164703', 'e1251148']; // structure-shapes S4: rows use the real footprint box
