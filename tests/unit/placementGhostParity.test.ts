@@ -32,7 +32,8 @@ function server() {
     clamp: (x, y) => ({ x, y }), nextId: () => `s-${n++}`, registry,
     getObstacles: () => [ROCK],
   });
-  // The base: a Capital (it has a crane-bay landing pad) and a turned freight dock.
+  // The base: a Capital (no pad since structure-shapes S9) and a turned freight
+  // dock (the only landing-pad kind).
   sub.place('p1', 'capital', 0, 0, { skipAutoConnect: true });
   sub.place('p1', 'freight_dock', -3000, 0, { skipAutoConnect: true, rot: 90 });
   return { sub, registry };

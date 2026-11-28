@@ -191,7 +191,7 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     await placeAndWait(harness, room, 'connector', 400, 0);
     const turret = await placeAndWait(harness, room, 'turret', 400, 175);
     // A miner far enough not to overlap, to push the grid negative.
-    const miner = await placeAndWait(harness, room, 'miner', 420, -220); // a link gap clear of the relay
+    const miner = await placeAndWait(harness, room, 'miner', 600, -330); // below the relay, a full cable gap clear of it and the Capital
     for (let i = 0; i < 400; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.get(turret)!.isConstructed).toBe(true);
     expect(internals.structureRegistry.get(miner)!.isConstructed).toBe(true);
