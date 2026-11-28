@@ -121,13 +121,32 @@ export const moveRoundShip: Shot = {
     await ctx.sleep(900);
     const fx = fighters.reduce((a, h) => a + h.x, 0) / fighters.length;
     const fy = fighters.reduce((a, h) => a + h.y, 0) / fighters.length;
-    const dx = bs.x - fx, dy = bs.y - fy, d = Math.hypot(dx, dy);
     const R = getShipKind('battleship').radius;
-    const past = R + 2500;
-    const gx = bs.x + (dx / d) * past, gy = bs.y + (dy / d) * past;
-    const tap = await screenOf(page, gx, gy);
+    // A player taps open map, never a HUD button: try points past the hull
+    // (the line from the wing still runs through it) until one is on the
+    // game surface and clear of the HUD.
+    const base = Math.atan2(bs.y - fy, bs.x - fx);
+    let gx = 0, gy = 0;
+    let tap: { x: number; y: number } | null = null;
+    search: for (const past of [R + 2500, R + 1800, R + 1200]) {
+      for (const off of [0, 0.25, -0.25, 0.5, -0.5]) {
+        const px = bs.x + Math.cos(base + off) * past, py = bs.y + Math.sin(base + off) * past;
+        // The straight line wing → point must cross the hull.
+        const lx = px - fx, ly = py - fy, ll = Math.hypot(lx, ly);
+        if (Math.abs((bs.x - fx) * ly - (bs.y - fy) * lx) / ll > 0.7 * R) continue;
+        const s = await screenOf(page, px, py);
+        if (!s) continue;
+        const clear = await page.evaluate(([sx, sy]) => {
+          const vw = window.innerWidth, vh = window.innerHeight;
+          if (sx < 40 || sy < 40 || sx > vw - 40 || sy > vh - 40) return false;
+          const el = document.elementFromPoint(sx, sy);
+          return !!el && !!el.closest('[data-testid="game-surface"]');
+        }, [s.x, s.y] as const).catch(() => false);
+        if (clear) { gx = px; gy = py; tap = s; break search; }
+      }
+    }
     if (tap) await pad.finger().tap(tap.x, tap.y);
-    else mark('goal point has no screen position: no tap');
+    else mark('no clear goal point across the battleship on screen: no tap');
     await ctx.sleep(400);
     // What the tap hit and what the client sent (the order, if any).
     const sent = await page.evaluate(([tx, ty]) => {
