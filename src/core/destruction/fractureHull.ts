@@ -107,11 +107,13 @@ export {
  *  the kill point as given). Each is byte-identical without a cut (v12:
  *  without `extraCuts`; v13: without a wide slice); detail and history in
  *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail.
- *  v14 (structure shapes S2c + S4 + S5 + S7): the power buildings', the heavy industry + mining kinds',
+ *  v14 (structure shapes S4 + S5 + S7): the heavy industry + mining kinds',
  *  the Shipyard's and the teleporter / transit pad's outer hull follows their
  *  option-B parts (S7: the one-hex chamber), so their break-up input changed
- *  (algorithm unchanged). */
-export const FRACTURE_ALGO_VERSION = 14;
+ *  (algorithm unchanged).
+ *  v16 (structure shapes A-power): the reactor, battery bank, battery and
+ *  connector outer hulls follow their option-B parts (15 is the Solar's). */
+export const FRACTURE_ALGO_VERSION = 16;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

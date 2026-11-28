@@ -18,7 +18,7 @@ const loop = (kind: string, x: number, y: number, more?: { rot?: number; recipe?
 export const BASE_LOOP_OPTS = {
   prebuiltStructures: [
     loop('capital', 0, 0, { rot: 90 }), loop('connector', 0, 380), loop('connector', 0, -380), loop('connector', 420, 0),
-    loop('solar', 450, 500), loop('solar', -450, 500), loop('solar', 450, -500),
+    loop('solar', 700, 800), loop('solar', -700, 800), loop('solar', 950, -950),
     loop('shipyard', 1000, 0, { recipe: 'build_interceptor' }),
     loop('refinery', -450, -600), loop('connector', 0, -950), loop('cargo_bay', -400, -1100),
     loop('turret', 300, -1100), loop('shield_pylon', -350, -1450), loop('shield_pylon', 350, -1450),

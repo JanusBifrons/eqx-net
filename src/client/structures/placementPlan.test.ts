@@ -65,26 +65,26 @@ beforeEach(() => {
 describe('plan then Build', () => {
   it('Place adds to the plan and sends nothing', () => {
     expect(place('solar', 100, 0)).toBe(true);
-    expect(place('battery', 600, 0)).toBe(true);
+    expect(place('battery', 900, 0)).toBe(true);
     expect(sent).toEqual([]);
     expect(getPlacementPlanCount()).toBe(2);
     expect(plannedPlacementAt(0)).toEqual({ kind: 'solar', x: 100, y: 0, rot: 0, mirror: false });
-    expect(plannedPlacementAt(1)).toMatchObject({ kind: 'battery', x: 600, y: 0 });
+    expect(plannedPlacementAt(1)).toMatchObject({ kind: 'battery', x: 900, y: 0 });
     expect(useUIStore.getState().placementKind).toBe('solar'); // placing goes on
   });
 
   it('Build sends ONE place_structures with every item in order, passing the server schema', () => {
     place('solar', 100, 0);
-    place('battery', 600, 0);
-    place('solar', 1100, 0);
+    place('battery', 900, 0);
+    place('solar', 1700, 0);
     expect(buildPlacementPlan()).toBe(true);
     expect(sent.map((s) => s.type)).toEqual(['place_structures']);
     const parsed = PlaceStructuresSchema.safeParse(sent[0]!.msg);
     expect(parsed.success).toBe(true);
-    expect(parsed.data!.items.map((i) => [i.kind, i.x])).toEqual([['solar', 100], ['battery', 600], ['solar', 1100]]);
+    expect(parsed.data!.items.map((i) => [i.kind, i.x])).toEqual([['solar', 100], ['battery', 900], ['solar', 1700]]);
     // In flight: no second send, no new plan items.
     expect(buildPlacementPlan()).toBe(false);
-    expect(place('solar', 1600, 0)).toBe(false);
+    expect(place('solar', 2500, 0)).toBe(false);
     expect(sent.length).toBe(1);
   });
 
@@ -104,8 +104,8 @@ describe('plan then Build', () => {
 
   it('a refused reply (matching batchId) keeps the plan and marks the refused indices', () => {
     place('solar', 100, 0);
-    place('battery', 600, 0);
-    place('solar', 1100, 0);
+    place('battery', 900, 0);
+    place('solar', 1700, 0);
     buildPlacementPlan();
     const id = lastBatchId();
     onPlaceStructuresRefused(id + 1, [{ index: 1 }]); // another batch's reply: ignored
@@ -123,7 +123,7 @@ describe('plan then Build', () => {
 
   it('only the placed reply with the matching batchId clears the plan; a timeout keeps it', () => {
     place('solar', 100, 0);
-    place('battery', 600, 0);
+    place('battery', 900, 0);
     buildPlacementPlan();
     const id = lastBatchId();
     onPlaceStructuresPlaced(id + 1); // a stale or foreign id: nothing happens

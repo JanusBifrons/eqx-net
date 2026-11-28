@@ -6,14 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { partBoxesPx, structureArtCoreScale, type PartBox } from './structurePartsArt.js';
-import { BANK_PARTS, REACTOR_PARTS, SOLAR_PARTS, kindGauges } from './structureStyleC.powerParts.js';
+import { BANK_PARTS, REACTOR_PARTS, kindGauges } from './structureStyleC.powerParts.js';
 import {
   STRUCTURE_B_SHAPES, getStructureKind, structureFootprintHalf, structureParts, type StructureKindId,
 } from '../../../shared-types/structureKinds.js';
 import type { Pts } from './structureStyleKit.js';
 
-const KINDS: readonly StructureKindId[] = ['reactor', 'battery_bank', 'solar'];
-const COUNTS: Record<string, number> = { reactor: REACTOR_PARTS.count, battery_bank: BANK_PARTS.count, solar: SOLAR_PARTS.count };
+const KINDS: readonly StructureKindId[] = ['reactor', 'battery_bank'];
+const COUNTS: Record<string, number> = { reactor: REACTOR_PARTS.count, battery_bank: BANK_PARTS.count };
 const EPS = 1e-6;
 
 function plan(kind: StructureKindId) {
