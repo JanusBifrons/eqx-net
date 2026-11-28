@@ -16,7 +16,8 @@
  */
 import { CAPITAL_BOARD_SCALE, CAPITAL_FORTRESS_PARTS } from '../../../shared-types/structureKinds/capitalFortress.js';
 import {
-  LAMP_AMBER, SLAB, SLAB_DARK, SLAB_LIGHT, STEEL, WELD, centroid, lamp, mixColor, ngon, poly, polyBounds, stripe,
+  LAMP_AMBER, LAMP_WHITE, SIGN_GLASS, SLAB, SLAB_DARK, SLAB_LIGHT, STEEL, STENCIL, WELD, centroid, glow, lamp, mixColor,
+  ngon, poly, polyBounds, scalePts, stripe,
   type Pt, type Pts, type StyleCtx,
 } from './structureStyleKit.js';
 
@@ -132,7 +133,89 @@ export function fortressWalls(c: StyleCtx): void {
   }
 }
 
-/** The Capital's ring fortress in style C. */
+interface GateArt { posts: Pts[]; slots: Pts[]; dashes: Pts[]; lamps: Pt[] }
+interface BayArt { pad: Pts; stripes: Pts[]; lamps: Pt[] }
+
+/** The keep's circumradius in board units (its first corner's distance). */
+const KEEP_R = Math.hypot(...FORTRESS_KEEP[0]!) / B;
+
+/** The gates (A9), one per pair of posts: each post's plate and its lit
+ *  field slot (the board's `u`, 4 board units in), a white lamp on each
+ *  post's inner face, and the board's dashed approach lane down the gate's
+ *  axis from just off the keep (48) out to the posts' outer end (120). */
+const GATES: readonly GateArt[] = Array.from({ length: FORTRESS_POSTS.length / 2 }, (_, g) => {
+  const posts = [FORTRESS_POSTS[2 * g]!, FORTRESS_POSTS[2 * g + 1]!];
+  const [ax, ay] = centroid([centroid(posts[0]!), centroid(posts[1]!)]);
+  const a = Math.atan2(ay, ax);
+  const dashes: Pts[] = [];
+  for (let r = KEEP_R + 2; r + 3 <= 120; r += 6) dashes.push(bar(at(a, r * B), at(a, (r + 3) * B), 1.6 * B));
+  return {
+    posts, slots: posts.map((p) => insetPts(p, 4 * B)), dashes,
+    lamps: [at(a, 90 * B, -15 * B), at(a, 90 * B, 15 * B)],
+  };
+});
+
+/** The keep (A9): the hex plate, its raised inner hex (the board's `u`, 33
+ *  of 46), three buttress ribs out to the corners a twelfth-turn past each
+ *  bastion (the board's `d` spokes), a dark bezel, the lit screen inside
+ *  the board's amber ring (18) and that ring as a lit trim. */
+const KEEP = (() => {
+  const base = FORTRESS_KEEP;
+  const ribs = FORTRESS_BASTIONS.map((bp) => {
+    const want = dirOf(bp) + Math.PI / 6;
+    let best = base[0]!, score = -Infinity;
+    for (const v of base) { const s = Math.cos(Math.atan2(v[1], v[0]) - want); if (s > score) { score = s; best = v; } }
+    return bar(scalePts([best], 33 / KEEP_R)[0]!, scalePts([best], (KEEP_R - 1) / KEEP_R)[0]!, 3 * B);
+  });
+  const ring = scalePts(base, 18 / KEEP_R);
+  const trims = ring.map((p, i) => bar(p, ring[(i + 1) % ring.length]!, 1.6 * B));
+  return {
+    base, inner: scalePts(base, 33 / KEEP_R), ribs, trims,
+    bezel: scalePts(base, 21 / KEEP_R), screen: scalePts(base, 17 / KEEP_R), hot: scalePts(base, 7 / KEEP_R),
+  };
+})();
+
+/** The yard bays (A9; art only, not solid): one flat pad in the yard in
+ *  front of each bastion (the board's `byard`, 54..80 out, 36 wide) with its
+ *  three painted lane stripes and two small lamps on its inner corners. */
+const BAYS: readonly BayArt[] = FORTRESS_BASTIONS.map((bp) => {
+  const a = dirOf(bp);
+  return {
+    pad: [at(a, 54 * B, -18 * B), at(a, 80 * B, -18 * B), at(a, 80 * B, 18 * B), at(a, 54 * B, 18 * B)],
+    stripes: [-10, -2, 6].map((t) => bar(at(a, 60 * B, t * B), at(a, 74 * B, t * B), 1.2 * B)),
+    lamps: [at(a, 56 * B, -16 * B), at(a, 56 * B, 16 * B)],
+  };
+});
+
+/** The gates, the keep and the yard bays (A9). The keep's screen carries the
+ *  owner's sigil with livery on (it replaces the hot core lamp, whose glow
+ *  would wash the emblem out, as on today's beacon). */
+export function fortressCore(c: StyleCtx): void {
+  for (const bay of BAYS) {
+    poly(c, bay.pad, SLAB_DARK, 'metal', 2, 0.6 * B, { seams: 4 * B, seamAngle: 0, level: 0 });
+    for (const s of bay.stripes) poly(c, s, STENCIL, 'mark', 0.3, 0.3 * B);
+    for (const [x, y] of bay.lamps) lamp(c, x, y, 1 * B, LAMP_WHITE);
+  }
+  for (const g of GATES) {
+    for (const d of g.dashes) poly(c, d, STENCIL, 'mark', 0.3, 0.3 * B);
+    for (const p of g.posts) poly(c, p, SLAB, 'metal', 52, 1.6 * B, { roof: [6, 3 * B], level: 0 });
+    for (const s of g.slots) glow(c, s, mixColor(LAMP_AMBER, SIGN_GLASS, 0.45), 0.6);
+    for (const [x, y] of g.lamps) lamp(c, x, y, 1.4 * B, LAMP_WHITE);
+  }
+  const k = KEEP;
+  poly(c, k.base, SLAB, 'metal', 60, 3 * B, { roof: [10, 8 * B], seams: 9 * B, seamAngle: 0, level: 0 });
+  poly(c, k.inner, SLAB_LIGHT, 'metal', 10, 1 * B, { roof: [3, 4 * B] });
+  for (const r of k.ribs) poly(c, r, STEEL, 'metal', 14, 0.6 * B);
+  poly(c, k.bezel, SLAB_DARK, 'metal', 4, 0.6 * B);
+  glow(c, k.screen, mixColor(c.accent, SIGN_GLASS, 0.8), 0.7);
+  for (const t of k.trims) glow(c, t, LAMP_AMBER, 0.8);
+  if (c.livery) c.sigils.push({ x: 0, y: 0, r: 14 * B, screen: true });
+  else { glow(c, k.hot, LAMP_AMBER, 0.9); c.lit(0, 0, 7 * B, LAMP_AMBER); }
+}
+
+/** The Capital's ring fortress in style C: wall and bastions, then the
+ *  gates, keep and yard bays. */
 export function fortress(c: StyleCtx): void {
   fortressWalls(c);
+  fortressCore(c);
 }

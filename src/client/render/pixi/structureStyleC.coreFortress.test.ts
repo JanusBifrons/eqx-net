@@ -13,8 +13,10 @@ import { buildStructureVisual } from './structureVisuals.js';
 import { structureStyleVersion } from './structureStyles.js';
 import { artFramePx, capitalFortressLive, CAPITAL_FORTRESS_FOOTPRINT, polyEdgeDist, type Pts } from './structureStyleKit.js';
 import { B, FORTRESS_BASTIONS, FORTRESS_COUNTS, FORTRESS_KEEP, FORTRESS_POSTS, FORTRESS_WALLS } from './structureStyleC.coreFortress.js';
-import { forgeStructure } from '../art/fields.js';
-import { CAPITAL_FORTRESS_PARTS, CAPITAL_BOARD_SCALE } from '../../../shared-types/structureKinds/capitalFortress.js';
+import { forgeStructure, MAT } from '../art/fields.js';
+import {
+  CAPITAL_BOARD_SCALE, CAPITAL_FORTRESS_PARTS, CAPITAL_GATE_DEG, CAPITAL_GATE_HALF_WIDTH, CAPITAL_KEEP_RADIUS, CAPITAL_WALL_INNER_RADIUS,
+} from '../../../shared-types/structureKinds/capitalFortress.js';
 
 const px = (i: number): Pts => CAPITAL_FORTRESS_PARTS[i]!.map((p) => [p.x, -p.y] as const);
 const plan = () => buildStructureVisual('capital', { accent: 0x66ccaa, style: 'c', livery: true });
@@ -79,7 +81,52 @@ describe('Capital ring fortress art (live)', () => {
     const covAt = (x: number, y: number): number => f.cov[Math.floor(y * f.g.ppu + f.g.oy) * f.g.w + Math.floor(x * f.g.ppu + f.g.ox)]!;
     expect(covAt(105 * B, 0)).toBeGreaterThan(0.5); // the wall crown on +x
     expect(covAt(125 * B, 0)).toBeGreaterThan(0.5); // the bastion on +x
-    expect(covAt(-75 * B, 0)).toBe(0); // the open gate lane on -x (board 180 deg)
+    expect(covAt(-75 * B, 8 * B)).toBe(0); // the open yard beside the gate lane on -x (board 180 deg)
+    expect(f.mat.some((m) => m === MAT.WINDOW)).toBe(true); // the gate slots and the keep's screen
+  });
+
+  it('draws every gate post and the keep exactly as their parts', () => {
+    const polys = plan().polys!;
+    for (let i = FORTRESS_COUNTS.walls + FORTRESS_COUNTS.bastions; i < CAPITAL_FORTRESS_PARTS.length; i++) {
+      expect(polys.some((p) => p.mat === 'metal' && JSON.stringify(p.pts) === JSON.stringify(px(i))), `part ${i}`).toBe(true);
+    }
+  });
+
+  it('the gate lanes run down the gate axes, clear of the posts', () => {
+    const marks = plan().polys!.filter((p) => p.mat === 'mark' && p.color === 0x8f8a7a);
+    for (const deg of CAPITAL_GATE_DEG) {
+      const a = (-deg * Math.PI) / 180; // game frame (CCW, Y-up) -> Pixi (y down)
+      const on = marks.filter((m) => m.pts.every(([x, y]) => {
+        const along = x * Math.cos(a) + y * Math.sin(a), across = -x * Math.sin(a) + y * Math.cos(a);
+        return along > CAPITAL_KEEP_RADIUS && Math.abs(across) < CAPITAL_GATE_HALF_WIDTH;
+      }));
+      expect(on.length, `gate ${deg}`).toBeGreaterThanOrEqual(10);
+      for (const m of on) for (const post of FORTRESS_POSTS) for (const [x, y] of m.pts) expect(polyEdgeDist(post, x, y)).toBeLessThan(0);
+    }
+  });
+
+  it('three yard bays sit in the yard, between the keep and the wall, on no solid part', () => {
+    const pads = plan().polys!.filter((p) => p.pts.length === 4 && p.mat === 'metal' && p.lift === 2);
+    expect(pads.length).toBe(3);
+    for (const pad of pads) {
+      for (const [x, y] of pad.pts) {
+        const r = Math.hypot(x, y);
+        expect(r).toBeGreaterThan(CAPITAL_KEEP_RADIUS);
+        expect(r).toBeLessThan(CAPITAL_WALL_INNER_RADIUS);
+        for (let i = 0; i < CAPITAL_FORTRESS_PARTS.length; i++) expect(polyEdgeDist(px(i), x, y), `part ${i}`).toBeLessThan(0);
+      }
+    }
+  });
+
+  it("the owner's sigil fills the keep's screen with livery; a hot amber core without", () => {
+    const on = plan();
+    const s = on.sigils!.find((q) => q.screen === true)!;
+    expect(s).toMatchObject({ x: 0, y: 0 });
+    for (const [x, y] of FORTRESS_KEEP) expect(Math.hypot(x, y)).toBeGreaterThan(s.r);
+    const off = buildStructureVisual('capital', { accent: 0x66ccaa, style: 'c' });
+    expect(off.sigils).toBeUndefined();
+    expect(off.lights.some((l) => l.x === 0 && l.y === 0)).toBe(true);
+    expect(on.lights.some((l) => l.x === 0 && l.y === 0)).toBe(false);
   });
 
   it('a live fortress bakes under its own key (cached 560 u art is never reused)', () => {
