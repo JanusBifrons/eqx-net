@@ -160,6 +160,24 @@ export function minScreenSizeMul(worldSize: number, cameraScale: number, minPx: 
   return px >= minPx ? 1 : minPx / px;
 }
 
+/** Fewest CSS px a bolt or tracer is drawn along its flight (its long axis):
+ *  fixed world sizes (a 30 u bolt) go sub-pixel at capital zoom. Kicks in only
+ *  well below a fighter's spawn zoom. */
+export const PROJECTILE_MIN_SCREEN_PX = 2.5;
+/** Fewest CSS px a bolt or tracer is drawn across (a 4 u tracer is 0.08 px at
+ *  capital zoom); with the long-axis floor it stays a streak, never a dot. */
+export const PROJECTILE_MIN_SCREEN_WIDTH_PX = 0.5;
+
+/** Scale multiplier that keeps a `len` × `width` u bolt or tracer at least
+ *  `PROJECTILE_MIN_SCREEN_PX` long and `PROJECTILE_MIN_SCREEN_WIDTH_PX` wide
+ *  on screen (one multiplier, so it keeps its proportions). 1 close in. */
+export function minStreakSizeMul(len: number, width: number, cameraScale: number): number {
+  return Math.max(
+    minScreenSizeMul(len, cameraScale, PROJECTILE_MIN_SCREEN_PX),
+    minScreenSizeMul(width, cameraScale, PROJECTILE_MIN_SCREEN_WIDTH_PX),
+  );
+}
+
 const LABELS: string[] = [];
 /** Countdown text in tenths ("3.2s"), cached per value (no per-frame
  *  string building, #14). Clamped to 0–99.9 s. */

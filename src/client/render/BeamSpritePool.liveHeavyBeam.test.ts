@@ -60,7 +60,8 @@ describe('live beam pool — the pilot\'s own heavy beam', () => {
     const c = pool.coreAt(0)!;
     expect(c.parent).toBe(pool.container);
     expect(c.tint).toBe(LIVE_BEAM_STYLE.tint);
-    expect(c.width).toBe(LIVE_BEAM_STYLE.width);
+    // Only the plain-beam screen floor (BEAM_MIN_SCREEN_PX), never the heavy one.
+    expect(c.width * 0.04).toBeCloseTo(LIVE_BEAM_STYLE.minScreenPx!, 6);
     expect(pool.solidLenAt(0)).toBeCloseTo(300, 6);
   });
 });

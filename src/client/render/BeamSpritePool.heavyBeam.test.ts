@@ -39,7 +39,8 @@ describe('BeamSpritePool — heavy beam lane', () => {
     for (const i of [0, 2]) {
       const f = pool.coreAt(i)!;
       expect(f.tint).toBe(REMOTE_BEAM_STYLE.tint);
-      expect(f.width).toBe(REMOTE_BEAM_STYLE.width); // no screen floor
+      // Only the plain-beam floor (BEAM_MIN_SCREEN_PX), never the heavy one.
+      expect(f.width * 0.03).toBeCloseTo(REMOTE_BEAM_STYLE.minScreenPx!, 6);
       expect(f.parent).toBe(pool.container);
     }
     expect(pool.container.children.filter((c) => c.visible)).toHaveLength(2);

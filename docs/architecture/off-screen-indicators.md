@@ -220,6 +220,15 @@ At real-scale ranges a 16" shell flies up to ~30 s from a gun far off screen.
   every other icon, so it never sits on a HUD widget (mobile or desktop).
 - **Far shell size.** `projectileSpriteUpdater` draws naval shells at least
   `SHELL_MIN_SCREEN_PX` (3 px) wide at any zoom.
+- **Far bolt, tracer and beam size.** The same floor covers every other
+  projectile: bolts and tracers (the `?fx=new` `FxProjectiles` views and the
+  classic sprites) are drawn at least `PROJECTILE_MIN_SCREEN_PX` (2.5 px)
+  long and `PROJECTILE_MIN_SCREEN_WIDTH_PX` (0.5 px) wide (`minStreakSizeMul`,
+  one multiplier, so the bolt's trail scales with its head); the plain combat
+  beams (`REMOTE_BEAM_STYLE`, `LIVE_BEAM_STYLE`) carry `minScreenPx`
+  `BEAM_MIN_SCREEN_PX` (0.6 px). All kick in only below a fighter's spawn
+  zoom (~0.35 px/u), so fighter-zoom fire is unchanged. Lock:
+  `projectileMinScreen.test.ts`.
 - Renderer state only (never Zustand, #2); pooled, generation-swept, no
   per-frame allocation (#14); lives in `PixiRenderer.update`, so both render
   paths (main thread and worker) draw it. Locks: `incomingFire.test.ts`,
@@ -279,3 +288,7 @@ Moved verbatim from `src/client/CLAUDE.md`, which keeps the short form of each r
 
 - `render/incoming/IncomingFireWarning.ts` marks naval shells on course for the local ship (fall-point reticle + countdown) and hands its groups to `HaloRadar.setIncoming`, which points a red chevron at off-screen guns. Derived from `mirror.projectiles` only (#16), renderer state only (#2), alloc-free (#14).
 - The danger radius is `shipTuning(kind).incomingFireRadius` (#18) plus the gun's splash; don't hard-code one. Far naval shells are drawn at least `SHELL_MIN_SCREEN_PX` wide. Story: `docs/architecture/off-screen-indicators.md` §7.
+
+## History
+
+- 2026-11-28: bolts, tracers and plain beams get the far-shell minimum on-screen size (`PROJECTILE_MIN_SCREEN_PX` 2.5, `PROJECTILE_MIN_SCREEN_WIDTH_PX` 0.5, `BEAM_MIN_SCREEN_PX` 0.6). Owner play test in the battle rooms: AA bolts, autocannon tracers and fighter beams were sub-pixel at capital zoom and drew nothing, trails included.
