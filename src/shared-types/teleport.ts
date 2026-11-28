@@ -254,8 +254,8 @@ export function isPadChamberKind(kind: string | null | undefined): kind is 'tele
  * on the large pad; no capital fits on either pad. A ship-scale test checks
  * every hull against it (invariant #18). On the square chamber it is half the
  * pad side, so an open leaf (half the doorway long) slides wholly into the
- * stub beside the doorway. On the hex chamber that stub is only 71 u: today's
- * leaves overlap the corner towers when open until the telescoping leaves.
+ * stub beside the doorway. On the hex chamber that stub is only 71 u, so each
+ * leaf is three telescoping sections that stack in it (`hexDoorSectionCentre`).
  */
 export function padDoorwayHalf(kind: TeleporterKind): number {
   return PAD_SPECS[kind].doorHalf;

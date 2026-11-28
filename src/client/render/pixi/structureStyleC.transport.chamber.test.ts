@@ -82,7 +82,7 @@ describe('teleporter chamber art (T4)', () => {
     const rig = rigForStructureKind('teleporter')!;
     expect(rig.id).toBe('tp-doors');
     const view = new StructureRigView(rig);
-    expect(view.parts.length).toBe(4);
+    expect(view.parts.length).toBe(12); // 4 leaves x 3 telescoping sections (D1)
     view.parts.forEach((g, i) => {
       const ctx = doorLeafContext(rig, i);
       expect(ctx).not.toBeNull();
