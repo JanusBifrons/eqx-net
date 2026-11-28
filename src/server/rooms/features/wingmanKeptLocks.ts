@@ -19,7 +19,7 @@ import type { LockSubsystem, WireGroup } from '../LockSubsystem.js';
 
 /** What the kept-lock lookup reads from the room (getters read the live field). */
 export interface WingmanKeptLocksHost {
-  wingmanLocks(): Pick<LockSubsystem, 'wireFor'>;
+  wingmanLocks(): Pick<LockSubsystem, 'wireFor' | 'isAutoLock'>;
   swarmRegistry: Pick<SwarmEntityRegistry, 'getByEntityId'>;
 }
 
@@ -46,11 +46,23 @@ export class WingmanKeptLocks {
     m.set(gid, key);
   }
 
-  /** Group 'grp' of hull 'sid' holds a kept lock: a live (not draining) lock
-   *  its AI pilot did not take itself. */
+  /** Forget (and return) the lock key hull 'sid''s AI pilot requested on group 'gid'. */
+  takeAiLock(sid: string, gid: string): string | undefined {
+    const m = this.aiLocks.get(sid), k = m?.get(gid);
+    if (k !== undefined) m!.delete(gid);
+    return k;
+  }
+
+  /** Lock `t` of group 'gid' is kept: live (not draining), not one its AI
+   *  pilot took itself, nor an AUTO pick (a capital's, `wingmanCapitalLocks.ts`). */
+  private kept(sid: string, gid: string, l: WireGroup['l'][number], mine: string | undefined): boolean {
+    return l.r !== 1 && l.t !== mine && !this.h.wingmanLocks().isAutoLock(sid, gid, l.t);
+  }
+
+  /** Group 'grp' of hull 'sid' holds a kept lock. */
   holdsKeptLock(sid: string, grp: WireGroup): boolean {
     const mine = this.aiLocks.get(sid)?.get(grp.id);
-    for (let i = 0; i < grp.l.length; i++) if (grp.l[i]!.r !== 1 && grp.l[i]!.t !== mine) return true;
+    for (let i = 0; i < grp.l.length; i++) if (this.kept(sid, grp.id, grp.l[i]!, mine)) return true;
     return false;
   }
 
@@ -64,7 +76,7 @@ export class WingmanKeptLocks {
     let key: string | null = null;
     for (let g = 0; g < groups.length && key === null; g++) {
       const l = groups[g]!.l, mine = ai?.get(groups[g]!.id);
-      for (let i = 0; i < l.length; i++) if (l[i]!.r !== 1 && l[i]!.t !== mine) { key = l[i]!.t; break; }
+      for (let i = 0; i < l.length; i++) if (this.kept(sid, groups[g]!.id, l[i]!, mine)) { key = l[i]!.t; break; }
     }
     if (key === null) return null;
     const cached = this.keptLockIds.get(sid);

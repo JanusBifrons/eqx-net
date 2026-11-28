@@ -165,8 +165,10 @@ export class FireControlLocks {
    * lock maths: owner rule "same locks as a pilot in that ship"). Keyed by the
    * hull's shipInstanceId; targets resolve and hostility reads/commits go
    * through the hull's OWNER, so a wingman's lock on a neutral runs the
-   * failsafe and then commits as the owner's hostile act. Groups start in MAN:
-   * the wingman's stance picks the target (`tickWingmanTargets`), never AUTO.
+   * failsafe and then commits as the owner's hostile act. Groups start in MAN;
+   * a turret-fire-control hull (a capital) runs them AUTO, picking as its
+   * owner's AUTO would (`tickWingmanTargets` sets the mode, and the brain's
+   * pick as `prefer`).
    */
   buildWingmanLockSubsystem(): LockSubsystem {
     return new LockSubsystem({
@@ -182,7 +184,10 @@ export class FireControlLocks {
         return true;
       },
       shipOf: (sid) => this.lockShipOf(sid, this.wingmanHull(sid)),
-      autoPick: () => null,
+      autoPick: (sid, reach, sx, sy, bears, anyTarget, size, prefer) => {
+        const owner = this.h.fleet.ownerOfAttached(sid);
+        return owner === null ? null : this.autoPickFor(owner, reach, sx, sy, bears, anyTarget, size, prefer);
+      },
       salvageOf: (sid, key, out) => this._lockSalvage.fill(this.wingmanHull(sid), key, out), lineage: this._lockSalvage,
       tractorLineClear: (sid, key, beam) => tractorLineClear(this.h.tractorLos, sid, this.wingmanHull(sid)?.kind as ShipKindId | undefined, this.h.lingeringPoseCache.get(sid), key, beam),
       commitHostileAct: (sid, key) => {
@@ -209,43 +214,52 @@ export class FireControlLocks {
         return true;
       },
       shipOf: (pid) => this.lockShipOf(pid, this.h.getActiveShip(pid)),
-      autoPick: (pid, reach, sx, sy, bears, anyTarget, size) => {
-        // NPC ship already hostile to this pilot, within reach and arc: the
-        // class the group's heaviest gun prefers first (`mountPriority`:
-        // heavy guns capitals and structures, AA small craft; owner
-        // 2026-11-14), then the nearest. testMode `anyTarget`: any NPC ship
-        // or a structure that isn't the pilot's own.
-        let best = -1;
-        let bestPri = Infinity;
-        let bestD = Infinity;
-        for (const rec of this.h.swarmRegistry.all()) {
-          if (rec.kind === 1) {
-            if (!anyTarget && !this.h.npcHostileTo(rec.id, pid)) continue;
-          } else if (rec.kind === 2 && anyTarget) {
-            if (this.h.structureRegistry.get(rec.id)?.owner === pid) continue;
-          } else continue;
-          // Class first (cached per kind): reject before any pose or shape work.
-          const pri = mountPriority(size, rec.kind === 1 ? targetClassOfKind(rec.shipKind) : STRUCTURE_TARGET_CLASS);
-          if (pri > bestPri) continue;
-          if (!this.h.swarmEntityPoseInto(rec.id, this._lockPose)) continue;
-          const dx = this._lockPose.x - sx;
-          const dy = this._lockPose.y - sy;
-          const d = dx * dx + dy * dy;
-          if (pri === bestPri && d >= bestD) continue;
-          this.fillSwarmFireShape(rec, this._lockPose, this._autoPickShape);
-          // Reach is to the hull (`bears` → `mountInReach`); this only widens
-          // the centre bound by the target's own size.
-          if (!mayBeInReach(dx, dy, reach, this._autoPickShape)) continue;
-          if (bears(this._autoPickShape)) { bestPri = pri; bestD = d; best = rec.entityId; }
-        }
-        return best < 0 ? null : `s:${best}`;
-      },
+      autoPick: (pid, reach, sx, sy, bears, anyTarget, size, prefer) => this.autoPickFor(pid, reach, sx, sy, bears, anyTarget, size, prefer),
       commitHostileAct: (pid, key) => this.commitLockHostileAct(pid, key),
       refreshHostility: (pid, key) => this.refreshLockHostility(pid, key),
     });
   }
 
   private readonly _autoPickShape: FireTargetShape = newFireTargetShape();
+
+  /** The `autoPick` for pilot `pid` (a wingman's: its owner's). */
+  private autoPickFor(
+    pid: string, reach: number, sx: number, sy: number, bears: (t: FireTargetShape) => boolean, anyTarget: boolean,
+    size: WeaponMount['size'], prefer: number,
+  ): string | null {
+    // NPC ship already hostile to this pilot, within reach and arc: the
+    // class the group's heaviest gun prefers first (`mountPriority`:
+    // heavy guns capitals and structures, AA small craft; owner
+    // 2026-11-14), then the nearest. testMode `anyTarget`: any NPC ship
+    // or a structure that isn't the pilot's own.
+    let best = -1;
+    let bestPri = Infinity;
+    let bestD = Infinity;
+    let bestPref = false;
+    for (const rec of this.h.swarmRegistry.all()) {
+      if (rec.kind === 1) {
+        if (!anyTarget && !this.h.npcHostileTo(rec.id, pid)) continue;
+      } else if (rec.kind === 2 && anyTarget) {
+        if (this.h.structureRegistry.get(rec.id)?.owner === pid) continue;
+      } else continue;
+      // Class first (cached per kind): reject before any pose or shape work.
+      const pri = mountPriority(size, rec.kind === 1 ? targetClassOfKind(rec.shipKind) : STRUCTURE_TARGET_CLASS);
+      if (pri > bestPri) continue;
+      if (!this.h.swarmEntityPoseInto(rec.id, this._lockPose)) continue;
+      const dx = this._lockPose.x - sx;
+      const dy = this._lockPose.y - sy;
+      const d = dx * dx + dy * dy;
+      // `prefer` (an AI pilot's pick) wins its class over a nearer one.
+      const pref = rec.entityId === prefer;
+      if (pri === bestPri && (bestPref || (!pref && d >= bestD))) continue;
+      this.fillSwarmFireShape(rec, this._lockPose, this._autoPickShape);
+      // Reach is to the hull (`bears` → `mountInReach`); this only widens
+      // the centre bound by the target's own size.
+      if (!mayBeInReach(dx, dy, reach, this._autoPickShape)) continue;
+      if (bears(this._autoPickShape)) { bestPri = pri; bestD = d; best = rec.entityId; bestPref = pref; }
+    }
+    return best < 0 ? null : `s:${best}`;
+  }
 
   /**
    * The fire-gate shape of an NPC ship or structure at `pose` (#15: the

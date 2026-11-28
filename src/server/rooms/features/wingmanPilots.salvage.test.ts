@@ -31,6 +31,7 @@ function setup() {
   const locks = {
     groups,
     wireFor: (id: string) => groups.get(id),
+    isAutoLock: () => false,
     ensureGroups: (id: string) => {
       if (!groups.has(id)) groups.set(id, [{ id: 'laser', m: 1, l: [] }, { id: 'tractor', m: 1, l: [] }, { id: 'guns', m: 1, l: [] }]);
       return groups.get(id);

@@ -64,10 +64,11 @@ export interface LockSubsystemDeps extends LockSalvageDeps {
    *  `bears(t)`: a mount of the group has it inside its arc AND within the
    *  mount's own reach of its hit shape), or null. Among those, the class
    *  the group's heaviest gun `size` prefers (`mountPriority`), then the
-   *  nearest (owner 2026-11-14: heavy guns take what they can hurt). */
+   *  nearest (owner 2026-11-14: heavy guns take what they can hurt); `prefer`
+   *  (`setPreferred`, -1 none): that swarm entity wins its class over a nearer one. */
   autoPick(
     playerId: string, reach: number, sx: number, sy: number, bears: (t: FireTargetShape) => boolean, anyTarget: boolean,
-    size: WeaponMount['size'],
+    size: WeaponMount['size'], prefer: number,
   ): string | null;
   /** A failsafe finished: the player has committed a hostile act on `key`. */
   commitHostileAct(playerId: string, key: string): void;
@@ -124,6 +125,7 @@ interface PlayerLocks {
   /** testMode `groupMode: 'manual'`: every group starts in MAN (a later
    *  `setMode` still switches it). */
   startManual: boolean;
+  prefer: number; // `setPreferred`
   kindId: string;
   activatedSig: number;
   sensor: number;
@@ -187,8 +189,12 @@ export class LockSubsystem {
     const startManual = groupMode === 'manual';
     const p = this.players.get(playerId);
     if (p) { p.instant = instant; p.startManual = startManual; p.anyTarget = anyTarget; return; }
-    this.players.set(playerId, { instant, anyTarget, startManual, kindId: '', activatedSig: -1, sensor: 1, lockReach: 0, groups: [], wire: [] });
+    this.players.set(playerId, { instant, anyTarget, startManual, prefer: -1, kindId: '', activatedSig: -1, sensor: 1, lockReach: 0, groups: [], wire: [] });
   }
+
+  /** AUTO's preferred swarm entity (an AI pilot's pick, -1: none; `autoPick`); is a group's lock on `key` AUTO's own pick? */
+  setPreferred(playerId: string, entityId: number): void { const p = this.players.get(playerId); if (p) p.prefer = entityId; }
+  isAutoLock(playerId: string, groupId: string, key: string): boolean { const p = this.players.get(playerId), g = p && this.group(p, groupId); if (g) for (const e of g.locks) if (e.auto && e.target === key) return true; return false; }
 
   /** The testMode `instantLock` trigger is on for this player. */
   isInstant(playerId: string): boolean {
@@ -239,7 +245,7 @@ export class LockSubsystem {
     if (into === null) { this.clearLocks(from); return; }
     let dst = into.players.get(to);
     if (dst === undefined) {
-      dst = { instant: src.instant, anyTarget: src.anyTarget, startManual: src.startManual, kindId: '', activatedSig: -1, sensor: 1, lockReach: 0, groups: [], wire: [] };
+      dst = { instant: src.instant, anyTarget: src.anyTarget, startManual: src.startManual, prefer: -1, kindId: '', activatedSig: -1, sensor: 1, lockReach: 0, groups: [], wire: [] };
       into.players.set(to, dst);
     }
     // Swap the group lists: the destination takes the ship's, the source is left empty.
@@ -590,7 +596,7 @@ export class LockSubsystem {
     // Auto groups acquire their own target when idle.
     if (g.locks.length === 0 && g.mode === 'auto') {
       this.bearGroup = g;
-      const key = this.deps.autoPick(playerId, g.reach, this.shooter.x, this.shooter.y, this.bears, p.anyTarget, g.size);
+      const key = this.deps.autoPick(playerId, g.reach, this.shooter.x, this.shooter.y, this.bears, p.anyTarget, g.size, p.prefer);
       this.bearGroup = null;
       if (key !== null && this.deps.resolveTarget(playerId, key, this.target)) {
         const auto = newLock(key, true);

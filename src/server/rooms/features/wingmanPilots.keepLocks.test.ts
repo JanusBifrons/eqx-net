@@ -16,6 +16,7 @@ function fakeLocks() {
   return {
     groups,
     wireFor: (id: string) => groups.get(id),
+    isAutoLock: () => false,
     ensureGroups: (id: string) => {
       if (!groups.has(id)) groups.set(id, [{ id: 'A', m: 1, l: [] }, { id: 'B', m: 1, l: [] }]);
       return groups.get(id);
