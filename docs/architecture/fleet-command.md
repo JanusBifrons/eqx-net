@@ -177,6 +177,16 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     the top speed with boost allowed; the virtual pilot's own boost gate
     (nose on course, speed gap, the pool pays) presses it. Shorter legs fly
     the full cruise. No reserve is kept (as the old wingman).
+  - **Group Move pace (formations F1):** one Move to ships of different
+    speeds flies the group at its slowest ship's NO-BOOST top speed
+    (`makePilotHandling(...).cruiseSpeed`, upgrades in): each ship's speed
+    fraction is multiplied by pace / its own `maxSpeed`, so every cap meets
+    at the pace (`fleetMovePace.ts`). The factor stays on the fleet entry, so
+    the speed telegraph (`setMoveSpeed`) keeps the ratio; a single-ship Move
+    or a group of one kind resets it to 1. Paced on thrust alone because a
+    sub-cap's boosted top speed is about twice its thrust-only speed: a
+    slowest ship left at fraction 1 would boost away from the rest. Every
+    paced fraction is below 1, so no paced ship boosts on that Move.
   - **Holding the point:** inside `wingmanArrive` of its post a holding ship
     only brakes (no taps onto the exact point: with the nose kept, a sideways
     offset of a few units was never closed and the ship tapped forward and
