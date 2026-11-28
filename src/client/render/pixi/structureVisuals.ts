@@ -14,7 +14,7 @@
  * Footprints come from the structure catalogue (collider + placement + LOS).
  */
 import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds.js';
-import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
+import { PAD_SPECS, isHexPadKind, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, type PolyOp, type Pts } from './structureStyleKit.js';
 import { structureStyleDrawer } from './structureStyles.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
@@ -539,7 +539,7 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       const pad = PAD_SPECS[kindId].padRadius;
       // Faint guide squares on the open pad (decoration only, not solid).
       for (let ring = 0; ring < 3; ring++) {
-        const rr = pad * (1 - ring * 0.3);
+        const rr = pad * (1 - ring * 0.3) * (isHexPadKind(kindId) ? 0.72 : 1); // a square inside the hex floor
         box(rects, -rr, -rr, rr * 2, rr * 2, mixColor(accent, STEEL_DARK, 0.82 - ring * 0.08), 0.35);
       }
       for (const [cx, cy] of padPostCenters(kindId)) {

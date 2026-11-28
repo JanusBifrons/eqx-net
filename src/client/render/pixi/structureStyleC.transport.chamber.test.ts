@@ -10,7 +10,7 @@ import type { StructureRenderState } from '../../../core/contracts/IRenderer.js'
 import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js';
 import { padChamberWalls } from '../../../core/structures/padChamber.js';
 import { DOOR_POS_MAX, DOOR_POWER_LEVELS } from '../../../core/structures/gateGeometry.js';
-import { PAD_SPECS, TP_PHASE, isHexPadKind, padPostCenters } from '../../../shared-types/teleport.js';
+import { HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, PAD_SPECS, TP_PHASE, isHexPadKind, padPostCenters } from '../../../shared-types/teleport.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { structureStyleDrawer, structureStyleVersion } from './structureStyles.js';
 import { artFramePx, insidePoly, polyBounds, polyEdgeDist } from './structureStyleKit.js';
@@ -46,14 +46,20 @@ describe('teleporter chamber art (T4)', () => {
       expect(status[id], id).toBe(chamberStatus);
       expect(hasBodyStatus(id), id).toBe(true);
     }
-    expect(version).toBe('t5d');
+    expect(version).toBe('ssa1');
     expect(rigs['tp-doors-large']?.partArt).toBe(rigs['tp-doors']?.partArt);
     expect(structureStyleDrawer('c', 'alien_gate')).not.toBe(chamber);
   });
 
   for (const id of PADS) {
-    // The hex chamber (S7) still draws the square chamber until its art slice.
-    it.skipIf(isHexPadKind(id))(`${id}: a tower on every core tower box, a wall on every core wall box, all inside the frame`, () => {
+    // Square chamber: the wall boxes (`padChamberWalls`). Hex chamber (S7,
+    // structure shapes A-teleporter): every part of `HEX_CHAMBER_PARTS`.
+    it(`${id}: a tower on every core tower box, a wall on every core wall part, all inside the frame`, () => {
+      const hex = isHexPadKind(id);
+      const wallBounds = hex
+        ? HEX_CHAMBER_PARTS.slice(0, HEX_CHAMBER_PARTS.length - HEX_TOWER_CENTERS.length).map((p) => polyBounds(p.map((q) => [q.x, -q.y] as const)))
+        : padChamberWalls(id).map((w) => ({ x: w.cx - w.hw, y: -w.cy - w.hh, w: 2 * w.hw, h: 2 * w.hh }));
+      if (hex) expect(wallBounds.length, id).toBe(8); // 4 slanted walls + 4 door stubs
       for (const live of [true, false]) {
         const v = buildStructureVisual(id, { accent: 0x66ccaa, style: 'c', livery: true, powered: live });
         const bounds = v.polys!.map((p) => polyBounds(p.pts));
@@ -62,16 +68,16 @@ describe('teleporter chamber art (T4)', () => {
           const hit = bounds.some((b) => near(b.x, x - post / 2) && near(b.y, -y - post / 2) && near(b.w, post) && near(b.h, post));
           expect(hit, `${id} tower ${x},${y}`).toBe(true);
         }
-        for (const w of padChamberWalls(id)) {
-          const hit = bounds.some((b) => near(b.x, w.cx - w.hw) && near(b.y, -w.cy - w.hh) && near(b.w, 2 * w.hw) && near(b.h, 2 * w.hh));
-          expect(hit, `${id} wall ${w.cx},${w.cy}`).toBe(true);
+        for (const w of wallBounds) {
+          const hit = bounds.some((b) => near(b.x, w.x) && near(b.y, w.y) && near(b.w, w.w) && near(b.h, w.h));
+          expect(hit, `${id} wall ${w.x},${w.y}`).toBe(true);
         }
         const frame = artFramePx(id, 'c');
         for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(frame, x, y)).toBeGreaterThan(-0.5);
         for (const l of v.lights) expect(insidePoly(frame, l.x, l.y)).toBe(true);
         expect(v.polys!.some((p) => p.mat === 'hazard'), id).toBe(true);
         expect(v.bands!.length, id).toBeGreaterThan(0);
-        expect(v.sigils!.length, id).toBe(2);
+        expect(v.sigils!.length, id).toBe(hex ? 4 : 2);
         expect(live ? v.lights.length > 0 : v.lights.length === 0, `${id} lamps ${live}`).toBe(true);
       }
     });

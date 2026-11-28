@@ -4,11 +4,15 @@
  * ships sit on, armoured walls along the chamber's wall boxes, chamfered
  * corner towers each carrying a violet charge coil, a floor light ring,
  * entry chevrons at each doorway and a deck light strip either side of each
- * door line. Drawn for the 800 pads (`teleporter`, `pocket_pad`); listed by
- * `structureStyleC.transport.ts` (its `kinds`, `rigs`, `status`).
+ * door line. Drawn for every chamber pad; listed by
+ * `structureStyleC.transport.ts` (its `kinds`, `rigs`, `status`). The square
+ * chamber (Large Teleporter) is drawn here; the one-hex chamber (`teleporter`,
+ * `pocket_pad`, structure shapes S7) bakes its floor, walls and towers in
+ * `structureStyleC.transport.chamberHex.ts` from `HEX_CHAMBER_PARTS`, and
+ * shares the lights, emitter and live overlay below.
  *
- * Geometry is never re-derived here: towers are `padPostCenters`, walls are
- * `padChamberWalls` (the collider, T1), the doorway is `padDoorwayHalf`, the
+ * Geometry is never re-derived here: towers are `padPostCenters`, square
+ * walls are `padChamberWalls` (the collider, T1), the doorway is `padDoorwayHalf`, the
  * door line is the leaf rig's centre line (wall band). Every size detail
  * scales with the tower side (`PAD_SPECS.post`), so the drawer is generic
  * over chamber kinds.
@@ -26,9 +30,13 @@
  */
 import { GraphicsContext } from 'pixi.js';
 import {
-  DECK, HAZARD, LAMP_AMBER, RIVET, SIGN_GLASS, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STENCIL, chamferBox, chevron,
+  DECK, HAZARD, LAMP_AMBER, RIVET, SIGN_GLASS, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, chamferBox,
   core, glow, lamp, mixColor, ngon, poly, rivets, rng, wornStripe, type Pt, type StyleCtx,
 } from './structureStyleKit.js';
+import {
+  COIL_DIM, COIL_SEGS, COIL_VIOLET, FLOOR, FLOOR_PAINT, TOWER_LIP, chamberLights, hexChamberGeom, hexFloor, hexSigils,
+  hexTowers, hexWalls, rect, ringSegs, type ChamberLights, type HexChamberGeom,
+} from './structureStyleC.transport.chamberHex.js';
 import { DECK_END_DARK, DECK_END_OPEN, DECK_LIGHT_DEAD, DECK_LIGHT_OPEN, DECK_LIGHT_SHUT, deckEndState } from './structureStyleC.fences.gate.js';
 import { DOOR_LEAF_THICKNESS } from '../../../core/articulation/rigs/fences.js';
 import { padChamberWalls } from '../../../core/structures/padChamber.js';
@@ -36,120 +44,66 @@ import type { StructureRenderState } from '../../../core/contracts/IRenderer.js'
 import type { BodyStatusHook } from './structureSocketNubs.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 import {
-  PAD_SPECS, TP_PHASE, isFreeTeleporterKind, isPadChamberKind, padDoorwayHalf, padHalfExtent, padPostCenters,
+  PAD_SPECS, TP_PHASE, isFreeTeleporterKind, isHexPadKind, isPadChamberKind, padDoorwayHalf, padHalfExtent, padPostCenters,
   type TeleporterKind,
 } from '../../../shared-types/teleport.js';
 
-/** Charge-coil violet (the teleporter panel's charge bar colour). */
-export const COIL_VIOLET = 0x9b7bff;
-/** A coil's unlit track (dim violet glass). */
-export const COIL_DIM = mixColor(COIL_VIOLET, SIGN_GLASS, 0.72);
+export { COIL_DIM, COIL_VIOLET };
 /** Amber of the armed / closing floor lights (bright, and its flash-off). */
 export const TP_AMBER = LAMP_AMBER;
 export const TP_AMBER_OFF = mixColor(LAMP_AMBER, 0x000000, 0.55);
 
-/** Coil fill steps (the code's charge axis) and coil track segments. */
+/** Coil fill steps (the code's charge axis). */
 export const COIL_STEPS = 12;
-const COIL_SEGS = 24;
-/** Floor light ring segments. */
-const RING_SEGS = 36;
 /** Armed / closing lights flash: one half-period, in rig clock ticks. */
 export const AMBER_FLASH_TICKS = 8;
 
-/** Deck strip depth and gap from the door line (the gatehouse's). */
-/** How far a tower's raised block stands back from the chamber's outer
- *  edge (at tower side 80): the cable socket plugs into that plinth lip. */
-const TOWER_LIP = 6;
-const STRIP_D = 5;
-const STRIP_GAP = DOOR_LEAF_THICKNESS / 2 + 7;
-
 type Flat = number[];
-const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const flat = (pts: readonly Pt[]): Flat => pts.flatMap(([x, y]) => [x, y]);
 
-/** An annulus segment from angle a0 to a1 (Pixi frame, clockwise from -y). */
-function arcSeg(cx: number, cy: number, r0: number, r1: number, a0: number, a1: number): Pt[] {
-  return [
-    [cx + Math.cos(a0) * r1, cy + Math.sin(a0) * r1], [cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1],
-    [cx + Math.cos(a1) * r0, cy + Math.sin(a1) * r0], [cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0],
-  ];
-}
-
-/** A ring of `n` segments (small gaps between), starting at -y, clockwise. */
-function ringSegs(cx: number, cy: number, r0: number, r1: number, n: number, gap: number): Pt[][] {
-  const out: Pt[][] = [];
-  for (let i = 0; i < n; i++) {
-    const a0 = -Math.PI / 2 + (i / n) * Math.PI * 2;
-    out.push(arcSeg(cx, cy, r0, r1, a0 + gap, a0 + (Math.PI * 2) / n - gap));
-  }
-  return out;
-}
-
-/** A chamber's drawing geometry, Pixi frame (y down), from the T1 helpers. */
-interface ChamberGeom {
-  readonly r: number; readonly post: number; readonly h: number; readonly band: number; readonly door: number;
-  /** Detail scale: 1 on the 800 pads (tower side 80). */
-  readonly k: number;
-  readonly towers: readonly Pt[];
+/** A square chamber's drawing geometry, Pixi frame (y down), from the T1
+ *  helpers: the lights plus its wall boxes. */
+interface SquareGeom extends ChamberLights {
+  readonly hex: false;
   /** Wall boxes [x0, y0, x1, y1]; `side` = a side wall (long along y). */
   readonly walls: ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number; side: boolean }>;
-  readonly ring: readonly Pt[][];
-  readonly chevrons: readonly Pt[][];
-  readonly doorStrips: readonly Pt[][];
-  readonly wallStrips: readonly Pt[][];
-  readonly coils: readonly Pt[][][];
-  readonly lens: readonly Pt[];
-  readonly halo: readonly Pt[];
 }
-
-/** Chevron rows: distance in from the pad edge (× padRadius). */
-const CHEVRON_ROWS = [0.06, 0.18, 0.3] as const;
+type ChamberGeom = SquareGeom | (HexChamberGeom & { readonly hex: true });
 
 const geoms = new Map<string, ChamberGeom>();
 
-/** The chamber geometry of `kind` (cold: built once per kind). */
+/** The chamber geometry of `kind` (cold: built once per kind). The hex
+ *  chamber (`isHexPadKind`) is drawn from `HEX_CHAMBER_PARTS`; the square
+ *  one from its wall boxes (`padChamberWalls`). */
 export function chamberGeom(kind: TeleporterKind): ChamberGeom {
   const hit = geoms.get(kind);
   if (hit !== undefined) return hit;
   const { padRadius: r, post } = PAD_SPECS[kind];
-  const h = padHalfExtent(kind), band = h - post / 2, door = padDoorwayHalf(kind), k = post / 80;
-  const towers = padPostCenters(kind).map(([x, y]) => [x, -y] as const);
-  const walls = padChamberWalls(kind).map((b) => ({
-    x0: b.cx - b.hw, x1: b.cx + b.hw, y0: -b.cy - b.hh, y1: -b.cy + b.hh, side: b.hh > b.hw,
-  }));
-  const ring = ringSegs(0, 0, r * 0.58, r * 0.62, RING_SEGS, 0.02);
-  const chevrons: Pt[][] = [];
-  const doorStrips: Pt[][] = [];
-  for (const sy of [-1, 1] as const) {
-    // Pointing inward: at the Pixi -y end, down (+y), and vice versa.
-    for (const f of CHEVRON_ROWS) chevrons.push(chevron(0, sy * r * (1 - f), door * 0.75, r * 0.1, r * 0.035, sy > 0 ? -1 : 1));
-    const x0 = -door + 6 * k, x1 = door - 6 * k, dy = sy * band;
-    doorStrips.push(rect(x0, dy - STRIP_GAP - STRIP_D, x1, dy - STRIP_GAP), rect(x0, dy + STRIP_GAP, x1, dy + STRIP_GAP + STRIP_D));
+  const h = padHalfExtent(kind), door = padDoorwayHalf(kind), k = post / 80;
+  let g: ChamberGeom;
+  if (isHexPadKind(kind)) g = { ...hexChamberGeom(r, h, post, door), hex: true };
+  else {
+    const towers = padPostCenters(kind).map(([x, y]) => [x, -y] as const);
+    const walls = padChamberWalls(kind).map((b) => ({
+      x0: b.cx - b.hw, x1: b.cx + b.hw, y0: -b.cy - b.hh, y1: -b.cy + b.hh, side: b.hh > b.hw,
+    }));
+    // Status strip down the inner face of each side wall.
+    const wallStrips = walls.filter((w) => w.side).map((w) => {
+      const s = w.x0 < 0 ? -1 : 1, inner = s < 0 ? w.x1 : w.x0; // the face on the chamber
+      const a = inner + s * 10 * k, b = inner + s * 16 * k;
+      return rect(Math.min(a, b), w.y0 + 12 * k, Math.max(a, b), w.y1 - 12 * k);
+    });
+    g = { ...chamberLights(r, post, h, door, towers, wallStrips), hex: false, walls };
   }
-  // Status strip down the inner face of each side wall.
-  const wallStrips = walls.filter((w) => w.side).map((w) => {
-    const s = w.x0 < 0 ? -1 : 1, inner = s < 0 ? w.x1 : w.x0; // the face on the chamber
-    const a = inner + s * 10 * k, b = inner + s * 16 * k;
-    return rect(Math.min(a, b), w.y0 + 12 * k, Math.max(a, b), w.y1 - 12 * k);
-  });
-  const coils = towers.map(([x, y]) => ringSegs(x, y, post * 0.22, post * 0.32, COIL_SEGS, 0.03));
-  const g: ChamberGeom = {
-    r, post, h, band, door, k, towers, walls, ring, chevrons, doorStrips, wallStrips, coils,
-    lens: ngon(0, 0, r * 0.09, 24), halo: ngon(0, 0, r * 0.3, 32),
-  };
   geoms.set(kind, g);
   return g;
 }
 
 // ── The bake ─────────────────────────────────────────────────────────────────
 
-/** Floor plate tones (a shade over the soot deck so ships read on it). */
-const FLOOR = mixColor(SLAB_DARK, DECK, 0.35);
-const FLOOR_PAINT = mixColor(STENCIL, DECK, 0.55);
-
 /** The plated floor deck: a soot base, then a grid of bevelled plates with
  *  alternating seams; the doorway sills; the hazard threshold. */
-function floor(c: StyleCtx, g: ChamberGeom): void {
+function floor(c: StyleCtx, g: SquareGeom): void {
   const { r, h, door, k } = g;
   poly(c, rect(-r, -r, r, r), DECK, 'metal', 0, 0.5);
   const n = Math.max(4, Math.round((2 * r) / 160)), s = (2 * r) / n, rand = rng(c.seed * 7919 + 41);
@@ -192,7 +146,7 @@ function emitter(c: StyleCtx, g: ChamberGeom): void {
 
 /** The walls along the wall boxes: dark armour with a worn trim band and
  *  rivets; each doorway stub carries the pocket slot its leaf slides into. */
-function walls(c: StyleCtx, g: ChamberGeom): void {
+function walls(c: StyleCtx, g: SquareGeom): void {
   const { band, k } = g;
   let salt = 61;
   for (const w of g.walls) {
@@ -219,7 +173,7 @@ function walls(c: StyleCtx, g: ChamberGeom): void {
 /** The corner towers: chamfered armoured blocks, an armour cap, and the
  *  charge coil in its housing (the coil track baked dim; the overlay fills
  *  it with the charge). */
-function towers(c: StyleCtx, g: ChamberGeom): void {
+function towers(c: StyleCtx, g: SquareGeom): void {
   const { post, k } = g;
   const half = post / 2, cut = post * 0.32;
   // The cable socket sits on each tower's outer face (padSocketsFor), so the
@@ -243,10 +197,20 @@ function towers(c: StyleCtx, g: ChamberGeom): void {
   }
 }
 
-/** Teleporter chamber (800 pads; generic over chamber kinds). */
+/** Teleporter chamber: the square chamber (Large Teleporter) or the one-hex
+ *  chamber (`teleporter`, `pocket_pad`; `structureStyleC.transport.chamberHex.ts`). */
 export function chamber(c: StyleCtx): void {
   if (!isPadChamberKind(c.kindId)) return;
   const g = chamberGeom(c.kindId);
+  if (g.hex) {
+    hexFloor(c, g);
+    lightGlass(c, g);
+    emitter(c, g);
+    hexWalls(c, g);
+    hexTowers(c, g);
+    if (c.livery) hexSigils(c, g);
+    return;
+  }
   floor(c, g);
   lightGlass(c, g);
   emitter(c, g);
