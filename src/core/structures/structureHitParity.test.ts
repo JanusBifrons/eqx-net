@@ -13,9 +13,12 @@
  * the box hit), and `STRUCTURE_HIT_GOLDEN_OUTLINE` pins the outline answers.
  * S5: the Shipyard is hit as its option-B parts (`STRUCTURE_HIT_GOLDEN_B`):
  * its frame is unchanged, so every old box hit still hits, no farther.
+ * A-solar: the Solar is hit as its option-B parts too; its core shrank, so it
+ * has no box row and its B rows alone pin it.
  */
 import { describe, expect, it } from 'vitest';
 import { wreckRayHit, wreckSweepHit } from '../destruction/wreckHits.js';
+import { STRUCTURE_B_SHAPES_LIVE as B_LIVE } from '../../shared-types/structureKinds/outline.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { doorRestPos, writeDoorLeafParts } from './doorLeafBoxes.js';
 import { structureHitBound, structureHitParts } from './structureHitParts.js';
@@ -82,13 +85,16 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
     // are polygons (`HEX_CHAMBER_PARTS`), pinned in gateLogic.test.ts.
     if (isHexPadKind(t.kind)) continue;
     it(t.name, () => {
-      const box = GOLDEN[t.name]!;
+      // No box row for a kind that went live with a smaller core (the Solar):
+      // its B rows are its only pin.
+      const box = GOLDEN[t.name];
       const outline = t.kind === PLAIN_KIND ? OUTLINE[t.name] : undefined;
       if (t.kind === PLAIN_KIND) expect(outline, 'outline golden row').toBeDefined();
       const bRow = B_ROWS[t.name];
-      if (t.kind === 'shipyard') expect(bRow, 'B golden row').toBeDefined();
+      if ((B_LIVE as ReadonlySet<string>).has(t.kind)) expect(bRow, 'B golden row').toBeDefined();
       const want = outline ?? bRow ?? box;
       expect(want, 'golden row').toBeDefined();
+      if (want === undefined) return;
       const { w, h } = getStructureKind(t.kind).footprint;
       // As SwarmSpawner + GateController: kind-frame parts, leaves posed.
       const parts = structureHitParts(t.kind, t.mirror);
@@ -144,12 +150,12 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
           expectSame(b, wide, tol, `${label} ray ${i} wide`);
           expectSame(s ? s.entry : null, sweep, tol, `${label} ray ${i} sweep`);
           if (outline !== undefined) {
-            const [bt, bw, bs] = box[i]!;
+            const [bt, bw, bs] = box![i]!;
             expectInsideBox(a, bt, tol, `${label} ray ${i} thin vs box`);
             expectInsideBox(b, bw, tol, `${label} ray ${i} wide vs box`);
             expectInsideBox(s ? s.entry : null, bs, tol, `${label} ray ${i} sweep vs box`);
           }
-          if (bRow !== undefined) {
+          if (bRow !== undefined && box !== undefined) {
             const [bt, bw, bs] = box[i]!;
             expectCoversBox(a, bt, tol, `${label} ray ${i} thin covers box`);
             expectCoversBox(b, bw, tol, `${label} ray ${i} wide covers box`);

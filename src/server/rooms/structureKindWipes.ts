@@ -30,6 +30,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   21: ['shipyard'],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
+  // →24 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
+  24: ['solar'],
 });
 
 export interface StructureMigration<T> {
