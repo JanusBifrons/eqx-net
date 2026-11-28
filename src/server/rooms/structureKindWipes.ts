@@ -21,6 +21,8 @@ export type StructureKindWipes = Readonly<Record<number, readonly string[]>>;
 export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // 16→17 (base platforms): every kind gained `deckSlot`; no size or stat changed.
   17: [],
+  // 19→20 (structure shapes S4): the heavy industry + mining footprints follow their option-B parts.
+  20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
 });
 
 export interface StructureMigration<T> {

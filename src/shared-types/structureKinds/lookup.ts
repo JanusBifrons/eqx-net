@@ -39,8 +39,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  416×72, SHIELD_AIRLOCK 320×260 → 392×260, SHIELD_PYLON 72×72 → 120×120
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
- *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 17;
+ *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
+ *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
+ *  option-B parts, so their footprint grows; a saved one could overlap. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 20;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved
