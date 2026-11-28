@@ -51,7 +51,7 @@ import {
   ROLE_LEADER, ROLE_MEMBER, ROLE_NONE, type FleetCommandHooks, type FleetCommandOptions, type FleetEntry, type FleetPose,
   type FleetShipInputs, type FleetShipStatus, type FleetSquad, type SquadState,
 } from './fleetCommandTypes.js';
-import { beginTempFormUp, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading } from './fleetFormUp.js';
+import { beginTempFormUp, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading, turnSlotsToHeading } from './fleetFormUp.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 export type { FleetCommandHooks, FleetCommandOptions, FleetPose, FleetShipInputs, FleetShipStatus, FleetSquad } from './fleetCommandTypes.js';
@@ -799,6 +799,8 @@ export class FleetCommandSubsystem {
       dirty: true, index: 0, cmdStamp: 0, cmdWhole: false, temporary: true, formUp: makeTempFormUp(),
     };
     const lead = layOutTempSquad(movers, n, s, sq.memberIds);
+    sq.heading = travelHeading(this.readPose, movers[lead]!.id, tx, ty, this.pose);
+    if (sq.heading !== undefined) turnSlotsToHeading(n, tx, ty, s, sq.heading);
     for (let i = 0; i < n; i++) {
       const e = movers[i]!, mo = e.moveOrder;
       if (i === lead) { this.issueMove(e, s.outX[i]!, s.outY[i]!, speed, e.paceFactor); continue; }
@@ -807,7 +809,6 @@ export class FleetCommandSubsystem {
     }
     sq.ownerId = movers[lead]!.ownerId; sq.leaderId = movers[lead]!.id;
     sq.appliedLeader = null; sq.dirty = true; sq.index = this.squadList.length; sq.shape = shape;
-    sq.heading = travelHeading(this.readPose, sq.leaderId, tx, ty, this.pose);
     this.squads.set(sq.id, sq);
     this.squadList.push(sq);
     for (let k = 0; k < n; k++) {

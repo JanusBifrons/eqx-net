@@ -325,6 +325,15 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     `formUpGap` uses it, so while the leader is slower than
     `FLOCK_SLOT_HEADING_MIN_FRAC` the slots are laid across the Move, not
     off the nose (once it moves, its velocity is the frame as before).
+    **Goal slots in the leader frame:** `spreadMoveSlots` lays the goal
+    slots across the group centre → goal line (`FleetSpreadScratch.fwd`),
+    but the squad flies them across the leader → goal line. With a slow
+    capital far behind its fighters the two differ by tens of degrees, so
+    after the dissolve each fighter had a long cross-over to a turned
+    line. `formTemp` turns the goal slots about the goal into the leader
+    frame (`turnSlotsToHeading`, `fleetFormUp.ts`) before the followers'
+    slot Moves are written. Lock:
+    `ownedShipsBattleMixedFormation.test.ts` (integration).
     **Followers form up at their own cruise:** a follower whose slot is far
     flies at `FLOCK_SLOT_CLOSE_CRUISE_FRAC` × its own no-boost cruise
     (`modes/flockMode.ts`), not the pack's calm 45 %, whatever the held

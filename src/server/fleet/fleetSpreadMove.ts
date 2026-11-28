@@ -67,6 +67,9 @@ export interface FleetSpreadScratch {
   /** Out: mover i's own spot. */
   readonly outX: Float64Array;
   readonly outY: Float64Array;
+  /** Out: the slot frame's forward unit (group centre to the point); not
+   *  written for `keepShape`. */
+  readonly fwd: { x: number; y: number };
   /** `keepShape` through `fleetArrivalPoses`: a reused view of `n` hulls,
    *  its poses and anchor. */
   readonly hulls: { length: number; [i: number]: FleetHullPose };
@@ -83,7 +86,7 @@ export function makeFleetSpreadScratch(max: number): FleetSpreadScratch {
     slotX: new Float64Array(max), slotY: new Float64Array(max),
     used: new Uint8Array(max), done: new Uint8Array(max), order: new Uint8Array(max),
     outX: new Float64Array(max), outY: new Float64Array(max),
-    hulls, poses, anchor: { x: 0, y: 0 },
+    fwd: { x: 1, y: 0 }, hulls, poses, anchor: { x: 0, y: 0 },
   };
 }
 
@@ -152,6 +155,7 @@ export function spreadMoveSlots(
   const len = Math.hypot(fx, fy);
   if (len > 1e-9) { fx /= len; fy /= len; } else { fx = 1; fy = 0; }
   const lx = -fy, ly = fx;
+  s.fwd.x = fx; s.fwd.y = fy;
   const sx = s.slotX, sy = s.slotY, used = s.used;
   let scx = 0, scy = 0;
   for (let k = 0; k < n; k++) {

@@ -11,11 +11,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
+import { turnSlotsToHeading } from './fleetFormUp.js';
 import { clearFleetOrder } from './fleetShipOrders.js';
 import { formationSlotOffset, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
 import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocking.js';
 import { FLOCK_SLOT_HEADING_MIN_FRAC } from '../../core/ai/hostileDroneTuning.js';
-import { makePilotHandling } from '../../core/ai/virtualPilot.js';
+import { facingOf, makePilotHandling } from '../../core/ai/virtualPilot.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import type { ShipKind } from '../../shared-types/shipKinds/types.js';
 import { shipBodyMass, shipTuning } from '../../shared-types/shipScale/tuning.js';
@@ -150,7 +151,7 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     expect((lastIssued(h.issued, 'd') as { speed: number }).speed).toBeGreaterThan(0);
   });
 
-  it('dissolves on arrival: every member flies to its own slot round the goal (the spreadMoveSlots layout)', () => {
+  it('dissolves on arrival: every member flies to its own slot round the goal (the spreadMoveSlots layout, in the leader frame)', () => {
     const h = fourMixed();
     h.sys.applyOrder('alice', ['f1', 'g', 'd', 'f2'], { kind: 'move', x: GOAL_X, y: 0 });
     h.sys.refreshSquads();
@@ -164,6 +165,8 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     const start = [[0, 0], [0, 3000], [-2000, 6000], [0, 9000]];
     ids.forEach((id, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; s.size[i] = shipTuning(h.kinds.get(id)!).flockSeparation; });
     spreadMoveSlots(4, GOAL_X, 0, s, 'wedge');
+    // Turned into the frame the squad flies them in: the leader (d) to the goal.
+    turnSlotsToHeading(4, GOAL_X, 0, s, facingOf(GOAL_X - start[2]![0]!, 0 - start[2]![1]!));
     const want = ids.map((_, i) => `${s.outX[i]!.toFixed(3)},${s.outY[i]!.toFixed(3)}`).sort();
     const got = ['f1', 'g', 'f2'].map((id) => {
       const o = h.sys.ordersOf(id)!.order as { kind: 'move'; x: number; y: number };

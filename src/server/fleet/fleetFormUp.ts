@@ -80,6 +80,25 @@ export function travelHeading(
   return dx * dx + dy * dy > 1 ? facingOf(dx, dy) : undefined;
 }
 
+/** Turn the slots `spreadMoveSlots` laid (`slotX/Y`, `outX/Y`; frame `s.fwd`)
+ * round the goal (tx, ty) into the leader's `heading` (`travelHeading`), the
+ * frame the squad flies them in, so at the goal each follower's own Move
+ * slot is the slot it already holds. Without it a leader far from the group
+ * centre (a battleship behind its fighters) put every follower on a line
+ * turned from the one it flew, a long cross-over after the squad dissolved. */
+export function turnSlotsToHeading(n: number, tx: number, ty: number, s: FleetSpreadScratch, heading: number): void {
+  const gx = -Math.sin(heading), gy = Math.cos(heading);
+  const c = s.fwd.x * gx + s.fwd.y * gy, sn = s.fwd.x * gy - s.fwd.y * gx;
+  if (c > 0 && Math.abs(sn) < 1e-9) return; // already the leader's frame
+  for (let i = 0; i < n; i++) {
+    let dx = s.slotX[i]! - tx, dy = s.slotY[i]! - ty;
+    s.slotX[i] = tx + dx * c - dy * sn; s.slotY[i] = ty + dx * sn + dy * c;
+    dx = s.outX[i]! - tx; dy = s.outY[i]! - ty;
+    s.outX[i] = tx + dx * c - dy * sn; s.outY[i] = ty + dx * sn + dy * c;
+  }
+  s.fwd.x = gx; s.fwd.y = gy;
+}
+
 const offset: FormationSlotOffset = { along: 0, across: 0 };
 const slotPt = makeFormationSlotPoint();
 const SIZE_SCRATCH = new Float64Array(FLEET_SQUAD_SLOTS_MAX);

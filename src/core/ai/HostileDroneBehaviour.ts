@@ -565,7 +565,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   private runMode(mode: IPilotMode, self: AiEntity): AiIntent {
     const g = this._modeGoal;
     mode.writeGoal(this._modeCtx, g);
-    if (g.kind === MODE_GOAL_MOVE_TO) return this.tickMoveTo(self, g.tx, g.ty, g.cruiseCap, g.boost);
+    if (g.kind === MODE_GOAL_MOVE_TO) return this.tickMoveTo(self, g.tx, g.ty, g.cruiseCap, g.boost, g.arrive);
     return this.fly(self, g.facing, g.vx, g.vy, g.boost, g.params);
   }
 
@@ -860,9 +860,9 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   setFlockFollow(leaderId: string, memberIds: readonly string[], slot?: Readonly<FlockSlotOffset>): void { this._flock.followOrder(leaderId, memberIds, this._orders, slot); }
 
   /** The shared fly-to (`ai/pilot/moveTo.ts`): fly to (tx, ty) and stop there. */
-  private tickMoveTo(self: AiEntity, tx: number, ty: number, cruiseCap = -1, boostOk = false): AiIntent {
+  private tickMoveTo(self: AiEntity, tx: number, ty: number, cruiseCap = -1, boostOk = false, arrive = -1): AiIntent {
     const m = this._moveTo;
-    if (m.steerTo(self, tx, ty, cruiseCap, boostOk, this.avoidAccel(), this._patrol.leaderCruise)) this._avoidTicks++;
+    if (m.steerTo(self, tx, ty, cruiseCap, boostOk, this.avoidAccel(), this._patrol.leaderCruise, arrive)) this._avoidTicks++;
     return this.fly(self, m.facing, m.wvx, m.wvy, m.boost);
   }
 

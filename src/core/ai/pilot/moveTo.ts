@@ -70,8 +70,9 @@ export class MoveToHelm {
 
   /** Write the fly-to goal; true when it dodged a hull this tick.
    *  `avoidAccel`: the brain's dodge thrust; `leaderCruise`: a flock leader
-   *  cruises slower (`LEADER_CRUISE_THROTTLE`). */
-  steerTo(self: AiEntity, tx: number, ty: number, cruiseCap: number, boostOk: boolean, avoidAccel: number, leaderCruise: boolean): boolean {
+   *  cruises slower (`LEADER_CRUISE_THROTTLE`); `arriveR`: an owner order's
+   *  arrival radius (travel `arriveRadius`), -1 = `wingmanArrive`. */
+  steerTo(self: AiEntity, tx: number, ty: number, cruiseCap: number, boostOk: boolean, avoidAccel: number, leaderCruise: boolean, arriveR = -1): boolean {
     const t = shipTuning(this.kind), nav = this.nav, h = this.handling, av = this.avoid;
     // A wreck piece or drifting rock on a collision course: dodge it first (navigation slice 8).
     if (!h.torqueTurn && av.check(self, h, this.kind.radius, this.shieldPad, avoidAccel, this.viewTick, undefined, this.debris, true)) {
@@ -93,10 +94,10 @@ export class MoveToHelm {
     // Close in: keep the nose where it is and just brake (no turn-around for
     // an overshoot). A flock follower keeps it inside its flock spacing; an
     // owner's order (cruiseCap >= 0: Move, Retreat) only inside the arrival
-    // radius, so a short move beside or behind the ship turns and flies there
+    // radius (`arriveR`: the travel's, tighter on a short leg), so a short move beside or behind the ship turns and flies there
     // instead of sliding sideways or backwards on reverse thrust. Once arrived
     // the travel writes cruiseCap -1 again, so a small overshoot never spins it round.
-    const keepNose = cruiseCap >= 0 ? t.wingmanArrive : t.flockFollow;
+    const keepNose = cruiseCap >= 0 ? (arriveR >= 0 ? arriveR : t.wingmanArrive) : t.flockFollow;
     if (this.arrived(self, tx, ty, steer.dist, keepNose)) {
       this.out(self.angle, 0, 0, false);
       return false;

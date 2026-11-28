@@ -156,6 +156,13 @@ export const TRAVEL_LONG_LEG_GUARD_MUL = 3;
 /** Travel is done inside `shipTuning.wingmanArrive` and slower than this
  *  share of the max speed (nearly stopped; the old wingman's arrival rule). */
 export const TRAVEL_ARRIVE_SPEED_FRAC = 0.03;
+/** A short travel leg arrives tighter than `wingmanArrive`: within this
+ *  share of the leg (measured from where the order found the ship), never
+ *  under `TRAVEL_ARRIVE_MIN_FRAC` of `wingmanArrive`. A battleship (arrive
+ *  ~1.5 hull radii) told to move 3.5 km goes there instead of counting as
+ *  arrived where it sits. */
+export const TRAVEL_ARRIVE_LEG_FRAC = 0.25;
+export const TRAVEL_ARRIVE_MIN_FRAC = 0.25;
 /** Travel state (`getTravelState`): none, on the way, arrived. */
 export const TRAVEL_NONE = 0;
 export const TRAVEL_ON_THE_WAY = 1;
