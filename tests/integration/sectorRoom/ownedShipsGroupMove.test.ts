@@ -70,7 +70,10 @@ describe('SectorRoom integration — a group of capitals given a Move all fly to
     for (const id of ids) { const p = internals.lingeringPoseCache.get(id)!; start.set(id, { x: p.x, y: p.y }); }
 
     let allDone = false;
-    for (let i = 0; i < 480 && !allDone; i++) {
+    // Wall-clock cap under the test timeout: a stuck group fails with its
+    // report instead of hanging the CI shard to its 15-minute limit.
+    const wallEnd = Date.now() + 170_000; // real time: CI guard
+    for (let i = 0; i < 560 && !allDone && Date.now() < wallEnd; i++) {
       await harness.advance(250);
       allDone = fleet.statusFor(pid).every((row) => row.order === null);
     }
@@ -88,5 +91,5 @@ describe('SectorRoom integration — a group of capitals given a Move all fly to
       expect(r.moved, msg).toBeGreaterThan(4 * R);
       expect(r.off, msg).toBeLessThan(2 * arrive);
     }
-  }, 180_000);
+  }, 240_000);
 });

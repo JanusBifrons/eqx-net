@@ -3464,3 +3464,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** `HullAvoid` fired once the closest pass of the CENTRES was nearer than the sidestep time. A 2.9 km disc is touched seconds before that.
 - **Fix:** on travel, time to contact (`t − √(clear² − miss²)/|w|`). Travel only: the same change in combat broke the dogfight flap tests (entry above).
 - **Showcase gotcha:** a shot that taps a world point must log what the tap hit and what the client sent (`__eqxLogs` `fleet_order`); a wing that "crashed" in a take can be a Move that was never sent.
+
+## 2026-11-28 — AI: a capital's give-way rule must not catch wingmates fanning out
+- **Symptom:** a 6-destroyer group Move hung CI (`ownedShipsGroupMove`): one back-slot destroyer never reached its slot.
+- **Cause:** a capital's crossing brake is timed on its ~80 s turn, so it fires for ships 6 km off. Wingmates fanning out to their slots converge at ~30°, right on the old "same way" edge (cos 0.87), so they braked each other to a crawl. Group slots sit inside capital contact (spacing 2.2 R < shield bubbles), so the late ship then found its path walled by parked wingmates and circled in the detour.
+- **Fix:** "same way" (no one gives way) is within 45° (`SAME_WAY_COS` 0.7); a real crossing is ~90°. A capital that comes in a couple of hundred units beside its spot cannot turn onto it, so its arrival band is 0.25 R (`MOVE_ARRIVE_HULL_FRAC`, was 0.15 R: it circled at ~200 u). A test that waits on game progress caps its wall-clock time so a stuck case fails with its report instead of hanging the shard.

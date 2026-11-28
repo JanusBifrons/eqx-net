@@ -3,8 +3,11 @@
  * arrival band, wreck break-up speeds). Pure values, split out of `tuning.ts`
  * for its size cap; `tuning.ts` re-exports the public ones.
  */
-/** A capital's Move arrival band, per unit of hull radius (`moveArrive`). */
-export const MOVE_ARRIVE_HULL_FRAC = 0.15;
+/** A capital's Move arrival band, per unit of hull radius (`moveArrive`).
+ *  A quarter radius: a capital that comes in a couple of hundred units beside
+ *  its spot cannot turn onto it (0.02 rad/s) and circled it at 0.15 R
+ *  (group Move, ownedShipsGroupMove). */
+export const MOVE_ARRIVE_HULL_FRAC = 0.25;
 
 /** Wreck push at the kill point / far from it, per unit of hull radius per
  *  second (`wreckPushMax` / `wreckPushMin`). */

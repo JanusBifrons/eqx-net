@@ -16,7 +16,8 @@
  * than me (`YIELD_SIZE_FRAC`) yields, so I hold my line; a capital (torque
  * turner, too slow to slide clear) crossing another gives way by braking
  * (`brake`) when the other is on its right and stands on when it is on its
- * left; head-on, both dodge right as before.
+ * left; head-on, both dodge right as before. Only a pilot under way yields or
+ * is braked for: a stopped one is flown round.
  *
  * One per brain (it latches the dodge side). Allocation-free (#14).
  */
@@ -46,6 +47,11 @@ const YIELD_SIZE_FRAC = 0.5;
 /** Travel legs, capitals: a ship nearer my nose than this (cos of the angle
  *  off it) and flying back at me is head-on (dodge right), else crossing. */
 const HEAD_ON_COS = 0.87;
+/** Travel legs, capitals: the other's course within this (cos, 45°) of my
+ *  nose is the same way (formation flying: neither gives way), not crossing.
+ *  At 30° wingmates fanning out to their slots sat on the edge and braked
+ *  each other to a crawl (ownedShipsGroupMove); a real crossing is ~90°. */
+const SAME_WAY_COS = 0.7;
 
 export class HullAvoid {
   /** The dodge direction from the last check that found one (unit). */
@@ -119,9 +125,19 @@ export class HullAvoid {
       const i = idx[k]!;
       // The rules of the road are for ships; debris only gets contact timing.
       const rules = travel && !isDebris;
-      const pilot = rules && q.isPilotAt(i);
+      // Only a flown ship UNDER WAY can give way: one parked on its slot holds
+      // still, so it is flown round like a wreck (a group Move flew into its
+      // settled wingmates and braked behind them, ownedShipsGroupMove).
+      const ovx = q.vxAt(i);
+      const ovy = q.vyAt(i);
+      const pilot = rules && q.isPilotAt(i) && ovx * ovx + ovy * ovy >= minW2;
       // Much smaller than me and flown: it yields, I hold my line.
       if (pilot && q.radiusAt(i) < YIELD_SIZE_FRAC * r) continue;
+      // A capital (a few hundredths of a rad/s) can't slide clear: a sideways
+      // dodge swings its nose off the goal for most of a minute. It gives way
+      // only to ships under way (below); a parked ship, wreck or rock is the
+      // detour's (`pilot/hullDetour.ts`), which plans with its turn radius.
+      if (h.torqueTurn && !pilot) continue;
       const px = q.xAt(i) - self.x;
       const py = q.yAt(i) - self.y;
       // Shields up, ships collide as their bubbles (hull radius + shield
@@ -132,8 +148,8 @@ export class HullAvoid {
       // boosting through a head-on pass grazed in 3 of 8 duels (dogfight
       // x8, 2026-11-14, once the doubled pool kept both boosting 6 s in).
       const clear = hullClearance(r, q.radiusAt(i), shieldPad);
-      const wx = q.vxAt(i) - self.vx;
-      const wy = q.vyAt(i) - self.vy;
+      const wx = ovx - self.vx;
+      const wy = ovy - self.vy;
       const w2 = wx * wx + wy * wy;
       const p2 = px * px + py * py;
       if (isDebris && p2 < clear * clear && (w2 < minW2 || px * wx + py * wy >= 0)) {
@@ -180,10 +196,18 @@ export class HullAvoid {
       const tc = inT > 0 ? inT : 0;
       if (tc >= this.bestT) continue;
       let brake = false;
-      if (rules && h.torqueTurn) {
+      if (pilot && h.torqueTurn) {
+        // Already inside its bubble: braking can't open the gap (a stopped
+        // capital braked for good beside a wingmate on the next slot).
+        if (tc <= 0) continue;
         const pl = Math.sqrt(p2);
         const ahead = pl > 0 ? (fx * px + fy * py) / pl : 1;
-        const headOn = ahead > HEAD_ON_COS && fx * q.vxAt(i) + fy * q.vyAt(i) < 0;
+        const headOn = ahead > HEAD_ON_COS && fx * ovx + fy * ovy < 0;
+        const ol = Math.sqrt(ovx * ovx + ovy * ovy);
+        // Same way (wingmates on one Move): formation flying, no one brakes;
+        // braking for a wingmate abreast or ahead stopped a whole group Move
+        // and lost the race to slots packed inside hull contact.
+        if (!headOn && (fx * ovx + fy * ovy) / ol > SAME_WAY_COS) continue;
         if (!headOn) {
           // Crossing. Left of my nose is (−fy, fx): a flown ship there of my
           // size or smaller gives way to me; on my right, or bigger, I brake.
