@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
+import { escortRing } from '../livingworld/FlagshipDirector.js';
 import { formationSlotOffset, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
 import { followSquadLeader, squadFollowSlot } from './squadFollowSlot.js';
 
@@ -72,32 +73,27 @@ describe('followSquadLeader', () => {
   });
 });
 
-describe('squadFollowSlot: mixed sizes (battleship + 6 fighters, Line abreast)', () => {
+describe('squadFollowSlot: mixed group (battleship + 6 fighters, Line abreast): escort ring', () => {
   const BB = getShipKind('battleship');
-  const BB_SEP = shipTuning(BB).flockSeparation;
   const mixed = new Map<string, { kind: string }>([['bb', { kind: 'battleship' }]]);
   const ids = ['bb'];
   for (let i = 1; i <= 6; i++) { mixed.set(`f${i}`, { kind: 'fighter' }); ids.push(`f${i}`); }
-  const across = (id: string): number => {
-    const s = squadFollowSlot(ids, 'bb', id, mixed, 'lineAbreast')!;
-    expect(Math.abs(s.along)).toBeLessThan(1e-9);
-    return s.across;
-  };
+  const RING = escortRing('battleship', 'fighter');
+  const slot = (id: string) => squadFollowSlot(ids, 'bb', id, mixed, 'lineAbreast')!;
 
-  it('the fighters next to the battleship sit just clear of its hull, not a battleship spacing out', () => {
-    for (const id of ['f1', 'f2']) {
-      const d = Math.abs(across(id));
-      expect(d, `${id} clear of the hull`).toBeGreaterThan(BB.radius + F_SEP * 0.25);
-      expect(d, `${id} within a few fighter spacings of the hull`).toBeLessThan(BB.radius + 4 * F_SEP);
-      expect(d).toBeLessThan(BB_SEP);
+  it('each fighter screens the battleship at its escort ring (one capital: the ring is round the lead)', () => {
+    for (let i = 1; i <= 6; i++) {
+      const s = slot(`f${i}`);
+      expect(Math.hypot(s.along, s.across), `f${i}`).toBeCloseTo(RING, 6);
     }
   });
 
-  it('fighters beside fighters sit at fighter spacing, both sides', () => {
-    expect(across('f3') - across('f1')).toBeCloseTo(F_SEP, 6);
-    expect(across('f5') - across('f3')).toBeCloseTo(F_SEP, 6);
-    expect(across('f4') - across('f2')).toBeCloseTo(-F_SEP, 6);
-    expect(across('f6') - across('f4')).toBeCloseTo(-F_SEP, 6);
+  it('the fighters are spread evenly round the ring, the first dead ahead', () => {
+    for (let i = 1; i <= 6; i++) {
+      const s = slot(`f${i}`), a = (2 * Math.PI * (i - 1)) / 6;
+      expect(s.along).toBeCloseTo(RING * Math.cos(a), 6);
+      expect(s.across).toBeCloseTo(RING * Math.sin(a), 6);
+    }
   });
 
   it("a temporary squad's travel heading rides the slot (absent: none)", () => {
@@ -105,10 +101,10 @@ describe('squadFollowSlot: mixed sizes (battleship + 6 fighters, Line abreast)',
     expect(squadFollowSlot(ids, 'bb', 'f1', mixed, 'lineAbreast')!.heading).toBeUndefined();
   });
 
-  it("each slot keeps clear of the battleship's hull, and the slots beside it lie outside that keep-out", () => {
-    const s = squadFollowSlot(ids, 'bb', 'f1', mixed, 'lineAbreast')!;
+  it("each slot keeps clear of the battleship's hull, and every station lies outside that keep-out", () => {
+    const s = slot('f1');
     expect(s.leaderClear).toBeCloseTo(BB.radius + getShipKind('fighter').radius + FLOCK_LEADER_CLEAR_SEP_FRAC * F_SEP, 9);
-    expect(Math.abs(s.across)).toBeGreaterThan(s.leaderClear!);
+    for (let i = 1; i <= 6; i++) expect(Math.hypot(slot(`f${i}`).along, slot(`f${i}`).across)).toBeGreaterThan(s.leaderClear!);
   });
 });
 

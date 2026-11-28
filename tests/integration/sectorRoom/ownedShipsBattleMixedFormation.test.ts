@@ -28,6 +28,12 @@
  * goal slot. The fighters are on Hunt (the scene's line), so after the Move
  * they go back to searching: the check is at the moment the squad dissolves.
  *
+ * Owner decision 3 (mixed groups): the capitals take the shape and the
+ * fighters SCREEN them on an escort ring (`escortRing`). With the one
+ * battleship, the fighters end ringed round it, fore and aft of it along the
+ * Move, not strung out on its beam (failing first: every fighter level with
+ * the battleship, along ~0).
+ *
  * Boots the battle room's own scene script (the pilot's line + the enemy
  * line) at 4x game speed.
  */
@@ -40,6 +46,7 @@ import { BATTLE_ROOMS } from '../../../src/server/rooms/testRooms/battleRooms.js
 import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { shipTuning } from '../../../src/shared-types/shipScale/tuning.js';
 import { shipHullOutline, shipShapeScale } from '../../../src/core/geometry/shipHullOutline.js';
+import { escortRing } from '../../../src/server/livingworld/FlagshipDirector.js';
 
 interface Pose { x: number; y: number; vx: number; vy: number; angle: number; angvel: number }
 
@@ -71,6 +78,8 @@ const BB_KIND = getShipKind('battleship');
 const OUTLINE = shipHullOutline(BB_KIND);
 const OUTLINE_SCALE = shipShapeScale(BB_KIND);
 const FIGHTER_R = getShipKind('fighter').radius;
+/** The fighters' escort ring round the battleship (owner decision 3). */
+const RING = escortRing('battleship', 'fighter');
 
 /** Is (x, y) inside the battleship at `bp`, its outline grown by a fighter radius? */
 function insideHull(bp: Pose, x: number, y: number): boolean {
@@ -209,6 +218,18 @@ describe('SectorRoom integration — battle-mixed: battleship + fighters, Line a
       const off = Math.hypot(p.x - g.x - sx, p.y - g.y - sy);
       expect(off, `fighter ${id} is ${off.toFixed(0)} u from its goal slot's place beside the battleship as the squad ends:\n${msg}`).toBeLessThan(near);
     }
+    // Ringed round the battleship: each about its escort ring out, and the
+    // ring reaches both ahead of it and behind it along the Move.
+    let fore = -Infinity, aft = Infinity;
+    for (const id of fighters) {
+      const p = last.get(id)!;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      expect(Math.abs(d - RING), `fighter ${id} is ${d.toFixed(0)} u from the battleship, its escort ring ${RING.toFixed(0)}:\n${msg}`).toBeLessThan(near);
+      const along = (p.x - b.x) * gx + (p.y - b.y) * gy;
+      fore = Math.max(fore, along); aft = Math.min(aft, along);
+    }
+    expect(fore, `a fighter screens ahead of the battleship (${fore.toFixed(0)} u along the Move):\n${msg}`).toBeGreaterThan(0.6 * RING);
+    expect(aft, `a fighter screens behind the battleship (${aft.toFixed(0)} u along the Move):\n${msg}`).toBeLessThan(-0.6 * RING);
     await harness.disconnectClient(client);
   }, 70_000);
 });

@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
 import { turnSlotsToHeading } from './fleetFormUp.js';
 import { clearFleetOrder } from './fleetShipOrders.js';
-import { formationSlotOffset, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
+import { groupSlotOffset, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
 import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocking.js';
 import { FLOCK_SLOT_HEADING_MIN_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { facingOf, makePilotHandling } from '../../core/ai/virtualPilot.js';
@@ -77,13 +77,15 @@ function placeOnSlots(h: ReturnType<typeof harness>): void {
   const sq = h.sys.squadOf('d')!;
   const lp = h.poses.get(sq.leaderId)!;
   // Slot sizes in squad order (the leader first), as the follow slots.
-  const sizes = [sq.leaderId, ...sq.memberIds.filter((m) => m !== sq.leaderId)].map((m) => shipTuning(h.kinds.get(m)!).flockSeparation);
+  const order = [sq.leaderId, ...sq.memberIds.filter((m) => m !== sq.leaderId)];
+  const sizes = order.map((m) => shipTuning(h.kinds.get(m)!).flockSeparation);
+  const kindIds = order.map((m) => h.kinds.get(m)!.id); // mixed: the escorts ring the capitals
   const out = makeFormationSlotPoint();
   let k = 0;
   for (const m of sq.memberIds) {
     if (m === sq.leaderId) continue;
     k++;
-    const o = formationSlotOffset(k, sizes, 'wedge', { along: 0, across: 0 });
+    const o = groupSlotOffset(k, sizes.length, sizes, kindIds, 'wedge', { along: 0, across: 0 });
     const cruise = makePilotHandling(h.kinds.get(m)!, shipBodyMass(h.kinds.get(m)!)).cruiseSpeed;
     formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, sq.heading ?? lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
     const p = h.poses.get(m)!;
@@ -165,7 +167,7 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     const ids = ['f1', 'g', 'd', 'f2'];
     const s = makeFleetSpreadScratch(8);
     const start = [[0, 0], [0, 3000], [-2000, 6000], [0, 9000]];
-    ids.forEach((id, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; s.size[i] = shipTuning(h.kinds.get(id)!).flockSeparation; });
+    ids.forEach((id, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; s.size[i] = shipTuning(h.kinds.get(id)!).flockSeparation; s.kind[i] = h.kinds.get(id)!.id; });
     spreadMoveSlots(4, GOAL_X, 0, s, 'wedge');
     // Turned into the frame the squad flies them in: the leader (d) to the goal.
     turnSlotsToHeading(4, GOAL_X, 0, s, facingOf(GOAL_X - start[2]![0]!, 0 - start[2]![1]!));

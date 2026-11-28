@@ -220,6 +220,37 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     with squad followers (below). Lock:
     `fleetSpreadMove.test.ts` (every shape, n = 1..10, two travel
     directions), `FleetCommandSubsystem.test.ts` (a group Move flies a wedge).
+
+    **Mixed groups: escorts screen the capitals (owner decision 3).** A
+    Move of capitals AND sub-caps (`isCapitalKindId`; each `FleetEntry`
+    carries its `kindId`, the spread scratch `s.kind`) lays only the
+    CAPITALS in the picked shape, among themselves (sizes as above); the
+    sub-caps take stations on one escort ring round the capitals' centre
+    (one capital: the lead itself), spread evenly from dead ahead
+    (`2πj/m` in the travel frame). The ring radius is the largest, over
+    the capitals, of (that capital's distance from the centre +
+    `escortRing(capital, escort)`, the flagship escorts' own hull-radius
+    rule), so every station clears every capital's hull, whatever the shape.
+    One function gives every slot, goal and follow alike:
+    `groupSlotOffset(k, n, sizes, kinds, shape)` (unmixed: exactly
+    `formationSlotOffset`), so the goal slots, the squad's follow slots
+    (`squadFollowSlot`, through the same `setFlockFollow` slot seam) and
+    the leader-wait agree. The wait (`formUpGap`) counts an escort's
+    distance off the RING only (radial), within its own spacing: it slides
+    round the ring on the way, so the capitals' shape plus a ring near
+    enough is formed. A mover only takes a slot of its own size AND kind,
+    and the uncross pass only swaps same-kind pairs. `keepShape`, mixed:
+    the capitals keep their layout (`fleetArrivalPoses` over the capitals
+    only), the sub-caps take ring stations round the capitals' arrival
+    centre (outermost first, each the nearest free station), then the
+    uncross pass over the sub-caps only; still no temporary squad. Only
+    sub-caps, or only capitals: unchanged. A player-made squad with a
+    capital lead and sub-cap members rings the same way. Lock:
+    `FleetCommandSubsystem.formUpEscorts.test.ts` (battleship + heavy
+    cruiser + 6 fighters, Line abreast: slots, goal slots, form-up, both
+    unmixed cases), `squadFollowSlot.test.ts`,
+    `ownedShipsBattleMixedFormation.test.ts` (integration: the fighters
+    end ringed round the battleship, fore and aft of it).
   - **Formation slots for followers (F2b):** a squad member no longer herds
     into the cohesion blob round its leader: it holds its own slot of the
     default shape beside the MOVING leader. `followSquadLeader`
@@ -364,8 +395,8 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     `setTravel`, and following ends the travel.
     Lock: `formUpWait.test.ts`, `FleetCommandSubsystem.formUp.test.ts`,
     `FleetCommandSubsystem.formUpMixed.test.ts` (battleship + 6 fighters,
-    Line abreast: fighter-sized slots, travel-heading frame, own-spacing
-    tolerance), `HostileDroneBehaviour.flockFormUp.test.ts`.
+    Line abreast: the escort ring, travel-heading frame, own-spacing
+    tolerance off the ring), `HostileDroneBehaviour.flockFormUp.test.ts`.
   - **Holding the point:** inside `wingmanArrive` of its post a holding ship
     only brakes (no taps onto the exact point: with the nose kept, a sideways
     offset of a few units was never closed and the ship tapped forward and

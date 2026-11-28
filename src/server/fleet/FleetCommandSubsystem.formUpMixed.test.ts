@@ -9,13 +9,18 @@
  * its slot within its OWN spacing. Take 2: the battleship held while it was
  * still turning at 1.2°/s, though holding never shortens a turn: now a leader
  * still turning onto the heading sets off (it creeps round its turn) and
- * holds only once its nose is round (`FORM_UP_TURN_COS`).
+ * holds only once its nose is round (`FORM_UP_TURN_COS`). Owner decision 3
+ * (mixed groups): the capitals take the shape and the fighters screen them
+ * on an escort ring (`escortRing`), so with ONE capital the battleship leads
+ * and the fighters ring it; the wait counts only each fighter's distance
+ * off the ring, within its OWN spacing.
  */
 import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
 import { followSquadLeader } from './squadFollowSlot.js';
 import type { FlockSlotOffset, IAiBehaviour } from '../../core/contracts/IAiBehaviour.js';
 import { facingOf } from '../../core/ai/virtualPilot.js';
+import { escortRing } from '../livingworld/FlagshipDirector.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import type { ShipKind } from '../../shared-types/shipKinds/types.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
@@ -61,33 +66,28 @@ function harness() {
   return { sys, poses, leaderSpeed, ships, setNow: (t: number) => { now = t; } };
 }
 
-/** Each follower's distance out from the battleship along the line, in slot
- *  order: rank 1 a fighter-beside-battleship step, then fighter steps. */
-function lineReach(k: number): number {
-  const rank = (k + 1) >> 1;
-  return (BB_SEP + F_SEP) / 2 + (rank - 1) * F_SEP;
-}
+const RING = escortRing('battleship', 'fighter');
 
 /** Turn the battleship's nose `deg` off the travel heading (north). */
 function noseOff(h: ReturnType<typeof harness>, deg: number): void {
   h.poses.get('bb')!.angle = (deg * Math.PI) / 180;
 }
 
-/** Put the followers on the Line abreast, laid along `forward` (unit). */
-function placeOnLine(h: ReturnType<typeof harness>, fx: number, fy: number): void {
+/** Put the followers evenly on a ring of `radius` round the battleship
+ *  (at the origin), the first `rotDeg` round from dead ahead (north). */
+function placeOnRing(h: ReturnType<typeof harness>, radius: number, rotDeg = 0): void {
   const sq = h.sys.squadOf('bb')!;
   let k = 0;
   for (const m of sq.memberIds) {
     if (m === 'bb') continue;
-    k++;
-    const across = ((k & 1) === 1 ? 1 : -1) * lineReach(k);
+    const a = (rotDeg * Math.PI) / 180 + (2 * Math.PI * k++) / 6;
     const p = h.poses.get(m)!;
-    p.x = -fy * across; p.y = fx * across; // left = forward turned +90°
+    p.x = -Math.sin(a) * radius; p.y = Math.cos(a) * radius; // ahead = north, left = west
   }
 }
 
 describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film)', () => {
-  it('the battleship leads; each fighter slot is sized by the fighters, just clear of the battleship', () => {
+  it('the battleship leads; each fighter slot is on its escort ring, evenly round it', () => {
     const h = harness();
     const sq = h.sys.squadOf('f1')!;
     expect(sq.leaderId).toBe('bb');
@@ -96,11 +96,13 @@ describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film
       const brain = { setFlockFollow: (_l: string, _m: readonly string[], o?: FlockSlotOffset) => { slots.set(id, { ...o! }); } };
       followSquadLeader(brain as unknown as IAiBehaviour, sq.leaderId, sq.memberIds, id, h.ships, sq.shape, sq.heading);
     }
-    const reach = FIGHTERS.map((id) => Math.abs(slots.get(id)!.across)).sort((a, b) => a - b);
-    // Two fighters beside the battleship, then fighter spacing outward.
-    expect(reach[0]).toBeGreaterThan(BB.radius);
-    expect(reach[0], 'within a few fighter spacings of the hull').toBeLessThan(BB.radius + 4 * F_SEP);
-    expect(reach[5], 'the outermost fighter: well inside one battleship spacing out × 3').toBeLessThan(BB_SEP);
+    for (const id of FIGHTERS) {
+      const s = slots.get(id)!;
+      expect(Math.hypot(s.along, s.across), id).toBeCloseTo(RING, 6);
+      expect(Math.hypot(s.along, s.across), `${id} clear of the hull`).toBeGreaterThan(BB.radius + FIGHTER.radius);
+    }
+    const angles = FIGHTERS.map((id) => Math.atan2(slots.get(id)!.across, slots.get(id)!.along)).sort((x, y) => x - y);
+    for (let i = 1; i < 6; i++) expect(angles[i]! - angles[i - 1]!).toBeCloseTo(Math.PI / 3, 6);
   });
 
   it('a battleship still turning onto the heading sets off; round, it holds for the scattered fighters', () => {
@@ -113,7 +115,7 @@ describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film
     expect(h.leaderSpeed(), 'round (10° off): scattered, hold').toBe(0);
   });
 
-  it('the slot frame is the travel heading (north), not its nose', () => {
+  it('the slot frame is the travel heading (north); the wait is the ring, not each station', () => {
     const h = harness();
     const sq = h.sys.squadOf('bb')!;
     expect(sq.heading).toBeCloseTo(facingOf(GOAL.x, GOAL.y), 9);
@@ -121,31 +123,34 @@ describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film
     noseOff(h, 15);
     h.sys.refreshSquads();
     expect(h.leaderSpeed(), 'scattered: hold').toBe(0);
-    // On a line laid off the nose: not formed (15° swings the outer slots
-    // many fighter spacings off).
+    // On the old Line abreast reach (a fighter-beside-battleship step out):
+    // inside the escort ring, not formed.
     h.setNow(500);
-    const a = (15 * Math.PI) / 180;
-    placeOnLine(h, -Math.sin(a), Math.cos(a));
+    placeOnRing(h, (BB_SEP + F_SEP) / 2 - F_SEP);
     h.sys.refreshSquads();
-    expect(h.leaderSpeed(), 'line off the nose: still holding').toBe(0);
-    // On the line across the Move (east-west): formed, go.
+    expect(h.leaderSpeed(), 'inside the ring: still holding').toBe(0);
+    // On the ring, slid 15° round from their stations: formed, go (they
+    // slide round the ring on the way).
     h.setNow(1000);
-    placeOnLine(h, 0, 1);
+    placeOnRing(h, RING, 15);
     h.sys.refreshSquads();
-    expect(h.leaderSpeed(), 'line across the travel heading: go').toBeGreaterThan(0);
+    expect(h.leaderSpeed(), 'on the ring: go').toBeGreaterThan(0);
   });
 
-  it('a fighter counts as on its slot within ITS spacing, not the battleship\'s', () => {
+  it("a fighter counts as on the ring within ITS spacing, not the battleship's", () => {
     const h = harness();
     noseOff(h, 0);
     h.sys.refreshSquads();
     h.setNow(500);
-    placeOnLine(h, 0, 1);
-    // One fighter 3 fighter spacings BEHIND its slot (ahead of it, only a
-    // sideways error is waited for: the slot comes to it): far under a
-    // battleship spacing, but not on its slot.
-    h.poses.get('f1')!.y -= 3 * F_SEP;
+    placeOnRing(h, RING);
+    // One fighter 3 fighter spacings out past the ring (it sits dead ahead):
+    // far under a battleship spacing, but off the ring.
+    h.poses.get('f1')!.y += 3 * F_SEP;
     h.sys.refreshSquads();
-    expect(h.leaderSpeed(), 'a fighter off its slot: hold').toBe(0);
+    expect(h.leaderSpeed(), 'a fighter off the ring: hold').toBe(0);
+    h.setNow(1000);
+    h.poses.get('f1')!.y -= 2.5 * F_SEP;
+    h.sys.refreshSquads();
+    expect(h.leaderSpeed(), 'half a fighter spacing out: go').toBeGreaterThan(0);
   });
 });
