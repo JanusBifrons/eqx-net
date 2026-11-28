@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { GARRISON_EXTENT } from '../../../src/server/rooms/showcaseRooms.js';
+import { TELEPORT_TEST } from '../../../src/server/rooms/teleportTestLayout.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 import { PATROL_WAYPOINT_MARGIN } from '../../../src/server/bases/PatrolSubsystem.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
@@ -57,12 +59,12 @@ describe('Showcase rooms', () => {
     return false;
   }
 
-  it('v4 T2: the teleport room carries a pilot on the west pad to the east pad, by itself', { timeout: 40_000 }, async () => {
+  it('v4 T2: the teleport room carries a pilot on the first pad to the other pad, by itself', { timeout: 40_000 }, async () => {
     harness = await bootSectorTestServer(opts(SHOWCASE_TELEPORT_OPTS));
     const pilot = randomUUID();
-    const cr = await harness.connectActive(pilot, { spawnX: -1300, spawnY: -60 });
+    const cr = await harness.connectActive(pilot, { spawnX: TELEPORT_TEST.rider.x, spawnY: TELEPORT_TEST.rider.y });
     const internals = roomOf(cr.roomId)._internals;
-    expect(await rideTo(internals, pilot, 1300, -60), 'arrived on the east pad').toBe(true);
+    expect(await rideTo(internals, pilot, TELEPORT_TEST.to.x, TELEPORT_TEST.to.y), 'arrived on the other pad').toBe(true);
   });
 
   it('v4 M2: the garrison flies a faction patrol', { timeout: 30_000 }, async () => {
@@ -148,7 +150,7 @@ describe('Showcase rooms', () => {
     const cr = await harness.connectAs('base-viewer');
     const internals = roomOf(cr.roomId)._internals;
     const structures = [...internals.structureRegistry.all()];
-    expect(structures.length).toBe(SHOWCASE_BASE_OPTS.prebuiltStructures.length);
+    expect(structures.length).toBe(prebuiltPoses(SHOWCASE_BASE_OPTS.prebuiltStructures).length);
     for (const s of structures) {
       expect(s.isConstructed).toBe(true);
       expect(s.owner).toBe(SHOWCASE_PILOT_ID);
@@ -163,7 +165,7 @@ describe('Showcase rooms', () => {
     const internals = roomOf(cr.roomId)._internals;
 
     const structures = [...internals.structureRegistry.all()];
-    expect(structures.length).toBe(SHOWCASE_DEFENCE_OPTS.prebuiltStructures.length);
+    expect(structures.length).toBe(prebuiltPoses(SHOWCASE_DEFENCE_OPTS.prebuiltStructures).length);
     for (const s of structures) expect(s.isConstructed).toBe(true);
 
     internals.pulseStructureGrid();
