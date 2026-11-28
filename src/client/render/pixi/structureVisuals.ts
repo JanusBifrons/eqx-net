@@ -17,6 +17,7 @@ import { getStructureKind, isStructureKindId } from '../../../shared-types/struc
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, type PolyOp, type Pts } from './structureStyleKit.js';
 import { structureStyleDrawer } from './structureStyles.js';
+import { liveBShapeFootprint } from './structureBShapeArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
@@ -86,7 +87,9 @@ export interface StructureVisualOpts {
 
 export function buildStructureVisual(kindId: string, opts: StructureVisualOpts): StructureVisual {
   // Catalogue kinds use the catalogue footprint (the collider's source).
+  // A styled, LIVE option-B kind spans its parts' bbox (structure shapes A-freight).
   const fp = opts.size
+    ?? (structureStyleDrawer(opts.style, kindId) ? liveBShapeFootprint(kindId) : null)
     ?? (isStructureKindId(kindId) ? getStructureKind(kindId).footprint : { w: 80, h: 80 });
   const rects: RectOp[] = [];
   const lights: LightOp[] = [];

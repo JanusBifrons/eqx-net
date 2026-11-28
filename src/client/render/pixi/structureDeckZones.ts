@@ -20,13 +20,15 @@ import { DECK_HEX_SIZE } from '../../../core/hex/plates.js';
 import { getStructureKind, isFlatDeckKind } from '../../../shared-types/structureKinds/lookup.js';
 import { isAlienGateKind, isPadChamberKind } from '../../../shared-types/teleport.js';
 import { structureFamilyOf, type StructureFamilyId } from './structureFamilies.js';
+import { bShapeArt, isBShapeLive } from './structureBShapeArt.js';
+import { HAZARD, LAMP_AMBER } from './structureStyleKit.js';
 
 /** `?zones=on|off` (base platforms slice 33); default on (spike). */
 export function readZonesFlag(search: string): boolean {
   return !/[?&]zones=off\b/.test(search);
 }
 
-export type DeckZone = 'gun' | 'capital';
+export type DeckZone = 'gun' | 'capital' | 'apron';
 
 const GUN_FAMILIES: ReadonlySet<StructureFamilyId> = new Set<StructureFamilyId>(['turrets', 'coastal']);
 
@@ -34,6 +36,8 @@ const GUN_FAMILIES: ReadonlySet<StructureFamilyId> = new Set<StructureFamilyId>(
 export function deckZoneOf(kindId: string | undefined): DeckZone | null {
   if (kindId === undefined) return null;
   if (kindId === 'capital') return 'capital';
+  // Structure shapes A-freight: a live B kind with a keep-clear apron (the freight dock).
+  if (isBShapeLive(kindId) && bShapeArt(kindId)?.apron) return 'apron';
   const fam = structureFamilyOf(kindId);
   if (fam === undefined) return null;
   if (GUN_FAMILIES.has(fam)) return 'gun';
@@ -141,6 +145,42 @@ function drawCapital(ctx: GraphicsContext): void {
   ctx.stroke({ color: ZONE_BLUE, alpha: ZONE_ALPHA, width: CAPITAL_LINE * 0.6, cap: 'butt' });
 }
 
+/** Apron look (structure shapes A-freight): deck fill, dashed hazard edge,
+ *  the cranes' dashed reach ring, and amber approach lamps inset from each
+ *  corner (fractions of the apron, from the approved span11 board). */
+export const APRON_FILL = 0x1d2230;
+export const APRON_FILL_ALPHA = 0.55;
+export const APRON_EDGE = 16;
+export const APRON_DASH = 70;
+export const APRON_REACH = 0.82;
+export const APRON_REACH_COLOR = 0x6fd3ff;
+export const APRON_LAMP_INSET = 0.8;
+export const APRON_LAMP_R = 14;
+
+function drawApron(ctx: GraphicsContext, kindId: string): void {
+  const apron = bShapeArt(kindId)?.apron;
+  if (!apron) return;
+  const flat = apron.flatMap(([x, y]) => [x, y]);
+  ctx.poly(flat, true).fill({ color: APRON_FILL, alpha: APRON_FILL_ALPHA });
+  const n = apron.length;
+  for (let k = 0; k < n; k++) {
+    const a = apron[k]!, b = apron[(k + 1) % n]!;
+    dashedSegment(ctx, a[0], a[1], b[0], b[1], APRON_DASH);
+  }
+  ctx.stroke({ color: HAZARD, alpha: ZONE_ALPHA, width: APRON_EDGE, cap: 'butt' });
+  let R = 0;
+  for (const [x, y] of apron) R = Math.max(R, Math.hypot(x, y));
+  const rr = R * APRON_REACH;
+  const m = Math.max(12, Math.round((2 * Math.PI * rr) / (2 * APRON_DASH * 0.5)));
+  const step = (2 * Math.PI) / m;
+  for (let k = 0; k < m; k++) arcSubpath(ctx, 0, 0, rr, k * step, k * step + step / 2);
+  ctx.stroke({ color: APRON_REACH_COLOR, alpha: 0.35, width: APRON_EDGE * 0.5, cap: 'butt' });
+  for (const [x, y] of apron) {
+    ctx.circle(x * APRON_LAMP_INSET, y * APRON_LAMP_INSET, APRON_LAMP_R * 2.1).fill({ color: LAMP_AMBER, alpha: 0.25 });
+    ctx.circle(x * APRON_LAMP_INSET, y * APRON_LAMP_INSET, APRON_LAMP_R).fill({ color: LAMP_AMBER, alpha: 1 });
+  }
+}
+
 /** Built marking contexts, keyed by kind id (build time only). */
 const zoneContexts = new Map<string, GraphicsContext>();
 
@@ -153,6 +193,7 @@ export function deckZoneContext(kindId: string | undefined): GraphicsContext | n
   if (cached !== undefined) return cached;
   const ctx = new GraphicsContext();
   if (zone === 'capital') drawCapital(ctx);
+  else if (zone === 'apron') drawApron(ctx, kindId!);
   else drawGun(ctx, getStructureKind(kindId).radius);
   zoneContexts.set(key, ctx);
   return ctx;
