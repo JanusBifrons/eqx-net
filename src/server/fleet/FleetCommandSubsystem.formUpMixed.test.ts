@@ -5,8 +5,11 @@
  * the BATTLESHIP for every fighter, and laid off the battleship's nose (it
  * faced east, the Move went north). Now each slot is sized by its own ship
  * (a fighter beside the battleship sits just clear of its hull), the slot
- * frame while the leader holds is the travel heading (leader -> goal), and a
- * fighter counts as on its slot within its OWN spacing.
+ * frame is the travel heading (leader -> goal), and a fighter counts as on
+ * its slot within its OWN spacing. Take 2: the battleship held while it was
+ * still turning at 1.2°/s, though holding never shortens a turn: now a leader
+ * still turning onto the heading sets off (it creeps round its turn) and
+ * holds only once its nose is round (`FORM_UP_TURN_COS`).
  */
 import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
@@ -65,6 +68,11 @@ function lineReach(k: number): number {
   return (BB_SEP + F_SEP) / 2 + (rank - 1) * F_SEP;
 }
 
+/** Turn the battleship's nose `deg` off the travel heading (north). */
+function noseOff(h: ReturnType<typeof harness>, deg: number): void {
+  h.poses.get('bb')!.angle = (deg * Math.PI) / 180;
+}
+
 /** Put the followers on the Line abreast, laid along `forward` (unit). */
 function placeOnLine(h: ReturnType<typeof harness>, fx: number, fy: number): void {
   const sq = h.sys.squadOf('bb')!;
@@ -95,15 +103,29 @@ describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film
     expect(reach[5], 'the outermost fighter: well inside one battleship spacing out × 3').toBeLessThan(BB_SEP);
   });
 
-  it('the slot frame while the battleship holds is the travel heading (north), not its nose (east)', () => {
+  it('a battleship still turning onto the heading sets off; round, it holds for the scattered fighters', () => {
+    const h = harness();
+    h.sys.refreshSquads();
+    expect(h.leaderSpeed(), 'nose east, the Move north: turning, so it goes').toBeGreaterThan(0);
+    h.setNow(500);
+    noseOff(h, 10);
+    h.sys.refreshSquads();
+    expect(h.leaderSpeed(), 'round (10° off): scattered, hold').toBe(0);
+  });
+
+  it('the slot frame is the travel heading (north), not its nose', () => {
     const h = harness();
     const sq = h.sys.squadOf('bb')!;
     expect(sq.heading).toBeCloseTo(facingOf(GOAL.x, GOAL.y), 9);
+    // Nearly round (15° off north, inside the turn tolerance): it waits.
+    noseOff(h, 15);
     h.sys.refreshSquads();
     expect(h.leaderSpeed(), 'scattered: hold').toBe(0);
-    // On a line laid off the nose (north-south): not formed.
+    // On a line laid off the nose: not formed (15° swings the outer slots
+    // many fighter spacings off).
     h.setNow(500);
-    placeOnLine(h, 1, 0);
+    const a = (15 * Math.PI) / 180;
+    placeOnLine(h, -Math.sin(a), Math.cos(a));
     h.sys.refreshSquads();
     expect(h.leaderSpeed(), 'line off the nose: still holding').toBe(0);
     // On the line across the Move (east-west): formed, go.
@@ -115,6 +137,7 @@ describe('Form up, mixed sizes: battleship + 6 fighters, Line abreast (live film
 
   it('a fighter counts as on its slot within ITS spacing, not the battleship\'s', () => {
     const h = harness();
+    noseOff(h, 0);
     h.sys.refreshSquads();
     h.setNow(500);
     placeOnLine(h, 0, 1);

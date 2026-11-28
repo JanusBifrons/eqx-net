@@ -250,11 +250,16 @@ export interface IAiNeighbourQuery {
 export interface FlockSlotOffset {
   along: number;
   across: number;
-  /** The group's travel heading (ship angle convention, `facingOf`): the
-   *  slot frame while the leader is near-stopped (a form-up hold, F3), so
-   *  the slots are laid along the Move, not off the leader's nose. Absent =
-   *  the leader's facing. */
+  /** The group's travel heading (ship angle convention, `facingOf`): a
+   *  temporary squad's FIXED slot frame (F3), so the slots are laid along
+   *  the Move whatever the leader's nose or drift does (a battleship turning
+   *  and creeping round its turn swung a velocity frame to and fro). Absent
+   *  = the leader's velocity, or its facing while near-stopped. */
   heading?: number | undefined;
+  /** Keep this far (u) from the LEADER's centre: its hull radius + the
+   *  follower's + a margin (`FLOCK_LEADER_CLEAR_SEP_FRAC`). A follower whose
+   *  straight line to the slot crosses it flies round. Absent = 0. */
+  leaderClear?: number | undefined;
 }
 
 /** Mutable pose buffer for `AiWorldView.resolveEntityInto` (caller-owned, so

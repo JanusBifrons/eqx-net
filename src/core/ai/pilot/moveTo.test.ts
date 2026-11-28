@@ -5,7 +5,8 @@ import type { AiEntity } from '../../contracts/IAiBehaviour.js';
 import { HullAvoid } from '../hullAvoid.js';
 import { AI_INPUT_REVERSE, AI_INPUT_THRUST } from '../../contracts/IAiBehaviour.js';
 import { DEFAULT_PILOT_PARAMS, facingOf, makePilotHandling, makePilotState, pilotInputs } from '../virtualPilot.js';
-import { MoveToHelm } from './moveTo.js';
+import { MoveToHelm, turnReachSpeed } from './moveTo.js';
+import { MOVE_TURN_REACH_FRAC } from '../hostileDroneTuning.js';
 
 const KIND = getShipKind('fighter');
 const T = shipTuning(KIND);
@@ -89,4 +90,32 @@ describe('MoveToHelm parked at its spot settles (no thrust flicker)', () => {
       });
     }
   }
+});
+
+describe('MoveToHelm: a capital flies its turn (formations F3 take 2)', () => {
+  const BB = getShipKind('battleship');
+  const H = makePilotHandling(BB, shipBodyMass(BB));
+  const bb = (): MoveToHelm => new MoveToHelm(BB, H, shipTuning(BB).shieldPad, new HullAvoid());
+  const AT: AiEntity = { id: 'bb', x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0 };
+
+  it('a goal off its beam: forward along the nose, slow enough to keep the goal inside its turning circle', () => {
+    const m = bb();
+    m.steerTo(AT, -3500, 0, H.cruiseSpeed, false, 0, false, 875); // a short leg's arrive radius
+    expect(m.facing).toBeCloseTo(facingOf(-1, 0), 9); // turns to the goal
+    expect(Math.abs(m.wvx), 'no sideways velocity its nose engines cannot give').toBeLessThan(1e-9);
+    expect(m.wvy, 'creeps forward round its turn').toBeCloseTo((MOVE_TURN_REACH_FRAC * H.maxAngvel * 3500) / 2, 6);
+    expect(m.wvy).toBeLessThan(H.maxAngvel * 3500 / 2); // the circle along its nose through the goal
+  });
+
+  it('nose on the goal: no turn cap (the cruise)', () => {
+    const m = bb();
+    m.steerTo(AT, 0, 20000, H.cruiseSpeed, false, 0, false);
+    expect(m.wvy).toBeCloseTo(H.cruiseSpeed, 6);
+    expect(turnReachSpeed(0, { dirX: 0, dirY: 1, thrustScale: 1, dist: 20000 }, H.maxAngvel)).toBe(Infinity);
+  });
+
+  it('a goal behind: the 90° figure', () => {
+    const r = turnReachSpeed(0, { dirX: 0, dirY: -1, thrustScale: 1, dist: 4000 }, H.maxAngvel);
+    expect(r).toBeCloseTo((MOVE_TURN_REACH_FRAC * H.maxAngvel * 4000) / 2, 9);
+  });
 });

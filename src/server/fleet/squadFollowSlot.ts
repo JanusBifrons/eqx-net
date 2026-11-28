@@ -9,12 +9,14 @@
  * of it, not a battleship spacing out. The AI pilot brain holds the slot
  * beside the moving leader (`IAiBehaviour.setFlockFollow` `slot`); a
  * temporary squad's travel `heading` rides the slot, so the formation is laid
- * along the Move while the leader holds (formations F3).
+ * along the Move (formations F3), and each slot carries how far to keep
+ * clear of the leader's hull (`leaderClear`).
  *
  * Event-driven (a squad's roles applied), never per tick; the result is a
  * reused scratch (#14): pass it on at once (the brain copies it).
  */
 import type { FlockSlotOffset, IAiBehaviour } from '../../core/contracts/IAiBehaviour.js';
+import { FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import { DEFAULT_GROUP_MOVE_SHAPE, formationSlotOffset, type FleetFormationShape } from './fleetSpreadMove.js';
@@ -74,6 +76,9 @@ export function squadFollowSlot(
   kinds = undefined;
   formationSlotOffset(slot, sizes, shape, scratch);
   scratch.heading = heading;
+  const lk = ships.get(leaderId)?.kind, ok = ships.get(id)?.kind;
+  scratch.leaderClear = lk === undefined || ok === undefined ? 0
+    : getShipKind(lk).radius + getShipKind(ok).radius + FLOCK_LEADER_CLEAR_SEP_FRAC * shipTuning(getShipKind(ok)).flockSeparation;
   return scratch;
 }
 

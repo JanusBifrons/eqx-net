@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import { formationSlotOffset, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
@@ -21,7 +22,10 @@ describe('squadFollowSlot (formations F2b)', () => {
 
   it('followers take wedge slots 1, 2, 3 in squad order, each sized by its own ship', () => {
     const want = { along: 0, across: 0 };
-    const got = (id: string): { along: number; across: number } => ({ ...squadFollowSlot(members, 'L', id, ships)! });
+    const got = (id: string): { along: number; across: number } => {
+      const o = squadFollowSlot(members, 'L', id, ships)!;
+      return { along: o.along, across: o.across };
+    };
     expect(got('a')).toEqual({ ...formationSlotOffset(1, SIZES, 'wedge', want) });
     expect(got('b')).toEqual({ ...formationSlotOffset(2, SIZES, 'wedge', want) });
     expect(got('c')).toEqual({ ...formationSlotOffset(3, SIZES, 'wedge', want) });
@@ -58,7 +62,7 @@ describe('followSquadLeader', () => {
     const brain = {
       setHunt: (on: boolean) => calls.push(['hunt', on]),
       clearGuardPost: () => calls.push(['leash']),
-      setFlockFollow: (l: string, m: readonly string[], s?: { along: number; across: number }) => calls.push(['follow', l, m, s && { ...s }]),
+      setFlockFollow: (l: string, m: readonly string[], s?: { along: number; across: number }) => calls.push(['follow', l, m, s && { along: s.along, across: s.across }]),
     } as unknown as Parameters<typeof followSquadLeader>[0];
     followSquadLeader(brain, 'L', members, 'a', ships);
     expect(calls).toEqual([
@@ -99,6 +103,12 @@ describe('squadFollowSlot: mixed sizes (battleship + 6 fighters, Line abreast)',
   it("a temporary squad's travel heading rides the slot (absent: none)", () => {
     expect(squadFollowSlot(ids, 'bb', 'f1', mixed, 'lineAbreast', 1.25)!.heading).toBe(1.25);
     expect(squadFollowSlot(ids, 'bb', 'f1', mixed, 'lineAbreast')!.heading).toBeUndefined();
+  });
+
+  it("each slot keeps clear of the battleship's hull, and the slots beside it lie outside that keep-out", () => {
+    const s = squadFollowSlot(ids, 'bb', 'f1', mixed, 'lineAbreast')!;
+    expect(s.leaderClear).toBeCloseTo(BB.radius + getShipKind('fighter').radius + FLOCK_LEADER_CLEAR_SEP_FRAC * F_SEP, 9);
+    expect(Math.abs(s.across)).toBeGreaterThan(s.leaderClear!);
   });
 });
 

@@ -149,6 +149,12 @@ export const MOVE_SETTLE_HULL_FRAC = 0.05;
 /** Once settled, the ship flies again only when it drifts past this many
  *  settle bands (hysteresis: no on/off thrust at the band's edge). */
 export const MOVE_SETTLE_RELEASE_MUL = 2;
+/** A capital's fly-to in open space keeps the goal inside its turning
+ *  circle: speed ≤ this share of maxAngvel × the radius of the circle along
+ *  its nose through the goal (`dist / 2 sin φ`). Faster, a slow-turning hull
+ *  that sets off while still turning (a battleship, ~1.2°/s) swings past a
+ *  near goal and circles it. */
+export const MOVE_TURN_REACH_FRAC = 0.5;
 /** Travel (RTS Part B slice 9, `setTravel`): a leg longer than this many
  *  guard radii (`shipTuning.guardRadiusMin`, #18) flies at the top speed and
  *  may boost (the old wingman's long-leg rule, 3 × its guard radius). */
@@ -205,6 +211,18 @@ export const FORM_UP_REGROUP_MUL = 3;
  *  (at the first check) needs at the group pace, so a stuck ship never
  *  freezes the group. */
 export const FORM_UP_TIMEOUT_MUL = 3;
+/** ...and does not hold (nor spend that budget) while it is still turning
+ *  onto the travel heading: its facing is off the heading by more than the
+ *  angle with this cosine (20°). A slow-turning hull (a battleship, ~1.2°/s)
+ *  sets off creeping round its turn; holding would not shorten the turn. */
+export const FORM_UP_TURN_COS = Math.cos((20 * Math.PI) / 180);
+/** Formation slots: a follower keeps clear of its LEADER's hull by the two
+ *  radii plus this share of its own `flockSeparation` (`FlockSlotOffset.
+ *  leaderClear`), flying round a big leader to a slot on its far side. */
+export const FLOCK_LEADER_CLEAR_SEP_FRAC = 0.5;
+/** ...flying round it at this multiple of that clearance (a margin, so the
+ *  line to the slot opens before it reaches the circle). */
+export const FLOCK_LEADER_CLEAR_AIM = 1.15;
 
 // ── Combat context steering (AI steering plan slice 2c) ─────────────────
 /** Neighbours read per combat tick (nearest first). */

@@ -826,7 +826,7 @@ export class FleetCommandSubsystem {
     const f = sq.formUp!, lead = this.byId.get(sq.leaderId);
     if (lead === undefined || lead.orders.order !== lead.moveOrder) { this.dissolveTemp(sq); return; }
     const gap = formUpGap(sq.memberIds, sq.leaderId, this.byId, this.readPose, this.leadPose, this.pose, sq.shape, sq.heading, f);
-    const hold = stepTempFormUp(f, this.now(), gap, lead);
+    const hold = stepTempFormUp(f, this.now(), gap, lead, this.leadPose.angle, sq.heading);
     if (hold === f.issuedHold) return;
     f.issuedHold = hold;
     const mo = lead.moveOrder, h = this.holdOrder;

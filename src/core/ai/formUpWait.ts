@@ -40,13 +40,23 @@ export function beginFormUp(w: FormUpWait): void {
  * group pace (u/s). `gapSpacings` (optional): the worst follower gap in
  * units of THAT follower's own spacing (a mixed group: a fighter is on its
  * slot within a fighter spacing, not a battleship's); absent = `maxGap /
- * spacing`. Returns true while the leader should hold.
+ * spacing`. `turning` (optional): the leader is still turning onto the
+ * travel heading (`FORM_UP_TURN_COS`): it does not hold and the budget is
+ * not spent, but the wait is not over (it holds after the turn if the
+ * followers are still off their slots). Returns true while the leader
+ * should hold.
  */
 export function stepFormUp(
   w: FormUpWait, nowMs: number, maxGap: number, spacing: number, paceSpeed: number, gapSpacings = maxGap / spacing,
+  turning = false,
 ): boolean {
   if (paceSpeed <= 0 || maxGap < 0) { w.holding = false; w.lastMs = nowMs; return false; }
   if (w.budgetMs < 0) w.budgetMs = FORM_UP_TIMEOUT_MUL * (maxGap / paceSpeed) * 1000;
+  if (turning) {
+    w.lastMs = nowMs;
+    if (w.holding && gapSpacings <= FORM_UP_SLOT_TOL_MUL) w.holding = false;
+    return false;
+  }
   if (w.holding && w.lastMs === w.lastMs) w.waitedMs += nowMs - w.lastMs;
   w.lastMs = nowMs;
   const spent = w.waitedMs >= w.budgetMs;

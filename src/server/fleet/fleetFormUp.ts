@@ -13,7 +13,7 @@
  */
 import { beginFormUp, makeFormUpWait, stepFormUp } from '../../core/ai/formUpWait.js';
 import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocking.js';
-import { FLOCK_SLOT_HEADING_MIN_FRAC } from '../../core/ai/hostileDroneTuning.js';
+import { FLOCK_SLOT_HEADING_MIN_FRAC, FORM_UP_TURN_COS } from '../../core/ai/hostileDroneTuning.js';
 import { facingOf } from '../../core/ai/virtualPilot.js';
 import type { FleetEntry, FleetPose as Pose, TempFormUp } from './fleetCommandTypes.js';
 import { fillSquadSlotSizes } from './squadFollowSlot.js';
@@ -109,7 +109,7 @@ const entrySize = (id: string): number => sizeById?.get(id)?.spacing ?? 0;
  * The worst follower-to-slot distance of a temporary squad: each follower's
  * slot beside the leader's live pose, laid out exactly as it flies it
  * (`squadFollowSlot` + the brain's `formationSlotPoint`: per-ship slot
- * sizes, the squad's `heading` while the leader is near-stopped) in the
+ * sizes, the squad's fixed travel `heading` frame) in the
  * squad's `shape` (formations F4; keepShape makes no temporary squad, so it
  * never reaches here: it reads as the default). -1 when the leader pose
  * cannot be read. `leaderPose` / `pose` are the caller's scratch. `out`
@@ -139,7 +139,7 @@ export function formUpGap(
     formationSlotOffset(k, sizes, slots, offset);
     const lp = leaderPose;
     formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, heading ?? lp.angle, offset.along, offset.across,
-      m.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC, slotPt);
+      heading === undefined ? m.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC : Infinity, slotPt);
     const d = Math.hypot(pose.x - slotPt.x, pose.y - slotPt.y);
     if (d > worst) worst = d;
     const own = sizes[k]!;
@@ -150,7 +150,11 @@ export function formUpGap(
 
 /** One leader-wait check (after `formUpGap` wrote `f.gapSpacings`): true
  *  while the leader of the Move `leader` flies should hold. The pace is the
- *  leader's own paced speed (u/s). */
-export function stepTempFormUp(f: TempFormUp, nowMs: number, gap: number, leader: FleetEntry): boolean {
-  return stepFormUp(f, nowMs, gap, f.spacing, leader.moveOrder.speed * leader.topSpeed, f.gapSpacings);
+ *  leader's own paced speed (u/s). A leader whose `leaderAngle` is still
+ *  turning onto the travel `heading` never holds (`FORM_UP_TURN_COS`). */
+export function stepTempFormUp(
+  f: TempFormUp, nowMs: number, gap: number, leader: FleetEntry, leaderAngle = 0, heading?: number,
+): boolean {
+  const turning = heading !== undefined && Math.cos(leaderAngle - heading) < FORM_UP_TURN_COS;
+  return stepFormUp(f, nowMs, gap, f.spacing, leader.moveOrder.speed * leader.topSpeed, f.gapSpacings, turning);
 }

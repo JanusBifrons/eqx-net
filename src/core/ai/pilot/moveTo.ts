@@ -17,7 +17,7 @@ import { shipTuning } from '../../../shared-types/shipScale/tuning.js';
 import { navHull } from '../../../shared-types/shipScale/navTuning.js';
 import type { AiEntity, AiWorldView, IAiNavRoutes, IAiNeighbourQuery } from '../../contracts/IAiBehaviour.js';
 import {
-  CALM_CRUISE_FRAC, LEADER_CRUISE_THROTTLE, MOVE_ARRIVE_SLOW_RADIUS, MOVE_SETTLE_HULL_FRAC, MOVE_SETTLE_RELEASE_MUL,
+  CALM_CRUISE_FRAC, LEADER_CRUISE_THROTTLE, MOVE_ARRIVE_SLOW_RADIUS, MOVE_SETTLE_HULL_FRAC, MOVE_SETTLE_RELEASE_MUL, MOVE_TURN_REACH_FRAC,
 } from '../hostileDroneTuning.js';
 import type { HullAvoid } from '../hullAvoid.js';
 import { arrive, makeSteerOutput, type SteerOutput } from '../steering.js';
@@ -107,9 +107,15 @@ export class MoveToHelm {
     const cruise = cruiseCap >= 0
       ? cruiseCap
       : this.handling.cruiseSpeed * CALM_CRUISE_FRAC * (leaderCruise ? LEADER_CRUISE_THROTTLE : 1);
-    const speed = Math.min(cruise, brakingSpeed(this.handling, steer.dist));
-    const facing = steer.dist > keepNose ? facingOf(steer.dirX, steer.dirY) : self.angle;
-    this.out(facing, steer.dirX * speed, steer.dirY * speed, boostOk);
+    const speed = Math.min(cruise, brakingSpeed(this.handling, steer.dist), cap ? turnReachSpeed(self.angle, steer, h.maxAngvel) : Infinity);
+    const turning = steer.dist > keepNose;
+    const facing = turning ? facingOf(steer.dirX, steer.dirY) : self.angle;
+    // A capital flies its turn: forward along the nose (the turning circle's
+    // tangent) at the reach speed, as a player holds thrust through a turn;
+    // straight at a goal off its beam it would want a sideways velocity its
+    // nose engines never give, and sit turning in place.
+    if (cap && turning) this.out(facing, -Math.sin(self.angle) * speed, Math.cos(self.angle) * speed, boostOk);
+    else this.out(facing, steer.dirX * speed, steer.dirY * speed, boostOk);
     return false;
   }
 
@@ -132,4 +138,15 @@ export class MoveToHelm {
     this.settled = false;
     return false;
   }
+}
+
+/** Open space: the fastest a ship turning at `maxAngvel` can fly and still
+ *  turn onto the goal `steer` points at (`MOVE_TURN_REACH_FRAC`): the circle
+ *  along its nose through the goal has radius `dist / 2 sin φ` (φ = nose to
+ *  goal; past 90° the 90° figure). Nose on the goal: no cap. */
+export function turnReachSpeed(angle: number, steer: SteerOutput, maxAngvel: number): number {
+  const nx = -Math.sin(angle), ny = Math.cos(angle); // the nose
+  const c = nx * steer.dirX + ny * steer.dirY; // cos φ
+  const s = c < 0 ? 1 : Math.abs(nx * steer.dirY - ny * steer.dirX); // sin φ
+  return s < 1e-6 ? Infinity : (MOVE_TURN_REACH_FRAC * maxAngvel * steer.dist) / (2 * s);
 }

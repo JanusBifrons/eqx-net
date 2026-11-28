@@ -318,13 +318,28 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     followers' slot Moves. A player-made squad is never touched: a Move
     that includes any squad member keeps the plain group Move (F2), and a
     player squad has no leader-wait. Single-ship Moves are unchanged.
-    **Slot frame during the hold:** the stopped leader's nose is not the way
-    the group goes. `formTemp` stores the travel heading (leader → goal,
+    **Slot frame: the travel heading, fixed:** the leader's nose is not the
+    way the group goes. `formTemp` stores the travel heading (leader → goal,
     `travelHeading`) on the squad (`FleetSquad.heading`); it rides
     `FlockSlotOffset.heading` to the followers (`followSquadLeader`) and
-    `formUpGap` uses it, so while the leader is slower than
-    `FLOCK_SLOT_HEADING_MIN_FRAC` the slots are laid across the Move, not
-    off the nose (once it moves, its velocity is the frame as before).
+    `formUpGap` uses it as the slot frame for the whole Move (never the
+    leader's velocity: a battleship creeping round its turn at ~28 u/s sat
+    on the `FLOCK_SLOT_HEADING_MIN_FRAC` swap speed, so the slots swung ~45°
+    to and fro and the hold flickered). Without a heading (a player squad)
+    the velocity, or the facing while near-stopped, is the frame as before.
+    **No hold while the leader turns:** `stepTempFormUp` passes `turning`
+    to `stepFormUp` while the leader's facing is more than
+    `FORM_UP_TURN_COS` (20°) off the heading: it does not hold and the
+    budget is not spent, so a 1.2°/s battleship sets off at once, creeping
+    round its turn; it holds only once round if the followers are still
+    off their slots. **Round the leader's hull:** each slot carries
+    `leaderClear` (the two radii + `FLOCK_LEADER_CLEAR_SEP_FRAC` of the
+    follower's own separation, `squadFollowSlot`); a follower whose straight
+    line to its slot passes inside that circle flies round it
+    (`leaderDetour`, `core/ai/flocking.ts`, from `flockMode`). Before, only
+    the follower's own 300 u separation pushed it off the leader's centre,
+    so fighters bound for the battleship's far side flew into its hull and
+    stuck there while the leader held for them.
     **Goal slots in the leader frame:** `spreadMoveSlots` lays the goal
     slots across the group centre → goal line (`FleetSpreadScratch.fwd`),
     but the squad flies them across the leader → goal line. With a slow
