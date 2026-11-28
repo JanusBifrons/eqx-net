@@ -5,10 +5,10 @@ import { structureFootprintHalf } from '../../shared-types/structureKinds/outlin
 import type { GridObstacle } from './Grid.js';
 
 // Phase V (plan soft-leaping-truffle v2): structures are rotated BOXES
-// (footprints), not circles. Capital 560×560, Solar 1040×916 (its option-B
+// (footprints), not circles. Capital 560×560, Solar 1000×880 (its option-B
 // parts' bbox, structure shapes A-solar).
 const CAP = getStructureKind('capital').footprint; // 560×560
-const SOLAR = structureFootprintHalf('solar'); // half 520×458
+const SOLAR = structureFootprintHalf('solar'); // half 500×440
 const capitalAt = (x: number, y: number) => ({ x, y, radius: getStructureKind('capital').radius, halfW: CAP.w / 2, halfH: CAP.h / 2 });
 
 describe('placementRules — canPlaceStructureAt / placementRejection (rotated footprint boxes)', () => {
@@ -21,16 +21,16 @@ describe('placementRules — canPlaceStructureAt / placementRejection (rotated f
     const structures = [capitalAt(0, 0)];
     // A solar whose box intrudes into the Capital's box → overlap.
     expect(placementRejection('solar', 300, 0, structures)).toBe('overlap-structure');
-    // Exactly touching (280 + 520 = 800) is legal; one unit closer overlaps.
-    expect(placementRejection('solar', 800, 0, structures)).toBeNull();
-    expect(placementRejection('solar', 799, 0, structures)).toBe('overlap-structure');
+    // Exactly touching (280 + 500 = 780) is legal; one unit closer overlaps.
+    expect(placementRejection('solar', 780, 0, structures)).toBeNull();
+    expect(placementRejection('solar', 779, 0, structures)).toBe('overlap-structure');
   });
 
   it('a quarter turn swaps the footprint: a rotated Solar fits where an upright one overlaps', () => {
     const structures = [capitalAt(0, 0)];
-    // Upright Solar (1040 wide) at x = 770 → half 520 → overlaps the Capital (280).
+    // Upright Solar (1000 wide) at x = 770 → half 500 → overlaps the Capital (280).
     expect(placementRejection('solar', 770, 0, structures, null, 0)).toBe('overlap-structure');
-    // Rotated 90° it is 916 wide → half 458 → 770 − 458 = 312 > 280 → legal.
+    // Rotated 90° it is 880 wide → half 440 → 770 − 440 = 330 > 280 → legal.
     expect(placementRejection('solar', 770, 0, structures, null, 90)).toBeNull();
     expect(SOLAR.hw).toBeGreaterThan(SOLAR.hh);
   });
@@ -120,8 +120,8 @@ describe('placementRules — obstacle convex parts (narrow phase, C5b)', () => {
 describe("placementRules — a freight dock's landing pad stays clear", () => {
   const DOCK = getStructureKind('freight_dock');
   const PAD = DOCK.keepClear!; // 900 × 500 at (0, 460) in the dock frame
-  // A Solar centred here (half height 458) covers the pad's far half but
-  // clears the dock body (half height 200): 760 − 458 = 302 > 200.
+  // A Solar centred here (half height 440) covers the pad's far half but
+  // clears the dock body (half height 200): 760 − 440 = 320 > 200.
   const ON_PAD = PAD.cy + 300;
   const dockAt = (x: number, y: number, rot = 0) => {
     const q = rot % 180 !== 0;

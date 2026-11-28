@@ -99,7 +99,7 @@ describe('autoConnectStructure — WS-5 (R2.17) multi-connect', () => {
     const registry = new StructureRegistry();
     // 3 connectors at distinct angles + distances from the origin (all in range,
     // no mutual LOS blocking). The solar (cap 1) must pick ONLY the nearest.
-    // (The Solar is a 1040×916 box, the connectors 64×64; every gap is over
+    // (The Solar is a 1000×880 box, the connectors 64×64; every gap is over
     // MIN_CABLE_LENGTH, box edge to box edge.)
     registry.add(record('hub-near', 'connector', 0, 558)); // edge dist 68
     registry.add(record('hub-c', 'connector', -650, 0)); // edge dist 98

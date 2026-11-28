@@ -283,7 +283,7 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
 export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
   reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
   battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
-  solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
+  solar: { coreScale: 0.8, boxes: [[-500, -260, -330, 260], [330, -260, 500, 260], [-140, 320, 140, 440], [-120, -440, 120, -350]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,

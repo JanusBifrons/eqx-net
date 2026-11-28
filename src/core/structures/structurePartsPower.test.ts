@@ -14,7 +14,7 @@ type P = { readonly x: number; readonly y: number };
 const FP11_BOX: Record<string, readonly [number, number, number, number]> = {
   reactor: [-512, -287, 519, 430],
   battery_bank: [-498, -498, 498, 498],
-  solar: [-520, -458, 520, 458],
+  solar: [-500, -440, 500, 440],
   battery: [-317, -138, 317, 138],
   connector: [-285, -190, 285, 119],
 };

@@ -2,7 +2,7 @@
  * The Solar's option-B parts in style C (structure shapes A-solar): the
  * wings, inverter and gauge are read from `structureParts('solar')`, the art
  * stands on them, the array is scaled into the core part, and nothing is
- * drawn outside the footprint (the parts' bbox, 1040 × 916).
+ * drawn outside the footprint (the parts' bbox, 1000 × 880).
  */
 import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
@@ -27,10 +27,10 @@ describe('solar parts (style C)', () => {
     expect(p.gauge).toEqual(asBox(boxes[3]!));
   });
 
-  it('plans the bake over the whole footprint (1040 × 916)', () => {
+  it('plans the bake over the whole footprint (1000 × 880)', () => {
     const { hw, hh } = structureFootprintHalf('solar');
-    expect({ hw, hh }).toEqual({ hw: 520, hh: 458 });
-    expect(plan().footprint).toEqual({ w: 1040, h: 916 });
+    expect({ hw, hh }).toEqual({ hw: 500, hh: 440 });
+    expect(plan().footprint).toEqual({ w: 1000, h: 880 });
   });
 
   it('draws nothing outside the footprint or the parts; every lamp sits on a part', () => {
@@ -38,8 +38,8 @@ describe('solar parts (style C)', () => {
     const frames = artFramesPx('solar', 'c');
     for (const p of v.polys!) {
       for (const [x, y] of p.pts) {
-        expect(Math.abs(x), `${x},${y}`).toBeLessThanOrEqual(520.5);
-        expect(Math.abs(y), `${x},${y}`).toBeLessThanOrEqual(458.5);
+        expect(Math.abs(x), `${x},${y}`).toBeLessThanOrEqual(500.5);
+        expect(Math.abs(y), `${x},${y}`).toBeLessThanOrEqual(440.5);
       }
       expect(frames.some((f) => p.pts.every(([x, y]) => inside(f, x, y)))).toBe(true);
     }

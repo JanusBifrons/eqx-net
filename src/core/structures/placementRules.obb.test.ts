@@ -10,7 +10,7 @@ import { structureFootprintHalf } from '../../shared-types/structureKinds/outlin
 import type { GridObstacle } from './Grid.js';
 
 const CAP = getStructureKind('capital').footprint; // 560×560
-const SOLAR = structureFootprintHalf('solar'); // half 520×458 (1040×916)
+const SOLAR = structureFootprintHalf('solar'); // half 500×440 (1000×880)
 const capitalAt = (x: number, y: number) => ({ x, y, radius: getStructureKind('capital').radius, halfW: CAP.w / 2, halfH: CAP.h / 2 });
 
 /** The old rule: the nearest-quarter axis box (30° keeps it, 60° swaps). */
@@ -51,13 +51,13 @@ describe('placementRejection — oriented box at a 30° step', () => {
 
   it('obstacle parts are tested in the turned frame (broad circle hits, the part decides)', () => {
     const sq = (h: number) => [{ x: -h, y: -h }, { x: h, y: -h }, { x: h, y: h }, { x: -h, y: h }];
-    // 556: the turned long face is ~23.5 off, inside the broad circle (40).
-    const big: GridObstacle = { x: 0, y: 556, radius: 40, parts: [sq(25)] };
-    const small: GridObstacle = { x: 0, y: 556, radius: 40, parts: [sq(5)] };
+    // 535: the turned long face is ~23.3 off, inside the broad circle (40).
+    const big: GridObstacle = { x: 0, y: 535, radius: 40, parts: [sq(25)] };
+    const small: GridObstacle = { x: 0, y: 535, radius: 40, parts: [sq(5)] };
     expect(placementRejection('solar', 0, 0, [], [big], 30)).toBe('overlap-obstacle');
     expect(placementRejection('solar', 0, 0, [], [small], 30)).toBeNull();
     // A turned part: the 25-square turned 45° reaches √2·25 ≈ 35 toward the box.
-    const turned: GridObstacle = { x: 0, y: 556, radius: 40, angle: Math.PI / 4, parts: [sq(25)] };
+    const turned: GridObstacle = { x: 0, y: 535, radius: 40, angle: Math.PI / 4, parts: [sq(25)] };
     expect(placementRejection('solar', 0, 0, [], [turned], 30)).toBe('overlap-obstacle');
   });
 

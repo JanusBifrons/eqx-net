@@ -395,7 +395,7 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
   it('a battery with no capital path stays inert (capital-less island)', () => {
     // Battery + solar far from any capital → unpowered island, no charge.
     const sol = h.placement.place(OWNER, 'solar', 4000, 0)!;
-    const bat = h.placement.place(OWNER, 'battery', 4200, 0)!; // clear of the 1040-wide Solar (scaled)
+    const bat = h.placement.place(OWNER, 'battery', 4200, 0)!; // clear of the 1000-wide Solar (scaled)
     build(sol, 'solar');
     build(bat, 'battery');
     for (let i = 0; i < 5; i++) h.pulse();
@@ -516,12 +516,12 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
     // Fan the leaves at DISTINCT angles around the relay, one per hex face (a
     // connector holds one cable per socket). Radial sightlines from one hub
     // never cross, so no leaf blocks another's line-of-sight to the relay.
-    // Since the Solar went 1040×916 (structure shapes A-solar) only five fit in
+    // Since the Solar went 1000×880 (structure shapes A-solar) only five fit in
     // range round one relay, so a second relay connector takes the sixth slot.
     const fillers = [
       h.placeRaw(OWNER, 'solar', 900, 1200)!, // north-east
       h.placeRaw(OWNER, 'solar', -100, 1600, { rot: 90 })!, // north
-      h.placeRaw(OWNER, 'solar', -1100, 1200)!, // north-west
+      h.placeRaw(OWNER, 'solar', -1060, 1190)!, // north-west
       h.placeRaw(OWNER, 'solar', 800, 200)!, // south-east, past the Capital's corner
       h.placeRaw(OWNER, 'connector', -550, 700)!, // a second relay, west
     ];

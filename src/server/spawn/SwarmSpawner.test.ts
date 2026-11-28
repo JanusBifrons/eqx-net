@@ -146,8 +146,8 @@ describe('SwarmSpawner', () => {
     expect(f32[slotBase(cmd.slot) + SLOT_ANGLE_OFF]).toBeCloseTo(Math.PI / 2);
     // The cached hit box matches the rotated body (w/h swapped).
     const rec = registry.get('sol')!;
-    expect(rec.halfW).toBe(458);
-    expect(rec.halfH).toBe(520);
+    expect(rec.halfW).toBe(440);
+    expect(rec.halfH).toBe(500);
   });
 
   // WS-11 (R2.25) — drones get their per-kind linearDamping so the AI brake has

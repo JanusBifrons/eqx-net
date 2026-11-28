@@ -85,7 +85,7 @@ describe('geometry helpers', () => {
 describe('canConnect — the hub model (eqx-peri rules)', () => {
   const cap = capital('cap', 0, 0);
   const con = connector('con', 400, 0); // clear of the real capital outline (its sockets)
-  const sol = solar('sol', 400, 500); // its 1040×916 box clears the connector
+  const sol = solar('sol', 400, 500); // its 1000×880 box clears the connector
 
   it('REJECTS leaf ↔ leaf (connector required)', () => {
     const s1 = solar('s1', 0, 0);

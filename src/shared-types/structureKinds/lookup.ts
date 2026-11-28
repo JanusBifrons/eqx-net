@@ -55,8 +55,8 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
  *  are the sibling structure-shapes slices' bumps.
  *  →24 (structure shapes A-solar): SOLAR takes its option-B parts (the
- *  array scaled to 0.832, two side panel wings, the inverter and the output
- *  gauge), footprint 700×300 → 1040×916: an old array could overlap on
+ *  array scaled to 0.8, two side panel wings, the inverter and the output
+ *  gauge), footprint 700×300 → 1000×880: an old array could overlap on
  *  restore (`STRUCTURE_KIND_WIPES[24] = ['solar']`). */
 export const STRUCTURE_KIND_CATALOGUE_VERSION = 24;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump

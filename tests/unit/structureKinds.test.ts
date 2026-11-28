@@ -213,10 +213,10 @@ describe('structureKinds catalogue', () => {
   });
 
   it('structureHalfExtents swaps width and height on a quarter turn', () => {
-    expect(structureHalfExtents('solar', 0)).toEqual({ hw: 520, hh: 458 });
-    expect(structureHalfExtents('solar', 90)).toEqual({ hw: 458, hh: 520 });
-    expect(structureHalfExtents('solar', 180)).toEqual({ hw: 520, hh: 458 });
-    expect(structureHalfExtents('solar', 270)).toEqual({ hw: 458, hh: 520 });
+    expect(structureHalfExtents('solar', 0)).toEqual({ hw: 500, hh: 440 });
+    expect(structureHalfExtents('solar', 90)).toEqual({ hw: 440, hh: 500 });
+    expect(structureHalfExtents('solar', 180)).toEqual({ hw: 500, hh: 440 });
+    expect(structureHalfExtents('solar', 270)).toEqual({ hw: 440, hh: 500 });
     expect(normaliseStructureRotation(-90)).toBe(270);
     // Base platforms: 30° steps (the quarter turns keep their values).
     expect(normaliseStructureRotation(14)).toBe(0);
