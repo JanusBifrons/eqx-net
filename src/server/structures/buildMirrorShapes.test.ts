@@ -13,7 +13,7 @@ import { CAPITAL_BAY, craneBayWorldCentre, onStructureCraneBay } from '../../cor
 import { newHullOrigin } from '../rooms/features/hullHandOff.js';
 import { StructureMountTicker, type TurretTargetView } from './StructureMountTicker.js';
 import { worldToRigHost } from './structureRigClip.js';
-import { gateHitBoxes } from './doorLeafBoxes.js';
+import { gateHitParts } from './doorLeafBoxes.js';
 import type { StructureRecord } from './StructureRegistry.js';
 
 const p = () => ({ x: 0, y: 0 });
@@ -58,14 +58,15 @@ describe('build mirror: lopsided colliders (the Shipyard)', () => {
     expect(flip[0]![0]!.x).not.toBeCloseTo(plain[0]![0]!.x, 3);
   });
 
-  it('weapon hit boxes (static parts) flip their centre x', () => {
+  it('weapon hit parts (static parts) flip their centre x', () => {
     const plain = gateWorldAxisBoxes('shipyard', 0)!;
     const flip = gateWorldAxisBoxes('shipyard', 0, true)!;
-    const hits = gateHitBoxes('shipyard', 0, true)!;
+    const hits = gateHitParts('shipyard', true)!;
+    const mid = (q: ReadonlyArray<{ x: number }>): number => q.reduce((s, v) => s + v.x, 0) / q.length;
     for (let i = 0; i < plain.length; i += 4) {
       expect(flip[i]).toBeCloseTo(-plain[i]!, 4);
       expect(flip[i + 1]).toBeCloseTo(plain[i + 1]!, 4);
-      expect(hits[i]).toBeCloseTo(-plain[i]!, 4);
+      expect(mid(hits[i / 4]!)).toBeCloseTo(-plain[i]!, 4);
     }
   });
 });

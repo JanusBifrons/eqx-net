@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
 import {
   HEAVY_BEAM_WIDTH, WEAPON_IDS, getWeapon,
 } from './WeaponCatalogue.js';
-import { beamHalfWidth, rayHitsBox, rayHitsConvexPolygon, pointToShipPolygonDistance } from './Weapons.js';
+import { beamHalfWidth, rayHitsConvexPolygon, pointToShipPolygonDistance } from './Weapons.js';
+import { boxHitParts } from '../structures/structureHitParts.js';
 import { shipBubbleRadius, shipRayHit } from './shipHitShape.js';
 import { shipCollisionParts } from '../geometry/shipHullDecomp.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
@@ -95,17 +96,18 @@ describe('heavy beam hits by its width (owner 2026-11-15)', () => {
       const px = 50 + c * s, py = 50 + c * s;
       return { fx: px - 500 * s, fy: py + 500 * s };
     };
+    // The structure path: its parts (one box) on the turned-polygon test.
+    const box = boxHitParts(50, 50), R = Math.hypot(50, 50);
     const inside = along(HW * 0.9);
-    expect(rayHitsBox(inside.fx, inside.fy, s, -s, 1000, 0, 0, 50, 50)).toBeNull();
-    const d = rayHitsBox(inside.fx, inside.fy, s, -s, 1000, 0, 0, 50, 50, undefined, HW);
+    expect(wreckRayHit(box, R, inside.fx, inside.fy, s, -s, 1000, 0, 0, 0)).toBeNull();
+    const d = wreckRayHit(box, R, inside.fx, inside.fy, s, -s, 1000, 0, 0, 0, HW);
     expect(d).not.toBeNull();
     expect(d!).toBeCloseTo(500 - Math.sqrt(HW * HW - (HW * 0.9) ** 2), 6);
     // Past the round corner (a mitred box grown by HW would still catch it).
     const outside = along(HW * 1.2);
-    expect(rayHitsBox(outside.fx, outside.fy, s, -s, 1000, 0, 0, 50, 50, undefined, HW)).toBeNull();
-    // Gate parts (flat [ox, oy, hw, hh]): the same rounded test per part.
-    const parts = new Float32Array([0, 0, 50, 50]);
-    expect(rayHitsBox(inside.fx, inside.fy, s, -s, 1000, 0, 0, 0, 0, parts, HW)).toBeCloseTo(d!, 4);
+    expect(wreckRayHit(box, R, outside.fx, outside.fy, s, -s, 1000, 0, 0, 0, HW)).toBeNull();
+    // Turned a quarter (a square: the same outline), the same rounded test.
+    expect(wreckRayHit(box, R, inside.fx, inside.fy, s, -s, 1000, 0, 0, Math.PI / 2, HW)).toBeCloseTo(d!, 4);
   });
 
   it('a rock (convex polygon) and a wreck piece are hit by the width too', () => {

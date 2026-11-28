@@ -115,7 +115,7 @@ Measured at the citadel (456 structures incl. a fenced lattice) on the dev box.
 - **Collider:** `structureHullPoints`, the footprint rectangle.
 - **Placement overlap:** box vs box, and box vs an asteroid circle.
 - **Grid:** edge distance and line of sight (`GridNode.halfW/halfH`).
-- **Weapon hits:** `rayHitsBox` / `projectileSweepBox` in the player and AI hitscan, projectiles and missiles.
+- **Weapon hits:** the structure's kind-frame parts (`structureHitParts`: footprint box, or gate posts plus door leaves) on the turned-polygon path (`wreckRayHit` / `wreckSweepHit` with padded parts) in the player and AI hitscan, projectiles and missiles.
 - **Selection picking.**
 - **Renderer:** draws the architectural plan at the same box.
 - **Rotation:** a structure rotates in quarter turns (`place_structure.rot`, the R key on the ghost), and a quarter turn swaps width and height (`structureHalfExtents`).

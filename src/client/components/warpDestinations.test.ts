@@ -4,6 +4,7 @@ import { sectorSites, isWarpDropPoint, warpDropPoint } from '../../core/galaxy/s
 import { warpStopMargin, WARP_MIN_DISTANCE } from '../../core/galaxy/warpTarget';
 import type { CoarseFieldMap } from '../../core/nav/coarseField';
 import type { WarpStructureFootprint, WarpStructureSource } from '../../core/nav/warpLineStop';
+import { boxPolygon } from '../../core/structures/gateGeometry';
 import { getShipKind } from '../../shared-types/shipKinds';
 import { formatKm, WARP_FAR_KM, warpDestinations, warpStateLabel, type WarpRouteInputs } from './warpDestinations';
 
@@ -39,7 +40,7 @@ class Boxes implements WarpStructureSource {
   get count(): number { return this.list.length; }
   footprint(i: number, out: WarpStructureFootprint): void { Object.assign(out, this.list[i]!); }
 }
-const box = (x: number, y: number, half: number): WarpStructureFootprint => ({ x, y, halfW: half, halfH: half, boxes: undefined });
+const box = (x: number, y: number, half: number): WarpStructureFootprint => ({ x, y, halfW: half, halfH: half, angle: 0, parts: [boxPolygon(0, 0, half, half)] });
 /** A field whose rock body is the square of half-size `half` round (cx, cy). */
 const rockAt = (cx: number, cy: number, half: number): CoarseFieldMap =>
   ({ solidRadius: 1e9, solidAt: (x: number, y: number) => Math.abs(x - cx) <= half && Math.abs(y - cy) <= half }) as unknown as CoarseFieldMap;

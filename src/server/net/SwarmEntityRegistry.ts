@@ -53,20 +53,19 @@ export interface SwarmEntityRecord {
   kind: SwarmKind;
   /** Collision radius — shipped on the wire and used by the server hitscan path. */
   radius: number;
-  /** Structures (kind 2, phase V): the rotated footprint's half extents —
-   *  weapon hit tests use the box, not the bounding circle `radius`. The
-   *  NEAREST-QUARTER box (`structureHalfExtents`); at a 30° step `turnDeg`
-   *  turns it into the real box. */
+  /** Structures (kind 2, phase V): the NEAREST-QUARTER footprint's half
+   *  extents (`structureHalfExtents`), for range shapes and the broadphase.
+   *  Weapon hits use `hitParts`. */
   halfW?: number;
   halfH?: number;
-  /** A structure's turn in degrees, set ONLY at a 30° (non-quarter) step:
-   *  ray hits pass it to `rayHitsBox` for the real turned box. */
-  turnDeg?: number;
-  /** Gates (phase V): the solid parts' world-axis boxes as flat
-   *  `[offsetX, offsetY, halfW, halfH, ...]` from the centre. When set, weapon
-   *  hits test these (a shot through the open gap passes) instead of the full
-   *  footprint box. Static structures, so computed once at spawn. */
-  boxes?: Float32Array;
+  /** Structures: the weapon-hit parts, CCW polygons in the KIND frame, turned
+   *  by the body's angle on the one polygon path (`wreckRayHit` /
+   *  `wreckSweepHit`, `structureHitParts`). A gate's are its posts and towers
+   *  (a shot through the open gap passes) then its door leaves, re-posed in
+   *  place (`writeDoorLeafParts`); a plain kind's are its footprint box. */
+  hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>;
+  /** Farthest `hitParts` reach from the centre (door travel included). */
+  hitBound?: number;
   /** Polygon vertices in entity-local space, populated for kind=0 asteroids
    *  whose collider is a convex hull. Used by the polygon-aware hit resolver
    *  in `SectorRoom.handleFire`. The same array is the one passed to the

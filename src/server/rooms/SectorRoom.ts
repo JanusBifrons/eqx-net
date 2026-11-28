@@ -965,7 +965,7 @@ export class SectorRoom extends Room<SectorState> {
   /** Phase 4 warp travel: a ship on its warp run is out of the world
    *  (rooms/warpTravel.ts). Ticked after the pending-join drain. */
   /** Warp route check (rooms/warpRouteCheck.ts): no warp through the field or a structure. */
-  private readonly warpRoute = new WarpRouteCheck({ sectorKey: () => this.sectorKey, solar: () => this.solar, fieldOpts: () => this.cutField?.navOpts ?? null, structures: this.structureRegistry, gateBoxes: (id) => this.swarmRegistry.get(id)?.boxes, pose: (pid) => this.shipPoseCache.get(pid), kindOf: (pid) => this.getActiveShip(pid)?.kind, accepted: (pid, x, y) => this.warpTravel.accepted(pid, x, y) });
+  private readonly warpRoute = new WarpRouteCheck({ sectorKey: () => this.sectorKey, solar: () => this.solar, fieldOpts: () => this.cutField?.navOpts ?? null, structures: this.structureRegistry, gateParts: (id) => this.swarmRegistry.get(id)?.hitParts, pose: (pid) => this.shipPoseCache.get(pid), kindOf: (pid) => this.getActiveShip(pid)?.kind, accepted: (pid, x, y) => this.warpTravel.accepted(pid, x, y) });
   private readonly warpTravel = new WarpTravelTracker({
     phaseOf: (pid) => {
       const slot = this.playerToSlot.get(pid);
@@ -2247,13 +2247,13 @@ export class SectorRoom extends Room<SectorState> {
       canReceiveHull: (shipInstanceId) => this.freeSlots.length > 0 && !this.state.ships.has(shipInstanceId),
       receiveLingeringHull: (row) => this.hullHandOff.receiveHandedOffHull(row), receiveFleetSquads: (rows) => { this.fleet.restoreSquads(rows); },
       padDoors: new PadDoors({ serverTick: () => this.serverTick, nowMs: () => this.gameClock.now(), supplyFrac: (id) => this.structureGrid.powerSummaryFor(id).supplyFrac,
-        setActive: (rec, on) => this.structureGrid.setActive(rec, on), post: (cmd) => this.postToWorker(cmd), hitBoxes: (id) => this.swarmRegistry.get(id)?.boxes }),
+        setActive: (rec, on) => this.structureGrid.setActive(rec, on), post: (cmd) => this.postToWorker(cmd), hitParts: (id) => this.swarmRegistry.get(id)?.hitParts }),
     }));
     this.gates = buildGateController({
       registry: this.structureRegistry, pilots: this.playerToSlot, activeShip: (pid) => this.getActiveShip(pid), pose: (pid) => this.shipPoseCache.get(pid),
       relationOf: (playerId, owner) => relationOf(playerId, owner, this.relationCtx), serverTick: () => this.serverTick,
       supplyFrac: (id) => this.structureGrid.powerSummaryFor(id).supplyFrac, setActive: (rec, on) => this.structureGrid.setActive(rec, on), post: (cmd) => this.postToWorker(cmd),
-      hitBoxes: (id) => this.swarmRegistry.get(id)?.boxes,
+      hitParts: (id) => this.swarmRegistry.get(id)?.hitParts,
     });
     this.shieldWalls = new ShieldWallManager({
       registry: this.structureRegistry,

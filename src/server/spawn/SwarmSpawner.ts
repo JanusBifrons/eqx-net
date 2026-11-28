@@ -10,9 +10,9 @@ import { SCRAP_DEFAULT_MASS, SCRAP_LINEAR_DAMPING } from '../../core/swarm/scrap
 import { BLUEPRINT_COLLISION_GROUPS, DEFAULT_COLLISION_GROUPS, SCRAP_COLLISION_GROUPS, WRECK_COLLISION_GROUPS } from '../../core/physics/collisionGroups.js';
 import { SWARM_KIND_SCRAP } from '../../shared-types/swarmWireFormat.js';
 import { SHIP_KINDS_LIST, GAMEPLAY_SHIP_KINDS_LIST, kindHasShield, shipKindToIndex, type ShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
-import { isStructureQuarterTurn, normaliseStructureRotation, structureHalfExtents, structureHullPoints } from '../../shared-types/structureKinds.js';
+import { structureHalfExtents, structureHullPoints } from '../../shared-types/structureKinds.js';
 import { gateColliderPolygons } from '../../core/structures/gateGeometry.js';
-import { gateHitBoxes } from '../structures/doorLeafBoxes.js';
+import { boxHitParts, structureHitBound, structureHitParts } from '../../core/structures/structureHitParts.js';
 import { shipBodyMass } from '../../shared-types/shipScale/tuning.js';
 import { rigForStructureKind } from '../../core/articulation/rigCatalogue.js';
 
@@ -265,16 +265,15 @@ export class SwarmSpawner {
       const rec = this.registry.get(s.id);
       if (rec) {
         rec.shipKind = s.shipKind;
-        // The nearest-quarter box; a 30° step also records its turn so ray
-        // hits test the real turned box (`rayHitsBox` rotDeg).
-        const rotDeg = ((s.angle ?? 0) * 180) / Math.PI;
-        const ext = structureHalfExtents(s.shipKind, rotDeg);
+        // The nearest-quarter box (range shapes, broadphase).
+        const ext = structureHalfExtents(s.shipKind, ((s.angle ?? 0) * 180) / Math.PI);
         rec.halfW = ext.hw;
         rec.halfH = ext.hh;
-        if (!isStructureQuarterTurn(rotDeg)) rec.turnDeg = normaliseStructureRotation(rotDeg);
-        // Posts + towers, then the door leaves (posed shut; GateController re-poses them).
-        const boxes = gateHitBoxes(s.shipKind, s.angle ?? 0, s.mirror);
-        if (boxes) rec.boxes = boxes;
+        // Weapon hits: kind-frame polygons turned by the body's angle. A gate's
+        // are posts + towers, then the door leaves (at rest; GateController
+        // re-poses them in place).
+        rec.hitParts = structureHitParts(s.shipKind, s.mirror);
+        rec.hitBound = structureHitBound(s.shipKind);
       }
     } else if (ok) {
       // Kindless (test fixture): its square collider is radius-sized.
@@ -282,6 +281,8 @@ export class SwarmSpawner {
       if (rec) {
         rec.halfW = s.radius;
         rec.halfH = s.radius;
+        rec.hitParts = boxHitParts(s.radius, s.radius);
+        rec.hitBound = Math.SQRT2 * s.radius;
       }
     }
     // A kind with a rig (rigCatalogue.ts) gets its solid parts as kinematic

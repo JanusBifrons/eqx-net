@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PadDoors, type PadDoorHooks } from './padDoors.js';
-import { gateHitBoxes } from './doorLeafBoxes.js';
+import { gateHitParts } from './doorLeafBoxes.js';
 import { DOOR_POS_MAX, DOOR_POWER_LEVELS } from '../../core/structures/gateGeometry.js';
 import { doorPosAt } from '../../core/structures/doorMotion.js';
 import type { StructureRecord } from './StructureRegistry.js';
@@ -8,10 +8,10 @@ import type { RigClipCmd } from './structureRigClip.js';
 
 function rig(kind: string, supply = 1) {
   const st = { tick: 0, ms: 0, supply, active: [] as boolean[], posts: [] as RigClipCmd[] };
-  const boxes = gateHitBoxes(kind, 0)!;
+  const boxes = gateHitParts(kind)!;
   const hooks: PadDoorHooks = {
     serverTick: () => st.tick, nowMs: () => st.ms, supplyFrac: () => st.supply,
-    setActive: (_r, on) => { st.active.push(on); }, post: (c) => { st.posts.push(c); }, hitBoxes: () => boxes,
+    setActive: (_r, on) => { st.active.push(on); }, post: (c) => { st.posts.push(c); }, hitParts: () => boxes,
   };
   const rec = { id: 'p1', kind, x: 0, y: 0, rot: 0, isConstructed: true } as unknown as StructureRecord;
   return { st, doors: new PadDoors(hooks), rec, boxes };
@@ -33,15 +33,16 @@ describe('PadDoors (teleporter redesign T2)', () => {
     expect(r.doors.shut(r.rec)).toBe(false);
   });
 
-  it('closes on full power in the gate travel time, scrubs the door clip and re-poses the leaf boxes', () => {
+  it('closes on full power in the gate travel time, scrubs the door clip and re-poses the leaf parts', () => {
     const r = rig('teleporter');
-    const open = Float32Array.from(r.boxes);
+    const flat = (p: typeof r.boxes): number[] => p.flatMap((q) => q.flatMap((v) => [v.x, v.y]));
+    const open = flat(r.boxes);
     expect(r.doors.drive(r.rec, false)).toBe(true);
     const cmd = r.st.posts[0]!;
     expect(cmd.type).toBe('RIG_CLIP');
     const ticks = closeTicks(r);
     expect(ticks).toBe(DOOR_POS_MAX / DOOR_POWER_LEVELS);
-    expect(Array.from(r.boxes)).not.toEqual(Array.from(open));
+    expect(flat(r.boxes)).not.toEqual(open);
     expect(r.st.active).toContain(true); // a moving door draws full power
     expect(r.st.active[r.st.active.length - 1]).toBe(false); // still once shut
     // and back open: the boxes return to the rest pose
@@ -49,7 +50,7 @@ describe('PadDoors (teleporter redesign T2)', () => {
     r.st.tick += DOOR_POS_MAX; r.st.ms += 100_000;
     r.doors.drive(r.rec, true);
     expect(doorPosAt(r.doors.segFor('p1')!, r.st.tick)).toBe(DOOR_POS_MAX);
-    expect(Array.from(r.boxes)).toEqual(Array.from(open));
+    expect(flat(r.boxes)).toEqual(open);
   });
 
   it('closes slower on a weak grid', () => {

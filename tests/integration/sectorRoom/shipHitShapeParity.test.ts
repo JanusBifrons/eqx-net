@@ -25,6 +25,7 @@ import { getWeapon, type MissileWeaponDef } from '../../../src/core/combat/Weapo
 import { SLOT_ANGLE_OFF, SLOT_X_OFF, SLOT_Y_OFF, slotBase } from '../../../src/shared-types/sabLayout.js';
 import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { shipTuning } from '../../../src/shared-types/shipScale/tuning.js';
+import { boxHitParts } from '../../../src/core/structures/structureHitParts.js';
 import type { ShipState } from '../../../src/server/rooms/schema/SectorState.js';
 
 type Sweep = { entry: number; hitX: number; hitY: number } | null;
@@ -174,7 +175,7 @@ describe('ship hit shape is the ship\'s, not the pilot\'s (owner rule 2026-11-13
       };
       put(0, 0, 0); put(1, 300, 0); put(5, 300, by);
       const recs: Array<Record<string, unknown>> = [
-        { id: 'gun', slot: 0, radius: 12, kind: 2, halfW: 12, halfH: 12 },
+        { id: 'gun', slot: 0, radius: 12, kind: 2, halfW: 12, halfH: 12, hitParts: boxHitParts(12, 12), hitBound: Math.hypot(12, 12) },
         { id: 'target', slot: 1, radius: getShipKind('fighter').radius, kind: 1, shipKind: 'fighter' },
       ];
       if (pilot === 'npc') recs.push({ id: 'cap', slot: 5, radius: BS.radius, kind: 1, shipKind: 'battleship' });
