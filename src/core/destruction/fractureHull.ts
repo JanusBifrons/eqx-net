@@ -111,8 +111,10 @@ export {
  *  the Shipyard's and the teleporter / transit pad's outer hull follows their
  *  option-B parts (S7: the one-hex chamber), so their break-up input changed
  *  (algorithm unchanged).
+ *  v15 (structure shapes A-solar): the Solar's outer hull follows its
+ *  option-B parts, so its break-up input changed (algorithm unchanged).
  *  v16 (structure shapes A-power): the reactor, battery bank, battery and
- *  connector outer hulls follow their option-B parts (15 is the Solar's). */
+ *  connector outer hulls follow their option-B parts. */
 export const FRACTURE_ALGO_VERSION = 16;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */

@@ -11,7 +11,7 @@
  */
 import { getStructureKind, isStructureKindId, structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import { scalePts, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
+import { artFramePx, scalePts, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
 
 /** A part's bounds in the kind's Pixi frame (y down), x0 < x1, y0 < y1. */
 export interface PartBox { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
@@ -65,16 +65,19 @@ const PARTS_DRAWERS = new WeakSet<StyleDrawer>();
  * Wrap a kind's core drawer: while the kind's B parts are live, the core art
  * is drawn at the catalogue footprint and scaled by `coreScale` (polygons,
  * lamps, livery slots and bands alike), then `drawParts` adds the parts.
- * While not live it is the core drawer, unchanged.
+ * `drawUnder` (optional) draws first, under the core (links the core covers:
+ * the Solar's spine and arms), on the plain ctx. While not live it is the
+ * core drawer, unchanged.
  */
-export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer): StyleDrawer {
+export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer, drawUnder?: StyleDrawer): StyleDrawer {
   const drawer: StyleDrawer = (c) => {
     if (!STRUCTURE_B_SHAPES_LIVE.has(kind)) { drawCore(c); return; }
     const s = structureArtCoreScale(kind);
     const fp = getStructureKind(kind).footprint;
+    drawUnder?.(c);
     const p0 = c.polys.length, s0 = c.sigils.length, b0 = c.bands.length;
     const lit = c.lit;
-    drawCore({ ...c, W: fp.w, H: fp.h, lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
+    drawCore({ ...c, W: fp.w, H: fp.h, frame: artFramePx(kind, c.styleId), lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
     for (let i = p0; i < c.polys.length; i++) {
       const p = c.polys[i]!;
       p.pts = scalePts(p.pts, s);

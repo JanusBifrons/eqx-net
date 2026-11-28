@@ -267,8 +267,8 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
   coreScale: null,
   boxes: [[-480, -300, -340, 300], [-340, -300, 480, -100], [-340, 100, 480, 300]],
   polys: [
-    [[-334, -332], [334, -332], [366, -364], [124, -504], [-124, -504], [-366, -364]],
-    [[-334, 332], [334, 332], [366, 364], [143, 493], [-143, 493], [-366, 364]],
+    [[-334, -316], [334, -316], [366, -348], [124, -504], [-124, -504], [-366, -348]],
+    [[-334, 316], [334, 316], [366, 348], [143, 493], [-143, 493], [-366, 348]],
   ],
 };
 
@@ -287,7 +287,15 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // third of a hex) with 130 u room as fp11 drew them.
   reactor: { coreScale: 0.918, boxes: [[-492, -276, -334, -39], [-492, 39, -334, 276], [324, -206, 462, -69], [288, -243, 498, -33], [324, 69, 462, 206], [288, 33, 498, 243], [-118, 315, 118, 413]] },
   battery_bank: { coreScale: 0.971, boxes: [[-478, -250, -364, 250], [364, -250, 478, 250], [-166, -478, 166, -332], [-166, 332, 166, 478], [-130, 348, -15, 463], [15, 348, 130, 463]] },
-  solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
+  // Wings, inverter, gauge; then the spine (a 140 u walkway, a quarter of the
+  // core's width, from the gauge through the core to the inverter, in two
+  // halves overlapping each end by 4 u) and the two arms joining the wings to
+  // the core's ends at mid-height.
+  solar: {
+    coreScale: 0.8,
+    boxes: [[-500, -260, -330, 260], [330, -260, 500, 260], [-140, 320, 140, 440], [-120, -440, 120, -350],
+      [-70, -354, 70, -116], [-70, 116, 70, 324], [-334, -32, -276, 32], [276, -32, 334, 32]],
+  },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,
@@ -369,8 +377,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
-  // S2c / A-power, the power family (the Solar goes live on its own slice).
-  'reactor', 'battery_bank', 'battery',
+  // S2c / A-power, the power family; A-solar, the Solar.
+  'reactor', 'battery_bank', 'battery', 'solar',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];

@@ -145,7 +145,7 @@ describe('structure_action reconnect notice', () => {
   it('a pylon with only a non-Connector building in reach names the pylon rule', () => {
     const r = gridRig([]);
     r.place('solar', 0, 0);
-    const pylon = r.place('shield_pylon', 0, 600); // clear of the Solar's 916-tall box
+    const pylon = r.place('shield_pylon', 0, 700);
     r.reconnect(pylon);
     expect(r.notices).toEqual(["Can't link: shield posts link only to a Connector or another shield post"]);
   });

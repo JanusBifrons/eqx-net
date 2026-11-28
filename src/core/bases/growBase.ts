@@ -76,7 +76,7 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
  *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
  *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
- *  33 is the Solar's (structure shapes A-solar).
+ *  32→33 (structure-shapes A-solar): the Solar takes its option-B parts (1040×916), so every base with a Solar lays out differently.
  *  →34 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints. */
 export const BASE_GROWTH_VERSION = 34;
 

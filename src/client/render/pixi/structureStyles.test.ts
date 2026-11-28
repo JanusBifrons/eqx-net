@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { parseStructureStyle, STRUCTURE_STYLE_IDS, STRUCTURE_STYLES, structureStyleDrawer } from './structureStyles.js';
-import { artFramePx, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
+import { artFramePx, artFramesPx, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
 import { bakeKey, type BakeJob } from '../art/bake.js';
 import { DEFAULT_STRUCT_STYLE, readStructStyle } from '../art/artMode.js';
 import { forgeStructure, MAT, type Fields } from '../art/fields.js';
@@ -147,10 +147,13 @@ describe('style C (shipyard brutalist, 1f)', () => {
       if (id !== 'road') expect(v.polys!.length, id).toBeGreaterThan(3);
       expect(v.rects, id).toEqual([]);
       expect(v.polys, id).not.toEqual(a.polys);
-      // A live B-shape kind draws its parts out to its footprint box (structurePartsArt.ts).
+      // A live B-shape kind's sigils sit on its scaled core (structurePartsArt.ts).
       const out = structureArtCoreScale(id) !== 1 ? footprintFramePx(id) : artFramePx(id, 'c');
-      for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
-      for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
+      // Each poly fits the art frame or one solid part (the Shipyard's wedges);
+      // a kind drawn through withCoreParts fits its live footprint box.
+      const frames = structureArtCoreScale(id) !== 1 ? [footprintFramePx(id)] : artFramesPx(id, 'c');
+      for (const p of v.polys!) expect(frames.some((f) => p.pts.every(([x, y]) => polyEdgeDist(f, x, y) > -0.5)), `${id} ${p.pts.join(' ')}`).toBe(true);
+      for (const l of v.lights) expect(frames.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
       for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
       // The Ancients' gate is nobody's plating: no livery bands (nor is the road's paving).
       if (id === 'alien_gate' || id === 'road') expect(v.bands!.length, id).toBe(0);

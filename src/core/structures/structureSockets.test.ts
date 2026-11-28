@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   STRUCTURE_KINDS_LIST,
   getStructureKind,
-  structureOutline,
+  structureParts,
   STRUCTURE_OUTLINE_FAMILY,
   STRUCTURE_SOCKET_OVERRIDES,
-  SOCKET_OUTLINE_STYLE,
+  SOCKET_FREE_FACES,
+  structureSocketOutline,
   structureSockets,
   rotateStructureSocket,
   structureSocketToWorld,
@@ -15,7 +16,7 @@ import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructur
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
 import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
 import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
-import { STRUCTURE_B_SHAPES_LIVE, structureParts } from '../../shared-types/structureKinds/outline.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 type P = { x: number; y: number };
 
@@ -92,10 +93,10 @@ describe('structureSockets', () => {
     console.log(`[structureSockets] top-level cap clamped to sockets: ${clamped.join(', ')}`);
   });
 
-  it('every outline socket lies on the house-look outline with a unit outward normal', () => {
+  it('every outline socket lies on the socket outline (house look, or the parts hull of a live B kind) with a unit outward normal', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
       if (isGate(kind.id) || offOutline(kind.id)) continue;
-      const poly = structureOutline(kind.id, SOCKET_OUTLINE_STYLE);
+      const poly = structureSocketOutline(kind.id);
       for (const s of structureSockets(kind.id)) {
         expect(distToOutline(s, poly), kind.id).toBeLessThan(1e-6);
         expect(Math.hypot(s.nx, s.ny), kind.id).toBeCloseTo(1, 9);
@@ -121,8 +122,22 @@ describe('structureSockets', () => {
         const side = sockets.filter((s) => Math.abs(s.nx - nx) < 1e-9 && Math.abs(s.ny - ny) < 1e-9).length;
         // A landing-pad kind's open (+y) edge faces its pad: no studs.
         if (kind.keepClear !== undefined && ny === 1) { expect(side, `${kind.id} pad side`).toBe(0); continue; }
+        // A launch face (the Shipyard's bow) takes none either (rule 4b).
+        const free = SOCKET_FREE_FACES[kind.id];
+        if (free !== undefined && free.nx === nx && free.ny === ny) { expect(side, `${kind.id} launch face`).toBe(0); continue; }
         expect(side, `${kind.id} side ${nx},${ny}`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('the Shipyard: studs on the parts hull (wedge tips and stern), none on the bow, none facing into a part', () => {
+    const sockets = structureSockets('shipyard');
+    expect(sockets.length).toBe(4);
+    const parts = structureParts('shipyard');
+    for (const s of sockets) {
+      expect(s.nx, 'bow stud').toBeLessThan(0.5);
+      const probe = { x: s.x + s.nx * 20, y: s.y + s.ny * 20 };
+      for (const part of parts) expect(inside(probe, part), `stud at ${s.x},${s.y} faces into a part`).toBe(false);
     }
   });
 

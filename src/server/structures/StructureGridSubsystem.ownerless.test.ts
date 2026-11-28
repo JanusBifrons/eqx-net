@@ -44,7 +44,7 @@ function poweredBase(opts?: { second?: boolean; owner?: string }) {
   health.set(relay, getStructureKind('connector').maxHealth);
   registry.topologyDirty = true;
   const second = opts?.second === true ? placement.place(owner, 'capital', 0, 1000, { rot: 0 }) : null;
-  const solar = placement.place(owner, 'solar', 850, 500)!;
+  const solar = placement.place(owner, 'solar', 850, 380)!;
   const turret = placement.place(owner, 'turret', -220, 450)!;
   let now = 0;
   for (let i = 0; i < 120; i++) grid.pulse(now += 1000);
