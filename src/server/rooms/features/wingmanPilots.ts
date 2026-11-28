@@ -26,6 +26,7 @@ import type { WeaponMountTicker } from '../WeaponMountTicker.js';
 import type { PlayerFireResolver } from '../PlayerFireResolver.js';
 import type { WorkerCmd } from '../PhysicsWorkerProxy.js';
 import { wireSwarmEntityId } from './fleetMessages.js';
+import { WingmanCapitalLocks } from './wingmanCapitalLocks.js';
 import { WingmanKeptLocks } from './wingmanKeptLocks.js';
 import { WingmanSalvage } from './wingmanSalvage.js';
 import { SALVAGE_DONE, SALVAGE_WORKING, WingmanSalvageOrder, type WingmanSalvageOrderHost } from './wingmanSalvageOrder.js';
@@ -64,7 +65,7 @@ export interface WingmanPilotsHost extends Pick<WingmanSalvageOrderHost, 'salvag
 }
 
 export class WingmanPilots {
-  constructor(private readonly h: WingmanPilotsHost) { this.keptLocks = new WingmanKeptLocks(h); this.salvage = new WingmanSalvage(h); this.salvageOrder = new WingmanSalvageOrder(h); }
+  constructor(private readonly h: WingmanPilotsHost) { this.keptLocks = new WingmanKeptLocks(h); this.capitalLocks = new WingmanCapitalLocks(h, this.keptLocks); this.salvage = new WingmanSalvage(h); this.salvageOrder = new WingmanSalvageOrder(h); }
 
   /** Scratch for a wingman attack target's pose (#14). */
   readonly wingmanTargetPose = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0 };
@@ -423,7 +424,7 @@ export class WingmanPilots {
   /** Per wingman: the target it is locking and that target's lock key. */
   readonly wingmanFireKeys = new Map<string, { id: string; key: string }>();
   /** Per hull: its kept lock (capital S2; `wingmanKeptLocks.ts`). */
-  private readonly keptLocks: WingmanKeptLocks;
+  private readonly keptLocks: WingmanKeptLocks; private readonly capitalLocks: WingmanCapitalLocks; // AUTO groups (`wingmanCapitalLocks.ts`)
   private readonly salvage: WingmanSalvage; private readonly salvageOrder: WingmanSalvageOrder; // its locks; travel + finish
   private readonly hold = (b: IAiBehaviour, x: number, y: number): void => this.holdHullAt(b, x, y);
   /** A swarm record by registry id or wire id (`swarm-<entityId>`, what the
@@ -480,16 +481,14 @@ export class WingmanPilots {
 
   /**
    * Every ~10 Hz (the lock step cadence): each AI-flown hull fills its
-   * weapon groups' locks (MAN groups: `requestLock`). A group already
-   * holding a lock KEEPS it (owner rule 2026-11-22: the pilot's locks, moved
-   * here when they hand the hull over, stay until the target dies or leaves
-   * lock range; the lock step drops those); only an empty group takes the AI
-   * pilot brain's target (`getTargetId`). An attack order is obeyed: every
-   * group retargets to it; a salvage order, its salvage groups only. Hold
-   * fire locks only an ordered target, else every lock is cancelled (RTS
-   * Part B slice 2). The trigger is the brain's `intent.fire`
-   * (`tickWingmanFire`). The lock still takes the time a pilot's would
-   * (fights aren't instant), and a neutral target runs the failsafe.
+   * weapon groups' locks (MAN groups: `requestLock`; a capital's gun groups
+   * pick their own as AUTO, `wingmanCapitalLocks.ts`). A group holding a
+   * lock KEEPS it (owner rule 2026-11-22: the pilot's locks, moved here at
+   * hand-over, stay until the target dies or leaves lock range); only an
+   * empty group takes the brain's target (`getTargetId`). An attack order:
+   * every group retargets to it; a salvage order, its salvage groups only.
+   * Hold fire locks only an ordered target, else every lock is cancelled.
+   * Trigger: the brain's `intent.fire` (`tickWingmanFire`). Locks take a pilot's time; a neutral runs the failsafe.
    */
   tickWingmanTargets(): void {
     const fleet = this.h.fleet;
@@ -532,6 +531,7 @@ export class WingmanPilots {
         ? ordered
         : (hb?.getTargetId?.() ?? ordered);
       const key = target === null ? null : this.wingmanLockKey(sid, target);
+      const cap = this.capitalLocks.sync(sid, ship.kind, w.stance !== 'holdFire', target === null ? -1 : this.swarmRecByAnyId(target)?.entityId ?? -1);
       // A salvage order: only its salvage groups lock the piece (`wingmanSalvage.ts`).
       const salv = this.salvage.lockKey(sid, w.order);
       const groups = this.h.wingmanLocks().wireFor(sid);
@@ -550,6 +550,7 @@ export class WingmanPilots {
         // A gun group with no target under a salvage order: Hold fire drops its lock.
         if (want === null) { if (w.stance === 'holdFire' && grp.l.length > 0) this.h.wingmanLocks().cancelLock(sid, grp.id); continue; }
         if (grp.l.length === 1 && grp.l[0]!.t === want) continue;
+        if (cap && want === key && ordered === null) { this.capitalLocks.release(sid, grp); continue; } // AUTO picks
         // The pilot's live lock (the lock step drops a dead or out-of-range
         // one) is kept unless an attack or salvage order names the target;
         // the AI pilot's own lock follows its pick (spread targets).

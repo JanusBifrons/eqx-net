@@ -508,8 +508,9 @@ moves fleet attack orders / chases / retaliation targets naming the ship,
 turrets never snap home): every lock held on
 it in both player lock machines is re-keyed `p:<from>` → `p:<to>` (stage and
 progress kept), and the ship's own groups move between the pilot's `locks` and
-the AI pilots' `wingmanLocks` (an AI pilot flies them in MAN; a pilot gets the
-slots' start modes back). `wingmanLockKey` maps an order target named by a
+the AI pilots' `wingmanLocks` (an AI pilot flies a sub-cap's in MAN, and a
+capital's in AUTO, picking like its owner's, `wingmanCapitalLocks.ts`; a pilot
+gets the slots' start modes back). `wingmanLockKey` maps an order target named by a
 shipInstanceId its owner now flies to `p:<playerId>`. The client follows in
 `rekeyShip` (`rekeyLockState`: own groups' lock targets, lock-line candidate,
 last `lock_track` sent) until the next `groups` slice, which the server already
@@ -677,6 +678,8 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 - Detail (wiring, snapshot slices, per-mount ledgers): [fire-control.md](../../docs/architecture/fire-control.md#server-implementation-notes).
 
 ## History
+
+- **2026-11-28, AI-flown capitals lock like the owner's AUTO.** Owned capitals in battle-caps-vs-subcaps never locked the drones: every brain re-pick restarted every group's lock. A capital's wingman groups now run AUTO (the shared `autoPick`, owner hostility, the brain's pick as `prefer`) and keep a lock while it stays valid; lock times are unchanged.
 
 - **2026-11-18, beams and railguns hold fire on a blocked line.** Owner rule (quoted in "Blocked line hold" above): a straight-line instant weapon whose line to its target is blocked by another body for 0.5 s of game time holds fire until it clears, for every shooter, players included (before, only AI pilots held, and only for a FRIENDLY body on the line). Shells and missiles are unchanged. The client mirrors it (no predicted beam on a held line); each mount has its own timer, reset on a target switch.
 - **2026-11-16, a turret fires the moment its barrel ray hits.** Owner, on film: a heavy beam fired beside a missile frigate, then jumped onto it a pulse later. A first fix made turrets also wait until fully turned onto the centre; the owner rejected that ("the logic there is just completely baffling"): a turret fires the moment a ray down its barrel touches the target's shield or hull, and the old 60 u rule is gone for turrets. The jump itself is in the drawing: each heavy-beam pulse is drawn as a frozen line while the turret keeps turning (follow-up: the drawn beam follows the live barrel, stopped by a client ray).

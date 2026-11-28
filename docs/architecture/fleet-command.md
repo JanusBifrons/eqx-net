@@ -86,8 +86,16 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
 - **Enemies:** `fillSwarmTargets` fills whenever an owned hull is attached
   (not only in a mixed-allegiance sector), so a hull sees on-sight foes
   (robots).
-- **Fire:** `tickWingmanTargets` points the hull's `wingmanLocks` at the
-  brain's `getTargetId()` (under hold fire: only a live attack-order target). The trigger is the brain's
+- **Fire:** `tickWingmanTargets` points a sub-cap hull's `wingmanLocks` at the
+  brain's `getTargetId()` (under hold fire: only a live attack-order target).
+  A capital's (turret-fire-control) groups instead run AUTO, as the owner's
+  own would (`features/wingmanCapitalLocks.ts`, 2026-11-28): each idle group
+  auto-picks by its heaviest gun's class (`mountPriority`), its own reach and
+  arcs, hostile to the owner (`FireControlLocks.autoPickFor`, the pilot's one
+  pick), preferring the brain's pick in that class (focus fire), and keeps it
+  until the target dies or leaves its fire range; a brain re-pick never
+  cancels a lock. Hold fire runs them MAN; attack and salvage orders still
+  request their locks. Lock: `wingmanPilots.capitalLocks.test.ts`. The trigger is the brain's
   `intent.fire` (slice 3): for a `{ hull: true }` registration
   `AiController` hands it to the sink's ONE hull fire branch
   (`postHullFire(hullId, targetId)` → `hullTrigger`, never `handleAiFire` /
