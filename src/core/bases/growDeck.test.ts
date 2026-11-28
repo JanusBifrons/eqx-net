@@ -15,7 +15,7 @@ import { DECK_HEX_SIZE, PLATE_DIRS, isPlateCentreHex, plateOfHexInto } from '../
 import type { DeckSnap } from '../hex/deckSnap.js';
 import { pixelToAxialInto } from '../hex/hex.js';
 import { BASE_GROWTH_VERSION, growBase, type GrownBase } from './growBase.js';
-import { DECK_HEXES_PER_PLATE, DECK_HEXES_PER_PLATE_DENSE, deckBaseOriginInto, type GrowBaseOptions } from './growDeck.js';
+import { DECK_HEXES_PER_PLATE, DECK_HEXES_PER_PLATE_DENSE, deckBaseOriginInto, layDeckBase, type GrowBaseOptions } from './growDeck.js';
 import type { BaseProfile, BaseRole, BaseTier } from './baseProfile.js';
 
 function profile(tier: BaseTier, role: BaseRole, fenced = true): BaseProfile {
@@ -228,5 +228,13 @@ describe('growBase deck option (base platforms 23)', () => {
     const PI = { i: 0, j: 0 };
     expect(plateCentreAtWorldInto(o.x, o.y, PI)).toBe(true);
     expect(Math.hypot(o.x - 5000, o.y + 3000)).toBeLessThan(2000);
+  });
+  it('capital: false anchors the origin plate with a connector (deck only s1)', () => {
+    const wants = [{ kind: 'solar' as const }, { kind: 'turret' as const }];
+    const off = layDeckBase(wants, DECK_HEXES_PER_PLATE, null, { capital: false }).B.placements;
+    expect(off[0]).toMatchObject({ kind: 'connector', x: 0, y: 0 });
+    expect(off.some((p) => p.kind === 'capital')).toBe(false);
+    expect(off.filter((p) => p.kind === 'solar' || p.kind === 'turret')).toHaveLength(2);
+    expect(layDeckBase(wants).B.placements[0]).toMatchObject({ kind: 'capital', x: 0, y: 0 });
   });
 });

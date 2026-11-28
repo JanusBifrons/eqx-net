@@ -263,9 +263,13 @@ export class DeckLayout {
  * `guns` given (null = unfenced) = a fenced base: once `wants` are laid, the
  * fence rings the deck (`layDeckFence`) and `guns` go on bastion plates laid
  * outside it, never on a plate inside the ring.
+ *
+ * `base.capital` false (a test room's kinds list with no Capital): a
+ * connector anchors the origin plate instead.
  */
-export function layDeckBase(wants: readonly Want[], hexesPerPlate: number = DECK_HEXES_PER_PLATE, guns: readonly Want[] | null = null): DeckBase {
-  const a = layDeckOnce(wants, hexesPerPlate, guns, {});
+export function layDeckBase(wants: readonly Want[], hexesPerPlate: number = DECK_HEXES_PER_PLATE, guns: readonly Want[] | null = null, base: { capital?: false } = {}): DeckBase {
+  const origin = base.capital === false ? 'connector' : 'capital';
+  const a = layDeckOnce(wants, hexesPerPlate, guns, { origin });
   // Roads (slice 32, `growDeckRoads.ts`): the gates' road network is planned
   // on this layout and its hexes kept open in the next one, which also lays
   // the plates those roads run over and keeps this layout's gate hexes. While
@@ -280,7 +284,7 @@ export function layDeckBase(wants: readonly Want[], hexesPerPlate: number = DECK
   let best = a, bestJoined = gatesJoined(a.base.B, a.fence.gateEnds), prev = a;
   for (let n = 0; n < DECK_ROAD_PASSES && bestJoined < best.base.fenceGates; n++) {
     for (const k of reserveDeckRoads(prev.L, prev.inside, prev.fence!.gateEnds)) reserved.add(k);
-    const opts: PassOptions = { reserved: new Set(reserved), preferGates: new Set(prev.fence!.gateEnds.map((e) => `${e.q},${e.r}`)) };
+    const opts: PassOptions = { origin, reserved: new Set(reserved), preferGates: new Set(prev.fence!.gateEnds.map((e) => `${e.q},${e.r}`)) };
     const b = layDeckOnce(wants, hexesPerPlate, guns, opts);
     if (b.fence === null || b.fence.gateEnds.length === 0) break;
     prev = b;
@@ -299,9 +303,11 @@ const DECK_ROAD_PASSES = 3;
 /** Most extra inside plates a re-layout may lay for its roads. */
 const DECK_ROAD_EXTRA_PLATES = 2;
 
-/** A layout pass's options: `reserved` hexes kept open (their plates laid),
- *  the fence's `preferGates` and `joinAll` (`layDeckFence`). */
+/** A layout pass's options: the `origin` plate's anchor, `reserved` hexes
+ *  kept open (their plates laid), the fence's `preferGates` and `joinAll`
+ *  (`layDeckFence`). */
 interface PassOptions {
+  origin: 'capital' | 'connector';
   reserved?: ReadonlySet<string>;
   preferGates?: ReadonlySet<string>;
   joinAll?: boolean;
@@ -314,7 +320,7 @@ function layDeckOnce(wants: readonly Want[], hexesPerPlate: number, guns: readon
   const pass = (fence: DeckFence | null): DeckPass => ({
     L, fence, opts, inside: L.laid.length, base: { B: L.B, fencePylons: fence?.pylons ?? 0, fenceGates: fence?.gates ?? 0 },
   });
-  if (!L.layPlate(0, 0, 'capital')) return pass(null);
+  if (!L.layPlate(0, 0, opts.origin)) return pass(null);
   const sized = (ws: readonly Want[]): Want[] => ws.filter((w) => {
     const s = getStructureKind(w.kind).deckSlot;
     return s === 'hex' || s === 'small';

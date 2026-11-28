@@ -33,8 +33,8 @@
 import type { GoodId } from '../../shared-types/goods.js';
 import { starterJunkCopies } from '../economy/starterGrant.js';
 import { makeBlueprint } from '../../shared-types/blueprints.js';
-import { RECIPES, blueprintProductFor, type RecipeId } from '../../shared-types/recipes.js';
-import { gateAccessIndex, GATE_ACCESS_IDS, type GateAccess } from '../../shared-types/gateAccess.js';
+import { RECIPES, blueprintProductFor } from '../../shared-types/recipes.js';
+import { gateAccessIndex, GATE_ACCESS_IDS } from '../../shared-types/gateAccess.js';
 import { type ShipKindId } from '../../shared-types/shipKinds.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import {
@@ -56,6 +56,7 @@ import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import type { TeleporterSubsystem } from '../structures/TeleporterSubsystem.js';
 import { buildGridNodes, connectExplicit } from '../structures/structureGridView.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
+import { prebuiltPoses, type PrebuiltEntry } from './prebuiltPoses.js';
 import type { SectorSnapshotScrap } from './SectorSnapshot.js';
 
 export interface LayoutPoint {
@@ -250,7 +251,8 @@ export const RIG_SANDBOX_E2E_SCENE: unknown[] = [
 ];
 /** Room opts read by `seedStructureScenario` (testMode only). */
 export interface StructureScenarioOpts {
-  prebuiltStructures?: ReadonlyArray<{ kind: ShipKindId | string; x: number; y: number; rot?: number; gateAccess?: GateAccess; recipe?: RecipeId }>;
+  /** A hand pose, or a kind laid on the deck (`prebuiltPoses`). */
+  prebuiltStructures?: ReadonlyArray<PrebuiltEntry & { kind: ShipKindId | string }>;
   prebuiltStructuresOwner?: string;
   prebuiltStorageGoods?: Partial<Record<GoodId, number>>;
   prebuiltCapitalMinerals?: number;
@@ -281,7 +283,7 @@ export interface StructureScenarioHost {
  * restore use. The caller gates it on testMode; runs once at `onCreate`.
  */
 export function seedStructureScenario(h: StructureScenarioHost, roomOpts: StructureScenarioOpts): void {
-  const prebuilt = roomOpts.prebuiltStructures;
+  const prebuilt = roomOpts.prebuiltStructures && prebuiltPoses(roomOpts.prebuiltStructures);
   // Wave-system E2E: an explicit owner lets a test seed a base the joining
   // player OWNS (so the FactionLedger sees a player-owned faction the
   // WaveDirector can wave) instead of the inert `scenario` owner. Default
@@ -289,21 +291,20 @@ export function seedStructureScenario(h: StructureScenarioHost, roomOpts: Struct
   const owner = roomOpts.prebuiltStructuresOwner ?? 'scenario';
   if (prebuilt && prebuilt.length > 0) {
     for (const ps of prebuilt) {
-      const extra = ps as { rot?: number; gateAccess?: GateAccess; recipe?: RecipeId };
-      const id = h.structurePlacement().place(owner, ps.kind as string, ps.x, ps.y, { rot: extra.rot });
+      const id = h.structurePlacement().place(owner, ps.kind, ps.x, ps.y, { rot: ps.rot });
       if (id === null) {
         h.logger.warn({ kind: ps.kind, x: ps.x, y: ps.y }, 'scenario prebuilt structure rejected');
         continue;
       }
       const rec = h.structureRegistry.get(id);
-      if (rec && extra.gateAccess && GATE_ACCESS_IDS.includes(extra.gateAccess)) {
-        rec.gateAccess = gateAccessIndex(extra.gateAccess);
+      if (rec && ps.gateAccess && GATE_ACCESS_IDS.includes(ps.gateAccess)) {
+        rec.gateAccess = gateAccessIndex(ps.gateAccess);
       }
       // A processor already on a recipe (perf `base-loop`: a Shipyard building),
       // a junk copy in its slot as a player loads one (`StorageService.loadBlueprint`).
-      if (rec && extra.recipe !== undefined) {
-        rec.recipe = extra.recipe;
-        if (RECIPES[extra.recipe].blueprintRequired) rec.blueprint = makeBlueprint(blueprintProductFor(extra.recipe), 'bpc', Math.random, { junk: true });
+      if (rec && ps.recipe !== undefined) {
+        rec.recipe = ps.recipe;
+        if (RECIPES[ps.recipe].blueprintRequired) rec.blueprint = makeBlueprint(blueprintProductFor(ps.recipe), 'bpc', Math.random, { junk: true });
       }
       if (rec && !rec.isConstructed) {
         rec.isConstructed = true;
