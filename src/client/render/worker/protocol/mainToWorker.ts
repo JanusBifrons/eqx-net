@@ -298,6 +298,12 @@ export interface SetHudOverlaysMsg {
   radar: boolean;
 }
 
+/** Tactical overlay view (`IRenderer.setTactical`). Posted on a change only. */
+export interface SetTacticalMsg {
+  type: 'SET_TACTICAL';
+  view: 'fly' | 'command' | null;
+}
+
 /**
  * Phase 4 WS-A2 — kick off a one-shot eased camera glide to a GAME-space point
  * over `durationMs`. Drives `PixiRenderer.glideCameraTo` → `Camera.glideTo`. The
@@ -480,6 +486,7 @@ export type MainToWorkerMsg =
   | SetRadarInsetsMsg
   | SetRadarSuppressedMsg
   | SetHudOverlaysMsg
+  | SetTacticalMsg
   | GlideCameraMsg
   | SelectFleetShipsMsg
   | FocusEntityMsg

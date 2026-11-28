@@ -95,6 +95,36 @@ describe('MountVisualManager — Machined turrets', () => {
     expect(guides(local)).toEqual([true, true]);
     expect(guides(remote)).toEqual([false, false]);
   });
+
+  it('tactical on: every mount of the subject ship shows its facing line (own, remote, NPC hull); off: none', () => {
+    const { ctx } = fakeCtx();
+    const mvm = new MountVisualManager();
+    mvm.setArt(ctx);
+    const local = new MachinedShipSprite(art()), remote = new MachinedShipSprite(art()), npc = new MachinedShipSprite(art());
+    mvm.ensureForShip('me', 'interceptor', local);
+    mvm.ensureForShip('them', 'interceptor', remote);
+    mvm.ensureForShip('swarm-9', 'gunship', npc);
+    const mounts = getShipKind('interceptor').mounts!;
+    const npcMounts = getShipKind('gunship').mounts!;
+    const guides = (c: Container): boolean[] => (c.children[c.children.length - 1] as Container).children.filter((_, i) => i % 3 === 0).map((g) => g.visible);
+    const frame = (): void => {
+      mvm.applyMountAngles('me', mounts, undefined);
+      mvm.applyMountAngles('them', mounts, undefined);
+      mvm.applyMountAngles('swarm-9', npcMounts, undefined);
+    };
+    mvm.setLocalAim('me', []);
+    for (const [subject, want] of [['me', [true, true]], ['them', [true, true]], ['swarm-9', [true, true]]] as const) {
+      mvm.setTacticalShip(subject);
+      frame();
+      expect(guides(subject === 'me' ? local : subject === 'them' ? remote : npc)).toEqual(want);
+      for (const [id, c] of [['me', local], ['them', remote], ['swarm-9', npc]] as const) {
+        if (id !== subject) expect(guides(c)).toEqual([false, false]);
+      }
+    }
+    mvm.setTacticalShip(null);
+    frame();
+    expect([guides(local), guides(remote), guides(npc)]).toEqual([[false, false], [false, false], [false, false]]);
+  });
 });
 
 describe('MountVisualManager — livery turrets', () => {

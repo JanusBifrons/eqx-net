@@ -11,6 +11,7 @@ import { setGameClient } from './net/clientSingleton';
 import { getSwarmDisplayDelayMs, getSwarmDisplayDelayTargetMs } from './net/swarmInterpolation';
 import { HowlerAudioService } from './audio/HowlerAudioService';
 import { selectRenderer, installProfileWindow } from './app/gameSurfaceBootstrap';
+import { installTacticalSync } from './app/tacticalSync';
 import { runGameSurfaceConnectFlow } from './app/gameSurfaceConnectFlow';
 import { shouldPauseTickerUnderUi, safeLocalStorage } from './app/automationTickerPause';
 import { useAnyWindowOpen } from '../ui/index.js';
@@ -516,6 +517,7 @@ function GameSurface({
     applyHudOverlays(renderer, hudModeFromSearch(window.location.search), window.location.search);
     // Seed the new renderer's fleet map pick (the effect pushes later changes).
     renderer.setFleetPick(useUIStore.getState().fleetPick?.kind ?? null);
+    const disposeTactical = installTacticalSync(renderer); // the current view's Tactical switch → the renderer
     installLanePerfSummary(renderer, () => selectControlMode(useUIStore.getState())); // phone lane only: 10 s frame-time summaries + stall context
     // Perf scenes (`?perfprobe=1` only): frame times, long tasks, bytes.
     if (perfProbeEnabled(window.location.search)) {
@@ -799,6 +801,7 @@ function GameSurface({
       try { setGameClient(null); } catch (e) { stepLog('setGameClient(null)', e); }
       try { keyboard.dispose(); } catch (e) { stepLog('keyboard.dispose', e); }
       try { disposeMouseLock(); } catch (e) { stepLog('mouseLock.dispose', e); }
+      try { disposeTactical(); } catch (e) { stepLog('tacticalSync.dispose', e); }
       try { spectatorPanRef.current?.dispose(); spectatorPanRef.current = null; } catch (e) { stepLog('spectatorPan.dispose', e); }
       // Layer is a child of renderer.app.stage — the renderer's destroy({
       // children: true }) frees it. Nulling the ref so the React-side

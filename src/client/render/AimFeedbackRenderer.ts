@@ -7,6 +7,8 @@ import { acquiringPct, acquiringRank } from '../hud/lockPct';
 import { arcSubpath } from './arcSubpath';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom } from './tacticalOverlay';
+import type { TacticalSubject } from './tacticalSubject';
+import type { ShipRenderState } from '@core/contracts/IRenderer';
 
 /**
  * Fire-control world-space feedback for the local pilot: lock rings and
@@ -56,10 +58,9 @@ export class AimFeedbackRenderer {
   private readonly tac = new Graphics();
   private readonly tacGeom = new TacticalOverlayGeom();
   private readonly tacScratch = new TacticalDrawScratch();
-  /** Tactical subject: a ship id, or the local ship when `tacticalFollowsLocal`. */
-  private tacticalSubject: string | null = null;
-  private tacticalFollowsLocal = false;
+  /** The kind + activated-mount list the geometry was built for (rebuilt only on a change). */
   private tacticalKind: unknown = null;
+  private tacticalActivated: unknown = null;
   /** Lock rings, group brackets, firing lines, threats, guide. */
   private readonly fc = new Graphics();
   /** Parsed lock keys → swarm entityId (or -1 + player id), so per-frame draws never slice. */
@@ -90,26 +91,13 @@ export class AimFeedbackRenderer {
 
   /** Draw nothing this frame (HUD mode below `full`, `IRenderer.setHudOverlays`). */
   hide(): void {
-    this.tac.visible = false;
     this.fc.visible = false;
     this.tagLayer.visible = false;
     this.lastFcLocks = 0;
     this.lastThreats = 0;
   }
 
-  /** Show the tactical overlay round ship `shipId` (null: none). */
-  setTacticalSubject(shipId: string | null): void {
-    this.tacticalSubject = shipId;
-    this.tacticalFollowsLocal = false;
-  }
-
-  /** Tactical subject = the local ship, whatever its id (`?tactical=1` dev flag for now). */
-  setTacticalFollowsLocal(on: boolean): void {
-    this.tacticalFollowsLocal = on;
-  }
-
   update(mirror: RenderMirror, zoom: number): void {
-    this.drawTactical(mirror, zoom);
     const localId = mirror.localPlayerId;
     const ship = localId ? mirror.ships.get(localId) : undefined;
     if (!ship) {
@@ -123,19 +111,30 @@ export class AimFeedbackRenderer {
     this.drawFireControl(mirror, ship.x, ship.y, px);
   }
 
-  /** The tactical overlay pass: model rebuilt only on a kind change, draw alloc-free (#14). */
-  private drawTactical(mirror: RenderMirror, zoom: number): void {
-    const id = this.tacticalFollowsLocal ? mirror.localPlayerId : this.tacticalSubject;
-    const ship = id ? mirror.ships.get(id) : undefined;
-    if (!ship) { this.tac.visible = false; return; }
-    const kind = getShipKind(ship.kind ?? null);
-    if (kind !== this.tacticalKind) {
+  /**
+   * The tactical overlay pass, every frame whatever the lock marks do: round
+   * this frame's subject (`TacticalSubject.resolve`, already run) at its drawn
+   * sprite pose. Player ships use their activated mounts, NPC hulls the
+   * catalogue's. Geometry rebuilt only on a kind / activation change; the
+   * draw allocates nothing (#14).
+   */
+  updateTactical(mirror: RenderMirror, zoom: number, subject: TacticalSubject, sprites: ReadonlyMap<string, Container>): void {
+    const key = subject.key;
+    const sprite = key !== null ? sprites.get(key) : undefined;
+    let kindId: string | null | undefined;
+    let activated: ShipRenderState['activatedMounts'];
+    if (sprite !== undefined && subject.swarmId >= 0) kindId = mirror.swarm?.get(subject.swarmId)?.shipKind;
+    else if (sprite !== undefined) { const ship = mirror.ships.get(key!); kindId = ship?.kind; activated = ship?.activatedMounts; }
+    if (sprite === undefined || !kindId) { this.tac.visible = false; return; }
+    const kind = getShipKind(kindId);
+    if (kind !== this.tacticalKind || activated !== this.tacticalActivated) {
       this.tacticalKind = kind;
-      this.tacGeom.set(gunGroupModel(kind));
+      this.tacticalActivated = activated;
+      this.tacGeom.set(gunGroupModel(kind, activated));
     }
     const g = this.tac;
     g.clear();
-    drawTacticalOverlay(g, this.tacGeom, ship.x, ship.y, ship.angle, zoom, this.tacScratch);
+    drawTacticalOverlay(g, this.tacGeom, sprite.x, -sprite.y, -sprite.rotation, zoom, this.tacScratch);
     g.visible = this.tacGeom.groupCount > 0;
   }
 

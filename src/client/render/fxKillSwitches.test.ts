@@ -10,7 +10,6 @@ const DEFAULTS = {
   // The HUD shows own hull/shield, so own-ship damage numbers default off.
   selfDmgNumbersDisabled: true,
   cleanWorld: false,
-  tacticalDev: false,
 };
 
 describe('readFxKillSwitches', () => {
@@ -38,7 +37,6 @@ describe('readFxKillSwitches', () => {
 
   it('reads ?cleanworld=1 (showcase capture: no debug world overlays)', () => {
     expect(readFxKillSwitches('?cleanworld=1')).toEqual({ ...DEFAULTS, cleanWorld: true });
-    expect(readFxKillSwitches('?tactical=1')).toEqual({ ...DEFAULTS, tacticalDev: true });
   });
 
   it('reads ?nodmgnumbers=1', () => {
