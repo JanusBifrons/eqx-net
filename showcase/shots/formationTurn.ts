@@ -60,13 +60,15 @@ export const formationTurn: Shot = {
       return true;
     };
     const vw = page.viewportSize()!.width, vh = page.viewportSize()!.height;
+    // The goal tap stays clear of the HUD: its point and a finger's width round it.
     /** Tap Move, then the first open-map point of `tries` (fractions of the screen). */
     const moveTo = async (label: string, tries: ReadonlyArray<readonly [number, number]>): Promise<void> => {
       await tapHex('do-hex-move');
       let tap: { x: number; y: number } | null = null;
       for (const [fx, fy] of tries) {
         const p = { x: fx * vw, y: fy * vh };
-        const clear = await page.evaluate(([cx, cy]) => !!document.elementFromPoint(cx, cy)?.closest('[data-testid="game-surface"]'), [p.x, p.y] as const).catch(() => false);
+        const clear = await page.evaluate(([cx, cy]) => [[0, 0], [-24, 0], [24, 0], [0, -24], [0, 24]].every(([dx, dy]) =>
+          !!document.elementFromPoint(cx + dx!, cy + dy!)?.closest('[data-testid="game-surface"]')), [p.x, p.y] as const).catch(() => false);
         if (clear) { tap = p; break; }
       }
       if (tap) await pad.finger().tap(tap.x, tap.y);
@@ -79,8 +81,21 @@ export const formationTurn: Shot = {
     };
     await ctx.sleep(1200);
 
+    // 0. Pinch out (fingers together) until the whole own line is on screen.
+    const onScreen = (h: { sx: number; sy: number }): boolean => h.sx > 4 && h.sx < vw - 4 && h.sy > 4 && h.sy < vh - 4;
+    for (let i = 0; i < 6; i++) {
+      const all = await ownHulls(page);
+      if (all.length > 0 && all.every(onScreen)) break;
+      const a = pad.finger(), b = pad.finger();
+      await a.down(vw / 2 - vw * 0.25, vh / 2); await b.down(vw / 2 + vw * 0.25, vh / 2);
+      await Promise.all([a.dragTo(vw / 2 - vw * 0.04, vh / 2, { ms: 700 }), b.dragTo(vw / 2 + vw * 0.04, vh / 2, { ms: 700 })]);
+      await a.up(); await b.up();
+      await ctx.sleep(600);
+    }
+    await still('0-zoomed');
+
     // 1. Box the whole own line on screen.
-    const hs = (await ownHulls(page)).filter((h) => h.sx > 4 && h.sx < vw - 4 && h.sy > 4 && h.sy < vh - 4);
+    const hs = (await ownHulls(page)).filter(onScreen);
     mark(`own on screen (${hs.length}): ${hs.map((h) => h.kind).join(',')}`);
     const m = 28;
     const x0 = Math.max(2, Math.min(...hs.map((h) => h.sx)) - m), x1 = Math.min(vw - 2, Math.max(...hs.map((h) => h.sx)) + m);
@@ -105,12 +120,12 @@ export const formationTurn: Shot = {
     };
 
     // 2. First Move: up and left, away from the enemy line (default Wedge).
-    await moveTo('move 1', [[0.3, 0.2], [0.35, 0.25], [0.25, 0.3], [0.4, 0.2]]);
+    await moveTo('move 1', [[0.4, 0.3], [0.35, 0.4], [0.45, 0.25], [0.3, 0.35]]);
     const s1 = (Date.now() - t0) / 1000;
     for (const t of [8, 18, 30]) await at(s1 + t, `2-leg1-${t}s`);
 
     // 3. Second Move: down and left, so the formation turns.
-    await moveTo('move 2', [[0.25, 0.75], [0.3, 0.7], [0.2, 0.65], [0.35, 0.75]]);
+    await moveTo('move 2', [[0.35, 0.7], [0.3, 0.65], [0.4, 0.65], [0.3, 0.75]]);
     const s2 = (Date.now() - t0) / 1000;
     for (const t of [6, 14, 24, 36]) await at(s2 + t, `3-leg2-${t}s`);
     await pad.dispose();
