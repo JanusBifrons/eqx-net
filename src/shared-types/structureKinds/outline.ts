@@ -232,8 +232,22 @@ type BBox = readonly [number, number, number, number];
 interface StructureBShape {
   readonly coreScale: number | null;
   readonly boxes: readonly BBox[];
-  readonly polys?: readonly (readonly (readonly [number, number])[])[];
+  /** Extra solid parts that are not boxes (the `span11.json` wedges, a
+   *  slanted leg): each a simple polygon of `[x, y]`, Y DOWN like `boxes`. */
+  readonly polys?: readonly YDownPoly[];
+  /** Zones: part of the building's slot but NOT solid (the assembly output
+   *  pad). Never in `structureParts`; the footprint box still covers them,
+   *  so no other building can be placed on one. */
+  readonly zones?: readonly YDownPoly[];
+  /** A keep-clear ZONE round the parts (not solid): a pointy-top hex with
+   *  this inradius, centred on the kind (the freight dock's apron). */
+  readonly apronInradius?: number;
+  /** Crane pivots, `[x, y]` Y DOWN like `boxes`: each sits on a crane base
+   *  box's centre (the freight dock's two cranes, 360° each). */
+  readonly cranes?: readonly (readonly [number, number])[];
 }
+
+type YDownPoly = readonly (readonly [number, number])[];
 
 /** S5, the Shipyard (`span11.json`, round 9, one hex): today's 960 × 600
  *  yard (its stern headhouse and two sides; the slipway, |y| < 100 from the
@@ -251,9 +265,14 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
   ],
 };
 
-/** S2a, the power family. Art, sockets and the hologram still follow the
- *  outline (later slices). Nothing reads these parts for a rule yet: the
- *  footprint slice wires them into placement, hits and the collider. */
+/** S2a, the power family. S4, heavy industry + mining: the miner and
+ *  reclaimer are near-fits (`fp11.json`); the assembly plant, ore complex and
+ *  deep core rig are the one-hex big-six designs (`span11.json`), each keeping
+ *  today's core (coreScale 1, the rig's derrick 0.85). Their gauge boxes sit
+ *  inside a wedge or house, so they are art, not parts. S5, the Shipyard
+ *  (above). Art, sockets and the hologram still follow the outline (later
+ *  slices). A kind's parts become rules (hits, footprint) only once it is in
+ *  `STRUCTURE_B_SHAPES_LIVE`. */
 export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
   reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
   battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
@@ -261,13 +280,77 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,
+  miner: { coreScale: 0.989, boxes: [[-261, -24, -119, 24], [-297, -47, -249, 47], [131, -24, 261, 24], [249, -47, 297, 47], [-59, -190, 59, -142]] },
+  reclaimer: { coreScale: 0.982, boxes: [[139, -64, 278, -21], [139, 21, 278, 64], [-278, -64, -139, -21], [-278, 21, -139, 64], [-54, -171, 54, -128]] },
+  // Intake racks (top wedge) solid; the output pad (bottom wedge) a zone.
+  assembly_plant: {
+    coreScale: 1, boxes: [],
+    polys: [[[-315, -343], [315, -343], [347, -375], [124, -504], [-124, -504], [-347, -375]]],
+    zones: [[[-315, 343], [315, 343], [347, 375], [124, 504], [-124, 504], [-347, 375]]],
+  },
+  // Funnel hopper (top wedge) and the sorted-ore bins (bottom wedge).
+  ore_processing_complex: {
+    coreScale: 1, boxes: [],
+    polys: [
+      [[-352, -322], [352, -322], [384, -354], [106, -515], [-106, -515], [-384, -354]],
+      [[-352, 322], [352, 322], [384, 354], [124, 504], [-124, 504], [-384, 354]],
+    ],
+  },
+  // Derrick core; three feet, each on a braced leg (top leg a box, the two
+  // slanted legs 54 u wide quads); winch house, pump tank, ore bin.
+  deep_core_rig: {
+    coreScale: 0.85,
+    boxes: [[-54, -525, 54, -418], [355, 182, 462, 289], [-462, 182, -355, 289], [343, -150, 472, 64], [-472, -107, -343, 21], [-107, 343, 107, 450], [-27, -429, 27, -322]],
+    polys: [[[313, 149], [388, 191], [362, 237], [287, 195]], [[-313, 149], [-388, 191], [-362, 237], [-287, 195]]],
+  },
+  // S8a, the freight dock (`span11.json`): today's dock at half size is the
+  // island (core), three tubs with their gauge rings, two crane bases. The
+  // whole slot inside the keep line (inradius 650 − 130) is the apron.
+  // span11's two arm-tip boxes are left out: the arm is the crane rig
+  // (moving, cosmetic), so a fixed solid at its drawn tip would block the
+  // apron ships park on.
+  freight_dock: {
+    coreScale: 0.5,
+    boxes: [[-161, -279, -32, -150], [-195, -313, 2, -116], [32, -279, 161, -150], [-2, -313, 195, -116],
+      [-64, 139, 64, 268], [-99, 105, 99, 302], [-327, -48, -230, 48], [230, -48, 327, 48]],
+    apronInradius: 520,
+    cranes: [[-278.5, 0], [278.5, 0]],
+  },
 });
+
+/** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
+ *  in the kind frame (game space, Y up), CCW from the top vertex; null
+ *  without one. Fresh array. Inert until the dock's live slice. */
+export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
+  const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
+  if (r === undefined) return null;
+  const R = r / (Math.sqrt(3) / 2);
+  const pts: OutlinePoint[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 3;
+    pts.push({ x: R * Math.cos(a), y: R * Math.sin(a) });
+  }
+  return pts;
+}
+
+/** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
+ *  per crane; empty without cranes. Fresh array. Inert until the dock's
+ *  crane slice. */
+export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
+  const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
+  return c === undefined ? [] : c.map(([x, y]) => ({ x, y: -y }));
+}
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them) and their footprint is the parts' bbox
  *  (`structureFootprintHalf`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard']);
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  // S4, heavy industry + mining.
+  'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
+  // S5, the Shipyard.
+  'shipyard',
+]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -282,8 +365,8 @@ function bBoxPart([x0, y0, x1, y1]: BBox): OutlinePoint[] {
   return [{ x: x0, y: gy0 }, { x: x1, y: gy0 }, { x: x1, y: gy1 }, { x: x0, y: gy1 }];
 }
 
-/** A Y-down vertex list as a CCW game-space (Y-up) polygon. */
-function bPolyPart(poly: readonly (readonly [number, number])[]): OutlinePoint[] {
+/** A Y-down polygon as a CCW game-space (Y-up) polygon. */
+function bPolyPart(poly: YDownPoly): OutlinePoint[] {
   const pts = poly.map(([x, y]) => ({ x, y: -y }));
   let area2 = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -341,8 +424,8 @@ export function structureParts(kindId: string | null | undefined): readonly Stru
 type HalfBox = Readonly<{ hw: number; hh: number }>;
 
 /** A kind's unrotated footprint half extents: a LIVE B-shape kind's is the
- *  SYMMETRIC bbox of all its parts (max |x|, max |y|); every other kind keeps
- *  its catalogue footprint box. */
+ *  SYMMETRIC bbox of all its parts and zones (max |x|, max |y|); every other
+ *  kind keeps its catalogue footprint box. */
 function footprintHalf(id: StructureKindId): HalfBox {
   const { w, h } = getStructureKind(id).footprint;
   if (!STRUCTURE_B_SHAPES_LIVE.has(id)) return Object.freeze({ hw: w / 2, hh: h / 2 });
@@ -352,6 +435,12 @@ function footprintHalf(id: StructureKindId): HalfBox {
     for (const p of part) {
       hw = Math.max(hw, Math.abs(p.x));
       hh = Math.max(hh, Math.abs(p.y));
+    }
+  }
+  for (const zone of STRUCTURE_B_SHAPES[id]?.zones ?? []) {
+    for (const [x, y] of zone) {
+      hw = Math.max(hw, Math.abs(x));
+      hh = Math.max(hh, Math.abs(y));
     }
   }
   return Object.freeze({ hw, hh });

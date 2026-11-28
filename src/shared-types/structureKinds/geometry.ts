@@ -140,7 +140,8 @@ export function structureHalfExtentsInto<T extends { hw: number; hh: number }>(
   rotDeg: number | null | undefined,
   out: T,
 ): T {
-  // The footprint box: a live B-shape kind's parts bbox, else the catalogue box.
+  // The kind's footprint box: the catalogue box, or a live option-B kind's
+  // symmetric parts bbox (`structureFootprintHalf`; unknown kind ⇒ Capital).
   const { hw, hh } = structureFootprintHalf(kindId);
   // The NEAREST quarter turn decides the swap (30° keeps the box, 60° swaps).
   // At a 30° step this is NOT the real box: hit tests turn it back with

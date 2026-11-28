@@ -9,7 +9,7 @@
  * hits the box gave, never gain one (`structureHitParity.test.ts`). The
  * physics collider (`structureHullPoints`) is a separate later slice.
  */
-import { getStructureKind, isStructureKindId, DEFAULT_STRUCTURE_KIND, structureParts } from '../../shared-types/structureKinds.js';
+import { isStructureKindId, DEFAULT_STRUCTURE_KIND, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
 import { doorLeafReach, gateHitParts } from './doorLeafBoxes.js';
@@ -34,8 +34,8 @@ export function structureFootprintParts(kind: string | null | undefined): Parts 
   const id = kind != null && isStructureKindId(kind) ? kind : DEFAULT_STRUCTURE_KIND;
   let p = FOOTPRINTS.get(id);
   if (p === undefined) {
-    const { w, h } = getStructureKind(id).footprint;
-    p = boxHitParts(w / 2, h / 2);
+    const { hw, hh } = structureFootprintHalf(id);
+    p = boxHitParts(hw, hh);
     FOOTPRINTS.set(id, p);
   }
   return p;

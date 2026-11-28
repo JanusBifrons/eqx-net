@@ -40,7 +40,10 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
  *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
- *  →21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
+ *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
+ *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
+ *  option-B parts, so their footprint grows; a saved one could overlap.
+ *  20→21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
  *  plus two corner wedges), footprint 960×600 → 960×1008: an old yard could
  *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`). */
 export const STRUCTURE_KIND_CATALOGUE_VERSION = 21;
