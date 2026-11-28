@@ -211,7 +211,9 @@ export function structureOutline(
 // from the outline family above (the one shape seam; there is no separate
 // parts table). S0: every kind had ONE part, its house-style outline. S2a: the
 // power family gains its option-B shape (`STRUCTURE_B_SHAPES`); every other
-// kind keeps the single outline part.
+// kind keeps the single outline part. S2b: a B shape is only LIVE (returned
+// by `structureParts`, so hit by weapons) once its kind is in
+// `STRUCTURE_B_SHAPES_LIVE`, the one per-kind switch the footprint slices flip.
 
 /** The style whose outline the parts follow: the house look (the same id as
  *  `SOCKET_OUTLINE_STYLE`; a test keeps them equal). */
@@ -241,6 +243,11 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
 });
 
+/** Kinds whose option-B parts are live: `structureParts` returns them (and so
+ *  weapon hits land on them). Empty until the footprint slices flip each kind,
+ *  with placement and the collider, in one go. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
 function freezePart(poly: readonly OutlinePoint[]): StructurePart {
@@ -254,12 +261,18 @@ function bBoxPart([x0, y0, x1, y1]: BBox): OutlinePoint[] {
   return [{ x: x0, y: gy0 }, { x: x1, y: gy0 }, { x: x1, y: gy1 }, { x: x0, y: gy1 }];
 }
 
-function buildParts(id: StructureKindId): readonly StructurePart[] {
-  const outline = structureOutline(id, STRUCTURE_PARTS_STYLE);
+/** A kind's option-B parts (core + boxes), or null without a B shape. */
+function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   const b = STRUCTURE_B_SHAPES[id];
-  if (b === undefined) return Object.freeze([freezePart(outline)]);
+  if (b === undefined) return null;
+  const outline = structureOutline(id, STRUCTURE_PARTS_STYLE);
   const core = outline.map((p) => ({ x: p.x * b.coreScale, y: p.y * b.coreScale }));
   return Object.freeze([freezePart(core), ...b.boxes.map((box) => freezePart(bBoxPart(box)))]);
+}
+
+function buildParts(id: StructureKindId): readonly StructurePart[] {
+  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? buildBParts(id) : null;
+  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
 }
 
 const KIND_IDS = Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[];
@@ -269,7 +282,19 @@ const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]
   Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
 );
 
-/** The kind's solid parts in the kind frame (frozen, shared; do not mutate).
+/** Per-kind option-B parts whether live or not (tests, later slices). */
+const STRUCTURE_B_PARTS: Readonly<Partial<Record<StructureKindId, readonly StructurePart[]>>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.flatMap((id) => { const b = buildBParts(id); return b ? [[id, b]] : []; })),
+);
+
+/** A kind's option-B parts from `STRUCTURE_B_SHAPES`, live or not (frozen,
+ *  shared); null for a kind without one. Rules read `structureParts`. */
+export function structureBParts(kindId: string | null | undefined): readonly StructurePart[] | null {
+  return kindId != null && isStructureKindId(kindId) ? (STRUCTURE_B_PARTS[kindId] ?? null) : null;
+}
+
+/** The kind's solid parts in the kind frame (frozen, shared; do not mutate):
+ *  its option-B parts once live (`STRUCTURE_B_SHAPES_LIVE`), else its outline.
  *  Unknown kind ⇒ the Capital's parts, as `structureOutline`. */
 export function structureParts(kindId: string | null | undefined): readonly StructurePart[] {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
@@ -278,12 +303,12 @@ export function structureParts(kindId: string | null | undefined): readonly Stru
 
 type HalfBox = Readonly<{ hw: number; hh: number }>;
 
-/** A kind's unrotated footprint half extents: a B-shape kind's is the
+/** A kind's unrotated footprint half extents: a LIVE B-shape kind's is the
  *  SYMMETRIC bbox of all its parts (max |x|, max |y|); every other kind keeps
  *  its catalogue footprint box. */
 function footprintHalf(id: StructureKindId): HalfBox {
   const { w, h } = getStructureKind(id).footprint;
-  if (STRUCTURE_B_SHAPES[id] === undefined) return Object.freeze({ hw: w / 2, hh: h / 2 });
+  if (!STRUCTURE_B_SHAPES_LIVE.has(id)) return Object.freeze({ hw: w / 2, hh: h / 2 });
   let hw = 0;
   let hh = 0;
   for (const part of STRUCTURE_PARTS[id]) {

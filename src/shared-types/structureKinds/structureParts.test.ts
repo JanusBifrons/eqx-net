@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { STRUCTURE_KINDS_LIST } from './catalogueOrder.js';
-import { STRUCTURE_B_SHAPES, STRUCTURE_PARTS_STYLE, structureFootprintHalf, structureOutline, structureParts } from './outline.js';
+import { STRUCTURE_B_SHAPES_LIVE, STRUCTURE_PARTS_STYLE, structureFootprintHalf, structureOutline, structureParts } from './outline.js';
 import { SOCKET_OUTLINE_STYLE } from './structureSockets.js';
 
 type P = { x: number; y: number };
@@ -30,9 +30,9 @@ describe('structureParts (structure shapes S0)', () => {
     expect(STRUCTURE_PARTS_STYLE).toBe(SOCKET_OUTLINE_STYLE);
   });
 
-  it("every kind without a B shape has one part whose outer hull equals today's outline", () => {
+  it("every kind without a live B shape has one part whose outer hull equals today's outline", () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
-      if (STRUCTURE_B_SHAPES[kind.id] !== undefined) continue;
+      if (STRUCTURE_B_SHAPES_LIVE.has(kind.id)) continue;
       const parts = structureParts(kind.id);
       const outline = structureOutline(kind.id, STRUCTURE_PARTS_STYLE);
       expect(parts.length, kind.id).toBe(1);
@@ -41,9 +41,9 @@ describe('structureParts (structure shapes S0)', () => {
     }
   });
 
-  it('a kind without a B shape keeps its catalogue footprint as its half extents', () => {
+  it('a kind without a live B shape keeps its catalogue footprint as its half extents', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
-      if (STRUCTURE_B_SHAPES[kind.id] !== undefined) continue;
+      if (STRUCTURE_B_SHAPES_LIVE.has(kind.id)) continue;
       expect(structureFootprintHalf(kind.id), kind.id).toEqual({ hw: kind.footprint.w / 2, hh: kind.footprint.h / 2 });
     }
   });

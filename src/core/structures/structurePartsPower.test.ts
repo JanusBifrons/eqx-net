@@ -1,9 +1,11 @@
 /**
- * Structure shapes S2a: the power family's option-B parts (fp11.json). Inert:
- * no rule reads them yet (the footprint slice wires them).
+ * Structure shapes S2a: the power family's option-B parts (fp11.json). Inert
+ * until a kind joins `STRUCTURE_B_SHAPES_LIVE` (S2b), so these checks read the
+ * B table directly (`structureBParts`).
  */
 import { describe, it, expect } from 'vitest';
 import { STRUCTURE_PARTS_STYLE, structureOutline, structureParts } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES_LIVE, structureBParts } from '../../shared-types/structureKinds/outline.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
 
 type P = { readonly x: number; readonly y: number };
@@ -28,7 +30,7 @@ function isConvexCcw(poly: readonly P[]): boolean {
 
 function bbox(kind: string): [number, number, number, number] {
   const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const part of structureParts(kind)) {
+  for (const part of structureBParts(kind)!) {
     for (const p of part) {
       b[0] = Math.min(b[0], p.x); b[1] = Math.min(b[1], p.y);
       b[2] = Math.max(b[2], p.x); b[3] = Math.max(b[3], p.y);
@@ -40,7 +42,7 @@ function bbox(kind: string): [number, number, number, number] {
 describe('structure shapes S2a: power family parts', () => {
   it('every part is convex and CCW, and convexParts accepts it', () => {
     for (const kind of POWER) {
-      const parts = structureParts(kind);
+      const parts = structureBParts(kind)!;
       expect(parts.length, kind).toBeGreaterThan(1);
       for (const part of parts) {
         expect(isConvexCcw(part), kind).toBe(true);
@@ -51,7 +53,7 @@ describe('structure shapes S2a: power family parts', () => {
 
   it("the core part is today's outline scaled about the centre", () => {
     const outline = structureOutline('reactor', STRUCTURE_PARTS_STYLE);
-    const core = structureParts('reactor')[0]!;
+    const core = structureBParts('reactor')![0]!;
     expect(core.length).toBe(outline.length);
     for (let i = 0; i < core.length; i++) {
       expect(core[i]!.x).toBeCloseTo(outline[i]!.x * 0.956, 6);
@@ -70,6 +72,13 @@ describe('structure shapes S2a: power family parts', () => {
       // flat-top hex outline, whose flats sit at ±102.7 u, not ±118.5 u.
       if (kind === 'connector') expect(by0).toBeCloseTo(-32 * (Math.sqrt(3) / 2) * 3.708, 3);
       else expect(Math.abs(by0 - -y1), kind).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('stays inert until live: structureParts gives a non-live kind its single outline part', () => {
+    for (const kind of POWER) {
+      if ((STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(kind)) expect(structureParts(kind), kind).toBe(structureBParts(kind));
+      else expect(structureParts(kind), kind).toEqual([structureOutline(kind, STRUCTURE_PARTS_STYLE)]);
     }
   });
 });
