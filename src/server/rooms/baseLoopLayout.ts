@@ -6,7 +6,7 @@ import { CAPITAL_STARTING_MINERALS } from '../../core/structures/structureGridCo
 import { PREBUILT_ADOPT_OWNER } from './scenarioLayouts.js';
 
 /** Perf scene `base-loop`: the Sunday-loop base in sol-prime's belt clearing
- *  (r 4900; no rock inside). Capital (turned 90°; no pad since S9) + 3 Solars, a Shipyard building an
+ *  (r 4900; no rock inside). Capital (turned 90°; no pad since S9) + 3 Solars (the east pair at y ±700, clear of the S5 Shipyard), a Shipyard building an
  *  Interceptor (east), Refinery and Cargo Bay (south), a Turret and two Shield
  *  Pylons with their wall. Past the Shipyard (teleporter redesign T6): a
  *  powered, paired Teleporter pair on a relay, and an Ancients' gate beyond
@@ -24,7 +24,7 @@ export const BASE_LOOP_OPTS = {
     loop('turret', 300, -1100), loop('shield_pylon', -350, -1450), loop('shield_pylon', 350, -1450),
     // A relay off each of the Shipyard's side sockets (its bow takes no cable),
     // then the pads (paired at seed), one on each relay.
-    loop('connector', 1400, 700), loop('connector', 1400, -700), loop('teleporter', 2150, 450), loop('teleporter', 2150, -600),
+    loop('connector', 1400, 700), loop('connector', 1400, -700), loop('teleporter', 2090, 400), loop('teleporter', 2090, -1000),
   ],
   prebuiltStructuresOwner: PREBUILT_ADOPT_OWNER,
   prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,

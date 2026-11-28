@@ -77,8 +77,9 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
     const r = new ConnectorRenderer();
     const view = new Float64Array(4);
     r.viewBounds = view;
-    // Looking at one corner of the base, zoomed in (viewHalf 512).
-    const cx = -3800, cy = -3800;
+    // Looking at the lower-left rows of the base, zoomed in (viewHalf 512).
+    // (The lattice spreads wider since the Solar went 1000×880.)
+    const cx = -3840, cy = -2560;
     for (let i = 0; i <= 20; i++) r.update(m, phoneView(view, cx, cy, 512 * Math.pow(1.5, i / 20)), i * 16);
     const vb = view;
     const pad = 900; // a status bar / bolt sits just above its structure
