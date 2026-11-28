@@ -18,7 +18,7 @@ import {
   CONTEXT_SLOTS, addDangerFromDisc, addInterestToward, slotDirX, slotDirY, clearContextMaps, createContextMaps, makeContextOutput, resolveContext,
   type ContextMaps, type ContextSteerOutput,
 } from '../contextSteering.js';
-import { MOVE_DETOUR_CLEAR_MUL, MOVE_DETOUR_INTEREST_SHAPE, MOVE_DETOUR_LOOK_S } from '../hostileDroneTuning.js';
+import { MOVE_DETOUR_CLEAR_MUL, MOVE_DETOUR_INTEREST_SHAPE, MOVE_DETOUR_LOOK_S, MOVE_DETOUR_STATIC_FRAC } from '../hostileDroneTuning.js';
 import { hullClearance } from '../tactics/manoeuvre.js';
 
 /** Danger 1 on every heading strictly on `side` of the goal line (unit (ux, uy);
@@ -64,8 +64,9 @@ export class HullDetour {
     const ux = gx / goalDist, uy = gy / goalDist;
     this.blocked = false;
     clearContextMaps(this.maps);
-    if (ships !== undefined && ships.count > 0) this.scan(self, gx, gy, ux, uy, look, ships, DETOUR_SHIP_K, self.id);
-    if (debris !== undefined && debris.count > 0) this.scan(self, gx, gy, ux, uy, look, debris, DETOUR_DEBRIS_K, undefined);
+    const still = MOVE_DETOUR_STATIC_FRAC * cruise;
+    if (ships !== undefined && ships.count > 0) this.scan(self, gx, gy, ux, uy, look, ships, DETOUR_SHIP_K, self.id, still * still);
+    if (debris !== undefined && debris.count > 0) this.scan(self, gx, gy, ux, uy, look, debris, DETOUR_DEBRIS_K, undefined, Infinity);
     if (!this.blocked) { this.side = 0; return false; }
     addInterestToward(this.maps, gx, gy, 1, MOVE_DETOUR_INTEREST_SHAPE);
     if (this.side !== 0) maskSide(this.maps, ux, uy, -this.side);
@@ -81,22 +82,43 @@ export class HullDetour {
 
   /** Write every candidate's disc into the danger map; mark `blocked` when one
    *  crosses the straight leg (unit (ux, uy), `look` long). A disc holding the
-   *  goal itself is skipped: the ship was sent there (the dodge still guards). */
-  private scan(self: AiEntity, gx: number, gy: number, ux: number, uy: number, look: number, q: IAiNeighbourQuery, k: number, excludeId: string | undefined): void {
+   *  goal shrinks to halfway between hull contact and the goal, so a ship sent
+   *  to the slot beside a parked one goes round it, not through it (group
+   *  Move: slots 2.2 r apart sat inside the 4.4 r disc, so it was dropped and
+   *  the centre ship shoved its neighbour off its slot); a goal within hull
+   *  contact skips it (the ship was sent there; the dodge still guards).
+   *  So is anything moving faster than `still2` (speed²): moving ground is the
+   *  dodge's (`MOVE_DETOUR_STATIC_FRAC`). */
+  private scan(self: AiEntity, gx: number, gy: number, ux: number, uy: number, look: number, q: IAiNeighbourQuery, k: number, excludeId: string | undefined, still2: number): void {
     const idx = this.idx;
-    const reach = look + this.radius + (q.maxRadius ?? 0);
-    const n = q.queryNeighbours(self.x, self.y, reach, k, idx, excludeId);
+    // Nearest by hull surface: in a crowded wing the K nearest CENTRES are
+    // all wingmates and a capital beside me never makes the list (live
+    // take, move-round-ship 2026-11-28).
+    const n = q.queryNeighbours(self.x, self.y, look + this.radius, k, idx, excludeId, true);
     for (let j = 0; j < n; j++) {
       const i = idx[j]!;
+      const vx = q.vxAt(i), vy = q.vyAt(i);
+      if (vx * vx + vy * vy > still2) continue;
       const px = q.xAt(i) - self.x, py = q.yAt(i) - self.y;
-      const clear = hullClearance(this.radius, q.radiusAt(i), this.shieldPad) * MOVE_DETOUR_CLEAR_MUL;
+      let clear = hullClearance(this.radius, q.radiusAt(i), this.shieldPad) * MOVE_DETOUR_CLEAR_MUL;
       const along = px * ux + py * uy;
       const perp = px * uy - py * ux;
       const ex = px - gx, ey = py - gy;
-      if (ex * ex + ey * ey <= clear * clear) continue; // sits on the goal
+      const eg2 = ex * ex + ey * ey;
+      const contact = this.radius + q.radiusAt(i) + 2 * this.shieldPad;
+      if (eg2 <= clear * clear) {
+        const eg = Math.sqrt(eg2);
+        if (eg <= contact) continue; // sits on the goal
+        clear = 0.5 * (contact + eg);
+      }
       addDangerFromDisc(this.maps, px, py, clear, look, 1);
-      if (Math.abs(perp) >= clear) continue;
-      const tIn = along - Math.sqrt(clear * clear - perp * perp);
+      // Blocked only when the leg comes near CONTACT; the wide disc only
+      // shapes the way round (two destroyers' disc is 3.6 r: a parked
+      // wingmate 1.6 r clear of the leg turned a group Move ship off its
+      // slot, 2026-11-28).
+      const block = Math.min(clear, contact * MOVE_DETOUR_CLEAR_MUL);
+      if (Math.abs(perp) >= block) continue;
+      const tIn = along - Math.sqrt(block * block - perp * perp);
       if (along > 0 && tIn < look) this.blocked = true;
     }
   }

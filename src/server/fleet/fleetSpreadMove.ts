@@ -4,8 +4,10 @@
  * point gives each its own spot round it, a hex cluster `spacing` apart (the
  * largest mover's `flockSeparation`, #18). Outermost ships pick first, each
  * the free spot nearest its place in the group (target + its offset from the
- * group's centre), so paths don't cross. Sent to the very same point they
- * arrived hull to hull and shoved each other.
+ * group's centre); then any two whose swap shortens their two flights swap,
+ * until none does, so no two paths cross (greedy alone left a line of six
+ * destroyers with two crossing flights that collided, 2026-11-28). Sent to
+ * the very same point they arrived hull to hull and shoved each other.
  *
  * Allocation-free (#14): the caller owns the scratch arrays.
  */
@@ -80,5 +82,35 @@ export function spreadMoveSlots(n: number, tx: number, ty: number, spacing: numb
     s.outY[pick] = sy[best]!;
     s.done[pick] = 1;
     s.order[k] = pick;
+  }
+  uncross(n, cx, cy, s);
+}
+
+/** Cap on swap sweeps (each sweep strictly shortens the total, so it ends;
+ *  the cap only bounds a pathological case). */
+const UNCROSS_SWEEPS = 32;
+
+/** Swap the spots of any two movers whose two flights get shorter in sum.
+ *  Two crossing straight flights always do (triangle inequality), so at the
+ *  end no two cross. Positions are `(cx, cy) + off`. */
+function uncross(n: number, cx: number, cy: number, s: FleetSpreadScratch): void {
+  const ox = s.offX, oy = s.offY, px = s.outX, py = s.outY;
+  for (let sweep = 0; sweep < UNCROSS_SWEEPS; sweep++) {
+    let swapped = false;
+    for (let i = 0; i < n; i++) {
+      const ax = cx + ox[i]!, ay = cy + oy[i]!;
+      for (let j = i + 1; j < n; j++) {
+        const bx = cx + ox[j]!, by = cy + oy[j]!;
+        const now = Math.hypot(px[i]! - ax, py[i]! - ay) + Math.hypot(px[j]! - bx, py[j]! - by);
+        const alt = Math.hypot(px[j]! - ax, py[j]! - ay) + Math.hypot(px[i]! - bx, py[i]! - by);
+        if (alt < now - 1e-6) {
+          const tx = px[i]!, ty = py[i]!;
+          px[i] = px[j]!; py[i] = py[j]!;
+          px[j] = tx; py[j] = ty;
+          swapped = true;
+        }
+      }
+    }
+    if (!swapped) return;
   }
 }

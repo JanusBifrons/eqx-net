@@ -3448,3 +3448,13 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** making `HullAvoid` judge a big hull by when its edge is reached (not closest approach) made the dogfight flap tests fail (`runOpen.test.ts`: more nose flips).
 - **Cause:** `HullAvoid` is shared by combat and Move legs; any timing change moves every duel.
 - **Fix:** plan-ahead steering for Move legs is a context-steering writer (`addDangerFromDisc`, `pilot/hullDetour.ts`); leave HullAvoid as the last-moment guard. A head-on detour must latch its side, or a slow-turning capital flips sides and stalls.
+
+## 2026-11-28 — AI: nearest-K by centre hides a big hull in a crowd
+- **Symptom:** a fighter wing Moved past its own battleship flew into the hull; one fighter alone went round.
+- **Cause:** the ship index returned the K nearest CENTRES; eight wingmates filled the list and the battleship's centre was kilometres off while its side was right there.
+- **Fix:** obstacle queries rank by distance to the hull surface (`queryNeighbours(..., bySurface = true)`). Test steering in a crowd, not with one ship.
+
+## 2026-11-28 — AI: a group Move needs non-crossing slots and contact-sized blocking
+- **Symptom:** six destroyers given one Move: one or two never settled, crawling or looping beside their slots.
+- **Cause:** greedy slot picks left two flights crossing (they bumped); the detour blocked on a 3.6 r disc, so a parked wingmate well clear of the leg turned a ship away; the nose-off approach swept past the slot.
+- **Fix:** an uncross swap pass in `spreadMoveSlots`, block only near contact, a turn-fit speed cap. Debug a room test by logging every ship's pose, not just the failing one: the cause was a neighbour.

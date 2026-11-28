@@ -223,17 +223,15 @@ export interface IAiAimBoard {
 export interface IAiNeighbourQuery {
   /** Entries in this tick's index. */
   readonly count: number;
-  /** Largest `radiusAt` this tick (absent: unknown, read as 0). A hull-to-hull
-   *  reach widens its centre query by it, so a big hull whose centre is far but
-   *  whose side is close is still found (`ai/hullAvoid.ts`). */
-  readonly maxRadius?: number;
   /**
    * Fill `outIdx[0..n)` with the (at most `maxK`, and at most `outIdx.length`)
    * entries whose centre lies within `r` of (x, y), nearest first (ties by
    * lower index). `excludeId` skips that entry (pass the caller's own id).
-   * Returns n.
+   * `bySurface`: rank and range by the distance to each entry's hull circle
+   * (centre distance − radius), so a capital whose side is close beats a
+   * crowd of small hulls whose centres are nearer (hull avoidance). Returns n.
    */
-  queryNeighbours(x: number, y: number, r: number, maxK: number, outIdx: Int32Array, excludeId?: string): number;
+  queryNeighbours(x: number, y: number, r: number, maxK: number, outIdx: Int32Array, excludeId?: string, bySurface?: boolean): number;
   idAt(i: number): string;
   xAt(i: number): number;
   yAt(i: number): number;

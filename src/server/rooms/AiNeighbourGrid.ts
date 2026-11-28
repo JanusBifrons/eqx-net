@@ -49,7 +49,7 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
   readonly cell: number;
   private readonly inv: number;
   count = 0;
-  /** Largest hull radius added since the last `begin` (`IAiNeighbourQuery.maxRadius`). */
+  /** Largest hull radius added since the last `begin` (the `bySurface` query reach). */
   maxRadius = 0;
   /** Queries since the last `begin` (this tick so far). */
   queriesThisTick = 0;
@@ -134,7 +134,7 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
     this.head[h] = i;
   }
 
-  queryNeighbours(x: number, y: number, r: number, maxK: number, outIdx: Int32Array, excludeId?: string): number {
+  queryNeighbours(x: number, y: number, r: number, maxK: number, outIdx: Int32Array, excludeId?: string, bySurface = false): number {
     this.queriesThisTick++;
     this.queriesTotal++;
     let k = maxK < outIdx.length ? maxK : outIdx.length;
@@ -146,7 +146,8 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
     if (k > this.count) k = this.count;
     const r2 = r * r;
     const inv = this.inv;
-    const rg = r + GUARD;
+    // By surface, a centre may sit up to the biggest radius past r.
+    const rg = r + GUARD + (bySurface ? this.maxRadius : 0);
     const c0 = Math.floor((x - rg) * inv), c1 = Math.floor((x + rg) * inv);
     const r0 = Math.floor((y - rg) * inv), r1 = Math.floor((y + rg) * inv);
     let n = 0;
@@ -155,21 +156,26 @@ export class AiNeighbourGrid implements IAiNeighbourQuery {
         for (let cx = c0; cx <= c1; cx++) {
           for (let e = this.head[bucketOf(cx, cy)]!; e !== -1; e = this.next[e]!) {
             if (this.cellX[e] !== cx || this.cellY[e] !== cy) continue;
-            n = this.consider(e, x, y, r2, k, n, outIdx, excludeId);
+            n = this.consider(e, x, y, r, r2, k, n, outIdx, excludeId, bySurface);
           }
         }
       }
     } else {
-      for (let e = 0; e < this.count; e++) n = this.consider(e, x, y, r2, k, n, outIdx, excludeId);
+      for (let e = 0; e < this.count; e++) n = this.consider(e, x, y, r, r2, k, n, outIdx, excludeId, bySurface);
     }
     return n;
   }
 
-  /** Insert entry `e` into the sorted best-K prefix if it qualifies. */
-  private consider(e: number, x: number, y: number, r2: number, k: number, n: number, out: Int32Array, excludeId: string | undefined): number {
+  /** Insert entry `e` into the sorted best-K prefix if it qualifies. The
+   *  key is the squared centre distance, or with `bySurface` the distance
+   *  to its hull circle (centre distance − radius, may be negative). */
+  private consider(e: number, x: number, y: number, r: number, r2: number, k: number, n: number, out: Int32Array, excludeId: string | undefined, bySurface: boolean): number {
     const dx = this.xs[e]! - x, dy = this.ys[e]! - y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 > r2) return n;
+    let d2 = dx * dx + dy * dy;
+    if (bySurface) {
+      d2 = Math.sqrt(d2) - this.radii[e]!;
+      if (d2 > r) return n;
+    } else if (d2 > r2) return n;
     if (excludeId !== undefined && this.ids[e] === excludeId) return n;
     const best = this.bestD2;
     // Full and not better than the worst kept (ties: lower index wins).

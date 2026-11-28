@@ -21,12 +21,12 @@ import { TRAVEL_ARRIVED } from './hostileDroneTuning.js';
 function ships(pts: KinematicBody[], ids: string[], kinds: ShipKind[]): IAiNeighbourQuery {
   return {
     get count() { return pts.length; },
-    get maxRadius() { let m = 0; for (const k of kinds) m = Math.max(m, k.radius); return m; },
-    queryNeighbours: (x, y, r, maxK, out, excludeId) => {
+    queryNeighbours: (x, y, r, maxK, out, excludeId, bySurface) => {
       let n = 0;
       for (let i = 0; i < pts.length && n < maxK && n < out.length; i++) {
         if (ids[i] === excludeId) continue;
-        if (Math.hypot(pts[i]!.x - x, pts[i]!.y - y) <= r) out[n++] = i;
+        // As the room grid: `bySurface` ranges by the distance to the hull circle.
+        if (Math.hypot(pts[i]!.x - x, pts[i]!.y - y) - (bySurface ? kinds[i]!.radius : 0) <= r) out[n++] = i;
       }
       return n;
     },

@@ -17,12 +17,12 @@ import { shipTuning } from '../../../shared-types/shipScale/tuning.js';
 import { navHull } from '../../../shared-types/shipScale/navTuning.js';
 import type { AiEntity, AiWorldView, IAiNavRoutes, IAiNeighbourQuery } from '../../contracts/IAiBehaviour.js';
 import {
-  CALM_CRUISE_FRAC, LEADER_CRUISE_THROTTLE, MOVE_ARRIVE_SLOW_RADIUS, MOVE_SETTLE_HULL_FRAC, MOVE_SETTLE_RELEASE_MUL,
+  CALM_CRUISE_FRAC, LEADER_CRUISE_THROTTLE, MOVE_ARRIVE_SLOW_RADIUS, MOVE_SETTLE_HULL_FRAC, MOVE_SETTLE_RELEASE_MUL, MOVE_TURN_FIT_FLOOR_FRAC,
 } from '../hostileDroneTuning.js';
 import type { HullAvoid } from '../hullAvoid.js';
 import { HullDetour } from './hullDetour.js';
 import { arrive, makeSteerOutput, type SteerOutput } from '../steering.js';
-import { brakingSpeed, facingOf, pilotTurnRadius, type PilotHandling } from '../virtualPilot.js';
+import { brakingSpeed, facingOf, pilotTurnRadius, turnFitSpeed, type PilotHandling } from '../virtualPilot.js';
 
 export class MoveToHelm {
   /** Out: the facing, wanted velocity and boost to fly. */
@@ -121,8 +121,16 @@ export class MoveToHelm {
       this.out(facingOf(d.dirX, d.dirY), d.dirX * speed, d.dirY * speed, boostOk);
       return false;
     }
-    const facing = steer.dist > keepNose ? facingOf(steer.dirX, steer.dirY) : self.angle;
-    this.out(facing, steer.dirX * speed, steer.dirY * speed, boostOk);
+    // Straight in: no faster than the turn onto the goal allows (a hull with
+    // its nose off the point sweeps past it otherwise; inside keepNose the
+    // nose is held and only the brake ramp counts).
+    if (steer.dist > keepNose) {
+      const fit = Math.max(turnFitSpeed(this.handling, self.angle, steer.dirX, steer.dirY, steer.dist), cruise * MOVE_TURN_FIT_FLOOR_FRAC);
+      const v = Math.min(speed, fit);
+      this.out(facingOf(steer.dirX, steer.dirY), steer.dirX * v, steer.dirY * v, boostOk);
+      return false;
+    }
+    this.out(self.angle, steer.dirX * speed, steer.dirY * speed, boostOk);
     return false;
   }
 
