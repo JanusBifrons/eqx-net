@@ -203,3 +203,38 @@ export function structureOutline(
       return clusterOutline(hw, hh, rand);
   }
 }
+
+// ── Structure parts (structure-shapes option B, slice S0) ──────────────────
+// A kind's solid shape is a LIST OF PARTS: polygons in the kind frame (local
+// GAME space, Y-up, unrotated). Each part may itself be concave; the core
+// side splits each one with `convexParts` (shipHullDecomp.ts). The parts come
+// from the outline family above (the one shape seam; there is no separate
+// parts table). S0: every kind has exactly ONE part, its house-style outline,
+// so nothing reads differently yet. Later slices give kinds their own parts.
+
+/** The style whose outline the parts follow: the house look (the same id as
+ *  `SOCKET_OUTLINE_STYLE`; a test keeps them equal). */
+export const STRUCTURE_PARTS_STYLE = 'c';
+
+type StructurePart = readonly Readonly<OutlinePoint>[];
+
+function freezePart(poly: readonly OutlinePoint[]): StructurePart {
+  return Object.freeze(poly.map((p) => Object.freeze({ x: p.x, y: p.y })));
+}
+
+/** Per-kind parts, built once at module load (never in a hot loop). */
+const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
+  Object.fromEntries(
+    (Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[]).map((id) => [
+      id,
+      Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]),
+    ]),
+  ) as Record<StructureKindId, readonly StructurePart[]>,
+);
+
+/** The kind's solid parts in the kind frame (frozen, shared; do not mutate).
+ *  Unknown kind ⇒ the Capital's parts, as `structureOutline`. */
+export function structureParts(kindId: string | null | undefined): readonly StructurePart[] {
+  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
+  return STRUCTURE_PARTS[id];
+}
