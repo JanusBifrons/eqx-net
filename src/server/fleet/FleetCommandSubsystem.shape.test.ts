@@ -62,7 +62,7 @@ function expectedPoints(shape: FleetFormationShape): string[] {
   const s = makeFleetSpreadScratch(8);
   const spacing = shipTuning(FIGHTER).flockSeparation;
   START.forEach(([x, y], i) => { s.offX[i] = x; s.offY[i] = y; s.size[i] = spacing; });
-  spreadMoveSlots(START.length, 5000, 0, spacing, s, shape);
+  spreadMoveSlots(START.length, 5000, 0, s, shape);
   return IDS.map((_, i) => `${s.outX[i]!.toFixed(3)},${s.outY[i]!.toFixed(3)}`).sort();
 }
 

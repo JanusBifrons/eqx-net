@@ -62,14 +62,14 @@ function harness() {
 function placeOnSlots(h: ReturnType<typeof harness>, shape: Exclude<FleetFormationShape, 'keepShape'>): void {
   const sq = h.sys.squadOf('d')!;
   const lp = h.poses.get(sq.leaderId)!;
-  const spacing = Math.max(...sq.memberIds.map((m) => shipTuning(h.kinds.get(m)!).flockSeparation));
+  const sizes = [sq.leaderId, ...sq.memberIds.filter((m) => m !== sq.leaderId)].map((m) => shipTuning(h.kinds.get(m)!).flockSeparation);
   const out = makeFormationSlotPoint();
   let k = 0;
   for (const m of sq.memberIds) {
     if (m === sq.leaderId) continue;
-    const o = formationSlotOffset(++k, spacing, shape, { along: 0, across: 0 });
+    const o = formationSlotOffset(++k, sizes, shape, { along: 0, across: 0 });
     const cruise = makePilotHandling(h.kinds.get(m)!, shipBodyMass(h.kinds.get(m)!)).cruiseSpeed;
-    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
+    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, sq.heading ?? lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
     const p = h.poses.get(m)!;
     p.x = out.x; p.y = out.y;
   }
@@ -84,11 +84,12 @@ describe('FleetCommandSubsystem — the picked shape on the form-up squad (forma
     expect(sq.leaderId).toBe('d');
     expect(sq.shape).toBe('lineAbreast');
     // The room's follow hand-off gives each follower its line-abreast slot:
-    // level with the leader (along 0), out to the side, one rank each way.
-    const spacing = Math.max(shipTuning(FIGHTER).flockSeparation, shipTuning(DESTROYER).flockSeparation);
+    // level with the leader (along 0), out to the side, one rank each way,
+    // each a fighter-beside-destroyer step out (the mean of the two sizes).
+    const spacing = (shipTuning(FIGHTER).flockSeparation + shipTuning(DESTROYER).flockSeparation) / 2;
     const slots: FlockSlotOffset[] = [];
     const brain = { setFlockFollow: (_l: string, _m: readonly string[], o?: FlockSlotOffset) => { slots.push({ ...o! }); } };
-    for (const id of ['f1', 'f2']) followSquadLeader(brain as unknown as IAiBehaviour, sq.leaderId, sq.memberIds, id, h.ships, sq.shape);
+    for (const id of ['f1', 'f2']) followSquadLeader(brain as unknown as IAiBehaviour, sq.leaderId, sq.memberIds, id, h.ships, sq.shape, sq.heading);
     for (const s of slots) expect(Math.abs(s.along)).toBeLessThan(1e-9);
     expect(slots.map((s) => s.across).sort((a, b) => a - b)).toEqual([-spacing, spacing]);
   });

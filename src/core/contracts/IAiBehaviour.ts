@@ -250,6 +250,11 @@ export interface IAiNeighbourQuery {
 export interface FlockSlotOffset {
   along: number;
   across: number;
+  /** The group's travel heading (ship angle convention, `facingOf`): the
+   *  slot frame while the leader is near-stopped (a form-up hold, F3), so
+   *  the slots are laid along the Move, not off the leader's nose. Absent =
+   *  the leader's facing. */
+  heading?: number | undefined;
 }
 
 /** Mutable pose buffer for `AiWorldView.resolveEntityInto` (caller-owned, so

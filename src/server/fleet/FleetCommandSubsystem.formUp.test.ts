@@ -73,15 +73,16 @@ const lastIssued = (issued: Array<{ id: string; order: FleetOrder }>, id: string
 function placeOnSlots(h: ReturnType<typeof harness>): void {
   const sq = h.sys.squadOf('d')!;
   const lp = h.poses.get(sq.leaderId)!;
-  const spacing = Math.max(...sq.memberIds.map((m) => shipTuning(h.kinds.get(m)!).flockSeparation));
+  // Slot sizes in squad order (the leader first), as the follow slots.
+  const sizes = [sq.leaderId, ...sq.memberIds.filter((m) => m !== sq.leaderId)].map((m) => shipTuning(h.kinds.get(m)!).flockSeparation);
   const out = makeFormationSlotPoint();
   let k = 0;
   for (const m of sq.memberIds) {
     if (m === sq.leaderId) continue;
     k++;
-    const o = formationSlotOffset(k, spacing, 'wedge', { along: 0, across: 0 });
+    const o = formationSlotOffset(k, sizes, 'wedge', { along: 0, across: 0 });
     const cruise = makePilotHandling(h.kinds.get(m)!, shipBodyMass(h.kinds.get(m)!)).cruiseSpeed;
-    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
+    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, sq.heading ?? lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
     const p = h.poses.get(m)!;
     p.x = out.x; p.y = out.y;
   }
@@ -161,8 +162,8 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     const ids = ['f1', 'g', 'd', 'f2'];
     const s = makeFleetSpreadScratch(8);
     const start = [[0, 0], [0, 3000], [-2000, 6000], [0, 9000]];
-    ids.forEach((_, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; });
-    spreadMoveSlots(4, GOAL_X, 0, shipTuning(DESTROYER).flockSeparation, s, 'wedge');
+    ids.forEach((id, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; s.size[i] = shipTuning(h.kinds.get(id)!).flockSeparation; });
+    spreadMoveSlots(4, GOAL_X, 0, s, 'wedge');
     const want = ids.map((_, i) => `${s.outX[i]!.toFixed(3)},${s.outY[i]!.toFixed(3)}`).sort();
     const got = ['f1', 'g', 'f2'].map((id) => {
       const o = h.sys.ordersOf(id)!.order as { kind: 'move'; x: number; y: number };

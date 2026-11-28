@@ -41,7 +41,7 @@ import {
   type FlockOutput,
   type FormationSlotPoint,
 } from '../flocking.js';
-import { CALM_CRUISE_FRAC, FLOCK_ACTIVITY_GAP_MUL, FLOCK_CATCH_UP, FLOCK_SLOT_HEADING_MIN_FRAC, TRAVEL_NONE } from '../hostileDroneTuning.js';
+import { CALM_CRUISE_FRAC, FLOCK_ACTIVITY_GAP_MUL, FLOCK_CATCH_UP, FLOCK_SLOT_CLOSE_CRUISE_FRAC, FLOCK_SLOT_HEADING_MIN_FRAC, TRAVEL_NONE } from '../hostileDroneTuning.js';
 import { arrive, makeSteerOutput, type SteerOutput } from '../steering.js';
 import { brakingSpeed, DEFAULT_PILOT_PARAMS, facingOf, type PilotHandling } from '../virtualPilot.js';
 import {
@@ -77,6 +77,9 @@ export class FlockMode implements IPilotMode {
   private hasSlot = false;
   private slotAlong = 0;
   private slotAcross = 0;
+  /** The slot's travel heading (`FlockSlotOffset.heading`), NaN = none:
+   *  the frame for a near-stopped leader instead of its facing. */
+  private slotHeading = NaN;
   /** This tick's slot point (#14). */
   private readonly slot: FormationSlotPoint = makeFormationSlotPoint();
 
@@ -87,6 +90,7 @@ export class FlockMode implements IPilotMode {
     this.hasSlot = slot !== undefined;
     this.slotAlong = slot?.along ?? 0;
     this.slotAcross = slot?.across ?? 0;
+    this.slotHeading = slot?.heading ?? NaN;
     if (this.leaderPrev !== leaderId) this.gap2 = Infinity;
     this.leaderPrev = leaderId;
     this.memberIds.length = 0;
@@ -136,8 +140,8 @@ export class FlockMode implements IPilotMode {
     const h = ctx.handling;
     const slotted = this.hasSlot;
     if (slotted) {
-      const l = this.leader;
-      formationSlotPoint(leaderX, leaderY, l.vx, l.vy, l.angle, this.slotAlong, this.slotAcross, h.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC, this.slot);
+      const l = this.leader, hd = this.slotHeading;
+      formationSlotPoint(leaderX, leaderY, l.vx, l.vy, hd === hd ? hd : l.angle, this.slotAlong, this.slotAcross, h.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC, this.slot);
     } else addCohesion(acc, self.x, self.y, leaderX, leaderY, FLOCK_COHESION_GAIN, tuning.flockFollow);
     // The panel's gap: to the slot when slotted, else to the leader.
     const gx = (slotted ? this.slot.x : leaderX) - self.x;
@@ -153,7 +157,13 @@ export class FlockMode implements IPilotMode {
     }
     if (!slotted) addAlignment(acc, this.leader.angle);
     const lv = Math.hypot(this.leader.vx, this.leader.vy);
-    const pace = Math.min(h.maxSpeed, Math.max(h.cruiseSpeed * CALM_CRUISE_FRAC, lv * FLOCK_CATCH_UP));
+    // A slotted follower closes on its slot at its own (no-boost) cruise,
+    // whatever the leader does (a leader holding for the form-up is
+    // stopped); near the slot the arrive ramp (`brakingSpeed`) hands it to
+    // the leader's velocity. The cohesion pack keeps the calm-cruise pace.
+    const pace = slotted
+      ? Math.min(h.maxSpeed, h.cruiseSpeed * FLOCK_SLOT_CLOSE_CRUISE_FRAC)
+      : Math.min(h.maxSpeed, Math.max(h.cruiseSpeed * CALM_CRUISE_FRAC, lv * FLOCK_CATCH_UP));
     out.kind = MODE_GOAL_FLY;
     out.boost = false;
     out.params = DEFAULT_PILOT_PARAMS;

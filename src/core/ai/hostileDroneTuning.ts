@@ -182,6 +182,10 @@ export const FLOCK_ACTIVITY_GAP_MUL = 2;
 /** A follower of a leader faster than the calm cruise flies this multiple of
  *  the leader's speed (capped at its top speed) so the pack closes up. */
 export const FLOCK_CATCH_UP = 1.25;
+/** Formation slots: a follower closes on its slot at this share of its own
+ *  cruise (no boost), whatever the leader's speed (a form-up leader is
+ *  stopped); the arrive ramp slows it onto the slot. */
+export const FLOCK_SLOT_CLOSE_CRUISE_FRAC = 1;
 /** Formation slots (F2b): a leader slower than this share of the
  *  follower's cruise lays the slots out along its facing, not its drift. */
 export const FLOCK_SLOT_HEADING_MIN_FRAC = 0.1;

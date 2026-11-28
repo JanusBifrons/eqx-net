@@ -51,7 +51,7 @@ import {
   ROLE_LEADER, ROLE_MEMBER, ROLE_NONE, type FleetCommandHooks, type FleetCommandOptions, type FleetEntry, type FleetPose,
   type FleetShipInputs, type FleetShipStatus, type FleetSquad, type SquadState,
 } from './fleetCommandTypes.js';
-import { beginTempFormUp, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp } from './fleetFormUp.js';
+import { beginTempFormUp, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading } from './fleetFormUp.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 export type { FleetCommandHooks, FleetCommandOptions, FleetPose, FleetShipInputs, FleetShipStatus, FleetSquad } from './fleetCommandTypes.js';
@@ -290,7 +290,7 @@ export class FleetCommandSubsystem {
       s.size[i] = e.spacing;
       if (this.hooks.readPose(e.id, p)) { s.offX[i] = p.x; s.offY[i] = p.y; } else { s.offX[i] = tx; s.offY[i] = ty; }
     }
-    spreadMoveSlots(n, tx, ty, spacing, s, shape);
+    spreadMoveSlots(n, tx, ty, s, shape);
     paceGroupMove(movers, n);
     if (shape !== 'keepShape' && this.formTemp(n, tx, ty, speed, spacing, shape)) return;
     for (let k = 0; k < n; k++) {
@@ -807,6 +807,7 @@ export class FleetCommandSubsystem {
     }
     sq.ownerId = movers[lead]!.ownerId; sq.leaderId = movers[lead]!.id;
     sq.appliedLeader = null; sq.dirty = true; sq.index = this.squadList.length; sq.shape = shape;
+    sq.heading = travelHeading(this.readPose, sq.leaderId, tx, ty, this.pose);
     this.squads.set(sq.id, sq);
     this.squadList.push(sq);
     for (let k = 0; k < n; k++) {
@@ -823,7 +824,7 @@ export class FleetCommandSubsystem {
   private stepTemp(sq: SquadState): void {
     const f = sq.formUp!, lead = this.byId.get(sq.leaderId);
     if (lead === undefined || lead.orders.order !== lead.moveOrder) { this.dissolveTemp(sq); return; }
-    const gap = formUpGap(sq.memberIds, sq.leaderId, f.spacing, this.byId, this.readPose, this.leadPose, this.pose, sq.shape);
+    const gap = formUpGap(sq.memberIds, sq.leaderId, this.byId, this.readPose, this.leadPose, this.pose, sq.shape, sq.heading, f);
     const hold = stepTempFormUp(f, this.now(), gap, lead);
     if (hold === f.issuedHold) return;
     f.issuedHold = hold;

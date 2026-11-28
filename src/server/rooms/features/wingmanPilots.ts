@@ -267,7 +267,7 @@ export class WingmanPilots {
       return;
     }
     const lead = fleet.squadFollowOf(id);
-    if (lead !== null && sq !== null && brain.setFlockFollow !== undefined) { followSquadLeader(brain, lead, sq.memberIds, id, this.h.state().ships, sq.shape); return; }
+    if (lead !== null && sq !== null && brain.setFlockFollow !== undefined) { followSquadLeader(brain, lead, sq.memberIds, id, this.h.state().ships, sq.shape, sq.heading); return; }
     if (w.mode === 'hunt') { brain.setHunt?.(true); return; }
     brain.setHunt?.(false);
     const p = this.h.lingeringPoseCache.get(id);

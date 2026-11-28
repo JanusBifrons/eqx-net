@@ -3443,3 +3443,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** `rts-fleet-warp` arrival test found 0 own parked hulls in ashfront (sometimes even before the newShip rejoin).
 - **Cause:** ashfront is an entry sector (`ENTRY_SECTOR_KEYS`): Living World squads warp in there. At `timeScale=4` a squad killed the parked Fighters within seconds (trace stills: drone flock and damage numbers on the spawn spot).
 - **Fix:** specs that need hulls to survive start outside greenfall, ashfront and abyssal-gate.
+
+## 2026-11-28 — Formations: one spacing for a mixed group stalls the form-up
+- **Symptom:** battleship + 6 fighters, Line abreast Move: the battleship never moved; the fighters crawled out past ±7.5 km.
+- **Cause:** three at once. Every slot was spaced by the largest member (a battleship spacing per fighter rank); a follower's pace was max(45 % cruise, 1.25 × leader speed), so behind a HELD leader it crawled; and the slots were laid off the stopped leader's nose, not across the Move.
+- **Fix:** neighbouring slots are the mean of their two ships' sizes apart (`formationSlotOffset` with per-slot sizes); a slotted follower closes at its own cruise; the temporary squad carries the travel heading as the slot frame while the leader holds; the on-slot tolerance is each follower's own spacing. Never size a mixed group by its largest ship, and never pace a form-up by a leader that is waiting for it.
