@@ -5,6 +5,7 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
+import { TELEPORT_TEST, TELEPORT_TEST_PREBUILT } from '../teleportTestLayout.js';
 
 /** v4 T1 — the owner the teleport-test room's base belongs to (the E2E joins
  *  as this id). Kept in sync with tests/e2e/teleporter.spec.ts. */
@@ -125,8 +126,8 @@ export function defineWorldRooms(gameServer: Server): void {
       maxClients: 4,
     })
     .filterBy(['testId']);
-  // v4 T1 — teleporters: a powered Capital with a teleporter on each side,
-  // paired at seed, owned by a fixed sentinel the E2E joins as (anonymous
+  // v4 T1 — teleporters: a powered Capital and two teleporters, laid on the
+  // deck by the base generator (deck only s5b), paired at seed, owned by a fixed sentinel the E2E joins as (anonymous
   // context + localStorage eqxPlayerId). Jump cycles run 10× fast and the grid
   // pulses every 100 ms, so a capacitor fills in a couple of seconds.
   const TELEPORT_TEST_OPTS = {
@@ -135,18 +136,13 @@ export function defineWorldRooms(gameServer: Server): void {
     asteroidConfig: [],
     peacefulDrones: true,
     structureGridPulseMs: 100,
-    prebuiltStructures: [
-      { kind: 'capital', x: 0, y: 0 },
-      { kind: 'connector', x: -600, y: 0 },
-      { kind: 'connector', x: 600, y: 0 },
-      { kind: 'teleporter', x: -1300, y: 0 },
-      { kind: 'teleporter', x: 1300, y: 0 },
-    ],
+    deck: true,
+    prebuiltStructures: TELEPORT_TEST_PREBUILT,
     prebuiltStructuresOwner: TELEPORT_TEST_OWNER,
     prebuiltStorageGoods: { alloy: 50 },
     pairTeleporters: true,
-    defaultSpawnX: 0,
-    defaultSpawnY: 900,
+    defaultSpawnX: TELEPORT_TEST.spawn.x,
+    defaultSpawnY: TELEPORT_TEST.spawn.y,
     maxClients: 4,
   };
   gameServer

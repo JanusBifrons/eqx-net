@@ -12,6 +12,8 @@ import { prebuiltPoses, type PrebuiltPose } from './prebuiltPoses.js';
 import { BASE_BUILD_PREBUILT, RIG_SANDBOX, RIG_SANDBOX_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
 import { GATE_TEST, GATE_TEST_PREBUILT, gateApproach } from './gateTestLayout.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { TELEPORT_TEST, TELEPORT_TEST_POSES } from './teleportTestLayout.js';
+import { onPad } from '../../shared-types/teleport.js';
 
 /** Place `poses` in order in a deck room; the ones refused. */
 function deckRejections(poses: readonly PrebuiltPose[]): string[] {
@@ -27,9 +29,9 @@ function deckRejections(poses: readonly PrebuiltPose[]): string[] {
 }
 
 /** Gap from (x, y) to the nearest laid footprint box (0 = inside one). */
-function clearance(x: number, y: number): number {
+function clearance(x: number, y: number, poses: readonly PrebuiltPose[] = STRUCTURE_SCENARIO_POSES): number {
   let min = Infinity;
-  for (const p of STRUCTURE_SCENARIO_POSES) {
+  for (const p of poses) {
     const { hw, hh } = structureHalfExtents(p.kind as StructureKindId, p.rot ?? 0);
     min = Math.min(min, Math.hypot(Math.max(0, Math.abs(x - p.x) - hw), Math.max(0, Math.abs(y - p.y) - hh)));
   }
@@ -146,5 +148,28 @@ describe('gate-test and the rig sandbox on the deck (deck only s5a)', () => {
       expect(clearance(p.x, p.y, poses), name).toBeGreaterThan(100);
     }
     expect(clearance(RIG_SANDBOX.spawn.x, RIG_SANDBOX.spawn.y, poses)).toBeGreaterThan(400);
+  });
+});
+
+describe('teleport-test on the deck (deck only s5b)', () => {
+  it('seeds whole: the Capital and both pads, powered', () => {
+    expect(deckRejections(TELEPORT_TEST_POSES)).toEqual([]);
+    expect(TELEPORT_TEST_POSES.filter((p) => p.kind === 'teleporter')).toHaveLength(2);
+    let out = 0;
+    let use = 0;
+    for (const p of TELEPORT_TEST_POSES) {
+      out += getStructureKind(p.kind as StructureKindId).powerOutput;
+      use += getStructureKind(p.kind as StructureKindId).powerConsumption;
+    }
+    expect(out).toBeGreaterThan(use);
+  });
+
+  it('the rider point and the select point are on the from pad; the spawns on open floor', () => {
+    const { from, to, rider, fromSelect, spawn, ownerSpawn } = TELEPORT_TEST;
+    const a = (from.rot * Math.PI) / 180;
+    expect(onPad('teleporter', from.x, from.y, rider.x, rider.y, a)).toBe(true);
+    expect(Math.hypot(fromSelect.x - from.x, fromSelect.y - from.y)).toBeLessThan(getStructureKind('teleporter').footprint.h / 2);
+    expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeGreaterThan(1500);
+    for (const p of [spawn, ownerSpawn]) expect(clearance(p.x, p.y, TELEPORT_TEST_POSES), `${p.x},${p.y}`).toBeGreaterThan(400);
   });
 });
