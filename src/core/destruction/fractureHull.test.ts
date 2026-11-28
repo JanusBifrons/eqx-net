@@ -702,7 +702,7 @@ describe('fractureHull', () => {
 // v13: a wide slice runs through the kill point as given (no projection, no
 // sliver slide): the fighter's wide slice slid before, now it is the
 // channel's strip (same hash); every other hash unchanged.
-const GOLDEN = { version: 13, pieces: 4, hash: 1220196282 };
+const GOLDEN = { version: 14, pieces: 4, hash: 1220196282 };
 /** Kill cuts (v9; capital side shots v10): a battleship and a fighter (sub-capital profile), each
  *  sliced and channelled by a side shot and a bow shot. */
 const GOLDEN_CUT = {

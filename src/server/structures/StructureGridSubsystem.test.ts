@@ -363,7 +363,7 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
     h.placement.place(OWNER, 'capital', 0, 0)!; // +50
     relayConnectorRaw(h, 0, 380); // WS-5: battery + miner route via this Connector, beside each other above the Capital
     const bat = h.placeRaw(OWNER, 'battery', 200, 420)!;
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!; // -60 once built
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!; // -60 once built
     build(bat, 'battery');
     // Charge while the miner is still a blueprint (contributes 0): +50/pulse.
     for (let i = 0; i < 6; i++) h.pulse();
@@ -422,7 +422,7 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
     h.placement.place(OWNER, 'capital', 0, 0)!; // +50
     relayConnectorRaw(h, 0, 380);
     const bank = h.placeRaw(OWNER, 'battery_bank', 450, 750)!;
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!; // -60 once drilling
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!; // -60 once drilling
     build(bank, 'battery_bank');
     h.pulse();
     h.registry.get(bank)!.storedPower = 1000;
@@ -689,7 +689,7 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
     // Solar to offset the miner's power draw (miner consumes 60; cap 50 + solar 120 = 170).
     const sol = h.placeRaw(OWNER, 'solar', 450, 500)!;
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!;
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
     const capRec = [...h.registry.all()].find((r) => r.kind === 'capital')!;
 
     // Build solar + miner.
@@ -709,7 +709,7 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     const h = makeHarness({ entityId: 9, x: -500, y: 700 });
     h.placement.place(OWNER, 'capital', 0, 0);
     relayConnectorRaw(h, 0, 380); // WS-5: miner routes to the Capital via a Connector (still draws the grid negative → unpowered)
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!;
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
     // Build the miner (construction itself isn't power-gated).
     for (let i = 0; i < 400; i++) h.pulse();
     const minerRec = h.registry.get(miner)!;
@@ -731,7 +731,7 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     h.placement.place(OWNER, 'capital', 0, 0);
     relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
     const sol = h.placeRaw(OWNER, 'solar', 450, 500)!;
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!;
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
     // Force solar + miner BUILT (skip the slow construction pulses) so mining
     // starts on a known pulse — otherwise the build-loop tail would mine the
     // small pool before we can observe the draw-down.
@@ -764,7 +764,7 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     h.placement.place(OWNER, 'capital', 0, 0);
     relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
     const sol = h.placeRaw(OWNER, 'solar', 450, 500)!;
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!;
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
     // Force solar + miner built (capital+50 + solar+120 − miner 60 = +110 → powered).
     for (const [id, kind] of [[sol, 'solar'], [miner, 'miner']] as const) {
       const r = h.registry.get(id)!;
@@ -808,7 +808,7 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     h.placement.place(OWNER, 'capital', 0, 0);
     relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
     const sol = h.placeRaw(OWNER, 'solar', 450, 500)!;
-    const miner = h.placeRaw(OWNER, 'miner', -220, 420)!;
+    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
     for (const [id, kind] of [[sol, 'solar'], [miner, 'miner']] as const) {
       const r = h.registry.get(id)!;
       r.isConstructed = true;
@@ -958,7 +958,7 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
     const turret = h.placeRaw(OWNER, 'turret', -170, 420)!;
     // No solar: but turret only draws 15; capital 50 − 15 = 35 ≥ 0 → powered.
     // Add a heavy consumer to push the grid negative.
-    const m1 = h.placeRaw(OWNER, 'miner', 220, 420)!; // consumes 60
+    const m1 = h.placeRaw(OWNER, 'miner', 420, 520)!; // consumes 60
     for (let i = 0; i < 400; i++) h.pulse();
     expect(h.registry.get(turret)!.isConstructed).toBe(true);
     expect(h.registry.get(m1)!.isConstructed).toBe(true);
