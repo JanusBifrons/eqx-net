@@ -1,12 +1,14 @@
 /**
  * The Solar's option-B parts in style C (structure shapes A-solar): the
- * wings, inverter and gauge are read from `structureParts('solar')`, the art
+ * wings, inverter, gauge, spine and arms are read from `structureParts('solar')`, the art
  * stands on them, the array is scaled into the core part, and nothing is
  * drawn outside the footprint (the parts' bbox, 1000 × 880).
  */
 import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
-import { SOLAR_GAUGE_CELLS, SOLAR_GAUGE_LIT, SOLAR_GAUGE_LIT_CELLS, SOLAR_WING_CELL, solarParts } from './structureStyleC.solarParts.js';
+import {
+  SOLAR_GAUGE_CELLS, SOLAR_GAUGE_LIT, SOLAR_GAUGE_LIT_CELLS, SOLAR_WING_GLASS, SOLAR_WING_LATTICE, SOLAR_WING_RUNGS, solarParts,
+} from './structureStyleC.solarParts.js';
 import { artFramesPx, polyEdgeDist, type Pts } from './structureStyleKit.js';
 import { STRUCTURE_B_SHAPES, structureFootprintHalf } from '../../../shared-types/structureKinds.js';
 
@@ -25,6 +27,27 @@ describe('solar parts (style C)', () => {
     expect([...p.wings].sort((a, b) => a.x - b.x)).toEqual([asBox(boxes[0]!), asBox(boxes[1]!)]);
     expect(p.inverter).toEqual(asBox(boxes[2]!));
     expect(p.gauge).toEqual(asBox(boxes[3]!));
+    // The spine halves (gauge to core, core to inverter) and the two arms.
+    expect([...p.spine].sort((a, b) => a.y - b.y)).toEqual([asBox(boxes[4]!), asBox(boxes[5]!)]);
+    expect([...p.arms].sort((a, b) => a.x - b.x)).toEqual([asBox(boxes[6]!), asBox(boxes[7]!)]);
+  });
+
+  it('joins the parts into one building: the spine meets the gauge, core and inverter; each arm a wing and the core', () => {
+    const p = solarParts();
+    const core = STRUCTURE_B_SHAPES.solar!.coreScale!;
+    const coreHalfW = 350 * core, coreHalfH = 150 * core;
+    const [top, bottom] = [...p.spine].sort((a, b) => a.y - b.y);
+    expect(top!.y).toBeLessThanOrEqual(p.gauge.y + p.gauge.h);
+    expect(top!.y + top!.h).toBeGreaterThanOrEqual(-coreHalfH);
+    expect(bottom!.y).toBeLessThanOrEqual(coreHalfH);
+    expect(bottom!.y + bottom!.h).toBeGreaterThanOrEqual(p.inverter.y);
+    // A quarter of the core's width.
+    expect(top!.w / (2 * coreHalfW)).toBeCloseTo(0.25, 2);
+    for (const a of p.arms) {
+      const w = p.wings.find((b) => Math.sign(b.x) === Math.sign(a.x))!;
+      if (a.x > 0) expect(a.x <= coreHalfW && a.x + a.w >= w.x).toBe(true);
+      else expect(a.x <= w.x + w.w && a.x + a.w >= -coreHalfW).toBe(true);
+    }
   });
 
   it('plans the bake over the whole footprint (1000 × 880)', () => {
@@ -46,13 +69,15 @@ describe('solar parts (style C)', () => {
     for (const l of v.lights) expect(frames.some((f) => inside(f, l.x, l.y)), `${l.x},${l.y}`).toBe(true);
   });
 
-  it('puts the art on each part: wing cells, the inverter port, the gauge cells', () => {
+  it('puts the art on each part: wing glass + lattice, the inverter port, the gauge cells, the links', () => {
     const v = plan();
     const p = solarParts();
     for (const w of p.wings) {
       const on = v.polys!.filter((q) => allIn(w, q.pts));
-      expect(on.filter((q) => q.color === SOLAR_WING_CELL).length).toBe(16);
+      expect(on.filter((q) => q.color === SOLAR_WING_GLASS).length).toBe(1);
+      expect(on.filter((q) => q.color === SOLAR_WING_LATTICE).length).toBe(2 + SOLAR_WING_RUNGS);
     }
+    for (const b of [...p.spine, ...p.arms]) expect(v.polys!.filter((q) => allIn(b, q.pts)).length).toBeGreaterThan(2);
     expect(v.polys!.filter((q) => q.mat === 'glow' && allIn(p.inverter, q.pts)).length).toBe(1);
     const cells = v.polys!.filter((q) => q.mat === 'glow' && allIn(p.gauge, q.pts));
     expect(cells.length).toBe(SOLAR_GAUGE_CELLS);
@@ -71,7 +96,7 @@ describe('solar parts (style C)', () => {
     const onCore = v.polys!.filter((q) => allIn(coreBox, q.pts));
     expect(onCore.length).toBeGreaterThan(20);
     for (const q of v.polys!) {
-      const onPart = [...p.wings, p.inverter, p.gauge].some((b) => allIn(b, q.pts));
+      const onPart = [...p.wings, p.inverter, p.gauge, ...p.spine, ...p.arms].some((b) => allIn(b, q.pts));
       expect(onPart || allIn(coreBox, q.pts), JSON.stringify(q.pts[0])).toBe(true);
     }
   });

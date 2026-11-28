@@ -8,7 +8,7 @@ import { GraphicsContext } from 'pixi.js';
 import {
   SOLAR_ARRAY_SCALE, SOLAR_PANEL_HALF_DEEP, SOLAR_PANEL_HALF_LONG, SOLAR_PANEL_XS, SOLAR_PANEL_YS, reactorFanLayout,
 } from '../../../core/articulation/rigs/power.js';
-import { drawScaled, drawSolarParts } from './structureStyleC.solarParts.js';
+import { drawScaled, drawSolarLinks, drawSolarParts } from './structureStyleC.solarParts.js';
 import {
   LAMP_AMBER, LAMP_WHITE, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, chamferBox, core, deck, frame, glow, grime,
   lamp, ngon, poly, rivets, scaffold, scalePts, stencil, stripe, strut, walkway, wornStripe, type StyleCtx,
@@ -324,11 +324,13 @@ export const status: BodyStatusHookTable = {
  *  (`solar-tracker`, `solarPanelContext`): they turn to face the sun. The
  *  pedestals sit on the rig's anchors (the layout is symmetric in y, so the
  *  Pixi flip changes nothing). Structure shapes A-solar: the array is the
- *  option-B core part, so it is drawn as before and scaled by
+ *  option-B core part: the spine and arms go down first (the array covers
+ *  their overlap), then the array is drawn as before and scaled by
  *  `SOLAR_ARRAY_SCALE` (as the rig's anchors and panels are), then the
  *  wings, inverter and gauge are drawn on their parts
  *  (`structureStyleC.solarParts.ts`). */
 function solarArray(c: StyleCtx): void {
+  drawSolarLinks(c);
   drawScaled(c, SOLAR_ARRAY_SCALE, solarCore);
   drawSolarParts(c);
 }

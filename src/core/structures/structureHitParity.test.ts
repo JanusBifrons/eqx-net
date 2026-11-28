@@ -63,6 +63,11 @@ const ANGLES: ReadonlyArray<{ label: string; of: (deg: number) => number; tol: n
   { label: 'float32', of: (deg) => Math.fround((deg * Math.PI) / 180), tol: 1e-2 },
 ];
 
+/** Targets every ray hits: square on, the Solar's spine and arms join its
+ *  parts into one building, so no case ray passes through it (its rows still
+ *  pin each distance; `solar 30` pins its misses). */
+const ALL_HIT: ReadonlySet<string> = new Set(['solar 0', 'solar 90']);
+
 /** A plain kind's outline answer against the box's: a box miss must stay a
  *  miss (an outline hit outside the box is a bug); a hit is no nearer. */
 function expectInsideBox(got: number | null, box: number | null | undefined, tol: number, what: string): void {
@@ -164,9 +169,10 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
           if (a !== null) hits++;
         });
       }
-      // Both hits and misses are exercised.
+      // Both hits and misses are exercised, except where the parts leave no
+      // gap a ray can pass (ALL_HIT).
       expect(hits).toBeGreaterThan(0);
-      expect(hits).toBeLessThan(rays.length * ANGLES.length);
+      if (!ALL_HIT.has(t.name)) expect(hits).toBeLessThan(rays.length * ANGLES.length);
     });
   }
 });

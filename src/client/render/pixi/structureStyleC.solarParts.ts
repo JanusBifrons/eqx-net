@@ -4,8 +4,13 @@
  *  - Core: today's 700 × 300 array drawn whole, then scaled to the core part
  *    (`drawScaled`, by `SOLAR_ARRAY_SCALE`, the shape's `coreScale`), so its
  *    pedestals stay on the tracker rig's (scaled) anchors.
- *  - Side panel wings (game ±x): fixed photovoltaic slabs, a 2 × 8 grid of
- *    deep-blue cells in a gunmetal frame, a bright lip on the outer edge.
+ *  - Side panel wings (game ±x): fixed photovoltaic slabs, a pale-blue glass
+ *    panel in a rounded gunmetal frame, under a dark lattice (two rails, the
+ *    rungs across them), a bright lip on the outer edge.
+ *  - Spine (two halves, gauge to core and core to inverter) and arms (wing to
+ *    core end): dark seamed walkways joining the parts into one building,
+ *    drawn before the core (`drawSolarLinks`) so the core and the end parts
+ *    cover their overlaps.
  *  - Inverter (Pixi +y): a vented cabinet with a lit readout port.
  *  - Output gauge (Pixi -y): a row of amber cells, lit to the board's 85 %.
  * Every part is placed from its own geometry (`partsPx('solar')`), never a
@@ -18,8 +23,12 @@ import {
   type StyleSigilSlot,
 } from './structureStyleKit.js';
 
-/** Cell colours shared with the tracking panels (`solarPanelContext`). */
-export const SOLAR_WING_CELL = 0x16243a;
+/** The wings' glass and the lattice over it. */
+export const SOLAR_WING_GLASS = 0x7ea6e2;
+export const SOLAR_WING_LATTICE = 0x26344a;
+const WING_RIM = 0xb4cdf0;
+/** Lattice rungs per wing (the rails are two). */
+export const SOLAR_WING_RUNGS = 9;
 const WING_LIP = 0xa3acb5;
 const WING_FRAME = 0x2a2f35;
 /** The inverter's readout port, live and dark (as the array's cabinets). */
@@ -35,25 +44,30 @@ export const SOLAR_GAUGE_LIT_CELLS = 8;
 type Box = { x: number; y: number; w: number; h: number };
 
 /** The Solar's extra parts (Pixi bounds), by role. Built once. */
-export interface SolarParts { wings: readonly Box[]; inverter: Box; gauge: Box }
+export interface SolarParts { wings: readonly Box[]; inverter: Box; gauge: Box; spine: readonly Box[]; arms: readonly Box[] }
 let parts: SolarParts | null = null;
 
 /** The Solar's parts other than the core (the one around the centre):
- *  wings beside it, the inverter below it (Pixi +y), the gauge above. */
+ *  beside it the wings (slender, tall) and the arms (stubby); along y the
+ *  inverter (Pixi +y) and the gauge (-y), the farthest part each way, with
+ *  the spine halves between them and the core. */
 export function solarParts(): SolarParts {
   if (parts !== null) return parts;
-  const wings: Box[] = [];
-  let inverter: Box | null = null, gauge: Box | null = null;
+  const wings: Box[] = [], arms: Box[] = [], down: Box[] = [], up: Box[] = [];
   for (const pts of partsPx('solar')) {
     const b = polyBounds(pts);
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     if (b.x < 0 && b.x + b.w > 0 && b.y < 0 && b.y + b.h > 0) continue; // the core
-    if (Math.abs(cx) > Math.abs(cy)) wings.push(b);
-    else if (cy > 0) inverter = b;
-    else gauge = b;
+    if (Math.abs(cx) > Math.abs(cy)) (b.h > 2 * b.w ? wings : arms).push(b);
+    else (cy > 0 ? down : up).push(b);
   }
-  if (inverter === null || gauge === null || wings.length !== 2) throw new Error('solar parts: unexpected option-B shape');
-  parts = Object.freeze({ wings: Object.freeze(wings), inverter, gauge });
+  const far = (bs: Box[]): Box | undefined => [...bs].sort((a, b) => Math.abs(b.y + b.h / 2) - Math.abs(a.y + a.h / 2))[0];
+  const inverter = far(down), gauge = far(up);
+  if (inverter === undefined || gauge === undefined || wings.length !== 2 || arms.length !== 2 || down.length !== 2 || up.length !== 2) {
+    throw new Error('solar parts: unexpected option-B shape');
+  }
+  const spine = [...up, ...down].filter((b) => b !== inverter && b !== gauge);
+  parts = Object.freeze({ wings: Object.freeze(wings), inverter, gauge, spine: Object.freeze(spine), arms: Object.freeze(arms) });
   return parts;
 }
 
@@ -85,19 +99,25 @@ function shell(c: StyleCtx, b: Box, color: number, inset: number, seamAngle: num
   return core(c, chamferBox(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, 12), color, 16, seamAngle);
 }
 
-/** A side panel wing: frame slab, 2 × 8 cells, the lip on its outer edge,
- *  rivets down its inner edge, lamps at its outer corners. */
+/** A side panel wing: frame slab, a pale glass panel (rounded corners: a
+ *  deep chamfer) with a pale rim, the dark lattice over it (two rails, the
+ *  rungs across them), the lip on its outer edge, rivets down its inner
+ *  edge, lamps at its outer corners. */
 function wing(c: StyleCtx, b: Box, salt: number): void {
   const out = b.x > 0 ? 1 : -1;
   const slab = shell(c, b, WING_FRAME, 8, Math.PI / 2);
   const sb = polyBounds(slab);
-  const m = 10, gap = 6, cols = 2, rows = 8;
-  const cw = (sb.w - 2 * m - gap * (cols - 1)) / cols, ch = (sb.h - 2 * m - gap * (rows - 1)) / rows;
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const x = sb.x + m + i * (cw + gap), y = sb.y + m + j * (ch + gap);
-      poly(c, chamferBox(x, y, cw, ch, 3), SOLAR_WING_CELL, 'metal', 2, 0.8, { seams: ch / 3, seamAngle: Math.PI / 2 });
-    }
+  const m = 12, gx = sb.x + m, gy = sb.y + m, gw = sb.w - 2 * m, gh = sb.h - 2 * m;
+  poly(c, chamferBox(gx, gy, gw, gh, 22), WING_RIM, 'metal', 2, 1);
+  poly(c, chamferBox(gx + 4, gy + 4, gw - 8, gh - 8, 19), SOLAR_WING_GLASS, 'metal', 2.5, 1.2);
+  const rail = 6, rung = 5, ry0 = gy + 18, ry1 = gy + gh - 18;
+  for (const f of [0.3, 0.7]) {
+    poly(c, chamferBox(gx + gw * f - rail / 2, ry0, rail, ry1 - ry0, 1), SOLAR_WING_LATTICE, 'metal', 3, 0.6);
+  }
+  const rx0 = gx + gw * 0.18, rx1 = gx + gw * 0.82;
+  for (let j = 0; j < SOLAR_WING_RUNGS; j++) {
+    const y = ry0 + 10 + (j * (ry1 - ry0 - 20)) / (SOLAR_WING_RUNGS - 1);
+    poly(c, chamferBox(rx0, y - rung / 2, rx1 - rx0, rung, 1), SOLAR_WING_LATTICE, 'metal', 3, 0.6);
   }
   const lipX = out > 0 ? sb.x + sb.w - 6 : sb.x + 2;
   poly(c, chamferBox(lipX, sb.y + 14, 4, sb.h - 28, 1), WING_LIP, 'metal', 3, 0.6);
@@ -139,6 +159,29 @@ function gauge(c: StyleCtx, b: Box): void {
   poly(c, chamferBox(b.x + 20, b.y + b.h - 15, b.w - 40, 4, 1), RIVET, 'metal', 2, 0.5);
   lamp(c, b.x + 14, b.y + b.h / 2, 3, LAMP_AMBER);
   lamp(c, b.x + b.w - 14, b.y + b.h / 2, 3, LAMP_AMBER);
+}
+
+/** A walkway link (a spine half or an arm): a dark seamed plate, a soot
+ *  centre seam along its long axis, rivets down both long edges. */
+function link(c: StyleCtx, b: Box): void {
+  const tall = b.h >= b.w;
+  poly(c, chamferBox(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 3), SLAB_DARK, 'metal', 4, 1.5, { seams: 36, seamAngle: tall ? 0 : Math.PI / 2 });
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  if (tall) {
+    poly(c, chamferBox(cx - 1.5, b.y + 6, 3, b.h - 12, 0.5), SOOT, 'metal', 4.5, 0.4);
+    for (const x of [b.x + 8, b.x + b.w - 8]) rivets(c, [x, b.y + 14], [x, b.y + b.h - 14], 24, 1.8);
+  } else {
+    poly(c, chamferBox(b.x + 6, cy - 1.5, b.w - 12, 3, 0.5), SOOT, 'metal', 4.5, 0.4);
+    for (const y of [b.y + 8, b.y + b.h - 8]) rivets(c, [b.x + 10, y], [b.x + b.w - 10, y], 16, 1.8);
+  }
+}
+
+/** Draw the arms and the spine halves (before the core, which covers their
+ *  overlap with it). */
+export function drawSolarLinks(c: StyleCtx): void {
+  const p = solarParts();
+  for (const b of p.arms) link(c, b);
+  for (const b of p.spine) link(c, b);
 }
 
 /** Draw the wings, inverter and gauge into the Solar's plan. */
