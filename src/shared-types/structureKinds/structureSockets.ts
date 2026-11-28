@@ -29,6 +29,11 @@
  *      chamfered outline (every non-hex family in the house look) the short
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
+ *   4b. A kind whose option-B parts are live (`STRUCTURE_B_SHAPES_LIVE`, the
+ *      Shipyard): the edges are those of the parts' outer hull (the shape the
+ *      player sees: a socket on the old core box would face into a part),
+ *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
+ *      bow, where hulls leave the slipway) gets none on that face.
  *   5. Landing pads: a kind with a `keepClear` pad (the freight dock, the
  *      Capital's crane bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
@@ -44,7 +49,8 @@
 import { GATE_POSTS, AIRLOCK_POSTS } from './gatePosts.js';
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { PAD_SPECS, TELEPORTER_KINDS, padPostCenters, padPostSides, type TeleporterKind } from '../teleport.js';
-import { STRUCTURE_OUTLINE_FAMILY, structureOutline } from './outline.js';
+import { STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, structureOutline, structureParts } from './outline.js';
+import { convexHull } from '../shipKinds/composite/equinoxTransform.js';
 import { structureLocalToWorld } from './geometry.js';
 import type { StructureKindId } from './types.js';
 
@@ -186,8 +192,25 @@ function isPadKind(id: string): id is TeleporterKind {
   return (TELEPORTER_KINDS as readonly string[]).includes(id);
 }
 
+/** Faces (outward normal, local game space) that take no socket: a cable
+ *  there would cross where ships come and go (rule 4b). */
+const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: number; readonly ny: number }>> = {
+  // The bow: finished hulls launch out of the slipway along +x.
+  shipyard: { nx: 1, ny: 0 },
+};
+
+/** The edge loop sockets sit on (CCW, game space): the house-look outline, or
+ *  for a live option-B kind the outer hull of its parts (rule 4b). */
+function socketOutline(id: StructureKindId): readonly P[] {
+  if (!STRUCTURE_B_SHAPES_LIVE.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
+  const pts: [number, number][] = [];
+  for (const part of structureParts(id)) for (const p of part) pts.push([p.x, p.y]);
+  return convexHull(pts).map(([x, y]) => ({ x, y }));
+}
+
 function outlineSockets(id: StructureKindId): readonly StructureSocket[] {
-  const poly = structureOutline(id, SOCKET_OUTLINE_STYLE);
+  const poly = socketOutline(id);
+  const free = SOCKET_FREE_FACES[id];
   // Rule 5: a kind with a landing pad (`keepClear`: freight dock, Capital
   // crane bay) takes no cable on its pad side (the stud would sit under the
   // hazard strip and the cable would run across the pad ships land on).
@@ -215,6 +238,7 @@ function outlineSockets(id: StructureKindId): readonly StructureSocket[] {
     const nx = ey / len;
     const ny = -ex / len;
     if (pad !== undefined && edgeFacesPad(pad, a, b, nx, ny)) continue;
+    if (free !== undefined && nx * free.nx + ny * free.ny > 0.99) continue;
     const count = oneFace ? 1 : Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
     for (let k = 0; k < count; k++) {
       const t = (k + 0.5) / count;

@@ -38,8 +38,7 @@ export interface ShipyardWedge {
 export const SHIPYARD_STORE_PLATE = mixColor(RUST, 0xb06a44, 0.35);
 /** The beacon on the control room's tip. */
 export const SHIPYARD_BEACON = 0x6fd3ff;
-/** A bay bar's gauge cells: standby green when powered, dark glass when not. */
-const CELL_LIVE = 0x3f8a4c;
+/** A bay bar's gauge cells: dark glass, lit by the rig's bay-gauge part. */
 const CELL_DEAD = 0x142018;
 /** Gauge cells per bay bar. */
 export const SHIPYARD_BAR_CELLS = 3;
@@ -119,7 +118,9 @@ function controlRoom(c: StyleCtx, w: ShipyardWedge): void {
   const pad = 16;
   const tier = chamferBox(last[0] - pad, first[1] - pad, first[0] + first[2] - last[0] + 2 * pad, first[3] + 2 * pad, 10);
   core(c, tier, SLAB_LIGHT, 8, Math.PI / 2);
-  const cell = c.live ? CELL_LIVE : CELL_DEAD;
+  // Dark glass: the rig's bay-gauge part lights the cells from the row
+  // (structureStyleC.shipyardGauges.ts).
+  const cell = CELL_DEAD;
   for (const [x, y, bw, bh] of bars) {
     poly(c, chamferBox(x, y, bw, bh, bw * 0.28), SLAB_DARK, 'metal', 10, 2);
     const gw = bw * 0.5, gx = x + (bw - gw) / 2, gh = (bh - 16) / SHIPYARD_BAR_CELLS;

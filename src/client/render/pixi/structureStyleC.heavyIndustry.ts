@@ -20,6 +20,7 @@ import type { RigDrawHookTable } from './structureRigLook.js';
 import {
   SHIPYARD_BAY_MARK_XS, shipyardKeelContext, shipyardLightContext, shipyardPartShow, shipyardPrintContext, shipyardRowClip,
 } from './structureStyleC.shipyardBuild.js';
+import { shipyardGaugeContext } from './structureStyleC.shipyardGauges.js';
 import { drawShipyardWedges } from './structureStyleC.shipyardWedges.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
@@ -191,6 +192,7 @@ export function shipyardPartContext(rig: Rig, i: number): GraphicsContext | null
   const ctx = key === 'clamp' ? clampContext()
     : key === 'light' ? shipyardLightContext(false)
       : key === 'keel' ? shipyardKeelContext()
+      : key === 'bay-gauge' ? shipyardGaugeContext(0, 0, 0)
       : key.startsWith('hull-') || key.startsWith('fit-') ? shipyardPrintContext(key)
       : key === 'wall-port' ? wallContext(1)
         : key === 'wall-stbd' ? wallContext(-1)
