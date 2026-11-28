@@ -97,7 +97,9 @@ export class HullAvoid {
     }
     if (debris !== undefined && debris.count > 0) {
       const n = debris.queryNeighbours(self.x, self.y, reach, DEBRIS_AVOID_K, this.idx);
-      this.scan(self, h, radius, shieldPad, debris, n, accel, true, false);
+      // Contact timing on travel legs too, or a ship timed to contact
+      // outranks a piece timed to its centre and the piece is flown into.
+      this.scan(self, h, radius, shieldPad, debris, n, accel, true, travel);
     }
     if (this.bestT === Infinity) return false;
     if (this.bestSide !== 0) this.side = this.bestSide;
@@ -115,7 +117,9 @@ export class HullAvoid {
     const minW2 = 0.01 * h.cruiseSpeed * h.cruiseSpeed;
     for (let k = 0; k < n; k++) {
       const i = idx[k]!;
-      const pilot = travel && q.isPilotAt(i);
+      // The rules of the road are for ships; debris only gets contact timing.
+      const rules = travel && !isDebris;
+      const pilot = rules && q.isPilotAt(i);
       // Much smaller than me and flown: it yields, I hold my line.
       if (pilot && q.radiusAt(i) < YIELD_SIZE_FRAC * r) continue;
       const px = q.xAt(i) - self.x;
@@ -176,7 +180,7 @@ export class HullAvoid {
       const tc = inT > 0 ? inT : 0;
       if (tc >= this.bestT) continue;
       let brake = false;
-      if (travel && h.torqueTurn) {
+      if (rules && h.torqueTurn) {
         const pl = Math.sqrt(p2);
         const ahead = pl > 0 ? (fx * px + fy * py) / pl : 1;
         const headOn = ahead > HEAD_ON_COS && fx * q.vxAt(i) + fy * q.vyAt(i) < 0;
