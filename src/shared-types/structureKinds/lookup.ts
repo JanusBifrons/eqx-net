@@ -54,11 +54,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
  *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
  *  are the sibling structure-shapes slices' bumps.
- *  →24 (structure shapes A-solar): SOLAR takes its option-B parts (the
+ *  24 is the Capital (A-capital); →25 (structure shapes A-solar): SOLAR takes its option-B parts (the
  *  array scaled to 0.8, two side panel wings, the inverter, the output gauge,
  *  the spine and two arms joining them), footprint 700×300 → 1000×880: an
- *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[24] = ['solar']`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 24;
+ *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[25] = ['solar']`). */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 25;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved
