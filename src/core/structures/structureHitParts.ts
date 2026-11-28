@@ -9,7 +9,7 @@
  * hits the box gave, never gain one (`structureHitParity.test.ts`). The
  * physics collider (`structureHullPoints`) is a separate later slice.
  */
-import { isStructureKindId, DEFAULT_STRUCTURE_KIND, STRUCTURE_B_SHAPES_LIVE, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
+import { isStructureKindId, DEFAULT_STRUCTURE_KIND, STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
 import { doorLeafReach, gateHitParts } from './doorLeafBoxes.js';
@@ -95,6 +95,41 @@ export function structureColliderPolygons(kind: string | null | undefined, mirro
  */
 export function structureHitParts(kind: string | null | undefined, mirror?: boolean): Parts {
   return gateHitParts(kind, mirror) ?? structureShapeParts(kind);
+}
+
+/** Kinds whose PLACEMENT overlap test is their solid parts plus their zones
+ *  (`StructureBShape.zones`), not their footprint box (structure shapes
+ *  SCAP): the Capital's ring fortress takes its whole plate (its parts, the
+ *  yard and the gate mouths: no building on any of its seven hexes), but its
+ *  parts' bounding box pokes far into the neighbouring plates' hexes. Ships
+ *  still collide with the solid parts only (`structureColliderPolygons`), so
+ *  the gates stay open to fly through. A subset of `STRUCTURE_B_SHAPES_LIVE`;
+ *  another live kind joins when its own slice flips it. */
+export const STRUCTURE_PLACE_BY_PARTS: ReadonlySet<string> = new Set(['capital']);
+const PLACE_PARTS = new Map<string, Parts>();
+const PLACE_PARTS_MIRRORED = new Map<string, Parts>();
+
+/** A kind's placement parts (convex CCW, kind frame, `mirror` flipping local
+ *  x): its convex solid parts, then its zones (Y-down in the record, so y is
+ *  negated), or null when it places by its footprint box. Cached per kind and
+ *  mirror, so the per-frame placement ghost allocates nothing (#14). */
+export function structurePlacementParts(kind: string | null | undefined, mirror?: boolean): Parts | null {
+  if (kind == null || !isStructureKindId(kind) || !STRUCTURE_PLACE_BY_PARTS.has(kind)) return null;
+  const cache = mirror === true ? PLACE_PARTS_MIRRORED : PLACE_PARTS;
+  let p = cache.get(kind);
+  if (p === undefined) {
+    const f = mirror === true ? -1 : 1;
+    const out: Vec2[][] = (structureColliderPolygons(kind, mirror) ?? []).map((q) => q.map((v) => ({ x: v.x, y: v.y })));
+    for (const zone of STRUCTURE_B_SHAPES[kind]?.zones ?? []) {
+      const q = zone.map(([x, y]) => ({ x: f * x, y: -y }));
+      const pieces = isConvexCcw(q) ? [q] : isConvexCcw(q.slice().reverse()) ? [q.slice().reverse()] : convexParts(q);
+      if (pieces === null) throw new Error(`structurePlacementParts: ${kind} zone will not split convex`);
+      for (const piece of pieces) out.push(piece.map((v) => ({ x: v.x, y: v.y })));
+    }
+    p = Object.freeze(out.map((q) => Object.freeze(q.map((v) => Object.freeze(v)))));
+    cache.set(kind, p);
+  }
+  return p;
 }
 
 /** Farthest any hit part reaches from the centre, door leaves at either end

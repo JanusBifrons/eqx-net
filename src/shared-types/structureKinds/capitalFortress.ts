@@ -98,3 +98,37 @@ export const CAPITAL_FORTRESS_PARTS: readonly (readonly Pt[])[] = [
   ...GATE_DEG_BOARD.flatMap((d) => POSTS.map((p) => place(rect(p), d))),
   place(KEEP, 0),
 ];
+
+/** A board polygon turned `deg` (board frame) and scaled, kept Y DOWN (the
+ *  board's own frame, as `StructureBShape.zones` takes them). */
+function boardScaled(poly: readonly (readonly [number, number])[], deg: number): [number, number][] {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return poly.map(([x, y]) => [(x * c - y * s) * CAPITAL_BOARD_SCALE, (x * s + y * c) * CAPITAL_BOARD_SCALE]);
+}
+
+/** The yard's circumradius on the board: the wall segments' inner facet
+ *  corners (92), so the yard meets the walls with no sliver between (it
+ *  overlaps the posts, whose inner edge is x = 86: zones may overlap parts). */
+const YARD_R_BOARD = 92;
+/** The yard: inside the ring, a 12-gon at {@link YARD_R_BOARD}. */
+const YARD: readonly (readonly [number, number])[] = Array.from({ length: 12 }, (_, k) => {
+  const a = ((15 + 30 * k) * Math.PI) / 180;
+  return [YARD_R_BOARD * Math.cos(a), YARD_R_BOARD * Math.sin(a)] as const;
+});
+/** A gate's mouth and apron: the opening between its two posts and the
+ *  approach out towards the bastions' reach (x 86..141), as wide as the posts
+ *  (|y| < 29), so no building stands in or before a gate. 141 keeps the
+ *  turned apron inside the solid parts' bounding box (the footprint does not
+ *  grow: 141·sin 60° + 29·cos 60° < the parts' 136.9 board half-height). */
+const MOUTH: readonly (readonly [number, number])[] = [[86, -29], [141, -29], [141, 29], [86, 29]];
+
+/** The ring fortress's ZONES (`StructureBShape.zones`, Y DOWN, not solid):
+ *  the yard and the three gate mouths with their aprons. Ships fly through them (the drop
+ *  yard); no building may stand on one, so the Capital takes its whole plate
+ *  for placement (`structurePlacementParts`). */
+export const CAPITAL_FORTRESS_ZONES: readonly (readonly (readonly [number, number])[])[] = [
+  boardScaled(YARD, 0),
+  ...GATE_DEG_BOARD.map((d) => boardScaled(MOUTH, d)),
+];

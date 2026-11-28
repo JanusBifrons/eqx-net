@@ -3,7 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
-import { CAPITAL_FORTRESS_PARTS } from './capitalFortress.js';
+import { CAPITAL_FORTRESS_PARTS, CAPITAL_FORTRESS_ZONES } from './capitalFortress.js';
 import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
@@ -333,7 +333,7 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
   // SCAP, the Capital: the ring fortress (wall, three bastions, three gates,
   // a hex keep) filling its whole deck plate, no outline core (`capitalFortress.ts`).
-  capital: { gamePolys: CAPITAL_FORTRESS_PARTS },
+  capital: { gamePolys: CAPITAL_FORTRESS_PARTS, zones: CAPITAL_FORTRESS_ZONES },
 });
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
