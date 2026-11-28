@@ -1,6 +1,6 @@
 /**
  * Structure break-up bug (in-game stills): a dead structure's pieces lost
- * the parts its RIG draws over the bake (solar panels, the Capital's crane
+ * the parts its RIG draws over the bake (solar panels, the dock's crane
  * and pad, the turret's riser). The live structure is bake + rig parts; a
  * piece must carry both ("what you see alive = what breaks"), burnt like the
  * piece's art, each part clipped to the piece it sits on.
@@ -49,7 +49,7 @@ function rigParts(c: Container): Graphics[] {
 }
 
 describe('structure wreck pieces carry the structure\'s rig parts', () => {
-  for (const k of ['solar', 'capital', 'turret']) {
+  for (const k of ['solar', 'freight_dock', 'turret']) {
     it(`${k}: every piece wears the rig, burnt, masked to its outline, framed as its art`, () => {
       const rig = rigForStructureKind(k);
       expect(rig).not.toBeNull();
@@ -221,13 +221,14 @@ describe('structureWreckGunArts: the live gun\'s own bake', () => {
   });
 });
 
-// Capital death (in-game): the landing pad vanished. The pad is the crane
+// Capital death (in-game): the landing pad vanished. Since structure-shapes
+// S9 the freight dock is the only pad kind, so the case runs on it. The pad is the crane
 // rig's `lip`, an under-layer apron OUTSIDE the hull past the open edge; the
 // piece mask (its outline) clipped it away on every piece. Like a barrel
 // past the hull, the pad goes whole with the piece it attaches to (the one
 // holding the open edge where it meets the hull), drawn by no other piece.
-describe('the Capital\'s landing pad survives on the piece it attaches to', () => {
-  const k = 'capital';
+describe('the freight dock\'s landing pad survives on the piece it attaches to', () => {
+  const k = 'freight_dock';
   const lip = rigForStructureKind(k)!.parts.find((p) => p.id === 'lip')!;
   const o = lip.outline!;
   const xs = o.filter((_, i) => i % 2 === 0), ys = o.filter((_, i) => i % 2 === 1);

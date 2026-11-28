@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../db/PersistenceWorker.js', () => ({ getPlayerShipStore: () => null }));
 import { structureLocalToWorld, structureWorldToLocal, getStructureKind } from '../../shared-types/structureKinds.js';
 import { emitterAnchor, gateColliderPolygons, gateWorldAxisBoxes } from '../../core/structures/gateGeometry.js';
-import { CAPITAL_BAY, craneBayWorldCentre, onStructureCraneBay } from '../../core/articulation/rigCatalogue.js';
+import { FREIGHT_DOCK_BAY, craneBayWorldCentre, onStructureCraneBay } from '../../core/articulation/rigCatalogue.js';
 import { newHullOrigin } from '../rooms/features/hullHandOff.js';
 import { StructureMountTicker, type TurretTargetView } from './StructureMountTicker.js';
 import { worldToRigHost } from './structureRigClip.js';
@@ -97,14 +97,14 @@ describe('build mirror: turret mount positions', () => {
 });
 
 describe('build mirror: crane pad and arm', () => {
-  it('the Capital bay centre and the on-bay test flip x', () => {
-    const plain = craneBayWorldCentre(CAPITAL_BAY, 0, 0, 0);
-    const flip = craneBayWorldCentre(CAPITAL_BAY, 0, 0, 0, true);
+  it('the freight dock bay centre and the on-bay test flip x', () => {
+    const plain = craneBayWorldCentre(FREIGHT_DOCK_BAY, 0, 0, 0);
+    const flip = craneBayWorldCentre(FREIGHT_DOCK_BAY, 0, 0, 0, true);
     expect(flip.x).toBeCloseTo(-plain.x, 9);
     expect(flip.y).toBeCloseTo(plain.y, 9);
-    expect(onStructureCraneBay('capital', 0, 0, 0, -plain.x, plain.y, true)).toBe(true);
-    if (Math.abs(plain.x) > CAPITAL_BAY.padHalfW) {
-      expect(onStructureCraneBay('capital', 0, 0, 0, plain.x, plain.y, true)).toBe(false);
+    expect(onStructureCraneBay('freight_dock', 0, 0, 0, -plain.x, plain.y, true)).toBe(true);
+    if (Math.abs(plain.x) > FREIGHT_DOCK_BAY.padHalfW) {
+      expect(onStructureCraneBay('freight_dock', 0, 0, 0, plain.x, plain.y, true)).toBe(false);
     }
   });
 

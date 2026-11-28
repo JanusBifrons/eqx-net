@@ -55,19 +55,19 @@ describe('SectorRoom integration — base storage (P1a-2)', () => {
     for (const [, s] of state.ships) if (s.playerId === pid && s.isActive) shipId = s.shipInstanceId;
     expect(getHoldStore().get(shipId)?.hold.goods.salvage).toBe(9);
 
-    // A Capital placed so the ship sits on its crane bay (bay centre =
-    // Capital + (0, 410)) — pre-built, owned by the player.
-    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: -410 });
+    // A Capital placed 340 u from the ship (inside the 400 u hover circle):
+    // pre-built, owned by the player.
+    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: -340 });
     const placed = await until(() => [...internal.structureRegistry.all()].some((s) => s.owner === pid), 5_000);
     expect(placed).toBe(true);
     const cap = [...internal.structureRegistry.all()].find((s) => s.owner === pid)!;
     expect(cap.uid, 'a placed structure gets a stable uid').toBeDefined();
     const bankBefore = cap.minerals;
 
-    // 1) Park still on the bay → the Capital's crane banks the whole hold
-    // (3f: the Capital takes no hover deposit).
+    // 1) Hold by the Capital → the hover drop banks the whole hold
+    // (structure-shapes S9: the Capital has no crane bay).
     const banked = await until(() => getHoldStore().get(shipId) === undefined, 15_000);
-    expect(banked, "parking on your own Capital's bay must deposit the hold").toBe(true);
+    expect(banked, "hovering by your own Capital must deposit the hold").toBe(true);
     expect(cap.minerals).toBe(bankBefore + 40);
     expect(cap.hold?.goods.salvage).toBe(9);
     // The Capital's payload is persisted under its stable uid.
