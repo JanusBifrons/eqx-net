@@ -23,4 +23,11 @@ export interface IRadarView {
    * `setRadarSuppressed` (transit), which it never overrides.
    */
   setHudOverlays(lockMarks: boolean, radar: boolean): void;
+  /**
+   * Tactical overlay (range rings + every facing line of one ship): the
+   * control mode whose Tactical switch is on, or null (off). 'fly' draws it
+   * round the own ship, 'command' round the command focus when it is a ship.
+   * Posted on a change only, never per frame.
+   */
+  setTactical(view: 'fly' | 'command' | null): void;
 }

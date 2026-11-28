@@ -292,6 +292,11 @@ self.onmessage = async (e: MessageEvent<MainToWorkerMsg>): Promise<void> => {
         break;
       }
 
+      case 'SET_TACTICAL': {
+        renderer?.setTactical(msg.view);
+        break;
+      }
+
       case 'GLIDE_CAMERA': {
         if (!renderer) return;
         renderer.glideCameraTo(msg.gameX, msg.gameY, msg.durationMs, msg.toScale ?? 0);

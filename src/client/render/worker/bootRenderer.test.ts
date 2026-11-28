@@ -13,7 +13,6 @@ const SWITCHES: FxKillSwitches = {
   healthBarsDisabled: false,
   selfDmgNumbersDisabled: true,
   cleanWorld: true,
-  tacticalDev: false,
 };
 
 function boot(extra: Partial<BootMsg> = {}): BootMsg {

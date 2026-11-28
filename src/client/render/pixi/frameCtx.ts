@@ -52,6 +52,7 @@ import type { ArtHandle } from '../art/ArtService.js';
 import { newSpeedFxSample, type SpeedFxSample } from '../camera/speedFxSample';
 import { LegacyExplosionSprites } from './legacyExplosionSprites.js';
 import type { DeathBlast } from './deathBlast.js';
+import type { TacticalSubject } from '../tacticalSubject.js';
 
 /** The renderer's members the frame passes read. Getters for what `init` (re)assigns. */
 export interface RendererFrameRefs {
@@ -78,6 +79,8 @@ export interface RendererFrameRefs {
   readonly spectator: boolean;
   readonly lockMarksVisible: boolean;
   readonly cleanWorld: boolean;
+  /** Tactical overlay view + this frame's subject (render/tacticalSubject.ts). */
+  readonly tactical: TacticalSubject;
   readonly beamsDisabled: boolean;
   readonly ringProbeOn: boolean;
   readonly artStatsHook: (() => unknown) | null;
