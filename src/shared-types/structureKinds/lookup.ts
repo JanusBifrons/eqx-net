@@ -45,9 +45,6 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  so no kind is wiped (`STRUCTURE_KIND_WIPES[18] = []`); cables re-derive
  *  on restore (auto-connect sweep, `socketReseat`), so the Capital's shifted
  *  socket indices need no migration.
- *  →19 (structure shapes S2c): Reactor, Battery Bank and Solar take their
- *  option-B parts and footprint; saved ones are wiped
- *  (`STRUCTURE_KIND_WIPES[19]`).
  *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
  *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
  *  option-B parts, so their footprint grows; a saved one could overlap.
@@ -59,8 +56,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  Lock take their option-B parts and footprints (several times larger), so
  *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[22]`).
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
- *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`).
+ *  →26 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
+ *  CONNECTOR take their option-B parts (scaled to their deck slot), so their
+ *  footprints grow (`STRUCTURE_KIND_WIPES[26]`; the connector wipe drops every
+ *  saved cable network). 18, 19, 22, 24 and 25 are the sibling
+ *  structure-shapes slices' bumps. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 26;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

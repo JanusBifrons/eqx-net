@@ -133,7 +133,7 @@ describe('build preview link verdict = core canConnect (structure-restyle 0d sli
       capital,
       { id: 3, kind: 'connector', x: 400, y: -850, owner: ME },
       { id: 4, kind: 'connector', x: 5000, y: 0, owner: ME },
-      { id: 5, kind: 'battery_bank', x: 200, y: -400, owner: THEM },
+      { id: 5, kind: 'battery_bank', x: 200, y: -250, owner: THEM }, // its 996×996 box clear of the y = -850 cables
     ], [{ id: 9, x: -200, y: -850, radius: 50 }]);
     expect(v.map((x) => x.reason)).toEqual([v[0]!.reason, null, 'out-of-range']);
   });

@@ -5,12 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { keepClearBox, placementRejection } from './placementRules.js';
-import { getStructureKind, structureFootprintHalf } from '../../shared-types/structureKinds.js';
+import { getStructureKind } from '../../shared-types/structureKinds.js';
 import type { GridObstacle } from './Grid.js';
 
 const CAP = getStructureKind('capital').footprint; // 560×560
-const SOLAR_HALF = structureFootprintHalf('solar'); // its option-B parts' box (structure shapes S2c)
-const SOLAR = { w: 2 * SOLAR_HALF.hw, h: 2 * SOLAR_HALF.hh }; // 1040×916
+const SOLAR = getStructureKind('solar').footprint; // 700×300
 const capitalAt = (x: number, y: number) => ({ x, y, radius: getStructureKind('capital').radius, halfW: CAP.w / 2, halfH: CAP.h / 2 });
 
 /** The old rule: the nearest-quarter axis box (30° keeps it, 60° swaps). */
@@ -22,42 +21,41 @@ function oldAxisOverlap(x: number, y: number, rot: 30 | 60): boolean {
 
 describe('placementRejection — oriented box at a 30° step', () => {
   it('a Solar turned 30° just above a Capital: the axis box cleared it, the turned box overlaps', () => {
-    expect(oldAxisOverlap(0, 760, 30)).toBe(false);
-    expect(placementRejection('solar', 0, 760, [capitalAt(0, 0)], null, 30)).toBe('overlap-structure');
+    expect(oldAxisOverlap(0, 440, 30)).toBe(false);
+    expect(placementRejection('solar', 0, 440, [capitalAt(0, 0)], null, 30)).toBe('overlap-structure');
   });
 
   it('a Solar turned 60° off a Capital corner: the axis box refused it, the turned box fits', () => {
-    expect(oldAxisOverlap(500, 760, 60)).toBe(true);
-    expect(placementRejection('solar', 500, 760, [capitalAt(0, 0)], null, 60)).toBeNull();
+    expect(oldAxisOverlap(400, 620, 60)).toBe(true);
+    expect(placementRejection('solar', 400, 620, [capitalAt(0, 0)], null, 60)).toBeNull();
   });
 
   it('an EXISTING turned structure is tested as its turned box (its record carries rot)', () => {
     // The record keeps the nearest-quarter box in halfW/halfH, plus its rot.
-    const solar30 = { x: 0, y: 760, radius: getStructureKind('solar').radius, halfW: SOLAR.w / 2, halfH: SOLAR.h / 2, kind: 'solar', rot: 30 };
+    const solar30 = { x: 0, y: 440, radius: getStructureKind('solar').radius, halfW: SOLAR.w / 2, halfH: SOLAR.h / 2, kind: 'solar', rot: 30 };
     expect(placementRejection('capital', 0, 0, [solar30], null, 0)).toBe('overlap-structure');
-    // The 60° case mirrored below the Capital (away from its crane-bay pad): 120°.
-    const solar120 = { x: 500, y: -760, radius: getStructureKind('solar').radius, halfW: SOLAR.h / 2, halfH: SOLAR.w / 2, kind: 'solar', rot: 120 };
+    // The 60° case mirrored below the Capital: 120°.
+    const solar120 = { x: 400, y: -620, radius: getStructureKind('solar').radius, halfW: SOLAR.h / 2, halfH: SOLAR.w / 2, kind: 'solar', rot: 120 };
     expect(placementRejection('capital', 0, 0, [solar120], null, 0)).toBeNull();
   });
 
   it('obstacles: a rock at the axis box corner is clear of the turned box; one by its long face is not', () => {
-    const corner: GridObstacle = { x: 500, y: 438, radius: 20 };
+    const corner: GridObstacle = { x: 360, y: 160, radius: 20 };
     expect(placementRejection('solar', 0, 0, [], [corner], 0)).toBe('overlap-obstacle');
     expect(placementRejection('solar', 0, 0, [], [corner], 30)).toBeNull();
-    const face: GridObstacle = { x: 0, y: 520, radius: 30 };
+    const face: GridObstacle = { x: 0, y: 200, radius: 30 };
     expect(placementRejection('solar', 0, 0, [], [face], 0)).toBeNull();
     expect(placementRejection('solar', 0, 0, [], [face], 30)).toBe('overlap-obstacle');
   });
 
   it('obstacle parts are tested in the turned frame (broad circle hits, the part decides)', () => {
     const sq = (h: number) => [{ x: -h, y: -h }, { x: h, y: -h }, { x: h, y: h }, { x: -h, y: h }];
-    // The turned box's top edge crosses x = 0 at 458 / cos 30° ≈ 529.
-    const big: GridObstacle = { x: 0, y: 545, radius: 40, parts: [sq(25)] };
-    const small: GridObstacle = { x: 0, y: 545, radius: 40, parts: [sq(5)] };
+    const big: GridObstacle = { x: 0, y: 200, radius: 40, parts: [sq(25)] };
+    const small: GridObstacle = { x: 0, y: 200, radius: 40, parts: [sq(5)] };
     expect(placementRejection('solar', 0, 0, [], [big], 30)).toBe('overlap-obstacle');
     expect(placementRejection('solar', 0, 0, [], [small], 30)).toBeNull();
     // A turned part: the 25-square turned 45° reaches √2·25 ≈ 35 toward the box.
-    const turned: GridObstacle = { x: 0, y: 545, radius: 40, angle: Math.PI / 4, parts: [sq(25)] };
+    const turned: GridObstacle = { x: 0, y: 200, radius: 40, angle: Math.PI / 4, parts: [sq(25)] };
     expect(placementRejection('solar', 0, 0, [], [turned], 30)).toBe('overlap-obstacle');
   });
 

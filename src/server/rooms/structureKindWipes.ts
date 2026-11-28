@@ -24,9 +24,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // 17→18 (structure-shapes S9): the Capital lost its crane bay pad; a smaller
   // keep-clear area cannot overlap anything, so nothing is wiped.
   18: [],
-  // →19 (structure shapes S2c): the power buildings take their option-B footprints
-  // (S2c took 18 alongside S9; renumbered on merge).
-  19: ['reactor', 'battery_bank', 'solar'],
+  // 18→19: number skipped (no catalogue change shipped at 19); kept so an
+  // 18 or older save migrates per kind instead of losing every building.
+  19: [],
   // 19→20 (structure shapes S4): the heavy industry + mining footprints follow their option-B parts.
   20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
   // 20→21 (structure shapes S5): the Shipyard's option-B parts grow its footprint.
@@ -35,6 +35,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   22: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
+  // →26 (structure shapes A-power): the power footprints follow their option-B
+  // parts. Wiping the connector wipes every saved cable network (owner OK).
+  26: ['reactor', 'battery_bank', 'battery', 'connector'],
 });
 
 export interface StructureMigration<T> {

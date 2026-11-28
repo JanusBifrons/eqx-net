@@ -281,8 +281,12 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
  *  slices). A kind's parts become rules (hits, footprint) only once it is in
  *  `STRUCTURE_B_SHAPES_LIVE`. */
 export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
-  reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
-  battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
+  // A-power: the reactor and bank are fp11 scaled by 0.96 (core and boxes
+  // alike), so no part reaches past 500 u toward a deck-hex edge (150 inside
+  // its 650 inradius). The battery and connector fit their small slot (a
+  // third of a hex) with 130 u room as fp11 drew them.
+  reactor: { coreScale: 0.918, boxes: [[-492, -276, -334, -39], [-492, 39, -334, 276], [324, -206, 462, -69], [288, -243, 498, -33], [324, 69, 462, 206], [288, 33, 498, 243], [-118, 315, 118, 413]] },
+  battery_bank: { coreScale: 0.971, boxes: [[-478, -250, -364, 250], [364, -250, 478, 250], [-166, -478, 166, -332], [-166, 332, 166, 478], [-130, 348, -15, 463], [15, 348, 130, 463]] },
   solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
@@ -380,14 +384,14 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
  *  (`structureFootprintHalf`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
-  // S2c, the power buildings.
-  'reactor', 'battery_bank', 'solar',
   // S4, heavy industry + mining.
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
   // S5, the Shipyard.
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
+  // S2c / A-power, the power family (the Solar goes live on its own slice).
+  'reactor', 'battery_bank',
   // S6, turrets + defence. shield_pylon has B data but is NOT live: it is the
   // deck fence post, and its 656 u arms would block the gates and roads at
   // the plate corners.
