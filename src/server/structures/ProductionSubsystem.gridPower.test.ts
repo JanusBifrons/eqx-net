@@ -53,7 +53,7 @@ function starterBase(extra: Array<[string, number, number]> = []) {
   };
   const capital = placement.place(OWNER, 'capital', 0, 0)!;
   build(placement.place(OWNER, 'connector', 0, -380));
-  const yardId = build(placement.place(OWNER, 'shipyard', 0, -790));
+  const yardId = build(placement.place(OWNER, 'shipyard', 0, -994));
   for (const [kind, x, y] of extra) build(placement.place(OWNER, kind, x, y));
   registry.topologyDirty = true;
   // The yard's bill (many hulls' worth) in the Capital bank, a BPO in its slot.

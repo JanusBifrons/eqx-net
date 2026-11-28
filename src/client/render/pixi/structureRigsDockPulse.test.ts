@@ -1,7 +1,9 @@
 /**
- * Structure-restyle 3e / 3i: the Capital's crane bay runs the same goods flow
- * pulse along its arm as a freight dock (`StructureRigView.poseCargo`), at
- * the phone's zoomed-out camera scale too, and the pulse travels.
+ * Structure-restyle 3e: the freight dock's crane runs the goods flow pulse
+ * along its arm (`StructureRigView.poseCargo`), at the phone's zoomed-out
+ * camera scale too, and the pulse travels. (Until structure-shapes S9 this ran
+ * on the Capital's crane bay; the Capital now takes cargo by hover drop and
+ * the dock is the only crane building.)
  */
 import { describe, it, expect } from 'vitest';
 import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js';
@@ -24,12 +26,12 @@ function pulseBounds(g: Graphics): { minX: number; minY: number; maxX: number; m
 }
 interface PulseInstr { action: string; data: { style: { color: number }; path: { bounds: { minX: number; minY: number; maxX: number; maxY: number } } } }
 
-describe('Capital crane arm goods pulse (3e on the Capital bay)', () => {
-  // The hold the real run carries: target host (0, 452), 360-tick unload.
+describe('freight dock crane arm goods pulse (3e)', () => {
+  // A hold on the dock's pad (pad centre local (0, 460)), 360-tick unload.
   const hold = { clipId: 'arm-hold', startTick: 901, targetX: 0, targetY: 452, holdTicks: 360, cargo: CRANE_CARGO_IN };
 
   it.each([0.3, 1])('draws a moving pulse through the hold at zoom %s', (zoom) => {
-    const view = new StructureRigView(rigForStructureKind('capital')!);
+    const view = new StructureRigView(rigForStructureKind('freight_dock')!);
     view.zoom = zoom;
     const g = view.cargo!;
     const centres: number[] = [];

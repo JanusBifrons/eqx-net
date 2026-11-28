@@ -19,10 +19,9 @@ export const CAPITAL: StructureKind = {
   radius: 396, // bounding circle of the 560×560 footprint
   footprint: { w: 560, h: 560 },
   deckSlot: 'hex',
-  // structure-restyle 3i: the built-in crane bay (first load home), 500 × 300
-  // past the +y edge with a 10 u gap (y 290..590), centre (0, 440). The ONE
-  // definition: `CAPITAL_BAY` (rigCatalogue) derives from it.
-  keepClear: { cx: 0, cy: 410, w: 500, h: 240 },
+  // structure-shapes S9: no crane bay and no landing pad (`keepClear`); the
+  // Capital takes cargo by hover drop like a Cargo Bay. The freight dock is
+  // the only crane building.
   maxHealth: 5000,
   maxConnections: 4,
   isHub: true,

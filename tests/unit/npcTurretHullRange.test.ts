@@ -26,6 +26,11 @@ import { mountWeaponReach } from '../../src/core/combat/mountReach';
 import { shipHullDistance } from '../../src/core/combat/shipHitShape';
 import type { AiEntity } from '../../src/core/contracts/IAiBehaviour';
 
+/** Centre-to-centre gap of the battleship alongside: past the AA reach
+ *  (3,003 u since the owner's 2026-11-28 capital AA reach) from the mount,
+ *  with the hull inside it. */
+const ALONGSIDE = 3300;
+
 describe('NPC capital: AA engages a pilot battleship whose hull is alongside', () => {
   /** An NPC battleship at the origin (bow +y) and a pilot battleship abeam to
    *  starboard, parallel, `x` u out, shield down. */
@@ -63,18 +68,18 @@ describe('NPC capital: AA engages a pilot battleship whose hull is alongside', (
   it('the geometry: AA mount centre distance past its reach, hull distance inside it', () => {
     const aa = getShipKind('battleship').mounts.find((m) => m.id === 'aa-s1')!;
     const reach = mountWeaponReach(aa);
-    expect(Math.hypot(1700 - aa.localX, aa.localY)).toBeGreaterThan(reach);
-    expect(shipHullDistance('battleship', false, aa.localX, aa.localY, 1700, 0, 0)).toBeLessThan(reach);
+    expect(Math.hypot(ALONGSIDE - aa.localX, aa.localY)).toBeGreaterThan(reach);
+    expect(shipHullDistance('battleship', false, aa.localX, aa.localY, ALONGSIDE, 0, 0)).toBeLessThan(reach);
   });
 
-  it('starboard AA fires at the hull alongside (centres 1.7 km apart)', () => {
-    const { firedMounts, run } = rig(1700);
+  it('starboard AA fires at the hull alongside (centres 3.3 km apart)', () => {
+    const { firedMounts, run } = rig(ALONGSIDE);
     run(60 * 20);
     expect(firedMounts.filter((id) => id.startsWith('aa-s')).length).toBeGreaterThan(0);
   });
 
   it('AA never fires once the hull is beyond its reach', () => {
-    const { firedMounts, run } = rig(4000); // hull ~3.3 km from the nearest AA mount
+    const { firedMounts, run } = rig(5000); // hull ~4.3 km from the nearest AA mount
     run(60 * 20);
     expect(firedMounts.filter((id) => id.startsWith('aa-'))).toEqual([]);
   });

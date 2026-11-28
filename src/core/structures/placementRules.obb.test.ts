@@ -35,8 +35,8 @@ describe('placementRejection — oriented box at a 30° step', () => {
     // The record keeps the nearest-quarter box in halfW/halfH, plus its rot.
     const solar30 = { x: 0, y: 760, radius: getStructureKind('solar').radius, halfW: SOLAR.w / 2, halfH: SOLAR.h / 2, kind: 'solar', rot: 30 };
     expect(placementRejection('capital', 0, 0, [solar30], null, 0)).toBe('overlap-structure');
-    // The 60° case mirrored below the Capital (away from its crane-bay pad): 120°.
-    const solar120 = { x: 500, y: -760, radius: getStructureKind('solar').radius, halfW: SOLAR.h / 2, halfH: SOLAR.w / 2, kind: 'solar', rot: 120 };
+    // The 60° case mirrored below the Capital: 120°.
+    const solar120 = { x: 400, y: -620, radius: getStructureKind('solar').radius, halfW: SOLAR.h / 2, halfH: SOLAR.w / 2, kind: 'solar', rot: 120 };
     expect(placementRejection('capital', 0, 0, [solar120], null, 0)).toBeNull();
   });
 

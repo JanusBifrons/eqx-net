@@ -155,8 +155,8 @@ export function pickEntityAt(
 }
 
 /**
- * Is GAME-space (x, y) on a structure's crane bay pad (`craneBayFor`: the
- * Capital's built-in bay, a freight dock's)? The whole pad, edge to edge
+ * Is GAME-space (x, y) on a structure's crane bay pad (`craneBayFor`: a
+ * freight dock's, the only crane building)? The whole pad, edge to edge
  * (`inCraneBay`'s parking inset is the serve rule, not the tap rule). A pad
  * is open space a ship parks on, so the Fly tap there is a helm course,
  * whatever else the pick's slop reaches (a hull parked on it, the host's

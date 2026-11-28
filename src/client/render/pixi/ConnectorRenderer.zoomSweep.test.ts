@@ -91,9 +91,15 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
     const pad = 900; // a status bar / bolt sits just above its structure
     let outside = 0;
     let total = 0;
-    const instr = (r.gfx.context as unknown as { instructions: { data: { path?: { instructions: { action?: string; data: unknown[] }[] } } }[] }).instructions;
+    const instr = (r.gfx.context as unknown as { instructions: { data: { path?: { instructions: { action: string; data: unknown[] }[] } } }[] }).instructions;
     for (const ins of instr) {
-      for (const p of ins.data.path?.instructions ?? []) {
+      const path = ins.data.path?.instructions ?? [];
+      for (let k = 0; k < path.length; k++) {
+        const p = path[k]!;
+        // Pixi opens a path that starts with a closed shape (a build-bar
+        // rect) with a bare moveTo(0, 0) it never strokes: not a drawn point.
+        const next = path[k + 1]?.action;
+        if (p.action === 'moveTo' && (next === 'rect' || next === 'roundRect' || next === 'circle')) continue;
         const x = p.data[0], y = p.data[1];
         if (typeof x !== 'number' || typeof y !== 'number') continue;
         if (p.action === 'moveTo' && x === 0 && y === 0) continue; // the empty pen start a fresh path opens with (no point is drawn there)

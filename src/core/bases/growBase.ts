@@ -22,7 +22,7 @@
  * `canConnect`, checked AS the base is built (a slot that fails is skipped), so
  * the result is buildable by construction; `growBase.test.ts` re-checks it.
  */
-import { COASTAL_DEFENCE_KINDS, getStructureKind, structureFootprintHalf, structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { COASTAL_DEFENCE_KINDS, getStructureKind, structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { RECIPES, packRecipeFor } from '../../shared-types/recipes.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
 import { keepClearBox } from '../structures/placementRules.js';
@@ -74,8 +74,11 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  27→28 (base platforms 32): a fenced deck base joins its gate roads into one road network inside the ring (`growDeckRoads.ts`).
  *  28→29 (base platforms 34): roads take no cable (no anchor link); placements unchanged.
  *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
- *  30→31 (structure shapes S2c): Reactor, Battery Bank and Solar take their option-B footprints (1038×860, 996×996, 1040×916). */
-export const BASE_GROWTH_VERSION = 31;
+ *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
+ *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
+ *  33 is the Solar's (structure shapes A-solar).
+ *  →34 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints. */
+export const BASE_GROWTH_VERSION = 34;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
@@ -105,6 +108,13 @@ const GATE_CLEAR = getStructureKind('shield_gate').footprint.w / 2 - getStructur
 
 const CONN = getStructureKind('connector');
 const CONN_HALF = CONN.footprint.h / 2;
+
+/** A kind's real footprint box (`structureHalfExtents`, what placement tests):
+ *  a live option-B kind's parts box, bigger than its catalogue `footprint`. */
+function realBox(kind: StructureKindId): { w: number; h: number } {
+  const { hw, hh } = structureHalfExtents(kind, 0);
+  return { w: 2 * hw, h: 2 * hh };
+}
 
 /** What a structure costs a generated base (minerals-equivalent). */
 export function generatedCost(kind: StructureKindId): number {
@@ -314,7 +324,6 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
 
   const B = new Builder();
   const cap = B.tryPlace({ kind: 'capital', x: 0, y: 0 });
-  const padDir = Math.sign(keepClearBox('capital', 0, 0, 0)!.y); // its crane-bay pad's side of the spine (solid to cables)
   const rowConn = new Map<number, number[]>(); // row j → connector index per column (-cols..cols, spine at 0)
   const spineAt = new Map<number, number>(); // row j → spine connector (or the Capital for j = 0)
   spineAt.set(0, cap);
@@ -344,40 +353,35 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
     if (!spineAt.has(from)) return false; // the row nearer 0 never formed
     const y = rowY.get(j) ?? nextRowY(from, Math.sign(j));
     rowY.set(j, y);
-    let spine = spineAt.get(j), col = -1; // col: this row's column 1 when the spine detoured up it
+    let spine = spineAt.get(j);
     if (spine === undefined) {
       // Spine connector at (0, y), reached through relays from the row nearer 0.
-      // Across the Capital's pad the spine detours up column 1 (its row-0
-      // leaf slot is kept free for it), then steps in to (0, y).
-      const sx = from === 0 && Math.sign(j) === padDir ? PITCH_X : 0;
-      let prev = sx === 0 ? spineAt.get(from)! : rowConn.get(0)!.find((c) => B.placements[c]!.x === sx) ?? -1;
-      if (prev < 0) return false;
+      let prev = spineAt.get(from)!;
       const prevY = rowY.get(from)!;
       const span = Math.abs(y - prevY);
       const relays = Math.max(0, Math.ceil((span - 2 * CONN_HALF) / RELAY_SPAN) - 1);
       for (let r = 1; r <= relays; r++) {
         const at = B.placed[prev]!; // and at least a cable length (edge to edge) past the last link's box
         let ry = at.y + Math.sign(j) * Math.max(Math.abs(prevY + Math.sign(j) * (span * r) / (relays + 1) - at.y), at.halfH + CONN_HALF + MIN_CABLE_LENGTH);
-        // A keep-clear pad on the spine (the Capital's crane bay, out from
-        // its +y side): the relay moves out past the pad's far side.
+        // A keep-clear pad on the spine (a dock's landing pad): the relay
+        // moves out past the pad's far side.
         for (const q of B.placed) {
           const pad = keepClearBox(q.kind, q.x, q.y, q.rot);
-          if (pad === null || Math.abs(pad.x - sx) >= pad.hw + CONN_HALF || Math.abs(ry - pad.y) >= pad.hh + CONN_HALF) continue;
+          if (pad === null || Math.abs(pad.x) >= pad.hw + CONN_HALF || Math.abs(ry - pad.y) >= pad.hh + CONN_HALF) continue;
           ry = pad.y + Math.sign(j) * (pad.hh + CONN_HALF + GAP);
         }
         // A relay pushed past a pad onto the row line is dropped: the spine
         // links the previous one directly (or the row fails, as before).
         if (Math.sign(j) * (y - ry) < 2 * CONN_HALF + linkGap('connector', 0, Math.sign(j))) continue;
-        const ri = B.placeLinked({ kind: 'connector', x: sx, y: ry }, prev);
+        const ri = B.placeLinked({ kind: 'connector', x: 0, y: ry }, prev);
         if (ri < 0) return false;
         prev = ri;
       }
-      if (sx !== 0) col = prev = B.placeLinked({ kind: 'connector', x: sx, y }, prev);
-      spine = prev < 0 ? -1 : B.placeLinked({ kind: 'connector', x: 0, y }, prev);
+      spine = B.placeLinked({ kind: 'connector', x: 0, y }, prev);
       if (spine < 0) return false;
       spineAt.set(j, spine);
     }
-    const row = col < 0 ? B.chainConnectors(spine, PITCH_X, PITCH_X, y, cols) : [col, ...B.chainConnectors(col, 2 * PITCH_X, PITCH_X, y, cols - 1)];
+    const row = B.chainConnectors(spine, PITCH_X, PITCH_X, y, cols);
     row.push(...B.chainConnectors(spine, -PITCH_X, -PITCH_X, y, cols));
     rowConn.set(j, row);
     return true;
@@ -385,40 +389,42 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
 
   // Fill leaf slots, biggest first (they need the room), nearest rows first.
   const queue = [...normal].sort((a, b) => {
-    const fa = structureFootprintHalf(a.kind), fb = structureFootprintHalf(b.kind);
-    return fb.hw * fb.hh - fa.hw * fa.hh;
+    const fa = realBox(a.kind), fb = realBox(b.kind);
+    return fb.w * fb.h - fa.w * fa.h;
   });
   const used = new Set<string>();
   let rowCursor = 0;
   const left = tallestFrom(queue.map((w) => w.kind));
   addRow(0);
-  used.add(`${rowConn.get(0)!.find((c) => B.placements[c]!.x === PITCH_X)}:${padDir}`); // row 0 column 1's pad-side slot: the spine detour's
   for (const [qi, w] of queue.entries()) {
     gaps.left = left[qi]!;
     let placedIt = false;
     for (let attempt = 0; attempt < 64 && !placedIt; attempt++) {
       for (const j of rowOrder) {
         for (const c of rowConn.get(j) ?? []) {
-          for (const side of [1, -1]) {
+          // -y side first (S9): with the Capital's +y pad gone, +y first stacked
+          // row 0's tallest leaves on one side and stretched the (symmetric)
+          // fence, so sol-prime's stronghold no longer fit its sector.
+          for (const side of [-1, 1]) {
             const key = `${c}:${side}`;
             if (used.has(key)) continue;
             const conn = B.placements[c]!;
-            const fp = structureFootprintHalf(w.kind);
-            if (profile.fenced && 2 * fp.hw > PITCH_X - GAP && Math.abs(conn.x) === cols * PITCH_X && cols > 2) continue; // a leaf wider than a column (a Solar) stays off a big fenced base's end columns: it would widen the fence
-            const p: GrownPlacement = { kind: w.kind, x: conn.x, y: conn.y + side * (CONN_HALF + GAP + fp.hh) };
+            const fp = realBox(w.kind);
+            if (profile.fenced && fp.w > PITCH_X - GAP && Math.abs(conn.x) === cols * PITCH_X && cols > 2) continue; // a leaf wider than a column (a Solar) stays off a big fenced base's end columns: it would widen the fence
+            const p: GrownPlacement = { kind: w.kind, x: conn.x, y: conn.y + side * (CONN_HALF + GAP + fp.h / 2) };
             // An arc-limited gun (unfenced base) faces away from the Capital.
             if (ARC_LIMITED.has(w.kind)) p.rot = p.y + side >= 0 ? 0 : 180;
             // A kind with a keep-clear apron (a dock's landing pad, on its +y
             // side) turns it away from its row, out over open space.
             else if (getStructureKind(w.kind).keepClear !== undefined && side < 0) p.rot = 180;
-            p.y = conn.y + side * (CONN_HALF + linkGap(w.kind, 0, side, p.rot ?? 0) + fp.hh);
+            p.y = conn.y + side * (CONN_HALF + linkGap(w.kind, 0, side, p.rot ?? 0) + fp.h / 2);
             if (w.recipe) p.recipe = w.recipe;
             if (w.link) p.link = w.link;
             const li = B.tryPlace(p);
             if (li < 0) continue;
             if (!B.tryLink(c, li)) { B.undoLast(); continue; }
             used.add(key);
-            gaps.side.set(`${j}:${side}`, Math.max(gaps.side.get(`${j}:${side}`) ?? 0, Math.abs(p.y - conn.y) + fp.hh));
+            gaps.side.set(`${j}:${side}`, Math.max(gaps.side.get(`${j}:${side}`) ?? 0, Math.abs(p.y - conn.y) + fp.h / 2));
             placedIt = true;
             break;
           }
@@ -442,11 +448,11 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
     if (!addRow(top)) continue;
     rowOrder.push(top);
     const spine = spineAt.get(top)!;
-    const fp = structureFootprintHalf(w.kind);
+    const fp = realBox(w.kind);
     // Its own short spine extension (relays past the link range), then the huge kind beyond it.
     const ext = B.reachOut(spine, reach);
     if (ext < 0) continue;
-    const p: GrownPlacement = { kind: w.kind, x: 0, y: B.placements[ext]!.y + CONN_HALF + linkGap(w.kind, 0, 1) + fp.hh };
+    const p: GrownPlacement = { kind: w.kind, x: 0, y: B.placements[ext]!.y + CONN_HALF + linkGap(w.kind, 0, 1) + fp.h / 2 };
     if (w.recipe) p.recipe = w.recipe;
     const li = B.tryPlace(p);
     if (li >= 0 && !B.tryLink(ext, li)) B.undoLast();
@@ -544,8 +550,8 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
       if (hubs.length >= hubsNeeded) break;
     }
     const byArea = [...posts].sort((a, b) => {
-      const fa = structureFootprintHalf(a.kind), fb = structureFootprintHalf(b.kind);
-      return fb.hw * fb.hh - fa.hw * fa.hh;
+      const fa = realBox(a.kind), fb = realBox(b.kind);
+      return fb.w * fb.h - fa.w * fa.h;
     });
     const seated = new Array<boolean>(byArea.length).fill(false);
     const seat = (h: { hub: number; sideX: number; y: number }, slot: number): void => {

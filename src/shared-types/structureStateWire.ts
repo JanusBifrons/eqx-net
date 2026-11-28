@@ -204,7 +204,30 @@ export const STRUCTURE_DEFAULTS = {
   prodQ0: 0,
   prodQ1: 0,
   bpAvail: 0,
+  ammoFill: 0,
+  fuelFill: 0,
+  stunFill: 0,
 } as const;
+
+/**
+ * Structure-shapes S10 — gauge levels (`ammoFill`, `fuelFill`, `stunFill`)
+ * ride the row as whole steps of 1/GAUGE_STEPS, so a draining gauge patches
+ * the row at most GAUGE_STEPS times, not per shot / pulse / tick. Rounded UP:
+ * anything left reads at least one step; only nothing reads 0. One byte each,
+ * and an unset (0) field is never encoded. Both sides use these (#15).
+ */
+export const GAUGE_STEPS = 16;
+
+/** The gauge byte for `value` of `max` (0..GAUGE_STEPS; NaN / no max ⇒ 0). */
+export function encodeGaugeSteps(value: number, max: number): number {
+  if (!(max > 0) || !(value > 0)) return 0;
+  return Math.min(GAUGE_STEPS, Math.ceil((value / max) * GAUGE_STEPS - 1e-9));
+}
+
+/** The 0..1 level a gauge byte carries. */
+export function decodeGaugeSteps(v: number | undefined): number {
+  return v !== undefined && v > 0 ? Math.min(1, v / GAUGE_STEPS) : 0;
+}
 
 /** Storage fill gauge: `fillPct` moves in whole steps of this many percent,
  *  so a hold filling or emptying patches the row a few times, not per unit. */
@@ -395,7 +418,8 @@ export interface StructureStateView {
   prodMissing?: number;
   bpRuns?: number;
   bpQuality?: number;
-  /** Loop 3L — the loaded cycle's progress byte (`encodeProdFrac`). */
+  /** Loop 3L — the loaded cycle's progress byte (`encodeProdFrac`); a
+   *  Research Lab's job progress (S10). */
   prodFrac?: number;
   /** Loop 3R — a Shipyard's bay + queued byte (`encodeProdBay`). */
   prodBay?: number;
@@ -432,6 +456,15 @@ export interface StructureStateView {
   prodQ1?: number;
   /** Building panels B7 — blueprints in network storage (`decodeBpAvail`). */
   bpAvail?: number;
+  /** S10 — ammo-using kinds: shots left in the magazine, of the kind's
+   *  `AMMO_SHOTS_PER_UNIT` (`encodeGaugeSteps`). */
+  ammoFill?: number;
+  /** S10 — fuelled kinds (Reactor): the burning unit's pulses left, of the
+   *  kind's `fuelEveryPulses`; 0 when unfuelled (`encodeGaugeSteps`). */
+  fuelFill?: number;
+  /** S10 — shield emitters: the longest stun left on any of its walls, of
+   *  `SHIELD_WALL_STUN_MS` (`encodeGaugeSteps`); 0 = not stunned. */
+  stunFill?: number;
   connTo: { readonly length: number; at(i: number): number | undefined };
   /** 0d slice 6 — per `connTo` entry, the packed socket pair
    *  (`encodeConnSock`). Optional so a row without it reads as no sockets. */

@@ -37,6 +37,9 @@ import { writeRigClipRow } from '../../../src/server/structures/structureRigClip
 import type { StructureRecord } from '../../../src/server/structures/StructureRegistry.js';
 import { writeConnToRow } from '../../../src/server/structures/structureStateRows.js';
 import { CABLE_NO_SOCKET, Connection } from '../../../src/core/structures/Connection.js';
+import { writeGaugeRow } from '../../../src/server/structures/structureStateRows.js';
+import { GAUGE_STEPS, encodeGaugeSteps } from '../../../src/shared-types/structureStateWire.js';
+import { encodeProdFrac } from '../../../src/shared-types/production.js';
 
 function row(fields: Partial<StructureState> & { connTo?: number[] }): StructureState {
   const st = new StructureState();
@@ -248,5 +251,34 @@ describe('structure flags wire — lockHolding (F2, bit 8: past a uint8)', () =>
     const out = emptyStructureRow();
     decodeStructureState(c.structures.get('7')!, OWNERS, out);
     expect(out.lockHolding).toBeUndefined();
+  });
+});
+
+describe('structure room-state wire — S10 gauge fields survive the schema', () => {
+  it('ammoFill / fuelFill / stunFill and a lab prodFrac round-trip through the encoder', () => {
+    const turret = new StructureState();
+    writeGaugeRow({ kind: 'missile_turret', ammo: 3 } as StructureRecord, turret, 0);
+    const reactor = new StructureState();
+    writeGaugeRow({ kind: 'reactor', fueled: true, fuelTimer: 5 } as StructureRecord, reactor, 0);
+    const pylon = new StructureState();
+    writeGaugeRow({ kind: 'shield_pylon' } as StructureRecord, pylon, 2500);
+    const lab = new StructureState();
+    lab.prodFrac = encodeProdFrac(0.5);
+    const c = roundTrip({ '1': turret, '2': reactor, '3': pylon, '4': lab });
+    const read = (k: string, kind: string) => {
+      const out = emptyStructureRow();
+      decodeStructureState(c.structures.get(k)!, OWNERS, out, kind);
+      return out;
+    };
+    expect(c.structures.get('1')!.ammoFill).toBe(encodeGaugeSteps(3, 8));
+    expect(read('1', 'missile_turret').ammoFill).toBe(encodeGaugeSteps(3, 8) / GAUGE_STEPS);
+    expect(read('2', 'reactor').fuelFill).toBeGreaterThan(0);
+    expect(read('3', 'shield_pylon').stunFill).toBe(0.5);
+    expect(read('4', 'research_lab').prodFrac).toBeCloseTo(0.5, 2);
+    // A row with none of them encodes none (no bytes on an idle base).
+    const idle = read('4', 'research_lab');
+    expect(idle.ammoFill).toBeUndefined();
+    expect(idle.fuelFill).toBeUndefined();
+    expect(idle.stunFill).toBeUndefined();
   });
 });

@@ -61,10 +61,10 @@ describe('structure rotation — 30° steps (base platforms 15)', () => {
     expect(structureHalfExtents('solar', 150)).toEqual({ hw: 520, hh: 458 });
   });
 
-  it('a keepClear pad offset (the Capital crane bay) turns by the real 30° angle; quarter turns stay exact', () => {
-    const at0 = { ...keepClearBox('capital', 0, 0, 0)! };
-    const at90 = { ...keepClearBox('capital', 0, 0, 90)! };
-    const at30 = { ...keepClearBox('capital', 0, 0, 30)! };
+  it('a keepClear pad offset (the freight dock pad; the only pad kind since S9) turns by the real 30° angle; quarter turns stay exact', () => {
+    const at0 = { ...keepClearBox('freight_dock', 0, 0, 0)! };
+    const at90 = { ...keepClearBox('freight_dock', 0, 0, 90)! };
+    const at30 = { ...keepClearBox('freight_dock', 0, 0, 30)! };
     // Quarter turn: (x, y) → (−y, x), exactly.
     expect(at90.x).toBe(-at0.y);
     expect(at90.y).toBe(at0.x);
