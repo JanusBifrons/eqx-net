@@ -155,7 +155,9 @@ describe('growBase — valid under the real building rules', () => {
     }
   });
 
-  it("no structure stands on a landing pad (freight dock or Capital crane bay), across many seeds", () => {
+  // structure-shapes S9: the freight dock is the only landing-pad kind (the
+  // Capital takes cargo by hover drop, no pad), so only docks are checked.
+  it("no structure stands on a freight dock's landing pad, and the Capital has none, across many seeds", () => {
     let docks = 0;
     let capitals = 0;
     for (const tier of ['outpost', 'settlement', 'stronghold', 'citadel'] as const) {
@@ -163,9 +165,9 @@ describe('growBase — valid under the real building rules', () => {
         for (let seed = 1; seed <= 12; seed++) {
           const b = growBase(profile(tier, role, seed % 2 === 0), seed * 977 + 13, ['asteroid', 'nebula', 'minerals']);
           b.placements.forEach((d, di) => {
-            if (d.kind === 'capital') capitals++;
-            else if (d.kind === 'freight_dock') docks++;
-            else return;
+            if (d.kind === 'capital') { capitals++; expect(keepClearBox(d.kind, d.x, d.y, d.rot ?? 0)).toBeNull(); return; }
+            if (d.kind !== 'freight_dock') return;
+            docks++;
             const pad = { ...keepClearBox(d.kind, d.x, d.y, d.rot ?? 0)! };
             b.placements.forEach((o, oi) => {
               if (oi === di) return;
@@ -250,5 +252,26 @@ describe('growBase — minimum cable length (owner: keep buildings apart)', () =
         expect(bank || bats >= want, `${s.key}/${p.baseId} batteries ${bats}`).toBe(true);
       }
     }
+  });
+});
+
+// S4 (structure shapes): a live option-B kind's footprint is its parts box
+// (`structureHalfExtents`), bigger than the catalogue box. The rows layout
+// spaced leaves by the catalogue box, so a Miner overlapped its connector in
+// every slot and the 64-try loop ran for ~20 s on the server's main thread
+// (thornfield/b1 at boot) before giving up.
+describe('row bases leave room for the real footprint', () => {
+  it('every galaxy mining base grows as many Miners in rows as on the deck', () => {
+    const miners = (g: GrownBase): number => g.placements.filter((q) => q.kind === 'miner').length;
+    let any = 0;
+    for (const s of GALAXY_SECTORS) {
+      for (const p of galaxyBasePlan(s.key)) {
+        if (p.profile.role !== 'mining') continue;
+        const want = miners(growBase(p.profile, p.seed, s.features ?? [], { deck: true }));
+        expect(miners(growBase(p.profile, p.seed, s.features ?? [])), `${s.key}/${p.baseId}`).toBe(want);
+        any += want;
+      }
+    }
+    expect(any).toBeGreaterThan(0);
   });
 });

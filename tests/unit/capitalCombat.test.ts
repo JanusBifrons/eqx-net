@@ -53,12 +53,12 @@ describe('naval guns follow the WW2 calibre ratios', () => {
 
 describe('capital mounts', () => {
   for (const id of CAPITALS) {
-    it(`${id}: every gun fires its calibre's weapon; AA mounts fire laser bolts from 4 barrels`, () => {
+    it(`${id}: every gun fires its calibre's weapon; AA mounts fire aa_bolt (long-reach AA) from 4 barrels`, () => {
       const kind = getShipKind(id);
       expect(kind.mounts.length).toBeGreaterThan(0);
       expect(kind.mounts.some((m) => m.size === 'AA')).toBe(true);
       for (const m of kind.mounts) {
-        if (m.size === 'AA') { expect(m.weaponId).toBe('laser'); expect(m.barrels).toBe(4); continue; }
+        if (m.size === 'AA') { expect(m.weaponId).toBe('aa_bolt'); expect(m.barrels).toBe(4); continue; }
         expect(m.weaponId).toBe(`naval_${m.size!.toLowerCase()}`);
       }
     });

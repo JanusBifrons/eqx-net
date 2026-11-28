@@ -11,6 +11,15 @@
 import { z } from 'zod';
 import { GOOD_IDS } from './goods.js';
 import { ALIEN_GATE_SEAL_APOTHEM, ALIEN_GATE_SEAL_SPANS, alienGateSealSpan } from './alienGateSeal.js';
+import { HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_TOWER_CENTERS, HEX_TOWER_SIDE, onHexFloor, type PadFloor } from './teleportPadFloor.js';
+
+// The pad floors, the hex chamber, the closing push and the arrival turn live
+// in `teleportPadFloor.ts` (S7, the 600-line cap); re-exported here.
+export {
+  HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
+  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
+  type PadFloor,
+} from './teleportPadFloor.js';
 
 export const TELEPORTER_KINDS = ['teleporter', 'teleporter_large', 'alien_gate', 'pocket_pad'] as const;
 export type TeleporterKind = (typeof TELEPORTER_KINDS)[number];
@@ -34,8 +43,14 @@ export function isFreeTeleporterKind(kind: string | null | undefined): kind is '
 }
 
 export interface PadSpec {
-  /** Radius of the open pad: a ship whose centre is inside it rides. */
+  /** Size of the open floor: a ship whose centre is on it rides. A `square`
+   *  floor's half side; a `hex` floor's inradius (the wall band's inner face). */
   readonly padRadius: number;
+  /** The floor's shape (`teleportPadFloor.ts`): `onPad`, the push and the
+   *  towers read it. */
+  readonly floor: PadFloor;
+  /** Half the doorway at each local ±y end (`padDoorwayHalf`). */
+  readonly doorHalf: number;
   /** Weight the pad's own hold carries. */
   readonly padCapacity: number;
   /** Side of each corner post (the solid parts; ships enter between them).
@@ -48,16 +63,28 @@ export interface PadSpec {
 /**
  * Pad sizes. A small pad fits a squad of small ships plus one medium or large
  * hull squeezed in; a large pad is sized for capital ships to come.
+ *
+ * Structure shapes S7: the small pad is the one-hex CHAMBER (`floor: 'hex'`,
+ * `teleportPadFloor.ts`): floor inradius 439, walls out to the 519 keep line
+ * (`padHalfExtent` = padRadius + post), six corner towers, a 320 doorway in
+ * each flat ±y side. The doorway is explicit (`doorHalf`), no longer half the
+ * pad. The large pad stays the square chamber until its own slice.
  */
 export const PAD_SPECS: Readonly<Record<TeleporterKind, PadSpec>> = Object.freeze({
-  teleporter: { padRadius: 320, padCapacity: 400, post: 80, posts: 4 },
-  teleporter_large: { padRadius: 900, padCapacity: 4000, post: 160, posts: 8 },
+  teleporter: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 400, post: HEX_TOWER_SIDE, posts: 6 },
+  teleporter_large: { padRadius: 900, floor: 'square', doorHalf: 450, padCapacity: 4000, post: 160, posts: 8 },
   // v4 A — bigger than a small pad; no hold (alien gates carry ships only).
-  // Redesign A3 — no posts: its inner ring seals it (`alienGateSeal.ts`).
-  alien_gate: { padRadius: 640, padCapacity: 0, post: 100, posts: 0 },
-  // W1b — a small pad's size; ships only.
-  pocket_pad: { padRadius: 320, padCapacity: 0, post: 80, posts: 4 },
+  // Redesign A3 — no posts: its inner ring seals it (`alienGateSeal.ts`); it
+  // rides everyone inside that round seal (`isRoundPadKind`), not this floor.
+  alien_gate: { padRadius: 640, floor: 'square', doorHalf: 320, padCapacity: 0, post: 100, posts: 0 },
+  // W1b — the small pad's chamber; ships only.
+  pocket_pad: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 0, post: HEX_TOWER_SIDE, posts: 6 },
 });
+
+/** S7 — a pad kind whose floor is the one-hex chamber (`floor: 'hex'`). */
+export function isHexPadKind(kind: string | null | undefined): kind is 'teleporter' | 'pocket_pad' {
+  return isTeleporterKind(kind) && PAD_SPECS[kind].floor === 'hex';
+}
 
 // ── Charge ──────────────────────────────────────────────────────────────────
 
@@ -222,45 +249,53 @@ export function isPadChamberKind(kind: string | null | undefined): kind is 'tele
 
 /**
  * Half-width of a chamber's doorway (local x; the doorways are the local ±y
- * ends). Derived from the pad, not tuned: each doorway shuts with two sliding
- * leaves, each half the doorway long, and an open leaf slides its whole length
- * into the wall stub between the doorway and the corner tower. That stub runs
- * from the doorway edge to the tower's inner face (|x| = padRadius), so the
- * widest doorway whose leaves clear it completely is half the pad side:
- * padRadius / 2 each way of the centre line. 320 wide on the 800 pads (the
+ * ends): the pad's explicit `doorHalf`. 320 wide on the small pads (the
  * biggest non-capital hull, a cruiser, is 260 across with its shield) and 900
  * on the large pad; no capital fits on either pad. A ship-scale test checks
- * every hull against it (invariant #18).
+ * every hull against it (invariant #18). On the square chamber it is half the
+ * pad side, so an open leaf (half the doorway long) slides wholly into the
+ * stub beside the doorway. On the hex chamber that stub is only 71 u: today's
+ * leaves overlap the corner towers when open until the telescoping leaves.
  */
 export function padDoorwayHalf(kind: TeleporterKind): number {
-  return PAD_SPECS[kind].padRadius / 2;
+  return PAD_SPECS[kind].doorHalf;
 }
 
-/** Outward side of a pad post's socket face: 0 bottom (−y), 1 right (+x),
- *  2 top (+y), 3 left (−x). */
-export type PadSide = 0 | 1 | 2 | 3;
+/** A unit outward normal (a post's socket face). */
+type Normal = readonly [number, number];
 
 interface PostLayout {
   readonly pts: ReadonlyArray<readonly [number, number]>;
-  readonly sides: readonly PadSide[];
+  readonly normals: readonly Normal[];
 }
 
 /** The Ancients' gate has no posts (redesign A3). */
-const NO_POSTS: PostLayout = Object.freeze({ pts: Object.freeze([]), sides: Object.freeze([]) });
+const NO_POSTS: PostLayout = Object.freeze({ pts: Object.freeze([]), normals: Object.freeze([]) });
 
-/** A chamber's towers: the four corners, and any more spread evenly along the
- *  two side walls (local ±x), never on the doorway ends (±y). Each corner
- *  tower takes the side its perimeter run starts on, as the ring does. */
+/** Square-chamber socket faces: bottom (−y), right (+x), top (+y), left (−x). */
+const SIDE_NORMALS: readonly Normal[] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+/** The hex chamber's towers (`HEX_TOWER_CENTERS`), each facing straight out. */
+const HEX_POSTS: PostLayout = Object.freeze({
+  pts: HEX_TOWER_CENTERS,
+  normals: Object.freeze(HEX_TOWER_CENTERS.map(([x, y]) => { const l = Math.hypot(x, y); return Object.freeze([x / l, y / l] as const); })),
+});
+
+/** A chamber's towers. Square floor: the four corners, and any more spread
+ *  evenly along the two side walls (local ±x), never on the doorway ends
+ *  (±y); each corner tower faces the side its perimeter run starts on. Hex
+ *  floor: the six corners (`HEX_TOWER_CENTERS`), each facing out radially. */
 function chamberLayout(k: TeleporterKind, h: number): PostLayout {
+  if (PAD_SPECS[k].floor === 'hex') return HEX_POSTS;
   const perWall = Math.max(0, Math.round((PAD_SPECS[k].posts - 4) / 2));
   const step = (2 * h) / (perWall + 1);
   const pts: Array<readonly [number, number]> = [[-h, -h], [h, -h]];
-  const sides: PadSide[] = [0, 1];
+  const sides: number[] = [0, 1];
   for (let i = 1; i <= perWall; i++) { pts.push([h, -h + i * step]); sides.push(1); }
   pts.push([h, h], [-h, h]);
   sides.push(2, 3);
   for (let i = 1; i <= perWall; i++) { pts.push([-h, h - i * step]); sides.push(3); }
-  return { pts, sides };
+  return { pts, normals: sides.map((s) => SIDE_NORMALS[s]!) };
 }
 
 const POST_LAYOUT: Readonly<Record<TeleporterKind, PostLayout>> = (() => {
@@ -273,9 +308,10 @@ const POST_LAYOUT: Readonly<Record<TeleporterKind, PostLayout>> = (() => {
   return out;
 })();
 
-/** The side each post's cable socket faces (parallel to `padPostCenters`). */
-export function padPostSides(kind: TeleporterKind): readonly PadSide[] {
-  return POST_LAYOUT[kind].sides;
+/** The unit outward normal each post's cable socket faces (parallel to
+ *  `padPostCenters`): a square chamber's side normal, a hex chamber's radius. */
+export function padPostNormals(kind: TeleporterKind): readonly Normal[] {
+  return POST_LAYOUT[kind].normals;
 }
 
 /** Centres of a pad's posts (a chamber's towers), local frame, in perimeter
@@ -284,8 +320,9 @@ export function padPostCenters(kind: TeleporterKind): ReadonlyArray<readonly [nu
   return POST_LAYOUT[kind].pts;
 }
 
-/** The pad is the square |dx|, |dy| ≤ padRadius inside the posts, in the
- *  pad's local frame: a chamber turned by `angle` (rad) turns its floor too.
+/** The pad is its floor inside the walls, in the pad's local frame: the
+ *  square |dx|, |dy| ≤ padRadius, or the flat-top hex of inradius padRadius
+ *  (`floor: 'hex'`). A chamber turned by `angle` (rad) turns its floor too.
  *  The Ancients' gate (redesign A3) rides everyone inside its seal: the disc
  *  of radius `ALIEN_GATE_SEAL_APOTHEM`, so `angle` does not matter. */
 export function onPad(kind: TeleporterKind, cx: number, cy: number, x: number, y: number, angle = 0): boolean {
@@ -298,6 +335,7 @@ export function onPad(kind: TeleporterKind, cx: number, cy: number, x: number, y
     dy = -dx * s + dy * c;
     dx = lx;
   }
+  if (PAD_SPECS[kind].floor === 'hex') return onHexFloor(r, dx, dy);
   return Math.abs(dx) <= r && Math.abs(dy) <= r;
 }
 
@@ -308,7 +346,8 @@ export function isRoundPadKind(kind: string | null | undefined): kind is 'alien_
 }
 
 /** The closing push's `half` for a pad (`PadForceField.half`): the seal's
- *  apothem on a round pad, else the square pad's half side. */
+ *  apothem on a round pad, else the floor's padRadius (a square's half side,
+ *  a hex's inradius; on a hex `padPushDir` takes the width at the ship). */
 export function padPushHalf(kind: TeleporterKind): number {
   return isRoundPadKind(kind) ? ALIEN_GATE_SEAL_APOTHEM : PAD_SPECS[kind].padRadius;
 }
@@ -327,73 +366,6 @@ export function padIrisSpanCount(kind: TeleporterKind): number {
 export function padIrisSpanLocal(kind: TeleporterKind, i: number, out: { ax: number; ay: number; bx: number; by: number }): void {
   if (!isRoundPadKind(kind)) throw new Error(`padIrisSpanLocal: ${kind} has no iris`);
   alienGateSealSpan(i, out);
-}
-
-// ── The doors push (T2; applied by the physics world on BOTH sides, #15) ─────
-
-/** How hard the closing iris nudges a straddling ship (world units / s²). */
-export const PAD_PUSH_ACCEL = 90;
-/** A ship is straddling while its centre is within its radius plus this of
- *  the pad edge. */
-export const PAD_PUSH_MARGIN = 20;
-
-/**
- * Which way the closing iris pushes a ship at (x, y) on a pad centred at
- * (cx, cy) with half-size `half`: straight in if its centre is on the pad,
- * straight out if not, along the nearest edge's normal. Writes a unit vector
- * to `out` and returns true; false when the ship isn't straddling the edge.
- * Pure and allocation-free: the server worker and the client's prediction
- * call the same function.
- *
- * `doorAngle` (a chamber, `isPadChamberKind`; the pad's rotation, rad):
- * the walls are solid, so a ship can only straddle a doorway. The push runs
- * along the doorway axis (local y) only, never sideways into a wall, and
- * only for a ship whose centre is within the pad's width across that axis.
- * Absent: the open square pad.
- *
- * `round` (the Ancients' gate, `isRoundPadKind`; redesign A3): the edge is
- * the circle of radius `half` (its seal, `padPushHalf`), and the push runs
- * along the radius, in or out.
- */
-export function padPushDir(
-  cx: number, cy: number, half: number, x: number, y: number, shipRadius: number, out: { x: number; y: number },
-  doorAngle?: number, round = false,
-): boolean {
-  const dx = x - cx;
-  const dy = y - cy;
-  if (doorAngle !== undefined) return doorwayPushDir(dx, dy, half, shipRadius, doorAngle, out);
-  if (round) {
-    const d = Math.sqrt(dx * dx + dy * dy);
-    const depth = half - d; // > 0 inside
-    if (Math.abs(depth) > shipRadius + PAD_PUSH_MARGIN || d < 1e-6) return false;
-    const sign = depth >= 0 ? -1 : 1; // inside → toward the centre
-    out.x = (dx / d) * sign;
-    out.y = (dy / d) * sign;
-    return true;
-  }
-  const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
-  const depth = half - Math.max(ax, ay); // > 0 on the pad
-  if (Math.abs(depth) > shipRadius + PAD_PUSH_MARGIN) return false;
-  const sign = depth >= 0 ? -1 : 1; // on the pad → toward the centre
-  if (ax >= ay) { out.x = (dx >= 0 ? 1 : -1) * sign; out.y = 0; }
-  else { out.x = 0; out.y = (dy >= 0 ? 1 : -1) * sign; }
-  return true;
-}
-
-/** `padPushDir` for a chamber: along local ±y only (see there). */
-function doorwayPushDir(dx: number, dy: number, half: number, shipRadius: number, angle: number, out: { x: number; y: number }): boolean {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  const lx = dx * c + dy * s;
-  const ly = -dx * s + dy * c;
-  if (Math.abs(lx) > half) return false; // beside the chamber, not in a doorway
-  const depth = half - Math.abs(ly); // > 0 on the pad
-  if (Math.abs(depth) > shipRadius + PAD_PUSH_MARGIN) return false;
-  const d = (ly >= 0 ? 1 : -1) * (depth >= 0 ? -1 : 1); // on the pad → toward the centre
-  // Local (0, d) turned to world.
-  out.x = -s * d;
-  out.y = c * d;
-  return true;
 }
 
 // ── T3 — pairing across sectors ─────────────────────────────────────────────

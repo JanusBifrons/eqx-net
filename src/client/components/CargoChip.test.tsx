@@ -78,7 +78,7 @@ describe('CargoChip (P1a-1)', () => {
     expect(screen.getByTestId('cargo-depositing').getAttribute('data-deposit-waiting')).toBe('1');
   });
 
-  // Hostile review of the Capital crane bay take: during the hold the bar
+  // Hostile review of the (pre-S9) Capital crane bay take: during the hold the bar
   // FILLED under an unchanged "226/526", which reads as the hold filling.
   const fillWidth = (): string => screen.getByTestId('cargo-deposit-fill').style.width;
 

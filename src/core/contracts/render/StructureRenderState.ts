@@ -78,6 +78,12 @@ export interface StructureRenderState {
   /** Storage — how full the hold is, percent in steps of 10 (the vault's
    *  silos / the cargo bay's containers light up); undefined ⇒ empty. */
   fillPct?: number;
+  /** Structure-shapes S10 gauges, 0..1 in steps of 1/GAUGE_STEPS; undefined ⇒
+   *  empty / none. An ammo-using kind's magazine; a fuelled kind's burning
+   *  unit (undefined when unfuelled); a shield emitter's stun left. */
+  ammoFill?: number;
+  fuelFill?: number;
+  stunFill?: number;
   /** WS-9 (R2.12) — minerals stored at this structure (the Capital's bank). Drives
    *  the world-space capital resource readout. Undefined ⇒ not surfaced. */
   minerals?: number;
@@ -104,7 +110,8 @@ export interface StructureRenderState {
   recipe?: number;
   prodState?: number;
   prodMissing?: number;
-  /** Loop 3L — the loaded cycle's progress, 0..1 (undefined = none). */
+  /** Loop 3L — the loaded cycle's progress, 0..1 (undefined = none); a
+   *  Research Lab's job progress (S10). */
   prodFrac?: number;
   /** Loop 3R — the slipway bay of a Shipyard's current build (undefined =
    *  bay 0, the bow) and how many builds are queued behind it (undefined = 0). */

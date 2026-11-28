@@ -23,11 +23,11 @@ export interface TeleportRoom {
   ownTeleporters(owner: string): StructureRecord[];
   /** v4 H — every structure in this room (link lookups). */
   structures(): Iterable<StructureRecord>;
-  /** Who is on `from`'s pad right now (offsets from its centre). Both ends of
+  /** Who is on `from`'s pad right now (pad-local offsets). Both ends of
    *  a jump are collected BEFORE either is dispatched, so nobody rides twice. */
   collectRiders(from: StructureRecord): RiderBatch;
   /**
-   * Send a collected batch to `toRoom`'s pad `to` (same offsets). Pilots leave
+   * Send a collected batch to `toRoom`'s pad `to` (offsets turned into its frame). Pilots leave
    * by an instant transit; parked hulls are rebuilt on the far side; NPC bots
    * move through their director (a bot no director owns stays behind).
    */
@@ -63,7 +63,9 @@ export interface HandedOffHull extends FleetSavedShip {
   arrival: 'warp' | 'teleport';
 }
 
-/** Everything on one pad at the swap, as offsets from the pad's centre. */
+/** Everything on one pad at the swap, as offsets from the pad's centre in the
+ *  pad's LOCAL frame (un-turned by its rotation; hull headings and velocities
+ *  too), so the far pad's turn decides where each rider lands (S7). */
 export interface RiderBatch {
   pilots: Array<{ playerId: string; dx: number; dy: number }>;
   hulls: Array<{

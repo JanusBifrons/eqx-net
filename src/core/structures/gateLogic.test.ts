@@ -30,6 +30,7 @@ import {
   GATE_SPAN_THICKNESS,
   emitterAnchor,
   gateColliderBoxes,
+  gateColliderParts,
   gateColliderPolygons,
   gateGapHalf,
   gateTypeOf,
@@ -38,13 +39,14 @@ import {
   localToWorld,
   worldToLocal,
 } from './gateGeometry.js';
-import { STRUCTURE_KINDS } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_KINDS, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 import { GATE_DEPTH, GATE_POSTS, GATE_POST_W } from '../../shared-types/structureKinds/gatePosts.js';
 import { RECIPES } from '../../shared-types/recipes.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { tuningFor } from '../../shared-types/shipScale/lookup.js';
-import { SHIPYARD_KEEL_X } from '../articulation/rigs/heavyIndustry.js';
-import { PAD_SPECS, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
+import { SHIPYARD_BAY_COUNT, SHIPYARD_KEEL_X, SHIPYARD_SLIP_HALF_W, SHIPYARD_SLIP_X0, shipyardBayKeel } from '../articulation/rigs/heavyIndustry.js';
+import { PAD_SPECS, isHexPadKind, onHexFloor, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
 
 const TICK = 100;
 const R = 14; // a fighter-sized ship
@@ -318,35 +320,71 @@ describe('Shield Airlock logic', () => {
   });
 });
 
-describe('Shipyard collider (loop 3M): the slipway is open from the keel out of the bow', () => {
+describe('Shipyard collider (loop 3M, structure shapes S5): the slipway is open from the keel out of the bow', () => {
   const { w, h } = STRUCTURE_KINDS.shipyard.footprint;
-  const boxes = gateColliderBoxes('shipyard')!;
+  const half = structureFootprintHalf('shipyard');
+  const parts = gateColliderParts('shipyard')!;
   const yardHulls = Object.values(RECIPES).flatMap((r) =>
     r.processors.includes('shipyard') ? r.outputs.flatMap((o) => ('hull' in o ? [o.hull] : [])) : []);
-  /** Distance from (x, y) to the nearest solid part (0 inside one). */
+  /** Distance from (x, y) to the nearest solid part (0 inside one). Parts are convex CCW. */
   const clearance = (x: number, y: number): number => {
     let d = Infinity;
-    for (const b of boxes) {
-      const dx = Math.max(0, Math.abs(x - b.cx) - b.hw), dy = Math.max(0, Math.abs(y - b.cy) - b.hh);
-      d = Math.min(d, Math.hypot(dx, dy));
+    for (const p of parts) {
+      let inside = true, edge = Infinity;
+      for (let i = 0; i < p.length; i++) {
+        const a = p[i]!, b = p[(i + 1) % p.length]!;
+        const ex = b.x - a.x, ey = b.y - a.y;
+        if (ex * (y - a.y) - ey * (x - a.x) < 0) inside = false;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey)));
+        edge = Math.min(edge, Math.hypot(x - a.x - t * ex, y - a.y - t * ey));
+      }
+      d = Math.min(d, inside ? 0 : edge);
     }
     return d;
   };
 
-  it('its parts sit inside the footprint; the stern and both sides stay solid', () => {
-    for (const b of boxes) {
-      expect(Math.abs(b.cx) + b.hw).toBeLessThanOrEqual(w / 2 + 1e-9);
-      expect(Math.abs(b.cy) + b.hh).toBeLessThanOrEqual(h / 2 + 1e-9);
+  it('the collider is the option-B parts: the frame plus the two corner wedges', () => {
+    expect(STRUCTURE_B_SHAPES_LIVE.has('shipyard')).toBe(true);
+    expect(parts).toEqual(structureParts('shipyard'));
+    expect(parts.length).toBe(5);
+  });
+
+  it('parity: the frame boxes are the footprint yard minus the slip (SHIPYARD_SLIP_* constants)', () => {
+    const hw = w / 2, hh = h / 2, sideH = (hh - SHIPYARD_SLIP_HALF_W) / 2, sideW = (hw - SHIPYARD_SLIP_X0) / 2;
+    expect(gateColliderBoxes('shipyard')!.slice(0, 3)).toEqual([
+      { cx: (-hw + SHIPYARD_SLIP_X0) / 2, cy: 0, hw: (SHIPYARD_SLIP_X0 + hw) / 2, hh },
+      { cx: SHIPYARD_SLIP_X0 + sideW, cy: SHIPYARD_SLIP_HALF_W + sideH, hw: sideW, hh: sideH },
+      { cx: SHIPYARD_SLIP_X0 + sideW, cy: -(SHIPYARD_SLIP_HALF_W + sideH), hw: sideW, hh: sideH },
+    ]);
+  });
+
+  it('its parts sit inside the footprint (the parts bbox); the stern, both sides and both wedges stay solid', () => {
+    for (const p of parts) for (const v of p) {
+      expect(Math.abs(v.x)).toBeLessThanOrEqual(half.hw + 1e-9);
+      expect(Math.abs(v.y)).toBeLessThanOrEqual(half.hh + 1e-9);
     }
+    expect(half).toEqual({ hw: w / 2, hh: 504 });
     expect(clearance(-w / 2 + 1, 0), 'stern headhouse').toBe(0);
     expect(clearance(0, h / 2 - 1), 'port side').toBe(0);
     expect(clearance(0, -h / 2 + 1), 'starboard side').toBe(0);
+    expect(clearance(0, 450), 'parts store').toBe(0);
+    expect(clearance(0, -450), 'control room').toBe(0);
   });
 
   it('the yard-built sub-caps fit the slip; the Barge (a capital) does not', () => {
     for (const k of ['interceptor', 'gunship', 'heavy']) expect(yardHulls).toContain(k);
     for (const k of ['interceptor', 'gunship', 'heavy']) expect(shipyardSlipFits(k), k).toBe(true);
     expect(shipyardSlipFits('barge')).toBe(false);
+  });
+
+  it('every hull that fits, shield bubble and all, spawns clear of every solid part in each bay', () => {
+    for (const kind of yardHulls.filter(shipyardSlipFits)) {
+      const r = getShipKind(kind).radius + tuningFor(kind).shieldPad;
+      for (let bay = 0; bay < SHIPYARD_BAY_COUNT; bay++) {
+        const k = shipyardBayKeel(bay);
+        expect(clearance(k.x, k.y), `${kind} in bay ${bay}`).toBeGreaterThan(r);
+      }
+    }
   });
 
   it('every hull that fits, shield bubble and all, clears the frame from the keel to past the bow', () => {
@@ -360,7 +398,8 @@ describe('Shipyard collider (loop 3M): the slipway is open from the keel out of 
 });
 
 describe('teleporter chamber colliders (redesign T1)', () => {
-  const CHAMBERS = ['teleporter', 'teleporter_large', 'pocket_pad'] as const;
+  const CHAMBERS = ['teleporter_large'] as const; // square; the hex chambers below
+  const HEX_CHAMBERS = ['teleporter', 'pocket_pad'] as const;
   /** Is world-offset point (x, y) inside one of the flat world-axis boxes? */
   const hit = (boxes: Float32Array, x: number, y: number): boolean => {
     for (let i = 0; i < boxes.length; i += 4) {
@@ -398,6 +437,57 @@ describe('teleporter chamber colliders (redesign T1)', () => {
         }
         // A ship flies straight through along local y: nothing on the centre line.
         for (let t = -half - 50; t <= half + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
+      });
+    }
+  }
+
+  /** Is (x, y) inside a convex CCW part turned by (c, s)? */
+  const inPart = (part: ReadonlyArray<{ x: number; y: number }>, c: number, s: number, x: number, y: number): boolean => {
+    for (let i = 0; i < part.length; i++) {
+      const p = part[i]!, q = part[(i + 1) % part.length]!;
+      const px = p.x * c - p.y * s, py = p.x * s + p.y * c, qx = q.x * c - q.y * s, qy = q.x * s + q.y * c;
+      if ((qx - px) * (y - py) - (qy - py) * (x - px) < -1e-6) return false;
+    }
+    return true;
+  };
+
+  for (const kind of HEX_CHAMBERS) {
+    const r = PAD_SPECS[kind].padRadius, outer = padHalfExtent(kind), door = padDoorwayHalf(kind);
+    const band = (r + outer) / 2;
+    it(`${kind} (S7 hex): the collider IS the B shape (one source, both mirrors)`, () => {
+      expect(gateColliderParts(kind)).toBe(gateColliderParts(kind, true));
+      expect(structureParts(kind)).toEqual(gateColliderParts(kind));
+    });
+    it(`${kind} (S7 hex): inside the hull; walls and stubs off the floor (towers fill its corner tips)`, () => {
+      expect(isHexPadKind(kind)).toBe(true);
+      expect(gateColliderBoxes(kind)).toBeNull();
+      for (const part of gateColliderParts(kind)!) {
+        for (const p of part) {
+          expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual((2 * outer) / Math.sqrt(3) + 1e-6);
+          if (part.length === 4) expect(onHexFloor(r - 1e-6, p.x, p.y)).toBe(false);
+        }
+      }
+    });
+    for (const [deg, angle] of [[0, 0], [30, Math.PI / 6], [90, Math.PI / 2], [180, Math.PI]] as const) {
+      it(`${kind} at ${deg}°: the hex wall is solid all round but the two doorways`, () => {
+        const parts = gateColliderParts(kind)!, boxes = gateWorldAxisBoxes(kind, angle)!;
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const w = (lx: number, ly: number): [number, number] => [lx * c - ly * s, lx * s + ly * c];
+        const solid = (lx: number, ly: number): boolean => parts.some((p) => inPart(p, c, s, ...w(lx, ly)));
+        const cr = (2 * band) / Math.sqrt(3);
+        const vx = (i: number): [number, number] => [cr * Math.cos((i * Math.PI) / 3), cr * Math.sin((i * Math.PI) / 3)];
+        for (let i = 0; i < 6; i++) {
+          const [ax, ay] = vx(i), [bx, by] = vx(i + 1);
+          for (let t = 0.01; t < 1; t += 0.02) {
+            const lx = ax + (bx - ax) * t, ly = ay + (by - ay) * t;
+            const inDoor = (i === 1 || i === 4) && Math.abs(lx) < door - 0.5;
+            if ((i === 1 || i === 4) && Math.abs(Math.abs(lx) - door) <= 0.5) continue; // on the jamb
+            expect(solid(lx, ly), `side ${i} at ${lx.toFixed(0)},${ly.toFixed(0)}`).toBe(!inDoor);
+            // The axis-box view (a superset) leaves the doorway open too at quarter turns.
+            if (inDoor && deg % 90 === 0) expect(hit(boxes, ...w(lx, ly))).toBe(false);
+          }
+        }
+        if (deg % 90 === 0) for (let t = -outer - 50; t <= outer + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
       });
     }
   }

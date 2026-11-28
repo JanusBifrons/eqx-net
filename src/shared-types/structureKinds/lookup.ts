@@ -40,12 +40,26 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
  *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
- *  →24 (structure shapes S8b): FREIGHT_DOCK loses its `keepClear` pad and
+ *  17→18 (structure-shapes S9): CAPITAL loses its crane bay `keepClear` pad
+ *  (hover drop instead). A smaller keep-clear area cannot cause an overlap,
+ *  so no kind is wiped (`STRUCTURE_KIND_WIPES[18] = []`); cables re-derive
+ *  on restore (auto-connect sweep, `socketReseat`), so the Capital's shifted
+ *  socket indices need no migration.
+ *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
+ *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
+ *  option-B parts, so their footprint grows; a saved one could overlap.
+ *  20→21 (structure shapes S5): SHIPYARD takes its option-B parts (the yard
+ *  plus two corner wedges), footprint 960×600 → 960×1008: an old yard could
+ *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`).
+ *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
+ *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
+ *  are the sibling structure-shapes slices' bumps.
+ *  →25 (structure shapes S8b): FREIGHT_DOCK loses its `keepClear` pad and
  *  goes option B (island, tubs, two cranes, hex apron); its footprint is the
  *  parts' bbox. A saved dock (or a structure on its old pad) could overlap on
- *  restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[24]`). The number
- *  is provisional: the conductor renumbers on merge. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 24;
+ *  restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[25]`); 24 is
+ *  the solar slice's bump. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 25;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

@@ -57,7 +57,8 @@ type Item = { kind: string; x: number; y: number; rot?: 0 | 90; gate?: GateState
 const core: Item[] = [
   { kind: 'capital', x: 0, y: 0 },
   { kind: 'connector', x: 420, y: 0 }, { kind: 'connector', x: -420, y: 0 },
-  // North relay past the Capital's crane bay pad (it keeps +y clear).
+  // North relay (placed when the Capital had a +y crane bay pad; no pad since
+  // structure-shapes S9, the sheet layout is kept).
   { kind: 'connector', x: 0, y: 640 }, { kind: 'connector', x: 0, y: -420 },
   { kind: 'cargo_bay', x: 700, y: 140 }, { kind: 'cargo_bay', x: 700, y: -140 }, { kind: 'cargo_bay', x: 1060, y: 140 }, { kind: 'cargo_bay', x: 1060, y: -140 },
   { kind: 'connector', x: 880, y: 0 },

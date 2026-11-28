@@ -16,7 +16,7 @@ export function depositRangeOf(kindId: string): number {
 }
 /** Is world point (x, y) "at" structure `rec` for install, repair and
  *  cargo reach? Within its `depositRangeOf` circle, or on its own crane bay
- *  (`onStructureCraneBay`: a Capital's bay lies past 400 u). Not the deposit
+ *  (`onStructureCraneBay`: a freight dock's pad). Not the deposit
  *  rule: hover deposit stays `takesHoverDeposit` + `depositRangeOf`. Alloc-free. */
 export function nearStorage(rec: Pick<StructureRecord, 'kind' | 'x' | 'y' | 'rot' | 'mirror'>, x: number, y: number): boolean {
   const r = depositRangeOf(rec.kind);
@@ -25,8 +25,9 @@ export function nearStorage(rec: Pick<StructureRecord, 'kind' | 'x' | 'y' | 'rot
 }
 /** Does storage of `kindId` take the hover deposit (hold within
  *  `depositRangeOf` for `DEPOSIT_DWELL_TICKS`)? A kind with a crane bay
- *  (`craneBayFor`: freight dock, Capital) unloads only a ship parked on its
- *  bay; other storage (Cargo Bay, Storage Vault) takes the hover deposit. */
+ *  (`craneBayFor`: the freight dock, the only one) unloads only a ship parked
+ *  on its bay; other storage (the Capital, Cargo Bay, Storage Vault) takes the
+ *  hover deposit (structure-shapes S9: the Capital lost its crane bay). */
 export function takesHoverDeposit(kindId: string): boolean {
   return craneBayFor(kindId) === null;
 }
