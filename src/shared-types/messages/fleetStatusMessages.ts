@@ -61,14 +61,42 @@ const optIdx = (n: number) => z.number().int().min(-1).max(n - 1);
 const optId = z.string().max(64).nullable();
 const optNum = z.number().finite().nullable();
 
+/** Most fleet-lock entries one ship carries (slot 14). */
+export const FLEET_STATUS_MAX_LOCKS = 4;
+/** Lock stage code of a completed lock (`LOCK_STAGE_CODE.locked`); 0 / 1 =
+ *  still building (failsafe / acquiring). */
+export const FLEET_LOCK_STAGE_LOCKED = 2;
+
+/**
+ * The pick id (the id the client's mirror and `resolveEntityPos` know) for a
+ * fire-control lock key: `s:<entityId>` → `swarm-<entityId>`, `p:<id>` →
+ * `<id>` (a pilot's ship by playerId, an AI-flown hull by shipInstanceId).
+ * The inverse of the client's `lockKeyFor` (two-sided lock:
+ * `src/client/fleet/fleetLockMarks.contract.test.ts`). Null for a key it
+ * does not know.
+ */
+export function pickIdForLockKey(key: string): string | null {
+  if (key.length < 3 || key.charCodeAt(1) !== 58 /* : */) return null;
+  const c = key.charCodeAt(0);
+  if (c === 115 /* s */) return `swarm-${key.slice(2)}`;
+  if (c === 112 /* p */) return key.slice(2);
+  return null;
+}
+
+/** One lock a fleet ship holds or is building: [target pick id, stage code]. */
+const FleetLockTupleSchema = z.tuple([z.string().min(1).max(64), z.number().int().min(0).max(FLEET_LOCK_STAGE_LOCKED)]);
+
 /**
  * One ship. Order:
  *  0 id, 1 mode idx, 2 stance idx, 3 activity idx, 4 targetId|null,
  *  5 RETIRED (was hullPct; sent null), 6 RETIRED (was morale idx; sent -1),
  *  7 squadId|null, 8 order idx (-1 none), 9 orderX|null, 10 orderY|null
  *  (move order dest), 11 escortId|null, 12 route: flat [x0,y0,x1,y1,…]
- *  (patrol) | null, 13 shieldPct (0..100 int; appended 2026-11-14, optional
- *  so an older sender still parses).
+ *  (patrol) | null, 13 shieldPct (0..100 int | null; appended 2026-11-14,
+ *  optional so an older sender still parses; null = unknown, sent only to
+ *  reach slot 14), 14 locks: [targetPickId, stageCode][] | null (appended
+ *  2026-11-28: what the ship is locking / has locked, from its fire-control
+ *  locks; Command view draws a line to each, `FleetOverlay`).
  *
  * RTS Part A (owner decision): hull % comes from room-state
  * `ShipState.health` (synced for every ship, copied onto the mirror by
@@ -91,7 +119,8 @@ const FleetStatusTupleSchema = z.tuple([
   optNum,
   optId,
   z.array(z.number().finite()).max(32).nullable(),
-  z.number().int().min(0).max(100).optional(),
+  z.number().int().min(0).max(100).nullable().optional(),
+  z.array(FleetLockTupleSchema).max(FLEET_STATUS_MAX_LOCKS).nullable().optional(),
 ]);
 
 export const FleetStatusMessageSchema = z
@@ -103,6 +132,50 @@ export const FleetStatusMessageSchema = z
 
 export type FleetStatusTuple = z.infer<typeof FleetStatusTupleSchema>;
 export type FleetStatusMessage = z.infer<typeof FleetStatusMessageSchema>;
+
+/** A decoded fleet lock: what the ship locks and whether it is complete. */
+export interface FleetLockWire {
+  /** Pick id (playerId / shipInstanceId / `swarm-<n>`). */
+  targetId: string;
+  /** True once the lock completed; false while it is still building. */
+  locked: boolean;
+}
+
+/** The lock groups shape the server's `LockSubsystem.wireFor` returns (structural). */
+export interface FleetLockGroupsView {
+  readonly length: number;
+  readonly [i: number]: { readonly l: ReadonlyArray<{ readonly t: string; readonly s: number; readonly r?: 1 }> };
+}
+
+/**
+ * Slot 14 from a ship's fire-control lock groups: one entry per distinct
+ * target (its best stage across groups), released (draining) locks skipped,
+ * at most {@link FLEET_STATUS_MAX_LOCKS}; null when there are none. `wireId`
+ * maps a pick id to the id the owner's client knows (the stream's
+ * `wireShipId`). Status stream only (2 Hz UI timer): allocates.
+ */
+export function fleetLocksSlot(
+  groups: FleetLockGroupsView | undefined,
+  wireId: (id: string) => string = (id) => id,
+): [string, number][] | null {
+  if (groups === undefined) return null;
+  let out: [string, number][] | null = null;
+  for (let gi = 0; gi < groups.length; gi++) {
+    const l = groups[gi]!.l;
+    for (let i = 0; i < l.length; i++) {
+      const k = l[i]!;
+      if (k.r === 1 || k.t === '') continue;
+      const pick = pickIdForLockKey(k.t);
+      if (pick === null) continue;
+      const id = wireId(pick);
+      out ??= [];
+      let found = false;
+      for (const e of out) if (e[0] === id) { if (k.s > e[1]) e[1] = k.s; found = true; break; }
+      if (!found && out.length < FLEET_STATUS_MAX_LOCKS) out.push([id, Math.max(0, Math.min(FLEET_LOCK_STAGE_LOCKED, k.s))]);
+    }
+  }
+  return out;
+}
 
 /** Decoded row (the client's `FleetStatusUpdate` shape, minus nothing). */
 export interface FleetStatusRowWire {
@@ -119,6 +192,8 @@ export interface FleetStatusRowWire {
   orderY?: number;
   escortId?: string;
   route?: [number, number][];
+  /** Its fire-control locks (absent: none, or an older sender). */
+  locks?: FleetLockWire[];
 }
 
 /** Encode one decoded row (tests / reference; the server fills tuples in place). */
@@ -143,14 +218,19 @@ export function encodeFleetStatusRow(r: FleetStatusRowWire): FleetStatusTuple {
     r.escortId ?? null,
     route,
   ];
-  if (r.shieldPct !== undefined) t.push(r.shieldPct);
+  if (r.shieldPct !== undefined || r.locks !== undefined) t.push(r.shieldPct ?? null);
+  if (r.locks !== undefined) {
+    const l: [string, number][] = [];
+    for (const k of r.locks) l.push([k.targetId, k.locked ? FLEET_LOCK_STAGE_LOCKED : 1]);
+    t.push(l);
+  }
   return t;
 }
 
 /** Decode one validated tuple. */
 export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
   // Slots 5 and 6 are retired (hull, morale): ignored.
-  const [id, mode, stance, activity, targetId, , , squadId, order, ox, oy, escortId, route, shieldPct] = t;
+  const [id, mode, stance, activity, targetId, , , squadId, order, ox, oy, escortId, route, shieldPct, locks] = t;
   const row: FleetStatusRowWire = {
     id,
     mode: FLEET_STATUS_MODES[mode]!,
@@ -158,7 +238,7 @@ export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
     activity: FLEET_STATUS_ACTIVITIES[activity]!,
     targetId,
   };
-  if (shieldPct !== undefined) row.shieldPct = shieldPct;
+  if (shieldPct !== undefined && shieldPct !== null) row.shieldPct = shieldPct;
   if (squadId !== null) row.squadId = squadId;
   if (order >= 0) row.orderKind = FLEET_STATUS_ORDERS[order]!;
   if (ox !== null) row.orderX = ox;
@@ -168,6 +248,11 @@ export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < route.length; i += 2) pts.push([route[i]!, route[i + 1]!]);
     row.route = pts;
+  }
+  if (locks !== undefined && locks !== null && locks.length > 0) {
+    const out: FleetLockWire[] = [];
+    for (const [targetId, stage] of locks) out.push({ targetId, locked: stage === FLEET_LOCK_STAGE_LOCKED });
+    row.locks = out;
   }
   return row;
 }

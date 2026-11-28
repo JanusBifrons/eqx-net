@@ -26,6 +26,11 @@ export function overlayShipFor(id: string, row: FleetStatusRow): FleetOverlayShi
   if (row.route !== undefined && row.route.length > 0 && row.orderKind === undefined) {
     s.route = row.route.map((p) => [p[0], p[1]] as [number, number]);
   }
+  // Every own fleet ship's locks (not only an attack order's target): the
+  // Command view lock marks (FleetOverlay `drawLockMarks`).
+  if (row.locks !== undefined && row.locks.length > 0) {
+    s.locks = row.locks.map((l) => ({ targetId: l.targetId, locked: l.locked }));
+  }
   return s;
 }
 

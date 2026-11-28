@@ -37,6 +37,15 @@ export interface FleetStatusRow {
   route?: readonly (readonly [number, number])[];
   /** The ship being escorted, while escorting. */
   escortId?: string;
+  /** What the ship is locking / has locked (pick ids; Command view lock marks). */
+  locks?: readonly FleetShipLock[];
+}
+
+/** One fire-control lock of a fleet ship (the wire's `FleetLockWire`). */
+export interface FleetShipLock {
+  readonly targetId: string;
+  /** Complete (solid mark) vs still building (dashed). */
+  readonly locked: boolean;
 }
 
 /** A status row as delivered by the stream: the row plus its ship id. */
@@ -77,6 +86,7 @@ export function applyFleetStatus(updates: readonly FleetStatusUpdate[], opts?: {
       ...(u.orderY !== undefined ? { orderY: u.orderY } : {}),
       ...(u.route !== undefined ? { route: u.route } : {}),
       ...(u.escortId !== undefined ? { escortId: u.escortId } : {}),
+      ...(u.locks !== undefined ? { locks: u.locks } : {}),
     });
     changed = true;
   }
@@ -95,8 +105,18 @@ function sameRow(a: FleetStatusRow, b: FleetStatusRow): boolean {
     a.orderX === b.orderX &&
     a.orderY === b.orderY &&
     a.escortId === b.escortId &&
-    sameRoute(a.route, b.route)
+    sameRoute(a.route, b.route) &&
+    sameLocks(a.locks, b.locks)
   );
+}
+
+function sameLocks(a: readonly FleetShipLock[] | undefined, b: readonly FleetShipLock[] | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.targetId !== b[i]!.targetId || a[i]!.locked !== b[i]!.locked) return false;
+  }
+  return true;
 }
 
 function sameRoute(
