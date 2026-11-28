@@ -21,7 +21,7 @@ import { artSettled } from './capitals.js';
  */
 interface Hull { id: string; kind: string; x: number; y: number; sx: number; sy: number }
 
-async function ownHulls(page: Page): Promise<Hull[]> {
+export async function ownHulls(page: Page): Promise<Hull[]> {
   return page.evaluate(() => {
     const g = globalThis as {
       __eqxClient?: { mirror: { localPlayerId: string | null; ships: Map<string, { ownerPlayerId?: string; kind?: string; x: number; y: number }> } };
@@ -40,10 +40,10 @@ async function ownHulls(page: Page): Promise<Hull[]> {
   }).catch(() => []);
 }
 
-const selCount = (page: Page): Promise<number> =>
+export const selCount = (page: Page): Promise<number> =>
   page.locator('[data-testid="game-surface"]').getAttribute('data-fleet-sel-count').then((v) => Number(v ?? '0')).catch(() => 0);
 
-async function waitUntil(ctx: ShotContext, pred: () => Promise<boolean>, ms: number): Promise<boolean> {
+export async function waitUntil(ctx: ShotContext, pred: () => Promise<boolean>, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (await pred()) return true;
