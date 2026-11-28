@@ -101,7 +101,7 @@ export const StructureKindSchema = z
      *  and `growBase` both obey it). It is solid to links and cables too (no
      *  socket on the pad side, no cable across it: `structureSockets`,
      *  core `isCablePolylineBlocked`). Today only
-     *  the Freight Dock and the Capital have one: their crane bay's landing pad. ABSENT ⇒ nothing reserved. */
+     *  the Freight Dock has one: its crane bay's landing pad. ABSENT ⇒ nothing reserved. */
     keepClear: z.object({
       cx: z.number(), cy: z.number(), w: z.number().positive(), h: z.number().positive(),
     }).strict().optional(),

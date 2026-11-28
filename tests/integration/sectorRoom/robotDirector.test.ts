@@ -17,8 +17,7 @@ import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harnes
 import { getRecentAudit, clearAuditRing } from '../../../src/server/audit/GameplayAuditLog.js';
 import { ROBOT_DIRECTOR_OPTIONS, ROBOT_SQUAD_LAYOUT } from '../../../src/server/livingworld/robotDirector.js';
 
-// Placement-legal at today's footprints (the wave tests' ready base): the turret
-// sits past the Capital's crane bay pad on +y.
+// Placement-legal at today's footprints (the wave tests' ready base).
 const READY_BASE = [
   { kind: 'capital', x: 0, y: 0 },
   { kind: 'solar', x: 700, y: 0 },

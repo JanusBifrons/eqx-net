@@ -4,6 +4,8 @@ import { CAPITAL_TURRET_DEFS } from './capitalTurretDefs.js';
 import { TRACTOR_DEF, type TractorSpec } from './tractorSpec.js';
 export type WeaponMode = 'hitscan' | 'projectile' | 'missile';
 export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'charge-laser' | 'autocannon'
+  // Capital quad-40 mm AA: the bolt look at a capital's reach (owner 2026-11-28).
+  | 'aa_bolt'
   | 'naval_s' | 'naval_m' | 'naval_l' | 'naval_xl'
   // Coastal defences (plan coastal-defences): land guns bigger than any ship's.
   | 'naval_xxl' | 'naval_siege'
@@ -240,6 +242,25 @@ const LASER_DEF: ProjectileWeaponDef = {
   energyCost: 2,
 };
 
+/**
+ * The capital quad-40 mm AA bolt (owner 2026-11-28: "capital AA should cover
+ * the whole ship and a bit beyond"; a battleship is ~2.9 km long). The same
+ * bolt as `laser` (damage, cadence, energy, drawn as a bolt), with ONE
+ * absolute reach for every capital's AA: engage reach = 2000 × 106 / 60 ×
+ * 0.85 ≈ 3,003 u (`weaponAutoFireRange`), flight 1.77 s. Absolute like the
+ * capital turret guns (never `profiled`), and faster than the fighter bolt so
+ * the longer reach is not just a slower, more dodgeable shot. Not a capital
+ * turret weapon (`isCapitalTurretWeapon`): it keeps the small-gun bearing
+ * tolerance and lock profile. Fighters and structures keep `laser` (~1.4 km).
+ */
+const AA_BOLT_DEF: ProjectileWeaponDef = {
+  ...LASER_DEF,
+  id: 'aa_bolt',
+  displayName: 'Quad 40 mm',
+  speed: 2000,
+  maxTicks: 106,
+};
+
 /** P2d (plan soft-leaping-truffle v3) — kinetic shells from the Autocannon
  *  Turret. A physical projectile, so the turret spends MUNITIONS (lasers only
  *  spend power — user ruling 2026-11-01). Range ≈ 1400 × 36 / 60 = 840 u. */
@@ -383,9 +404,10 @@ export const WEAPONS: ReadonlyMap<WeaponId, WeaponDef> = new Map<WeaponId, Weapo
   ['autocannon', profiled(AUTOCANNON_DEF)],
   ...CAPITAL_TURRET_DEFS.map((d): [WeaponId, WeaponDef] => [d.id, d]),
   ['tractor', TRACTOR_DEF],
+  ['aa_bolt', AA_BOLT_DEF],
 ]);
 
-export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor'] as const;
+export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt'] as const;
 
 export const DEFAULT_WEAPON: WeaponId = 'hitscan';
 

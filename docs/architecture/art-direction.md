@@ -293,7 +293,7 @@ switch back to the old look, for tests and A/B looks only:
 |---|---|---|---|---|
 | Structure style (bakes) | `c` (shipyard brutalist) | `?restyle=off` (or `current`) | `a`, `b` | `readStructStyle` (`art/artMode.ts`) |
 | Grid line look | `cable` | `?lineLook=off` | `pipe`, `conduit` | `readLineLook` (`pixi/connectorLineLooks.ts`) |
-| Articulated rigs (Capital crane-bay pad and crane, dock crane, pop-up turret doors) | on | `?rigs=0` | | `readRigsFlag` (`pixi/structureRigs.ts`) |
+| Articulated rigs (dock crane and pad, pop-up turret doors) | on | `?rigs=0` | | `readRigsFlag` (`pixi/structureRigs.ts`) |
 | Structure livery (owner colour bands + sigil, like ship livery) | on | `?structLivery=0` (or `off`) | | `readStructLivery` (`art/artMode.ts`) |
 
 An absent or unknown value gets the default. The structure style is a
@@ -330,7 +330,7 @@ host).
 - 2026-11-18: owner: ship the new structure look on by default for everyone
   (the Capital's crane-bay pad and crane must always show, since ships can
   only unload at the Capital by parking in its bay); the old look stays as a
-  test setting.
+  test setting. (Since structure-shapes S9 the Capital has no bay: hover drop.)
 - 2026-11-20: owner: structure livery on by default (each structure wears
   its owner's colour bands and sigil, as ships do); and the edge (rim) light
   is a faint neutral grey (`DEFAULT_RIG.rim` [0.06, 0.06, 0.06], was a blue
@@ -339,7 +339,7 @@ host).
 - 2026-11-20: owner: ship the light-production redraw (eight kinds, lit only
   while working; family version r2).
 - 2026-11-20: owner: the dock crane arm (and the Capital crane) is toned to
-  the grid cable: a dark gunmetal lattice, hub and slew rings and rivets
+  the grid cable (the Capital crane went in structure-shapes S9: hover drop): a dark gunmetal lattice, hub and slew rings and rivets
   (`RIG_LOOK_C.armTruss` / `armRim` / `armRivet`) and the internal cable in
   the connector's plain dark sheath (was a pale blue lattice with bright rims
   and a lit cable). The clamp jaws and work lamps are unchanged.

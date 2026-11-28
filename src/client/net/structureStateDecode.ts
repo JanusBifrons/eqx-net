@@ -31,6 +31,7 @@ import {
   decodeRigClipIndex,
   decodeRigHoldCargo,
   decodeRigHoldTicks,
+  decodeGaugeSteps,
   type StructureStateView,
 } from '../../shared-types/structureStateWire.js';
 import { decodeProdBay, decodeProdFrac } from '../../shared-types/production.js';
@@ -153,6 +154,13 @@ export function decodeStructureState(
   out.minesOut = minesOut !== 0 ? minesOut : undefined;
   const fillPct = v.fillPct ?? D.fillPct;
   out.fillPct = fillPct !== 0 ? fillPct : undefined;
+  // S10 gauges, 0..1 (undefined ⇒ empty / none, like fillPct).
+  const ammo = decodeGaugeSteps(v.ammoFill);
+  out.ammoFill = ammo > 0 ? ammo : undefined;
+  const fuel = decodeGaugeSteps(v.fuelFill);
+  out.fuelFill = fuel > 0 ? fuel : undefined;
+  const stun = decodeGaugeSteps(v.stunFill);
+  out.stunFill = stun > 0 ? stun : undefined;
   if (!door) decodeRigClip(v, out, rigKind);
   const oi = v.ownerIdx ?? D.ownerIdx;
   out.owner = owners.ids[oi] ?? '';
