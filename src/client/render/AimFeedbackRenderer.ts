@@ -8,6 +8,7 @@ import { arcSubpath } from './arcSubpath';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, type TacticalAimLayer } from './tacticalOverlay';
 import type { TacticalSubject } from './tacticalSubject';
+import { drawTacticalBrackets, TacticalBracketScratch } from './tacticalBrackets';
 import type { ShipRenderState } from '@core/contracts/IRenderer';
 
 /**
@@ -63,6 +64,8 @@ export class AimFeedbackRenderer {
   private readonly tacAim = new Graphics();
   private readonly tacGeom = new TacticalOverlayGeom();
   private readonly tacScratch = new TacticalDrawScratch();
+  /** In-range brackets on hostiles (`tacticalBrackets`), drawn into `tacAim`. */
+  private readonly bracketScratch = new TacticalBracketScratch();
   /** The kind + activated-mount list the geometry was built for (rebuilt only on a change). */
   private tacticalKind: unknown = null;
   private tacticalActivated: unknown = null;
@@ -154,12 +157,38 @@ export class AimFeedbackRenderer {
     g.clear(); a.clear();
     for (let i = 0; i < layers.length; i++) { layers[i]!.mask.clear(); layers[i]!.fill.clear(); }
     drawTacticalOverlay(g, layers as ReadonlyArray<TacticalAimLayer>, a, this.tacGeom, sprite.x, -sprite.y, -sprite.rotation, zoom, angles, this.tacScratch);
+    // In-range brackets on hostiles, round a pilot ship only (an NPC hull's "hostiles" are its own side).
+    if (subject.swarmId < 0) {
+      this.fillLockedIds(mirror);
+      drawTacticalBrackets(a, this.tacGeom, mirror.swarm, sprite.x, -sprite.y, -sprite.rotation, zoom, -1, this.bracketScratch);
+    } else this.bracketScratch.count = 0;
     const on = this.tacGeom.groupCount > 0;
     g.visible = on; a.visible = on;
     for (let i = 0; i < layers.length; i++) layers[i]!.fill.visible = on && i < this.tacScratch.aimLayers;
   }
 
+  /** Swarm ids the local pilot locks or is locking: they keep their lock ring, no bracket. Alloc-free. */
+  private fillLockedIds(mirror: RenderMirror): void {
+    const bs = this.bracketScratch;
+    let n = 0;
+    const groups = mirror.localGroups;
+    if (groups) {
+      for (let gi = 0; gi < groups.length; gi++) {
+        const ls = groups[gi]!.l;
+        for (let li = 0; li < ls.length; li++) {
+          const v = this.key(ls[li]!.t);
+          if (v.swarm >= 0) bs.locked[n++] = v.swarm;
+        }
+      }
+    }
+    bs.lockedCount = n;
+  }
+
+  /** Hostiles bracketed by the tactical overlay last frame (tests / debug). */
+  get lastTacticalBrackets(): number { return this.bracketScratch.count; }
+
   private hideTactical(): void {
+    this.bracketScratch.count = 0;
     this.tac.visible = false;
     this.tacAim.visible = false;
     for (let i = 0; i < this.tacLayers.length; i++) this.tacLayers[i]!.fill.visible = false;
