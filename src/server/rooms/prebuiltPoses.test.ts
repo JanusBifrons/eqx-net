@@ -9,7 +9,7 @@ import { structureHalfExtents, type StructureKindId } from '../../shared-types/s
 import { StructureRegistry } from '../structures/StructureRegistry.js';
 import { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
 import { prebuiltPoses, type PrebuiltPose } from './prebuiltPoses.js';
-import { SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
+import { BASE_BUILD_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
 
 /** Place `poses` in order in a deck room; the ones refused. */
 function deckRejections(poses: readonly PrebuiltPose[]): string[] {
@@ -80,5 +80,31 @@ describe('the structure scenario base (deck only s2)', () => {
     expect(clearance(SCENARIO.asteroid.x, SCENARIO.asteroid.y)).toBeGreaterThan(SCENARIO.asteroid.radius);
     expect(clearance(SCENARIO.drone.x, SCENARIO.drone.y)).toBeGreaterThan(100);
     expect(clearance(SCENARIO.spawn.x, SCENARIO.spawn.y)).toBeGreaterThan(200);
+  });
+});
+
+describe('more deck test bases (deck only s3)', () => {
+  it('base-build-test seeds whole, and the next Solar slot the generator picks is placeable after it', () => {
+    const base = prebuiltPoses(BASE_BUILD_PREBUILT);
+    const next = prebuiltPoses([...BASE_BUILD_PREBUILT, { kind: 'solar' }]);
+    expect(next.slice(0, base.length)).toEqual(base);
+    expect(deckRejections(next)).toEqual([]);
+  });
+
+  it('a list with a Shield Gate is a fenced deck base: fence, gates and roads laid, all seeding whole', () => {
+    const out = prebuiltPoses([{ kind: 'capital' }, { kind: 'solar' }, { kind: 'smelter' }, { kind: 'shield_gate', gateAccess: 'open' }]);
+    const gates = out.filter((p) => p.kind === 'shield_gate');
+    expect(gates.length).toBeGreaterThanOrEqual(2);
+    expect(gates[0]!.gateAccess).toBe('open');
+    expect(out.filter((p) => p.kind === 'shield_pylon').length).toBeGreaterThan(0);
+    expect(out.some((p) => p.kind === 'road')).toBe(true);
+    expect(deckRejections(out)).toEqual([]);
+  });
+
+  it('a fenced list puts its guns outside the ring, on bastions', () => {
+    const plain = prebuiltPoses([{ kind: 'capital' }, { kind: 'solar' }, { kind: 'shield_gate' }]);
+    const armed = prebuiltPoses([{ kind: 'capital' }, { kind: 'solar' }, { kind: 'shield_gate' }, { kind: 'turret' }]);
+    const reach = (ps: readonly PrebuiltPose[], kind: string): number => Math.max(...ps.filter((p) => p.kind === kind).map((p) => Math.hypot(p.x, p.y)));
+    expect(reach(armed, 'turret')).toBeGreaterThan(reach(plain, 'shield_pylon'));
   });
 });

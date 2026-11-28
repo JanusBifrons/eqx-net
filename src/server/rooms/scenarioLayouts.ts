@@ -127,15 +127,13 @@ export const SCENARIO = (() => {
   } as const;
 })();
 
-/** `base-build-test` (Sunday base loop): the scenario's Capital, its north
- *  Connector and both Solars — a small powered starter base and nothing else
- *  (no Miner, Turret or rock beside it), so the pilot has open space to place
- *  more. The same proven, auto-connecting positions as the full grid. */
+/** `base-build-test` (Sunday base loop): the scenario's Capital and two
+ *  Solars on the deck — a small powered starter base and nothing else (no
+ *  Miner, Turret or rock beside it), so the pilot has open plates to build on. */
 export const BASE_BUILD_PREBUILT = [
-  { kind: 'capital', ...SCENARIO.capital },
-  { kind: 'connector', ...SCENARIO.connectorN },
-  { kind: 'solar', ...SCENARIO.solarNE },
-  { kind: 'solar', ...SCENARIO.solarNW },
+  { kind: 'capital' },
+  { kind: 'solar' },
+  { kind: 'solar' },
 ] as const;
 
 /** Placeholder owner of a prebuilt base that the FIRST pilot to join adopts

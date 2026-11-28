@@ -10,10 +10,13 @@
  * and `recipe` go on that one.
  *
  * A Capital in the list anchors the origin plate (as in a real base); none =
- * a connector does (`capital: false`). A listed kind the layout leaves out
+ * a connector does (`capital: false`). A Shield Pylon or Gate in the list
+ * makes it a FENCED base, laid as a real fenced one: the fence rings the deck
+ * with its gates and roads, and the list's guns go on bastion plates outside. A listed kind the layout leaves out
  * (no deck slot, or no room on its plate) THROWS: a test room never seeds
  * short.
  */
+import { TURRET_KINDS } from '../../core/bases/growBase.js';
 import { layDeckBase } from '../../core/bases/growDeck.js';
 import type { Want } from '../../core/bases/roleUnits.js';
 import type { GateAccess } from '../../shared-types/gateAccess.js';
@@ -42,6 +45,9 @@ export interface PrebuiltPose {
   recipe?: RecipeId;
 }
 
+/** Kinds the fence lays (a listed one only names which laid piece). */
+const LAID_BY_FENCE: ReadonlySet<string> = new Set(['shield_pylon', 'shield_gate', 'road']);
+
 /** Hand poses as given, then the laid deck of every kind-only entry. */
 export function prebuiltPoses(entries: readonly PrebuiltEntry[]): PrebuiltPose[] {
   const out: PrebuiltPose[] = [];
@@ -51,12 +57,16 @@ export function prebuiltPoses(entries: readonly PrebuiltEntry[]): PrebuiltPose[]
     else laid.push(e);
   }
   if (laid.length === 0) return out;
+  const fenced = laid.some((e) => LAID_BY_FENCE.has(e.kind));
   const wants: Want[] = [];
+  const guns: Want[] = [];
   for (const e of laid) {
-    if (!isPlateAnchorKind(e.kind)) wants.push({ kind: e.kind as StructureKindId, ...(e.recipe !== undefined ? { recipe: e.recipe } : {}) });
+    if (isPlateAnchorKind(e.kind) || LAID_BY_FENCE.has(e.kind)) continue;
+    const w: Want = { kind: e.kind as StructureKindId, ...(e.recipe !== undefined ? { recipe: e.recipe } : {}) };
+    (fenced && TURRET_KINDS.has(w.kind) ? guns : wants).push(w);
   }
   const capital = laid.some((e) => e.kind === 'capital');
-  const placements = layDeckBase(wants, undefined, null, capital ? {} : { capital: false }).B.placements;
+  const placements = layDeckBase(wants, undefined, fenced ? guns : null, capital ? {} : { capital: false }).B.placements;
   const claimed = new Map<number, PrebuiltEntry>();
   const before = new Map<string, number>();
   for (const e of laid) {
