@@ -29,8 +29,8 @@
  *      chamfered outline (every non-hex family in the house look) the short
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
- *   5. Landing pads: a kind with a `keepClear` pad (the freight dock, the
- *      Capital's crane bay) has NO socket on its pad side (owner: no
+ *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
+ *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
  *      facing the pad is dropped whole, and so is any socket sitting on the
  *      pad or whose outward ray runs into it. The pad is solid to cables

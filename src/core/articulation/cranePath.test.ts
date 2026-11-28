@@ -22,11 +22,8 @@
  * The tip also never leaves the landing apron (the `lip` outline) ∪ that
  * allowed zone, so it never swings out past the pad's edges either.
  *
- * structure-restyle 3i: the same checks run on the Capital's bay (same arm,
- * its own tower and pad). Outside the footprint beside the hull is not the
- * building. The tip-on-apron rule is the dock's only: the Capital's 500-wide
- * apron is narrower than the arm's swing (a near target leaves the elbow out
- * to the side, over open space in front of the hull).
+ * The checks are per bay (`describeCranePath`); since structure-shapes S9 the
+ * freight dock's is the only one (the Capital takes the hover drop).
  */
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
@@ -34,7 +31,7 @@ import { rigPartIndex, type Rig } from './rig.js';
 import { createRigPose, evaluateRig, type PlayingClip, type RigPose } from './evaluate.js';
 import { twoBoneIkSolve } from './ikAdapter.js';
 import {
-  CAPITAL_BAY, DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_REACH_TICKS, FREIGHT_DOCK_BAY, rigById, type CraneBay,
+  DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_REACH_TICKS, FREIGHT_DOCK_BAY, rigById, type CraneBay,
 } from './rigCatalogue.js';
 
 /**
@@ -283,4 +280,3 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
 }
 
 describeCranePath(FREIGHT_DOCK_BAY, true, [{ x: -380, y: 640 }, { x: 380, y: 640 }, { x: 200, y: 460 }]);
-describeCranePath(CAPITAL_BAY, false, [{ x: -200, y: 480 }, { x: 240, y: 480 }, { x: 100, y: 350 }]);

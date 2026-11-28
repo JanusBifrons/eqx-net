@@ -6,7 +6,7 @@
  * time we see its id; the sprite's appearance is driven by:
  *   - `proj.beam`     — a hitscan beam (line); built from the (x,y)
  *                       → (toX, toY) delta with Y flipped for Pixi.
- *   - `proj.weaponId === 'laser'` — a rotating bolt sprite, rotated
+ *   - `isBoltWeapon(proj.weaponId)` — a rotating bolt sprite, rotated
  *                       to face its velocity heading.
  *   - default         — a procedural projectile sprite (ghost variant
  *                       when `proj.isGhost`).
@@ -15,7 +15,7 @@
  */
 
 import type { Container, Graphics } from 'pixi.js';
-import { fxProjectileStyle, fxShellWidth, fxStreakLen, fxStreakWidth, type FxProjectiles } from '../art/fx/FxWeapons.js';
+import { fxProjectileStyle, fxShellWidth, isBoltWeapon, fxStreakLen, fxStreakWidth, type FxProjectiles } from '../art/fx/FxWeapons.js';
 import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
 import { getWeapon, isWeaponId, type WeaponId } from '@core/combat/WeaponCatalogue';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -71,7 +71,7 @@ export function updateProjectileSprites(
         const dx = proj.beam.toX - proj.x;
         const dy = -(proj.beam.toY - proj.y); // Y-flip for Pixi
         ps = buildBeamGfx(dx, dy);
-      } else if (proj.weaponId === 'laser') {
+      } else if (isBoltWeapon(proj.weaponId)) {
         ps = buildLaserBoltGfx();
       } else if (proj.weaponId === 'pulse-orb') {
         ps = buildPulseOrbGfx();
@@ -97,12 +97,12 @@ export function updateProjectileSprites(
       ps.scale.set(minScreenSizeMul(CLASSIC_DOT_DIAMETER, camScale, SHELL_MIN_SCREEN_PX));
     } else if (!proj.beam && proj.weaponId !== 'pulse-orb') {
       // Classic bolts and dots: the same floor as the fx bolts and tracers.
-      ps.scale.set(proj.weaponId === 'laser'
+      ps.scale.set(isBoltWeapon(proj.weaponId)
         ? minStreakSizeMul(CLASSIC_BOLT_LEN, CLASSIC_BOLT_WIDTH, camScale)
         : minStreakSizeMul(CLASSIC_DOT_DIAMETER, CLASSIC_DOT_DIAMETER, camScale));
     }
     // Rotate laser bolts to face their velocity heading.
-    if (proj.weaponId === 'laser' && !proj.beam) {
+    if (isBoltWeapon(proj.weaponId) && !proj.beam) {
       ps.rotation = -Math.atan2(proj.vy, proj.vx) + Math.PI / 2;
     }
   }
