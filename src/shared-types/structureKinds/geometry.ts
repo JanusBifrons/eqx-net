@@ -71,32 +71,55 @@ export function normaliseStructureQuarterTurn(deg: number | null | undefined): S
   return r as StructureRotation;
 }
 
-/** Kinds that turn only in QUARTER turns, even on a `deck` room: the kinds
- *  with collider parts (gates, airlocks, the shipyard, teleporter pads; their
+/** How a building turns: in `stepDeg` steps, starting from `offsetDeg`
+ *  (the allowed turns are offsetDeg + n * stepDeg). Frozen, shared records. */
+export type StructureRotationStep = Readonly<{ stepDeg: number; offsetDeg: number }>;
+
+/** A quarter turn (0/90/180/270): the rule in a room without the `deck` flag
+ *  and for a quarter-turn-only kind. */
+export const QUARTER_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: 90, offsetDeg: 0 });
+/** The free 30° step on a `deck` room. */
+export const FREE_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: STRUCTURE_ROTATION_STEP_DEG, offsetDeg: 0 });
+
+/** The step table: how a PLAYER's building of this kind turns on a `deck`
+ *  room. Quarter-turn-only kinds (`QUARTER_TURN_STEP`) are the kinds with
+ *  collider parts (gates, airlocks, the shipyard, teleporter pads; their
  *  posts and door leaves are kind-frame polygons, `gateColliderParts` /
  *  `writeDoorLeafParts`, and their physics colliders world-axis boxes,
  *  `gateWorldAxisBoxes`). Must list exactly the kinds `gateColliderBoxes`
- *  answers for (`quarterTurnOnlyParity.test.ts`). One exception: a deck
- *  fence gate takes its seam's turn (30° / 90° / 150°, `deckPlacement.ts`
- *  `'edge'` slot); weapons then hit its true turned parts. */
-export function isStructureQuarterTurnOnly(kindId: string | null | undefined): boolean {
-  return kindId === 'shield_gate' || kindId === 'shield_airlock' || kindId === 'shipyard' || isTeleporterKind(kindId);
+ *  answers for (`turnedBoxHits.test.ts`). One exception: a deck fence gate
+ *  takes its seam's turn (30° / 90° / 150°, `deckPlacement.ts` `'edge'`
+ *  slot); weapons then hit its true turned parts. Every other kind turns by
+ *  the free 30° step. */
+export function playerStructureRotationStep(kindId: string | null | undefined): StructureRotationStep {
+  return kindId === 'shield_gate' || kindId === 'shield_airlock' || kindId === 'shipyard' || isTeleporterKind(kindId)
+    ? QUARTER_TURN_STEP
+    : FREE_TURN_STEP;
 }
 
-/** The step a PLAYER's building turns by: 30° on a `deck` room, a quarter
- *  turn elsewhere or for a quarter-turn-only kind
- *  (`isStructureQuarterTurnOnly`). One rule for the ghost's rotate control
- *  and the server's `place_structure` snap (invariant 15). */
-export function playerStructureRotationStep(deck: boolean, kindId?: string | null): number {
-  return deck && !isStructureQuarterTurnOnly(kindId) ? STRUCTURE_ROTATION_STEP_DEG : 90;
+/** The step a PLAYER's building turns by in a room: the kind's table entry
+ *  (`playerStructureRotationStep`) on a `deck` room, a quarter turn
+ *  elsewhere. One rule for the ghost's rotate control and the server's
+ *  `place_structure` snap (invariant 15). */
+export function playerRoomRotationStep(deck: boolean, kindId?: string | null): StructureRotationStep {
+  return deck ? playerStructureRotationStep(kindId) : QUARTER_TURN_STEP;
+}
+
+/** Snap any angle-ish input to the nearest turn a step allows
+ *  (offsetDeg + n * stepDeg), in [0, 360). */
+export function snapRotationToStep(deg: number | null | undefined, step: StructureRotationStep): number {
+  const { stepDeg, offsetDeg } = step;
+  const r = Math.round(((deg ?? 0) - offsetDeg) / stepDeg) * stepDeg + offsetDeg;
+  return ((r % 360) + 360) % 360;
 }
 
 /** A PLAYER's requested rotation snapped by the room's rule and the kind's
- *  (`playerStructureRotationStep`). */
+ *  (`playerRoomRotationStep`). */
 export function snapPlayerStructureRotation(
   deg: number | null | undefined, deck: boolean, kindId?: string | null,
 ): StructureRotation {
-  return deck && !isStructureQuarterTurnOnly(kindId) ? normaliseStructureRotation(deg) : normaliseStructureQuarterTurn(deg);
+  // Every table entry today is a multiple of 30°, so the result is one of the twelve.
+  return snapRotationToStep(deg, playerRoomRotationStep(deck, kindId)) as StructureRotation;
 }
 
 /** Axis-aligned half extents of a kind's footprint at a rotation (a quarter
