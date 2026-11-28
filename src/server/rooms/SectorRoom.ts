@@ -3958,7 +3958,7 @@ export class SectorRoom extends Room<SectorState> {
     lingeringSlots: this.lingeringSlots, spectateParkedHull: this.spectateParkedHull, sabF32: () => this.sabF32,
     serverTick: () => this.serverTick, sectorKey: () => this.sectorKey, aiController: () => this.aiController,
     wingmen: () => this.wingmen, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry,
-    displaceActiveHullToLingering: (pid) => this.pilotSwap.displaceActiveHullToLingering(pid),
+    displaceActiveHullToLingering: (pid) => this.pilotSwap.displaceActiveHullToLingering(pid), wingmanLocks: () => this.wingmanLocks,
   });
   // ── Phase 4 WS-A2 — same-sector instant pilot swap (`features/pilotSwap.ts`) ──
   private readonly pilotSwap: PilotSwap = new PilotSwap({

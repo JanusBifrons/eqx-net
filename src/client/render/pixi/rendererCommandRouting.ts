@@ -422,6 +422,7 @@ export abstract class RendererCommandRouting {
       this._fleetModel,
       this._fleetPick,
       this._focusId,
+      this._cmdRouter.enabled,
     );
   }
 

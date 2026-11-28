@@ -495,6 +495,42 @@ shield carrier for parked hulls. Commands go
 through `fleet/fleetCommands.ts`, whose network senders are plugged in at boot
 by `fleet/installFleetCommandSenders.ts`.
 
+### Fleet lock marks (Command view)
+
+Owner decision 2026-11-28: in Command view only, each of my AI-flown fleet
+ships shows what it is locking or has locked: a thin line in the own-fleet
+colour (`OWN_SHIP_COLOUR`) from the ship to each lock target, dashed and
+fainter while the lock builds, solid once it completes. Fly view is
+unchanged (the ship you fly has its own lock link, `AimFeedbackRenderer`).
+
+- **Data: the existing `fleet_status` stream, slot 14** (no new message,
+  no snapshot field). Lock state is owner-private like the rest of the
+  status. `FleetStatusStream` reads each hull's groups from the AI pilots'
+  `LockSubsystem` (`wireFor(shipInstanceId)`, via the `lockGroups` dep
+  wired in `fleetRoomHooks.ts`) and `fleetLocksSlot`
+  (`shared-types/messages/fleetStatusMessages.ts`) turns them into at most
+  `FLEET_STATUS_MAX_LOCKS` (4) `[targetPickId, stageCode]` pairs: one per
+  distinct target at its best stage, released (draining) locks skipped.
+  The lock key becomes the pick id the client draws to with the shared
+  `pickIdForLockKey` (`s:<n>` → `swarm-<n>`, `p:<id>` → `<id>`), then
+  through `wireShipId` like every other id on the stream. Slot 13 (shield)
+  may be `null` now, sent only to reach slot 14. State, not an event (#16):
+  every send carries the whole lock list, so a late joiner converges in one
+  period (~2.5 Hz; the send-soon flush after a command also carries it).
+- **Client:** `fleetStatusIngest` → `fleetStatus.locks` (a lock change
+  bumps the version) → `fleetOverlayModel` puts `locks` on EVERY ship's
+  `FleetOverlayShip` (not only selected ones, no order needed) →
+  `FleetOverlay` draws them with `render/fleetLockMarks.ts` on its one
+  Graphics, under the order lines, one stroke per style, capped at
+  `MAX_LOCK_SEGMENTS` (256), alloc-free. Gate: `lockMarks` =
+  `CommandPointerRouter.enabled` (Command view), passed from
+  `drawFleetOverlay`.
+- Locks: `fleetStatusMessages.test.ts` "fleet_status lock slot (14)",
+  `FleetStatusStream.test.ts` "fleet locks (index 14)",
+  `fleetLockMarks.contract.test.ts` (server pick id ↔ client `lockKeyFor`,
+  #15; wire → status → model), `FleetOverlay.locks.test.ts`,
+  `tests/integration/sectorRoom/fleetStatusLocks.test.ts` (real room).
+
 ### Parked hulls on screen
 
 A wingman-flown hull is a remote moving ship (root invariant #12): its
@@ -669,7 +705,7 @@ physics worker.
   `wingmanMovesParkedHull`, `wingmanFights`, `wingmanBoost`, `pilotLedSquad`,
   `commandDefaultJoin`, `fleetWarp` (S3 hand-off), `teleporterAcross`.
 - Client units: `commandPointerRouter`, `tapAction`, `fleetSelection*`,
-  `FleetOverlay*`, `fleetPick`, `OrdersPanel`, `fleetStatusIngest`,
+  `FleetOverlay*` (`.locks`: fleet lock marks), `fleetLockMarks.contract`, `fleetPick`, `OrdersPanel`, `fleetStatusIngest`,
   `gameRafLoop.orders`, `protocol`.
 - E2E: `tests/e2e/fleet-command.spec.ts` drives the whole loop in a browser
   (two parked hulls via a `newShip=1` rejoin; box-select, right-click move,
@@ -775,3 +811,7 @@ slice 12, §0).
 - **Commands** go through `fleet/fleetCommands.ts`: `setFleetCommands(partial)` plugs in the network senders (`setMode(ids, mode)`, `setStance(ids, stance)`, `stop(ids)`, `formSquad(ids)`, `disbandSquad(squadId)`, `takeControls(id)`); all are no-ops until then except `takeControls` (`sendPilotShip`).
 - **Pick on the map (slice 14b).** Patrol / Escort / Retreat don't send at once: the button sets the discrete Zustand `fleetPick` (`{kind, points, doneSeq, undoSeq}`; starting one closes the right panel), the left strip swaps to its route doing-tools (`layout/routeStripItems.tsx`, UI plan U3-3: the pick icon with the plain hint as tooltip, ✓ / undo for a patrol, ✓ = back to post for a retreat, ✕; icons only; a Move pick keeps the fleet section with Move pressed), and an `App.tsx` effect pushes the kind via `IRenderer.setFleetPick` (worker `SET_FLEET_PICK`). The POINTS stay in the renderer (`render/input/fleetPick.ts`, pure, fixed `Float64Array`); while a kind is set, `PixiRenderer.applyPickRouterAction` routes every tap to `pickTap` (`decidePickTap`) and never changes the selection or draws a box. Patrol: each tap adds a waypoint (cap 16), FleetOverlay draws the closed loop + dots + line-drawn numbers on its one Graphics; Done (✓ → `doneSeq` → `commitFleetPick` / worker `COMMIT_FLEET_PICK`, Enter, or mouse right-click) needs 2+ points; undo (→ `undoSeq` → `undoFleetPickPoint` / worker `UNDO_FLEET_PICK_POINT`, `pickUndoPoint`) drops the last point. Escort: the next tap on an own ship NOT in the selection. Retreat: the next tap is the point; ✓ (back to post) sends retreat with no point (the server's default: the post). Escape / ✕ / an emptied selection / leaving command view end it. The renderer publishes `fleetPickPoints` (mirrored to Zustand on change) and `fleetPickSeq` + `fleetPickResult`; `gameRafLoop` sends each result once via `fleetCommands().setMode(ids, mode, {route | escortId | x,y})`. `set_mode` carries optional `x`/`y` (the retreat point; the server passes them only as a pair). Locks: `fleetPick.test.ts`, `fleetPickView.test.ts`, `FleetOverlay.pick.test.ts`, `FleetPanel.test.tsx` "fleet map picks", `routeStripItems.test.tsx`, `gameRafLoop.orders.test.ts`, `protocol.test.ts`, `fleetCommandMessages.test.ts` (retreat point).
 - **UI:** quick orders are the left strip's fleet section (`layout/fleetStripItems.tsx`: Order / Stance `EqxStatusFlyout`s, Move (a one-point move pick, tap rule T3) and Stop; speed is in the ⚙ Orders panel), shown for own ships in Command; a pick goes through `resolveFleetCommands`, the panel's path (Patrol / Escort / Retreat start the map pick). The Orders panel (`panels/OrdersPanel.tsx`, `rightPanel = 'orders'`, opened by the strip's ⚙ or the rail's Fleet item) holds Order / Stance / Speed as `EqxSegmented`s: a pick is a draft (amber via `appliedValue`) until Apply, which sends only the changed fields (`panels/ordersDraft.ts`) and folds the panel; Stop, squad and Take controls send at once; plus the ship list; a running map pick shows its tools on the left strip (above). The touch sticks are mounted only while flying, so the strip never meets them. Rows show kind names and `describeActivity` text (`fleet/fleetView.ts`), never ids. Locks: `fleetStatus.test.ts`, `OrdersPanel.test.tsx`.
+
+## History
+
+- 2026-11-28: Command view fleet lock marks: `fleet_status` slot 14 carries each AI-flown ship's locks (from the AI pilots' `LockSubsystem`); `FleetOverlay` draws a thin own-fleet line to each, dashed while acquiring, solid when locked (owner decision).

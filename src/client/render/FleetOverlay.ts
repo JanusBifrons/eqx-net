@@ -5,6 +5,7 @@ import type { FleetPickState } from './input/fleetPick.js';
 import { traceRoute, routeDots } from './routeLine.js';
 import { MOVE_ORDER_COLOUR } from './orderMarkerColours.js';
 import { drawTargetLine, targetLineWanted } from './selectionTargetLine.js';
+import { anyFleetLocks, drawFleetLockMarks, type LockMarkCounts } from './fleetLockMarks.js';
 
 /**
  * Command-view fleet overlay (RTS stream slice 13a).
@@ -18,7 +19,9 @@ import { drawTargetLine, targetLineWanted } from './selectionTargetLine.js';
  *    the attack target's current pose, to the escorted ship, and the patrol
  *    route loop; capped at {@link MAX_ORDER_SEGMENTS} per frame,
  *  - the dashed target preview from the selection to a focus outside it
- *    (selection HUD S7, `selectionTargetLine.ts`).
+ *    (selection HUD S7, `selectionTargetLine.ts`),
+ *  - Command view only: a thin own-fleet line from EVERY fleet ship to what
+ *    it is locking (dashed) or has locked (solid) (`fleetLockMarks.ts`).
  * Nothing is created per ship. Hidden when there is nothing to draw.
  * Selected ships themselves are marked by `SelectionBracket` (RTS Part A:
  * one selection, one marker style); this overlay draws no ship marker.
@@ -121,6 +124,8 @@ export class FleetOverlay {
   lastPickPoints = 0;
   /** Target preview dots drawn in the last update (test/diag hook). */
   lastTargetDots = 0;
+  /** Fleet lock marks drawn in the last update (test/diag hook). */
+  readonly lastLockMarks: LockMarkCounts = { lockedLines: 0, acquiringLines: 0, segments: 0 };
 
   constructor(parent: Container) {
     this.gfx = new Graphics();
@@ -143,6 +148,8 @@ export class FleetOverlay {
     pick: FleetPickState | null = null,
     /** The selection focus (S7 target preview), or null. */
     focusId: string | null = null,
+    /** Command view is on: draw the fleet lock marks (Fly view never does). */
+    lockMarks = false,
   ): void {
     const g = this.gfx;
     const flashAge = flash.t0 < 0 ? Infinity : nowMs - flash.t0;
@@ -153,7 +160,12 @@ export class FleetOverlay {
     const hasOrders = orders !== null && orders.size > 0 && selected.size > 0;
     const targetLine = targetLineWanted(selected, focusId, mirror.localGroups);
     this.lastTargetDots = 0;
-    if (!hasOrders && !targetLine && box === null && !flashLive && hold === null && routeCount === 0) {
+    const marks = this.lastLockMarks;
+    marks.lockedLines = 0;
+    marks.acquiringLines = 0;
+    marks.segments = 0;
+    const wantLocks = lockMarks && anyFleetLocks(orders);
+    if (!wantLocks && !hasOrders && !targetLine && box === null && !flashLive && hold === null && routeCount === 0) {
       if (g.visible) {
         g.clear();
         g.visible = false;
@@ -165,6 +177,8 @@ export class FleetOverlay {
     g.visible = true;
     const s = this._scratch;
 
+    // Under the order lines, so a selected ship's order reads on top.
+    if (wantLocks) drawFleetLockMarks(g, mirror, orders!, resolveEntityPos, project, marks);
     this._segments = 0;
     if (hasOrders) {
       // Two passes, one stroke each: friendly lines, then attack lines.

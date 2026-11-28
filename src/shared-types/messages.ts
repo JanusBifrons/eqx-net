@@ -200,7 +200,9 @@ export {
   FleetStatusMessageSchema,
   encodeFleetStatusRow,
   decodeFleetStatusRow,
+  pickIdForLockKey,
 } from './messages/fleetStatusMessages.js';
+export type { FleetLockWire } from './messages/fleetStatusMessages.js';
 
 // Missile subsystem (server → client)
 export {
