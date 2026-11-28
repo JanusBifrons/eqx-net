@@ -244,9 +244,10 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
 });
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
- *  weapon hits land on them). Empty until the footprint slices flip each kind,
- *  with placement and the collider, in one go. */
-export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+ *  weapon hits land on them), and their footprint is the parts' bbox
+ *  (`structureFootprintHalf`). S2c: the power buildings; each later footprint
+ *  slice flips its kinds, with placement and the collider, in one go. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['reactor', 'battery_bank', 'solar']);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 
@@ -270,21 +271,21 @@ function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   return Object.freeze([freezePart(core), ...b.boxes.map((box) => freezePart(bBoxPart(box)))]);
 }
 
-function buildParts(id: StructureKindId): readonly StructurePart[] {
-  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? buildBParts(id) : null;
-  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
-}
-
 const KIND_IDS = Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[];
-
-/** Per-kind parts, built once at module load (never in a hot loop). */
-const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
-  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
-);
 
 /** Per-kind option-B parts whether live or not (tests, later slices). */
 const STRUCTURE_B_PARTS: Readonly<Partial<Record<StructureKindId, readonly StructurePart[]>>> = Object.freeze(
   Object.fromEntries(KIND_IDS.flatMap((id) => { const b = buildBParts(id); return b ? [[id, b]] : []; })),
+);
+
+function buildParts(id: StructureKindId): readonly StructurePart[] {
+  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? STRUCTURE_B_PARTS[id] : undefined;
+  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
+}
+
+/** Per-kind parts, built once at module load (never in a hot loop). */
+const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
 );
 
 /** A kind's option-B parts from `STRUCTURE_B_SHAPES`, live or not (frozen,
@@ -325,8 +326,8 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated parts-bbox half extents (frozen, shared); unread until
- *  the footprint slice wires it into `structureHalfExtentsInto`. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the ONE source
+ *  `structureHalfExtentsInto` and `structureHullPoints` read. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];

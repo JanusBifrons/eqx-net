@@ -3,10 +3,11 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { isTeleporterKind } from '../teleport.js';
+import { structureFootprintHalf } from './outline.js';
 
 // ── Unified entity hull (unified-hull plan) ────────────────────────────────
 /**
- * The structure's hull POINTS, today the footprint BOX. SINGLE SOURCE for the
+ * The structure's hull POINTS, today the footprint BOX (`structureFootprintHalf`). SINGLE SOURCE for the
  * polygon COLLIDER (server `SwarmSpawner.spawnStructure` + client
  * `structureClientLeaf`, consumed in GAME space, Y-up) AND, via the renderer's
  * `structureRenderVerts` (`pixiY = -gameY`, the flip every entity obeys), the
@@ -25,9 +26,7 @@ export function structureHullPoints(
 ): Array<{ x: number; y: number }> {
   let hw: number, hh: number;
   if (kindId != null && isStructureKindId(kindId)) {
-    const { w, h } = getStructureKind(kindId).footprint;
-    hw = w / 2;
-    hh = h / 2;
+    ({ hw, hh } = structureFootprintHalf(kindId));
   } else if (radius !== undefined && radius > 0) {
     // A KINDLESS structure (test fixtures, e.g. `structurePoses`): a square
     // sized by its radius — never the Capital's 560 u box.
@@ -122,7 +121,8 @@ export function snapPlayerStructureRotation(
   return snapRotationToStep(deg, playerRoomRotationStep(deck, kindId)) as StructureRotation;
 }
 
-/** Axis-aligned half extents of a kind's footprint at a rotation (a quarter
+/** Axis-aligned half extents of a kind's footprint (`structureFootprintHalf`:
+ *  the catalogue box, or a live option-B kind's parts bbox) at a rotation (a quarter
  *  turn swaps width and height). The ONE place every rule reads the box from:
  *  placement overlap, connection edge distance + line of sight, hit tests. */
 export function structureHalfExtents(
@@ -140,13 +140,13 @@ export function structureHalfExtentsInto<T extends { hw: number; hh: number }>(
   out: T,
 ): T {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
-  const { w, h } = getStructureKind(id).footprint;
+  const { hw, hh } = structureFootprintHalf(id);
   // The NEAREST quarter turn decides the swap (30° keeps the box, 60° swaps).
   // At a 30° step this is NOT the real box: hit tests turn it back with
   // `structureTurnedBoxInto` (records keep this box by design).
   const quarter = normaliseStructureQuarterTurn(rotDeg) % 180 !== 0;
-  out.hw = quarter ? h / 2 : w / 2;
-  out.hh = quarter ? w / 2 : h / 2;
+  out.hw = quarter ? hh : hw;
+  out.hh = quarter ? hw : hh;
   return out;
 }
 
