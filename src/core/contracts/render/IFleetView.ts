@@ -65,6 +65,9 @@ export interface FleetOverlayShip {
   escortId?: string;
   /** Patrol route waypoints, game space (a closed loop). */
   route?: [number, number][];
+  /** Its fire-control locks (same id convention): Command view draws a
+   *  thin own-fleet line to each, dashed while `locked` is false. */
+  locks?: { targetId: string; locked: boolean }[];
 }
 
 /** RTS slice 14b: what a map pick is for (`move`: tap rule T3, one point). */

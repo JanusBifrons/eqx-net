@@ -5,7 +5,9 @@
  * (~2 Hz). Each connected client gets the FULL status of the AI-flown ships
  * its player owns (`FleetCommandSubsystem.statusFor`) plus the move-order
  * destination, the patrol route, the escort target and shield %, as compact
- * tuples (`shared-types/messages/fleetStatusMessages`). Hull % is not sent
+ * tuples (`shared-types/messages/fleetStatusMessages`), and what each ship
+ * is locking / has locked (its fire-control lock groups, `lockGroups`;
+ * Command view draws a line to each). Hull % is not sent
  * (every client reads room-state `ShipState.health`); morale is not reported.
  *
  * Why a per-owner message, not a snapshot field (root invariant #16): the
@@ -25,6 +27,8 @@ import {
   FLEET_STATUS_MODES,
   FLEET_STATUS_ORDERS,
   FLEET_STATUS_STANCES,
+  fleetLocksSlot,
+  type FleetLockGroupsView,
   type FleetStatusMessage,
   type FleetStatusTuple,
 } from '../../shared-types/messages/fleetStatusMessages.js';
@@ -40,6 +44,9 @@ export interface FleetStatusStreamDeps {
    *  stays on this stream: no per-ship shield carrier exists for parked hulls. */
   shieldPct?(shipId: string): number | null;
   send(sessionId: string, msg: FleetStatusMessage): void;
+  /** The ship's fire-control lock groups (the AI pilots' `LockSubsystem.wireFor`,
+   *  keyed by shipInstanceId), or undefined when it has none. Absent ⇒ no locks sent. */
+  lockGroups?(shipId: string): FleetLockGroupsView | undefined;
   /** The id the OWNER's client knows a target / escort ship by (slice 4b: the
    *  fleet names the ship the owner flies by shipInstanceId, the client by
    *  playerId). Absent ⇒ ids go out as-is. */
@@ -116,8 +123,12 @@ export class FleetStatusStream {
       this.wire(ownerId, orders?.escortId ?? null),
       route,
     ];
-    // Appended (index 13): the panel shows shield next to hull.
+    // Appended (index 13): the panel shows shield next to hull. Index 14:
+    // the ship's locks (Command view lock marks); 13 goes as null to reach it.
+    const locks = fleetLocksSlot(this.deps.lockGroups?.(r.id), (id) => this.wire(ownerId, id)!);
     if (shield !== null) t.push(Math.max(0, Math.min(100, Math.round(shield))));
+    else if (locks !== null) t.push(null);
+    if (locks !== null) t.push(locks);
     return t;
   }
 }

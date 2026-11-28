@@ -107,3 +107,41 @@ describe('FleetStatusStream', () => {
     expect(sent).toHaveLength(4); // a fresh session gets its empty list again
   });
 });
+
+describe('FleetStatusStream fleet locks (index 14)', () => {
+  const run = (groups: Record<string, { l: { t: string; s: number; r?: 1 }[] }[]>, shield: number | null) => {
+    const sent: { sessionId: string; msg: FleetStatusMessage }[] = [];
+    const stream = new FleetStatusStream({
+      fleet: { statusFor: () => [status('h1'), status('h2')], ordersOf: () => null },
+      forEachSession: (cb) => cb('sess-a', 'a'),
+      shieldPct: () => shield,
+      lockGroups: (id) => groups[id],
+      send: (sessionId, msg) => sent.push({ sessionId, msg }),
+      wireShipId: (_owner, id) => (id === 'flown-sid' ? 'a' : id),
+    });
+    stream.sendAll();
+    const msg = sent[0]!.msg;
+    expect(FleetStatusMessageSchema.safeParse(JSON.parse(JSON.stringify(msg))).success).toBe(true);
+    return { msg, rows: msg.s.map(decodeFleetStatusRow) };
+  };
+
+  it('carries each hull locks from its lock groups as pick ids, acquiring vs locked', () => {
+    const { rows } = run({ h1: [{ l: [{ t: 's:7', s: 2 }, { t: 'p:enemy', s: 1 }] }] }, 50);
+    expect(rows[0]!.locks).toEqual([{ targetId: 'swarm-7', locked: true }, { targetId: 'enemy', locked: false }]);
+    expect(rows[0]!.shieldPct).toBe(50);
+    expect(rows[1]!.locks).toBeUndefined();
+  });
+
+  it('sends a null shield slot to reach the locks; no locks ⇒ no slot 14', () => {
+    const { msg, rows } = run({ h1: [{ l: [{ t: 's:7', s: 1 }] }], h2: [{ l: [{ t: 's:9', s: 2, r: 1 }] }] }, null);
+    expect(msg.s[0]![13]).toBeNull();
+    expect(rows[0]!.shieldPct).toBeUndefined();
+    expect(rows[0]!.locks).toEqual([{ targetId: 'swarm-7', locked: false }]);
+    expect(msg.s[1]!.length, 'a released lock is not sent').toBe(13);
+  });
+
+  it("maps a target through wireShipId (the names the owner's client knows)", () => {
+    const { rows } = run({ h1: [{ l: [{ t: 'p:flown-sid', s: 2 }] }] }, 0);
+    expect(rows[0]!.locks).toEqual([{ targetId: 'a', locked: true }]);
+  });
+});

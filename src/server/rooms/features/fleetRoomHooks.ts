@@ -23,6 +23,7 @@ import type { SwarmEntityRegistry } from '../../net/SwarmEntityRegistry.js';
 import { hullExtent } from '../join/joinConstants.js';
 import type { ShipState } from '../schema/SectorState.js';
 import type { WingmanPilots } from './wingmanPilots.js';
+import type { LockSubsystem } from '../LockSubsystem.js';
 
 /** RTS fleet commands per session per tick (all five kinds together). The
  *  client sends one per click / key / panel button; a flood beyond this is
@@ -44,6 +45,8 @@ export interface FleetRoomHooksHost {
   sectorKey(): string | null;
   aiController(): Pick<AiController, 'markHostile' | 'noteDamage'>;
   wingmen(): Pick<WingmanPilots, 'hostileActorOf'>;
+  /** The AI pilots' lock subsystem (keyed by shipInstanceId): the status carries each hull's locks. */
+  wingmanLocks(): Pick<LockSubsystem, 'wireFor'>;
   getActiveShip(playerId: string): ShipState | undefined;
   swarmRegistry: Pick<SwarmEntityRegistry, 'get'>;
   displaceActiveHullToLingering(playerId: string): void;
@@ -92,6 +95,7 @@ export class FleetRoomHooks {
         const max = effectiveShipShieldMax(getShipKind(s.kind).shieldMax, s.statAlloc);
         return max > 0 ? (s.shield / max) * 100 : null;
       },
+      lockGroups: (id) => this.h.wingmanLocks().wireFor(id),
       send: (sessionId, msg) => {
         const client = this.h.clients().find((c) => c.sessionId === sessionId);
         try { client?.send('fleet_status', msg); } catch { /* closing */ }
