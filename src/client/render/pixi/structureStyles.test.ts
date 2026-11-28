@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { parseStructureStyle, STRUCTURE_STYLE_IDS, STRUCTURE_STYLES, structureStyleDrawer } from './structureStyles.js';
-import { artFramePx, insidePoly, outlinePx, polyEdgeDist, type Pts } from './structureStyleKit.js';
+import { artFramePx, artFramesPx, insidePoly, outlinePx, polyEdgeDist, type Pts } from './structureStyleKit.js';
 import { hasPartsArt } from './structurePartsArt.js';
 import { structureParts } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES } from '../../../shared-types/structureKinds/outline.js';
@@ -157,13 +157,22 @@ describe('style C (shipyard brutalist, 1f)', () => {
       if (id !== 'road') expect(v.polys!.length, id).toBeGreaterThan(3);
       expect(v.rects, id).toEqual([]);
       expect(v.polys, id).not.toEqual(a.polys);
-      // A live B-shape kind draws its parts out to its footprint box (structurePartsArt.ts);
-      // a polygon-parts kind keeps them in its parts and zones (the scaled core sits in the art frame).
-      const out = artFramePx(id, 'c');
-      const fr = hasPartsArt(id) ? artFrames(id, out) : [structureArtCoreScale(id) !== 1 ? footprintFramePx(id) : out];
-      for (const p of v.polys!) for (const [x, y] of p.pts) expect(depth(fr, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
-      for (const l of v.lights) expect(fr.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
-      for (const s of v.sigils ?? []) expect(depth(fr, s.x, s.y), id).toBeGreaterThan(s.r);
+      // A polygon-parts kind keeps its plates in its parts and zones (the scaled
+      // core sits in the art frame); any other poly fits the art frame or one
+      // solid part (the Shipyard's wedges); a kind drawn through withCoreParts
+      // fits its live footprint box. Sigils sit on the scaled core.
+      const out = structureArtCoreScale(id) !== 1 && !hasPartsArt(id) ? footprintFramePx(id) : artFramePx(id, 'c');
+      if (hasPartsArt(id)) {
+        const fr = artFrames(id, out);
+        for (const p of v.polys!) for (const [x, y] of p.pts) expect(depth(fr, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
+        for (const l of v.lights) expect(fr.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
+        for (const s of v.sigils ?? []) expect(depth(fr, s.x, s.y), id).toBeGreaterThan(s.r);
+      } else {
+        const frames = structureArtCoreScale(id) !== 1 ? [footprintFramePx(id)] : artFramesPx(id, 'c');
+        for (const p of v.polys!) expect(frames.some((f) => p.pts.every(([x, y]) => polyEdgeDist(f, x, y) > -0.5)), `${id} ${p.pts.join(' ')}`).toBe(true);
+        for (const l of v.lights) expect(frames.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
+        for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
+      }
       // The Ancients' gate is nobody's plating: no livery bands (nor is the road's paving).
       if (id === 'alien_gate' || id === 'road') expect(v.bands!.length, id).toBe(0);
       else expect(v.bands!.length, id).toBeGreaterThan(0);

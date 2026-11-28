@@ -6,14 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { partBoxesPx, structureArtCoreScale, type PartBox } from './structurePartsArt.js';
-import { BANK_PARTS, REACTOR_PARTS, kindGauges } from './structureStyleC.powerParts.js';
+import { BANK_PARTS, BATTERY_PARTS, REACTOR_PARTS, kindGauges } from './structureStyleC.powerParts.js';
 import {
   STRUCTURE_B_SHAPES, getStructureKind, structureFootprintHalf, structureParts, type StructureKindId,
 } from '../../../shared-types/structureKinds.js';
 import type { Pts } from './structureStyleKit.js';
 
-const KINDS: readonly StructureKindId[] = ['reactor', 'battery_bank'];
-const COUNTS: Record<string, number> = { reactor: REACTOR_PARTS.count, battery_bank: BANK_PARTS.count };
+const KINDS: readonly StructureKindId[] = ['reactor', 'battery_bank', 'battery'];
+const COUNTS: Record<string, number> = { reactor: REACTOR_PARTS.count, battery_bank: BANK_PARTS.count, battery: BATTERY_PARTS.count };
 const EPS = 1e-6;
 
 function plan(kind: StructureKindId) {
@@ -97,10 +97,10 @@ describe.each(KINDS)('%s B-part art', (kind) => {
 });
 
 describe('non-live kinds keep the catalogue footprint', () => {
-  it('battery (B shape, not live) is unchanged', () => {
-    const vis = buildStructureVisual('battery', { accent: 0x888888, style: 'c', seed: 1 });
-    expect(vis.footprint).toEqual(getStructureKind('battery').footprint);
-    expect(structureArtCoreScale('battery')).toBe(1);
+  it('connector (B shape, not live) is unchanged', () => {
+    const vis = buildStructureVisual('connector', { accent: 0x888888, style: 'c', seed: 1 });
+    expect(vis.footprint).toEqual(getStructureKind('connector').footprint);
+    expect(structureArtCoreScale('connector')).toBe(1);
   });
   it('the old art (no style) keeps the catalogue footprint for a live kind', () => {
     const vis = buildStructureVisual('reactor', { accent: 0x888888, seed: 1 });

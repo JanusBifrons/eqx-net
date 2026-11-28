@@ -111,8 +111,10 @@ export {
  *  the Shipyard's and the teleporter / transit pad's outer hull follows their
  *  option-B parts (S7: the one-hex chamber), so their break-up input changed
  *  (algorithm unchanged).
+ *  v15 (structure shapes A-solar): the Solar's outer hull follows its
+ *  option-B parts, so its break-up input changed (algorithm unchanged).
  *  v16 (structure shapes A-power): the reactor, battery bank, battery and
- *  connector outer hulls follow their option-B parts (15 is the Solar's).
+ *  connector outer hulls follow their option-B parts.
  *  v17 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
  *  to 0.89, so their break-up input changed (algorithm unchanged). */
 export const FRACTURE_ALGO_VERSION = 17;

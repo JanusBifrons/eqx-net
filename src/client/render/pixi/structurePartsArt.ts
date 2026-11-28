@@ -15,7 +15,7 @@
  */
 import { getStructureKind, isStructureKindId, structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import { scalePts, type PolyOp, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
+import { artFramePx, scalePts, type PolyOp, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
 import type { StructureVisual, StructureVisualOpts } from './structureVisuals.js';
 import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
 
@@ -87,16 +87,19 @@ const PARTS_DRAWERS = new WeakSet<StyleDrawer>();
  * Wrap a kind's core drawer: while the kind's B parts are live, the core art
  * is drawn at the catalogue footprint and scaled by `coreScale` (polygons,
  * rects, lamps, livery slots and bands alike), then `drawParts` adds the
- * parts. While not live it is the core drawer, unchanged.
+ * parts. `drawUnder` (optional) draws first, under the core (links the core
+ * covers: the Solar's spine and arms), on the plain ctx; the core is fitted
+ * to its catalogue art frame. While not live it is the core drawer, unchanged.
  */
-export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer): StyleDrawer {
+export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer, drawUnder?: StyleDrawer): StyleDrawer {
   const drawer: StyleDrawer = (c) => {
     if (!STRUCTURE_B_SHAPES_LIVE.has(kind)) { drawCore(c); return; }
     const s = structureArtCoreScale(kind);
     const fp = getStructureKind(kind).footprint;
+    drawUnder?.(c);
     const p0 = c.polys.length, s0 = c.sigils.length, b0 = c.bands.length, r0 = c.rects?.length ?? 0;
     const lit = c.lit;
-    drawCore({ ...c, W: fp.w, H: fp.h, lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
+    drawCore({ ...c, W: fp.w, H: fp.h, frame: artFramePx(kind, c.styleId), lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
     for (let i = p0; i < c.polys.length; i++) {
       const p = c.polys[i]!;
       p.pts = scalePts(p.pts, s);

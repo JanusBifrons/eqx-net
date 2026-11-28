@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { HoverBracket } from './HoverBracket.js';
+import { structureFootprintHalf } from '@shared-types/structureKinds';
 
 vi.mock('pixi.js', () => {
   class FakeContainer {
@@ -73,7 +74,7 @@ describe('HoverBracket', () => {
     expect(gfxOf(bracket).x).toBe(5);
   });
 
-  it('a hovered Shipyard gets its footprint box (960x600 + pad), not a 567 u radius square', () => {
+  it('a hovered Shipyard gets its parts box (S5) + pad, not a 567 u radius square', () => {
     const sw = { x: 0, y: 0, angle: 0, radius: 567, kind: 2, shipKind: 'shipyard' };
     const m = mirror({ swarm: new Map([[9, sw]]) as never });
     expect(bracket.update(m, 'swarm-9')).toBe(true);
@@ -81,8 +82,8 @@ describe('HoverBracket', () => {
     const pts = [...g.moveTo.mock.calls, ...g.lineTo.mock.calls] as [number, number][];
     const xs = pts.map((p) => p[0]);
     const ys = pts.map((p) => p[1]);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(960 + 12);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(600 + 12);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(2 * structureFootprintHalf('shipyard').hw + 12);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(2 * structureFootprintHalf('shipyard').hh + 12);
   });
 
   it('resolves a parked hull from the one ship list (RTS Part A S3)', () => {

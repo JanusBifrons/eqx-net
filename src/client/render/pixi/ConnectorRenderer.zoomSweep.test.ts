@@ -77,15 +77,9 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
     const r = new ConnectorRenderer();
     const view = new Float64Array(4);
     r.viewBounds = view;
-    // Looking at one corner of the base, zoomed in (viewHalf 512): centred on
-    // the blueprint nearest pixi (-3800, -3800), so the lattice layout (its
-    // footprints grow with the option-B shapes) always leaves one on screen.
-    let cx = 0, cy = 0, best = Infinity;
-    for (const [id, sw] of m.swarm) {
-      if (m.structures!.get(id)!.built) continue;
-      const d = Math.hypot(sw.x + 3800, -sw.y + 3800);
-      if (d < best) { best = d; cx = sw.x; cy = -sw.y; }
-    }
+    // Looking at the lower-left rows of the base, zoomed in (viewHalf 512).
+    // (The lattice spreads wider since the Solar went 1000×880.)
+    const cx = -3840, cy = -2560;
     for (let i = 0; i <= 20; i++) r.update(m, phoneView(view, cx, cy, 512 * Math.pow(1.5, i / 20)), i * 16);
     const vb = view;
     const pad = 900; // a status bar / bolt sits just above its structure
