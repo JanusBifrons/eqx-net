@@ -17,9 +17,9 @@
  *
  *   Capital 50 + 2 Solars 60 − Miner 60 − Turret 15 = +35 ⇒ powered.
  *   An asteroid sits in the Miner's range; a drone in the Turret's range.
- *   The Capital is turned 90° so its crane bay (structure-restyle 3i, its
- *   `keepClear` pad) opens WEST onto empty space: at rot 0 the pad covers
- *   Connector N and both Solars and placement drops them (`overlap-pad`).
+ *   The Capital is turned 90°: it once had a crane bay pad (structure-restyle
+ *   3i) opening WEST onto empty space. Since structure-shapes S9 it has no
+ *   pad (hover drop); the turn is kept so the layout is unchanged.
  *   `prebuiltLayouts.test.ts` guards every layout here.
  *
  * Also here: applying a layout (`seedStructureScenario`, the testMode room
@@ -86,16 +86,16 @@ export const GATE_TEST_PREBUILT = [
 ] as const;
 
 export const SCENARIO = {
-  /** Turned 90°: its crane bay pad faces west, centre world (-410, 0). */
+  /** Turned 90° (where its old crane bay pad faced west; no pad since S9). */
   capital: { x: 0, y: 0, rot: 90 },
   connectorN: { x: 0, y: 380 },
   connectorS: { x: 0, y: -380 },
   /** 700 u wide: each stands clear of the north Connector on its side. */
   solarNE: { x: 450, y: 500 },
   solarNW: { x: -450, y: 500 },
-  minerSW: { x: -220, y: -420 },
+  minerSW: { x: -360, y: -480 },
   turretSE: { x: 170, y: -400 },
-  /** In the Miner's 800 u range (≈ 556 u away). */
+  /** In the Miner's 800 u range (≈ 405 u away). */
   asteroid: { x: -700, y: -700, radius: 30 },
   /** In the Turret's 600 u range (550 u below it). */
   drone: { x: 170, y: -950 },
@@ -233,10 +233,10 @@ export const RIG_UNLOAD = {
 
 /**
  * structure-restyle 3i stills: "first load home". The pilot's own Capital
- * alone at (0, 0); its built-in crane bay is past its +y edge (pad centre
- * (0, 410)). A film joins south with a load aboard
- * (`?spawnX=0&spawnY=1600&initialAngle=3.1416&initialCargo=`), flies onto the
- * bay and stops; the real bay dwell runs the Capital's crane.
+ * alone at (0, 0). A film joins south with a load aboard
+ * (`?spawnX=0&spawnY=1600&initialAngle=3.1416&initialCargo=`), flies in and
+ * hovers by it; since structure-shapes S9 the Capital takes the hover drop
+ * (no crane bay).
  */
 export const RIG_HOME = {
   sectorKey: 'showcase-rig-home',
@@ -542,8 +542,8 @@ export function structureRowsForTests(state: StructureRowsState, slice: readonly
 function baseFlowArm(sy: 1 | -1): { kind: string; x: number; y: number }[] {
   return [
     { kind: 'connector', x: 0, y: 470 * sy },
-    { kind: 'miner', x: -400, y: 800 * sy },
-    { kind: 'miner', x: 400, y: 800 * sy },
+    { kind: 'miner', x: -350, y: 800 * sy },
+    { kind: 'miner', x: 350, y: 800 * sy },
     { kind: 'connector', x: 0, y: 1000 * sy },
     { kind: 'solar', x: -430, y: 1320 * sy },
     { kind: 'solar', x: 430, y: 1320 * sy },
@@ -569,7 +569,7 @@ export const BASE_FLOW_OPTS = {
     { kind: 'solar', x: 1300, y: -450, rot: 90 },
   ],
   prebuiltStructuresOwner: 'perf-base',
-  /** One rock beside each Miner (≈ 460 u, inside its 800 u range). */
+  /** One rock beside each Miner (≈ 500 u, inside its 800 u range). */
   scenarioAsteroids: [
     { x: -750, y: 1100, radius: 40 }, { x: 750, y: 1100, radius: 40 },
     { x: -750, y: -1100, radius: 40 }, { x: 750, y: -1100, radius: 40 },

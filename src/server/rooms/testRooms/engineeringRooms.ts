@@ -40,7 +40,7 @@ export const BASE_BUILD_TEST_OPTS = {
   prebuiltStarterBlueprints: true,
   seedStorageHold: { goods: {}, credits: 20_000 },
   scenarioAsteroids: [{ x: 0, y: -1500, radius: 80 }],
-  // West of the base, clear of the Capital's crane pad (centre (-410, 0)).
+  // West of the base.
   defaultSpawnX: -1000,
   defaultSpawnY: 150,
   maxClients: 4,
@@ -478,8 +478,8 @@ export function defineEngineeringRooms(gameServer: Server): void {
   // crane reaches for it, then the turret opens and deploys (scenarioLayouts
   // RIG_SANDBOX). Draw the rigs with ?rigs=1. The e2e room reaches at once.
   // `rig-unload` has no script: the pilot flies onto their own dock's pad and
-  // the real bay dwell unloads them (RIG_UNLOAD). `rig-home` (3i): the same
-  // with the pilot's own Capital alone, unloaded by its built-in crane bay.
+  // the real bay dwell unloads them (RIG_UNLOAD). `rig-home` (3i): the pilot's
+  // own Capital alone; since structure-shapes S9 it unloads by hover drop.
   for (const [name, extra] of [
     ['rig-sandbox', { sceneScript: rigSandboxScene(4000) }],
     ['rig-sandbox-e2e', { sceneScript: RIG_SANDBOX_E2E_SCENE }],

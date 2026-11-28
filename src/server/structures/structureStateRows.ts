@@ -1,12 +1,14 @@
 /**
  * Structure room-state row writers moved out of SectorRoom verbatim: a
  * teleporter's fields and a structure's `connTo` / `connSock` lists (plus a
- * storage structure's `fillPct`). Each field is
+ * storage structure's `fillPct`, and the S10 gauge levels). Each field is
  * assigned only on change (A2), and nothing allocates when nothing changed.
  */
 import { holdWeight } from '../../core/cargo/hold.js';
 import { encodeGood } from '../../shared-types/production.js';
-import { STRUCTURE_DEFAULTS as SD, encodeConnSock, storageFillPct } from '../../shared-types/structureStateWire.js';
+import { STRUCTURE_DEFAULTS as SD, encodeConnSock, encodeGaugeSteps, storageFillPct } from '../../shared-types/structureStateWire.js';
+import { AMMO_SHOTS_PER_UNIT } from '../../shared-types/ammo.js';
+import { SHIELD_WALL_STUN_MS } from '../../core/structures/ShieldWall.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import {
   TP_PARTNER_REMOTE,
@@ -69,6 +71,33 @@ export function writeStorageFillRow(rec: Pick<StructureRecord, 'kind' | 'hold'>,
   if (cap <= 0) return;
   const pct = rec.hold !== undefined ? storageFillPct(holdWeight(rec.hold), cap) : 0;
   if ((st.fillPct ?? SD.fillPct) !== pct) st.fillPct = pct;
+}
+
+/**
+ * Structure-shapes S10 — the gauge levels the client cannot derive (#16: all
+ * from state the server holds every sync, never an event): an ammo-using
+ * kind's magazine (`ammo` of `AMMO_SHOTS_PER_UNIT`), a fuelled kind's burning
+ * unit (`fuelTimer` of `fuelEveryPulses`; 0 unfuelled) and a shield emitter's
+ * stun left (`stunRemainingMs`, the caller's `ShieldWallManager` summary; pass
+ * 0 for any other kind). Steps of `encodeGaugeSteps`, on change only.
+ */
+export function writeGaugeRow(
+  rec: Pick<StructureRecord, 'kind' | 'ammo' | 'fueled' | 'fuelTimer'>,
+  st: Pick<StructureState, 'ammoFill' | 'fuelFill' | 'stunFill'>,
+  stunRemainingMs: number,
+): void {
+  const per = (AMMO_SHOTS_PER_UNIT as Record<string, number | undefined>)[rec.kind];
+  if (per !== undefined) {
+    const a = encodeGaugeSteps(rec.ammo ?? 0, per);
+    if ((st.ammoFill ?? SD.ammoFill) !== a) st.ammoFill = a;
+  }
+  const every = getStructureKind(rec.kind).fuelEveryPulses;
+  if (every != null) {
+    const f = rec.fueled === true ? encodeGaugeSteps(rec.fuelTimer ?? 0, every) : 0;
+    if ((st.fuelFill ?? SD.fuelFill) !== f) st.fuelFill = f;
+  }
+  const s = encodeGaugeSteps(stunRemainingMs, SHIELD_WALL_STUN_MS);
+  if ((st.stunFill ?? SD.stunFill) !== s) st.stunFill = s;
 }
 
 /** Mirror a structure's connections into its room-state `connTo` and, in

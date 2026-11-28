@@ -41,7 +41,8 @@ import {
 } from '../../shared-types/structureStateWire.js';
 import { isPadChamberKind, isTeleporterKind } from '../../shared-types/teleport.js';
 import { hasDoorRig } from '../structures/doorLeafBoxes.js';
-import { writeConnToRow, writeStorageFillRow, writeTeleporterRow } from '../structures/structureStateRows.js';
+import { writeConnToRow, writeGaugeRow, writeStorageFillRow, writeTeleporterRow } from '../structures/structureStateRows.js';
+import { RESEARCH_LAB_KIND } from '../structures/ResearchLabSubsystem.js';
 import { writeRigClipRow } from '../structures/structureRigClip.js';
 import { structureReadsPowered } from '../structures/structurePowerSwitch.js';
 import { writeDoorMotionRow, writePadDoorRow, type GateDoorSource } from './doorMotionRow.js';
@@ -85,7 +86,7 @@ export interface StructuresSliceHost {
     StructureGridSubsystem,
     'powerSummaryFor' | 'estimateBuildEtaMs' | 'buildStallReason' | 'pulse' | 'tickTurrets' | 'tickMiners' | 'mountAnglesOf'
   >;
-  shieldWalls: () => Pick<ShieldWallManager, 'wallsUpFor' | 'wallStateFor' | 'update'>;
+  shieldWalls: () => Pick<ShieldWallManager, 'wallsUpFor' | 'wallStateFor' | 'stunRemainingMsFor' | 'update'>;
   /** `maskFor` and the door states (`GateDoorSource`) for the door rows. */
   gates: () => Pick<GateController, 'maskFor' | 'update'> & GateDoorSource;
   teleporters: () => Pick<TeleporterSubsystem, 'required' | 'partnerOf' | 'pulse' | 'update' | 'padDoorSeg'>;
@@ -99,7 +100,7 @@ export interface StructuresSliceHost {
   patrols: Pick<PatrolSubsystem, 'count' | 'tick'>;
   gateGuard: Pick<AlienGateGuard, 'sweep'>;
   production: () => Pick<ProductionSubsystem, 'pulse' | 'cycleFraction'>;
-  researchLabs: () => Pick<ResearchLabSubsystem, 'pulse'>;
+  researchLabs: () => Pick<ResearchLabSubsystem, 'pulse' | 'jobFraction'>;
   storage: () => Pick<StorageService, 'flushDirty'>;
   mineField: () => Pick<MineFieldSubsystem, 'mines' | 'tick'>;
   turretTargeting: () => Pick<TurretTargeting, 'turretTargetGridFresh' | 'npcTargetGridFresh'>;
@@ -165,7 +166,9 @@ export class StructuresSliceSync {
         flags |= STRUCTURE_FLAG_LOCK_HOLDING;
       }
       let wallTo = -1;
+      let stunMs = 0;
       if (isShieldEmitterKind(rec.kind)) {
+        stunMs = h.shieldWalls().stunRemainingMsFor(rec.id, nowMs); // S10 stun gauge
         // Clients derive every wall from connections + this flag (all of this
         // emitter's walls are up). `shieldWallTo` stays for a pylon's first wall.
         if (h.shieldWalls().wallsUpFor(rec.id, nowMs)) flags |= STRUCTURE_FLAG_WALL_ACTIVE;
@@ -212,12 +215,19 @@ export class StructuresSliceSync {
         const access = rec.gateAccess ?? SD.gateAccess;
         if ((st.gateAccess ?? SD.gateAccess) !== access) st.gateAccess = access;
       }
+      // Every kind's work state (processors, plus the Research Lab and gas
+      // collector work glows, which set it too); absent reads none.
+      const ps = rec.prodState ?? SD.prodState;
+      if ((st.prodState ?? SD.prodState) !== ps) st.prodState = ps;
+      if (rec.kind === RESEARCH_LAB_KIND) {
+        // S10 (#16): the lab's job progress rides the processors' prodFrac.
+        const lf = encodeProdFrac(h.researchLabs().jobFraction(rec));
+        if ((st.prodFrac ?? SD.prodFrac) !== lf) st.prodFrac = lf;
+      }
       if (isProcessorKind(rec.kind)) {
         // P2b — production status (recipe, state, missing input) for the inspector.
         const recipe = encodeRecipe(rec.recipe);
         if ((st.recipe ?? SD.recipe) !== recipe) st.recipe = recipe;
-        const ps = rec.prodState ?? SD.prodState;
-        if ((st.prodState ?? SD.prodState) !== ps) st.prodState = ps;
         const pm = ps === PROD_STATE.starved ? encodeGood(rec.prodMissing) : 0;
         if ((st.prodMissing ?? SD.prodMissing) !== pm) st.prodMissing = pm;
         const runs = encodeBpRuns(rec.blueprint);
@@ -244,6 +254,7 @@ export class StructuresSliceSync {
       }
       if (isTeleporterKind(rec.kind)) this.syncTeleporterState(rec, st);
       writeStorageFillRow(rec, st); // storage fill gauge, on step change only
+      writeGaugeRow(rec, st, stunMs); // S10 ammo / fuel / stun gauges
       // restyle 2e (late-join safe, #16); door kinds' rig fields are the door row's.
       if (rec.rigClip !== undefined && !hasDoorRig(rec.kind)) writeRigClipRow(rec, st);
       this.syncConnTo(rec.id, st);
