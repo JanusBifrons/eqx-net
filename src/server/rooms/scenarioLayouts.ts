@@ -93,9 +93,9 @@ export const SCENARIO = {
   /** 700 u wide: each stands clear of the north Connector on its side. */
   solarNE: { x: 450, y: 500 },
   solarNW: { x: -450, y: 500 },
-  minerSW: { x: -220, y: -420 },
+  minerSW: { x: -360, y: -480 },
   turretSE: { x: 170, y: -400 },
-  /** In the Miner's 800 u range (≈ 556 u away). */
+  /** In the Miner's 800 u range (≈ 405 u away). */
   asteroid: { x: -700, y: -700, radius: 30 },
   /** In the Turret's 600 u range (550 u below it). */
   drone: { x: 170, y: -950 },
