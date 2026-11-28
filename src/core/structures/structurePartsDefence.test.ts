@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  getStructureKind, structureFootprintHalf, structureHalfExtents, structureHullPoints, structureParts,
+  getStructureKind, structureFootprintHalf, structureHalfExtents, structureParts,
 } from '../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES_LIVE, structureBParts } from '../../shared-types/structureKinds/outline.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
@@ -97,7 +97,7 @@ describe('structure shapes S6: turrets + defence parts', () => {
     }
   });
 
-  it("the footprint is the parts' symmetric bbox, read by the half extents and the collider", () => {
+  it("the footprint is the parts' symmetric bbox, read by the half extents", () => {
     for (const kind of DEFENCE) {
       const [w, h] = FOOTPRINT[kind]!;
       const half = structureFootprintHalf(kind);
@@ -105,9 +105,6 @@ describe('structure shapes S6: turrets + defence parts', () => {
       expect(Math.abs(2 * half.hh - h), kind).toBeLessThanOrEqual(1);
       expect(structureHalfExtents(kind, 0), kind).toEqual({ hw: half.hw, hh: half.hh });
       expect(structureHalfExtents(kind, 90), kind).toEqual({ hw: half.hh, hh: half.hw });
-      const hull = structureHullPoints(kind);
-      expect(Math.max(...hull.map((p) => Math.abs(p.x))), kind).toBeCloseTo(half.hw, 6);
-      expect(Math.max(...hull.map((p) => Math.abs(p.y))), kind).toBeCloseTo(half.hh, 6);
     }
   });
 

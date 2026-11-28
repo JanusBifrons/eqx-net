@@ -23,9 +23,10 @@ import { partBoxesPx, type PartBox } from './structurePartsArt.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 
 /** Gauge colours (the design's: reactor output orange, bank charge green,
- *  coolant cyan) and the unlit segment slot. */
+ *  coolant cyan, the defence magazines' ammo amber) and the unlit segment slot. */
 export const GAUGE_ORANGE = 0xff8a5c;
 export const GAUGE_GREEN = 0x7fe0a4;
+export const GAUGE_AMBER = 0xffb547;
 export const RING_CYAN = 0x6fd3ff;
 export const GAUGE_SLOT = 0x262a30;
 const COOLANT = 0x34506e;
