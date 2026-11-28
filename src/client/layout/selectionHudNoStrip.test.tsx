@@ -133,7 +133,8 @@ describe('touch: no left strip, every leftover in the do-hexes', () => {
     expectNoStrip();
     expect(screen.getByTestId('do-hex-cargo').getAttribute('data-state')).toBe('theirs');
     expect(screen.getByTestId('do-hex-lock').getAttribute('data-state')).toBe('lock');
-    expect(screen.getByTestId('do-hex-more').getAttribute('data-state')).toBeNull();
+    // More is the sub-set (Tactical lives behind it), its first hex Details.
+    expect(screen.getByTestId('do-hex-more').getAttribute('data-state')).toBe('menu');
     act(() => { panelData = { name: 'Pod', hpPct: 100, shieldPct: null, entityId: 7, podOpen: true }; });
     select([], 'pod-7', 'pod');
     expectNoStrip();
@@ -152,12 +153,13 @@ describe('touch: no left strip, every leftover in the do-hexes', () => {
     expect(useUIStore.getState().rightPanel).toBe('orders');
   });
 
-  it('Command, own ships, nothing extra: More still opens Orders at once', () => {
+  it('Command, own ships, nothing extra: More is the sub-set (Tactical behind it); its first hex opens Orders', () => {
     mount();
     select(['a', 'b'], null, null);
     expectNoStrip();
-    expect(screen.getByTestId('do-hex-more').getAttribute('data-state')).toBeNull();
+    expect(screen.getByTestId('do-hex-more').getAttribute('data-state')).toBe('menu');
     fireEvent.click(screen.getByTestId('do-hex-more'));
+    fireEvent.click(screen.getByTestId('do-hex-more-panel'));
     expect(useUIStore.getState().rightPanel).toBe('orders');
   });
 
