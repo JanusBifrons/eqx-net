@@ -9,11 +9,11 @@
  * hits the box gave, never gain one (`structureHitParity.test.ts`). The
  * physics collider (`structureHullPoints`) is a separate later slice.
  */
-import { getStructureKind, isStructureKindId, DEFAULT_STRUCTURE_KIND, structureParts } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isStructureKindId, DEFAULT_STRUCTURE_KIND, STRUCTURE_B_SHAPES_LIVE, structureParts } from '../../shared-types/structureKinds.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
 import { doorLeafReach, gateHitParts } from './doorLeafBoxes.js';
-import { boxPolygon, gateColliderParts } from './gateGeometry.js';
+import { boxPolygon, gateColliderParts, gateColliderPolygons } from './gateGeometry.js';
 
 type Parts = ReadonlyArray<ReadonlyArray<Vec2>>;
 
@@ -65,6 +65,27 @@ export function structureShapeParts(kind: string | null | undefined): Parts {
     SHAPES.set(id, p);
   }
   return p;
+}
+
+/**
+ * A structure's PHYSICS collider parts as fresh, mutable convex polygons
+ * (kind frame), for the body (server `SwarmSpawner.spawnStructure`, client
+ * `structureClientLeaf`) and the nav obstacle, one answer for all three (#15):
+ * a gate, pad or the Shipyard is its `gateColliderPolygons`; a kind whose
+ * option-B shape is live (`STRUCTURE_B_SHAPES_LIVE`: the Capital's ring
+ * fortress) is its convex `structureShapeParts`, so its gates are open; null
+ * ⇒ the footprint hull (`structureHullPoints`). `mirror` flips local x (the
+ * winding kept CCW). Spawn time only, never per tick.
+ */
+export function structureColliderPolygons(kind: string | null | undefined, mirror?: boolean): Array<Array<{ x: number; y: number }>> | null {
+  const gate = gateColliderPolygons(kind, mirror);
+  if (gate !== null) return gate;
+  if (kind == null || !isStructureKindId(kind) || !STRUCTURE_B_SHAPES_LIVE.has(kind)) return null;
+  const f = mirror === true ? -1 : 1;
+  return structureShapeParts(kind).map((p) => {
+    const q = p.map((v) => ({ x: f * v.x, y: v.y }));
+    return mirror === true ? q.reverse() : q;
+  });
 }
 
 /**

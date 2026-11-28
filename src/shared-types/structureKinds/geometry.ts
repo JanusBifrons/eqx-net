@@ -3,6 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { isTeleporterKind } from '../teleport.js';
+import { STRUCTURE_B_SHAPES_LIVE, structureFootprintHalf } from './outline.js';
 
 // ── Unified entity hull (unified-hull plan) ────────────────────────────────
 /**
@@ -78,6 +79,10 @@ export type StructureRotationStep = Readonly<{ stepDeg: number; offsetDeg: numbe
 /** A quarter turn (0/90/180/270): the rule in a room without the `deck` flag
  *  and for a quarter-turn-only kind. */
 export const QUARTER_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: 90, offsetDeg: 0 });
+/** The plate step: a kind that fills its whole deck plate (the Capital's
+ *  ring fortress) turns only by 60°, the plate's own symmetry, so it stays on
+ *  its plate at every turn. */
+export const PLATE_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: 60, offsetDeg: 0 });
 /** The free 30° step on a `deck` room. */
 export const FREE_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: STRUCTURE_ROTATION_STEP_DEG, offsetDeg: 0 });
 
@@ -89,12 +94,12 @@ export const FREE_TURN_STEP: StructureRotationStep = Object.freeze({ stepDeg: ST
  *  `gateWorldAxisBoxes`). Must list exactly the kinds `gateColliderBoxes`
  *  answers for (`turnedBoxHits.test.ts`). One exception: a deck fence gate
  *  takes its seam's turn (30° / 90° / 150°, `deckPlacement.ts` `'edge'`
- *  slot); weapons then hit its true turned parts. Every other kind turns by
- *  the free 30° step. */
+ *  slot); weapons then hit its true turned parts. The Capital fills its plate
+ *  and, once live, turns by `PLATE_TURN_STEP`. Every other kind turns by the free 30° step. */
 export function playerStructureRotationStep(kindId: string | null | undefined): StructureRotationStep {
   return kindId === 'shield_gate' || kindId === 'shield_airlock' || kindId === 'shipyard' || isTeleporterKind(kindId)
     ? QUARTER_TURN_STEP
-    : FREE_TURN_STEP;
+    : kindId === 'capital' && STRUCTURE_B_SHAPES_LIVE.has('capital') ? PLATE_TURN_STEP : FREE_TURN_STEP;
 }
 
 /** The step a PLAYER's building turns by in a room: the kind's table entry
@@ -139,14 +144,15 @@ export function structureHalfExtentsInto<T extends { hw: number; hh: number }>(
   rotDeg: number | null | undefined,
   out: T,
 ): T {
-  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
-  const { w, h } = getStructureKind(id).footprint;
+  // The kind's footprint: its catalogue box, or a live option-B kind's
+  // parts bbox (`structureFootprintHalf`).
+  const { hw, hh } = structureFootprintHalf(kindId);
   // The NEAREST quarter turn decides the swap (30° keeps the box, 60° swaps).
   // At a 30° step this is NOT the real box: hit tests turn it back with
   // `structureTurnedBoxInto` (records keep this box by design).
   const quarter = normaliseStructureQuarterTurn(rotDeg) % 180 !== 0;
-  out.hw = quarter ? h / 2 : w / 2;
-  out.hh = quarter ? w / 2 : h / 2;
+  out.hw = quarter ? hh : hw;
+  out.hh = quarter ? hw : hh;
   return out;
 }
 

@@ -11,8 +11,7 @@ import { BLUEPRINT_COLLISION_GROUPS, DEFAULT_COLLISION_GROUPS, SCRAP_COLLISION_G
 import { SWARM_KIND_SCRAP } from '../../shared-types/swarmWireFormat.js';
 import { SHIP_KINDS_LIST, GAMEPLAY_SHIP_KINDS_LIST, kindHasShield, shipKindToIndex, type ShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { structureHalfExtents, structureHullPoints } from '../../shared-types/structureKinds.js';
-import { gateColliderPolygons } from '../../core/structures/gateGeometry.js';
-import { boxHitParts, structureHitBound, structureHitParts } from '../../core/structures/structureHitParts.js';
+import { boxHitParts, structureColliderPolygons, structureHitBound, structureHitParts } from '../../core/structures/structureHitParts.js';
 import { shipBodyMass } from '../../shared-types/shipScale/tuning.js';
 import { rigForStructureKind } from '../../core/articulation/rigCatalogue.js';
 
@@ -249,8 +248,9 @@ export class SwarmSpawner {
     // hull polygon from it + the radius here so `spawnOne` can attach the
     // matching convexHull collider + hit-resolver vertices.
     const structureVertices = structureHullPoints(s.shipKind, s.radius);
-    // Gates: posts (and airlock walls) as separate parts, so the gap is open.
-    const parts = gateColliderPolygons(s.shipKind, s.mirror) ?? undefined;
+    // Gates: posts (and airlock walls) as separate parts, so the gap is open;
+    // a live option-B kind (the Capital's ring fortress) is its parts.
+    const parts = structureColliderPolygons(s.shipKind, s.mirror) ?? undefined;
     const spec: AsteroidSpec = {
       id: s.id, x: s.x, y: s.y, vx: 0, vy: 0, radius: s.radius, mass: s.mass ?? STRUCTURE_DEFAULT_MASS,
       // Hologram pass-through: an unbuilt blueprint collides with nothing
