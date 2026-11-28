@@ -16,9 +16,19 @@ import { NO_SUPPLY_RED } from './structureStyleC.power.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { structureStyleDrawer } from './structureStyles.js';
 import { buildStructureVisual } from './structureVisuals.js';
-import { LAMP_AMBER, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
+import { LAMP_AMBER, insidePoly, outlinePx, polyEdgeDist, type Pts } from './structureStyleKit.js';
+import { hasPartsArt } from './structurePartsArt.js';
+import { structureParts } from '../../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES } from '../../../shared-types/structureKinds/outline.js';
 import { PROD_STATE } from '../../../shared-types/production.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
+
+/** The art frame plus, for a kind with option-B parts art (structurePartsArt.ts),
+ *  its extra parts and zones: the art may sit in any of them. */
+const artFrames = (id: string, out: Pts): Pts[] => hasPartsArt(id)
+  ? [out, ...structureParts(id).map((p) => p.map((q) => [q.x, -q.y] as const)), ...(STRUCTURE_B_SHAPES[id]?.zones ?? [])]
+  : [out];
+const depth = (fs: readonly Pts[], x: number, y: number): number => Math.max(...fs.map((f) => polyEdgeDist(f, x, y)));
 
 const KINDS: ReadonlyArray<readonly ['munitions_works' | 'reclaimer', ReadonlyArray<WorkSlit>, WorkMark]> = [
   ['munitions_works', MUNITIONS_SLITS, MUNITIONS_MARK],
@@ -60,9 +70,10 @@ describe('light production: munitions works and reclaimer (style C)', () => {
       const v = buildStructureVisual(id, { accent: 0xf2c46b, style: 'c', livery: true, powered: true });
       expect(v.polys!.length, id).toBeGreaterThan(60);
       const out = outlinePx(id, 'c');
-      for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
-      for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
-      for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
+      const fr = artFrames(id, out);
+      for (const p of v.polys!) for (const [x, y] of p.pts) expect(depth(fr, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
+      for (const l of v.lights) expect(fr.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
+      for (const s of v.sigils ?? []) expect(depth(fr, s.x, s.y), id).toBeGreaterThan(s.r);
       expect(v.polys!.some((p) => p.mat === 'hazard'), id).toBe(true);
       expect(v.polys!.filter((p) => p.mat === 'glow' && p.color === SLIT_DEAD), id).toHaveLength(slits.length);
       expect(slits.length, id).toBeGreaterThanOrEqual(3);

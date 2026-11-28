@@ -4,7 +4,10 @@
 import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { parseStructureStyle, STRUCTURE_STYLE_IDS, STRUCTURE_STYLES, structureStyleDrawer } from './structureStyles.js';
-import { artFramePx, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
+import { artFramePx, insidePoly, outlinePx, polyEdgeDist, type Pts } from './structureStyleKit.js';
+import { hasPartsArt } from './structurePartsArt.js';
+import { structureParts } from '../../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES } from '../../../shared-types/structureKinds/outline.js';
 import { bakeKey, type BakeJob } from '../art/bake.js';
 import { DEFAULT_STRUCT_STYLE, readStructStyle } from '../art/artMode.js';
 import { forgeStructure, MAT, type Fields } from '../art/fields.js';
@@ -12,6 +15,13 @@ import { structHandleFor, type ShipArtCtx } from '../art/shipArtSprites.js';
 import type { ArtHandle, ArtService } from '../art/ArtService.js';
 import { STRUCTURE_KINDS_LIST, structureSockets } from '../../../shared-types/structureKinds.js';
 import { STYLE_C_FAMILIES } from './structureStyleC.js';
+
+/** The art frame plus, for a kind with option-B parts art (structurePartsArt.ts),
+ *  its extra parts and zones: the art may sit in any of them. */
+const artFrames = (id: string, out: Pts): Pts[] => hasPartsArt(id)
+  ? [out, ...structureParts(id).map((p) => p.map((q) => [q.x, -q.y] as const)), ...(STRUCTURE_B_SHAPES[id]?.zones ?? [])]
+  : [out];
+const depth = (fs: readonly Pts[], x: number, y: number): number => Math.max(...fs.map((f) => polyEdgeDist(f, x, y)));
 
 /** The kinds style C draws, read from its family files (`structureStyleC.<family>.ts`). */
 const C_KINDS = Object.values(STYLE_C_FAMILIES).flatMap((f) => Object.keys(f.kinds));
@@ -147,9 +157,10 @@ describe('style C (shipyard brutalist, 1f)', () => {
       expect(v.rects, id).toEqual([]);
       expect(v.polys, id).not.toEqual(a.polys);
       const out = artFramePx(id, 'c');
-      for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
-      for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
-      for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
+      const fr = artFrames(id, out);
+      for (const p of v.polys!) for (const [x, y] of p.pts) expect(depth(fr, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
+      for (const l of v.lights) expect(fr.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
+      for (const s of v.sigils ?? []) expect(depth(fr, s.x, s.y), id).toBeGreaterThan(s.r);
       // The Ancients' gate is nobody's plating: no livery bands (nor is the road's paving).
       if (id === 'alien_gate' || id === 'road') expect(v.bands!.length, id).toBe(0);
       else expect(v.bands!.length, id).toBeGreaterThan(0);
