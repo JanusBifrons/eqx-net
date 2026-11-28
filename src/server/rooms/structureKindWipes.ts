@@ -31,8 +31,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
   // 20→21 (structure shapes S5): the Shipyard's option-B parts grow its footprint.
   21: ['shipyard'],
-  // →22 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
-  22: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
+  // 21→22: number skipped (S6 moved to 28 in the structure-shapes rechain);
+  // empty so an older save still migrates per kind.
+  22: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
   // 24, 25: reserved by sibling structure-shapes slices; empty here so an older
@@ -42,6 +43,10 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // →26 (structure shapes A-power): the power footprints follow their option-B
   // parts. Wiping the connector wipes every saved cable network (owner OK).
   26: ['reactor', 'battery_bank', 'battery', 'connector'],
+  // 27: reserved by the Heavy slice (fills it on merge).
+  27: [],
+  // →28 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
+  28: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
 });
 
 export interface StructureMigration<T> {
