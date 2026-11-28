@@ -94,6 +94,7 @@ describe('renderer-worker protocol', () => {
         healthBarsDisabled: false,
         selfDmgNumbersDisabled: true,
         cleanWorld: true,
+        tacticalDev: false,
       };
       const msg: MainToWorkerMsg = {
         type: 'BOOT',
