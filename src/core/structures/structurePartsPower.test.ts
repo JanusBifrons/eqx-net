@@ -77,6 +77,9 @@ describe('structure shapes S2a: power family parts', () => {
 
   it('stays inert until live: structureParts gives a non-live kind its single outline part', () => {
     for (const kind of POWER) {
+      // The Solar went live (structure shapes A-solar): its parts are pinned in
+      // structureStyleC.solarParts.test.ts and the hit-parity B rows.
+      if (kind === 'solar') continue;
       if ((STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(kind)) expect(structureParts(kind), kind).toBe(structureBParts(kind));
       else expect(structureParts(kind), kind).toEqual([structureOutline(kind, STRUCTURE_PARTS_STYLE)]);
     }

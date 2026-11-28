@@ -85,7 +85,7 @@ describe('geometry helpers', () => {
 describe('canConnect — the hub model (eqx-peri rules)', () => {
   const cap = capital('cap', 0, 0);
   const con = connector('con', 400, 0); // clear of the real capital outline (its sockets)
-  const sol = solar('sol', 200, 200);
+  const sol = solar('sol', 400, 500); // its 1040×916 box clears the connector
 
   it('REJECTS leaf ↔ leaf (connector required)', () => {
     const s1 = solar('s1', 0, 0);
@@ -98,16 +98,16 @@ describe('canConnect — the hub model (eqx-peri rules)', () => {
     // A shipyard is `isHub` with 4 slots, but it is not a relay — a solar must
     // reach it via a Connector, and the shipyard itself joins via a Connector.
     const yard = node('yard', { x: 0, y: 0, radius: 100, isHub: true, maxConnections: 4 });
-    const s = solar('s', 200, 0);
-    const c = connector('c', 0, 200);
+    const s = solar('s', 1300, 0);
+    const c = connector('c', 0, 700);
     const nodes = new Map([['yard', yard], ['s', s], ['c', c]]);
     expect(canConnect(s, yard, new Map(), nodes)).toEqual({ ok: false, reason: 'connector-required' });
     expect(canConnect(yard, s, new Map(), nodes)).toEqual({ ok: false, reason: 'connector-required' });
-    expect(canConnect(yard, c, new Map(), nodes).ok).toBe(true);
+    expect(canConnect(yard, c, new Map(), nodes)).toEqual({ ok: true });
   });
 
   it('ACCEPTS leaf ↔ connector (the relay path)', () => {
-    expect(canConnect(sol, con, new Map(), new Map([['sol', sol], ['con', con]])).ok).toBe(true);
+    expect(canConnect(sol, con, new Map(), new Map([['sol', sol], ['con', con]]))).toEqual({ ok: true });
   });
 
   it('REJECTS leaf ↔ capital (WS-5 capital-only-connectors, R2.10)', () => {
