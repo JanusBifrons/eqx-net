@@ -45,6 +45,7 @@ import {
   type FleetShipOrders,
 } from './fleetShipOrders.js';
 import { makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
+import { fleetPaceSpeeds, paceGroupMove, type FleetPaced } from './fleetMovePace.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 
@@ -110,6 +111,8 @@ export interface FleetCommandOptions {
 /** What the fleet needs from the ship: its kind (sizes, #18). */
 export interface FleetShipInputs {
   kind: ShipKind;
+  /** The ship's upgrades, so group Move pace uses its speeds as flown. */
+  statAlloc?: StatAlloc;
 }
 
 /** One ship's line in the status stream. */
@@ -160,7 +163,7 @@ const ROLE_NONE = 0;
 const ROLE_LEADER = 1;
 const ROLE_MEMBER = 2;
 
-interface FleetEntry {
+interface FleetEntry extends FleetPaced {
   readonly id: string;
   ownerId: string;
   /** The owner's word for this ship (data; the AI pilot brain flies it). */
@@ -273,6 +276,8 @@ export class FleetCommandSubsystem {
       stamp: 0,
       spacing: shipTuning(ship.kind).flockSeparation,
       moveOrder: { kind: 'move', x: 0, y: 0, speed: 1 },
+      ...fleetPaceSpeeds(pilotKindFor(ship.kind, ship.statAlloc)),
+      paceFactor: 1,
     };
     this.entries.push(entry);
     this.byId.set(shipId, entry);
@@ -360,15 +365,17 @@ export class FleetCommandSubsystem {
       const e = this.byId.get(this.accepted[i]!)!;
       const o = e.orders.order;
       if (o === null || o.kind !== 'move') continue;
-      this.issueMove(e, o.x, o.y, speed);
+      this.issueMove(e, o.x, o.y, speed, e.paceFactor);
     }
     return this.accepted;
   }
 
-  /** Give `e` its own Move (its reused `moveOrder`, #14) and tell the room. */
-  private issueMove(e: FleetEntry, x: number, y: number, speed: number): void {
+  /** Give `e` its own Move (its reused `moveOrder`, #14) and tell the room;
+   *  `pace` (kept for the telegraph, `fleetMovePace.ts`) scales `speed`. */
+  private issueMove(e: FleetEntry, x: number, y: number, speed: number, pace = 1): void {
     const mo = e.moveOrder;
-    mo.x = x; mo.y = y; mo.speed = speed;
+    e.paceFactor = pace;
+    mo.x = x; mo.y = y; mo.speed = speed * pace;
     e.orders.order = mo;
     this.hooks.orderIssued?.(e.id, mo);
   }
@@ -387,9 +394,10 @@ export class FleetCommandSubsystem {
       if (this.hooks.readPose(e.id, p)) { s.offX[i] = p.x; s.offY[i] = p.y; } else { s.offX[i] = tx; s.offY[i] = ty; }
     }
     spreadMoveSlots(n, tx, ty, spacing, s);
+    paceGroupMove(movers, n);
     for (let k = 0; k < n; k++) {
       const i = s.order[k]!;
-      this.issueMove(movers[i]!, s.outX[i]!, s.outY[i]!, speed);
+      this.issueMove(movers[i]!, s.outX[i]!, s.outY[i]!, speed, movers[i]!.paceFactor);
     }
   }
 
