@@ -101,12 +101,12 @@ describe('base-build-test room — the roster loop', () => {
 
   it('a finished Shipyard build launches a roster ship (no packed crate), and a packed hull unpacks', { timeout: 60_000 }, async () => {
     const opts = structuredClone(BASE_BUILD_TEST_OPTS) as Record<string, unknown> & { prebuiltStructures: Array<{ kind: string; x: number; y: number }> };
-    // A Shipyard south of the base, powered by a Reactor (both cabled through Connectors).
+    // A Shipyard south-west of the base (its option-B frame is too tall for the gap above the rock at y -1500), powered by a Reactor (both cabled through Connectors).
     opts.prebuiltStructures.push(
       { kind: 'connector', x: 0, y: -350 },
       { kind: 'connector', x: 450, y: -350 },
       { kind: 'reactor', x: 900, y: -350 },
-      { kind: 'shipyard', x: 0, y: -760 },
+      { kind: 'shipyard', x: -600, y: -900 },
     );
     harness = await bootSectorTestServer(opts);
     const pilot = randomUUID();
