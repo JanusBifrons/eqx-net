@@ -13,6 +13,7 @@ import {
 } from './shipActionsClient.js';
 import { ClientMessageSchema } from '../../shared-types/messages.js';
 import { HELM_SPEED_FRACTION } from '../../core/helm/helm.js';
+import { FLEET_FORMATION_SHAPES } from '../../shared-types/messages/fleetStatusMessages.js';
 
 const send = vi.fn();
 let hasRoom = true;
@@ -63,6 +64,16 @@ describe('fleet command senders (RTS slice 6a)', () => {
     }
     expect(HELM_SPEED_FRACTION[0]).toBe(0);
     expect(HELM_SPEED_FRACTION[3]).toBe(1);
+  });
+
+  it('formation parity (#15): every shared shape crosses the wire and passes the server schema', () => {
+    for (const shape of FLEET_FORMATION_SHAPES) {
+      sendFleetOrder(['a', 'b'], { kind: 'move', x: 1, y: 2, speed: 1, shape });
+      const move = ClientMessageSchema.parse(lastSent().payload) as { kind: string; shape?: string };
+      expect(move).toMatchObject({ kind: 'move', shape });
+    }
+    sendFleetOrder(['a'], { kind: 'move', x: 1, y: 2 });
+    expect(lastSent().payload).not.toHaveProperty('shape');
   });
 
   it('the server schema rejects a bad speed', () => {

@@ -25,12 +25,17 @@ import {
   type FleetArrivalPose,
   type FleetHullPose,
 } from '../transit/fleetArrivalPoses.js';
+import {
+  DEFAULT_FLEET_FORMATION_SHAPE,
+  type FleetFormationShape,
+} from '../../shared-types/messages/fleetStatusMessages.js';
 
-/** The formation a group Move flies into (owner-chosen set). */
-export type FleetFormationShape = 'wedge' | 'lineAbreast' | 'column' | 'keepShape';
+/** The formation a group Move flies into: the SHARED set the client's picker
+ *  sends (formations F4, #15), re-exported for the server's callers. */
+export type { FleetFormationShape };
 
-/** The shape a group Move uses when none is asked for (owner may change). */
-export const DEFAULT_GROUP_MOVE_SHAPE: FleetFormationShape = 'wedge';
+/** The shape a group Move uses when none is asked for (the shared default). */
+export const DEFAULT_GROUP_MOVE_SHAPE: FleetFormationShape = DEFAULT_FLEET_FORMATION_SHAPE;
 
 /** A wedge arm runs back at 45° to travel: a step along it is `spacing`,
  *  so the two rank-1 ships are √2 × spacing apart. */

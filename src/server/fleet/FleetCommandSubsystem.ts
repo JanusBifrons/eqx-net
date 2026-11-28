@@ -342,7 +342,7 @@ export class FleetCommandSubsystem {
       if (sq !== null && sq.cmdWhole && e.id !== this.squadLeader(sq)) { clearFleetOrder(e.orders); continue; }
       movers.push(e);
     }
-    if (order.kind === 'move') this.spreadMove(order.x, order.y, order.speed ?? 1);
+    if (order.kind === 'move') this.spreadMove(order.x, order.y, order.speed ?? 1, order.shape);
     else for (let i = 0; i < movers.length; i++) {
       movers[i]!.orders.order = order;
       this.hooks.orderIssued?.(movers[i]!.id, order);

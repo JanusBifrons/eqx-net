@@ -180,9 +180,11 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     the full cruise. No reserve is kept (as the old wingman).
   - **Group Move shapes (formations F2):** `spreadMoveSlots`
     (`fleet/fleetSpreadMove.ts`) is the ONE slot generator for a group Move;
-    the shape is `wedge`, `lineAbreast`, `column` or `keepShape`, and
-    `DEFAULT_GROUP_MOVE_SHAPE` (`wedge`) is what a group Move uses until the
-    picker (F4) sends one. Slots live in the TRAVEL frame: forward = from the
+    the shape is `wedge`, `lineAbreast`, `column` or `keepShape`
+    (`FLEET_FORMATION_SHAPES`, shared with the client, #15), and
+    `DEFAULT_GROUP_MOVE_SHAPE` (= the shared `DEFAULT_FLEET_FORMATION_SHAPE`,
+    `wedge`) is what a group Move uses when the order names none (the
+    picker, F4, below). Slots live in the TRAVEL frame: forward = from the
     group's centre to the goal (+x if the group already sits on it), left =
     forward turned 90°. The goal is the LEAD slot:
     - `wedge`: tip on the goal; slot k (k ≥ 1) is rank ⌈k/2⌉ on the left arm
@@ -230,8 +232,31 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     layout, so its followers keep the pack. Lock:
     `HostileDroneBehaviour.flockSlots.test.ts` (holds a slot through a 90°
     turn at the leader's speed; the slotless pack does not),
-    `squadFollowSlot.test.ts`. Not yet: form up before the go (F3), the
-    picker (F4).
+    `squadFollowSlot.test.ts`. Not yet: form up before the go (F3).
+  - **Formation picker (formations F4):** the Move `fleet_order` carries an
+    optional `shape` (`FleetFormationShapeSchema`, a `z.enum` over the
+    shared list; refused on any other order kind; absent = Wedge, so an old
+    client still parses). `fleetMessages.ts` builds the order with
+    `moveOrderOf` and `applyOrder` hands the shape to `spreadMove` →
+    `spreadMoveSlots`. Client: the pick is one discrete store field,
+    `formationShape` (`state/formationUi.ts`, default Wedge, not saved);
+    `sendMoveOrder` sends it with every Move of two or more ships (one ship
+    flies to the point, no shape). The UI is the fleet builder's
+    `formation` fly-out (`fleetStripItems.tsx`, two or more ships; icons
+    `formationWedge` / `formationLine` / `formationColumn` /
+    `formationKeep`). On touch it is a leftover behind the orders' More
+    (`withFormationOpener`, `fleetDoHexes.tsx`): its hex shows the current
+    shape and opens the `formation` sub-set IN the honeycomb (the four shapes
+    plus Back, current lit, the Stance sub-set's pattern); a pick holds it and
+    returns to the orders. On desktop the left strip draws the same fly-out.
+    Not yet: the shape is not stored on the SQUAD (a squad's Move goes to its
+    leader only, so its members' follow slots stay Wedge), so it is not
+    persisted either; that lands with or after F3, with a split of
+    `FleetCommandSubsystem.ts` (at its cap). Lock:
+    `FleetCommandSubsystem.shape.test.ts` (schema = shared list, every shape
+    reaches `spreadMoveSlots`, absent = Wedge, a bad shape is dropped as
+    malformed), `shipActionsClient.fleet.test.ts` (every shape passes the
+    server schema), `fleetFormationHex.test.tsx`, `gameRafLoop.orders.test.ts`.
   - **Group Move pace (formations F1):** one Move to ships of different
     speeds flies the group at its slowest ship's NO-BOOST top speed
     (`makePilotHandling(...).cruiseSpeed`, upgrades in): each ship's speed
@@ -879,5 +904,7 @@ slice 12, §0).
 - **UI:** quick orders are the left strip's fleet section (`layout/fleetStripItems.tsx`: Order / Stance `EqxStatusFlyout`s, Move (a one-point move pick, tap rule T3) and Stop; speed is in the ⚙ Orders panel), shown for own ships in Command; a pick goes through `resolveFleetCommands`, the panel's path (Patrol / Escort / Retreat start the map pick). The Orders panel (`panels/OrdersPanel.tsx`, `rightPanel = 'orders'`, opened by the strip's ⚙ or the rail's Fleet item) holds Order / Stance / Speed as `EqxSegmented`s: a pick is a draft (amber via `appliedValue`) until Apply, which sends only the changed fields (`panels/ordersDraft.ts`) and folds the panel; Stop, squad and Take controls send at once; plus the ship list; a running map pick shows its tools on the left strip (above). The touch sticks are mounted only while flying, so the strip never meets them. Rows show kind names and `describeActivity` text (`fleet/fleetView.ts`), never ids. Locks: `fleetStatus.test.ts`, `OrdersPanel.test.tsx`.
 
 ## History
+
+- 2026-11-28: Formation picker (formations F4): Move carries an optional shared `shape`; Command's touch do-hexes get a Formation hex behind More that opens the four shapes (owner plan: Wedge default).
 
 - 2026-11-28: Command view fleet lock marks: `fleet_status` slot 14 carries each AI-flown ship's locks (from the AI pilots' `LockSubsystem`); `FleetOverlay` draws a thin own-fleet line to each, dashed while acquiring, solid when locked (owner decision).
