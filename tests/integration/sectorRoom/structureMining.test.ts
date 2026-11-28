@@ -45,7 +45,7 @@ describe('SectorRoom integration — mining (Phase 4)', () => {
     // offset above the Capital (its LOS clears for both the +x solar + +y miner).
     await placeAndWait(harness, room, 'connector', 0, 380);
     const sol = await placeAndWait(harness, room, 'solar', 700, 420); // offsets miner power draw
-    const miner = await placeAndWait(harness, room, 'miner', -220, 420);
+    const miner = await placeAndWait(harness, room, 'miner', -430, 520);
     const capRec = internals.structureRegistry.get(cap)!;
     const minerRec = internals.structureRegistry.get(miner)!;
 
@@ -72,7 +72,7 @@ describe('SectorRoom integration — mining (Phase 4)', () => {
     // negative, so the component stays unpowered — the behaviour under test).
     const cap = await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
     await placeAndWait(harness, room, 'connector', 0, 380);
-    const miner = await placeAndWait(harness, room, 'miner', -220, 420);
+    const miner = await placeAndWait(harness, room, 'miner', -430, 520);
     const capRec = internals.structureRegistry.get(cap)!;
     const minerRec = internals.structureRegistry.get(miner)!;
     for (let i = 0; i < 120; i++) internals.pulseStructureGrid();
