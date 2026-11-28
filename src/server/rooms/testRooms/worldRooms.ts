@@ -6,6 +6,7 @@
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
 import { TELEPORT_TEST, TELEPORT_TEST_PREBUILT } from '../teleportTestLayout.js';
+import { TRADE_TEST_SPAWN } from '../scenarioLayouts.js';
 
 /** v4 T1 — the owner the teleport-test room's base belongs to (the E2E joins
  *  as this id). Kept in sync with tests/e2e/teleporter.spec.ts. */
@@ -97,6 +98,9 @@ export function defineWorldRooms(gameServer: Server): void {
       testMode: true,
       droneCount: 0,
       asteroidConfig: [],
+      deck: true,
+      defaultSpawnX: TRADE_TEST_SPAWN.x,
+      defaultSpawnY: TRADE_TEST_SPAWN.y,
       maxClients: 4,
       tradeEnabled: true,
       seedStorageHold: { goods: { salvage: 120, alloy: 20 }, credits: 3000 },

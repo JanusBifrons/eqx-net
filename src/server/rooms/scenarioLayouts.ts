@@ -547,3 +547,8 @@ export const BASE_FLOW_OPTS = {
     return { x: m.x - 500 * Math.sin(r), y: m.y + 500 * Math.cos(r), radius: 40 };
   }),
 };
+
+/** trade-test (deck only s5c): the E2E pilot places its own Capital near the
+ *  origin, which the deck snaps onto the origin plate. The pilot spawns just
+ *  off that Capital's south face: clear of it, inside cargo reach. */
+export const TRADE_TEST_SPAWN = { x: 0, y: -1950 } as const;

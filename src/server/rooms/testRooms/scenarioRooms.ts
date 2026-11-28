@@ -6,6 +6,7 @@
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
 import { SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { RADAR_SANDBOX_PREBUILT } from '../radarSandboxLayout.js';
 
 /** Registers this group's rooms. Called from `index.ts` inside the
  *  `shouldRegisterTestRooms()` gate; `define` order is the order here. */
@@ -37,10 +38,8 @@ export function defineScenarioRooms(gameServer: Server): void {
       { kind: 'fighter' as const, ...rs(-2200, 1100), path: { toX: RADAR_S.x + 2200, toY: RADAR_S.y + 1100, speed: 320 }, hostile: true }, // 9 tangential north
       { kind: 'fighter' as const, ...rs(500, -500), path: { toX: RADAR_S.x + 2500, toY: RADAR_S.y - 2500, speed: 200 } },          // 10 corner crossing SE
     ],
-    prebuiltStructures: [
-      { kind: 'capital' as const, ...rs(-1200, 1400) },
-      { kind: 'solar' as const, ...rs(1600, -1200) },
-    ],
+    // Deck only s5c: laid on the deck round the origin (radarSandboxLayout.ts).
+    prebuiltStructures: RADAR_SANDBOX_PREBUILT,
     scenarioAsteroids: [{ ...rs(-700, -1500), radius: 40 }],
   };
   gameServer
@@ -48,6 +47,7 @@ export function defineScenarioRooms(gameServer: Server): void {
       testMode: true,
       asteroidConfig: [],
       peacefulDrones: true,
+      deck: true,
       dronePoses: RADAR_SANDBOX_LAYOUT.dronePoses,
       prebuiltStructures: RADAR_SANDBOX_LAYOUT.prebuiltStructures,
       scenarioAsteroids: RADAR_SANDBOX_LAYOUT.scenarioAsteroids,

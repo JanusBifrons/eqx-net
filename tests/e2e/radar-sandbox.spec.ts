@@ -24,10 +24,12 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, devices, type Page } from '@playwright/test';
 import { DEFAULT_BASE_URL } from './helpers/ports';
+import { RADAR_SANDBOX_STRUCTURES } from '../../src/server/rooms/radarSandboxLayout';
 
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
 
-// Mirrors RADAR_SANDBOX_LAYOUT in src/server/index.ts (offsets from S).
+// Mirrors RADAR_SANDBOX_LAYOUT in src/server/rooms/testRooms/scenarioRooms.ts
+// (drone offsets from S); the structures are laid on the deck round the origin.
 const S = { x: -3000, y: -3000 };
 const ON_SCREEN = { x: S.x + 350, y: S.y };
 const BEYOND_RANGE = { x: S.x + 7780, y: S.y + 7780 };
@@ -38,8 +40,8 @@ const STATIC_CONTACTS = [
   { x: S.x + 2475, y: S.y - 2475 },
   { x: S.x + 4950, y: S.y + 4950 },
   { x: S.x - 1500, y: S.y - 1100 },
-  { x: S.x - 1200, y: S.y + 1400 }, // capital
-  { x: S.x + 1600, y: S.y - 1200 }, // solar
+  { x: RADAR_SANDBOX_STRUCTURES.capital.x, y: RADAR_SANDBOX_STRUCTURES.capital.y },
+  { x: RADAR_SANDBOX_STRUCTURES.solar.x, y: RADAR_SANDBOX_STRUCTURES.solar.y },
 ];
 
 interface Icon {

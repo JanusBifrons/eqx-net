@@ -14,6 +14,11 @@ import { GATE_TEST, GATE_TEST_PREBUILT, gateApproach } from './gateTestLayout.js
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { TELEPORT_TEST, TELEPORT_TEST_POSES } from './teleportTestLayout.js';
 import { onPad } from '../../shared-types/teleport.js';
+import { RADAR_SANDBOX_PREBUILT, RADAR_SANDBOX_STRUCTURES } from './radarSandboxLayout.js';
+import { TRADE_TEST_SPAWN } from './scenarioLayouts.js';
+import { snapPlacementToDeck } from '../../core/structures/deckPlacement.js';
+import type { DeckSnap } from '../../core/hex/deckSnap.js';
+import { CARGO_ACCESS_RANGE } from '../../shared-types/messages/cargoMessages.js';
 
 /** Place `poses` in order in a deck room; the ones refused. */
 function deckRejections(poses: readonly PrebuiltPose[]): string[] {
@@ -171,5 +176,33 @@ describe('teleport-test on the deck (deck only s5b)', () => {
     expect(Math.hypot(fromSelect.x - from.x, fromSelect.y - from.y)).toBeLessThan(getStructureKind('teleporter').footprint.h / 2);
     expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeGreaterThan(1500);
     for (const p of [spawn, ownerSpawn]) expect(clearance(p.x, p.y, TELEPORT_TEST_POSES), `${p.x},${p.y}`).toBeGreaterThan(400);
+  });
+});
+
+describe('radar-sandbox and trade-test on the deck (deck only s5c)', () => {
+  const S = { x: -3000, y: -3000 };
+
+  it('the radar base seeds whole, its Capital and Solar off screen from the spawn', () => {
+    const poses = prebuiltPoses(RADAR_SANDBOX_PREBUILT);
+    expect(deckRejections(poses)).toEqual([]);
+    expect(poses).toContainEqual(expect.objectContaining(RADAR_SANDBOX_STRUCTURES.capital));
+    expect(poses).toContainEqual(expect.objectContaining(RADAR_SANDBOX_STRUCTURES.solar));
+    // Off a 1280 x 720 view at zoom 1, inside the 10 000 u radar range.
+    expect(clearance(S.x, S.y, poses)).toBeGreaterThan(700);
+    for (const c of [RADAR_SANDBOX_STRUCTURES.capital, RADAR_SANDBOX_STRUCTURES.solar]) {
+      expect(Math.abs(c.x - S.x) > 640 || Math.abs(c.y - S.y) > 360).toBe(true);
+      expect(Math.hypot(c.x - S.x, c.y - S.y)).toBeLessThan(10_000);
+    }
+  });
+
+  it('trade-test: the E2E Capital snaps onto the origin plate, the spawn clear of it and in cargo reach', () => {
+    const snap: DeckSnap = { x: 0, y: 0, rot: 0 } as DeckSnap;
+    for (const y of [-450, -500, -800, -1150]) {
+      snapPlacementToDeck('capital', 0, y, snap);
+      const cap = [{ kind: 'capital', x: snap.x, y: snap.y, rot: snap.rot }];
+      const gap = clearance(TRADE_TEST_SPAWN.x, TRADE_TEST_SPAWN.y, cap);
+      expect(gap, `placed at y ${y}`).toBeGreaterThan(150);
+      expect(gap).toBeLessThan(CARGO_ACCESS_RANGE - 100);
+    }
   });
 });
