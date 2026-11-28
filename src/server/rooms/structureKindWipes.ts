@@ -35,6 +35,10 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   22: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
+  // 24 (the Solar slice) and 25 (the Capital slice) are sibling branches's rows:
+  // empty here so the no-gap guard holds; on merge their entries win.
+  24: [],
+  25: [],
   // →26 (structure shapes A-power): the power footprints follow their option-B
   // parts. Wiping the connector wipes every saved cable network (owner OK).
   26: ['reactor', 'battery_bank', 'battery', 'connector'],

@@ -160,8 +160,8 @@ describe('one cable per stud on a socket-bound building (owner rule)', () => {
 
   it('two connectors east of a battery get two different battery sockets', () => {
     const bat = real('bat', 'battery', 0, 0, 0, { maxConnections: 4 });
-    const c1 = real('c1', 'connector', 700, 150);
-    const c2 = real('c2', 'connector', 700, -150);
+    const c1 = real('c1', 'connector', 450, 220);
+    const c2 = real('c2', 'connector', 450, -220);
     const nodes = map(bat, c1, c2);
     const adj = new Map<string, Connection[]>();
     const [s1] = link(bat, c1, adj, nodes);
@@ -230,12 +230,12 @@ describe('one cable per stud on a socket-bound building (owner rule)', () => {
 
   it('the build preview (sockets from connSockSelf) and the server (from links) pick the same pair', () => {
     const bat = real('bat', 'battery', 0, 0, 0, { maxConnections: 4 });
-    const c1 = real('c1', 'connector', 700, 150);
+    const c1 = real('c1', 'connector', 450, 220);
     const nodes = map(bat, c1);
     const adj = new Map<string, Connection[]>();
     link(bat, c1, adj, nodes);
     // The server: real links carrying their sockets.
-    const ghost = real('__ghost__', 'connector', 700, -150);
+    const ghost = real('__ghost__', 'connector', 450, -220);
     expect(canConnect(ghost, bat, adj, map(bat, c1, ghost), undefined, pick).ok).toBe(true);
     const server = [pick.a, pick.b];
     // The preview: link stand-ins (the client's pooled `previewConn` shape:

@@ -234,7 +234,8 @@ export const SHOWCASE_DEFENCE_OPTS = {
     { kind: 'solar', x: 1050, y: 0, rot: 90 },
     { kind: 'solar', x: -1050, y: 0, rot: 90 },
     { kind: 'solar', x: -300, y: 1050 },
-    { kind: 'battery', x: 700, y: 650 },
+    // The battery's option-B parts (634×276, structure shapes A-power) sit east of the relay.
+    { kind: 'battery', x: 850, y: 650 },
     { kind: 'shield_pylon', x: -300, y: -560 },
     { kind: 'shield_pylon', x: 300, y: -560 },
     { kind: 'laser_bolt_turret', x: -150, y: -400 },

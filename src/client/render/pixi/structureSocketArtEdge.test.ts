@@ -6,6 +6,7 @@ import { STRUCTURE_KINDS_LIST, SOCKET_OUTLINE_STYLE } from '../../../shared-type
 import { DEFAULT_STRUCT_STYLE } from '../art/artMode.js';
 import { socketArtEdges } from './structureSocketArtEdge.js';
 import { structureArtCoreScale } from './structurePartsArt.js';
+import { PART_FACE_SOCKET_KINDS } from '../../../shared-types/structureKinds/structureSockets.js';
 
 const postKind = (k: string): boolean => k === 'shield_gate' || k === 'shield_airlock';
 
@@ -34,8 +35,9 @@ describe('socket studs vs the drawn style C edge', () => {
   it('every kind: each socket lies on the drawn outer edge, art behind it, nothing raised on it', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
       // A live B-shape kind's core art is scaled by its coreScale while its
-      // sockets still follow the catalogue outline: the sockets slice moves them.
-      if (postKind(kind.id) || structureArtCoreScale(kind.id) !== 1) continue;
+      // sockets still follow the catalogue outline, until its family moves them
+      // to its parts' outer faces (rule 4b, `PART_FACE_SOCKET_KINDS`).
+      if (postKind(kind.id) || (structureArtCoreScale(kind.id) !== 1 && !PART_FACE_SOCKET_KINDS.has(kind.id))) continue;
       for (const s of socketArtEdges(kind.id)) {
         const at = `${kind.id} #${s.index} (${s.x.toFixed(0)}, ${s.y.toFixed(0)})`;
         expect(s.dist, `${at} off the drawn edge`).toBeLessThanOrEqual(tolFor(kind.id));

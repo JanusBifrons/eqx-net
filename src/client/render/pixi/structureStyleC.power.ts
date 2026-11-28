@@ -18,12 +18,12 @@ import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { structureArtCoreScale, withCoreParts } from './structurePartsArt.js';
-import { batteryBankParts, drawBankGauges, drawReactorGaugeDark, reactorParts } from './structureStyleC.powerParts.js';
+import { batteryBankParts, batteryParts, drawReactorGaugeDark, drawStoreGauges, reactorParts } from './structureStyleC.powerParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'f1cb-b1';
+export const version = 'f1cb-b2';
 
 /** Power station (`reactor`, drawn for 600 × 600 and scaled by the short
  *  side, §9 Family 1): an octagonal containment keep with a deep pit and a
@@ -218,15 +218,16 @@ function storeCode(kind: StructureKindId, st: StructureRenderState | undefined):
  *  four modules). */
 function drawStoreCells(g: GraphicsContext, code: number, kind: StructureKindId): void {
   const fp = getStructureKind(kind).footprint;
-  if (kind !== 'battery_bank') {
-    litCells(g, cellGrid(fp.w, fp.h, _grid), 0, 0, code);
-    return;
-  }
-  // A live B-shape bank: its charge gauges light with the cells; the cells
+  // A live B-shape store: its charge gauges light with the cells; the cells
   // sit on the core art, scaled by its coreScale (structurePartsArt.ts).
   const s = structureArtCoreScale(kind);
-  if (s !== 1) drawBankGauges(g, code / storeCellCount(kind));
+  if (s !== 1) drawStoreGauges(g, kind, code / storeCellCount(kind));
   g.save().scale(s, s);
+  if (kind !== 'battery_bank') {
+    litCells(g, cellGrid(fp.w, fp.h, _grid), 0, 0, code);
+    g.restore();
+    return;
+  }
   // Bank: the lit cells share out across the four modules, so they rise
   // together (the bottom modules take the remainder first).
   const L = bankLayout(fp.w, fp.h);
@@ -439,7 +440,7 @@ export function reactorFanContext(): GraphicsContext {
 
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
-  battery: powerStore,
+  battery: withCoreParts('battery', powerStore, batteryParts),
   battery_bank: withCoreParts('battery_bank', batteryBank, batteryBankParts),
   reactor: withCoreParts('reactor', powerStation, reactorParts),
   solar: solarArray,

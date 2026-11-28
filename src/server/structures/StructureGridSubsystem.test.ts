@@ -346,7 +346,7 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
   it('charges from a powered grid surplus and caps at capacity', () => {
     h.placement.place(OWNER, 'capital', 0, 0)!; // pre-built, +50 surplus
     relayConnectorRaw(h, 0, 380); // WS-5: battery routes to the Capital via a Connector
-    const bat = h.placeRaw(OWNER, 'battery', 200, 420)!;
+    const bat = h.placeRaw(OWNER, 'battery', 480, 420)!;
     build(bat, 'battery');
     expect(h.registry.get(bat)!.storedPower).toBe(0);
 
@@ -362,7 +362,7 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
     h = makeHarness({ entityId: 9, x: -500, y: 700 });
     h.placement.place(OWNER, 'capital', 0, 0)!; // +50
     relayConnectorRaw(h, 0, 380); // WS-5: battery + miner route via this Connector, beside each other above the Capital
-    const bat = h.placeRaw(OWNER, 'battery', 200, 420)!;
+    const bat = h.placeRaw(OWNER, 'battery', 480, 420)!;
     const miner = h.placeRaw(OWNER, 'miner', -420, 520)!; // -60 once built
     build(bat, 'battery');
     // Charge while the miner is still a blueprint (contributes 0): +50/pulse.
