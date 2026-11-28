@@ -1,7 +1,7 @@
 /**
  * Auto-deposit and the crane bays (moved out of SectorRoom.ts): the hover
- * drop-off dwell (Living World P1a-2), the freight dock / Capital crane bay
- * cycle (structure-restyle 3b / 3d / 3e / 3i) and convoy haulers' crane
+ * drop-off dwell (Living World P1a-2; the Capital is one since
+ * structure-shapes S9), the freight dock crane bay cycle (structure-restyle 3b / 3d / 3e / 3i) and convoy haulers' crane
  * jobs (3h). Owned by `SectorRoom`, which runs `tick()` every 6 ticks and
  * reads `progressOf` for the own-ship slice.
  *
@@ -135,7 +135,7 @@ export class CraneBays {
     const storage = this.h.storage();
     if (this.h.manualCargo.has(c.playerId)) {
       // Moved cargo by hand: no auto-deposit until they leave their storage
-      // (its reach, or its crane bay: a Capital's bay lies past 400 u).
+      // (its reach, or its crane bay: a freight dock's pad).
       if (storage.nearestOwnStorage(c.playerId, c.x, c.y) === null) {
         this.h.manualCargo.delete(c.playerId);
       }
@@ -143,9 +143,9 @@ export class CraneBays {
       return;
     }
     const hold = this.h.shipHold(c.shipInstanceId);
-    // 3b / 3i: a ship on its own crane bay (a freight dock's or the Capital's)
+    // 3b: a ship on its own crane bay (a freight dock's; the only one since S9)
     // belongs to that bay (stop = go). Off a bay, only a hover drop-off
-    // (`takesHoverDeposit`: no crane bay, e.g. a Cargo Bay) banks a ship
+    // (`takesHoverDeposit`: no crane bay, e.g. the Capital or a Cargo Bay) banks a ship
     // holding near it (3f: crane-bay kinds never take the hover deposit).
     const bayDock = this.ownDockBayAt(c.playerId, c.x, c.y);
     if (bayDock !== null) { this.dockDwell(c, bayDock, hold); return; }
@@ -302,8 +302,8 @@ export class CraneBays {
     this.depositProgress.delete(d.shipId);
   }
 
-  /** `owner`'s operational crane-bay structure (`craneBayFor`: freight dock,
-   *  Capital) whose bay holds world point (x, y) (`onStructureCraneBay`), or null. Alloc-free. */
+  /** `owner`'s operational crane-bay structure (`craneBayFor`: the freight
+   *  dock) whose bay holds world point (x, y) (`onStructureCraneBay`), or null. Alloc-free. */
   private ownDockBayAt(owner: string, x: number, y: number): StructureRecord | null {
     for (const rec of this.h.structures().all()) {
       if (rec.owner !== owner || !isOperationalStorage(rec)) continue;

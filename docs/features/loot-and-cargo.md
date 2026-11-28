@@ -167,10 +167,12 @@ counts the hull roll).
 ## Part 2 (P1a-2): base storage, auto-deposit, derelicts, credit sinks
 
 ### What the player sees
-- **Bring it home.** Park still in your own Capital's bay (the marked pad
-  past its edge): its crane reaches out and unloads everything you carry. At a
-  **Cargo Bay**, fly within 400 u and hold position for 2 s instead. A bar
-  under the cargo chip fills, then everything you carry is banked ("Banked +9 Salvage · +77 cr").
+- **Bring it home.** Fly within 400 u of your own Capital (or a **Cargo
+  Bay**) and hold position for 2 s: a bar under the cargo chip fills, then
+  everything you carry is banked ("Banked +9 Salvage · +77 cr"). A **Freight
+  Dock** is the one crane building: park still on its marked pad and its crane
+  reaches out to unload you. (Until structure-shapes S9 the Capital had a crane
+  bay too; it now takes a hover drop like a Cargo Bay.)
   - Minerals go to the Capital's construction bank, so loot funds building.
   - Everything else fills the storage hold by weight. Capital 5000, Cargo Bay
     2000.

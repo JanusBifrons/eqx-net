@@ -95,10 +95,10 @@ describe('client fire pass: per-mount range to the hull (fcFireMounts)', () => {
     return out;
   }
 
-  it('the AA fires at a battleship alongside whose hull is in reach (centres 1.7 km apart)', () => {
-    const target = swarmShip('battleship', 1_700, 0);
+  it('the AA fires at a battleship alongside whose hull is in reach (centres 3.3 km apart)', () => {
+    const target = swarmShip('battleship', 3_300, 0);
     c.mirror.swarm.set(1, target);
-    placeOwnShip(1_700, 0);
+    placeOwnShip(3_300, 0);
     c.fc.fcFireTick(false);
     const want = serverAaMounts(target);
     expect(want, 'the shared gate passes some starboard AA mount').toContain('aa-s1');
@@ -107,9 +107,9 @@ describe('client fire pass: per-mount range to the hull (fcFireMounts)', () => {
   });
 
   it('no AA salvo at a drone out of every AA mount\'s reach', () => {
-    const target = swarmShip('heavy', 1_550, 0);
+    const target = swarmShip('heavy', 3_700, 0);
     c.mirror.swarm.set(1, target);
-    placeOwnShip(1_550, 0);
+    placeOwnShip(3_700, 0);
     c.fc.fcFireTick(false);
     expect(serverAaMounts(target)).toEqual([]);
     expect(salvos.length).toBe(0);
