@@ -16,6 +16,7 @@ import { SHOTS, SHOWCASE_EXEMPT, SHOWCASE_PENDING } from '../../showcase/registr
 import { SHOWCASE_ROOMS } from '../../src/server/rooms/showcaseRooms.js';
 import { GALAXY_SECTORS } from '../../src/core/galaxy/galaxy.js';
 import { PERF_SCENES } from '../../src/shared-types/perf/perfScenes.js';
+import { BATTLE_SECTOR_KEYS } from '../../src/server/rooms/sealedSectors.js';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -97,6 +98,8 @@ describe('showcase coverage', () => {
     for (const name of Object.keys(SHOWCASE_ROOMS)) defined.add(name);
     // Perf-scene rooms are defined in a loop (`perf-${scene.id}`, index.ts).
     for (const scene of PERF_SCENES) defined.add(`perf-${scene.id}`);
+    // Battle rooms are defined in a loop too (`defineBattleRooms`, testRooms/battleRooms.ts).
+    for (const key of BATTLE_SECTOR_KEYS) defined.add(key);
     const sectors = new Set(GALAXY_SECTORS.map((s) => s.key));
     for (const s of SHOTS) {
       if (s.target.room) expect(defined.has(s.target.room), `${s.id} → room '${s.target.room}'`).toBe(true);

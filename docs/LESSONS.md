@@ -3443,3 +3443,29 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** `rts-fleet-warp` arrival test found 0 own parked hulls in ashfront (sometimes even before the newShip rejoin).
 - **Cause:** ashfront is an entry sector (`ENTRY_SECTOR_KEYS`): Living World squads warp in there. At `timeScale=4` a squad killed the parked Fighters within seconds (trace stills: drone flock and damage numbers on the spawn spot).
 - **Fix:** specs that need hulls to survive start outside greenfall, ashfront and abyssal-gate.
+
+## 2026-11-28 — AI: a steering fix in HullAvoid changed combat dodge timing
+- **Symptom:** making `HullAvoid` judge a big hull by when its edge is reached (not closest approach) made the dogfight flap tests fail (`runOpen.test.ts`: more nose flips).
+- **Cause:** `HullAvoid` is shared by combat and Move legs; any timing change moves every duel.
+- **Fix:** plan-ahead steering for Move legs is a context-steering writer (`addDangerFromDisc`, `pilot/hullDetour.ts`); leave HullAvoid as the last-moment guard. A head-on detour must latch its side, or a slow-turning capital flips sides and stalls.
+
+## 2026-11-28 — AI: nearest-K by centre hides a big hull in a crowd
+- **Symptom:** a fighter wing Moved past its own battleship flew into the hull; one fighter alone went round.
+- **Cause:** the ship index returned the K nearest CENTRES; eight wingmates filled the list and the battleship's centre was kilometres off while its side was right there.
+- **Fix:** obstacle queries rank by distance to the hull surface (`queryNeighbours(..., bySurface = true)`). Test steering in a crowd, not with one ship.
+
+## 2026-11-28 — AI: a group Move needs non-crossing slots and contact-sized blocking
+- **Symptom:** six destroyers given one Move: one or two never settled, crawling or looping beside their slots.
+- **Cause:** greedy slot picks left two flights crossing (they bumped); the detour blocked on a 3.6 r disc, so a parked wingmate well clear of the leg turned a ship away; the nose-off approach swept past the slot.
+- **Fix:** an uncross swap pass in `spreadMoveSlots`, block only near contact, a turn-fit speed cap. Debug a room test by logging every ship's pose, not just the failing one: the cause was a neighbour.
+
+## 2026-11-28 — AI: time a dodge of a big hull to contact, not the closest pass
+- **Symptom:** a fighter on a Move whose line crossed a moving battleship's flew straight into it; it reacted only ~1.5 km from the centre.
+- **Cause:** `HullAvoid` fired once the closest pass of the CENTRES was nearer than the sidestep time. A 2.9 km disc is touched seconds before that.
+- **Fix:** on travel, time to contact (`t − √(clear² − miss²)/|w|`). Travel only: the same change in combat broke the dogfight flap tests (entry above).
+- **Showcase gotcha:** a shot that taps a world point must log what the tap hit and what the client sent (`__eqxLogs` `fleet_order`); a wing that "crashed" in a take can be a Move that was never sent.
+
+## 2026-11-28 — AI: a capital's give-way rule must not catch wingmates fanning out
+- **Symptom:** a 6-destroyer group Move hung CI (`ownedShipsGroupMove`): one back-slot destroyer never reached its slot.
+- **Cause:** a capital's crossing brake is timed on its ~80 s turn, so it fires for ships 6 km off. Wingmates fanning out to their slots converge at ~30°, right on the old "same way" edge (cos 0.87), so they braked each other to a crawl. Group slots sit inside capital contact (spacing 2.2 R < shield bubbles), so the late ship then found its path walled by parked wingmates and circled in the detour.
+- **Fix:** "same way" (no one gives way) is within 45° (`SAME_WAY_COS` 0.7); a real crossing is ~90°. A capital that comes in a couple of hundred units beside its spot cannot turn onto it, so its arrival band is 0.25 R (`MOVE_ARRIVE_HULL_FRAC`, was 0.15 R: it circled at ~200 u). A test that waits on game progress caps its wall-clock time so a stuck case fails with its report instead of hanging the shard.

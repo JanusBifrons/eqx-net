@@ -141,6 +141,25 @@ export const PATROL_INWARD_GAIN = 1.0;
  *  which the drone ramps thrust down so per-kind damping brakes it to a stop
  *  (the "slow down and come to a stop in formation, don't float past" feel). */
 export const MOVE_ARRIVE_SLOW_RADIUS = 300;
+/** Fly-to detour round hulls (`pilot/hullDetour.ts`): look this many seconds
+ *  of the ship's speed (at least its cruise) along the leg for a hull in the way. */
+export const MOVE_DETOUR_LOOK_S = 5;
+/** The detour keeps this multiple of `hullClearance` off a hull, a margin over
+ *  the last-moment dodge's clearance so a tangent pass never trips it. */
+export const MOVE_DETOUR_CLEAR_MUL = 1.2;
+/** The detour flies round a hull moving slower than this share of my cruise
+ *  (parked, holding a slot, or slow next to me). A faster one is moving
+ *  ground: its disc would be stale at once, and a wingmate a few hull radii
+ *  off on a group Move inside my 1.2-clearance disc bent every outer ship
+ *  outward round it (2026-11-28); `HullAvoid` handles movers by velocity. */
+export const MOVE_DETOUR_STATIC_FRAC = 0.25;
+/** The turn-fit cap on a Move never holds a ship below this share of its
+ *  cruise: a capital whose nose comes round slowly near its slot crawled at
+ *  ~15 u/s from 900 u out (group Move, 2026-11-28); the brake ramp still
+ *  slows it into the slot. */
+export const MOVE_TURN_FIT_FLOOR_FRAC = 0.25;
+/** Interest lobe sharpness toward the goal while detouring (1 broad, 4 tight). */
+export const MOVE_DETOUR_INTEREST_SHAPE = 2;
 /** The fly-to's settle band (`ai/pilot/moveTo.ts`) as a share of the hull
  *  radius: a parked or guarding ship this close to its spot counts as there
  *  (never less than one tap's coast). Keeps a big hull from tapping thrust
