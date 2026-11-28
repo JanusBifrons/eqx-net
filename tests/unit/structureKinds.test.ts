@@ -17,7 +17,7 @@ import {
 import { getWeapon } from '../../src/core/combat/WeaponCatalogue.js';
 
 /** The power kinds whose live option-B parts set their footprint (A-power). */
-const POWER_B: ReadonlySet<string> = new Set(['reactor', 'battery_bank']);
+const POWER_B: ReadonlySet<string> = new Set(['reactor', 'battery_bank', 'battery']);
 
 describe('structureKinds catalogue', () => {
   it('ships the planned kinds with stable, append-only ids', () => {

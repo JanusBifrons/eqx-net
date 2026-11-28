@@ -370,7 +370,7 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
   // S2c / A-power, the power family (the Solar goes live on its own slice).
-  'reactor', 'battery_bank',
+  'reactor', 'battery_bank', 'battery',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
