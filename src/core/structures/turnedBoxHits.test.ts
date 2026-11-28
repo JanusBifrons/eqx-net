@@ -18,7 +18,8 @@ import { CABLE_CURVE_SEGMENTS, isCablePolylineBlocked } from './cableCurve.js';
 import { edgeDistance, isConnectionLineBlocked, type GridNode } from './Grid.js';
 import { gateColliderBoxes } from './gateGeometry.js';
 import {
-  isStructureQuarterTurnOnly, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
+  playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
+  snapRotationToStep, type StructureRotationStep,
   structureHalfExtents, structureTurnedBoxInto, STRUCTURE_KINDS_LIST,
 } from '../../shared-types/structureKinds.js';
 
@@ -183,17 +184,26 @@ describe('warp line vs a turned structure', () => {
 });
 
 describe('quarter-turn-only kinds (gates, doors, teleporters)', () => {
-  it('isStructureQuarterTurnOnly is exactly the kinds with gate part boxes', () => {
+  it('the step table gives a quarter turn to exactly the kinds with gate part boxes, 30° to the rest', () => {
     for (const k of STRUCTURE_KINDS_LIST) {
-      expect([k.id, isStructureQuarterTurnOnly(k.id)]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);
+      const step = playerStructureRotationStep(k.id);
+      expect([k.id, step.stepDeg === 90]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);
+      expect([k.id, step.stepDeg, step.offsetDeg]).toEqual([k.id, gateColliderBoxes(k.id) !== null ? 90 : 30, 0]);
+      expect(Object.isFrozen(step)).toBe(true);
     }
   });
   it('the player snap refuses a 30° step for them on a deck room (one rule both sides)', () => {
     expect(snapPlayerStructureRotation(30, true, 'shield_gate')).toBe(0);
     expect(snapPlayerStructureRotation(60, true, 'teleporter')).toBe(90);
-    expect(playerStructureRotationStep(true, 'shield_airlock')).toBe(90);
+    expect(playerRoomRotationStep(true, 'shield_airlock').stepDeg).toBe(90);
     expect(snapPlayerStructureRotation(30, true, 'solar')).toBe(30);
-    expect(playerStructureRotationStep(true, 'solar')).toBe(30);
+    expect(playerRoomRotationStep(true, 'solar').stepDeg).toBe(30);
+    expect(playerRoomRotationStep(false, 'solar').stepDeg).toBe(90);
     expect(snapPlayerStructureRotation(30, true)).toBe(30);
+  });
+  it('the table can express a 60° step from a 30° offset (stub entry, no real kind)', () => {
+    const hexStep: StructureRotationStep = Object.freeze({ stepDeg: 60, offsetDeg: 30 });
+    expect([0, 29, 31, 60, 89, 91, 150, 330, 359, -30, 400].map((d) => snapRotationToStep(d, hexStep)))
+      .toEqual([30, 30, 30, 90, 90, 90, 150, 330, 330, 330, 30]);
   });
 });

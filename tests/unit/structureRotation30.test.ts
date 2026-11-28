@@ -18,7 +18,7 @@ import {
   normaliseStructureRotation,
   normaliseStructureQuarterTurn,
   snapPlayerStructureRotation,
-  playerStructureRotationStep,
+  playerRoomRotationStep,
   structureHalfExtents,
 } from '../../src/shared-types/structureKinds.js';
 import { keepClearBox } from '../../src/core/structures/placementRules.js';
@@ -38,8 +38,8 @@ describe('structure rotation — 30° steps (base platforms 15)', () => {
   });
 
   it('a player turn snaps by the room rule: 30° on a deck room, quarters elsewhere', () => {
-    expect(playerStructureRotationStep(true)).toBe(30);
-    expect(playerStructureRotationStep(false)).toBe(90);
+    expect(playerRoomRotationStep(true)).toEqual({ stepDeg: 30, offsetDeg: 0 });
+    expect(playerRoomRotationStep(false)).toEqual({ stepDeg: 90, offsetDeg: 0 });
     expect(snapPlayerStructureRotation(30, true)).toBe(30);
     expect(snapPlayerStructureRotation(30, false)).toBe(0);
     expect(snapPlayerStructureRotation(150, false)).toBe(180);
