@@ -244,6 +244,14 @@ export interface IAiNeighbourQuery {
   isCapitalAt(i: number): boolean;
 }
 
+/** A flock follower's formation slot in its leader's travel frame
+ *  (`IAiBehaviour.setFlockFollow`, formations F2b): `along` + = ahead of
+ *  the leader, `across` + = left of it. */
+export interface FlockSlotOffset {
+  along: number;
+  across: number;
+}
+
 /** Mutable pose buffer for `AiWorldView.resolveEntityInto` (caller-owned, so
  *  resolving a neighbour never clobbers the brain's own `self`). */
 export interface AiEntityPoseOut {
@@ -488,8 +496,12 @@ export interface IAiBehaviour {
    * leader's LIVE pose (resolved each tick via `AiWorldView.resolveEntityInto`)
    * instead of chasing a stale wedge slot. SERVER-ONLY (no client brain ⇒ no
    * lockstep surface / wire bump). `setMoveTarget` clears the follower role
-   * (you're a leader/independent mover); `clearMoveTarget` reverts to orbit. */
-  setFlockFollow?(leaderId: string, memberIds: readonly string[]): void;
+   * (you're a leader/independent mover); `clearMoveTarget` reverts to orbit.
+   * `slot` (formations F2b): the follower's formation slot in the leader's
+   * travel frame (`along` + = ahead, `across` + = left); it then holds that
+   * slot beside the MOVING leader at the leader's velocity instead of the
+   * cohesion blob. Copied. Absent = the cohesion pack, unchanged. */
+  setFlockFollow?(leaderId: string, memberIds: readonly string[], slot?: Readonly<FlockSlotOffset>): void;
   /** The flock leader this ship follows (null: it leads or flies alone).
    *  SERVER-ONLY; RTS squads read it back (tests, diagnostics). */
   getFlockLeaderId?(): string | null;

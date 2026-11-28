@@ -12,28 +12,38 @@
  * `LEADER_CRUISE_THROTTLE` + the director) so a full-cruise follower can
  * catch it. The boids maths lives in `flocking.ts`.
  *
+ * FORMATION SLOTS (F2b): a follower given a slot (`setFlockFollow` `slot`,
+ * from the group Move's slot generator, `fleetSpreadMove.ts`) holds that
+ * slot beside the MOVING leader instead of the cohesion blob: the slot is
+ * its offset turned into the leader's travel frame (`formationSlotPoint`),
+ * and the wanted velocity is the leader's own velocity (feed-forward) plus
+ * an arrive-to-slot correction. Separation from wingmates stays.
+ *
  * The brain calls `sense` first: with the leader gone (or no resolver) the
  * ship flies its next job instead (`pilotJob(JOB_ORDER_NO_FLOCK)`).
  */
 import type { ShipKind } from '../../../shared-types/shipKinds.js';
 import { shipTuning } from '../../../shared-types/shipScale/tuning.js';
 import { navHull } from '../../../shared-types/shipScale/navTuning.js';
-import type { AiEntity, AiEntityPoseOut, AiWorldView, IAiNavRoutes } from '../../contracts/IAiBehaviour.js';
+import type { AiEntity, AiEntityPoseOut, AiWorldView, FlockSlotOffset, IAiNavRoutes } from '../../contracts/IAiBehaviour.js';
 import {
   addAlignment,
   addCohesion,
   addSeparation,
   FLOCK_COHESION_GAIN,
+  formationSlotPoint,
   makeFlockAccumulator,
   makeFlockOutput,
+  makeFormationSlotPoint,
   resetFlock,
   resolveFlock,
   type FlockAccumulator,
   type FlockOutput,
+  type FormationSlotPoint,
 } from '../flocking.js';
-import { CALM_CRUISE_FRAC, FLOCK_ACTIVITY_GAP_MUL, FLOCK_CATCH_UP, TRAVEL_NONE } from '../hostileDroneTuning.js';
+import { CALM_CRUISE_FRAC, FLOCK_ACTIVITY_GAP_MUL, FLOCK_CATCH_UP, FLOCK_SLOT_HEADING_MIN_FRAC, TRAVEL_NONE } from '../hostileDroneTuning.js';
 import { arrive, makeSteerOutput, type SteerOutput } from '../steering.js';
-import { brakingSpeed, DEFAULT_PILOT_PARAMS, facingOf } from '../virtualPilot.js';
+import { brakingSpeed, DEFAULT_PILOT_PARAMS, facingOf, type PilotHandling } from '../virtualPilot.js';
 import {
   MODE_GOAL_FLY, type IPilotMode, type PilotModeContext, type PilotModeGoal, type PilotOrderModes,
 } from '../tactics/manoeuvre.js';
@@ -62,10 +72,21 @@ export class FlockMode implements IPilotMode {
   private nav: IAiNavRoutes | null = null;
   /** Reused arrive() output for the single-file route (invariant #14). */
   private readonly steer: SteerOutput = makeSteerOutput();
+  /** The formation slot (F2b) in the leader's travel frame; `hasSlot`
+   *  false = the cohesion pack. Copied on assignment. */
+  private hasSlot = false;
+  private slotAlong = 0;
+  private slotAcross = 0;
+  /** This tick's slot point (#14). */
+  private readonly slot: FormationSlotPoint = makeFormationSlotPoint();
 
-  /** Follow `leaderId` with squad `memberIds` (`setFlockFollow`). */
-  follow(leaderId: string, memberIds: readonly string[]): void {
+  /** Follow `leaderId` with squad `memberIds` (`setFlockFollow`), in
+   *  `slot` when given (formations F2b). */
+  follow(leaderId: string, memberIds: readonly string[], slot?: Readonly<FlockSlotOffset>): void {
     this.leaderId = leaderId;
+    this.hasSlot = slot !== undefined;
+    this.slotAlong = slot?.along ?? 0;
+    this.slotAcross = slot?.across ?? 0;
     if (this.leaderPrev !== leaderId) this.gap2 = Infinity;
     this.leaderPrev = leaderId;
     this.memberIds.length = 0;
@@ -74,11 +95,11 @@ export class FlockMode implements IPilotMode {
 
   /** The follow order (`setFlockFollow`): following is the ship's job, so
    *  it ends the course, a travel and a hunt (RTS squads). */
-  followOrder(leaderId: string, memberIds: readonly string[], o: PilotOrderModes): void {
+  followOrder(leaderId: string, memberIds: readonly string[], o: PilotOrderModes, slot?: Readonly<FlockSlotOffset>): void {
     o.course.moveTarget = null;
     o.travel.state = TRAVEL_NONE;
     o.search.on = false;
-    this.follow(leaderId, memberIds);
+    this.follow(leaderId, memberIds, slot);
     o.course.leaderCruise = false;
   }
 
@@ -112,9 +133,15 @@ export class FlockMode implements IPilotMode {
     // a spacing rather than piling on. ALIGNMENT with the leader's heading so the
     // herd flies the course as one + keeps pace.
     const tuning = shipTuning(ctx.kind);
-    addCohesion(acc, self.x, self.y, leaderX, leaderY, FLOCK_COHESION_GAIN, tuning.flockFollow);
-    const gx = leaderX - self.x;
-    const gy = leaderY - self.y;
+    const h = ctx.handling;
+    const slotted = this.hasSlot;
+    if (slotted) {
+      const l = this.leader;
+      formationSlotPoint(leaderX, leaderY, l.vx, l.vy, l.angle, this.slotAlong, this.slotAcross, h.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC, this.slot);
+    } else addCohesion(acc, self.x, self.y, leaderX, leaderY, FLOCK_COHESION_GAIN, tuning.flockFollow);
+    // The panel's gap: to the slot when slotted, else to the leader.
+    const gx = (slotted ? this.slot.x : leaderX) - self.x;
+    const gy = (slotted ? this.slot.y : leaderY) - self.y;
     this.gap2 = gx * gx + gy * gy;
     for (let i = 0; i < this.memberIds.length; i++) {
       const mid = this.memberIds[i]!;
@@ -124,14 +151,14 @@ export class FlockMode implements IPilotMode {
       const my = mid === this.leaderId ? leaderY : this.neighbour.y;
       addSeparation(acc, self.x, self.y, mx, my, tuning.flockSeparation);
     }
-    addAlignment(acc, this.leader.angle);
-    const h = ctx.handling;
+    if (!slotted) addAlignment(acc, this.leader.angle);
     const lv = Math.hypot(this.leader.vx, this.leader.vy);
     const pace = Math.min(h.maxSpeed, Math.max(h.cruiseSpeed * CALM_CRUISE_FRAC, lv * FLOCK_CATCH_UP));
     out.kind = MODE_GOAL_FLY;
     out.boost = false;
     out.params = DEFAULT_PILOT_PARAMS;
     if (this.singleFile(ctx, self, resolve, leaderX, leaderY, pace, out)) return;
+    if (slotted) { this.slotGoal(self, h, pace, out); return; }
     const flock = resolveFlock(acc, this.out);
     if (flock.thrustScale <= 1e-4) {
       out.facing = self.angle;
@@ -151,6 +178,33 @@ export class FlockMode implements IPilotMode {
     out.facing = facingOf(flock.dirX, flock.dirY);
     out.vx = flock.dirX * speed;
     out.vy = flock.dirY * speed;
+  }
+
+  /**
+   * Formation slot (F2b): fly the leader's velocity (feed-forward) plus an
+   * arrive-to-slot correction (at most `pace`, slow enough to stop on the
+   * slot: `brakingSpeed`), plus the separation push from wingmates at the
+   * calm cruise (`this.acc` holds only separation here). Capped at the top
+   * speed, never boosting. Faces the wanted velocity; settled on a slot of a
+   * stopped leader it faces the leader's travel heading.
+   */
+  private slotGoal(self: AiEntity, h: PilotHandling, pace: number, out: PilotModeGoal): void {
+    const slot = this.slot;
+    const ex = slot.x - self.x, ey = slot.y - self.y;
+    const d = Math.hypot(ex, ey);
+    let vx = this.leader.vx, vy = this.leader.vy;
+    if (d > 1e-6) {
+      const c = Math.min(pace, brakingSpeed(h, d));
+      vx += (ex / d) * c; vy += (ey / d) * c;
+    }
+    const calm = h.cruiseSpeed * CALM_CRUISE_FRAC;
+    vx += this.acc.x * calm; vy += this.acc.y * calm;
+    const v = Math.hypot(vx, vy);
+    if (v > h.maxSpeed) { vx *= h.maxSpeed / v; vy *= h.maxSpeed / v; }
+    const still = v < h.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC;
+    out.facing = still ? facingOf(slot.fx, slot.fy) : facingOf(vx, vy);
+    out.vx = vx;
+    out.vy = vy;
   }
 
   /**

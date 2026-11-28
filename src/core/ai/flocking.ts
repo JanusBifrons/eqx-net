@@ -166,3 +166,39 @@ export function resolveFlock(acc: FlockAccumulator, out: FlockOutput): FlockOutp
   out.thrustScale = m > 1 ? 1 : m;
   return out;
 }
+
+/** A follower's formation slot this tick (formations F2b): the world point
+ *  and the leader's travel heading (unit) the slot is laid out along. */
+export interface FormationSlotPoint {
+  x: number;
+  y: number;
+  fx: number;
+  fy: number;
+}
+
+export function makeFormationSlotPoint(): FormationSlotPoint {
+  return { x: 0, y: 0, fx: 0, fy: 1 };
+}
+
+/**
+ * FORMATION SLOT (F2b) — where a follower with slot offset (`along` + =
+ * ahead, `across` + = left, the group Move's travel frame) sits beside the
+ * MOVING leader: the offset turned into the leader's travel frame. Heading =
+ * the leader's velocity direction, or its facing (`(-sin, cos)`) while it
+ * moves slower than `minSpeed` (a hover's drift must not spin the shape).
+ */
+export function formationSlotPoint(
+  leaderX: number, leaderY: number, leaderVx: number, leaderVy: number, leaderAngle: number,
+  along: number, across: number, minSpeed: number, out: FormationSlotPoint,
+): FormationSlotPoint {
+  const lv = Math.hypot(leaderVx, leaderVy);
+  let fx: number, fy: number;
+  if (lv >= minSpeed && lv > 1e-6) { fx = leaderVx / lv; fy = leaderVy / lv; }
+  else { fx = -Math.sin(leaderAngle); fy = Math.cos(leaderAngle); }
+  // Left = forward turned +90° (Y-up), as `fleetSpreadMove.ts`.
+  out.x = leaderX + fx * along - fy * across;
+  out.y = leaderY + fy * along + fx * across;
+  out.fx = fx;
+  out.fy = fy;
+  return out;
+}

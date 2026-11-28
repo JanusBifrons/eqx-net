@@ -16,7 +16,7 @@ import {
 } from '../../shared-types/allegiances.js';
 import { type MountTargetView } from './WeaponMountController.js';
 import { HullAvoid } from './hullAvoid.js';
-import type { AiShipActivity } from '../contracts/IAiBehaviour.js';
+import type { AiShipActivity, FlockSlotOffset } from '../contracts/IAiBehaviour.js';
 import { shipBodyMass, shipTuning } from '../../shared-types/shipScale/tuning.js';
 import {
   DEFAULT_PILOT_PARAMS,
@@ -857,7 +857,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
    *  separation each tick (vs the old static wedge slot). `memberIds` (the
    *  squad) drives the separation rule. Copied into an owned buffer so the
    *  director may reuse its source array. Clears any leader course. */
-  setFlockFollow(leaderId: string, memberIds: readonly string[]): void { this._flock.followOrder(leaderId, memberIds, this._orders); }
+  setFlockFollow(leaderId: string, memberIds: readonly string[], slot?: Readonly<FlockSlotOffset>): void { this._flock.followOrder(leaderId, memberIds, this._orders, slot); }
 
   /** The shared fly-to (`ai/pilot/moveTo.ts`): fly to (tx, ty) and stop there. */
   private tickMoveTo(self: AiEntity, tx: number, ty: number, cruiseCap = -1, boostOk = false): AiIntent {

@@ -75,6 +75,30 @@ export function makeFleetSpreadScratch(max: number): FleetSpreadScratch {
   };
 }
 
+/** A slot's place in the formation's travel frame: `along` (+ = ahead of
+ *  the lead slot), `across` (+ = left of it). */
+export interface FormationSlotOffset { along: number; across: number }
+
+/** Scratch for `spreadMoveSlots` (#14). */
+const slotScratch: FormationSlotOffset = { along: 0, across: 0 };
+
+/**
+ * Slot `k` of `shape` in the travel frame, slot 0 the lead at (0, 0). Ranks
+ * alternate left, right: k = 1, 2 are rank 1, k = 3, 4 rank 2... The one
+ * layout behind `spreadMoveSlots` and a squad's follow slots (formations
+ * F2b, `squadFollowSlot.ts`). `keepShape` has no fixed layout.
+ */
+export function formationSlotOffset(
+  k: number, spacing: number, shape: Exclude<FleetFormationShape, 'keepShape'>, out: FormationSlotOffset,
+): FormationSlotOffset {
+  const rank = (k + 1) >> 1, side = (k & 1) === 1 ? 1 : -1;
+  out.along = 0; out.across = 0;
+  if (shape === 'wedge') { out.along = -rank * spacing * WEDGE_ARM; out.across = side * rank * spacing * WEDGE_ARM; }
+  else if (shape === 'lineAbreast') out.across = side * rank * spacing;
+  else out.along = -k * spacing; // column
+  return out;
+}
+
 /** Give each of the `n` movers (positions in `s.offX/offY`, sizes in
  *  `s.size`) its own slot of `shape` led from (tx, ty), written to
  *  `s.outX/outY`. */
@@ -96,15 +120,9 @@ export function spreadMoveSlots(
   const sx = s.slotX, sy = s.slotY, used = s.used;
   let scx = 0, scy = 0;
   for (let k = 0; k < n; k++) {
-    // Slot k in the travel frame: `along` (+ = ahead), `across` (+ = left).
-    // Ranks alternate left, right: k = 1, 2 are rank 1, k = 3, 4 rank 2...
-    const rank = (k + 1) >> 1, side = (k & 1) === 1 ? 1 : -1;
-    let along = 0, across = 0;
-    if (shape === 'wedge') { along = -rank * spacing * WEDGE_ARM; across = side * rank * spacing * WEDGE_ARM; }
-    else if (shape === 'lineAbreast') across = side * rank * spacing;
-    else along = -k * spacing; // column
-    sx[k] = tx + fx * along + lx * across;
-    sy[k] = ty + fy * along + ly * across;
+    const o = formationSlotOffset(k, spacing, shape, slotScratch);
+    sx[k] = tx + fx * o.along + lx * o.across;
+    sy[k] = ty + fy * o.along + ly * o.across;
     used[k] = 0;
     scx += sx[k]!; scy += sy[k]!;
   }
