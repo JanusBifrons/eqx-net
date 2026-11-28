@@ -33,7 +33,10 @@ describe('SectorRoom integration — a Move steers round the owner\'s own battle
   // all wingmates, so the battleship beside them never made the list.
   const WING = 8;
 
-  it('a fighter wing sent past the battleship its owner sits in (Command view) never enters its hull circle and arrives', async () => {
+  // battle-mixed (filmed live 2026-11-28): the own side is scene-script fleet
+  // steps in hunt + aggressive; that wing stuck on the flank where the
+  // default-mode wing went round.
+  it.each([['default', null], ['hunt + aggressive (battle rooms)', 'hunt']] as const)('a fighter wing (%s) sent past the battleship its owner sits in (Command view) never enters its hull circle and arrives', async (_label, mode) => {
     const pid = randomUUID();
     const FX = -3 * R;
     const spots: Array<[number, number]> = [];
@@ -59,6 +62,11 @@ describe('SectorRoom integration — a Move steers round the owner\'s own battle
     await harness.advance(600);
     const internals = room._internals;
     for (const fid of fids) expect(internals.fleet.isAttached(fid)).toBe(true);
+    if (mode === 'hunt') {
+      internals.fleet.setStance(pid, fids, 'aggressive');
+      internals.fleet.setMode(pid, fids, 'hunt');
+      await harness.advance(60);
+    }
 
     const GX = 3 * R;
     expect(internals.fleet.applyOrder(pid, fids, { kind: 'move', x: GX, y: 0 }).length).toBe(WING);

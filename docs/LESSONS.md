@@ -3458,3 +3458,9 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** six destroyers given one Move: one or two never settled, crawling or looping beside their slots.
 - **Cause:** greedy slot picks left two flights crossing (they bumped); the detour blocked on a 3.6 r disc, so a parked wingmate well clear of the leg turned a ship away; the nose-off approach swept past the slot.
 - **Fix:** an uncross swap pass in `spreadMoveSlots`, block only near contact, a turn-fit speed cap. Debug a room test by logging every ship's pose, not just the failing one: the cause was a neighbour.
+
+## 2026-11-28 — AI: time a dodge of a big hull to contact, not the closest pass
+- **Symptom:** a fighter on a Move whose line crossed a moving battleship's flew straight into it; it reacted only ~1.5 km from the centre.
+- **Cause:** `HullAvoid` fired once the closest pass of the CENTRES was nearer than the sidestep time. A 2.9 km disc is touched seconds before that.
+- **Fix:** on travel, time to contact (`t − √(clear² − miss²)/|w|`). Travel only: the same change in combat broke the dogfight flap tests (entry above).
+- **Showcase gotcha:** a shot that taps a world point must log what the tap hit and what the client sent (`__eqxLogs` `fleet_order`); a wing that "crashed" in a take can be a Move that was never sent.

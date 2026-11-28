@@ -127,6 +127,16 @@ export const moveRoundShip: Shot = {
     const gx = bs.x + (dx / d) * past, gy = bs.y + (dy / d) * past;
     const tap = await screenOf(page, gx, gy);
     if (tap) await pad.finger().tap(tap.x, tap.y);
+    else mark('goal point has no screen position: no tap');
+    await ctx.sleep(400);
+    // What the tap hit and what the client sent (the order, if any).
+    const sent = await page.evaluate(([tx, ty]) => {
+      const el = tx === null ? null : document.elementFromPoint(tx, ty!);
+      const logs = (globalThis as { __eqxLogs?: Array<{ tag: string; data: unknown }> }).__eqxLogs ?? [];
+      const orders = logs.filter((e) => e.tag === 'fleet_order' || e.tag === 'fleet_mode_pick').slice(-3);
+      return { under: el ? (el.getAttribute('data-testid') ?? el.tagName) : null, orders: JSON.stringify(orders.map((e) => [e.tag, e.data])) };
+    }, [tap?.x ?? null, tap?.y ?? null] as const).catch(() => ({ under: 'eval failed', orders: '' }));
+    mark(`tap at ${tap ? `${tap.x.toFixed(0)},${tap.y.toFixed(0)}` : 'none'} on ${sent.under} (viewport ${page.viewportSize()?.width}x${page.viewportSize()?.height}); sent ${sent.orders}`);
     mark(`Move to (${gx.toFixed(0)}, ${gy.toFixed(0)}); wing at (${fx.toFixed(0)}, ${fy.toFixed(0)}), battleship (${bs.x.toFixed(0)}, ${bs.y.toFixed(0)}) R=${R.toFixed(0)}`);
 
     // 3. Watch: log each fighter's closest pass to the battleship's centre.

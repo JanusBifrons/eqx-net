@@ -79,9 +79,12 @@ export class MoveToHelm {
   steerTo(self: AiEntity, tx: number, ty: number, cruiseCap: number, boostOk: boolean, avoidAccel: number, leaderCruise: boolean): boolean {
     const t = shipTuning(this.kind), nav = this.nav, h = this.handling, av = this.avoid;
     // A ship, wreck piece or drifting rock on a collision course: dodge it first (navigation slice 8).
-    if (!h.torqueTurn && av.check(self, h, this.kind.radius, this.shieldPad, avoidAccel, this.viewTick, this.ships, this.debris, true)) {
+    // Capitals too, with the rules of the road (S5): a small ship yields to
+    // a big one; a capital giving way brakes on its line, nose held.
+    if (av.check(self, h, this.kind.radius, this.shieldPad, avoidAccel, this.viewTick, this.ships, this.debris, true, true)) {
       this.settled = false;
-      this.out(facingOf(av.x, av.y), self.vx + av.x * h.maxSpeed, self.vy + av.y * h.maxSpeed, boostOk);
+      if (av.brake) this.out(self.angle, 0, 0, false);
+      else this.out(facingOf(av.x, av.y), self.vx + av.x * h.maxSpeed, self.vy + av.y * h.maxSpeed, boostOk);
       return true;
     }
     // Round rock: fly the route's next waypoint, braking for what lies ahead on it.
