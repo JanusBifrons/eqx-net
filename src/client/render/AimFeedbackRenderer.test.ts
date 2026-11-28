@@ -94,16 +94,20 @@ describe('AimFeedbackRenderer faint threat ring', () => {
 
 describe('AimFeedbackRenderer.hide', () => {
   it('draws the threat marks in update() and clears them in hide()', () => {
-    const children: Array<{ visible: boolean }> = [];
-    const r = new AimFeedbackRenderer({ addChild: (c: { visible: boolean }) => children.push(c) } as never);
+    type Child = { visible: boolean; mask?: unknown };
+    const children: Child[] = [];
+    const r = new AimFeedbackRenderer({ addChild: (...cs: Child[]) => children.push(...cs) } as never);
+    // Mask Graphics are children too but only shape their fill layer; judge the drawn layers.
+    const masks = new Set(children.map((c) => c.mask).filter(Boolean));
+    const drawn = children.filter((c) => !masks.has(c));
     r.update(mirror([{ t: 'p:npc', s: 2, p: 100 }]), 1);
     expect(r.lastThreats).toBe(1);
-    expect(children.some((c) => c.visible)).toBe(true);
+    expect(drawn.some((c) => c.visible)).toBe(true);
 
     r.hide();
     expect(r.lastThreats).toBe(0);
     expect(r.lastFcLocks).toBe(0);
-    expect(children.every((c) => !c.visible)).toBe(true);
+    expect(drawn.every((c) => !c.visible)).toBe(true);
   });
 });
 

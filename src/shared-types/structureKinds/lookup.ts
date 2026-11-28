@@ -40,6 +40,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
  *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  17→18 (structure-shapes S9): CAPITAL loses its crane bay `keepClear` pad
+ *  (hover drop instead). A smaller keep-clear area cannot cause an overlap,
+ *  so no kind is wiped (`STRUCTURE_KIND_WIPES[18] = []`); cables re-derive
+ *  on restore (auto-connect sweep, `socketReseat`), so the Capital's shifted
+ *  socket indices need no migration.
  *  19→20 (structure shapes S4, heavy industry + mining): MINER, RECLAIMER,
  *  ASSEMBLY_PLANT, ORE_PROCESSING_COMPLEX and DEEP_CORE_RIG take their
  *  option-B parts, so their footprint grows; a saved one could overlap.

@@ -1,4 +1,5 @@
 # Weapon groups and target locking (Fire Control)
+- **In-range brackets:** while Tactical is on round a pilot ship, every hostile ship (`isHostileToLocal`; never neutrals or other pilots) that at least one gun group can hit right now gets four small corner brackets in the colour of the longest-reach group that can. "Can hit" is the turrets' own engage test, `turretCanEngage` (`core/combat/turretLockPick.ts`: from each mount, within its gun's reach of the target's hit shape AND inside its swing), the one fire control shares locks out by, so a hostile in a blind spot gets none. A target you lock or are locking keeps its lock ring instead. Look: 1 device px, alpha 0.6, 6 px arms, box half-size = hull radius on screen + 4 px (at least 14 px), all screen-constant (`TACTICAL_BRACKET_LOOK`). `render/tacticalBrackets.ts`, drawn by `AimFeedbackRenderer.updateTactical` into the aim layer (under the lock marks).
 
 Status: **how the game works for every player** (user decision 2026-11-09:
 "Shooting only happens if you lock a target, and that's a universal rule").
@@ -28,7 +29,7 @@ main guns effectively can't lock a fighter; its AA can.
 
 **Lock range: your longest gun.** You can lock out to the reach of your own
 longest weapon (hull to hull, as the contact list shows distance): a fighter's
-laser about 1.4 km, a battleship's 16" guns about 39 km. Base guns follow the
+laser about 1.4 km (a capital's AA about 3 km), a battleship's 16" guns about 39 km. Base guns follow the
 same rule with their own gun. The farther the target, the slower the lock.
 Past your lock range nothing locks, and a lock you hold breaks a moment after
 the target moves out. Firing also needs the

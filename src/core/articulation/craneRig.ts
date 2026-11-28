@@ -2,14 +2,14 @@
  * Shared crane machinery (structure-restyle 2b+, 3a, 3i): the crane bay specs,
  * the bay service rule, the dock dwell constants and `craneRigDef`, the one
  * arm every crane-bay kind carries. The rig defs themselves live in their
- * family's file (`rigs/transport.ts` freight dock, `rigs/core.ts` Capital);
+ * family's file (`rigs/transport.ts`: the freight dock, the only crane building);
  * `rigCatalogue.ts` assembles the families and re-exports all of this.
  *
  * Frames: host frame = the structure's local frame (origin at its centre,
  * +x along its footprint width, +y along its height), as `structureOutline`
  * uses. Angles: `a` -> `(cos a, sin a)` (same as `ik.ts`).
  */
-import { CAPITAL, FREIGHT_DOCK, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
+import { FREIGHT_DOCK, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
 import { box, type PartDef, type RigDef } from './rig.js';
 
 // ── dock-crane (freight_dock) ────────────────────────────────────────────────
@@ -64,14 +64,10 @@ import { box, type PartDef, type RigDef } from './rig.js';
 // rule are the same everywhere. The server finds a bay with `craneBayFor`,
 // tests a ship with `inCraneBay`; the rig is built by `craneRigDef`.
 //
-// Capital (560 × 560, open edge y = 280): pad 500 × 240 (`CAPITAL.keepClear`,
-// y 290..530, the same 10 u gap). 240 deep, not the dock's 500: it serves
-// one ship (first load home), and a grown base's first row of connectors
-// past the pad (`growBase` `nextRowY`, far edge + 32) stays where the row
-// pitch already puts it (the galaxy's bases still fit their clearings). Tower inset 140
-// (pivot y 140): the boom pointing straight out at READY ends at 140 + 398,
-// inside the apron (542). Tower x +120: the stowed boom (390 along -x, 398
-// with its end) ends at -278, on the 560 roof (edge -280).
+// structure-shapes S9 (owner decision 8): the Capital lost its crane bay and
+// takes cargo by hover drop, like a Cargo Bay or a Storage Vault
+// (`takesHoverDeposit`, server/cargo/storageReach.ts). The freight dock is the
+// only crane building.
 
 /** One kind's crane bay, in its host frame (centre origin, y-up, rot 0). */
 export interface CraneBay {
@@ -105,10 +101,8 @@ function craneBayOf(kind: StructureKind, rigId: string, towerInset: number, pivo
 
 /** The freight dock's bay: tower centred, 60 in. */
 export const FREIGHT_DOCK_BAY: CraneBay = craneBayOf(FREIGHT_DOCK, 'dock-crane', 60, 0);
-/** The Capital's built-in bay (first load home): tower 140 in, 120 right of centre. */
-export const CAPITAL_BAY: CraneBay = craneBayOf(CAPITAL, 'capital-crane', 140, 120);
 /** Every kind with a crane bay. */
-export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY, CAPITAL_BAY];
+export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY];
 
 /** The crane bay a structure kind carries, or null. Alloc-free. */
 export function craneBayFor(kindId: string): CraneBay | null {
