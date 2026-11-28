@@ -73,6 +73,7 @@ describe('SectorRoom integration — structure scenario seeding (Phase 3-5)', ()
   it('the articulation sandbox is wired and powered: its turret and dock show no unpowered marker', async () => {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
+      deck: true,
       prebuiltStructures: RIG_SANDBOX_PREBUILT.map((p) => ({ ...p })),
     });
     await harness.connectAs('player-1');

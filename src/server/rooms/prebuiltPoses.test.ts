@@ -9,7 +9,9 @@ import { structureHalfExtents, type StructureKindId } from '../../shared-types/s
 import { StructureRegistry } from '../structures/StructureRegistry.js';
 import { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
 import { prebuiltPoses, type PrebuiltPose } from './prebuiltPoses.js';
-import { BASE_BUILD_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
+import { BASE_BUILD_PREBUILT, RIG_SANDBOX, RIG_SANDBOX_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
+import { GATE_TEST, GATE_TEST_PREBUILT, gateApproach } from './gateTestLayout.js';
+import { getStructureKind } from '../../shared-types/structureKinds.js';
 
 /** Place `poses` in order in a deck room; the ones refused. */
 function deckRejections(poses: readonly PrebuiltPose[]): string[] {
@@ -106,5 +108,43 @@ describe('more deck test bases (deck only s3)', () => {
     const armed = prebuiltPoses([{ kind: 'capital' }, { kind: 'solar' }, { kind: 'shield_gate' }, { kind: 'turret' }]);
     const reach = (ps: readonly PrebuiltPose[], kind: string): number => Math.max(...ps.filter((p) => p.kind === kind).map((p) => Math.hypot(p.x, p.y)));
     expect(reach(armed, 'turret')).toBeGreaterThan(reach(plain, 'shield_pylon'));
+  });
+});
+
+describe('gate-test and the rig sandbox on the deck (deck only s5a)', () => {
+  const gatePoses = prebuiltPoses(GATE_TEST_PREBUILT);
+
+  it('gate-test is a fenced base that seeds whole, powered, its open and locked gates laid', () => {
+    expect(deckRejections(gatePoses)).toEqual([]);
+    let out = 0;
+    let use = 0;
+    for (const p of gatePoses) {
+      out += getStructureKind(p.kind as StructureKindId).powerOutput;
+      use += getStructureKind(p.kind as StructureKindId).powerConsumption;
+    }
+    expect(out).toBeGreaterThan(use);
+    const open = gatePoses.find((p) => p.kind === 'shield_gate' && p.gateAccess === 'open')!;
+    const locked = gatePoses.find((p) => p.kind === 'shield_gate' && p.gateAccess === 'owner')!;
+    expect([GATE_TEST.openGate.x, GATE_TEST.openGate.y]).toEqual([open.x, open.y]);
+    expect([GATE_TEST.lockedGate.x, GATE_TEST.lockedGate.y]).toEqual([locked.x, locked.y]);
+  });
+
+  it('a ship 400 u out from either gate sits on open floor, nose in towards the base', () => {
+    for (const g of [GATE_TEST.openGate, GATE_TEST.lockedGate]) {
+      const at = gateApproach(g, 400);
+      expect(clearance(at.x, at.y, gatePoses), `${g.x},${g.y}`).toBeGreaterThan(240);
+      // The passage axis points in: the base's centre is ahead of the nose.
+      expect(-Math.sin(at.angle) * -g.x + Math.cos(at.angle) * -g.y).toBeGreaterThan(0);
+    }
+  });
+
+  it('the rig sandbox seeds whole; its pad, berths and spawn are open floor', () => {
+    const poses = prebuiltPoses(RIG_SANDBOX_PREBUILT);
+    expect(deckRejections(poses)).toEqual([]);
+    expect(poses.map((p) => p.kind).sort()).toEqual(['capital', 'connector', 'freight_dock', 'turret']);
+    for (const [name, p] of [['pad', RIG_SANDBOX.pad], ['padCorner', RIG_SANDBOX.padCorner], ['haulerEntry', RIG_SANDBOX.haulerEntry], ['offPad', RIG_SANDBOX.offPad], ['offPadFar', RIG_SANDBOX.offPadFar]] as const) {
+      expect(clearance(p.x, p.y, poses), name).toBeGreaterThan(100);
+    }
+    expect(clearance(RIG_SANDBOX.spawn.x, RIG_SANDBOX.spawn.y, poses)).toBeGreaterThan(400);
   });
 });

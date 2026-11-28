@@ -64,27 +64,8 @@ export interface LayoutPoint {
   y: number;
 }
 
-/**
- * Gates E2E / showcase base: a powered Capital with two Shield Gates south of
- * it, side by side. The WEST gate opens for anyone not hostile; the EAST gate
- * opens for its owner only — and the owner is `scenario`, so a visiting pilot
- * is locked out. Ships spawned south of a gate and flown north (+y) test both.
- * Power: Capital 50 + Solar 120 ≥ 2 gates × 30. The Capital is turned 90°
- * so its crane bay pad (west) clears the north Connector and Solar.
- */
-export const GATE_TEST = {
-  openGate: { x: -400, y: -900 },
-  lockedGate: { x: 400, y: -900 },
-} as const;
-
-export const GATE_TEST_PREBUILT = [
-  { kind: 'capital', x: 0, y: 0, rot: 90 },
-  { kind: 'connector', x: 0, y: 380 },
-  { kind: 'solar', x: 450, y: 500 },
-  { kind: 'connector', x: 0, y: -380 },
-  { kind: 'shield_gate', ...GATE_TEST.openGate, gateAccess: 'open' },
-  { kind: 'shield_gate', ...GATE_TEST.lockedGate, gateAccess: 'owner' },
-] as const;
+/** The `gate-test` base: `gateTestLayout.ts` (pure, so e2e specs import it). */
+export { GATE_TEST, GATE_TEST_PREBUILT, gateApproach, type GateWay } from './gateTestLayout.js';
 
 /** The full powered scenario base, laid on the deck by the base generator
  *  (`prebuiltPoses`): the Capital on the origin plate, a Connector plate
@@ -162,40 +143,40 @@ export function adoptPrebuiltBase(reg: StructureRegistry, playerId: string): num
 export const READY_BASE_PREBUILT = STRUCTURE_SCENARIO_PREBUILT;
 
 /**
- * Articulation sandbox (structure-restyle 2f, plan §5): a small outpost, a
- * freight dock (its crane rig and loading pad, open side +y) and a turret
- * (its hatch + pop-up rig) beside it, both at rot 0 so host frame = world
- * offset. Power: a Capital (50; a grid is powered only with a Capital in it)
- * south-east of the turret, away from the pad and out of the wide shot, and a
- * Connector between them (the Capital links only to Connectors) feed the dock
- * (15) and the turret (15), so nothing shows the unpowered marker and the
- * turret deploys powered. A scripted trader hauler flies onto the pad and the crane reaches
+ * Articulation sandbox (structure-restyle 2f, plan §5): a small outpost laid
+ * on the deck (deck only s5a): the Capital (a grid is powered only with a
+ * Capital in it) on the origin plate, and a freight dock (its crane rig and
+ * loading pad, open side local +y) and a turret (its hatch + pop-up rig) on
+ * the next plate, so nothing shows the unpowered marker and the turret deploys
+ * powered. A scripted trader hauler flies onto the pad and the crane reaches
  * for it (`rigClip` scene steps: the swarm hauler has no owner, so the bay
- * dwell, `CraneBays.dockDwell`, does not serve it). Times are ms after the first pilot is ready; the scene
- * starts after `lead` so a take can be rolling first.
+ * dwell, `CraneBays.dockDwell`, does not serve it). Times are ms after the
+ * first pilot is ready; the scene starts after `lead` so a take can be
+ * rolling first. Points are in the laid dock's frame (`dockAt`).
  */
+export const RIG_SANDBOX_PREBUILT = [{ kind: 'capital' }, { kind: 'freight_dock' }, { kind: 'turret' }] as const;
+const RIG_POSES = prebuiltPoses(RIG_SANDBOX_PREBUILT);
+const rigDock = RIG_POSES.find((p) => p.kind === 'freight_dock')!;
+/** The laid dock's local (lx, ly) in world units. */
+function dockAt(lx: number, ly: number): LayoutPoint {
+  const r = ((rigDock.rot ?? 0) * Math.PI) / 180;
+  const c = Math.cos(r), sn = Math.sin(r);
+  return { x: rigDock.x + lx * c - ly * sn, y: rigDock.y + lx * sn + ly * c };
+}
 export const RIG_SANDBOX = {
-  dock: { x: 0, y: 0 },
+  dock: { x: rigDock.x, y: rigDock.y },
   /** Pad centre (dock host frame (0, 460)). */
-  pad: { x: 0, y: 460 },
+  pad: dockAt(0, 460),
   /** The pad's far west corner, the hauler's off-centre berth. */
-  padCorner: { x: -380, y: 640 },
-  turret: { x: 720, y: 0 },
-  /** Grid hub just south of the turret (its top edge in the turret close-up). */
-  connector: { x: 720, y: -200 },
-  /** The power source, south-east of the connector, clear of the wide shot. */
-  capital: { x: 800, y: -600 },
-  haulerEntry: { x: 0, y: 1700 },
-} as const;
-
-/** Hubs first, so the leaves auto-connect to them. */
-export const RIG_SANDBOX_PREBUILT = [
-  // Turned 180°: its crane bay pad (3i) faces away from the connector.
-  { kind: 'capital', ...RIG_SANDBOX.capital, rot: 180 },
-  { kind: 'connector', ...RIG_SANDBOX.connector },
-  { kind: 'freight_dock', ...RIG_SANDBOX.dock },
-  { kind: 'turret', ...RIG_SANDBOX.turret },
-] as const;
+  padCorner: dockAt(-380, 640),
+  turret: RIG_POSES.find((p) => p.kind === 'turret')!,
+  haulerEntry: dockAt(0, 1700),
+  /** Where the hauler backs off to between berths. */
+  offPad: dockAt(-700, 1150),
+  offPadFar: dockAt(-700, 1400),
+  /** The rooms' join point: open floor south-west of the pad. */
+  spawn: dockAt(-1200, 1000),
+};
 
 /** The filmed timeline (≈ 27 s after `lead`). */
 export function rigSandboxScene(lead: number): unknown[] {
@@ -211,14 +192,14 @@ export function rigSandboxScene(lead: number): unknown[] {
     { atMs: t(5.5), action: 'rigClip', structure: 'freight_dock', clip: 'arm-reach', targetShip: H },
     { atMs: t(6.5), action: 'rigClip', structure: 'freight_dock', clip: 'arm-hold', keepTarget: true },
     { atMs: t(8.5), action: 'rigClip', structure: 'freight_dock', clip: 'arm-retract', keepTarget: true },
-    { atMs: t(9.5), action: 'move', tag: H, x: -700, y: 1150, speed: 320 },
+    { atMs: t(9.5), action: 'move', tag: H, ...RIG_SANDBOX.offPad, speed: 320 },
     // 2. Edge case: parked at the pad's far corner; the crane still reaches.
     { atMs: t(12.8), action: 'move', tag: H, ...RIG_SANDBOX.padCorner, speed: 280 },
     { atMs: t(16.2), action: 'rigClip', structure: 'freight_dock', clip: 'arm-reach', targetShip: H },
     { atMs: t(18.2), action: 'rigClip', structure: 'freight_dock', clip: 'arm-retract', keepTarget: true },
     // 3. Abort: the hauler leaves mid-reach; the crane retracts from where it is.
     { atMs: t(19.6), action: 'rigClip', structure: 'freight_dock', clip: 'arm-reach', targetShip: H },
-    { atMs: t(20.0), action: 'move', tag: H, x: -700, y: 1400, speed: 320 },
+    { atMs: t(20.0), action: 'move', tag: H, ...RIG_SANDBOX.offPadFar, speed: 320 },
     { atMs: t(20.1), action: 'rigClip', structure: 'freight_dock', clip: 'arm-retract', fromTip: true },
     // 4. The turret: hatch open + shut, then the turret deploys and retracts.
     // The retract above ends at ~21.1 s; a camera pan keyed to the scene
@@ -234,7 +215,7 @@ export function rigSandboxScene(lead: number): unknown[] {
 /**
  * structure-restyle 3b film: the same outpost with NO script. The player owns
  * the dock (`prebuiltStructuresOwner`); a film joins south of the pad, nose to
- * the dock (`?spawnX=0&spawnY=1500&initialAngle=3.1416`), with a load aboard (`?initialCargo=`; the hold
+ * the dock (`RIG_SANDBOX.haulerEntry`, `?initialAngle=3.1416`), with a load aboard (`?initialCargo=`; the hold
  * needs a roster-bound hull, hence the `sectorKey`). Flying onto the bay and
  * stopping is all it takes: the real bay dwell (`CraneBays.dockDwell`) runs
  * the crane and banks the load.
@@ -245,14 +226,14 @@ export const RIG_UNLOAD = {
 
 /**
  * structure-restyle 3i stills: "first load home". The pilot's own Capital
- * alone at (0, 0). A film joins south with a load aboard
- * (`?spawnX=0&spawnY=1600&initialAngle=3.1416&initialCargo=`), flies in and
+ * alone on the origin plate (its fortress reaches y ±1712). A film joins south
+ * with a load aboard (`?spawnX=0&spawnY=2300&initialAngle=3.1416&initialCargo=`), flies in and
  * hovers by it; since structure-shapes S9 the Capital takes the hover drop
  * (no crane bay).
  */
 export const RIG_HOME = {
   sectorKey: 'showcase-rig-home',
-  prebuiltStructures: [{ kind: 'capital', x: 0, y: 0 }],
+  prebuiltStructures: [{ kind: 'capital' }],
 } as const;
 
 /** E2E: the hauler is already on the pad and the crane reaches at once. */

@@ -5,7 +5,7 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
-import { BASE_BUILD_PREBUILT, GATE_TEST_PREBUILT, PREBUILT_ADOPT_OWNER, RIG_SANDBOX_E2E_SCENE, RIG_SANDBOX_PREBUILT, RIG_HOME, RIG_UNLOAD, rigSandboxScene, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { BASE_BUILD_PREBUILT, GATE_TEST, GATE_TEST_PREBUILT, gateApproach, PREBUILT_ADOPT_OWNER, RIG_SANDBOX, RIG_SANDBOX_E2E_SCENE, RIG_SANDBOX_PREBUILT, RIG_HOME, RIG_UNLOAD, rigSandboxScene, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
 import { SHOWCASE_PILOT_ID } from '../showcaseRooms.js';
 import { structureHalfExtents } from '../../../shared-types/structureKinds.js';
 import { prebuiltPoses } from '../prebuiltPoses.js';
@@ -430,18 +430,20 @@ export function defineEngineeringRooms(gameServer: Server): void {
     testMode: true, cutField: { seed: 'look' }, wreckField: { seed: 'look', x: 60_000, y: 0, sides: ['ashen-league', 'vel-concord'], fresh: true },
     asteroidConfig: [], droneCount: 0, defaultSpawnX: 60_000, defaultSpawnY: 0, maxClients: 4,
   }).filterBy(['testId']);
-  // Gates (plan soft-leaping-truffle v2, phase V) — two powered Shield Gates:
-  // west opens for anyone not hostile, east is owner-only (owner `scenario`).
-  // Spawn south of a gate with ?spawnX=±400&spawnY=-1300 and fly north.
+  // Gates (plan soft-leaping-truffle v2, phase V) — a fenced deck base: its
+  // first gate opens for anyone not hostile, its second is owner-only (owner
+  // `scenario`). Spawn outside a gate (`gateApproach`) and fly in.
+  const GATE_SPAWN = gateApproach(GATE_TEST.openGate, 400);
   gameServer
     .define('gate-test', SectorRoom, {
       testMode: true,
       asteroidConfig: [],
       peacefulDrones: true,
       structureGridPulseMs: 100,
+      deck: true,
       prebuiltStructures: GATE_TEST_PREBUILT.map((p) => ({ ...p })),
-      defaultSpawnX: -400,
-      defaultSpawnY: -1300,
+      defaultSpawnX: GATE_SPAWN.x,
+      defaultSpawnY: GATE_SPAWN.y,
       maxClients: 4,
     })
     .filterBy(['testId']);
@@ -464,9 +466,10 @@ export function defineEngineeringRooms(gameServer: Server): void {
       peacefulDrones: true,
       structureGridPulseMs: 100,
       prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
+      deck: true,
       prebuiltStructures: RIG_SANDBOX_PREBUILT.map((p) => ({ ...p })),
-      defaultSpawnX: -1800,
-      defaultSpawnY: -900,
+      defaultSpawnX: RIG_SANDBOX.spawn.x,
+      defaultSpawnY: RIG_SANDBOX.spawn.y,
       maxClients: 4,
       ...extra,
     }).filterBy(['testId']);
