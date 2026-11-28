@@ -39,7 +39,7 @@ function setup() {
     solar: () => true,
     fieldOpts: () => null,
     structures: { all: () => structures.values() },
-    gateBoxes: () => undefined,
+    gateParts: () => undefined,
     pose: (pid) => (pid === 'p' ? P : undefined),
     kindOf: () => 'fighter',
     accepted: (pid, x, y) => tracker.accepted(pid, x, y),

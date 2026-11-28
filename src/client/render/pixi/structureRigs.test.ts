@@ -564,7 +564,7 @@ describe('the crane arm is an open lattice with the connector cable inside (rest
   interface FillInstr { action: string; data: { style: { color: number } } }
   const instrs = (ctx: unknown): FillInstr[] => (ctx as { instructions: FillInstr[] }).instructions;
 
-  it.each(['freight_dock', 'capital'])('%s: no backing behind the struts, the cable body in every arm beam', (kind) => {
+  it.each(['freight_dock'])('%s: no backing behind the struts, the cable body in every arm beam', (kind) => {
     const rig = rigForStructureKind(kind)!;
     const cable = rigArmCable(rig);
     let arms = 0;
@@ -580,7 +580,7 @@ describe('the crane arm is an open lattice with the connector cable inside (rest
     expect(arms, 'boom and jib').toBe(2);
   });
 
-  it.each(['freight_dock', 'capital'])('%s: the cable is sized per segment, ~0.36 of that beam\x27s truss depth', (kind) => {
+  it.each(['freight_dock'])('%s: the cable is sized per segment, ~0.36 of that beam\x27s truss depth', (kind) => {
     const rig = rigForStructureKind(kind)!;
     const cable = rigArmCable(rig);
     const sizes: number[] = [];
@@ -600,7 +600,7 @@ describe('the crane arm is an open lattice with the connector cable inside (rest
     expect(cable.size.every((v, i) => (cable.onArm[i] === 1) === (v > 0))).toBe(true);
   });
 
-  it.each(['freight_dock', 'capital'])('%s: the arm is toned to the grid cable: dark sheath, gunmetal lattice, no bright rim', (kind) => {
+  it.each(['freight_dock'])('%s: the arm is toned to the grid cable: dark sheath, gunmetal lattice, no bright rim', (kind) => {
     const rig = rigForStructureKind(kind)!;
     const cable = rigArmCable(rig);
     for (let i = 0; i < rig.partCount; i++) {

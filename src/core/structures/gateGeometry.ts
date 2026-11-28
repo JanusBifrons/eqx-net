@@ -216,62 +216,70 @@ export function emitterAnchor(
   return out;
 }
 
-/** A gate turn's cos/sin (`out`, returned): exact 0/±1 at a quarter turn (a
- *  gate's usual turn, `isStructureQuarterTurnOnly`), else the real turn (a
- *  deck fence gate along a 30° seam, base platforms slice 21). Alloc-free. */
-export function gateTurnCosSinInto(angle: number, out: { cos: number; sin: number }): { cos: number; sin: number } {
-  const qf = angle / (Math.PI / 2), qr = Math.round(qf);
-  if (Math.abs(qf - qr) < 1e-6) {
-    const q = ((qr % 4) + 4) % 4;
-    out.cos = q === 0 ? 1 : q === 2 ? -1 : 0;
-    out.sin = q === 1 ? 1 : q === 3 ? -1 : 0;
-  } else {
-    out.cos = Math.cos(angle);
-    out.sin = Math.sin(angle);
-  }
-  return out;
-}
-
-const TURN = { cos: 1, sin: 0 };
-
 /**
- * World-axis collider boxes for a gate at turn `angle`, as flat
+ * Exact axis boxes of a gate's solid parts at a QUARTER turn, as flat
  * `[offsetX, offsetY, halfW, halfH, ...]` relative to the structure centre.
- * Weapon hits test these instead of the full footprint box, so a shot through
- * an open gate's gap passes. null ⇒ not a gate. `mirror` flips each box
+ * `angle` is snapped to the nearest quarter turn (the boxes are exact there,
+ * never a bound). For axis-box readers only (the landing clear-point search,
+ * `SectorObstacles`); weapon hits and line of sight use the turned
+ * polygons (`gateColliderParts`). null ⇒ not a gate. `mirror` flips each box
  * centre's local x first (build mirror, as `structureLocalToWorld`).
  */
 export function gateWorldAxisBoxes(kind: string | null | undefined, angle: number, mirror?: boolean): Float32Array | null {
   const boxes = gateColliderBoxes(kind);
   if (!boxes) return null;
-  // A quarter turn is exact (byte-identical); a deck fence gate turned along
-  // a 30° seam (`gateTurnCosSinInto`) gets each part's world-axis bound.
-  gateTurnCosSinInto(angle, TURN);
+  const q = ((Math.round(angle / (Math.PI / 2)) % 4) + 4) % 4;
+  const c = q === 0 ? 1 : q === 2 ? -1 : 0, s = q === 1 ? 1 : q === 3 ? -1 : 0;
   const out = new Float32Array(boxes.length * 4);
-  const c = TURN.cos, s = TURN.sin;
   const f = mirror === true ? -1 : 1;
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i]!;
     out[i * 4] = f * b.cx * c - b.cy * s;
     out[i * 4 + 1] = f * b.cx * s + b.cy * c;
-    out[i * 4 + 2] = Math.abs(b.hw * c) + Math.abs(b.hh * s);
-    out[i * 4 + 3] = Math.abs(b.hw * s) + Math.abs(b.hh * c);
+    out[i * 4 + 2] = s === 0 ? b.hw : b.hh;
+    out[i * 4 + 3] = s === 0 ? b.hh : b.hw;
   }
   return out;
 }
 
-/** The gate collider parts as polygons (local frame), for the physics body.
- *  `mirror` flips local x (build mirror; the Shipyard's parts are lopsided). */
-export function gateColliderPolygons(kind: string | null | undefined, mirror?: boolean): Array<Array<{ x: number; y: number }>> | null {
+/** A centred box as a CCW polygon around (cx, cy) (kind frame). */
+export function boxPolygon(cx: number, cy: number, hw: number, hh: number): Array<{ x: number; y: number }> {
+  return [
+    { x: cx - hw, y: cy - hh },
+    { x: cx + hw, y: cy - hh },
+    { x: cx + hw, y: cy + hh },
+    { x: cx - hw, y: cy + hh },
+  ];
+}
+
+type Part = ReadonlyArray<Readonly<{ x: number; y: number }>>;
+/** Frozen collider polygons per kind: [plain, mirrored], built on first use. */
+const PART_CACHE = new Map<string, readonly [readonly Part[], readonly Part[]]>();
+
+/**
+ * The solid collider parts of a gate, pad or the Shipyard (`gateColliderBoxes`)
+ * as CCW POLYGONS in the kind frame, frozen and shared (never mutate). Every
+ * part is a rectangle today; the physics body, weapon hits and line of sight
+ * all read these. `mirror` flips local x (build mirror; the Shipyard's parts
+ * are lopsided), the winding kept CCW. null ⇒ the structure is its footprint.
+ */
+export function gateColliderParts(kind: string | null | undefined, mirror?: boolean): readonly Part[] | null {
   const boxes = gateColliderBoxes(kind);
   if (!boxes) return null;
-  const f = mirror === true ? -1 : 1;
-  return boxes.map((b) => [
-    { x: f * b.cx - b.hw, y: b.cy - b.hh },
-    { x: f * b.cx + b.hw, y: b.cy - b.hh },
-    { x: f * b.cx + b.hw, y: b.cy + b.hh },
-    { x: f * b.cx - b.hw, y: b.cy + b.hh },
-  ]);
+  let e = PART_CACHE.get(kind!);
+  if (e === undefined) {
+    const build = (f: number): readonly Part[] => Object.freeze(boxes.map((b) => Object.freeze(boxPolygon(f * b.cx, b.cy, b.hw, b.hh).map((v) => Object.freeze(v)))));
+    e = [build(1), build(-1)];
+    PART_CACHE.set(kind!, e);
+  }
+  return mirror === true ? e[1] : e[0];
+}
+
+/** The gate collider parts as fresh, mutable polygons (local frame), for the
+ *  physics body and nav: copies of `gateColliderParts`. */
+export function gateColliderPolygons(kind: string | null | undefined, mirror?: boolean): Array<Array<{ x: number; y: number }>> | null {
+  const parts = gateColliderParts(kind, mirror);
+  return parts === null ? null : parts.map((p) => p.map((v) => ({ x: v.x, y: v.y })));
 }
 
 /** Type-only guard so callers can pass a catalogue id. */

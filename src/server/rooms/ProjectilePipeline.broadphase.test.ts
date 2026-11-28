@@ -15,6 +15,7 @@ import { ProjectilePipeline, type SwarmCandidateSource } from './ProjectilePipel
 import { SwarmEntityRegistry, type SwarmKind } from '../net/SwarmEntityRegistry.js';
 import { SLOT_ANGLE_OFF, SLOT_X_OFF, SLOT_Y_OFF, slotBase } from '../../shared-types/sabLayout.js';
 import { projectileSweepCircle } from '../../core/combat/Weapons.js';
+import { boxPolygon } from '../../core/structures/gateGeometry.js';
 import { PROJECTILE_NARROW_CHECKS_BUDGET } from '../../shared-types/perf/perfBudgets.js';
 import type { ShipState } from './schema/SectorState.js';
 
@@ -86,7 +87,14 @@ function buildArm(scene: Scene, broadphase: boolean) {
     if (e.kind === 1) rec.shipKind = e.shipKind;
     if (e.box) {
       rec.halfW = e.box.hw; rec.halfH = e.box.hh;
-      if (e.box.parts) rec.boxes = new Float32Array([-e.box.hw / 2, 0, e.box.hw / 2, e.box.hh, e.box.hw * 0.8, e.box.hh * 0.5, e.box.hw / 4, e.box.hh / 4]);
+      // Hit parts (kind frame, turned by the entity's angle): the footprint
+      // box, or two gate-like posts.
+      rec.hitParts = e.box.parts
+        ? [boxPolygon(-e.box.hw / 2, 0, e.box.hw / 2, e.box.hh), boxPolygon(e.box.hw * 0.8, e.box.hh * 0.5, e.box.hw / 4, e.box.hh / 4)]
+        : [boxPolygon(0, 0, e.box.hw, e.box.hh)];
+      rec.hitBound = e.box.parts
+        ? Math.max(Math.hypot(e.box.hw, e.box.hh), Math.hypot(e.box.hw * 1.05, e.box.hh * 0.75))
+        : Math.hypot(e.box.hw, e.box.hh);
     }
     setPose(slot, e.x, e.y, e.angle);
   };

@@ -263,6 +263,7 @@ export class WorkerRendererClient implements IRenderer {
     this.post({ type: 'SET_DIAG_MARKERS', enabled: isDiagEnabled() || isAutoCaptureEnabled() });
     // HUD-mode overlays set before the worker existed (FIFO: after BOOT).
     if (this._hudOverlays) this.post({ type: 'SET_HUD_OVERLAYS', ...this._hudOverlays });
+    if (this._tactical !== null) this.post({ type: 'SET_TACTICAL', view: this._tactical });
 
     this.installEventListeners(this.canvas);
     // Resize listeners — without these, OffscreenCanvas's drawing
@@ -615,6 +616,10 @@ export class WorkerRendererClient implements IRenderer {
     this.post({ type: 'SET_HUD_OVERLAYS', lockMarks, radar });
   }
   private _hudOverlays: { lockMarks: boolean; radar: boolean } | null = null;
+
+  /** See `IRenderer.setTactical` (kept: re-sent after BOOT, like the HUD overlays). */
+  setTactical(view: 'fly' | 'command' | null): void { this._tactical = view; this.post({ type: 'SET_TACTICAL', view }); }
+  private _tactical: 'fly' | 'command' | null = null;
 
   /**
    * Phase 4 WS-A2 — one-shot eased camera glide to a GAME-space point. See

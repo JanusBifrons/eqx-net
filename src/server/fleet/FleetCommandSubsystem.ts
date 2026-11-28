@@ -44,7 +44,8 @@ import {
   type FleetModeData,
   type FleetShipOrders,
 } from './fleetShipOrders.js';
-import { makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
+import { DEFAULT_GROUP_MOVE_SHAPE, makeFleetSpreadScratch, spreadMoveSlots, type FleetFormationShape } from './fleetSpreadMove.js';
+import { fleetPaceSpeeds, paceGroupMove, type FleetPaced } from './fleetMovePace.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 
@@ -110,6 +111,8 @@ export interface FleetCommandOptions {
 /** What the fleet needs from the ship: its kind (sizes, #18). */
 export interface FleetShipInputs {
   kind: ShipKind;
+  /** The ship's upgrades, so group Move pace uses its speeds as flown. */
+  statAlloc?: StatAlloc;
 }
 
 /** One ship's line in the status stream. */
@@ -160,7 +163,7 @@ const ROLE_NONE = 0;
 const ROLE_LEADER = 1;
 const ROLE_MEMBER = 2;
 
-interface FleetEntry {
+interface FleetEntry extends FleetPaced {
   readonly id: string;
   ownerId: string;
   /** The owner's word for this ship (data; the AI pilot brain flies it). */
@@ -273,6 +276,8 @@ export class FleetCommandSubsystem {
       stamp: 0,
       spacing: shipTuning(ship.kind).flockSeparation,
       moveOrder: { kind: 'move', x: 0, y: 0, speed: 1 },
+      ...fleetPaceSpeeds(pilotKindFor(ship.kind, ship.statAlloc)),
+      paceFactor: 1,
     };
     this.entries.push(entry);
     this.byId.set(shipId, entry);
@@ -322,11 +327,9 @@ export class FleetCommandSubsystem {
    * a squad: just those ships, which rejoin the pack when it is done.
    *
    * A MOVE that sends several ships (loose ships and whole squads' leaders)
-   * to one point gives each its own spot round it: a hex cluster `spacing`
-   * apart (the largest mover's `flockSeparation`, #18), each ship taking the
-   * free spot nearest where it sits in the group, so paths don't cross. Sent
-   * to the very same point they arrived hull to hull and shoved each other
-   * (RTS stop drift, 2026-11-14).
+   * to one point gives each its own slot of a formation shape led from it
+   * (`fleetSpreadMove.ts`; default `DEFAULT_GROUP_MOVE_SHAPE`, a wedge), so
+   * they never arrive hull to hull and shove (RTS stop drift, 2026-11-14).
    */
   applyOrder(callerId: string, shipIds: readonly string[], order: FleetOrder): readonly string[] {
     const n = this.collect(callerId, shipIds);
@@ -360,22 +363,24 @@ export class FleetCommandSubsystem {
       const e = this.byId.get(this.accepted[i]!)!;
       const o = e.orders.order;
       if (o === null || o.kind !== 'move') continue;
-      this.issueMove(e, o.x, o.y, speed);
+      this.issueMove(e, o.x, o.y, speed, e.paceFactor);
     }
     return this.accepted;
   }
 
-  /** Give `e` its own Move (its reused `moveOrder`, #14) and tell the room. */
-  private issueMove(e: FleetEntry, x: number, y: number, speed: number): void {
+  /** Give `e` its own Move (its reused `moveOrder`, #14) and tell the room;
+   *  `pace` (kept for the telegraph, `fleetMovePace.ts`) scales `speed`. */
+  private issueMove(e: FleetEntry, x: number, y: number, speed: number, pace = 1): void {
     const mo = e.moveOrder;
-    mo.x = x; mo.y = y; mo.speed = speed;
+    e.paceFactor = pace;
+    mo.x = x; mo.y = y; mo.speed = speed * pace;
     e.orders.order = mo;
     this.hooks.orderIssued?.(e.id, mo);
   }
 
-  /** Give each of `this.movers` its own move point round (tx, ty): one ship
-   *  goes to the point, several spread (`fleetSpreadMove.ts`). */
-  private spreadMove(tx: number, ty: number, speed: number): void {
+  /** Give each of `this.movers` its own move point: one ship goes to the
+   *  point, several take slots of `shape` led from it (`fleetSpreadMove.ts`). */
+  private spreadMove(tx: number, ty: number, speed: number, shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE): void {
     const movers = this.movers;
     const n = movers.length;
     if (n === 1) { this.issueMove(movers[0]!, tx, ty, speed); return; }
@@ -384,12 +389,14 @@ export class FleetCommandSubsystem {
     for (let i = 0; i < n; i++) {
       const e = movers[i]!;
       if (e.spacing > spacing) spacing = e.spacing;
+      s.size[i] = e.spacing;
       if (this.hooks.readPose(e.id, p)) { s.offX[i] = p.x; s.offY[i] = p.y; } else { s.offX[i] = tx; s.offY[i] = ty; }
     }
-    spreadMoveSlots(n, tx, ty, spacing, s);
+    spreadMoveSlots(n, tx, ty, spacing, s, shape);
+    paceGroupMove(movers, n);
     for (let k = 0; k < n; k++) {
       const i = s.order[k]!;
-      this.issueMove(movers[i]!, s.outX[i]!, s.outY[i]!, speed);
+      this.issueMove(movers[i]!, s.outX[i]!, s.outY[i]!, speed, movers[i]!.paceFactor);
     }
   }
 

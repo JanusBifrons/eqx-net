@@ -21,6 +21,7 @@ import { getWeapon } from '../../../src/core/combat/WeaponCatalogue.js';
 import { beamHalfWidth } from '../../../src/core/combat/Weapons.js';
 import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { shipHitBound } from '../../../src/core/combat/shipHitShape.js';
+import { boxHitParts } from '../../../src/core/structures/structureHitParts.js';
 import type { ShipState } from '../../../src/server/rooms/schema/SectorState.js';
 
 const room = { playerHitscanDist, swarmRayHit } as unknown as {
@@ -89,7 +90,7 @@ function serverDist(target: Target, fx: number, hw: number): number | null {
     const ship = { alive: true, kind: KIND, shield: target === 'pilot-up' ? 100 : 0 } as unknown as ShipState;
     return room.playerHitscanDist(ship, fx, 0, 0, 1, maxD, cx, cy, ang, hw);
   }
-  if (target === 'box') return room.swarmRayHit({ id: 'b', kind: 2, radius: 80, halfW: BOX_HW, halfH: BOX_HH }, fx, 0, 0, 1, maxD, cx, cy, 0, hw);
+  if (target === 'box') return room.swarmRayHit({ id: 'b', kind: 2, radius: 80, halfW: BOX_HW, halfH: BOX_HH, hitParts: boxHitParts(BOX_HW, BOX_HH), hitBound: Math.hypot(BOX_HW, BOX_HH) }, fx, 0, 0, 1, maxD, cx, cy, 0, hw);
   if (target === 'rock') return room.swarmRayHit({ id: 'r', kind: 0, radius: 80, vertices: ROCK }, fx, 0, 0, 1, maxD, cx, cy, ang, hw);
   return room.swarmRayHit(
     { id: 'd', kind: 1, radius: getShipKind(KIND).radius, shipKind: KIND, shieldDown: target === 'drone-down' },

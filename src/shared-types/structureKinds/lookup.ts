@@ -39,8 +39,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  416×72, SHIELD_AIRLOCK 320×260 → 392×260, SHIELD_PYLON 72×72 → 120×120
  *  (the openings ships fly through are unchanged).
  *  16→17 (base platforms): every kind gains `deckSlot`. No size or stat
- *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 17;
+ *  changed, so the bump wipes no kind (`STRUCTURE_KIND_WIPES[17] = []`).
+ *  17→18 (structure-shapes S9): CAPITAL loses its crane bay `keepClear` pad
+ *  (hover drop instead). A smaller keep-clear area cannot cause an overlap,
+ *  so no kind is wiped (`STRUCTURE_KIND_WIPES[18] = []`); cables re-derive
+ *  on restore (auto-connect sweep, `socketReseat`), so the Capital's shifted
+ *  socket indices need no migration. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 18;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

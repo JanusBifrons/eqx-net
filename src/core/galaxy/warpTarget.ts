@@ -19,6 +19,8 @@ import {
   isStructureQuarterTurn, normaliseStructureRotation, structureHalfExtentsInto,
 } from '../../shared-types/structureKinds/geometry.js';
 import type { CoarseFieldMap } from '../nav/coarseField.js';
+import type { Vec2 } from '../swarm/asteroidShape.js';
+import { structureFootprintParts } from '../structures/structureHitParts.js';
 import {
   newWarpLineStop, warpLineClear, warpLineStop,
   type WarpLineStop, type WarpStructureFootprint, type WarpStructureSource,
@@ -106,15 +108,16 @@ const ext = { hw: 0, hh: 0 };
 /**
  * A structure's warp footprint, the ONE fill both the server and client
  * structure sources use (#15): centre (x, y), the kind's box at its quarter
- * turn `rotationDeg` (`structureHalfExtents`), and a gate's world-axis part
- * boxes (`gateBoxes`, as on its swarm record; null for any other kind).
- * Writes and returns `out`.
+ * turn `rotationDeg` (`structureHalfExtents`), and its hit parts: the swarm
+ * record's (`gateParts`: a gate's door leaves live), else the kind's footprint
+ * box (`structureFootprintParts`), turned by `rotationDeg`.
+ * Writes and returns `out`. Allocation-free.
  */
 export function fillWarpStructureFootprint(
   kind: string | null | undefined,
   x: number, y: number,
   rotationDeg: number | null | undefined,
-  gateBoxes: Float32Array | null | undefined,
+  gateParts: ReadonlyArray<ReadonlyArray<Vec2>> | null | undefined,
   out: WarpStructureFootprint,
 ): WarpStructureFootprint {
   // The nearest-quarter box; a 30° step (never a gate: those turn only in
@@ -122,7 +125,8 @@ export function fillWarpStructureFootprint(
   structureHalfExtentsInto(kind, rotationDeg, ext);
   out.x = x; out.y = y;
   out.halfW = ext.hw; out.halfH = ext.hh;
-  out.rotDeg = gateBoxes == null && !isStructureQuarterTurn(rotationDeg) ? normaliseStructureRotation(rotationDeg) : undefined;
-  out.boxes = gateBoxes ?? undefined;
+  out.rotDeg = gateParts == null && !isStructureQuarterTurn(rotationDeg) ? normaliseStructureRotation(rotationDeg) : undefined;
+  out.angle = ((rotationDeg ?? 0) * Math.PI) / 180;
+  out.parts = gateParts ?? structureFootprintParts(kind);
   return out;
 }

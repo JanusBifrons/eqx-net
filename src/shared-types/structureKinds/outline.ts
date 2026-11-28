@@ -203,3 +203,173 @@ export function structureOutline(
       return clusterOutline(hw, hh, rand);
   }
 }
+
+// ── Structure parts (structure-shapes option B) ────────────────────────────
+// A kind's solid shape is a LIST OF PARTS: polygons in the kind frame (local
+// GAME space, Y-up, unrotated). Each part may itself be concave; the core
+// side splits each one with `convexParts` (shipHullDecomp.ts). The parts come
+// from the outline family above (the one shape seam; there is no separate
+// parts table). S0: every kind had ONE part, its house-style outline. S2a: the
+// power family gains its option-B shape (`STRUCTURE_B_SHAPES`); every other
+// kind keeps the single outline part. S2b: a B shape is only LIVE (returned
+// by `structureParts`, so hit by weapons) once its kind is in
+// `STRUCTURE_B_SHAPES_LIVE`, the one per-kind switch the footprint slices flip.
+
+/** The style whose outline the parts follow: the house look (the same id as
+ *  `SOCKET_OUTLINE_STYLE`; a test keeps them equal). */
+export const STRUCTURE_PARTS_STYLE = 'c';
+
+type BBox = readonly [number, number, number, number];
+
+/** One kind's option-B shape, from `diag/structure-shapes/src/fp11.json`
+ *  (game units, kind frame). `coreScale`: the house outline scaled about the
+ *  centre is the core part. `boxes`: the extra parts, each `[x0, y0, x1, y1]`
+ *  with Y DOWN exactly as written there (the design board is SVG, and
+ *  `gen8fp.cjs` flips y the same way for `off`), so the builder negates y
+ *  into game space. */
+interface StructureBShape {
+  readonly coreScale: number;
+  readonly boxes: readonly BBox[];
+  /** A keep-clear ZONE round the parts (not solid): a pointy-top hex with
+   *  this inradius, centred on the kind (the freight dock's apron). */
+  readonly apronInradius?: number;
+  /** Crane pivots, `[x, y]` Y DOWN like `boxes`: each sits on a crane base
+   *  box's centre (the freight dock's two cranes, 360° each). */
+  readonly cranes?: readonly (readonly [number, number])[];
+}
+
+/** S2a, the power family. Art, sockets and the hologram still follow the
+ *  outline (later slices). Nothing reads these parts for a rule yet: the
+ *  footprint slice wires them into placement, hits and the collider. */
+export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
+  reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
+  battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
+  solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
+  battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
+  connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+  // S8a, the freight dock (`span11.json`): today's dock at half size is the
+  // island (core), three tubs with their gauge rings, two crane bases. The
+  // whole slot inside the keep line (inradius 650 − 130) is the apron.
+  // span11's two arm-tip boxes are left out: the arm is the crane rig
+  // (moving, cosmetic), so a fixed solid at its drawn tip would block the
+  // apron ships park on.
+  freight_dock: {
+    coreScale: 0.5,
+    boxes: [[-161, -279, -32, -150], [-195, -313, 2, -116], [32, -279, 161, -150], [-2, -313, 195, -116],
+      [-64, 139, 64, 268], [-99, 105, 99, 302], [-327, -48, -230, 48], [230, -48, 327, 48]],
+    apronInradius: 520,
+    cranes: [[-278.5, 0], [278.5, 0]],
+  },
+});
+
+/** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
+ *  in the kind frame (game space, Y up), CCW from the top vertex; null
+ *  without one. Fresh array. Inert until the dock's live slice. */
+export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
+  const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
+  if (r === undefined) return null;
+  const R = r / (Math.sqrt(3) / 2);
+  const pts: OutlinePoint[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 3;
+    pts.push({ x: R * Math.cos(a), y: R * Math.sin(a) });
+  }
+  return pts;
+}
+
+/** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
+ *  per crane; empty without cranes. Fresh array. Inert until the dock's
+ *  crane slice. */
+export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
+  const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
+  return c === undefined ? [] : c.map(([x, y]) => ({ x, y: -y }));
+}
+
+/** Kinds whose option-B parts are live: `structureParts` returns them (and so
+ *  weapon hits land on them). Empty until the footprint slices flip each kind,
+ *  with placement and the collider, in one go. */
+export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>();
+
+type StructurePart = readonly Readonly<OutlinePoint>[];
+
+function freezePart(poly: readonly OutlinePoint[]): StructurePart {
+  return Object.freeze(poly.map((p) => Object.freeze({ x: p.x, y: p.y })));
+}
+
+/** A Y-down `[x0, y0, x1, y1]` box as a CCW game-space (Y-up) rectangle. */
+function bBoxPart([x0, y0, x1, y1]: BBox): OutlinePoint[] {
+  const gy0 = -y1;
+  const gy1 = -y0;
+  return [{ x: x0, y: gy0 }, { x: x1, y: gy0 }, { x: x1, y: gy1 }, { x: x0, y: gy1 }];
+}
+
+/** A kind's option-B parts (core + boxes), or null without a B shape. */
+function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
+  const b = STRUCTURE_B_SHAPES[id];
+  if (b === undefined) return null;
+  const outline = structureOutline(id, STRUCTURE_PARTS_STYLE);
+  const core = outline.map((p) => ({ x: p.x * b.coreScale, y: p.y * b.coreScale }));
+  return Object.freeze([freezePart(core), ...b.boxes.map((box) => freezePart(bBoxPart(box)))]);
+}
+
+function buildParts(id: StructureKindId): readonly StructurePart[] {
+  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? buildBParts(id) : null;
+  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
+}
+
+const KIND_IDS = Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[];
+
+/** Per-kind parts, built once at module load (never in a hot loop). */
+const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
+);
+
+/** Per-kind option-B parts whether live or not (tests, later slices). */
+const STRUCTURE_B_PARTS: Readonly<Partial<Record<StructureKindId, readonly StructurePart[]>>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.flatMap((id) => { const b = buildBParts(id); return b ? [[id, b]] : []; })),
+);
+
+/** A kind's option-B parts from `STRUCTURE_B_SHAPES`, live or not (frozen,
+ *  shared); null for a kind without one. Rules read `structureParts`. */
+export function structureBParts(kindId: string | null | undefined): readonly StructurePart[] | null {
+  return kindId != null && isStructureKindId(kindId) ? (STRUCTURE_B_PARTS[kindId] ?? null) : null;
+}
+
+/** The kind's solid parts in the kind frame (frozen, shared; do not mutate):
+ *  its option-B parts once live (`STRUCTURE_B_SHAPES_LIVE`), else its outline.
+ *  Unknown kind ⇒ the Capital's parts, as `structureOutline`. */
+export function structureParts(kindId: string | null | undefined): readonly StructurePart[] {
+  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
+  return STRUCTURE_PARTS[id];
+}
+
+type HalfBox = Readonly<{ hw: number; hh: number }>;
+
+/** A kind's unrotated footprint half extents: a LIVE B-shape kind's is the
+ *  SYMMETRIC bbox of all its parts (max |x|, max |y|); every other kind keeps
+ *  its catalogue footprint box. */
+function footprintHalf(id: StructureKindId): HalfBox {
+  const { w, h } = getStructureKind(id).footprint;
+  if (!STRUCTURE_B_SHAPES_LIVE.has(id)) return Object.freeze({ hw: w / 2, hh: h / 2 });
+  let hw = 0;
+  let hh = 0;
+  for (const part of STRUCTURE_PARTS[id]) {
+    for (const p of part) {
+      hw = Math.max(hw, Math.abs(p.x));
+      hh = Math.max(hh, Math.abs(p.y));
+    }
+  }
+  return Object.freeze({ hw, hh });
+}
+
+/** Per-kind footprint half extents, built once at module load. */
+const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
+);
+
+/** A kind's unrotated parts-bbox half extents (frozen, shared); unread until
+ *  the footprint slice wires it into `structureHalfExtentsInto`. Unknown kind ⇒ the Capital's. */
+export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
+  const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
+  return STRUCTURE_FOOTPRINT_HALF[id];
+}

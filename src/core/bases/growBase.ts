@@ -73,8 +73,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  26→27 (base platforms 26): a fenced deck base rings its plates with seam pylons + road gates (`growDeckFence.ts`), guns on bastion plates outside; unfenced decks and rows unchanged.
  *  27→28 (base platforms 32): a fenced deck base joins its gate roads into one road network inside the ring (`growDeckRoads.ts`).
  *  28→29 (base platforms 34): roads take no cable (no anchor link); placements unchanged.
- *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid). */
-export const BASE_GROWTH_VERSION = 30;
+ *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
+ *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first. */
+export const BASE_GROWTH_VERSION = 31;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
@@ -313,7 +314,6 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
 
   const B = new Builder();
   const cap = B.tryPlace({ kind: 'capital', x: 0, y: 0 });
-  const padDir = Math.sign(keepClearBox('capital', 0, 0, 0)!.y); // its crane-bay pad's side of the spine (solid to cables)
   const rowConn = new Map<number, number[]>(); // row j → connector index per column (-cols..cols, spine at 0)
   const spineAt = new Map<number, number>(); // row j → spine connector (or the Capital for j = 0)
   spineAt.set(0, cap);
@@ -343,40 +343,35 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
     if (!spineAt.has(from)) return false; // the row nearer 0 never formed
     const y = rowY.get(j) ?? nextRowY(from, Math.sign(j));
     rowY.set(j, y);
-    let spine = spineAt.get(j), col = -1; // col: this row's column 1 when the spine detoured up it
+    let spine = spineAt.get(j);
     if (spine === undefined) {
       // Spine connector at (0, y), reached through relays from the row nearer 0.
-      // Across the Capital's pad the spine detours up column 1 (its row-0
-      // leaf slot is kept free for it), then steps in to (0, y).
-      const sx = from === 0 && Math.sign(j) === padDir ? PITCH_X : 0;
-      let prev = sx === 0 ? spineAt.get(from)! : rowConn.get(0)!.find((c) => B.placements[c]!.x === sx) ?? -1;
-      if (prev < 0) return false;
+      let prev = spineAt.get(from)!;
       const prevY = rowY.get(from)!;
       const span = Math.abs(y - prevY);
       const relays = Math.max(0, Math.ceil((span - 2 * CONN_HALF) / RELAY_SPAN) - 1);
       for (let r = 1; r <= relays; r++) {
         const at = B.placed[prev]!; // and at least a cable length (edge to edge) past the last link's box
         let ry = at.y + Math.sign(j) * Math.max(Math.abs(prevY + Math.sign(j) * (span * r) / (relays + 1) - at.y), at.halfH + CONN_HALF + MIN_CABLE_LENGTH);
-        // A keep-clear pad on the spine (the Capital's crane bay, out from
-        // its +y side): the relay moves out past the pad's far side.
+        // A keep-clear pad on the spine (a dock's landing pad): the relay
+        // moves out past the pad's far side.
         for (const q of B.placed) {
           const pad = keepClearBox(q.kind, q.x, q.y, q.rot);
-          if (pad === null || Math.abs(pad.x - sx) >= pad.hw + CONN_HALF || Math.abs(ry - pad.y) >= pad.hh + CONN_HALF) continue;
+          if (pad === null || Math.abs(pad.x) >= pad.hw + CONN_HALF || Math.abs(ry - pad.y) >= pad.hh + CONN_HALF) continue;
           ry = pad.y + Math.sign(j) * (pad.hh + CONN_HALF + GAP);
         }
         // A relay pushed past a pad onto the row line is dropped: the spine
         // links the previous one directly (or the row fails, as before).
         if (Math.sign(j) * (y - ry) < 2 * CONN_HALF + linkGap('connector', 0, Math.sign(j))) continue;
-        const ri = B.placeLinked({ kind: 'connector', x: sx, y: ry }, prev);
+        const ri = B.placeLinked({ kind: 'connector', x: 0, y: ry }, prev);
         if (ri < 0) return false;
         prev = ri;
       }
-      if (sx !== 0) col = prev = B.placeLinked({ kind: 'connector', x: sx, y }, prev);
-      spine = prev < 0 ? -1 : B.placeLinked({ kind: 'connector', x: 0, y }, prev);
+      spine = B.placeLinked({ kind: 'connector', x: 0, y }, prev);
       if (spine < 0) return false;
       spineAt.set(j, spine);
     }
-    const row = col < 0 ? B.chainConnectors(spine, PITCH_X, PITCH_X, y, cols) : [col, ...B.chainConnectors(col, 2 * PITCH_X, PITCH_X, y, cols - 1)];
+    const row = B.chainConnectors(spine, PITCH_X, PITCH_X, y, cols);
     row.push(...B.chainConnectors(spine, -PITCH_X, -PITCH_X, y, cols));
     rowConn.set(j, row);
     return true;
@@ -391,14 +386,16 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
   let rowCursor = 0;
   const left = tallestFrom(queue.map((w) => w.kind));
   addRow(0);
-  used.add(`${rowConn.get(0)!.find((c) => B.placements[c]!.x === PITCH_X)}:${padDir}`); // row 0 column 1's pad-side slot: the spine detour's
   for (const [qi, w] of queue.entries()) {
     gaps.left = left[qi]!;
     let placedIt = false;
     for (let attempt = 0; attempt < 64 && !placedIt; attempt++) {
       for (const j of rowOrder) {
         for (const c of rowConn.get(j) ?? []) {
-          for (const side of [1, -1]) {
+          // -y side first (S9): with the Capital's +y pad gone, +y first stacked
+          // row 0's tallest leaves on one side and stretched the (symmetric)
+          // fence, so sol-prime's stronghold no longer fit its sector.
+          for (const side of [-1, 1]) {
             const key = `${c}:${side}`;
             if (used.has(key)) continue;
             const conn = B.placements[c]!;

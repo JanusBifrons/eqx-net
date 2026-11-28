@@ -75,7 +75,7 @@ export {
   structureKindToIndex,
   structureKindFromIndex,
 } from './structureKinds/lookup.js';
-export { STRUCTURE_OUTLINE_FAMILY, structureOutline } from './structureKinds/outline.js';
+export { STRUCTURE_B_SHAPES, STRUCTURE_OUTLINE_FAMILY, STRUCTURE_PARTS_STYLE, structureFootprintHalf, structureOutline, structureParts } from './structureKinds/outline.js';
 export type { StructureOutlineFamily } from './structureKinds/outline.js';
 export {
   STRUCTURE_SOCKET_SPACING,
@@ -86,6 +86,7 @@ export {
   structureSocketToWorld,
 } from './structureKinds/structureSockets.js';
 export type { StructureSocket, MutStructureSocket } from './structureKinds/structureSockets.js';
+export type { StructureRotationStep } from './structureKinds/geometry.js';
 export {
   structureHullPoints,
   STRUCTURE_ROTATIONS,
@@ -93,8 +94,11 @@ export {
   normaliseStructureRotation,
   normaliseStructureQuarterTurn,
   playerStructureRotationStep,
+  playerRoomRotationStep,
+  snapRotationToStep,
+  QUARTER_TURN_STEP,
+  FREE_TURN_STEP,
   snapPlayerStructureRotation,
-  isStructureQuarterTurnOnly,
   structureTurnedBoxInto,
   pointInOrientedBox,
   structureHalfExtents,

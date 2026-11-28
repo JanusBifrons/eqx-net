@@ -14,7 +14,7 @@ import { rhombusCentroidInto, rhombusFacingDeg, snapToDeckSlot, type DeckSnap } 
 import { hexCornerInto } from '../hex/hex.js';
 import { DECK_HEX_SIZE, deckHexCentreInto, isPlateCentreHex, plateCentreWorldInto } from '../hex/plates.js';
 import { STRUCTURE_KINDS_LIST } from '../../shared-types/structureKinds/catalogueOrder.js';
-import { isStructureQuarterTurnOnly, normaliseStructureQuarterTurn, snapPlayerStructureRotation } from '../../shared-types/structureKinds.js';
+import { playerStructureRotationStep, normaliseStructureQuarterTurn, snapPlayerStructureRotation } from '../../shared-types/structureKinds.js';
 
 const out = (): DeckSnap => ({ x: 0, y: 0, q: 0, r: 0, rhombus: -1, slot: 'small', rot: -1 });
 // The fence post snaps to a hex corner instead (slice 19, `deckFence.test.ts`),
@@ -65,7 +65,7 @@ describe('small building facing (slice 18)', () => {
         for (const playerRot of [0, 30, 90, 150, 270]) {
           const s = snapPlacementToDeck(id, x, y, out(), playerRot);
           expect(s.slot).toBe('small');
-          if (isStructureQuarterTurnOnly(id)) {
+          if (playerStructureRotationStep(id).stepDeg === 90) {
             expect(s.rot, `${id} rhombus ${k}`).toBe(normaliseStructureQuarterTurn(want));
           } else {
             expect(s.rot, `${id} rhombus ${k}`).toBe(want % 360);

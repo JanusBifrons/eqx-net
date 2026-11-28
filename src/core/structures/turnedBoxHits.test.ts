@@ -10,14 +10,16 @@
  *  - The vertical line x = 190 crosses the axis box but misses the turned bar.
  */
 import { describe, expect, it } from 'vitest';
-import { projectileSweepBox, rayHitsBox } from '../combat/Weapons.js';
+import { wreckRayHit, wreckSweepHit } from '../destruction/wreckHits.js';
+import { boxHitParts } from './structureHitParts.js';
 import { warpLineClear, type WarpStructureFootprint, type WarpStructureSource } from '../nav/warpLineStop.js';
 import { fillWarpStructureFootprint } from '../galaxy/warpTarget.js';
 import { CABLE_CURVE_SEGMENTS, isCablePolylineBlocked } from './cableCurve.js';
 import { edgeDistance, isConnectionLineBlocked, type GridNode } from './Grid.js';
 import { gateColliderBoxes } from './gateGeometry.js';
 import {
-  isStructureQuarterTurnOnly, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
+  playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
+  snapRotationToStep, type StructureRotationStep,
   structureHalfExtents, structureTurnedBoxInto, STRUCTURE_KINDS_LIST,
 } from '../../shared-types/structureKinds.js';
 
@@ -56,30 +58,39 @@ describe('structureTurnedBoxInto / pointInOrientedBox', () => {
 });
 
 describe('weapon ray / projectile sweep vs a turned structure', () => {
-  it('rayHitsBox: x = 190 misses the turned bar, x = 147 hits it', () => {
-    expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20)).not.toBeNull(); // axis: wrong hit
-    expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 0, 30)).toBeNull();
-    const t = rayHitsBox(ON_BAR.x, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 0, 30);
+  // A structure's hit parts are kind-frame polygons turned by its angle
+  // (structure shapes S1a): the bar's one part, local 200 × 20.
+  const BAR = boxHitParts(200, 20), R = Math.hypot(200, 20);
+  const ray = (x: number, deg: number, hw = 0) => wreckRayHit(BAR, R, x, 300, 0, -1, 1000, 0, 0, deg * DEG, hw);
+  const sweep = (x: number, deg: number) => wreckSweepHit(BAR, R, x, 300, 0, -600, 1, 0, 0, deg * DEG, true);
+  it('ray: x = 190 misses the turned bar, x = 147 hits it', () => {
+    expect(ray(190, 0)).not.toBeNull(); // axis: wrong hit
+    expect(ray(190, 30)).toBeNull();
+    const t = ray(ON_BAR.x, 30);
     expect(t).not.toBeNull();
     // Enters above the bar's centreline (y 85), well before the axis box (y 20).
     expect(t!).toBeLessThan(300 - 85);
     expect(t!).toBeGreaterThan(300 - 85 - 40);
   });
-  it('rayHitsBox: a wide beam turns too', () => {
-    expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 2, 30)).toBeNull();
+  it('ray: a wide beam turns too', () => {
+    expect(ray(190, 30, 2)).toBeNull();
   });
-  it('rayHitsBox at a quarter turn is byte-identical to the axis call', () => {
-    for (const r of [0, 90, 180, 270]) {
-      expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 0, r))
-        .toBe(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20));
+  it('ray at a quarter turn matches the swapped axis box', () => {
+    const tall = boxHitParts(20, 200), RT = Math.hypot(20, 200);
+    for (const x of [0, 15, 19, 25]) {
+      const axis = wreckRayHit(tall, RT, x, 300, 0, -1, 1000, 0, 0, 0);
+      for (const r of [90, 270]) {
+        const got = ray(x, r);
+        if (axis === null) expect(got).toBeNull();
+        else expect(got!).toBeCloseTo(axis, 9);
+      }
     }
   });
-  it('projectileSweepBox: misses the turned bar where the axis box hits', () => {
-    expect(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20)).not.toBeNull();
-    expect(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20, undefined, 30)).toBeNull();
-    expect(projectileSweepBox(ON_BAR.x, 300, 0, -600, 1, 0, 0, 200, 20, undefined, 30)).not.toBeNull();
-    expect(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20, undefined, 90))
-      .toEqual(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20));
+  it('projectile sweep: misses the turned bar where the axis box hits', () => {
+    expect(sweep(190, 0)).not.toBeNull();
+    expect(sweep(190, 30)).toBeNull();
+    expect(sweep(ON_BAR.x, 30)).not.toBeNull();
+    expect(sweep(190, 180)!.entry).toBeCloseTo(sweep(190, 0)!.entry, 9);
   });
 });
 
@@ -128,31 +139,32 @@ describe('cable routing: turned bodies and turned landing pads', () => {
     expect(isCablePolylineBlocked(a, b, poly, box, new Map([['bar', bar]]))).toBe(false);
     expect(isCablePolylineBlocked(a, b, poly, box, new Map([['bar', node('bar', 0, 0, 0, 200, 20)]]))).toBe(true);
   });
-  it("a cable through a 30° Capital's turned pad corner is blocked (the axis pad misses it)", () => {
-    // Capital pad: local centre (0, 410), 500 × 240. Local point (240, 100)
-    // from the pad centre is inside the turned pad; in world it is y ≈ 561.6,
-    // above the axis pad's top (355 + 120 = 475) and off the body.
+  it("a cable through a 30° freight dock's turned pad corner is blocked (the axis pad misses it)", () => {
+    // structure-shapes S9: the dock is the only pad kind (the Capital lost its
+    // crane bay). Dock pad: local centre (0, 460), 900 × 500. Local point
+    // (420, 200) from the pad centre is inside the turned pad; in world it is
+    // y ≈ 781.6, above the axis pad's top (460 + 250 = 710) and off the body.
     const c = Math.cos(30 * DEG), s = Math.sin(30 * DEG);
-    const padX = -410 * s, padY = 410 * c;
-    const px = padX + 240 * c - 100 * s, py = padY + 240 * s + 100 * c;
-    const ext = structureHalfExtents('capital', 30);
-    const cap = node('cap', 0, 0, 30, ext.hw, ext.hh, 'capital');
+    const padX = -460 * s, padY = 460 * c;
+    const px = padX + 420 * c - 200 * s, py = padY + 420 * s + 200 * c;
+    const ext = structureHalfExtents('freight_dock', 30);
+    const dock = node('dock', 0, 0, 30, ext.hw, ext.hh, 'freight_dock');
     const a = node('a', px - 15, py, 0, 1, 1);
     const b = node('b', px + 15, py, 0, 1, 1);
     const { poly, box } = straightCable(px - 15, py, px + 15, py);
-    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['cap', cap]]))).toBe(true);
-    expect(isConnectionLineBlocked(a, b, new Map([['cap', cap]]))).toBe(true);
-    // The same capital unturned has its pad elsewhere: clear.
-    const cap0 = node('cap', 0, 0, 0, 280, 280, 'capital');
-    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['cap', cap0]]))).toBe(false);
+    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['dock', dock]]))).toBe(true);
+    expect(isConnectionLineBlocked(a, b, new Map([['dock', dock]]))).toBe(true);
+    // The same dock unturned has its pad elsewhere: clear.
+    const dock0 = node('dock', 0, 0, 0, 500, 200, 'freight_dock');
+    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['dock', dock0]]))).toBe(false);
   });
 });
 
 describe('warp line vs a turned structure', () => {
-  const fp: WarpStructureFootprint = { x: 0, y: 0, halfW: 200, halfH: 20, rotDeg: undefined, boxes: undefined };
+  const fp: WarpStructureFootprint = { x: 0, y: 0, halfW: 200, halfH: 20, rotDeg: undefined, angle: 0, parts: boxHitParts(200, 20) };
   const src = (rotDeg: number | undefined): WarpStructureSource => ({
     count: 1,
-    footprint(_i, out) { out.x = fp.x; out.y = fp.y; out.halfW = fp.halfW; out.halfH = fp.halfH; out.rotDeg = rotDeg; out.boxes = undefined; },
+    footprint(_i, out) { out.x = fp.x; out.y = fp.y; out.halfW = fp.halfW; out.halfH = fp.halfH; out.rotDeg = rotDeg; out.angle = (rotDeg ?? 0) * DEG; out.parts = fp.parts; },
   });
   it('the x = 190 line is clear past a turned bar, blocked by the axis box', () => {
     expect(warpLineClear(null, src(30), 190, 500, 190, -500)).toBe(true);
@@ -163,26 +175,35 @@ describe('warp line vs a turned structure', () => {
     expect(warpLineClear(null, src(30), ON_BAR.x, ON_BAR.y, ON_BAR.x + 1000, ON_BAR.y)).toBe(true);
   });
   it('fillWarpStructureFootprint (both sides) carries the turn only at a 30° step, never for a gate', () => {
-    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, boxes: undefined };
+    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, angle: 0, parts: [] };
     expect(fillWarpStructureFootprint('solar', 0, 0, 30, null, out).rotDeg).toBe(30);
     expect(fillWarpStructureFootprint('solar', 0, 0, 90, null, out).rotDeg).toBeUndefined();
     expect(fillWarpStructureFootprint('solar', 0, 0, undefined, null, out).rotDeg).toBeUndefined();
-    expect(fillWarpStructureFootprint('shield_gate', 0, 0, 30, new Float32Array(4), out).rotDeg).toBeUndefined();
+    expect(fillWarpStructureFootprint('shield_gate', 0, 0, 30, boxHitParts(1, 1), out).rotDeg).toBeUndefined();
   });
 });
 
 describe('quarter-turn-only kinds (gates, doors, teleporters)', () => {
-  it('isStructureQuarterTurnOnly is exactly the kinds with gate part boxes', () => {
+  it('the step table gives a quarter turn to exactly the kinds with gate part boxes, 30° to the rest', () => {
     for (const k of STRUCTURE_KINDS_LIST) {
-      expect([k.id, isStructureQuarterTurnOnly(k.id)]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);
+      const step = playerStructureRotationStep(k.id);
+      expect([k.id, step.stepDeg === 90]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);
+      expect([k.id, step.stepDeg, step.offsetDeg]).toEqual([k.id, gateColliderBoxes(k.id) !== null ? 90 : 30, 0]);
+      expect(Object.isFrozen(step)).toBe(true);
     }
   });
   it('the player snap refuses a 30° step for them on a deck room (one rule both sides)', () => {
     expect(snapPlayerStructureRotation(30, true, 'shield_gate')).toBe(0);
     expect(snapPlayerStructureRotation(60, true, 'teleporter')).toBe(90);
-    expect(playerStructureRotationStep(true, 'shield_airlock')).toBe(90);
+    expect(playerRoomRotationStep(true, 'shield_airlock').stepDeg).toBe(90);
     expect(snapPlayerStructureRotation(30, true, 'solar')).toBe(30);
-    expect(playerStructureRotationStep(true, 'solar')).toBe(30);
+    expect(playerRoomRotationStep(true, 'solar').stepDeg).toBe(30);
+    expect(playerRoomRotationStep(false, 'solar').stepDeg).toBe(90);
     expect(snapPlayerStructureRotation(30, true)).toBe(30);
+  });
+  it('the table can express a 60° step from a 30° offset (stub entry, no real kind)', () => {
+    const hexStep: StructureRotationStep = Object.freeze({ stepDeg: 60, offsetDeg: 30 });
+    expect([0, 29, 31, 60, 89, 91, 150, 330, 359, -30, 400].map((d) => snapRotationToStep(d, hexStep)))
+      .toEqual([30, 30, 30, 90, 90, 90, 150, 330, 330, 330, 30]);
   });
 });

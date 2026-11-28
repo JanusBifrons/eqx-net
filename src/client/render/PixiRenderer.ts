@@ -502,6 +502,9 @@ export class PixiRenderer implements IRenderer {
     this.halo.setHidden(!radar);
   }
 
+  /** See `IRenderer.setTactical` (stored on the init state: may come before `init`). */
+  setTactical(view: 'fly' | 'command' | null): void { this._init.tactical.view = view; }
+
   /** Test-only (DEV hook `__eqxHaloDebug`, `?worker=0`) — drawn radar icons. */
   getRadarDebugIcons(): RadarDebugIcon[] {
     return this.halo.getDebugIcons();

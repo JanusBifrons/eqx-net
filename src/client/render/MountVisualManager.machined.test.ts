@@ -95,6 +95,32 @@ describe('MountVisualManager — Machined turrets', () => {
     expect(guides(local)).toEqual([true, true]);
     expect(guides(remote)).toEqual([false, false]);
   });
+
+  it('tactical on: the subject ship shows no facing lines (the overlay aim wedges replace them); others keep theirs', () => {
+    const { ctx } = fakeCtx();
+    const mvm = new MountVisualManager();
+    mvm.setArt(ctx);
+    const local = new MachinedShipSprite(art()), remote = new MachinedShipSprite(art());
+    mvm.ensureForShip('me', 'interceptor', local);
+    mvm.ensureForShip('them', 'interceptor', remote);
+    const mounts = getShipKind('interceptor').mounts!;
+    const guides = (c: Container): boolean[] => (c.children[c.children.length - 1] as Container).children.filter((_, i) => i % 3 === 0).map((g) => g.visible);
+    const frame = (): void => {
+      mvm.applyMountAngles('me', mounts, undefined);
+      mvm.applyMountAngles('them', mounts, undefined);
+    };
+    mvm.setLocalAim('me', ['wing-l', 'wing-r']);
+    mvm.setTacticalShip('them');
+    frame();
+    expect(guides(local)).toEqual([true, true]);
+    expect(guides(remote)).toEqual([false, false]);
+    mvm.setTacticalShip('me');
+    frame();
+    expect(guides(local)).toEqual([false, false]);
+    mvm.setTacticalShip(null);
+    frame();
+    expect(guides(local)).toEqual([true, true]);
+  });
 });
 
 describe('MountVisualManager — livery turrets', () => {

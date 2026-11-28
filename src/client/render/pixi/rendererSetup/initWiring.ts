@@ -49,6 +49,7 @@ import { buildSpriteUpdaterCtxs } from './initUpdaterCtxs.js';
 import { buildFxWeapons, buildBeamPoolsAndEffects, buildBeamCtx } from './initFx.js';
 import { setupMachinedArt, applyStartZoom, logInitFrameDiag, buildSceneLayers, buildOverlays, type InitTarget } from './initScene.js';
 import { applyRestyleLook } from './restyleLook.js';
+import { TacticalSubject } from '../../tacticalSubject.js';
 
 /** What `init` builds for the sprite / beam / fx passes, plus the scratch
  *  that only feeds those ctxs. Built once with the renderer. */
@@ -73,6 +74,8 @@ export interface RendererInitState {
   // bars). Same pattern as `filtersDisabled` / `particlesDisabled`.
   beamsDisabled: boolean;
   cleanWorld: boolean;
+  /** Tactical overlay view + subject (`IRenderer.setTactical`; set before `init` too). */
+  readonly tactical: TacticalSubject;
   readonly projectileSprites: Map<string, Graphics>;
   /** Per-missile sprites, keyed by stable per-sector missileId. Pooled
    *  via the missileSpriteUpdater's seen-set; one sprite per in-flight
@@ -144,7 +147,7 @@ export function createRendererInitState(): RendererInitState {
   return {
     curtain: null!, backgroundGrid: null, shipContainer: null!, connectorRenderer: null!,
     fleetOverlay: null, labels: null, selectionBracket: null, aimFeedback: null, hoverBracket: null, backdrop: null,
-    beamsDisabled: false, cleanWorld: false,
+    beamsDisabled: false, cleanWorld: false, tactical: new TacticalSubject(),
     projectileSprites: new Map(), missileSprites: new Map(), missileExplosionsActive: [],
     updateMissileSeenScratch: new Set(), updateProjSeenScratch: new Set(),
     swarmPoseScratch: { x: 0, y: 0, angle: 0 }, enginePoseScratch: { x: 0, y: 0, angle: 0, vx: 0, vy: 0 },
@@ -310,5 +313,4 @@ export function initSceneAndOverlays(s: RendererInitState, h: InitSceneHost, r: 
     app: r.app, camera: r.camera, world: r.world, incomingFire: r.incomingFire,
     helmMarker: r.helmMarker, halo: r.halo, hudCtx: r.hudCtx, cleanWorld: s.cleanWorld,
   }));
-  if (fxKillSwitches.tacticalDev) s.aimFeedback.setTacticalFollowsLocal(true); // `?tactical=1` dev preview
 }

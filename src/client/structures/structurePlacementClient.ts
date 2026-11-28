@@ -14,8 +14,8 @@
  * without a live room.
  */
 import {
-  getStructureKind, isStructureQuarterTurnOnly, normaliseStructureQuarterTurn, normaliseStructureRotation,
-  playerStructureRotationStep, snapPlayerStructureRotation, type StructureKindId,
+  getStructureKind, normaliseStructureRotation,
+  playerRoomRotationStep, playerStructureRotationStep, snapPlayerStructureRotation, snapRotationToStep, type StructureKindId,
 } from '../../shared-types/structureKinds.js';
 import { useUIStore } from '../state/store.js';
 
@@ -32,14 +32,14 @@ export function setPlacementRotationDeg(deg: number): void {
 }
 /** Rotate the ghost one step (R / the strip's Rotate): a quarter turn, or 30°
  *  when the room's `deck` flag is on, except for a quarter-turn-only kind
- *  (gates, teleporters: `isStructureQuarterTurnOnly`). The server snaps by
+ *  (gates, teleporters: `playerStructureRotationStep`). The server snaps by
  *  the same rule (`snapPlayerStructureRotation`). Returns the new rotation. */
 export function cyclePlacementRotation(
   deck: boolean = useUIStore.getState().deck,
   kind: string | null = useUIStore.getState().placementKind,
 ): number {
   placementRotationDeg = snapPlayerStructureRotation(
-    placementRotationRaw(kind) + playerStructureRotationStep(deck, kind), deck, kind,
+    placementRotationRaw(kind) + playerRoomRotationStep(deck, kind).stepDeg, deck, kind,
   );
   return placementRotationDeg;
 }
@@ -50,7 +50,7 @@ export function placementRotationFor(kind: string | null | undefined): number {
   return placementRotationRaw(kind);
 }
 function placementRotationRaw(kind: string | null | undefined): number {
-  return isStructureQuarterTurnOnly(kind) ? normaliseStructureQuarterTurn(placementRotationDeg) : placementRotationDeg;
+  return snapRotationToStep(placementRotationDeg, playerStructureRotationStep(kind));
 }
 /** Build mirror (base loop 4B): place the next building left-right flipped.
  *  Module state beside the rotation (a discrete choice the renderer reads

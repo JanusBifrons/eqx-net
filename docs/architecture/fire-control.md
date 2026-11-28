@@ -219,7 +219,7 @@ before the test switches the group it wants to AUTO or locks it.
 
 Owner decision 2026-11-14: fire range is measured from each turret (its mount's
 world position) to the nearest point of the target's true hit shape, not
-centre to centre (a battleship's AA, reach ~1,428 u, could not reach another
+centre to centre (a battleship's AA, then reach ~1,428 u, could not reach another
 battleship with hulls touching). `shipHullDistance(kindId, shieldUp, px, py,
 cx, cy, angle)` in `src/core/combat/shipHitShape.ts` gives that distance (0
 inside), against the same shape the hits use: a capital's hull polygon
@@ -349,7 +349,7 @@ NPC / structure turret fire is the section above. Lock reach: lock range
 (the locker's longest gun, `shipLockRange`; see "Lock range").
 Locks:
 `tests/integration/sectorRoom/playerTurretFireRange.test.ts` (AA fires at a
-battleship alongside, centres 1.7 km apart; a drone out of every AA mount's
+battleship alongside, centres 3.3 km apart; a drone out of every AA mount's
 reach is refused with no energy spent), `src/client/net/ColyseusClient.fireRange.test.ts`
 (client salvo = the shared gate's set for the server's target view; shape-fill
 parity), `tests/unit/fireControlBearingParity.test.ts` (both sides call
@@ -370,7 +370,7 @@ is hit, and the beam stops on it.
   trailing `halfWidth` and sweep a disc of that radius down the ray (a capsule):
   `shipRayHit` (shield bubble grown by it; hull polygon by the exact
   capsule-vs-convex-polygon first contact), `wreckRayHit` (pieces),
-  `rayHitsConvexPolygon` (rocks, scrap), `rayHitsBox` (structure footprints and
+  `rayHitsConvexPolygon` (rocks, scrap), `wreckRayHit` on `structureHitParts` (structure footprints and
   gate parts: the box's outline rounded by the half-width, round corners), and
   `rayHitsSphere(r + halfWidth)` for plain circles. 0 takes the old code path.
 - **Server.** `PlayerFireResolver.hitscan` and `AiFireResolver.hitscan` pass the
@@ -678,6 +678,8 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 - Detail (wiring, snapshot slices, per-mount ledgers): [fire-control.md](../../docs/architecture/fire-control.md#server-implementation-notes).
 
 ## History
+
+- **2026-11-28, capital AA reaches ~3 km.** Owner decision: capital AA shared the fighter laser (~1,428 u), shorter than a battleship hull (~2.9 km), so it could not cover its own ship. Capital AA mounts now carry their own catalogue record, `aa_bolt` (the laser bolt with speed 2,000 u/s and 106 ticks of flight, reach ~3,003 u); fighters and sub-caps keep `laser`. Lock range and the capital engagement profile are unchanged (both follow the main battery). Lock: `gunGroupModel.test.ts`.
 
 - **2026-11-28, AI-flown capitals lock like the owner's AUTO.** Owned capitals in battle-caps-vs-subcaps never locked the drones: every brain re-pick restarted every group's lock. A capital's wingman groups now run AUTO (the shared `autoPick`, owner hostility, the brain's pick as `prefer`) and keep a lock while it stays valid; lock times are unchanged.
 

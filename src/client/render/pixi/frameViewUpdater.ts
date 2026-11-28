@@ -138,6 +138,7 @@ export function updateHudOverlays(mirror: RenderMirror, ctx: RendererFrameCtx): 
   updateHudDrains(mirror, r.hudCtx, r.input._focusId); // the focus's bar hides under its world tag
   if (r.lockMarksVisible) r.aimFeedback?.update(mirror, r.camera.scale.x);
   else r.aimFeedback?.hide();
+  r.aimFeedback?.updateTactical(mirror, r.camera.scale.x, r.tactical, r.sprites); // its own switch, not the lock marks
 
   // Selection focus + hover outline + the stats-box projection: see pixi/rendererInputController.ts.
   r.input.updateSelectionBrackets(mirror, r.hoverBracket, r.lockMarksVisible);

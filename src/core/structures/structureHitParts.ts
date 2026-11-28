@@ -1,0 +1,93 @@
+/**
+ * A structure's weapon-hit parts (structure shapes S1a): CCW polygons in the
+ * KIND frame, hit on the one turned-polygon path every convex target uses
+ * (`wreckRayHit` / `wreckSweepHit`, the body's angle applied there). A gate,
+ * pad or the Shipyard is its collider parts plus its door leaves
+ * (`gateHitParts`); any other kind is its `structureParts` (S2b: its true
+ * outline, or its option-B parts once live), each split convex at load. The
+ * outline sits inside the old footprint box, so a plain kind can only lose
+ * hits the box gave, never gain one (`structureHitParity.test.ts`). The
+ * physics collider (`structureHullPoints`) is a separate later slice.
+ */
+import { getStructureKind, isStructureKindId, DEFAULT_STRUCTURE_KIND, structureParts } from '../../shared-types/structureKinds.js';
+import { convexParts } from '../geometry/shipHullDecomp.js';
+import type { Vec2 } from '../swarm/asteroidShape.js';
+import { doorLeafReach, gateHitParts } from './doorLeafBoxes.js';
+import { boxPolygon, gateColliderParts } from './gateGeometry.js';
+
+type Parts = ReadonlyArray<ReadonlyArray<Vec2>>;
+
+/** Frozen footprint rectangle per kind (shared by every record of it). */
+const FOOTPRINTS = new Map<string, Parts>();
+/** Frozen convex `structureParts` per plain kind (shared by every record). */
+const SHAPES = new Map<string, Parts>();
+const BOUNDS = new Map<string, number>();
+
+/** A centred `hw` × `hh` box as one frozen part (a kindless test fixture's
+ *  square, integration fixtures). */
+export function boxHitParts(hw: number, hh: number): Parts {
+  return Object.freeze([Object.freeze(boxPolygon(0, 0, hw, hh).map((v) => Object.freeze(v)))]);
+}
+
+/** A kind's footprint box as one frozen, shared part (kind frame). */
+export function structureFootprintParts(kind: string | null | undefined): Parts {
+  const id = kind != null && isStructureKindId(kind) ? kind : DEFAULT_STRUCTURE_KIND;
+  let p = FOOTPRINTS.get(id);
+  if (p === undefined) {
+    const { w, h } = getStructureKind(id).footprint;
+    p = boxHitParts(w / 2, h / 2);
+    FOOTPRINTS.set(id, p);
+  }
+  return p;
+}
+
+function isConvexCcw(p: ReadonlyArray<Vec2>): boolean {
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i]!, b = p[(i + 1) % p.length]!, c = p[(i + 2) % p.length]!;
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < -1e-9) return false;
+  }
+  return true;
+}
+
+/** A plain kind's `structureParts`, each split into convex CCW pieces, as one
+ *  frozen shared list (kind frame). Built once per kind, never per shot. */
+export function structureShapeParts(kind: string | null | undefined): Parts {
+  const id = kind != null && isStructureKindId(kind) ? kind : DEFAULT_STRUCTURE_KIND;
+  let p = SHAPES.get(id);
+  if (p === undefined) {
+    const out: ReadonlyArray<Vec2>[] = [];
+    for (const part of structureParts(id)) {
+      const pieces = isConvexCcw(part) ? [part] : convexParts(part);
+      if (pieces === null) throw new Error(`structureShapeParts: ${id} part will not split convex`);
+      for (const q of pieces) out.push(Object.freeze(q.map((v) => Object.freeze({ x: v.x, y: v.y }))));
+    }
+    p = Object.freeze(out);
+    SHAPES.set(id, p);
+  }
+  return p;
+}
+
+/**
+ * A structure record's hit parts (spawn time). A gate's list is its own (the
+ * door leaves are re-posed in place by `writeDoorLeafParts`); a plain kind's
+ * is shared and frozen. `mirror`: build mirror (the Shipyard is lopsided).
+ */
+export function structureHitParts(kind: string | null | undefined, mirror?: boolean): Parts {
+  return gateHitParts(kind, mirror) ?? structureShapeParts(kind);
+}
+
+/** Farthest any hit part reaches from the centre, door leaves at either end
+ *  of their travel included: the cheap circle gate before the polygon test.
+ *  Mirror-free (a mirror flips x, which keeps distances). Cached per kind. */
+export function structureHitBound(kind: string | null | undefined): number {
+  const key = kind ?? '';
+  let r = BOUNDS.get(key);
+  if (r === undefined) {
+    r = doorLeafReach(kind);
+    for (const part of gateColliderParts(kind) ?? structureShapeParts(kind)) {
+      for (const v of part) r = Math.max(r, Math.hypot(v.x, v.y));
+    }
+    BOUNDS.set(key, r);
+  }
+  return r;
+}

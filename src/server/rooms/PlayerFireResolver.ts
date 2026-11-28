@@ -38,7 +38,6 @@ import {
 } from '../../core/combat/WeaponCatalogue.js';
 import {
   rayHitsSphere,
-  rayHitsBox,
   rayHitsConvexPolygon,
 } from '../../core/combat/Weapons.js';
 import { shipShotMuzzle, navalTurret, navalBarrelOffset } from '../../core/combat/muzzle.js';
@@ -80,11 +79,11 @@ export interface SwarmHitTarget {
   entityId: number;
   radius: number;
   vertices?: ReadonlyArray<Vec2> | undefined;
-  /** Structures (phase V): footprint half extents (nearest quarter) and the
-   *  30° step turn in degrees, for the box hit test (`rayHitsBox`). */
-  halfW?: number; halfH?: number; turnDeg?: number;
-  /** Gates: the solid parts' world-axis boxes (see SwarmEntityRecord.boxes). */
-  boxes?: Float32Array;
+  /** Structures (phase V): footprint half extents (nearest quarter). */
+  halfW?: number; halfH?: number;
+  /** Structures: weapon-hit parts, kind frame (see SwarmEntityRecord.hitParts). */
+  hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>;
+  hitBound?: number;
   /** Capital wreck pieces (kind 4): convex parts, body-local. */
   wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>;
   /** Drone ship kind (its hit shape, `shipHitShape.ts`). */
@@ -675,8 +674,8 @@ export class PlayerFireResolver implements WeaponFireSink {
         dist = wreckRayHit(rec.wreckParts, rec.radius, rayFromX, rayFromY, ndx, ndy, rayRange, cx, cy, ca, hw);
       } else if (rec.kind === 0 && rec.vertices) {
         dist = rayHitsConvexPolygon(rayFromX, rayFromY, ndx, ndy, rayRange, cx, cy, ca, rec.vertices, hw);
-      } else if (rec.halfW !== undefined && rec.halfH !== undefined) { // structures: the footprint box
-        dist = rayHitsBox(rayFromX, rayFromY, ndx, ndy, rayRange, cx, cy, rec.halfW, rec.halfH, rec.boxes, hw, rec.turnDeg);
+      } else if (rec.hitParts !== undefined) { // structures: their turned parts
+        dist = wreckRayHit(rec.hitParts, rec.hitBound ?? rec.radius, rayFromX, rayFromY, ndx, ndy, rayRange, cx, cy, ca, hw);
       } else if (rec.kind === 1 && rec.shipKind) {
         // A ship: the same shape as if a player flew it (`shipHitShape.ts`,
         // owner's rule 2026-11-13; the room's `playerHitscanDist` twin).

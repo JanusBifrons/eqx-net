@@ -9,11 +9,11 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../db/PersistenceWorker.js', () => ({ getPlayerShipStore: () => null }));
 import { structureLocalToWorld, structureWorldToLocal, getStructureKind } from '../../shared-types/structureKinds.js';
 import { emitterAnchor, gateColliderPolygons, gateWorldAxisBoxes } from '../../core/structures/gateGeometry.js';
-import { CAPITAL_BAY, craneBayWorldCentre, onStructureCraneBay } from '../../core/articulation/rigCatalogue.js';
+import { FREIGHT_DOCK_BAY, craneBayWorldCentre, onStructureCraneBay } from '../../core/articulation/rigCatalogue.js';
 import { newHullOrigin } from '../rooms/features/hullHandOff.js';
 import { StructureMountTicker, type TurretTargetView } from './StructureMountTicker.js';
 import { worldToRigHost } from './structureRigClip.js';
-import { gateHitBoxes } from './doorLeafBoxes.js';
+import { gateHitParts } from './doorLeafBoxes.js';
 import type { StructureRecord } from './StructureRegistry.js';
 
 const p = () => ({ x: 0, y: 0 });
@@ -58,14 +58,15 @@ describe('build mirror: lopsided colliders (the Shipyard)', () => {
     expect(flip[0]![0]!.x).not.toBeCloseTo(plain[0]![0]!.x, 3);
   });
 
-  it('weapon hit boxes (static parts) flip their centre x', () => {
+  it('weapon hit parts (static parts) flip their centre x', () => {
     const plain = gateWorldAxisBoxes('shipyard', 0)!;
     const flip = gateWorldAxisBoxes('shipyard', 0, true)!;
-    const hits = gateHitBoxes('shipyard', 0, true)!;
+    const hits = gateHitParts('shipyard', true)!;
+    const mid = (q: ReadonlyArray<{ x: number }>): number => q.reduce((s, v) => s + v.x, 0) / q.length;
     for (let i = 0; i < plain.length; i += 4) {
       expect(flip[i]).toBeCloseTo(-plain[i]!, 4);
       expect(flip[i + 1]).toBeCloseTo(plain[i + 1]!, 4);
-      expect(hits[i]).toBeCloseTo(-plain[i]!, 4);
+      expect(mid(hits[i / 4]!)).toBeCloseTo(-plain[i]!, 4);
     }
   });
 });
@@ -97,14 +98,14 @@ describe('build mirror: turret mount positions', () => {
 });
 
 describe('build mirror: crane pad and arm', () => {
-  it('the Capital bay centre and the on-bay test flip x', () => {
-    const plain = craneBayWorldCentre(CAPITAL_BAY, 0, 0, 0);
-    const flip = craneBayWorldCentre(CAPITAL_BAY, 0, 0, 0, true);
+  it('the freight dock bay centre and the on-bay test flip x', () => {
+    const plain = craneBayWorldCentre(FREIGHT_DOCK_BAY, 0, 0, 0);
+    const flip = craneBayWorldCentre(FREIGHT_DOCK_BAY, 0, 0, 0, true);
     expect(flip.x).toBeCloseTo(-plain.x, 9);
     expect(flip.y).toBeCloseTo(plain.y, 9);
-    expect(onStructureCraneBay('capital', 0, 0, 0, -plain.x, plain.y, true)).toBe(true);
-    if (Math.abs(plain.x) > CAPITAL_BAY.padHalfW) {
-      expect(onStructureCraneBay('capital', 0, 0, 0, plain.x, plain.y, true)).toBe(false);
+    expect(onStructureCraneBay('freight_dock', 0, 0, 0, -plain.x, plain.y, true)).toBe(true);
+    if (Math.abs(plain.x) > FREIGHT_DOCK_BAY.padHalfW) {
+      expect(onStructureCraneBay('freight_dock', 0, 0, 0, plain.x, plain.y, true)).toBe(false);
     }
   });
 
