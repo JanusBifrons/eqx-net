@@ -53,8 +53,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  overlap on restore (`STRUCTURE_KIND_WIPES[21] = ['shipyard']`).
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
  *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
- *  are the sibling structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 23;
+ *  are the sibling structure-shapes slices' bumps.
+ *  →25 (structure shapes SCAP): CAPITAL becomes the ring fortress (radius
+ *  396 → 1885; its footprint follows the parts, 3753 × 3425 u, the whole
+ *  deck plate; `deckSlot` hex → plate, 60° deck turns). Not wiped: cables
+ *  re-seat on restore (`socketReseat`) (`STRUCTURE_KIND_WIPES[25] = []`).
+ *  24 is a sibling slice's pre-assigned bump. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 25;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

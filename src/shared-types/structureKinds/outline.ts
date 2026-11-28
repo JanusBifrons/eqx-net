@@ -371,6 +371,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
+  // SCAP, the Capital's ring fortress.
+  'capital',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
