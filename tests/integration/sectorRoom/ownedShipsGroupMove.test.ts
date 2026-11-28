@@ -25,7 +25,7 @@ describe('SectorRoom integration — a group of capitals given a Move all fly to
   let harness: SectorTestHarness;
 
   beforeEach(async () => {
-    harness = await bootSectorTestServer({ sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [] });
+    harness = await bootSectorTestServer({ sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [], timeScale: 4 }); // 4× game speed: CI shard time
   }, 15_000);
 
   afterEach(async () => {
@@ -72,8 +72,8 @@ describe('SectorRoom integration — a group of capitals given a Move all fly to
     let allDone = false;
     // Wall-clock cap under the test timeout: a stuck group fails with its
     // report instead of hanging the CI shard to its 15-minute limit.
-    const wallEnd = Date.now() + 170_000; // real time: CI guard
-    for (let i = 0; i < 560 && !allDone && Date.now() < wallEnd; i++) {
+    const wallEnd = Date.now() + 50_000; // real time: CI guard (4× game speed)
+    for (let i = 0; i < 220 && !allDone && Date.now() < wallEnd; i++) {
       await harness.advance(250);
       allDone = fleet.statusFor(pid).every((row) => row.order === null);
     }
@@ -91,5 +91,5 @@ describe('SectorRoom integration — a group of capitals given a Move all fly to
       expect(r.moved, msg).toBeGreaterThan(4 * R);
       expect(r.off, msg).toBeLessThan(2 * arrive);
     }
-  }, 240_000);
+  }, 90_000);
 });
