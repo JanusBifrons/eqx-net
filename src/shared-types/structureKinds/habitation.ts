@@ -52,7 +52,7 @@ export const MINE_LAYER: StructureKind = {
   id: 'mine_layer',
   displayName: 'Mine Layer',
   description: 'Lays proximity mines around itself from munitions in base storage. Mines go off on ships hostile to you. A leaf node.',
-  radius: 156, // bounding circle of the 220×220 footprint
+  radius: 349, // bounding circle of the option-B parts (656×235; `structureFootprintHalf`)
   footprint: { w: 220, h: 220 },
   deckSlot: 'small',
   maxHealth: 1400,
