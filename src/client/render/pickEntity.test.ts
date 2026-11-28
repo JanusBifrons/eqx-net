@@ -19,7 +19,8 @@ import type {
   SwarmRenderState,
 } from '@core/contracts/IRenderer';
 import { FINGER_SLOP_PX, fingerSlopWorld, pickEntityAt, TAP_SLOP } from './pickEntity.js';
-import { getStructureKind } from '@shared-types/structureKinds';
+import { getStructureKind, structureFootprintHalf } from '@shared-types/structureKinds';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 function ship(x: number, y: number, kind = 'fighter'): ShipRenderState {
   return { x, y, angle: 0, vx: 0, vy: 0, kind };
@@ -191,5 +192,35 @@ describe('pickEntityAt — touch slop (fingerSlopWorld)', () => {
     const x = fp.w / 2 + 100;
     expect(pickEntityAt(x, 0, mirror)).toBeNull();
     expect(pickEntityAt(x, 0, mirror, fingerSlopWorld(0.1))).toEqual({ id: 'swarm-5', kind: 'structure' });
+  });
+});
+
+// Structure shapes C1: a live B-shape kind's pick box is its parts box
+// (`structureFootprintHalf`); a non-live kind keeps its catalogue box.
+describe('pickEntityAt — structure pick box reads the shared footprint', () => {
+  const at = (kind: string, angle = 0) => ({
+    localPlayerId: 'me', ships: new Map(),
+    swarm: new Map([[4, { kind: 2, shipKind: kind, radius: 20, x: 0, y: 0, angle }]]),
+  } as unknown as RenderMirror);
+  const HIT = { id: 'swarm-4', kind: 'structure' };
+
+  it('a live kind is hit just inside its parts box and missed just past it, both quarter turns', () => {
+    for (const kind of STRUCTURE_B_SHAPES_LIVE) {
+      const fp = structureFootprintHalf(kind);
+      expect(pickEntityAt(fp.hw - 1, 0, at(kind), 0), kind).toEqual(HIT);
+      expect(pickEntityAt(0, fp.hh - 1, at(kind), 0), kind).toEqual(HIT);
+      expect(pickEntityAt(fp.hw + 1, 0, at(kind), 0), kind).toBeNull();
+      expect(pickEntityAt(0, fp.hh + 1, at(kind), 0), kind).toBeNull();
+      expect(pickEntityAt(fp.hh - 1, 0, at(kind, Math.PI / 2), 0), kind).toEqual(HIT);
+      expect(pickEntityAt(fp.hh + 1, 0, at(kind, Math.PI / 2), 0), kind).toBeNull();
+    }
+  });
+
+  it('a non-live kind keeps its catalogue footprint box', () => {
+    expect(STRUCTURE_B_SHAPES_LIVE.has('shipyard')).toBe(false);
+    const { w, h } = getStructureKind('shipyard').footprint;
+    expect(pickEntityAt(w / 2 - 1, 0, at('shipyard'), 0)).toEqual(HIT);
+    expect(pickEntityAt(w / 2 + 1, 0, at('shipyard'), 0)).toBeNull();
+    expect(pickEntityAt(0, h / 2 + 1, at('shipyard'), 0)).toBeNull();
   });
 });

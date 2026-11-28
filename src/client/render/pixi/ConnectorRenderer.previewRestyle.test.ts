@@ -53,14 +53,14 @@ describe('ConnectorRenderer — preview restyle (one solid + rest dotted, WS-D P
     }
     const mirror: RenderMirror = {
       swarm, structures,
-      pendingPlacementPreview: { kind: 'solar', x: 0, y: 0, angle: 0 },
+      pendingPlacementPreview: { kind: 'battery', x: 0, y: 0, angle: 0 }, // a leaf clear of the ring
     } as unknown as RenderMirror;
 
     const r = new ConnectorRenderer();
     r.update(mirror, 1, 0);
 
-    // solar maxConnections is 1 → exactly one solid, the rest deferred.
-    expect(getStructureKind('solar').maxConnections).toBe(1);
+    // battery maxConnections is 1 → exactly one solid, the rest deferred.
+    expect(getStructureKind('battery').maxConnections).toBe(1);
     expect(r.placementPreviewSelectedCount).toBe(1);
     expect(r.placementPreviewDeferredCount).toBe(2);
     // The legacy field name still tracks the SELECTED count (renderer-feedback hook).
