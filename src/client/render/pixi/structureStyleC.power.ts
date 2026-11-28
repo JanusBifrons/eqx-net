@@ -17,11 +17,13 @@ import type { RigDrawHookTable } from './structureRigLook.js';
 import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
+import { structureArtCoreScale, withCoreParts } from './structurePartsArt.js';
+import { batteryBankParts, drawBankGauges, drawReactorGaugeDark, reactorParts, solarParts } from './structureStyleC.powerParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'f1cb';
+export const version = 'f1cb-b1';
 
 /** Power station (`reactor`, drawn for 600 × 600 and scaled by the short
  *  side, §9 Family 1): an octagonal containment keep with a deep pit and a
@@ -220,6 +222,11 @@ function drawStoreCells(g: GraphicsContext, code: number, kind: StructureKindId)
     litCells(g, cellGrid(fp.w, fp.h, _grid), 0, 0, code);
     return;
   }
+  // A live B-shape bank: its charge gauges light with the cells; the cells
+  // sit on the core art, scaled by its coreScale (structurePartsArt.ts).
+  const s = structureArtCoreScale(kind);
+  if (s !== 1) drawBankGauges(g, code / storeCellCount(kind));
+  g.save().scale(s, s);
   // Bank: the lit cells share out across the four modules, so they rise
   // together (the bottom modules take the remainder first).
   const L = bankLayout(fp.w, fp.h);
@@ -228,6 +235,7 @@ function drawStoreCells(g: GraphicsContext, code: number, kind: StructureKindId)
     const n = Math.floor(code / BANK_MODULES) + (i < code % BANK_MODULES ? 1 : 0);
     litCells(g, cg, L.mx[i]!, L.my[i]!, n);
   }
+  g.restore();
 }
 
 /** Light the first `code` cells of grid `cg` (offset by ox, oy), bottom
@@ -275,7 +283,8 @@ const _stroke = { color: 0, alpha: 0, width: 0 };
 function drawReactorDry(g: GraphicsContext, code: number, kind: StructureKindId): void {
   if (code !== 1) return;
   const fp = getStructureKind(kind).footprint;
-  const k = Math.min(fp.w, fp.h) / 600;
+  const s = structureArtCoreScale(kind), k = (Math.min(fp.w, fp.h) / 600) * s;
+  if (s !== 1) drawReactorGaugeDark(g); // its output gauge goes dark too
   // Dark core: an octagon over the pit (covers the soot ring and the glow).
   for (let i = 0; i < 8; i++) {
     const a = Math.PI / 8 + (i * Math.PI) / 4;
@@ -431,9 +440,9 @@ export function reactorFanContext(): GraphicsContext {
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
   battery: powerStore,
-  battery_bank: batteryBank,
-  reactor: powerStation,
-  solar: solarArray,
+  battery_bank: withCoreParts('battery_bank', batteryBank, batteryBankParts),
+  reactor: withCoreParts('reactor', powerStation, reactorParts),
+  solar: withCoreParts('solar', solarArray, solarParts),
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,

@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { structureStyleVersion } from './structureStyles.js';
 import { artFramePx, polyEdgeDist, type Pt, type Pts } from './structureStyleKit.js';
-import { PARTS_ART_VERSION, hasPartsArt } from './structurePartsArt.js';
+import { PARTS_ART_VERSION, hasPartsArt, structureArtCoreScale } from './structurePartsArt.js';
 import { bakeKey } from '../art/bake.js';
 import { structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES } from '../../../shared-types/structureKinds/outline.js';
@@ -66,15 +66,17 @@ describe('structure parts art (A-heavy)', () => {
     }
   });
 
-  it('the parts version joins the bake key; the core art is unchanged', () => {
+  it('the parts version joins the bake key; the rect core is scaled by coreScale through the seam', () => {
     for (const id of KINDS) {
       expect(structureStyleVersion('c', id).endsWith(PARTS_ART_VERSION), id).toBe(true);
       expect(bakeKey({ type: 'struct', id, seed: 1, rot: 0, style: 'c' }), id).toContain(PARTS_ART_VERSION);
     }
-    // The rig's core art stays full size (its sockets still follow the full outline).
+    // The rig has no style C drawer: its rect plan is the core, scaled (0.85) like any core art.
+    const k = structureArtCoreScale('deep_core_rig');
+    expect(k).toBeLessThan(1);
     const a = buildStructureVisual('deep_core_rig', { accent: 0, style: 'c' });
     const b = buildStructureVisual('deep_core_rig', { accent: 0, style: 'current' });
-    expect(a.rects).toEqual(b.rects);
+    expect(a.rects).toEqual(b.rects.map((r) => ({ ...r, x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k })));
   });
 
   it('an unbuilt plan dims its parts plates', () => {

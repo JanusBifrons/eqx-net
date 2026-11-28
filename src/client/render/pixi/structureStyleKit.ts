@@ -203,6 +203,9 @@ export interface StyleCtx {
   /** Art frame override for `poly`'s fit check (absent = `artFramePx`); the
    *  road's lit bake sets the full deck hex, so its arms reach the seams. */
   frame?: Pts;
+  /** The rect plan's boxes, when a kind's rect plan is its core in the
+   *  parts seam (`withRectCoreParts`, structurePartsArt.ts); absent else. */
+  rects?: Array<{ x: number; y: number; w: number; h: number }>;
 }
 
 export type StyleDrawer = (c: StyleCtx) => void;
@@ -415,7 +418,7 @@ export function wornStripe(c: StyleCtx, pts: Pts, ang: number, off: number, w: n
   let lo = Infinity, hi = -Infinity;
   for (const [x, y] of band) { const s = x * tx + y * ty; lo = Math.min(lo, s); hi = Math.max(hi, s); }
   const r = rng(c.seed * 104729 + salt);
-  const out = artFramePx(c.kindId, c.styleId);
+  const out = c.frame ?? artFramePx(c.kindId, c.styleId);
   let s = lo;
   while (s < hi - 2) {
     const len = Math.min(hi - s, 10 + r() * 26);

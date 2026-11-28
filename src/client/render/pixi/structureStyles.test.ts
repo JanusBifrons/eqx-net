@@ -15,6 +15,7 @@ import { structHandleFor, type ShipArtCtx } from '../art/shipArtSprites.js';
 import type { ArtHandle, ArtService } from '../art/ArtService.js';
 import { STRUCTURE_KINDS_LIST, structureSockets } from '../../../shared-types/structureKinds.js';
 import { STYLE_C_FAMILIES } from './structureStyleC.js';
+import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
 
 /** The art frame plus, for a kind with option-B parts art (structurePartsArt.ts),
  *  its extra parts and zones: the art may sit in any of them. */
@@ -156,8 +157,10 @@ describe('style C (shipyard brutalist, 1f)', () => {
       if (id !== 'road') expect(v.polys!.length, id).toBeGreaterThan(3);
       expect(v.rects, id).toEqual([]);
       expect(v.polys, id).not.toEqual(a.polys);
+      // A live B-shape kind draws its parts out to its footprint box (structurePartsArt.ts);
+      // a polygon-parts kind keeps them in its parts and zones (the scaled core sits in the art frame).
       const out = artFramePx(id, 'c');
-      const fr = artFrames(id, out);
+      const fr = hasPartsArt(id) ? artFrames(id, out) : [structureArtCoreScale(id) !== 1 ? footprintFramePx(id) : out];
       for (const p of v.polys!) for (const [x, y] of p.pts) expect(depth(fr, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
       for (const l of v.lights) expect(fr.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
       for (const s of v.sigils ?? []) expect(depth(fr, s.x, s.y), id).toBeGreaterThan(s.r);

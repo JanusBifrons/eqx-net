@@ -1,14 +1,16 @@
 /**
  * Structure shapes parts art: the drawer context and the shared vocabulary
- * a kind's parts drawer draws with (structurePartsArt.ts hooks it into the
- * plan; the drawers are structurePartsArt.<family>.ts). Every helper takes
- * the frame polygon `f` (one part, pixi space) its plates must fit in.
+ * a kind's polygon parts drawer draws with (`polyParts` plugs it into the
+ * one parts seam, `withCoreParts` in structurePartsArt.ts; the drawers are
+ * structurePartsArt.<family>.ts). Every helper takes the frame polygon `f`
+ * (one part, pixi space) its plates must fit in.
  */
 import {
-  HAZARD, RIVET, SLAB_DARK, centroid, chamferBox, ngon, polyBounds, rivetPolys, trussPolys,
-  type PolyMat, type PolyOp, type Pt, type Pts,
+  HAZARD, RIVET, SLAB_DARK, centroid, chamferBox, clipHalf, fits, mixColor, ngon, polyBounds, polyEdgeDist, rivetPolys, rng,
+  stripe, trussPolys, type PolyMat, type PolyOp, type Pt, type Pts, type StyleBand, type StyleCtx,
 } from './structureStyleKit.js';
-import type { StructureKindId } from '../../../shared-types/structureKinds.js';
+import { structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES } from '../../../shared-types/structureKinds/outline.js';
 
 /** What a kind's parts drawer gets: the parts and zones in pixi space (y
  *  down; `parts[0]` is the core), and sinks that only accept geometry that
@@ -34,7 +36,60 @@ export interface PartsCtx {
   worn(f: Pts, ang: number, off: number, w: number, salt: number): void;
 }
 
-export type PartsDrawer = (c: PartsCtx) => void;
+/** Draws one kind's polygon parts (a `PartsCtx`); `polyParts` turns it into
+ *  a parts drawer for the one parts seam (`withCoreParts`). */
+export type PolyPartsDrawer = (c: PartsCtx) => void;
+
+type XY = Readonly<{ x: number; y: number }>;
+const toPx = (part: readonly XY[]): Pt[] => part.map((p) => [p.x, -p.y] as const);
+
+/**
+ * A polygon-parts drawer as a parts drawer for `withCoreParts`
+ * (structurePartsArt.ts): it gets the kind's real part polygons and zones
+ * (`structureParts`, `STRUCTURE_B_SHAPES.zones`, y flipped), and its plates
+ * go UNDER the core art (spliced in at the plan's start), so where an arm
+ * meets the core it tucks under it. Lamps go through `c.lit` (dropped when
+ * unpowered), sigils and worn bands into the plan's livery lists.
+ */
+export function polyParts(kindId: StructureKindId, draw: PolyPartsDrawer): (c: StyleCtx) => void {
+  return (s) => {
+    const under: PolyOp[] = [];
+    const c: PartsCtx = {
+      kindId, accent: s.accent, seed: s.seed, live: s.live, livery: s.livery,
+      parts: structureParts(kindId).map(toPx),
+      zones: (STRUCTURE_B_SHAPES[kindId]?.zones ?? []).map((z) => z.map(([x, y]) => [x, y] as const)),
+      put: (f, pts, color, mat, lift, bevel, extra) => {
+        if (pts.length >= 3 && fits(f, pts, 0)) under.push({ pts, color, mat, lift, bevel, ...extra });
+      },
+      lamp: (f, x, y, r, color) => { if (polyEdgeDist(f, x, y) > r * 0.5) s.lit(x, y, r, color); },
+      sigil: (f, x, y, r) => { if (s.livery && polyEdgeDist(f, x, y) > r) s.sigils.push({ x, y, r }); },
+      worn: (f, ang, off, w, salt) => wornIn(c, s.bands, f, ang, off, w, salt),
+    };
+    draw(c);
+    s.polys.unshift(...under);
+  };
+}
+
+/** `wornStripe` for a part: the band of `f`, cut into seeded segments of
+ *  worn accent paint, each also an owner band when livery is on. */
+function wornIn(c: PartsCtx, bands: StyleBand[], f: Pts, ang: number, off: number, w: number, salt: number): void {
+  const band = stripe(f, ang, off, w);
+  if (band.length < 3) return;
+  const tx = -Math.sin(ang), ty = Math.cos(ang);
+  let lo = Infinity, hi = -Infinity;
+  for (const [x, y] of band) { const s = x * tx + y * ty; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+  const r = rng(c.seed * 104729 + salt);
+  let s = lo;
+  while (s < hi - 2) {
+    const len = Math.min(hi - s, 14 + r() * 30);
+    const seg = clipHalf(clipHalf(band, tx, ty, s + len), -tx, -ty, -s);
+    if (seg.length >= 3 && fits(f, seg, 0)) {
+      c.put(f, seg, mixColor(c.accent, SLAB_DARK, 0.7), 'paint', 0.8, 0.8);
+      if (c.livery) bands.push({ ...polyBounds(seg), pts: seg });
+    }
+    s += len + 3 + r() * 7;
+  }
+}
 
 // ── Shared part vocabulary (each fitted to the part `f` it is drawn in) ────
 

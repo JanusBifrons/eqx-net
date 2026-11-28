@@ -7,7 +7,7 @@ import { structureFootprintHalf } from './outline.js';
 
 // ── Unified entity hull (unified-hull plan) ────────────────────────────────
 /**
- * The structure's hull POINTS, today the footprint BOX. SINGLE SOURCE for the
+ * The structure's hull POINTS, today the footprint BOX (`structureFootprintHalf`). SINGLE SOURCE for the
  * polygon COLLIDER (server `SwarmSpawner.spawnStructure` + client
  * `structureClientLeaf`, consumed in GAME space, Y-up) AND, via the renderer's
  * `structureRenderVerts` (`pixiY = -gameY`, the flip every entity obeys), the
@@ -26,9 +26,7 @@ export function structureHullPoints(
 ): Array<{ x: number; y: number }> {
   let hw: number, hh: number;
   if (kindId != null && isStructureKindId(kindId)) {
-    const { w, h } = getStructureKind(kindId).footprint;
-    hw = w / 2;
-    hh = h / 2;
+    ({ hw, hh } = structureFootprintHalf(kindId));
   } else if (radius !== undefined && radius > 0) {
     // A KINDLESS structure (test fixtures, e.g. `structurePoses`): a square
     // sized by its radius — never the Capital's 560 u box.
@@ -130,7 +128,8 @@ export function snapPlayerStructureRotation(
   return snapRotationToStep(deg, playerRoomRotationStep(deck, kindId)) as StructureRotation;
 }
 
-/** Axis-aligned half extents of a kind's footprint at a rotation (a quarter
+/** Axis-aligned half extents of a kind's footprint (`structureFootprintHalf`:
+ *  the catalogue box, or a live option-B kind's parts bbox) at a rotation (a quarter
  *  turn swaps width and height). The ONE place every rule reads the box from:
  *  placement overlap, connection edge distance + line of sight, hit tests. */
 export function structureHalfExtents(

@@ -13,11 +13,11 @@
 import {
   CONTAINERS, CRANE, HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, RUST, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, STENCIL,
   centroid, chamferBox, chevron, clipHalf, edgeTrim, mixColor, ngon, polyBounds, rng, stripe, strip,
-  type Pt, type Pts,
+  type Pt, type Pts, type StyleCtx,
 } from './structureStyleKit.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 import {
-  gaugeIn, hazardDashes, hubIn, rivetsIn, shrink, slabPart, trussIn, type PartsCtx, type PartsDrawer,
+  gaugeIn, hazardDashes, hubIn, rivetsIn, shrink, slabPart, trussIn, polyParts, type PartsCtx,
 } from './structurePartsKit.js';
 
 /** Dead gauge glass (amber level windows) and the hopper throat's glow. */
@@ -311,11 +311,12 @@ function deepCoreRig(c: PartsCtx): void {
   rigOreBin(c, p[6]!);
 }
 
-/** Parts drawers by kind (a live B kind without one keeps its core art). */
-export const PARTS_DRAWERS: Readonly<Partial<Record<StructureKindId, PartsDrawer>>> = {
-  miner,
-  reclaimer,
-  assembly_plant: assemblyPlant,
-  ore_processing_complex: oreProcessing,
-  deep_core_rig: deepCoreRig,
+/** Parts drawers by kind, for the one parts seam (`withCoreParts`): the
+ *  miner and reclaimer wrap their style C core, the rest the rect plan. */
+export const HEAVY_PARTS: Readonly<Partial<Record<StructureKindId, (c: StyleCtx) => void>>> = {
+  miner: polyParts('miner', miner),
+  reclaimer: polyParts('reclaimer', reclaimer),
+  assembly_plant: polyParts('assembly_plant', assemblyPlant),
+  ore_processing_complex: polyParts('ore_processing_complex', oreProcessing),
+  deep_core_rig: polyParts('deep_core_rig', deepCoreRig),
 };

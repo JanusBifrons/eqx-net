@@ -1,99 +1,167 @@
 /**
- * Structure shapes, the art of a kind's option-B PARTS (docs: the structure
- * shapes plan; designs in diag/structure-shapes). A live B kind
- * (`STRUCTURE_B_SHAPES_LIVE`) is solid wherever `structureParts` says, so its
- * art draws there too: today's core art (the style drawer, or the legacy rect
- * plan) stays in the core part, and each extra part gets machined plates in
- * the style C vocabulary (structureStyleKit.ts), fitted to THAT part's polygon
- * and never past it. Zones (the assembly output pad) are drawn as flat deck.
- *
- * Hooked into `buildStructureVisual` (structureVisuals.ts) on every styled
- * plan, so the forge, the sprite fallback, the hologram and the socket edge
- * all see the same parts. `?restyle=off` stays byte-identical to today.
- * Built once per sprite / bake (never per frame); pure, no Pixi.
+ * Structure-shapes option B in the art: a kind whose B parts are live
+ * (`STRUCTURE_B_SHAPES_LIVE`, `structureParts`) draws its old core art scaled
+ * by `coreScale` onto the core part, and its extra parts around it, in a draw
+ * plan as big as its live footprint (`structureFootprintHalf`). This is the
+ * ONE parts seam: a family file wraps its core drawer with `withCoreParts`
+ * (box parts: `PartsDrawer` over `partBoxesPx`; polygon parts and zones:
+ * `polyParts`, structurePartsKit.ts); a kind whose style has no drawer keeps
+ * the rect plan as its core and goes through the same seam
+ * (`withRectCoreParts`). `structureVisuals.ts` sizes the plan from
+ * `partsArtFootprint`; the rig view and the body-status overlays scale by
+ * `structureArtCoreScale`, so the fans, panels and lit cells stay on the
+ * scaled core. Part geometry is always read from `structureParts`, never
+ * copied. Build time only (sprite create / bake); nothing here runs per frame.
  */
-import { structureFootprintHalf, structureParts } from '../../../shared-types/structureKinds.js';
+import { getStructureKind, isStructureKindId, structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import type { StructureKindId } from '../../../shared-types/structureKinds.js';
-import { SLAB_DARK, clipHalf, fits, mixColor, polyBounds, polyEdgeDist, rng, stripe, type PolyOp, type Pt, type Pts } from './structureStyleKit.js';
-import type { LightOp, LiveryBandOp, SigilSlotOp, StructureVisual, StructureVisualOpts } from './structureVisuals.js';
-import type { PartsCtx } from './structurePartsKit.js';
-import { PARTS_DRAWERS } from './structurePartsArt.heavy.js';
+import { scalePts, type PolyOp, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
+import type { StructureVisual, StructureVisualOpts } from './structureVisuals.js';
+import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
 
-/** Bump with any change to the parts art: it joins the bake key of every
- *  kind drawn here (`structureStyleVersion`), so cached bakes re-bake. */
-export const PARTS_ART_VERSION = 'b1';
+/** Bump with any change to the polygon parts art (`HEAVY_PARTS`): it joins
+ *  the bake key of every kind drawn by it (`structureStyleVersion`). b2: the
+ *  core art is scaled by `coreScale` through the seam. */
+export const PARTS_ART_VERSION = 'b2';
 
-type XY = Readonly<{ x: number; y: number }>;
-const toPx = (part: readonly XY[]): Pt[] => part.map((p) => [p.x, -p.y] as const);
-
-/** True when `kindId` is a live B kind with parts art (and so a version). */
+/** True when `kindId` is a live B kind with polygon parts art. */
 export function hasPartsArt(kindId: string): kindId is StructureKindId {
-  return (STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(kindId) && PARTS_DRAWERS[kindId as StructureKindId] !== undefined;
+  return isStructureKindId(kindId) && STRUCTURE_B_SHAPES_LIVE.has(kindId) && HEAVY_PARTS[kindId] !== undefined;
 }
 
-/** The parts art's bake-key version for a kind ('' when it has none). */
+/** The polygon parts art's bake-key version for a kind ('' when none). */
 export function structurePartsArtVersion(kindId: string): string {
   return hasPartsArt(kindId) ? PARTS_ART_VERSION : '';
 }
 
-/**
- * A styled plan plus its kind's parts art, when it is a live B kind with a
- * drawer (else the plan unchanged). The footprint grows to the parts bbox
- * (`structureFootprintHalf`) so the bake grid holds the parts. Parts plates
- * go first in `polys`, so where an arm meets the core it tucks under it.
- * The core art stays full size even where the B core is a shrink (the rig's
- * derrick, 0.85): cable sockets and the hologram still follow the full
- * outline (outline.ts, later slices), so a shrunk core would leave the studs
- * off the drawn edge. Scale it when the sockets move.
- */
-export function withStructureParts(kindId: string, opts: StructureVisualOpts, plan: StructureVisual): StructureVisual {
-  if (!opts.style || opts.style === 'current' || !hasPartsArt(kindId)) return plan;
-  const half = structureFootprintHalf(kindId);
-  plan.footprint = { w: Math.max(plan.footprint.w, 2 * half.hw), h: Math.max(plan.footprint.h, 2 * half.hh) };
-  const livery = opts.livery === true;
-  const polys: PolyOp[] = [];
-  const lights: LightOp[] = plan.lights;
-  const sigils: SigilSlotOp[] = plan.sigils ?? [];
-  const bands: LiveryBandOp[] = plan.bands ?? [];
-  const live = opts.powered !== false;
-  const seed = opts.seed ?? 1;
-  const put: PartsCtx['put'] = (f, pts, color, mat, lift, bevel, extra) => {
-    if (pts.length >= 3 && fits(f, pts, 0)) polys.push({ pts, color, mat, lift, bevel, ...extra });
-  };
-  const c: PartsCtx = {
-    kindId, accent: opts.accent, seed, live, livery,
-    parts: structureParts(kindId).map(toPx),
-    zones: (STRUCTURE_B_SHAPES[kindId]?.zones ?? []).map((z) => z.map(([x, y]) => [x, y] as const)),
-    put,
-    lamp: (f, x, y, r, color) => { if (live && polyEdgeDist(f, x, y) > r * 0.5) lights.push({ x, y, r, color }); },
-    sigil: (f, x, y, r) => { if (livery && polyEdgeDist(f, x, y) > r) sigils.push({ x, y, r }); },
-    worn: (f, ang, off, w, salt) => wornIn(c, f, ang, off, w, salt, bands),
-  };
-  PARTS_DRAWERS[kindId]!(c);
-  if (opts.built === false) for (const p of polys) p.alpha = (p.alpha ?? 1) * 0.45;
-  plan.polys = [...polys, ...(plan.polys ?? [])];
-  if (livery) { plan.sigils = sigils; plan.bands = bands; }
-  return plan;
+/** A part's bounds in the kind's Pixi frame (y down), x0 < x1, y0 < y1. */
+export interface PartBox { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+
+/** The core art's scale on a live B-shape kind (its `coreScale`), else 1. */
+export function structureArtCoreScale(kindId: string | null | undefined): number {
+  if (kindId == null || !isStructureKindId(kindId) || !STRUCTURE_B_SHAPES_LIVE.has(kindId)) return 1;
+  return STRUCTURE_B_SHAPES[kindId]?.coreScale ?? 1;
 }
 
-/** `wornStripe` for a part: the band of `f`, cut into seeded segments of
- *  worn accent paint, each also an owner band when livery is on. */
-function wornIn(c: PartsCtx, f: Pts, ang: number, off: number, w: number, salt: number, bands: LiveryBandOp[]): void {
-  const band = stripe(f, ang, off, w);
-  if (band.length < 3) return;
-  const tx = -Math.sin(ang), ty = Math.cos(ang);
-  let lo = Infinity, hi = -Infinity;
-  for (const [x, y] of band) { const s = x * tx + y * ty; lo = Math.min(lo, s); hi = Math.max(hi, s); }
-  const r = rng(c.seed * 104729 + salt);
-  let s = lo;
-  while (s < hi - 2) {
-    const len = Math.min(hi - s, 14 + r() * 30);
-    const seg = clipHalf(clipHalf(band, tx, ty, s + len), -tx, -ty, -s);
-    if (seg.length >= 3 && fits(f, seg, 0)) {
-      c.put(f, seg, mixColor(c.accent, SLAB_DARK, 0.7), 'paint', 0.8, 0.8);
-      if (c.livery) bands.push({ ...polyBounds(seg), pts: seg });
-    }
-    s += len + 3 + r() * 7;
+const BOXES = new Map<StructureKindId, readonly PartBox[]>();
+
+/** Every part's bounds (index 0 = the core), in the Pixi frame: the y-flip
+ *  of `structureParts`. Built once per kind, shared (do not mutate). */
+export function partBoxesPx(kindId: StructureKindId): readonly PartBox[] {
+  let out = BOXES.get(kindId);
+  if (out === undefined) {
+    out = Object.freeze(structureParts(kindId).map((part) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of part) {
+        x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, -p.y); y1 = Math.max(y1, -p.y);
+      }
+      return Object.freeze({ x0, y0, x1, y1 });
+    }));
+    BOXES.set(kindId, out);
   }
+  return out;
+}
+
+/** A part box as a closed rectangle polygon (Pixi frame). */
+export function boxPts(b: PartBox): Pts {
+  return [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
+}
+
+/** The live footprint box (`structureFootprintHalf`) as a polygon: the
+ *  frame the parts and their connectors are fitted to. */
+export function footprintFramePx(kindId: string): Pts {
+  const { hw, hh } = structureFootprintHalf(kindId);
+  const m = 0.5; // half a unit over: parts may run to the footprint edge (fits() is strict there)
+  return [[-hw - m, -hh - m], [hw + m, -hh - m], [hw + m, hh + m], [-hw - m, hh + m]];
+}
+
+/** Draws a kind's extra parts (`boxes[0]` is the core, the rest in
+ *  `structureParts` order) into `c`, whose `frame` is the footprint box. */
+export type PartsDrawer = (c: StyleCtx, boxes: readonly PartBox[]) => void;
+
+const PARTS_DRAWERS = new WeakSet<StyleDrawer>();
+
+/**
+ * Wrap a kind's core drawer: while the kind's B parts are live, the core art
+ * is drawn at the catalogue footprint and scaled by `coreScale` (polygons,
+ * rects, lamps, livery slots and bands alike), then `drawParts` adds the
+ * parts. While not live it is the core drawer, unchanged.
+ */
+export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer): StyleDrawer {
+  const drawer: StyleDrawer = (c) => {
+    if (!STRUCTURE_B_SHAPES_LIVE.has(kind)) { drawCore(c); return; }
+    const s = structureArtCoreScale(kind);
+    const fp = getStructureKind(kind).footprint;
+    const p0 = c.polys.length, s0 = c.sigils.length, b0 = c.bands.length, r0 = c.rects?.length ?? 0;
+    const lit = c.lit;
+    drawCore({ ...c, W: fp.w, H: fp.h, lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
+    for (let i = p0; i < c.polys.length; i++) {
+      const p = c.polys[i]!;
+      p.pts = scalePts(p.pts, s);
+      p.bevel *= s;
+      if (p.roof) p.roof = [p.roof[0], p.roof[1] * s];
+      if (p.seams !== undefined) p.seams *= s;
+    }
+    for (let i = s0; i < c.sigils.length; i++) {
+      const g = c.sigils[i]!;
+      g.x *= s; g.y *= s; g.r *= s;
+    }
+    for (let i = b0; i < c.bands.length; i++) {
+      const b = c.bands[i]!;
+      b.x *= s; b.y *= s; b.w *= s; b.h *= s;
+      if (b.pts) b.pts = scalePts(b.pts, s);
+    }
+    if (c.rects) {
+      for (let i = r0; i < c.rects.length; i++) {
+        const r = c.rects[i]!;
+        r.x *= s; r.y *= s; r.w *= s; r.h *= s;
+      }
+    }
+    drawParts({ ...c, frame: footprintFramePx(kind) }, partBoxesPx(kind));
+  };
+  PARTS_DRAWERS.add(drawer);
+  return drawer;
+}
+
+/** The footprint a kind's draw plan (and so its bake) covers with style
+ *  drawer `drawer`: the live B footprint when that drawer draws the parts,
+ *  else the catalogue footprint. */
+export function partsArtFootprint(kindId: StructureKindId, drawer: StyleDrawer | undefined): { w: number; h: number } {
+  if (drawer === undefined || !PARTS_DRAWERS.has(drawer) || !STRUCTURE_B_SHAPES_LIVE.has(kindId)) return getStructureKind(kindId).footprint;
+  const { hw, hh } = structureFootprintHalf(kindId);
+  return { w: 2 * hw, h: 2 * hh };
+}
+
+/**
+ * The rect plan (a styled `?restyle=` plan for a kind its style has no
+ * drawer for) through the same seam: when the kind is a live B kind with
+ * parts art, today's rects, lamps and livery become the core (scaled by
+ * `coreScale` in `withCoreParts`) and its parts are drawn round them; the
+ * footprint grows to the parts' box. Anything else: the plan unchanged.
+ */
+export function withRectCoreParts(kindId: string, opts: StructureVisualOpts, plan: StructureVisual): StructureVisual {
+  if (!opts.style || opts.style === 'current' || !hasPartsArt(kindId)) return plan;
+  const parts = HEAVY_PARTS[kindId]!;
+  const rects = plan.rects.splice(0), lights = plan.lights.splice(0);
+  const sigils = plan.sigils?.splice(0) ?? [], bands = plan.bands?.splice(0) ?? [];
+  const polys: PolyOp[] = [];
+  const outSigils = plan.sigils ?? [], outBands = plan.bands ?? [];
+  const core: StyleDrawer = (c) => {
+    c.rects!.push(...rects);
+    for (const l of lights) c.lit(l.x, l.y, l.r, l.color);
+    c.sigils.push(...sigils);
+    c.bands.push(...bands);
+  };
+  const live = opts.powered !== false;
+  withCoreParts(kindId, core, (c) => parts(c))({
+    kindId, styleId: opts.style, W: plan.footprint.w, H: plan.footprint.h, accent: opts.accent, seed: opts.seed ?? 1,
+    live, livery: opts.livery === true, polys, sigils: outSigils, bands: outBands, rects: plan.rects,
+    lit: (x, y, r, color) => { if (live) plan.lights.push({ x, y, r, color }); },
+  });
+  if (opts.built === false) for (const p of polys) p.alpha = (p.alpha ?? 1) * 0.45;
+  const { hw, hh } = structureFootprintHalf(kindId);
+  plan.footprint = { w: Math.max(plan.footprint.w, 2 * hw), h: Math.max(plan.footprint.h, 2 * hh) };
+  plan.polys = polys;
+  return plan;
 }

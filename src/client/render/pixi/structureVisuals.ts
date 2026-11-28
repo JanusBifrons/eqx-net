@@ -13,11 +13,11 @@
  *
  * Footprints come from the structure catalogue (collider + placement + LOS).
  */
-import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds.js';
+import { isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, type PolyOp, type Pts } from './structureStyleKit.js';
 import { structureStyleDrawer } from './structureStyles.js';
-import { withStructureParts } from './structurePartsArt.js';
+import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
@@ -86,9 +86,9 @@ export interface StructureVisualOpts {
 }
 
 export function buildStructureVisual(kindId: string, opts: StructureVisualOpts): StructureVisual {
-  // Catalogue kinds use the catalogue footprint (the collider's source).
-  const fp = opts.size
-    ?? (isStructureKindId(kindId) ? getStructureKind(kindId).footprint : { w: 80, h: 80 });
+  // Catalogue kinds use the catalogue footprint (the collider's source); a style drawing a kind's live B parts, the parts' box.
+  const drawStyle = structureStyleDrawer(opts.style, kindId); // a `?restyle=` style draws this kind (else: today's art below)
+  const fp = opts.size ?? (isStructureKindId(kindId) ? partsArtFootprint(kindId, drawStyle) : { w: 80, h: 80 });
   const rects: RectOp[] = [];
   const lights: LightOp[] = [];
   const W = fp.w, H = fp.h, x0 = -W / 2, y0 = -H / 2;
@@ -102,13 +102,11 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
   const sigils: SigilSlotOp[] = [];
   const bands: LiveryBandOp[] = [];
 
-  // A `?restyle=` style draws this kind (else: today's art below).
-  const drawStyle = structureStyleDrawer(opts.style, kindId);
   if (drawStyle) {
     const polys: PolyOp[] = [];
     drawStyle({ kindId, styleId: opts.style!, W, H, accent, seed, live, livery, polys, sigils, bands, lit, ...(opts.arms !== undefined ? { arms: opts.arms } : {}) });
     if (opts.built === false) for (const p of polys) p.alpha = (p.alpha ?? 1) * 0.45;
-    return withStructureParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands, polys } : { rects, lights, footprint: fp, polys });
+    return livery ? { rects, lights, footprint: fp, sigils, bands, polys } : { rects, lights, footprint: fp, polys };
   }
 
   switch (kindId) {
@@ -654,5 +652,5 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       slab(rects, x0, y0, W, H, mixColor(STEEL, accent, 0.25), 6);
   }
   if (opts.built === false) for (const r of rects) r.alpha *= 0.45;
-  return withStructureParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp });
+  return withRectCoreParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp });
 }
