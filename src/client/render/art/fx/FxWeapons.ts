@@ -152,6 +152,11 @@ export function fxShellWidth(style: FxProjStyle): number {
   return style === 'slug' ? SLUG.width : SHELL.width;
 }
 
+/** A bolt's or tracer's drawn length and width (u) at size 1 (the
+ *  min-screen-size floor measures them). */
+export function fxStreakLen(style: 'bolt' | 'tracer'): number { return style === 'bolt' ? BOLT.len : TRACER.len; }
+export function fxStreakWidth(style: 'bolt' | 'tracer'): number { return style === 'bolt' ? BOLT.width : TRACER.width; }
+
 export class FxProjectiles {
   readonly container = new Container();
   /** Railgun slug wakes, drawn under the projectiles. */
@@ -197,7 +202,9 @@ export class FxProjectiles {
     const base = style === 'bolt' ? BOLT : style === 'shell' ? SHELL : style === 'slug' ? SLUG : TRACER;
     // A slug is drawn as a shell: a streak trailing from its front end.
     const shell = style === 'shell' || style === 'slug';
-    const k0 = shell ? size : 1;
+    // Shells: size = shell radius; bolts / tracers: their min-screen-size
+    // multiplier (1 close in). The trail scales with the head either way.
+    const k0 = size;
     const ax = shell ? 1 : 0.5; // shells: anchor on the streak's front end
     const maxLen = shell ? flown : Infinity;
     const fullLen = base.len * k0;

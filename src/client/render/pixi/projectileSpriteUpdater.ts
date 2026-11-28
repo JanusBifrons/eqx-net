@@ -15,7 +15,7 @@
  */
 
 import type { Container, Graphics } from 'pixi.js';
-import { fxProjectileStyle, fxShellWidth, type FxProjectiles } from '../art/fx/FxWeapons.js';
+import { fxProjectileStyle, fxShellWidth, fxStreakLen, fxStreakWidth, type FxProjectiles } from '../art/fx/FxWeapons.js';
 import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
 import { getWeapon, isWeaponId, type WeaponId } from '@core/combat/WeaponCatalogue';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -25,11 +25,14 @@ import {
   buildProjectileGfx,
   buildPulseOrbGfx,
 } from './spriteBuilders.js';
-import { minScreenSizeMul, SHELL_MIN_SCREEN_PX } from '../incoming/incomingFire.js';
+import { minScreenSizeMul, minStreakSizeMul, SHELL_MIN_SCREEN_PX } from '../incoming/incomingFire.js';
 
 /** The classic dot's diameter (`buildProjectileGfx`): what the min-size
  *  floor measures (FxProjectiles shells: `fxShellWidth`). */
 const CLASSIC_DOT_DIAMETER = 8;
+/** The classic laser bolt's outer stroke (`buildLaserBoltGfx`): 24 u long, 5 u wide. */
+const CLASSIC_BOLT_LEN = 24;
+const CLASSIC_BOLT_WIDTH = 5;
 
 /** A shell's drawn size is its gun's shell radius (FxProjectiles SHELL). */
 function shellSize(id: WeaponId): number {
@@ -46,7 +49,8 @@ export interface ProjectileSpriteCtx {
   fx?: FxProjectiles | null;
   /** Camera scale (px per u) this frame: far naval shells are drawn at least
    *  `SHELL_MIN_SCREEN_PX` wide (a 6 u shell is ~0.2 px at a battleship's
-   *  zoom-out floor). Absent = 1. */
+   *  zoom-out floor); bolts and tracers keep `PROJECTILE_MIN_SCREEN_PX` long
+   *  and `PROJECTILE_MIN_SCREEN_WIDTH_PX` wide (`minStreakSizeMul`). Absent = 1. */
   cameraScale?: number;
 }
 
@@ -87,9 +91,15 @@ export function updateProjectileSprites(
     if (style) {
       let size = (style === 'shell' || style === 'slug') && isWeaponId(proj.weaponId) ? shellSize(proj.weaponId) : 1;
       if (naval) size *= minScreenSizeMul(fxShellWidth(style) * size, camScale, SHELL_MIN_SCREEN_PX);
+      else if (style === 'bolt' || style === 'tracer') size = minStreakSizeMul(fxStreakLen(style), fxStreakWidth(style), camScale);
       fx!.draw(projId, style, proj.x, proj.y, proj.vx, proj.vy, proj.alpha ?? 1, size, proj.flown);
     } else if (naval) {
       ps.scale.set(minScreenSizeMul(CLASSIC_DOT_DIAMETER, camScale, SHELL_MIN_SCREEN_PX));
+    } else if (!proj.beam && proj.weaponId !== 'pulse-orb') {
+      // Classic bolts and dots: the same floor as the fx bolts and tracers.
+      ps.scale.set(proj.weaponId === 'laser'
+        ? minStreakSizeMul(CLASSIC_BOLT_LEN, CLASSIC_BOLT_WIDTH, camScale)
+        : minStreakSizeMul(CLASSIC_DOT_DIAMETER, CLASSIC_DOT_DIAMETER, camScale));
     }
     // Rotate laser bolts to face their velocity heading.
     if (proj.weaponId === 'laser' && !proj.beam) {

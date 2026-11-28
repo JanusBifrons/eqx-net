@@ -16,13 +16,18 @@ import type { ShipKind, WeaponMount } from '../../shared-types/shipKinds/types.j
 import { shipShotMuzzle } from '../../core/combat/muzzle.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 
+/** Fewest screen px the plain combat beams' core is drawn wide (`minScreenPx`):
+ *  a 2 u core is 0.04 px at capital zoom and vanished. Kicks in below zoom 0.3
+ *  (a fighter spawns at ~0.35), so fighter-zoom beams are unchanged. */
+export const BEAM_MIN_SCREEN_PX = 0.6;
+
 /** Remote players' / drones' / turrets' combat hitscan beam — thin warm amber.
  *  `taper` (P3.13) — combat beams fade toward the tip of their range. */
-export const REMOTE_BEAM_STYLE: BeamSpriteStyle = { tint: 0xffaa44, width: 2, alpha: 1, taper: true };
+export const REMOTE_BEAM_STYLE: BeamSpriteStyle = { tint: 0xffaa44, width: 2, alpha: 1, taper: true, minScreenPx: BEAM_MIN_SCREEN_PX };
 
 /** The pilot's own hitscan beams (`mirror.liveBeams`): a white core that
  *  `LaserGlow` haloes cyan, tapering to the tip of its range. */
-export const LIVE_BEAM_STYLE: BeamSpriteStyle = { tint: 0xffffff, width: 2, alpha: 1, taper: true };
+export const LIVE_BEAM_STYLE: BeamSpriteStyle = { tint: 0xffffff, width: 2, alpha: 1, taper: true, minScreenPx: BEAM_MIN_SCREEN_PX };
 
 /** The Miner's mining (drill) beam — deliberately DISTINCT from the combat
  *  beam: a fatter, warmer amber at lower alpha so a player reads "mining laser",
