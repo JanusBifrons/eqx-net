@@ -11,6 +11,8 @@
  * sits inside or on its old footprint box. Its rows are checked two ways: the
  * box golden bounds it (a box miss stays a miss; a hit lands no nearer than
  * the box hit), and `STRUCTURE_HIT_GOLDEN_OUTLINE` pins the outline answers.
+ * S5: the Shipyard is hit as its option-B parts (`STRUCTURE_HIT_GOLDEN_B`):
+ * its frame is unchanged, so every old box hit still hits, no farther.
  */
 import { describe, expect, it } from 'vitest';
 import { wreckRayHit, wreckSweepHit } from '../destruction/wreckHits.js';
@@ -27,7 +29,11 @@ import {
   parityRays,
 } from './structureHitParity.cases.js';
 import { isHexPadKind } from '../../shared-types/teleport.js';
-import { STRUCTURE_HIT_GOLDEN as GOLDEN, STRUCTURE_HIT_GOLDEN_OUTLINE as OUTLINE } from './structureHitParity.golden.js';
+import {
+  STRUCTURE_HIT_GOLDEN as GOLDEN,
+  STRUCTURE_HIT_GOLDEN_B as B_ROWS,
+  STRUCTURE_HIT_GOLDEN_OUTLINE as OUTLINE,
+} from './structureHitParity.golden.js';
 
 
 /** Same hit/miss; the same distance to within `tol`. */
@@ -61,6 +67,15 @@ function expectInsideBox(got: number | null, box: number | null | undefined, tol
   else if (got !== null) expect(got, what).toBeGreaterThan(box - tol);
 }
 
+/** A B-shape kind that kept its old parts and gained more (the Shipyard's
+ *  wedges): every old hit still hits, no farther. */
+function expectCoversBox(got: number | null, box: number | null | undefined, tol: number, what: string): void {
+  if (box !== null && box !== undefined) {
+    expect(got, `${what}: an old hit missed`).not.toBeNull();
+    expect(got!, what).toBeLessThan(box + tol);
+  }
+}
+
 describe('structure hits: polygon path = the old box path (S1a); plain kinds on the outline (S2b)', () => {
   for (const t of PARITY_TARGETS) {
     // The hex chamber (S7) has no box path left to match: its walls and towers
@@ -70,7 +85,9 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
       const box = GOLDEN[t.name]!;
       const outline = t.kind === PLAIN_KIND ? OUTLINE[t.name] : undefined;
       if (t.kind === PLAIN_KIND) expect(outline, 'outline golden row').toBeDefined();
-      const want = outline ?? box;
+      const bRow = B_ROWS[t.name];
+      if (t.kind === 'shipyard') expect(bRow, 'B golden row').toBeDefined();
+      const want = outline ?? bRow ?? box;
       expect(want, 'golden row').toBeDefined();
       const { w, h } = getStructureKind(t.kind).footprint;
       // As SwarmSpawner + GateController: kind-frame parts, leaves posed.
@@ -131,6 +148,12 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
             expectInsideBox(a, bt, tol, `${label} ray ${i} thin vs box`);
             expectInsideBox(b, bw, tol, `${label} ray ${i} wide vs box`);
             expectInsideBox(s ? s.entry : null, bs, tol, `${label} ray ${i} sweep vs box`);
+          }
+          if (bRow !== undefined) {
+            const [bt, bw, bs] = box[i]!;
+            expectCoversBox(a, bt, tol, `${label} ray ${i} thin covers box`);
+            expectCoversBox(b, bw, tol, `${label} ray ${i} wide covers box`);
+            expectCoversBox(s ? s.entry : null, bs, tol, `${label} ray ${i} sweep covers box`);
           }
           if (a !== null) hits++;
         });
