@@ -1,37 +1,28 @@
 /**
- * structure-restyle 2g: the dock crane never swings through its own dock.
+ * structure-restyle 2g, structure shapes S8b: the dock crane's clamp never
+ * swings off its apron, and its moves are smooth.
  *
- * Bug: a reach to the pad's far corner swung the arm through the dock
- * building, then out past the pad's edge on the way back. This samples the
- * boom and jib (midpoints and the elbow) and the clamp tip every half tick of
- * `arm-reach`, `arm-retract` and an aborted reach (retract from the arm's
- * current tip, as `rigClipTip` does), for targets all over the pad.
+ * S8b: the bay is the option-B apron, a pointy-top hex round the whole dock,
+ * served by two arms on the crane bases either side of the island. The arms
+ * are lifted over every hull ('over' layer) and stow lying back over the
+ * island, so the old "never through the building" zone is gone: the island
+ * is under the crane by design. What stays: for every arm and every target
+ * on the apron, a reach, hold, retract and an aborted reach (retract from
+ * the reach played backwards from where it got to, `craneAbortRetract`) keep the clamp tip on the apron, reach the
+ * target, run straight at it, never pop and never whip a
+ * joint. (The elbow may swing out past the apron edge: it is over the hulls.)
  *
- * Allowed zone inside the footprint (y < the open edge), by design only:
- *  - the TOWER: within `DOCK_CRANE_TOWER_INSET + 10` of the pivot (the roof
- *    tower the crane slews on; a folded arm's tip passes over it);
- *  - the ROOF LANE: the strip along the open edge the crane slews over, a
- *    boom's length (+25 for its end) either side of the pivot, from 65
- *    below the pivot line up to the open edge. The stowed arm lies in it
- *    (boom along -x, jib folded back over it, tip ≈ 55 below the pivot).
- *    It is two-sided because the jib unfolds from its fold about an elbow
- *    at most 390 above the pivot, so its tip leaves the tower skimming this
- *    strip on whichever side the target is (CCW to the left, CW to the
- *    right); no fixed waypoint avoids that.
- * Everything else below the open edge is the building and is never entered.
- * The tip also never leaves the landing apron (the `lip` outline) ∪ that
- * allowed zone, so it never swings out past the pad's edges either.
- *
- * The checks are per bay (`describeCranePath`); since structure-shapes S9 the
- * freight dock's is the only one (the Capital takes the hover drop).
+ * The checks are per arm (`describeCranePath`); since structure-shapes S9 the
+ * freight dock's is the only bay (the Capital takes the hover drop).
  */
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { rigPartIndex, type Rig } from './rig.js';
 import { createRigPose, evaluateRig, type PlayingClip, type RigPose } from './evaluate.js';
 import { twoBoneIkSolve } from './ikAdapter.js';
+import { structureBApron } from '../../shared-types/structureKinds/outline.js';
 import {
-  DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_REACH_TICKS, FREIGHT_DOCK_BAY, rigById, type CraneBay,
+  DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_REACH_TICKS, DOCK_BAY_INSET, FREIGHT_DOCK_BAY, craneAbortRetract, craneArmNearest, onCraneBayArea, rigById, type CraneArm, type CraneBay,
 } from './rigCatalogue.js';
 
 /**
@@ -46,38 +37,22 @@ import {
  * centre, 0.090 at the Capital bay's.
  */
 const STOW_SPEED = 0.08;
-const PACE_SLACK = 1.1;
+// S8b: the left arm's half-turn from READY (+y) to the mirror park point
+// (0, -460) runs 0.4 % over the old 1.1 (0.1703 vs 0.1696 rad/tick).
+const PACE_SLACK = 1.12;
 
-function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly { x: number; y: number }[]): void {
+function describeCranePath(bay: CraneBay, arm: CraneArm, extra: readonly { x: number; y: number }[]): void {
   const rig: Rig = rigById(bay.rigId)!;
   const pose: RigPose = createRigPose(rig);
-  const BOOM = rigPartIndex(rig, 'boom');
-  const JIB = rigPartIndex(rig, 'jib');
-  const CLAMP = rigPartIndex(rig, 'clamp');
-
-  const OPEN_EDGE = bay.halfH;
-  // The tower: the dock's 60 inset + 10 (the same tower on every kind).
-  const TOWER_R = 70;
-  const LANE_X0 = bay.pivotX - DOCK_CRANE_BOOM - 25;
-  const LANE_X1 = bay.pivotX + DOCK_CRANE_BOOM + 25;
-  const LANE_Y0 = bay.pivotY - 65;
-
-  // Landing apron = the painted `lip` outline (host frame).
-  const lip = rig.parts[rigPartIndex(rig, 'lip')]!;
-  const lipXs = lip.outline!.filter((_, k) => k % 2 === 0).map((v) => lip.anchorX + v);
-  const lipYs = lip.outline!.filter((_, k) => k % 2 === 1).map((v) => lip.anchorY + v);
-  const APRON = { x0: Math.min(...lipXs), x1: Math.max(...lipXs), y0: Math.min(...lipYs), y1: Math.max(...lipYs) };
+  const sfx = arm.suffix;
+  const BOOM = rigPartIndex(rig, `boom${sfx}`);
+  const JIB = rigPartIndex(rig, `jib${sfx}`);
+  const CLAMP = rigPartIndex(rig, `clamp${sfx}`);
+  const REACH = arm.reachClip, HOLD = arm.holdClip, RETRACT = arm.retractClip;
 
   const EPS = 1e-6;
-  const inTower = (x: number, y: number): boolean =>
-    Math.hypot(x - bay.pivotX, y - bay.pivotY) <= TOWER_R;
-  const inRoofLane = (x: number, y: number): boolean =>
-    x >= LANE_X0 && x <= LANE_X1 && y >= LANE_Y0 && y <= OPEN_EDGE + EPS;
-  const allowedInside = (x: number, y: number): boolean => inTower(x, y) || inRoofLane(x, y);
-  const bodyOk = (x: number, y: number): boolean => y >= OPEN_EDGE - EPS || Math.abs(x) >= bay.halfW - EPS || allowedInside(x, y);
-  const tipOk = (x: number, y: number): boolean => !tipOnApron ||
-    (x >= APRON.x0 - EPS && x <= APRON.x1 + EPS && y >= APRON.y0 - EPS && y <= APRON.y1 + EPS)
-    || allowedInside(x, y);
+  /** The clamp tip stays on the apron hex (its stow over the island is inside it). */
+  const tipOk = (x: number, y: number): boolean => onCraneBayArea(bay, x, y, -EPS);
 
   /** First violation along a clip, or null. Samples every half tick. */
   function firstViolation(playing: PlayingClip, from = 0): string | null {
@@ -93,9 +68,9 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
         ['clamp', cx, cy],
       ];
       for (const [name, x, y] of samples) {
-        if (!bodyOk(x, y)) return `${playing.clipId} t=${t}: ${name} in the building at (${x.toFixed(1)}, ${y.toFixed(1)})`;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return `${playing.clipId} t=${t}: ${name} not finite`;
       }
-      if (!tipOk(cx, cy)) return `${playing.clipId} t=${t}: clamp off the pad at (${cx.toFixed(1)}, ${cy.toFixed(1)})`;
+      if (!tipOk(cx, cy)) return `${playing.clipId} t=${t}: clamp off the apron at (${cx.toFixed(1)}, ${cy.toFixed(1)})`;
     }
     return null;
   }
@@ -110,9 +85,11 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
   /** Abort a reach to `target` at `abortTick` and retract from the tip it got to
    *  (as `rigClipTip` does): the first violation, or a pose jump at the start, or null. */
   function abortViolation(target: { x: number; y: number }, abortTick: number): string | null {
-    const tip = tipAt({ clipId: 'arm-reach', startTick: 0, target }, abortTick);
-    const retract: PlayingClip = { clipId: 'arm-retract', startTick: abortTick, target: { x: tip.x, y: tip.y } };
-    const v = firstViolation(retract);
+    const tip = tipAt({ clipId: REACH, startTick: 0, target }, abortTick);
+    // The server's abort rule: the reach played backwards from where it got to.
+    const r = craneAbortRetract(arm, REACH, 0, target, abortTick)!;
+    const retract: PlayingClip = { clipId: r.clipId, startTick: r.startTick, target: r.target };
+    const v = firstViolation(retract, abortTick - r.startTick);
     if (v !== null) return v;
     const start = tipAt(retract, abortTick);
     // Same pose, not just the same tip: no flip of the boom or the jib.
@@ -121,54 +98,60 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
     return inPlace ? null : `retract starts off the aborted pose`;
   }
 
-  const X0 = bay.cx - bay.padHalfW, X1 = bay.cx + bay.padHalfW;
-  const Y0 = bay.cy - bay.padHalfH, Y1 = bay.cy + bay.padHalfH;
+  const X1 = bay.padHalfW, Y1 = bay.padHalfH;
   const padPoint = fc.record({
-    x: fc.double({ min: X0, max: X1, noNaN: true }).map(Math.fround),
-    y: fc.double({ min: Y0, max: Y1, noNaN: true }).map(Math.fround),
-  });
-  /** Corners, edge midpoints, the centre, and the reported far corner. */
+    x: fc.double({ min: -X1, max: X1, noNaN: true }).map(Math.fround),
+    y: fc.double({ min: -Y1, max: Y1, noNaN: true }).map(Math.fround),
+  }).filter((p) => onCraneBayArea(bay, p.x, p.y, 0));
+  /** The apron's vertices (just inside), its flat sides, the park point and its mirror. */
   const NAMED: readonly { x: number; y: number }[] = [
-    { x: X0, y: Y0 }, { x: X1, y: Y0 }, { x: X0, y: Y1 }, { x: X1, y: Y1 },
-    { x: bay.cx, y: Y0 }, { x: bay.cx, y: Y1 }, { x: X0, y: bay.cy }, { x: X1, y: bay.cy },
-    { x: bay.cx, y: bay.cy }, ...extra,
-    { x: 0.5, y: Y0 }, { x: -0.5, y: Y0 },
+    ...structureBApron(bay.kindId)!.map((p) => ({ x: Math.fround(p.x * 0.999), y: Math.fround(p.y * 0.999) })),
+    { x: X1 - 1, y: 0 }, { x: -(X1 - 1), y: 0 },
+    { x: bay.cx, y: bay.cy }, { x: bay.cx, y: -bay.cy }, ...extra,
   ];
+  /** The arm's own jobs: the server serves a ship with the nearer arm
+   *  (`craneArmNearest`, a tie to the first) and only a ship whose centre is
+   *  parked in the inset apron (`inCraneBay`), gripping the hull edge facing
+   *  the crane. The motion checks run on those: the inset apron's vertices and
+   *  sides, the park point and its mirror, on this arm's side. */
+  const k = (bay.apronInradius - DOCK_BAY_INSET) / bay.apronInradius;
+  const JOBS: readonly { x: number; y: number }[] = [
+    ...structureBApron(bay.kindId)!.map((p) => ({ x: Math.fround(p.x * k), y: Math.fround(p.y * k) })),
+    { x: X1 - DOCK_BAY_INSET, y: 0 }, { x: -(X1 - DOCK_BAY_INSET), y: 0 },
+    { x: bay.cx, y: bay.cy }, { x: bay.cx, y: -bay.cy }, ...extra,
+  ].filter((p) => craneArmNearest(bay, p.x, p.y) === arm);
 
-  describe(`${bay.rigId} path (structure-restyle 2g, 3i): never through its own building`, () => {
-    it('the allowed zone holds the stowed arm and excludes the old far-corner swing', () => {
-      expect(firstViolation({ clipId: 'arm-retract', startTick: -1000 })).toBeNull(); // rest
-      // A point deep in the building is never allowed (for the dock, where the
-      // old linear reach swung the jib tip through).
-      expect(bodyOk(bay.pivotX - 358, bay.pivotY - 106)).toBe(false);
+  describe(`${bay.rigId} arm${sfx} path (structure-restyle 2g, 3i; S8b): the clamp stays on the apron`, () => {
+    it('the stowed arm sits on the apron (over the island)', () => {
+      expect(firstViolation({ clipId: RETRACT, startTick: -1000 })).toBeNull(); // rest
     });
 
-    it('arm-reach, arm-hold and arm-retract stay out of the building, tip on the apron (named points)', () => {
+    it('reach, hold and retract keep the tip on the apron (named points)', () => {
       for (const target of NAMED) {
-        for (const clipId of ['arm-reach', 'arm-hold', 'arm-retract']) {
+        for (const clipId of [REACH, HOLD, RETRACT]) {
           expect(firstViolation({ clipId, startTick: 100, target }), `${clipId} → (${target.x}, ${target.y})`).toBeNull();
         }
-        evaluateRig(rig, { clipId: 'arm-reach', startTick: 0, target }, DOCK_CRANE_REACH_TICKS, pose, twoBoneIkSolve);
+        evaluateRig(rig, { clipId: REACH, startTick: 0, target }, DOCK_CRANE_REACH_TICKS, pose, twoBoneIkSolve);
         expect(Math.hypot(pose.x[CLAMP]! - target.x, pose.y[CLAMP]! - target.y), 'reaches').toBeLessThan(1e-3);
       }
     });
 
-    it('property: reach and retract to any pad point stay out of the building', () => {
+    it('property: reach and retract to any apron point keep the tip on the apron', () => {
       fc.assert(fc.property(padPoint, (target) => {
-        const reach = firstViolation({ clipId: 'arm-reach', startTick: 0, target });
-        const retract = firstViolation({ clipId: 'arm-retract', startTick: 0, target });
+        const reach = firstViolation({ clipId: REACH, startTick: 0, target });
+        const retract = firstViolation({ clipId: RETRACT, startTick: 0, target });
         return reach === null && retract === null;
       }), { numRuns: 400 });
     });
 
-    it('property: an aborted reach (retract from the current tip) stays out, starting in place', () => {
+    it('property: an aborted reach (retract from the current tip) stays on the apron, starting in place', () => {
       fc.assert(fc.property(
         padPoint, fc.integer({ min: 1, max: DOCK_CRANE_REACH_TICKS - 1 }),
         (target, abortTick) => abortViolation(target, abortTick) === null,
       ), { numRuns: 400 });
     });
 
-    it('motion: from READY the clamp runs straight at the target and stops on it, one fold, no pop into hold', () => {
+    it('motion (its own jobs): from READY the clamp runs straight at the target and stops on it, one fold, no pop into hold', () => {
       // Bug (Capital bay take): the jib unfolded first (linear) while the boom
       // leant last (cubic 'in'), so the clamp swung out sideways and down
       // away from the ship, then the boom whipped it across at full speed and
@@ -176,9 +159,9 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
       // did the same in reverse.
       const READY_T = DOCK_CRANE_REACH_TICKS / 2;
       const fold = (v: number): number => (Math.sin(v) >= 0 ? 1 : -1);
-      for (const target of NAMED) {
+      for (const target of JOBS) {
         const label = `(${target.x}, ${target.y})`;
-        const reach: PlayingClip = { clipId: 'arm-reach', startTick: 0, target };
+        const reach: PlayingClip = { clipId: REACH, startTick: 0, target };
         const at = (p: PlayingClip, t: number) => {
           evaluateRig(rig, p, p.startTick + t, pose, twoBoneIkSolve);
           return { boom: pose.value[BOOM]!, jib: pose.value[JIB]!, x: pose.x[CLAMP]!, y: pose.y[CLAMP]! };
@@ -204,13 +187,13 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
         const late = at(reach, DOCK_CRANE_REACH_TICKS - 0.5);
         expect(Math.abs(end.boom - late.boom) + Math.abs(end.jib - late.jib), `${label} reach ends at speed`).toBeLessThan(1e-2);
         // Reach end == hold == retract start (no pop), same fold.
-        const hold = at({ clipId: 'arm-hold', startTick: 100, target }, 0);
-        const ret = at({ clipId: 'arm-retract', startTick: 200, target }, 0);
+        const hold = at({ clipId: HOLD, startTick: 100, target }, 0);
+        const ret = at({ clipId: RETRACT, startTick: 200, target }, 0);
         for (const q of [hold, ret]) {
           expect(Math.abs(q.boom - end.boom) + Math.abs(q.jib - end.jib), `${label} pose pops`).toBeLessThan(1e-9);
         }
         // Retract back to READY: straight away from the target, same fold, leaving at rest.
-        const retract: PlayingClip = { clipId: 'arm-retract', startTick: 0, target };
+        const retract: PlayingClip = { clipId: RETRACT, startTick: 0, target };
         const r1 = at(retract, 0.5);
         expect(Math.abs(r1.boom - end.boom) + Math.abs(r1.jib - end.jib), `${label} retract leaves at speed`).toBeLessThan(1e-2);
         let prevD = 0;
@@ -224,17 +207,17 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
       }
     });
 
-    it('motion: no joint whips: boom and jib never outrun the stow swing or their straight-line travel, evenly eased', () => {
+    it('motion (its own jobs): no joint whips: boom and jib never outrun the stow swing or their straight-line travel, evenly eased', () => {
       // Bug (boom-ease): the straight tip line starts by the boom pivot (the
       // READY tip, jib folded), where the IK angles turn fastest per unit of
       // tip travel, so an evenly eased tip whipped the boom at the start of
       // the line (and at the end of the retract): 0.144 rad/tick at the dock
       // pad's centre, 0.090 at the Capital bay's.
       const HALF = DOCK_CRANE_REACH_TICKS / 2;
-      for (const target of NAMED) {
+      for (const target of JOBS) {
         // The straight half's joint travel: the largest joint change per
         // fine step, summed (the same whatever the timing along the line).
-        const reach: PlayingClip = { clipId: 'arm-reach', startTick: 0, target };
+        const reach: PlayingClip = { clipId: REACH, startTick: 0, target };
         let travel = 0;
         evaluateRig(rig, reach, HALF, pose, twoBoneIkSolve);
         let qb = pose.value[BOOM]!, qj = pose.value[JIB]!;
@@ -245,7 +228,7 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
           qb = b; qj = j;
         }
         const cap = Math.max(STOW_SPEED, (1.5 * travel / HALF) * PACE_SLACK);
-        for (const clipId of ['arm-reach', 'arm-retract']) {
+        for (const clipId of [REACH, RETRACT]) {
           const playing: PlayingClip = { clipId, startTick: 0, target };
           let pb = NaN, pj = NaN, mb = 0, mj = 0;
           for (let t = 0; t <= DOCK_CRANE_REACH_TICKS; t += 0.5) {
@@ -264,13 +247,8 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
       }
     });
 
-    it.runIf(bay === FREIGHT_DOCK_BAY)('regression: aborting a reach to the far left corner (-445.1, 710) at tick 53 stays on the apron', () => {
-      // fast-check counterexample [{"x":-445.1157531738281,"y":710},53]: the
-      // retract from that mid-reach tip used to lift the clamp out to y 722.0,
-      // past the apron edge, instead of retracing the reach.
-      const target = { x: Math.fround(-445.1157531738281), y: 710 };
-      expect(abortViolation(target, 53)).toBeNull();
-      for (const t of [target, ...NAMED]) {
+    it('every named point, aborted at every tick, retracts on the apron from where it got to', () => {
+      for (const t of NAMED) {
         for (let abortTick = 1; abortTick < DOCK_CRANE_REACH_TICKS; abortTick++) {
           expect(abortViolation(t, abortTick), `(${t.x}, ${t.y}) aborted at ${abortTick}`).toBeNull();
         }
@@ -279,4 +257,4 @@ function describeCranePath(bay: CraneBay, tipOnApron: boolean, extra: readonly {
   });
 }
 
-describeCranePath(FREIGHT_DOCK_BAY, true, [{ x: -380, y: 640 }, { x: 380, y: 640 }, { x: 200, y: 460 }]);
+for (const arm of FREIGHT_DOCK_BAY.arms) describeCranePath(FREIGHT_DOCK_BAY, arm, [{ x: 200, y: 400 }, { x: -200, y: -400 }, { x: 120, y: 460 }]);

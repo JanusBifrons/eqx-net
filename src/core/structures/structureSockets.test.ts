@@ -123,21 +123,8 @@ describe('structureSockets', () => {
     }
   });
 
-  it('every landing-pad kind (keepClear): no socket on, facing or pointing into its pad', () => {
-    const padKinds = STRUCTURE_KINDS_LIST.filter((k) => k.keepClear !== undefined).map((k) => k.id);
-    // structure-shapes S9: the Capital lost its crane bay (hover drop).
-    expect(padKinds).toEqual(['freight_dock']);
-    for (const id of padKinds) {
-      const pad = getStructureKind(id).keepClear!;
-      const sockets = structureSockets(id);
-      expect(sockets.length, id).toBeGreaterThan(0);
-      for (const s of sockets) {
-        // The pad lies past the +y edge: no stud faces +y at all, and none
-        // sits within the pad's x span on the pad side.
-        expect(s.ny, `${id} stud faces the pad`).toBeLessThan(0.5);
-        expect(Math.abs(s.x - pad.cx) <= pad.w / 2 && Math.abs(s.y - pad.cy) <= pad.h / 2, `${id} stud on pad`).toBe(false);
-      }
-    }
+  it('no kind has a keepClear pad since S8b (the freight dock\'s apron is a deck zone)', () => {
+    expect(STRUCTURE_KINDS_LIST.filter((k) => k.keepClear !== undefined).map((k) => k.id)).toEqual([]);
   });
 
   it('connector: six faces, one per hex edge', () => {

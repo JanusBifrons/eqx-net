@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { PLACEMENT_REJECTION_TEXT, placementRejection, placementRejectionNotice, canPlaceStructureAt, type PlacementRejection } from './placementRules.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { getStructureKind, structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import type { GridObstacle } from './Grid.js';
 
 // Phase V (plan soft-leaping-truffle v2): structures are rotated BOXES
-// (footprints), not circles. Capital 560×560, Solar 700×300.
+// (footprints), not circles. Capital 560×560; Solar 1040×916 (its option-B
+// parts' box, structure shapes S2c).
 const CAP = getStructureKind('capital').footprint; // 560×560
-const SOLAR = getStructureKind('solar').footprint; // 700×300
+const SOLAR_HALF = structureFootprintHalf('solar');
+const SOLAR = { w: 2 * SOLAR_HALF.hw, h: 2 * SOLAR_HALF.hh }; // 1040×916
 const capitalAt = (x: number, y: number) => ({ x, y, radius: getStructureKind('capital').radius, halfW: CAP.w / 2, halfH: CAP.h / 2 });
 
 describe('placementRules — canPlaceStructureAt / placementRejection (rotated footprint boxes)', () => {
@@ -19,17 +21,17 @@ describe('placementRules — canPlaceStructureAt / placementRejection (rotated f
     const structures = [capitalAt(0, 0)];
     // A solar whose box intrudes into the Capital's box → overlap.
     expect(placementRejection('solar', 300, 0, structures)).toBe('overlap-structure');
-    // Exactly touching (280 + 350 = 630) is legal; one unit closer overlaps.
-    expect(placementRejection('solar', 630, 0, structures)).toBeNull();
-    expect(placementRejection('solar', 629, 0, structures)).toBe('overlap-structure');
+    // Exactly touching (280 + 520 = 800) is legal; one unit closer overlaps.
+    expect(placementRejection('solar', 800, 0, structures)).toBeNull();
+    expect(placementRejection('solar', 799, 0, structures)).toBe('overlap-structure');
   });
 
   it('a quarter turn swaps the footprint: a rotated Solar fits where an upright one overlaps', () => {
     const structures = [capitalAt(0, 0)];
-    // Upright Solar (700 wide) at x = 500 → half 350 → overlaps the Capital (280).
-    expect(placementRejection('solar', 500, 0, structures, null, 0)).toBe('overlap-structure');
-    // Rotated 90° it is 300 wide → half 150 → 500 − 150 = 350 > 280 → legal.
-    expect(placementRejection('solar', 500, 0, structures, null, 90)).toBeNull();
+    // Upright Solar (1040 wide) at x = 760 → half 520 → overlaps the Capital (280).
+    expect(placementRejection('solar', 760, 0, structures, null, 0)).toBe('overlap-structure');
+    // Rotated 90° it is 916 wide → half 458 → 760 − 458 = 302 > 280 → legal.
+    expect(placementRejection('solar', 760, 0, structures, null, 90)).toBeNull();
     expect(SOLAR.w).toBeGreaterThan(SOLAR.h);
   });
 
@@ -115,38 +117,7 @@ describe('placementRules — obstacle convex parts (narrow phase, C5b)', () => {
   });
 });
 
-describe("placementRules — a freight dock's landing pad stays clear", () => {
-  const DOCK = getStructureKind('freight_dock');
-  const PAD = DOCK.keepClear!; // 900 × 500 at (0, 460) in the dock frame
-  const dockAt = (x: number, y: number, rot = 0) => {
-    const q = rot % 180 !== 0;
-    return { x, y, radius: DOCK.radius, halfW: (q ? DOCK.footprint.h : DOCK.footprint.w) / 2, halfH: (q ? DOCK.footprint.w : DOCK.footprint.h) / 2, kind: 'freight_dock', rot };
-  };
-
-  it('rejects a structure placed onto an existing dock pad (the pad turns with the dock)', () => {
-    expect(placementRejection('solar', 0, PAD.cy, [dockAt(0, 0)])).toBe('overlap-pad');
-    expect(PLACEMENT_REJECTION_TEXT['overlap-pad']).toBe("Keep the landing pad clear");
-    // Just past the pad's far edge is legal.
-    expect(placementRejection('solar', 0, PAD.cy + PAD.h / 2 + SOLAR.h / 2, [dockAt(0, 0)])).toBeNull();
-    // Turned 180°, the pad is on the -y side.
-    expect(placementRejection('solar', 0, -PAD.cy, [dockAt(0, 0, 180)])).toBe('overlap-pad');
-    expect(placementRejection('solar', 0, PAD.cy, [dockAt(0, 0, 180)])).toBeNull();
-    // Turned 90° (CCW), the pad is on the -x side (the Solar turned too, so
-    // only the pad, not the dock's box, is under it).
-    expect(placementRejection('solar', -PAD.cy, 0, [dockAt(0, 0, 90)], null, 90)).toBe('overlap-pad');
-  });
-
-  it('rejects a dock whose pad would cover an existing structure', () => {
-    const solar = { x: 0, y: PAD.cy, radius: getStructureKind('solar').radius, halfW: SOLAR.w / 2, halfH: SOLAR.h / 2, kind: 'solar', rot: 0 };
-    expect(placementRejection('freight_dock', 0, 0, [solar])).toBe('overlap-pad');
-    expect(placementRejection('freight_dock', 0, 0, [solar], null, 180)).toBeNull();
-  });
-
-  it('a footprint without a kind reserves nothing beyond its box (legacy callers)', () => {
-    const bare = { ...dockAt(0, 0), kind: undefined };
-    expect(placementRejection('solar', 0, PAD.cy, [bare])).toBeNull();
-  });
-});
+// structure shapes S8b: no kind has a keepClear pad (the dock's apron is a deck zone).
 
 describe('placementRejectionNotice — the refused-placement notice', () => {
   it('maps every rejection reason to its build-here notice', () => {

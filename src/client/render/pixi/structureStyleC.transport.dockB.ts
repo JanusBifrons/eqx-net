@@ -1,22 +1,23 @@
 /**
- * Structure shapes A-freight: the freight dock's option-B body art (style C),
- * drawn only while the dock's B shape is live (`isBShapeLive`; until then
- * `dock` draws today's art). Every part comes from the parts data
- * (`bShapeArt`, structureBShapeArt.ts), never a hard-coded coordinate:
- *  - the island: today's dock drawer, run at full size then scaled by the
- *    data's `coreScale` (so it sits exactly on the core part);
- *  - a dark plinth deck under the island and the tubs (their bbox);
- *  - the storage tubs: octagon tanks with a gauge-ring track (the ring box);
- *  - the two crane bases: raised slew-seat blocks centred on the crane pivots,
- *    hazard flanks, a bolt ring, corner lamps and an owner livery band.
+ * Structure shapes A-freight: the freight dock's option-B parts art (style C),
+ * drawn through the one parts seam (`withCoreParts`, structurePartsArt.ts):
+ * the seam draws today's dock scaled by `coreScale` onto the core part (the
+ * island); these drawers add the rest from the part boxes it hands over
+ * (`partBoxesPx`, read from `structureParts`), never a hard-coded spot:
+ *  - under the island (`dockUnder`): a dark plinth deck (the bbox of the
+ *    island and the tubs) and the storage tubs: octagon tanks with a
+ *    gauge-ring track (a tub is a concentric pair: tank box + ring box);
+ *  - over it (`dockOver`): the two crane bases, raised slew-seat blocks on
+ *    the crane pivots (`structureBCranes`), hazard flanks, a bolt ring,
+ *    corner lamps and an owner livery band.
  * The moving crane arms are the rig's; the keep-clear apron and its approach
  * lights are floor paint (`structureDeckZones.ts`), under parked hulls.
  */
-import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds/lookup.js';
-import { bShapeArt, type BCraneBase, type BTub } from './structureBShapeArt.js';
+import { structureBCranes } from '../../../shared-types/structureKinds/outline.js';
+import type { PartBox } from './structurePartsArt.js';
 import {
   CONTAINERS, HAZARD, LAMP_AMBER, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL,
-  chamferBox, core, mixColor, ngon, poly, stripe, type Pt, type Pts, type StyleCtx, type StyleDrawer,
+  chamferBox, core, mixColor, ngon, poly, stripe, type Pt, type StyleCtx,
 } from './structureStyleKit.js';
 
 /** Gauge ring track: inner / outer radius as a fraction of the ring box. */
@@ -25,27 +26,41 @@ export const RING_OUT = 0.95;
 /** Gauge ring segments (gaps between them read as the scale). */
 export const RING_SEGS = 24;
 
-const scale = (pts: Pts, k: number): Pt[] => pts.map(([x, y]) => [x * k, y * k] as const);
+/** A storage tub: its centre, tank radius and gauge-ring radius (pixi). */
+export interface BTub { x: number; y: number; r: number; ringR: number }
+/** A crane base box (pixi), centred on its crane pivot. */
+export interface BCraneBase { x: number; y: number; hw: number; hh: number }
+/** The dock's extra parts sorted by role. */
+export interface DockParts { tubs: BTub[]; craneBases: BCraneBase[]; other: PartBox[] }
 
-/** Today's dock drawn at full size into its own plan, then scaled into `c`. */
-function island(c: StyleCtx, today: StyleDrawer, k: number): void {
-  if (!isStructureKindId(c.kindId)) return;
-  const fp = getStructureKind(c.kindId).footprint;
-  const sub: StyleCtx = {
-    kindId: c.kindId, styleId: c.styleId, W: fp.w, H: fp.h, accent: c.accent, seed: c.seed, live: c.live,
-    livery: c.livery, polys: [], sigils: [], bands: [],
-    lit: (x, y, r, col) => c.lit(x * k, y * k, r * k, col),
-  };
-  today(sub);
-  for (const p of sub.polys) {
-    c.polys.push({
-      ...p, pts: scale(p.pts, k), bevel: p.bevel * k,
-      ...(p.roof ? { roof: [p.roof[0], p.roof[1] * k] as const } : {}),
-      ...(p.seams !== undefined ? { seams: p.seams * k } : {}),
-    });
+const EPS = 1;
+
+/** Sort the part boxes (`boxes[0]` = the core) into tubs, crane bases and
+ *  anything else. Build time only. */
+export function dockPartsOf(kindId: string, boxes: readonly PartBox[]): DockParts {
+  const pivots = structureBCranes(kindId).map((p) => [p.x, -p.y] as const);
+  const cen = boxes.slice(1).map((b) => ({ b, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, hw: (b.x1 - b.x0) / 2, hh: (b.y1 - b.y0) / 2 }));
+  const craneBases: BCraneBase[] = [];
+  const rest: typeof cen = [];
+  for (const q of cen) {
+    if (pivots.some(([px, py]) => Math.abs(px - q.x) < EPS && Math.abs(py - q.y) < EPS)) craneBases.push({ x: q.x, y: q.y, hw: q.hw, hh: q.hh });
+    else rest.push(q);
   }
-  for (const s of sub.sigils) c.sigils.push({ ...s, x: s.x * k, y: s.y * k, r: s.r * k });
-  for (const b of sub.bands) c.bands.push({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k, ...(b.pts ? { pts: scale(b.pts, k) } : {}) });
+  const tubs: BTub[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < rest.length; i++) {
+    if (used.has(i)) continue;
+    for (let j = i + 1; j < rest.length; j++) {
+      if (used.has(j)) continue;
+      const a = rest[i]!, b = rest[j]!;
+      if (Math.abs(a.x - b.x) >= EPS || Math.abs(a.y - b.y) >= EPS) continue;
+      const [inner, outer] = a.hw < b.hw ? [a, b] : [b, a];
+      tubs.push({ x: inner.x, y: inner.y, r: Math.min(inner.hw, inner.hh), ringR: Math.min(outer.hw, outer.hh) });
+      used.add(i); used.add(j);
+      break;
+    }
+  }
+  return { tubs, craneBases, other: rest.filter((_, i) => !used.has(i)).map((q) => q.b) };
 }
 
 /** One ring-track segment (a quad between two radii). */
@@ -95,24 +110,21 @@ function craneBase(c: StyleCtx, b: BCraneBase): void {
   for (const [ex, ey] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) c.lit(x + ex * (hw - 8), y + ey * (hh - 8), 3, LAMP_AMBER);
 }
 
-/** The B dock: plinth, tubs, island, crane bases (bottom to top). `today`
- *  is today's dock drawer (the island). */
-export function dockB(c: StyleCtx, today: StyleDrawer): void {
-  const art = bShapeArt(c.kindId);
-  if (art === null) { today(c); return; }
-  const hw = art.footprint.w / 2, hh = art.footprint.h / 2;
-  // The art frame is the parts' footprint box (the parts leave the outline).
-  const b: StyleCtx = { ...c, frame: [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] };
-  // Plinth: the bbox of the island and every tub ring.
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const [x, y] of art.core) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  for (const t of art.tubs) {
+/** Under the island: the plinth, any plain part box, the tubs. */
+export function dockUnder(c: StyleCtx, boxes: readonly PartBox[]): void {
+  const parts = dockPartsOf(c.kindId, boxes);
+  const isl = boxes[0]!;
+  let x0 = isl.x0, x1 = isl.x1, y0 = isl.y0, y1 = isl.y1;
+  for (const t of parts.tubs) {
     x0 = Math.min(x0, t.x - t.ringR); x1 = Math.max(x1, t.x + t.ringR);
     y0 = Math.min(y0, t.y - t.ringR); y1 = Math.max(y1, t.y + t.ringR);
   }
-  poly(b, chamferBox(x0, y0, x1 - x0, y1 - y0, Math.min(x1 - x0, y1 - y0) * 0.16), SLAB_DARK, 'metal', 4, 3, { seams: 32, seamAngle: Math.PI / 2 });
-  for (const o of art.other) core(b, o, SLAB, 18);
-  art.tubs.forEach((t, i) => tub(b, t, i));
-  island(b, today, art.coreScale);
-  for (const cb of art.craneBases) craneBase(b, cb);
+  poly(c, chamferBox(x0, y0, x1 - x0, y1 - y0, Math.min(x1 - x0, y1 - y0) * 0.16), SLAB_DARK, 'metal', 4, 3, { seams: 32, seamAngle: Math.PI / 2 });
+  for (const o of parts.other) core(c, [[o.x0, o.y0], [o.x1, o.y0], [o.x1, o.y1], [o.x0, o.y1]], SLAB, 18);
+  parts.tubs.forEach((t, i) => tub(c, t, i));
+}
+
+/** Over the island: the crane bases. */
+export function dockOver(c: StyleCtx, boxes: readonly PartBox[]): void {
+  for (const cb of dockPartsOf(c.kindId, boxes).craneBases) craneBase(c, cb);
 }

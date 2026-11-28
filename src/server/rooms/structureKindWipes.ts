@@ -31,7 +31,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
   // →25 (structure shapes S8b): the freight dock goes option B (no pad; parts footprint).
-  25: ['freight_dock'],
+  // The S2c power footprints (their own 17→18 bump clashed with S9's 18) ride
+  // on the same bump: a saved power building could overlap on restore.
+  25: ['freight_dock', 'reactor', 'battery_bank', 'solar'],
 });
 
 export interface StructureMigration<T> {

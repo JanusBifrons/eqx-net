@@ -58,7 +58,9 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  goes option B (island, tubs, two cranes, hex apron); its footprint is the
  *  parts' bbox. A saved dock (or a structure on its old pad) could overlap on
  *  restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[25]`); 24 is
- *  the solar slice's bump. */
+ *  the solar slice's bump. The S2c power footprints (REACTOR, BATTERY_BANK,
+ *  SOLAR take their option-B parts; their own bump was 18, which S9 holds)
+ *  are wiped on the same bump. */
 export const STRUCTURE_KIND_CATALOGUE_VERSION = 25;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version

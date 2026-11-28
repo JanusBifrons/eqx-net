@@ -13,11 +13,11 @@
  *
  * Footprints come from the structure catalogue (collider + placement + LOS).
  */
-import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds.js';
+import { isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, type PolyOp, type Pts } from './structureStyleKit.js';
 import { structureStyleDrawer } from './structureStyles.js';
-import { liveBShapeFootprint } from './structureBShapeArt.js';
+import { partsArtFootprint } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
@@ -86,11 +86,9 @@ export interface StructureVisualOpts {
 }
 
 export function buildStructureVisual(kindId: string, opts: StructureVisualOpts): StructureVisual {
-  // Catalogue kinds use the catalogue footprint (the collider's source).
-  // A styled, LIVE option-B kind spans its parts' bbox (structure shapes A-freight).
-  const fp = opts.size
-    ?? (structureStyleDrawer(opts.style, kindId) ? liveBShapeFootprint(kindId) : null)
-    ?? (isStructureKindId(kindId) ? getStructureKind(kindId).footprint : { w: 80, h: 80 });
+  // Catalogue kinds use the catalogue footprint (the collider's source); a style drawing a kind's live B parts, the parts' box.
+  const drawStyle = structureStyleDrawer(opts.style, kindId); // a `?restyle=` style draws this kind (else: today's art below)
+  const fp = opts.size ?? (isStructureKindId(kindId) ? partsArtFootprint(kindId, drawStyle) : { w: 80, h: 80 });
   const rects: RectOp[] = [];
   const lights: LightOp[] = [];
   const W = fp.w, H = fp.h, x0 = -W / 2, y0 = -H / 2;
@@ -104,8 +102,6 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
   const sigils: SigilSlotOp[] = [];
   const bands: LiveryBandOp[] = [];
 
-  // A `?restyle=` style draws this kind (else: today's art below).
-  const drawStyle = structureStyleDrawer(opts.style, kindId);
   if (drawStyle) {
     const polys: PolyOp[] = [];
     drawStyle({ kindId, styleId: opts.style!, W, H, accent, seed, live, livery, polys, sigils, bands, lit, ...(opts.arms !== undefined ? { arms: opts.arms } : {}) });

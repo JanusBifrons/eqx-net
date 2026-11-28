@@ -70,7 +70,8 @@ export interface CraneBay {
   /** The apron: a pointy-top hex of this inradius round the host centre. */
   readonly apronInradius: number;
   /** (cx, cy): the park point (where a convoy hauler parks,
-   *  `craneBayWorldCentre`); the half extents: the apron's bbox. */
+   *  `craneBayWorldCentre`); padHalfW/H: the apron hex bbox round the host
+   *  centre (NOT round the park point). */
   readonly cx: number;
   readonly cy: number;
   readonly padHalfW: number;
@@ -376,4 +377,25 @@ function armClips(a: CraneArm): ClipDef[] {
  *  rest stowed. */
 export function craneRigDef(bay: CraneBay): RigDef {
   return { id: bay.rigId, parts: craneParts(bay), clips: bay.arms.flatMap(armClips) };
+}
+
+/**
+ * How an aborted reach retracts (structure shapes S8b). The retract IS the
+ * reach played backwards: its first half runs the reach's straight line
+ * (target → READY) and its second half the reach's swing (READY → stow),
+ * eases mirrored (`ease` out ↔ in). So an abort `el` ticks into a reach
+ * starts the retract on the same target, back-dated so its clock stands at
+ * `REACH_TICKS − el`: the arm reverses in place, whatever the fold. (A
+ * retract solved from the tip took the swing-side fold, which the stowed
+ * arm, its boom back over the island, is not on: a one-frame boom flip.)
+ * A hold (or any non-reach clip of `arm`) retracts from its target now.
+ * Null when `clipId` is already `arm`'s retract.
+ */
+export function craneAbortRetract(
+  arm: CraneArm, clipId: string, startTick: number, target: { readonly x: number; readonly y: number } | undefined, nowTick: number,
+): { clipId: string; startTick: number; target: { readonly x: number; readonly y: number } | undefined } | null {
+  if (clipId === arm.retractClip) return null;
+  const el = Math.min(DOCK_CRANE_REACH_TICKS, Math.max(0, nowTick - startTick));
+  if (clipId === arm.reachClip) return { clipId: arm.retractClip, startTick: nowTick - (DOCK_CRANE_REACH_TICKS - el), target };
+  return { clipId: arm.retractClip, startTick: nowTick, target };
 }

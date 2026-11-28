@@ -113,7 +113,8 @@ export {
  *  (algorithm unchanged).
  *  v16 (structure shapes S8b): the freight dock's outer hull follows its
  *  option-B parts (island, tubs, crane bases), so its break-up input changed
- *  (algorithm unchanged; v15 is the solar slice's). */
+ *  (algorithm unchanged; v15 is the solar slice's). The S2c power
+ *  buildings' outlines (their own v14 clashed with S4's) ride on v16 too. */
 export const FRACTURE_ALGO_VERSION = 16;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */

@@ -85,8 +85,8 @@ export const SOLAR: StructureKind = {
   id: 'solar',
   displayName: 'Solar Panel',
   description: 'Power generator. Attaches to a hub and feeds the grid once built.',
-  radius: 381, // bounding circle of the 700×300 footprint
-  footprint: { w: 700, h: 300 },
+  radius: 693, // bounding circle of the option-B parts (1040×916; `structureFootprintHalf`)
+  footprint: { w: 700, h: 300 }, // the outline box the parts are scaled from
   deckSlot: 'hex',
   maxHealth: 300,
   maxConnections: 1,

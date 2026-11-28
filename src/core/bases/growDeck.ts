@@ -37,7 +37,7 @@
  * and road gates. Its guns then go OUTSIDE the fence (user ruling: a fence
  * blocks its own side's shots too) on bastion plates laid past the ring.
  */
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { getStructureKind, structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import { HEX_DIRS, pixelToAxialInto, type AxialHex, type HexPoint } from '../hex/hex.js';
 import { DECK_HEX_SIZE, PLATE_DIRS, deckHexCentreInto, plateCentreHexInto, plateCentreWorldInto, plateOfHexInto, type PlateIndex } from '../hex/plates.js';
 import { rhombusCentroidInto, type DeckSnap } from '../hex/deckSnap.js';
@@ -351,7 +351,7 @@ function roads(B: Builder): number {
 
 /** The Capital first, then the rest biggest first (they need the room). */
 function area(w: Want): number {
-  return w.kind === 'capital' ? Infinity : getStructureKind(w.kind).footprint.w * getStructureKind(w.kind).footprint.h;
+  return w.kind === 'capital' ? Infinity : structureFootprintHalf(w.kind).hw * structureFootprintHalf(w.kind).hh;
 }
 
 /** A laid deck base: its builder and fence tally. */

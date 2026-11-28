@@ -17,10 +17,10 @@
 import { Graphics, GraphicsContext, type Container } from 'pixi.js';
 import { arcSubpath } from '../arcSubpath.js';
 import { DECK_HEX_SIZE } from '../../../core/hex/plates.js';
-import { getStructureKind, isFlatDeckKind } from '../../../shared-types/structureKinds/lookup.js';
+import { getStructureKind, isFlatDeckKind, isStructureKindId } from '../../../shared-types/structureKinds/lookup.js';
 import { isAlienGateKind, isPadChamberKind } from '../../../shared-types/teleport.js';
 import { structureFamilyOf, type StructureFamilyId } from './structureFamilies.js';
-import { bShapeArt, isBShapeLive } from './structureBShapeArt.js';
+import { STRUCTURE_B_SHAPES_LIVE, structureBApron } from '../../../shared-types/structureKinds/outline.js';
 import { HAZARD, LAMP_AMBER } from './structureStyleKit.js';
 
 /** `?zones=on|off` (base platforms slice 33); default on (spike). */
@@ -37,7 +37,7 @@ export function deckZoneOf(kindId: string | undefined): DeckZone | null {
   if (kindId === undefined) return null;
   if (kindId === 'capital') return 'capital';
   // Structure shapes A-freight: a live B kind with a keep-clear apron (the freight dock).
-  if (isBShapeLive(kindId) && bShapeArt(kindId)?.apron) return 'apron';
+  if (apronPx(kindId) !== null) return 'apron';
   const fam = structureFamilyOf(kindId);
   if (fam === undefined) return null;
   if (GUN_FAMILIES.has(fam)) return 'gun';
@@ -157,8 +157,15 @@ export const APRON_REACH_COLOR = 0x6fd3ff;
 export const APRON_LAMP_INSET = 0.8;
 export const APRON_LAMP_R = 14;
 
+/** A LIVE option-B kind's apron hex in the Pixi frame (y down), or null. */
+export function apronPx(kindId: string): readonly (readonly [number, number])[] | null {
+  if (!isStructureKindId(kindId) || !STRUCTURE_B_SHAPES_LIVE.has(kindId)) return null;
+  const a = structureBApron(kindId);
+  return a === null ? null : a.map((p) => [p.x, -p.y] as const);
+}
+
 function drawApron(ctx: GraphicsContext, kindId: string): void {
-  const apron = bShapeArt(kindId)?.apron;
+  const apron = apronPx(kindId);
   if (!apron) return;
   const flat = apron.flatMap(([x, y]) => [x, y]);
   ctx.poly(flat, true).fill({ color: APRON_FILL, alpha: APRON_FILL_ALPHA });

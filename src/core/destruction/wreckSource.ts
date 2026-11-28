@@ -20,8 +20,8 @@
  *    its chunk's `rocksInChunk` entry, the outline it collides and draws
  *    with), so the room's field options (`cutFieldOpts` of the welcome's
  *    seed and clearings) must ride with it (`WreckRockSource.field`).
- *  - A structure source is its kind's socket outline (`structureOutline(k,
- *    SOCKET_OUTLINE_STYLE)`, the edge players see, inside the footprint box
+ *  - A structure source is its kind's socket outline (`structureSocketOutline`:
+ *    the house outline, or a live option-B kind's parts hull; the edge players see, inside the footprint box
  *    it collides with), y flipped into the Pixi-up frame exactly as
  *    `structureRenderVerts` draws it, at scale 1: what you see is what
  *    breaks. Its quarter-turn is the body's angle (the death pose), so the
@@ -43,7 +43,7 @@ import {
 } from '../../shared-types/messages/wreckDescriptor.js';
 import { rocksInChunk, unpackRockKey, type ChunkOpts } from '../terrain/fieldLayout.js';
 import { fieldRockBody } from '../terrain/chunkStreamer.js';
-import { getStructureKind, SOCKET_OUTLINE_STYLE, structureOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { getStructureKind, structureSocketOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { destructionProfile } from '../../shared-types/shipScale/destructionProfile.js';
 import { structurePartScale } from './structureParting.js';
 
@@ -207,7 +207,7 @@ export function structureWreckSource(ref: WreckStructureRef): WreckSource {
   let s = structureCache.get(ref.k);
   if (s !== undefined) return s;
   const kind = getStructureKind(ref.k);
-  const verts = structureOutline(kind.id, SOCKET_OUTLINE_STYLE);
+  const verts = structureSocketOutline(kind.id);
   // Game Y-up → the fracture's Pixi-up frame (`structureRenderVerts`' flip).
   const outline: Array<readonly [number, number]> = [];
   let r2 = 0;

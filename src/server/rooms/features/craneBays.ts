@@ -8,7 +8,7 @@
  * Docs: docs/features/loot-and-cargo.md, docs/architecture/server-thresholds.md.
  */
 import { CRANE_CARGO_IN, CRANE_CARGO_OUT, craneCargoReadout } from '../../../core/articulation/craneCargo.js';
-import { DOCK_CRANE_REACH_TICKS, DOCK_SETTLE_TICKS, craneArmOfClip, craneBayFor, dockUnloadHoldTicks, isStillForDock, onStructureCraneBay } from '../../../core/articulation/rigCatalogue.js';
+import { DOCK_CRANE_REACH_TICKS, DOCK_SETTLE_TICKS, craneAbortRetract, craneArmOfClip, craneBayFor, dockUnloadHoldTicks, isStillForDock, onStructureCraneBay } from '../../../core/articulation/rigCatalogue.js';
 import { holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
 import type { Hold } from '../../../shared-types/goods.js';
 import { DEPOSIT_FLOW_STEP, DEPOSIT_WAITING } from '../../../shared-types/messages/snapshotMessages.js';
@@ -55,6 +55,7 @@ export interface CraneBayHost {
   startStructureRigClip(
     id: string, clipId: string | null, target?: { readonly x: number; readonly y: number },
     hold?: { readonly holdTicks: number; readonly cargo: number },
+    startTick?: number,
   ): boolean;
   /** Tell the depositing pilot what moved, and audit it. */
   noteDeposited(c: LootCollector, target: StructureRecord, moved: Hold, loaded?: boolean): void;
@@ -304,11 +305,20 @@ export class CraneBays {
     return !this.isRetractClip(dock, p.clipId) || this.h.serverTick() - p.startTick < DOCK_CRANE_REACH_TICKS;
   }
 
-  /** Abort: retract from the arm's current tip (mid-reach) or its target (holding). */
+  /** Abort: retract from where the arm is (mid-reach) or its target
+   *  (holding); S8b: a reach plays its retract backwards (`craneAbortRetract`). */
   private retractDockCrane(dock: StructureRecord): void {
     const p = dock.rigClip;
     if (p === undefined || p === null || this.isRetractClip(dock, p.clipId)) return;
-    this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract'), rigClipTip(dock, this.h.serverTick()) ?? p.target);
+    const bay = craneBayFor(dock.kind);
+    const arm = bay === null ? null : craneArmOfClip(bay, p.clipId);
+    const now = this.h.serverTick();
+    const r = arm === null ? null : craneAbortRetract(arm, p.clipId, p.startTick, p.target, now);
+    if (r === null) {
+      this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract'), rigClipTip(dock, now) ?? p.target);
+      return;
+    }
+    this.h.startStructureRigClip(dock.id, r.clipId, r.target, undefined, r.startTick);
   }
 
   /** End `playerId`'s dwell; a live crane claim retracts the arm (abort). */

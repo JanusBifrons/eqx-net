@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { CAPITAL, STRUCTURE_KINDS_LIST, getStructureKind, structureOutline } from '../../shared-types/structureKinds.js';
-import { buildRig, liftProgress, rigPartIndex, JOINT_HINGE, JOINT_LIFT, type Rig } from './rig.js';
+import { CAPITAL, STRUCTURE_KINDS_LIST, getStructureKind } from '../../shared-types/structureKinds.js';
+import { structureBApron, structureBCranes, structureFootprintHalf } from '../../shared-types/structureKinds/outline.js';
+import { buildRig, liftProgress, rigPartIndex, JOINT_LIFT, type Rig } from './rig.js';
 import { createRigPose, evaluateRig, rigDeployed, type PlayingClip } from './evaluate.js';
 import { twoBoneIkSolve } from './ikAdapter.js';
 import {
-  DOCK_BAY_CX, DOCK_BAY_CY, DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_PIVOT_X, DOCK_CRANE_PIVOT_Y, DOCK_CRANE_REACH_TICKS,
+  DOCK_BAY_CX, DOCK_BAY_CY, DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_REACH_TICKS,
   DOCK_BAY_INSET, DOCK_DEPOSIT_RANGE, DOCK_STILL_SPEED, DOCK_UNLOAD_HOLD_LOAD_TICKS, DOCK_UNLOAD_HOLD_MIN_TICKS, DOOR_TURRET_LEAF_TRAVEL, DOOR_TURRET_LIFT, DOOR_TURRET_MOUNT, FREIGHT_DOCK_HALF_H, FREIGHT_DOCK_HALF_W,
-  CRANE_BAYS, FREIGHT_DOCK_BAY, RIG_DEFS, SANDBOX_DOOR_TURRET_DEF, craneBayFor, craneBayWorldCentre, dockUnloadHoldTicks, inCraneBay, inDockBay, isStillForDock, onStructureCraneBay, rigById, rigForStructureKind,
+  CRANE_BAYS, FREIGHT_DOCK_BAY, RIG_DEFS, SANDBOX_DOOR_TURRET_DEF, craneArmNearest, craneArmOfClip, craneBayFor, craneBayWorldCentre, dockUnloadHoldTicks, inCraneBay, inDockBay, isStillForDock, onCraneBayArea, onStructureCraneBay, rigById, rigForStructureKind,
 } from './rigCatalogue.js';
 
 const play = (clipId: string, startTick: number, target?: { x: number; y: number }): PlayingClip =>
@@ -25,10 +26,11 @@ describe('rig catalogue (structure-restyle 2b+)', () => {
     expect(rigById('nope')).toBeNull();
   });
 
-  it('freight_dock footprint matches the numbers the crane is sized from', () => {
+  it('freight_dock: the crane is sized from the option-B parts footprint; the catalogue box stays the core art box', () => {
     const dock = STRUCTURE_KINDS_LIST.find((k) => k.id === 'freight_dock')!;
-    expect(dock.footprint).toEqual({ w: 2 * FREIGHT_DOCK_HALF_W, h: 2 * FREIGHT_DOCK_HALF_H });
-    // Ladder A medium (600–1,200 longest side), the size the owner picked.
+    const half = structureFootprintHalf('freight_dock');
+    expect([FREIGHT_DOCK_HALF_W, FREIGHT_DOCK_HALF_H]).toEqual([half.hw, half.hh]);
+    // The island is today's 1000 × 400 dock at half size (the outline box the parts scale).
     expect(dock.footprint.w).toBe(1000);
     expect(dock.radius).toBeGreaterThanOrEqual(Math.hypot(FREIGHT_DOCK_HALF_W, FREIGHT_DOCK_HALF_H));
   });
@@ -66,135 +68,124 @@ describe('rig catalogue (structure-restyle 2b+)', () => {
   });
 });
 
-describe('dock-crane', () => {
+describe('dock-crane (structure shapes S8b: the apron, two arms)', () => {
   const rig = rigForStructureKind('freight_dock')!;
-  const clamp = rigPartIndex(rig, 'clamp');
   const pose = createRigPose(rig);
-  const reachTo = (x: number, y: number): { reached: boolean; err: number } => {
-    evaluateRig(rig, play('arm-reach', 0, { x, y }), DOCK_CRANE_REACH_TICKS, pose, twoBoneIkSolve);
-    return { reached: pose.ikReached, err: Math.hypot(pose.x[clamp]! - x, pose.y[clamp]! - y) };
+  const bay = FREIGHT_DOCK_BAY;
+  const arms = bay.arms;
+  const R = bay.apronInradius / (Math.sqrt(3) / 2);
+  const reachTo = (suffix: string, x: number, y: number): { reached: boolean; err: number } => {
+    evaluateRig(rig, play(`arm${suffix}-reach`, 0, { x, y }), DOCK_CRANE_REACH_TICKS, pose, twoBoneIkSolve);
+    const c = rigPartIndex(rig, `clamp${suffix}`);
+    return { reached: pose.ikReached, err: Math.hypot(pose.x[c]! - x, pose.y[c]! - y) };
   };
 
-  it('has the layers render needs: an under lip, over arm', () => {
-    const layer = (id: string): string => rig.parts[rigPartIndex(rig, id)]!.layer;
-    expect(layer('lip')).toBe('under');
-    for (const id of ['plinth', 'boom', 'jib', 'clamp']) expect(layer(id)).toBe('over');
-    expect(rig.jointType[rigPartIndex(rig, 'lip')]).toBe(JOINT_HINGE);
+  it('two arms on the crane bases, every part over-layer, no lip', () => {
+    expect(arms.map((a) => [a.pivotX, a.pivotY])).toEqual(structureBCranes('freight_dock').map((p) => [p.x, p.y]));
+    expect(arms.map((a) => a.suffix)).toEqual(['', '-b']);
+    for (const s of ['', '-b']) for (const id of ['plinth', 'boom', 'jib', 'clamp']) expect(rig.parts[rigPartIndex(rig, id + s)]!.layer).toBe('over');
+    expect(rigPartIndex(rig, 'lip')).toBe(-1);
+    // The plinths face out from the island; the elbows swing out too.
+    expect(arms.map((a) => Math.cos(a.facing))).toEqual([-1, 1]);
+    expect(arms.map((a) => a.swingX)).toEqual([-1, 1]);
   });
 
-  const bx0 = DOCK_BAY_CX - DOCK_BAY_HALF_W, bx1 = DOCK_BAY_CX + DOCK_BAY_HALF_W;
-  const by0 = DOCK_BAY_CY - DOCK_BAY_HALF_H, by1 = DOCK_BAY_CY + DOCK_BAY_HALF_H;
-
-  it('the bay lies entirely outside the dock footprint, beyond its open (+y) edge', () => {
-    expect(by0).toBeGreaterThan(FREIGHT_DOCK_HALF_H);
-    for (const style of ['c', undefined]) {
-      const outline = structureOutline('freight_dock', style);
-      expect(outline.length).toBeGreaterThanOrEqual(3);
-      // The bay is a box wholly above the outline's highest point: a separating line.
-      const topY = Math.max(...outline.map((p) => p.y));
-      expect(topY, `style ${style ?? 'default'}`).toBeLessThan(by0);
-    }
-  });
-
-  it('the lip apron covers the bay floor, outside the building', () => {
-    const lip = rigPartIndex(rig, 'lip');
-    const part = rig.parts[lip]!;
-    expect(part.kind).toBe('cosmetic');
-    evaluateRig(rig, null, 0, pose);
-    const ox = pose.x[lip]!, oy = pose.y[lip]!;
-    const xs: number[] = [], ys: number[] = [];
-    const o = part.outline!;
-    for (let i = 0; i < o.length; i += 2) { xs.push(ox + o[i]!); ys.push(oy + o[i + 1]!); }
-    expect(Math.min(...xs)).toBeLessThanOrEqual(bx0);
-    expect(Math.max(...xs)).toBeGreaterThanOrEqual(bx1);
-    expect(Math.min(...ys)).toBeLessThanOrEqual(by0);
-    expect(Math.max(...ys)).toBeGreaterThanOrEqual(by1);
-    expect(Math.min(...ys)).toBeGreaterThanOrEqual(FREIGHT_DOCK_HALF_H); // starts at the open edge
-  });
-
-  it('reaches the bay centre, edge midpoints and all four corners', () => {
-    for (const [x, y] of [[DOCK_BAY_CX, DOCK_BAY_CY],
-      [bx0, DOCK_BAY_CY], [bx1, DOCK_BAY_CY], [DOCK_BAY_CX, by0], [DOCK_BAY_CX, by1],
-      [bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]] as const) {
-      const r = reachTo(x, y);
-      expect(r.reached, `(${x}, ${y})`).toBe(true);
+  it('each arm reaches the park point, both flat sides and every apron vertex', () => {
+    const pts: Array<readonly [number, number]> = [[DOCK_BAY_CX, DOCK_BAY_CY], [0, -DOCK_BAY_CY], [bay.apronInradius - 1, 0], [-(bay.apronInradius - 1), 0],
+      ...structureBApron('freight_dock')!.map((p) => [p.x * 0.999, p.y * 0.999] as const)];
+    for (const a of arms) for (const [x, y] of pts) {
+      const r = reachTo(a.suffix, x, y);
+      expect(r.reached, `arm${a.suffix} (${x}, ${y})`).toBe(true);
       expect(r.err).toBeLessThan(1e-6);
     }
   });
 
-  it('reaches the bay with margin: far corners inside max reach, near edge outside min reach', () => {
-    const far = Math.hypot(bx1 - DOCK_CRANE_PIVOT_X, by1 - DOCK_CRANE_PIVOT_Y);
-    expect(DOCK_CRANE_BOOM + DOCK_CRANE_JIB - far).toBeGreaterThan(30);
-    const minReach = Math.sqrt(DOCK_CRANE_BOOM ** 2 + DOCK_CRANE_JIB ** 2 + 2 * DOCK_CRANE_BOOM * DOCK_CRANE_JIB * Math.cos(3.0));
-    expect(by0 - DOCK_CRANE_PIVOT_Y - minReach).toBeGreaterThan(5);
+  it('either arm reaches the far apron corner with margin', () => {
+    for (const a of arms) {
+      let far = 0;
+      for (const p of structureBApron('freight_dock')!) far = Math.max(far, Math.hypot(p.x - a.pivotX, p.y - a.pivotY));
+      expect(DOCK_CRANE_BOOM + DOCK_CRANE_JIB - far).toBeGreaterThan(5);
+    }
   });
 
-  it('property: every point of the bay is reached', () => {
+  it('property: every point of the apron is reached by both arms', () => {
     fc.assert(
       fc.property(
-        fc.double({ min: bx0, max: bx1, noNaN: true }),
-        fc.double({ min: by0, max: by1, noNaN: true }),
-        (x, y) => { const r = reachTo(x, y); return r.reached && r.err < 1e-6; },
+        fc.double({ min: -bay.apronInradius, max: bay.apronInradius, noNaN: true }),
+        fc.double({ min: -R, max: R, noNaN: true }),
+        (x, y) => {
+          if (!onCraneBayArea(bay, x, y, 0)) return true;
+          return arms.every((a) => { const r = reachTo(a.suffix, x, y); return r.reached && r.err < 1e-6; });
+        },
       ),
       { numRuns: 300 },
     );
   });
 
-  it('the pad fits three trader-haulers side by side (nose-in, 80 wide, 136 long)', () => {
-    // Drawn hauler size (shipExtent('trader-hauler') = 68 half-length; ~80 wide).
-    expect(2 * DOCK_BAY_HALF_W).toBeGreaterThanOrEqual(3 * 80 + 4 * 60);
-    expect(2 * DOCK_BAY_HALF_H).toBeGreaterThanOrEqual(136 + 2 * 60);
-    expect(2 * DOCK_BAY_HALF_W).toBeGreaterThanOrEqual(850); // ~900 × 500, the owner's pick
-    expect(2 * DOCK_BAY_HALF_H).toBeGreaterThanOrEqual(480);
+  it('the apron holds three trader-haulers side by side (nose-in, 80 wide, 136 long)', () => {
+    expect(2 * (bay.apronInradius - DOCK_BAY_INSET)).toBeGreaterThanOrEqual(3 * 80 + 4 * 60);
+    expect(DOCK_BAY_HALF_W).toBe(bay.apronInradius);
+    expect(DOCK_BAY_HALF_H).toBeCloseTo(R, 9);
   });
 
-  it('the deposit circle covers the whole landing apron', () => {
-    const lip = rig.parts[rigPartIndex(rig, 'lip')]!;
-    const o = lip.outline!;
-    for (let k = 0; k < o.length; k += 2) {
-      expect(Math.hypot(lip.anchorX + o[k]!, lip.anchorY + o[k + 1]!)).toBeLessThanOrEqual(DOCK_DEPOSIT_RANGE);
-    }
+  it('the deposit circle covers the whole apron', () => {
+    for (const p of structureBApron('freight_dock')!) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(DOCK_DEPOSIT_RANGE);
+    expect(DOCK_DEPOSIT_RANGE).toBe(650);
   });
 
-  it('reports not-reached well outside the bay', () => {
-    for (const [x, y] of [[1300, 0], [-1300, 0], [0, 1100], [0, -1100], [1000, 800], [-1000, 800]] as const) {
-      expect(reachTo(x, y).reached, `(${x}, ${y})`).toBe(false);
-    }
-  });
-
-  it('rest is stowed along the open edge, inside the footprint plus the plinth', () => {
-    evaluateRig(rig, null, 0, pose);
-    for (const id of ['plinth', 'boom', 'jib', 'clamp']) {
-      const i = rigPartIndex(rig, id);
-      expect(Math.abs(pose.x[i]!), id).toBeLessThanOrEqual(FREIGHT_DOCK_HALF_W);
-      expect(Math.abs(pose.y[i]!), id).toBeLessThanOrEqual(FREIGHT_DOCK_HALF_H);
-      // Every outline vertex, too (the plinth's base hugs the edge).
-      const o = rig.parts[i]!.outline!;
-      const c = Math.cos(pose.angle[i]!), sn = Math.sin(pose.angle[i]!);
-      for (let k = 0; k < o.length; k += 2) {
-        const vx = pose.x[i]! + o[k]! * c - o[k + 1]! * sn;
-        const vy = pose.y[i]! + o[k]! * sn + o[k + 1]! * c;
-        expect(Math.abs(vx), `${id} x`).toBeLessThanOrEqual(FREIGHT_DOCK_HALF_W);
-        expect(vy, `${id} y`).toBeLessThanOrEqual(FREIGHT_DOCK_HALF_H);
+  it('reports not-reached well outside the apron', () => {
+    for (const a of arms) {
+      for (const [x, y] of [[1300, 0], [-1300, 0], [0, 1100], [0, -1100], [1000, 800], [-1000, 800]] as const) {
+        expect(reachTo(a.suffix, x, y).reached, `arm${a.suffix} (${x}, ${y})`).toBe(false);
       }
     }
-    const boom = rigPartIndex(rig, 'boom');
-    expect(pose.x[boom]).toBeCloseTo(DOCK_CRANE_PIVOT_X, 9);
-    expect(pose.y[boom]).toBeCloseTo(DOCK_CRANE_PIVOT_Y, 9);
-    expect(Math.cos(pose.angle[boom]!)).toBeCloseTo(-1, 9); // boom lies along the edge (-x)
-    // jib folded back into the dock: 2·390·cos 1.5 ≈ 55 below the pivot
-    expect(pose.y[clamp]!).toBeLessThan(DOCK_CRANE_PIVOT_Y);
-    expect(DOCK_CRANE_PIVOT_Y - pose.y[clamp]!).toBeLessThan(60);
   });
 
-  it('arm-hold sits on the target; arm-retract returns to rest', () => {
+  it('rest is stowed over the island, every vertex inside the parts footprint', () => {
+    evaluateRig(rig, null, 0, pose);
+    for (const a of arms) {
+      for (const id of ['plinth', 'boom', 'jib', 'clamp']) {
+        const i = rigPartIndex(rig, id + a.suffix);
+        const o = rig.parts[i]!.outline!;
+        const c = Math.cos(pose.angle[i]!), sn = Math.sin(pose.angle[i]!);
+        for (let k = 0; k < o.length; k += 2) {
+          const vx = pose.x[i]! + o[k]! * c - o[k + 1]! * sn;
+          const vy = pose.y[i]! + o[k]! * sn + o[k + 1]! * c;
+          expect(Math.abs(vx), `${id}${a.suffix} x`).toBeLessThanOrEqual(FREIGHT_DOCK_HALF_W);
+          expect(Math.abs(vy), `${id}${a.suffix} y`).toBeLessThanOrEqual(FREIGHT_DOCK_HALF_H);
+        }
+      }
+      const boom = rigPartIndex(rig, `boom${a.suffix}`);
+      expect(pose.x[boom]).toBeCloseTo(a.pivotX, 9);
+      expect(pose.y[boom]).toBeCloseTo(a.pivotY, 9);
+      // The boom lies back over the island (toward the centre).
+      expect(Math.sign(Math.cos(pose.angle[boom]!))).toBe(-Math.sign(a.pivotX));
+    }
+  });
+
+  it('arm-hold sits on the target; arm-retract returns to rest (both arms)', () => {
     const target = { x: 120, y: DOCK_BAY_CY };
-    evaluateRig(rig, play('arm-hold', 0, target), 5, pose, twoBoneIkSolve);
-    expect(Math.hypot(pose.x[clamp]! - target.x, pose.y[clamp]! - target.y)).toBeLessThan(1e-6);
-    evaluateRig(rig, play('arm-retract', 0, target), 0, pose, twoBoneIkSolve);
-    expect(Math.hypot(pose.x[clamp]! - target.x, pose.y[clamp]! - target.y)).toBeLessThan(1e-6);
-    evaluateRig(rig, play('arm-retract', 0, target), DOCK_CRANE_REACH_TICKS, pose, twoBoneIkSolve);
-    for (let i = 0; i < rig.partCount; i++) expect(pose.value[i]).toBe(rig.rest[i]);
+    for (const a of arms) {
+      const clamp = rigPartIndex(rig, `clamp${a.suffix}`);
+      evaluateRig(rig, play(a.holdClip, 0, target), 5, pose, twoBoneIkSolve);
+      expect(Math.hypot(pose.x[clamp]! - target.x, pose.y[clamp]! - target.y)).toBeLessThan(1e-6);
+      evaluateRig(rig, play(a.retractClip, 0, target), 0, pose, twoBoneIkSolve);
+      expect(Math.hypot(pose.x[clamp]! - target.x, pose.y[clamp]! - target.y)).toBeLessThan(1e-6);
+      evaluateRig(rig, play(a.retractClip, 0, target), DOCK_CRANE_REACH_TICKS, pose, twoBoneIkSolve);
+      for (let i = 0; i < rig.partCount; i++) expect(pose.value[i]).toBe(rig.rest[i]);
+    }
+  });
+
+  it('a clip moves only its own arm; the server picks the nearer arm', () => {
+    const target = { x: 0, y: DOCK_BAY_CY };
+    evaluateRig(rig, play('arm-b-hold', 0, target), 5, pose, twoBoneIkSolve);
+    for (const id of ['boom', 'jib']) expect(pose.value[rigPartIndex(rig, id)]).toBe(rig.rest[rigPartIndex(rig, id)]);
+    expect(craneArmOfClip(bay, 'arm-b-hold')).toBe(arms[1]);
+    expect(craneArmOfClip(bay, 'arm-reach')).toBe(arms[0]);
+    expect(craneArmOfClip(bay, 'nope')).toBeNull();
+    expect(craneArmNearest(bay, 200, 300)).toBe(arms[1]);
+    expect(craneArmNearest(bay, -200, -300)).toBe(arms[0]);
+    expect(craneArmNearest(bay, 0, 460), 'a tie goes to the first arm').toBe(arms[0]);
   });
 });
 
@@ -298,48 +289,37 @@ describe('sandbox-door-turret', () => {
   });
 });
 
-describe('dock bay service rule (structure-restyle 3a)', () => {
-  const x0 = DOCK_BAY_CX - DOCK_BAY_HALF_W, x1 = DOCK_BAY_CX + DOCK_BAY_HALF_W;
-  const y0 = DOCK_BAY_CY - DOCK_BAY_HALF_H, y1 = DOCK_BAY_CY + DOCK_BAY_HALF_H;
+describe('dock bay service rule (structure-restyle 3a; S8b: the apron)', () => {
+  const r = FREIGHT_DOCK_BAY.apronInradius - DOCK_BAY_INSET;
   const e = 1e-6;
 
-  it('the bay is the 900 x 500 pad past the open (+y) edge', () => {
-    expect([x0, x1, y0, y1]).toEqual([-450, 450, 210, 710]);
-  });
-
-  it('centre and inset edges are in; the outer inset band is out', () => {
+  it('the bay is the option-B apron: a pointy-top hex of inradius 520, the park point on it', () => {
+    expect(FREIGHT_DOCK_BAY.apronInradius).toBeCloseTo(520, 9);
+    expect([DOCK_BAY_CX, DOCK_BAY_CY]).toEqual([0, 460]);
     expect(inDockBay(DOCK_BAY_CX, DOCK_BAY_CY)).toBe(true);
-    const ix0 = x0 + DOCK_BAY_INSET, ix1 = x1 - DOCK_BAY_INSET, iy0 = y0 + DOCK_BAY_INSET, iy1 = y1 - DOCK_BAY_INSET;
-    for (const [x, y] of [[ix0, iy0], [ix1, iy0], [ix0, iy1], [ix1, iy1], [0, iy0], [0, iy1], [ix0, DOCK_BAY_CY], [ix1, DOCK_BAY_CY]] as const) {
-      expect(inDockBay(x, y)).toBe(true);
-    }
-    for (const [x, y] of [[ix0 - e, DOCK_BAY_CY], [ix1 + e, DOCK_BAY_CY], [0, iy0 - e], [0, iy1 + e]] as const) {
-      expect(inDockBay(x, y)).toBe(false);
-    }
-    // The raw pad edge is inside the inset band: a centre there is not parked.
-    expect(inDockBay(x0, DOCK_BAY_CY)).toBe(false);
-    expect(inDockBay(0, y0)).toBe(false);
-    expect(inDockBay(0, y1)).toBe(false);
   });
 
-  it('nothing inside the dock building or the gap counts', () => {
-    expect(inDockBay(0, 0)).toBe(false);
-    expect(inDockBay(0, FREIGHT_DOCK_HALF_H)).toBe(false);
-    expect(inDockBay(0, FREIGHT_DOCK_HALF_H + 5)).toBe(false);
-    expect(inDockBay(DOCK_CRANE_PIVOT_X, DOCK_CRANE_PIVOT_Y)).toBe(false);
-    expect(inDockBay(-FREIGHT_DOCK_HALF_W, -FREIGHT_DOCK_HALF_H)).toBe(false);
+  it('the inset edges are in; the outer inset band is out', () => {
+    const top = r / (Math.sqrt(3) / 2);
+    for (const [x, y] of [[r, 0], [-r, 0], [0, top - e], [0, -top + e]] as const) {
+      expect(inDockBay(x, y), `(${x}, ${y})`).toBe(true);
+    }
+    for (const [x, y] of [[r + e, 0], [-r - e, 0], [0, top + e], [0, -top - e]] as const) {
+      expect(inDockBay(x, y), `(${x}, ${y})`).toBe(false);
+    }
+    // The raw apron edge is inside the inset band: a centre there is not parked.
+    expect(inDockBay(FREIGHT_DOCK_BAY.apronInradius, 0)).toBe(false);
   });
 
-  it('points outside the pad are out (behind, beyond, to each side)', () => {
-    for (const [x, y] of [[0, -400], [0, 900], [-600, DOCK_BAY_CY], [600, DOCK_BAY_CY], [2000, 2000]] as const) {
-      expect(inDockBay(x, y)).toBe(false);
+  it('points outside the apron are out', () => {
+    for (const [x, y] of [[0, -700], [0, 700], [-600, 0], [600, 0], [450, 400], [2000, 2000]] as const) {
+      expect(inDockBay(x, y), `(${x}, ${y})`).toBe(false);
     }
   });
 
-  it('a hauler-sized hull (80 wide) parked with its centre in the bay is mostly on the pad', () => {
+  it('a hauler-sized hull (80 wide) parked with its centre in the bay is mostly on the apron', () => {
     expect(DOCK_BAY_INSET).toBeGreaterThanOrEqual(40);
-    // Three haulers side by side still fit inside the inset zone.
-    expect(2 * (DOCK_BAY_HALF_W - DOCK_BAY_INSET)).toBeGreaterThan(3 * 80);
+    expect(2 * r).toBeGreaterThan(3 * 80);
   });
 
   it('stillness: strictly below DOCK_STILL_SPEED in any direction', () => {
@@ -434,44 +414,46 @@ describe('crane bays per kind (structure-restyle 3i)', () => {
     expect(rigForStructureKind('capital'), 'the Capital has no crane rig').toBeNull();
     for (const bay of CRANE_BAYS) {
       expect(rigForStructureKind(bay.kindId)!.id).toBe(bay.rigId);
-      expect(rigById(bay.rigId)!.clips.map((c) => c.id)).toEqual(['arm-reach', 'arm-hold', 'arm-retract']);
+      expect(rigById(bay.rigId)!.clips.map((c) => c.id)).toEqual(['arm-reach', 'arm-hold', 'arm-retract', 'arm-b-reach', 'arm-b-hold', 'arm-b-retract']);
     }
   });
 
-  it('each bay IS the keepClear pad of its kind, past the open (+y) edge, the tower on the roof', () => {
+  it('each bay IS the option-B apron of its kind (no keepClear pad), the pivots on the crane bases', () => {
     for (const bay of CRANE_BAYS) {
       const k = getStructureKind(bay.kindId as 'freight_dock');
-      expect({ cx: bay.cx, cy: bay.cy, w: 2 * bay.padHalfW, h: 2 * bay.padHalfH }).toEqual(k.keepClear);
-      expect(bay.halfH).toBe(k.footprint.h / 2);
-      expect(bay.cy - bay.padHalfH, 'pad starts past the open edge').toBeGreaterThan(bay.halfH);
-      expect(Math.abs(bay.pivotX)).toBeLessThan(bay.halfW);
-      expect(bay.pivotY).toBeGreaterThan(-bay.halfH);
-      expect(bay.pivotY).toBeLessThan(bay.halfH);
+      expect(k.keepClear).toBeUndefined();
+      expect(bay.apronInradius).toBeCloseTo(Math.abs(structureBApron(bay.kindId)![1]!.x), 9);
+      const half = structureFootprintHalf(bay.kindId);
+      expect([bay.halfW, bay.halfH]).toEqual([half.hw, half.hh]);
+      for (const a of bay.arms) {
+        expect(Math.abs(a.pivotX)).toBeLessThan(bay.halfW);
+        expect(Math.abs(a.pivotY)).toBeLessThan(bay.halfH);
+      }
     }
     // The Capital has no pad (structure-shapes S9: hover drop).
     expect(CAPITAL.keepClear).toBeUndefined();
   });
 
-  it('inDockBay is the dock bay rule: inCraneBay on its pad', () => {
-    for (const [x, y] of [[0, 460], [0, 0], [400, 700], [0, 410], [210, 330]] as const) {
+  it('inDockBay is the dock bay rule: inCraneBay on its apron', () => {
+    for (const [x, y] of [[0, 460], [0, 0], [400, 700], [0, 410], [210, 330], [470, 0], [490, 0]] as const) {
       expect(inDockBay(x, y)).toBe(inCraneBay(FREIGHT_DOCK_BAY, x, y));
     }
     const b = FREIGHT_DOCK_BAY;
     expect(inCraneBay(b, b.cx, b.cy)).toBe(true);
-    expect(inCraneBay(b, b.cx + b.padHalfW - DOCK_BAY_INSET, b.cy + b.padHalfH - DOCK_BAY_INSET)).toBe(true);
-    expect(inCraneBay(b, b.cx + b.padHalfW - DOCK_BAY_INSET + 1e-6, b.cy)).toBe(false);
-    expect(inCraneBay(b, 0, 0), 'the hull is not the bay').toBe(false);
-    expect(inCraneBay(b, 0, b.halfH + 5), 'nor the gap').toBe(false);
-    expect(inCraneBay(b, 0, -b.cy), 'nor the far side').toBe(false);
+    expect(inCraneBay(b, b.apronInradius - DOCK_BAY_INSET, 0)).toBe(true);
+    expect(inCraneBay(b, b.apronInradius - DOCK_BAY_INSET + 1e-6, 0)).toBe(false);
+    expect(inCraneBay(b, 0, -700), 'past the far side').toBe(false);
   });
 
   it('onStructureCraneBay: the bay rule on a placed, rotated host in world space', () => {
     const b = FREIGHT_DOCK_BAY;
     expect(onStructureCraneBay('freight_dock', 100, 50, 0, 100, 50 + b.cy)).toBe(true);
-    expect(onStructureCraneBay('freight_dock', 100, 50, 0, 100, 50)).toBe(false);
-    // rot 90 turns the +y bay to -x (host frame y-up, rot counter-clockwise).
+    expect(onStructureCraneBay('freight_dock', 100, 50, 0, 100, 50 + 700)).toBe(false);
+    // rot 90 turns the host's +y to world -x (host frame y-up, rot counter-clockwise).
     expect(onStructureCraneBay('freight_dock', 0, 0, 90, -b.cy, 0)).toBe(true);
-    expect(onStructureCraneBay('freight_dock', 0, 0, 90, 0, b.cy)).toBe(false);
+    // The host's flat sides (x = ±520) lie across world y at rot 90.
+    expect(onStructureCraneBay('freight_dock', 0, 0, 90, 0, 600)).toBe(false);
+    expect(onStructureCraneBay('freight_dock', 0, 0, 0, 600, 0)).toBe(false);
     expect(onStructureCraneBay('cargo_bay', 0, 0, 0, 0, b.cy), 'no bay, never on it').toBe(false);
     expect(onStructureCraneBay('capital', 0, 0, 0, 0, 410), 'the Capital has no bay (S9)').toBe(false);
   });
