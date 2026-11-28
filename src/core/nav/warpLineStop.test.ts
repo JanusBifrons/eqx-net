@@ -6,6 +6,8 @@ import {
 } from './warpLineStop.js';
 import { SLICED, cutFieldPad, slicedFieldLanes, type ChunkOpts, type FieldClearing } from '../terrain/fieldLayout.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
+import type { Vec2 } from '../swarm/asteroidShape.js';
+import { boxPolygon } from '../structures/gateGeometry.js';
 
 const battleship = getShipKind('battleship').radius;
 const fighter = getShipKind('fighter').radius;
@@ -22,8 +24,8 @@ class Boxes implements WarpStructureSource {
   get count(): number { return this.list.length; }
   footprint(i: number, out: WarpStructureFootprint): void { Object.assign(out, this.list[i]!); }
 }
-const box = (x: number, y: number, halfW: number, halfH: number, boxes?: Float32Array): WarpStructureFootprint =>
-  ({ x, y, halfW, halfH, boxes });
+const box = (x: number, y: number, halfW: number, halfH: number, parts?: Vec2[][]): WarpStructureFootprint =>
+  ({ x, y, halfW, halfH, angle: 0, parts: parts ?? [boxPolygon(0, 0, halfW, halfH)] });
 
 const plain = new CoarseFieldMap();
 plain.build(opts());
@@ -138,7 +140,7 @@ describe('warpLineStop', () => {
 
     it('a gate blocks by its parts: the gap between them is open', () => {
       // Two posts at y ±400 with a gap between them on the line y = 0.
-      const parts = new Float32Array([0, 400, 50, 200, 0, -400, 50, 200]);
+      const parts = [boxPolygon(0, 400, 50, 200), boxPolygon(0, -400, 50, 200)];
       const src = new Boxes([box(5000, 0, 50, 600, parts)]);
       expect(warpLineClear(null, src, 0, 0, 10_000, 0)).toBe(true);
       expect(warpLineClear(null, src, 0, 400, 10_000, 400)).toBe(false);

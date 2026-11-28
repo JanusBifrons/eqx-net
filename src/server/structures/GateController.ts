@@ -44,7 +44,8 @@ import {
 import { gateAccessFromIndex, gateAdmits, type GateRelation } from '../../shared-types/gateAccess.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 import { startStructureRigClip, type RigClipCmd } from './structureRigClip.js';
-import { writeDoorLeafBoxes } from './doorLeafBoxes.js';
+import { writeDoorLeafParts } from './doorLeafBoxes.js';
+import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 
 /** Reused ship buffer the room fills each tick. */
 export interface GateShipBuffer {
@@ -69,9 +70,9 @@ export interface GateControllerHooks {
   setActive(rec: StructureRecord, active: boolean): void;
   /** Post a worker command (`RIG_CLIP`). */
   post(cmd: RigClipCmd): void;
-  /** The gate's hit boxes on its swarm record (`gateHitBoxes`), whose door-leaf
-   *  tail this controller re-poses each update (slice 10b). Absent: no hit boxes. */
-  hitBoxes?(id: string): Float32Array | undefined;
+  /** The gate's hit parts on its swarm record (`gateHitParts`), whose door-leaf
+   *  tail this controller re-poses each update (slice 10b). Absent: no hit parts. */
+  hitParts?(id: string): ReadonlyArray<ReadonlyArray<Vec2>> | undefined;
 }
 
 export class GateController {
@@ -134,7 +135,7 @@ export class GateController {
           this.postDoor(rec, 'door', g.door);
         }
         this.hooks.setActive(rec, gateDoorsMoving(g, undefined, tick));
-        this.poseLeaves(rec, angle, doorPosAt(g.door.seg, tick), 0);
+        this.poseLeaves(rec, doorPosAt(g.door.seg, tick), 0);
       } else {
         let a = this.airlocks.get(rec.id);
         let fresh = false;
@@ -148,7 +149,7 @@ export class GateController {
           else this.postDoor(rec, 'door-a', a.doorA);
         }
         this.hooks.setActive(rec, gateDoorsMoving(undefined, a, tick));
-        this.poseLeaves(rec, angle, doorPosAt(a.doorA.seg, tick), doorPosAt(a.doorB.seg, tick));
+        this.poseLeaves(rec, doorPosAt(a.doorA.seg, tick), doorPosAt(a.doorB.seg, tick));
       }
     }
     // Forget gates that left the world.
@@ -157,10 +158,11 @@ export class GateController {
     return changed;
   }
 
-  /** Shut leaves block shots: re-pose the door-leaf hit boxes in place. */
-  private poseLeaves(rec: StructureRecord, angle: number, posA: number, posB: number): void {
-    const boxes = this.hooks.hitBoxes?.(rec.id);
-    if (boxes !== undefined) writeDoorLeafBoxes(rec.kind, angle, posA, posB, boxes);
+  /** Shut leaves block shots: re-pose the door-leaf hit parts in place
+   *  (kind frame: the hit test applies the gate's turn). */
+  private poseLeaves(rec: StructureRecord, posA: number, posB: number): void {
+    const parts = this.hooks.hitParts?.(rec.id);
+    if (parts !== undefined) writeDoorLeafParts(rec.kind, posA, posB, parts);
   }
 
   /** Scrub the rig along a door's segment: clip time doorClipTime(p0) at t0,

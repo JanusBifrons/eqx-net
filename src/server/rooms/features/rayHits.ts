@@ -14,7 +14,7 @@ import type { ShipPhysicsState } from '../../../core/physics/World.js';
 import type { ShipState } from '../schema/SectorState.js';
 import type { AiFireTargetShape } from '../AiFireResolver.js';
 import type { PilotSwap } from './pilotSwap.js';
-import { rayHitsSphere, rayHitsConvexPolygon, rayHitsBox } from '../../../core/combat/Weapons.js';
+import { rayHitsSphere, rayHitsConvexPolygon } from '../../../core/combat/Weapons.js';
 import { shipRayHit } from '../../../core/combat/shipHitShape.js';
 import { wreckRayHit } from '../../../core/destruction/wreckHits.js';
 import { fillRangeShape } from '../../../core/combat/fireControlBearing.js';
@@ -44,7 +44,7 @@ export function playerHitscanDist(
 }
 
 /** Narrow phase for one swarm entity at (cx, cy, ca): the same shapes every
- *  NPC/turret beam uses (rock polygon, structure box, ship circle + capital
+ *  NPC/turret beam uses (rock polygon, structure parts, ship circle + capital
  *  hull refine). Shared by `nonPlayerRayHit` and the line-of-fire gate.
  *  `hw`: a wide beam's half-width, the same capsule on every shape. */
 export function swarmRayHit(
@@ -53,7 +53,7 @@ export function swarmRayHit(
 ): number | null {
   if (isWreckPiece(rec) || rec.wreckParts !== undefined) return wreckRayHit(rec.wreckParts, rec.radius, fx, fy, dx, dy, maxDist, cx, cy, ca, hw); // wreck piece or cut-field rock (C1b)
   if (rec.kind === 0 && rec.vertices) return rayHitsConvexPolygon(fx, fy, dx, dy, maxDist, cx, cy, ca, rec.vertices, hw);
-  if (rec.halfW !== undefined && rec.halfH !== undefined) return rayHitsBox(fx, fy, dx, dy, maxDist, cx, cy, rec.halfW, rec.halfH, rec.boxes, hw, rec.turnDeg);
+  if (rec.hitParts !== undefined) return wreckRayHit(rec.hitParts, rec.hitBound ?? rec.radius, fx, fy, dx, dy, maxDist, cx, cy, ca, hw); // a structure: its turned parts
   // A ship: the same shape as if a player flew it (`shipHitShape.ts`).
   if (rec.kind === 1 && rec.shipKind) return shipRayHit(rec.shipKind, !rec.shieldDown, fx, fy, dx, dy, maxDist, cx, cy, ca, hw);
   return rayHitsSphere(fx, fy, dx, dy, maxDist, cx, cy, rec.radius + hw);

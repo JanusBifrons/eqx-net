@@ -45,13 +45,19 @@ export function wreckRayHit(
   return rayHitsShipPolygon(fx, fy, dx, dy, maxDist, cx, cy, angle, parts, halfWidth);
 }
 
-/** One projectile step vs a wreck piece: entry + hit point, or null. */
+/** One projectile step vs a wreck piece: entry + hit point, or null.
+ *  `padParts`: grow the parts by the projectile's radius (mitred edges, a
+ *  structure's parts, as its old padded box); a wreck's parts stay bare. */
 export function wreckSweepHit(
   parts: ReadonlyArray<ReadonlyArray<Vec2>> | undefined, radius: number,
   fromX: number, fromY: number, stepX: number, stepY: number, projRadius: number,
   cx: number, cy: number, angle: number,
+  padParts = false,
 ): { entry: number; hitX: number; hitY: number } | null {
   if (parts === undefined) return projectileSweepCircle(fromX, fromY, stepX, stepY, projRadius, cx, cy, radius);
-  if (!segmentNearCircle(fromX, fromY, stepX, stepY, cx, cy, radius + projRadius)) return null;
-  return sweptSegmentHitsShipPolygon(fromX, fromY, stepX, stepY, cx, cy, angle, parts);
+  // A mitred corner reaches pad / sin(θ / 2) past the part: 2 × pad covers
+  // every corner of 60° and wider (rectangles, hexagons, triangles).
+  const pad = padParts ? projRadius : 0;
+  if (!segmentNearCircle(fromX, fromY, stepX, stepY, cx, cy, radius + projRadius + 2 * pad)) return null;
+  return sweptSegmentHitsShipPolygon(fromX, fromY, stepX, stepY, cx, cy, angle, parts, pad);
 }

@@ -10,7 +10,8 @@
  *  - The vertical line x = 190 crosses the axis box but misses the turned bar.
  */
 import { describe, expect, it } from 'vitest';
-import { projectileSweepBox, rayHitsBox } from '../combat/Weapons.js';
+import { wreckRayHit, wreckSweepHit } from '../destruction/wreckHits.js';
+import { boxHitParts } from './structureHitParts.js';
 import { warpLineClear, type WarpStructureFootprint, type WarpStructureSource } from '../nav/warpLineStop.js';
 import { fillWarpStructureFootprint } from '../galaxy/warpTarget.js';
 import { CABLE_CURVE_SEGMENTS, isCablePolylineBlocked } from './cableCurve.js';
@@ -56,30 +57,39 @@ describe('structureTurnedBoxInto / pointInOrientedBox', () => {
 });
 
 describe('weapon ray / projectile sweep vs a turned structure', () => {
-  it('rayHitsBox: x = 190 misses the turned bar, x = 147 hits it', () => {
-    expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20)).not.toBeNull(); // axis: wrong hit
-    expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 0, 30)).toBeNull();
-    const t = rayHitsBox(ON_BAR.x, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 0, 30);
+  // A structure's hit parts are kind-frame polygons turned by its angle
+  // (structure shapes S1a): the bar's one part, local 200 × 20.
+  const BAR = boxHitParts(200, 20), R = Math.hypot(200, 20);
+  const ray = (x: number, deg: number, hw = 0) => wreckRayHit(BAR, R, x, 300, 0, -1, 1000, 0, 0, deg * DEG, hw);
+  const sweep = (x: number, deg: number) => wreckSweepHit(BAR, R, x, 300, 0, -600, 1, 0, 0, deg * DEG, true);
+  it('ray: x = 190 misses the turned bar, x = 147 hits it', () => {
+    expect(ray(190, 0)).not.toBeNull(); // axis: wrong hit
+    expect(ray(190, 30)).toBeNull();
+    const t = ray(ON_BAR.x, 30);
     expect(t).not.toBeNull();
     // Enters above the bar's centreline (y 85), well before the axis box (y 20).
     expect(t!).toBeLessThan(300 - 85);
     expect(t!).toBeGreaterThan(300 - 85 - 40);
   });
-  it('rayHitsBox: a wide beam turns too', () => {
-    expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 2, 30)).toBeNull();
+  it('ray: a wide beam turns too', () => {
+    expect(ray(190, 30, 2)).toBeNull();
   });
-  it('rayHitsBox at a quarter turn is byte-identical to the axis call', () => {
-    for (const r of [0, 90, 180, 270]) {
-      expect(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20, undefined, 0, r))
-        .toBe(rayHitsBox(190, 300, 0, -1, 1000, 0, 0, 200, 20));
+  it('ray at a quarter turn matches the swapped axis box', () => {
+    const tall = boxHitParts(20, 200), RT = Math.hypot(20, 200);
+    for (const x of [0, 15, 19, 25]) {
+      const axis = wreckRayHit(tall, RT, x, 300, 0, -1, 1000, 0, 0, 0);
+      for (const r of [90, 270]) {
+        const got = ray(x, r);
+        if (axis === null) expect(got).toBeNull();
+        else expect(got!).toBeCloseTo(axis, 9);
+      }
     }
   });
-  it('projectileSweepBox: misses the turned bar where the axis box hits', () => {
-    expect(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20)).not.toBeNull();
-    expect(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20, undefined, 30)).toBeNull();
-    expect(projectileSweepBox(ON_BAR.x, 300, 0, -600, 1, 0, 0, 200, 20, undefined, 30)).not.toBeNull();
-    expect(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20, undefined, 90))
-      .toEqual(projectileSweepBox(190, 300, 0, -600, 1, 0, 0, 200, 20));
+  it('projectile sweep: misses the turned bar where the axis box hits', () => {
+    expect(sweep(190, 0)).not.toBeNull();
+    expect(sweep(190, 30)).toBeNull();
+    expect(sweep(ON_BAR.x, 30)).not.toBeNull();
+    expect(sweep(190, 180)!.entry).toBeCloseTo(sweep(190, 0)!.entry, 9);
   });
 });
 
@@ -149,10 +159,10 @@ describe('cable routing: turned bodies and turned landing pads', () => {
 });
 
 describe('warp line vs a turned structure', () => {
-  const fp: WarpStructureFootprint = { x: 0, y: 0, halfW: 200, halfH: 20, rotDeg: undefined, boxes: undefined };
+  const fp: WarpStructureFootprint = { x: 0, y: 0, halfW: 200, halfH: 20, rotDeg: undefined, angle: 0, parts: boxHitParts(200, 20) };
   const src = (rotDeg: number | undefined): WarpStructureSource => ({
     count: 1,
-    footprint(_i, out) { out.x = fp.x; out.y = fp.y; out.halfW = fp.halfW; out.halfH = fp.halfH; out.rotDeg = rotDeg; out.boxes = undefined; },
+    footprint(_i, out) { out.x = fp.x; out.y = fp.y; out.halfW = fp.halfW; out.halfH = fp.halfH; out.rotDeg = rotDeg; out.angle = (rotDeg ?? 0) * DEG; out.parts = fp.parts; },
   });
   it('the x = 190 line is clear past a turned bar, blocked by the axis box', () => {
     expect(warpLineClear(null, src(30), 190, 500, 190, -500)).toBe(true);
@@ -163,11 +173,11 @@ describe('warp line vs a turned structure', () => {
     expect(warpLineClear(null, src(30), ON_BAR.x, ON_BAR.y, ON_BAR.x + 1000, ON_BAR.y)).toBe(true);
   });
   it('fillWarpStructureFootprint (both sides) carries the turn only at a 30° step, never for a gate', () => {
-    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, boxes: undefined };
+    const out: WarpStructureFootprint = { x: 0, y: 0, halfW: 0, halfH: 0, angle: 0, parts: [] };
     expect(fillWarpStructureFootprint('solar', 0, 0, 30, null, out).rotDeg).toBe(30);
     expect(fillWarpStructureFootprint('solar', 0, 0, 90, null, out).rotDeg).toBeUndefined();
     expect(fillWarpStructureFootprint('solar', 0, 0, undefined, null, out).rotDeg).toBeUndefined();
-    expect(fillWarpStructureFootprint('shield_gate', 0, 0, 30, new Float32Array(4), out).rotDeg).toBeUndefined();
+    expect(fillWarpStructureFootprint('shield_gate', 0, 0, 30, boxHitParts(1, 1), out).rotDeg).toBeUndefined();
   });
 });
 

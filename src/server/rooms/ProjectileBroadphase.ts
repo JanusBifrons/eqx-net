@@ -8,11 +8,11 @@
  *
  * Exactness: each entity is binned by a CONSERVATIVE axis-aligned box that
  * contains every shape the narrow phase can hit — the circle (`radius`, which
- * also gates a capital's hull refine), the footprint box (`halfW/halfH`) or the
- * union of its solid parts (`boxes`). A query covers the segment's box grown by
- * the shell radius (+ a 1 u guard). A narrow-phase hit needs a point of the
- * segment within the shell radius of the shape, so every entity that can be hit
- * is returned. Extra candidates (bucket collisions, corners) only cost a check.
+ * also gates a capital's hull refine), a ship's hit bound, or a structure's
+ * hit-part reach (`hitBound`, any turn). A query covers the segment's box grown
+ * by the pad the caller passes (+ a 1 u guard): twice the shell radius, as a
+ * structure part grown by the radius reaches √2 × radius past its bound at a
+ * mitred corner. So every entity that can be hit is returned. Extra candidates (bucket collisions, corners) only cost a check.
  *
  * The pose is read from the SAB ONCE at build and the narrow phase uses that
  * copy, so the bin and the test agree even while the physics worker writes.
@@ -50,9 +50,8 @@ export interface BroadphaseShape {
    *  shield bubble (radius + pad) and hull both reach past `radius`. */
   kind?: number;
   shipKind?: string | null;
-  halfW?: number;
-  halfH?: number;
-  boxes?: Float32Array;
+  /** Structures: farthest hit part from the centre (`SwarmEntityRecord.hitBound`). */
+  hitBound?: number;
 }
 
 export class ProjectileBroadphase<R extends BroadphaseShape> {
@@ -101,18 +100,7 @@ export class ProjectileBroadphase<R extends BroadphaseShape> {
       const hb = shipHitBound(rec.shipKind);
       if (hb > ex) { ex = hb; ey = hb; }
     }
-    if (rec.halfW !== undefined && rec.halfH !== undefined) {
-      ex = Math.max(ex, rec.halfW); ey = Math.max(ey, rec.halfH);
-      const b = rec.boxes;
-      if (b) {
-        for (let k = 0; k + 3 < b.length; k += 4) {
-          const px = Math.abs(b[k]!) + b[k + 2]!;
-          const py = Math.abs(b[k + 1]!) + b[k + 3]!;
-          if (px > ex) ex = px;
-          if (py > ey) ey = py;
-        }
-      }
-    }
+    if (rec.hitBound !== undefined && rec.hitBound > ex) { ex = rec.hitBound; ey = rec.hitBound; }
     const x0 = cx - ex, x1 = cx + ex, y0 = cy - ey, y1 = cy + ey;
     this.minX[i] = x0; this.maxX[i] = x1; this.minY[i] = y0; this.maxY[i] = y1;
     this.stamp[i] = 0;

@@ -49,7 +49,7 @@ Core never instantiates a renderer, audio, network or persistence concretion: it
 
 ## Structure footprints, gates and the scale lattice
 
-- **Footprints:** every gameplay rule (collision, placement, grid edge distance, line of sight, weapon hits) tests the `footprint` box (`structureHalfExtents`, `rayHitsBox`); `radius` is for broad checks only. [structure-network-scale](../../docs/architecture/structure-network-scale.md#phase-v-structures-redesigned-far-larger).
+- **Footprints:** every gameplay rule (collision, placement, grid edge distance, line of sight, weapon hits) tests the `footprint` box (`structureHalfExtents`); weapons hit a structure's kind-frame parts (`structureHitParts`) on the turned-polygon path (`wreckRayHit` / `wreckSweepHit`); `radius` is for broad checks only. [structure-network-scale](../../docs/architecture/structure-network-scale.md#phase-v-structures-redesigned-far-larger).
 - **Gates:** parts, spans, anchors and approach zones come only from `structures/gateGeometry.ts`; open/close is server-only (`gateLogic.ts`); an airlock is ONE `phase` field so both ends can never be open. [structures-and-power-grid](../../docs/architecture/structures-and-power-grid.md#gates).
 - **Generated bases pass the real rules:** `structureLattice.ts` and the base generator never bypass `placementRejection` / `canConnect`. Budgets: `src/shared-types/structureBudgets.ts`.
 

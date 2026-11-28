@@ -24,6 +24,7 @@ import { sectorSites, warpDropPointInto, type SectorSite } from '../../core/gala
 import type { ChunkOpts } from '../../core/terrain/fieldLayout.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
+import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 
 export interface WarpRouteHooks {
   /** The room's sector key (null: engineering room, no warps). */
@@ -34,8 +35,8 @@ export interface WarpRouteHooks {
   fieldOpts(): ChunkOpts | null;
   /** The room's structures (every kind blocks). */
   structures: { all(): Iterable<StructureRecord> };
-  /** A gate's world-axis part boxes (its swarm record), else undefined. */
-  gateBoxes(id: string): Float32Array | undefined;
+  /** A structure's hit parts (its swarm record, `hitParts`), else undefined. */
+  gateParts(id: string): ReadonlyArray<ReadonlyArray<Vec2>> | undefined;
   /** The pilot's authoritative pose (the room's SAB pose mirror). */
   pose(playerId: string): { x: number; y: number } | undefined;
   /** The pilot's active ship kind id. */
@@ -59,7 +60,7 @@ export class WarpRouteCheck implements WarpStructureSource {
 
   footprint(i: number, out: WarpStructureFootprint): void {
     const r = this.list[i]!;
-    fillWarpStructureFootprint(r.kind, r.x, r.y, r.rot, this.hooks.gateBoxes(r.id), out);
+    fillWarpStructureFootprint(r.kind, r.x, r.y, r.rot, this.hooks.gateParts(r.id), out);
   }
 
   /** The input handler's gate: may `playerId` warp to (x, y)? */

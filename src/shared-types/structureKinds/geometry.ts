@@ -72,13 +72,13 @@ export function normaliseStructureQuarterTurn(deg: number | null | undefined): S
 }
 
 /** Kinds that turn only in QUARTER turns, even on a `deck` room: the kinds
- *  with world-axis part boxes (gates, airlocks, the shipyard, teleporter
- *  pads; their posts and door leaves are hit as axis boxes,
- *  `gateWorldAxisBoxes` / `writeDoorLeafBoxes`). Must list exactly the
- *  kinds `gateColliderBoxes` answers for (`quarterTurnOnlyParity.test.ts`).
- *  One exception: a deck fence gate takes its seam's turn (30° / 90° / 150°,
- *  `deckPlacement.ts` `'edge'` slot); its part boxes are then world-axis
- *  bounds (`gateWorldAxisBoxes`). */
+ *  with collider parts (gates, airlocks, the shipyard, teleporter pads; their
+ *  posts and door leaves are kind-frame polygons, `gateColliderParts` /
+ *  `writeDoorLeafParts`, and their physics colliders world-axis boxes,
+ *  `gateWorldAxisBoxes`). Must list exactly the kinds `gateColliderBoxes`
+ *  answers for (`quarterTurnOnlyParity.test.ts`). One exception: a deck
+ *  fence gate takes its seam's turn (30° / 90° / 150°, `deckPlacement.ts`
+ *  `'edge'` slot); weapons then hit its true turned parts. */
 export function isStructureQuarterTurnOnly(kindId: string | null | undefined): boolean {
   return kindId === 'shield_gate' || kindId === 'shield_airlock' || kindId === 'shipyard' || isTeleporterKind(kindId);
 }

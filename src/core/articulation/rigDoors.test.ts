@@ -14,8 +14,9 @@ import {
 import { structureOutline } from '../../shared-types/structureKinds/outline.js';
 import { SOCKET_OUTLINE_STYLE } from '../../shared-types/structureKinds/structureSockets.js';
 import { AIRLOCK_DOOR_OPEN_TRAVEL, DOOR_LEAF_THICKNESS } from './rigs/fences.js';
-import { DOOR_POS_MAX, gateWorldAxisBoxes } from '../structures/gateGeometry.js';
-import { doorLeafCount, doorRestPos, gateHitBoxes, writeDoorLeafBoxes } from '../structures/doorLeafBoxes.js';
+import { DOOR_POS_MAX, gateColliderParts } from '../structures/gateGeometry.js';
+import { doorLeafCount, doorRestPos, gateHitParts, writeDoorLeafParts } from '../structures/doorLeafBoxes.js';
+import type { Vec2 } from '../swarm/asteroidShape.js';
 import { PAD_SPECS, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
 
 interface Box { x0: number; x1: number; y0: number; y1: number }
@@ -302,33 +303,33 @@ describe('tp-doors (teleporter chamber)', () => {
       }
     });
 
-    it(`${kind}: hit boxes spawn with the doors at rest (open); a re-pose to 0 shuts them`, () => {
+    it(`${kind}: hit parts spawn with the doors at rest (open); a re-pose to 0 shuts them`, () => {
       expect(doorRestPos(kind)).toBe(DOOR_POS_MAX);
-      for (const angle of [0, Math.PI / 2, Math.PI]) {
-        const boxes = gateHitBoxes(kind, angle)!;
-        const n = doorLeafCount(kind);
-        expect(n).toBe(4);
-        const fixed = gateWorldAxisBoxes(kind, angle)!;
-        const open = new Float32Array(boxes);
-        writeDoorLeafBoxes(kind, angle, DOOR_POS_MAX, DOOR_POS_MAX, open);
-        expect([...boxes]).toEqual([...open]);
-        // Open: the doorway (local x = ±door/2, on the door line) is clear.
-        const c = Math.cos(angle), s = Math.sin(angle);
-        const clear = (bx: Float32Array): boolean => {
-          for (const sy of [1, -1]) for (const lx of [-door / 2, door / 2]) {
-            const px = lx * c - sy * lineY * s, py = lx * s + sy * lineY * c;
-            for (let i = 0; i < bx.length; i += 4) {
-              if (Math.abs(px - bx[i]!) < bx[i + 2]! && Math.abs(py - bx[i + 1]!) < bx[i + 3]!) return false;
-            }
+      // Kind frame: the hit test applies the pad's turn.
+      const parts = gateHitParts(kind)!;
+      const n = doorLeafCount(kind);
+      expect(n).toBe(4);
+      const fixed = gateColliderParts(kind)!;
+      const copy = (p: Vec2[][]): Vec2[][] => p.map((q) => q.map((v) => ({ x: v.x, y: v.y })));
+      const open = copy(parts);
+      writeDoorLeafParts(kind, DOOR_POS_MAX, DOOR_POS_MAX, open);
+      expect(parts).toEqual(open);
+      // Open: the doorway (local x = ±door/2, on the door line) is clear.
+      const clear = (ps: Vec2[][]): boolean => {
+        for (const sy of [1, -1]) for (const px of [-door / 2, door / 2]) {
+          const py = sy * lineY;
+          for (const q of ps) {
+            const xs = q.map((v) => v.x), ys = q.map((v) => v.y);
+            if (px > Math.min(...xs) && px < Math.max(...xs) && py > Math.min(...ys) && py < Math.max(...ys)) return false;
           }
-          return true;
-        };
-        expect(clear(boxes)).toBe(true);
-        expect(boxes.length).toBe(fixed.length + n * 4);
-        const shut = new Float32Array(boxes);
-        writeDoorLeafBoxes(kind, angle, 0, 0, shut);
-        expect(clear(shut)).toBe(false);
-      }
+        }
+        return true;
+      };
+      expect(clear(parts)).toBe(true);
+      expect(parts.length).toBe(fixed.length + n);
+      const shut = copy(parts);
+      writeDoorLeafParts(kind, 0, 0, shut);
+      expect(clear(shut)).toBe(false);
     });
   }
 
