@@ -230,6 +230,12 @@ type BBox = readonly [number, number, number, number];
 interface StructureBShape {
   readonly coreScale: number;
   readonly boxes: readonly BBox[];
+  /** A keep-clear ZONE round the parts (not solid): a pointy-top hex with
+   *  this inradius, centred on the kind (the freight dock's apron). */
+  readonly apronInradius?: number;
+  /** Crane pivots, `[x, y]` Y DOWN like `boxes`: each sits on a crane base
+   *  box's centre (the freight dock's two cranes, 360° each). */
+  readonly cranes?: readonly (readonly [number, number])[];
 }
 
 /** S2a, the power family. Art, sockets and the hologram still follow the
@@ -241,7 +247,43 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
+  // S8a, the freight dock (`span11.json`): today's dock at half size is the
+  // island (core), three tubs with their gauge rings, two crane bases. The
+  // whole slot inside the keep line (inradius 650 − 130) is the apron.
+  // span11's two arm-tip boxes are left out: the arm is the crane rig
+  // (moving, cosmetic), so a fixed solid at its drawn tip would block the
+  // apron ships park on.
+  freight_dock: {
+    coreScale: 0.5,
+    boxes: [[-161, -279, -32, -150], [-195, -313, 2, -116], [32, -279, 161, -150], [-2, -313, 195, -116],
+      [-64, 139, 64, 268], [-99, 105, 99, 302], [-327, -48, -230, 48], [230, -48, 327, 48]],
+    apronInradius: 520,
+    cranes: [[-278.5, 0], [278.5, 0]],
+  },
 });
+
+/** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
+ *  in the kind frame (game space, Y up), CCW from the top vertex; null
+ *  without one. Fresh array. Inert until the dock's live slice. */
+export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
+  const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
+  if (r === undefined) return null;
+  const R = r / (Math.sqrt(3) / 2);
+  const pts: OutlinePoint[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 3;
+    pts.push({ x: R * Math.cos(a), y: R * Math.sin(a) });
+  }
+  return pts;
+}
+
+/** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
+ *  per crane; empty without cranes. Fresh array. Inert until the dock's
+ *  crane slice. */
+export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
+  const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
+  return c === undefined ? [] : c.map(([x, y]) => ({ x, y: -y }));
+}
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them). Empty until the footprint slices flip each kind,
