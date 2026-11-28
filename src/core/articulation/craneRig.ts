@@ -10,72 +10,24 @@
  * uses. Angles: `a` -> `(cos a, sin a)` (same as `ik.ts`).
  */
 import { FREIGHT_DOCK, structureFootprintHalf, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
-import { STRUCTURE_B_SHAPES_LIVE, structureBApron, structureBCranes } from '../../shared-types/structureKinds/outline.js';
+import { structureBApron, structureBCranes } from '../../shared-types/structureKinds/outline.js';
 import { box, type ClipDef, type PartDef, type RigDef } from './rig.js';
 
 // ── dock-crane (freight_dock) ────────────────────────────────────────────────
 //
-// Structure shapes S8b: the dock is option B now (`STRUCTURE_B_SHAPES_LIVE`):
-// today's dock at half size is the island, two crane bases sit at its short
-// ends and the whole hex round it is the APRON (`structureBApron`, inradius
-// 520) ships park on. Its bay is that apron, served by TWO arms (see "Apron
-// bays" below); there is no pad, lip or open edge. The notes from here to
-// "Crane bays" describe the pad bay the Capital still uses.
+// Structure shapes S8b: the freight dock is option B (`STRUCTURE_B_SHAPES`):
+// today's dock at half size is the island, three tubs and two crane bases sit
+// round it, and the whole hex round them is the APRON (`structureBApron`,
+// inradius 520, a pointy-top hex inside the slot's keep line) ships park on.
+// The apron is a zone, never solid: the parts are the collider
+// (`structureColliderPolygons`). The bay is that apron, served by TWO arms,
+// one on each crane base (`structureBCranes`). It is the only crane
+// building: structure-shapes S9 (owner decision 8) took the Capital's bay
+// (it takes cargo by hover drop, `takesHoverDeposit`).
 //
-// Medium dock (structure-restyle 2c++, Ladder A "M"): the footprint comes from
-// the kind catalogue (`FREIGHT_DOCK.footprint`, 1000 × 400, half extents
-// 500 × 200), so the server collider, outline, art and this rig all follow
-// one size source. The footprint is SOLID (plane layer, collides), so the
-// loading pad is OUTSIDE it, beyond the dock's open long edge. Host frame is
-// game space, y-up.
-//
-// Open side = +y. Evidence: style C `dock()` (structureStyleC.ts) draws in
-// pixi space (`outlinePx` maps game (x, y) -> (x, -y)); its open-edge hazard
-// strip and crane tower sit at pixi y < 0 (game +y), the dock house fills
-// the rest (game -y). The server has no berth side today.
-//
-// Pad (bay): 900 × 500 (x in ±450, 90 % of the dock width; y in 210..710):
-// a 10 u gap past the +y edge (y = 200), then 500 deep. Centre (0, 460).
-// A trader-hauler draws ≈ 136 long (extent 68) and ≈ 80 wide: three park
-// side by side nose-in with room between (3 × 80 ≪ 900), or one ship up to
-// ~850 long broadside.
-//
-// Deposit relation: `DOCK_DEPOSIT_RANGE` (below) is the freight dock's own
-// deposit circle around its CENTRE: the far apron corners (±462, 722) are
-// ≈ 857 out, so 900 covers the whole pad. `StorageService.depositRangeOf`
-// uses it for docks; other storage keeps `DEPOSIT_RANGE` (400).
-//
-// Crane: the pivot is the centre of the crane tower on the roof, 60 in from
-// the open edge, at its middle: (0, 140). Boom 390 + jib 390: max reach 780;
-// the jib may fold right over its boom (limits 0 .. 2π, see the path note at
-// CRANE_IK), so there is no minimum reach. The far corners (±450, 710) are
-// ≈ 726 from the pivot (54 spare), so the whole pad is in reach. Boom limits
-// -2.8 .. 2.4 about the plinth's +π/2 facing. The elbow folds to whichever
-// side keeps it out over the pad (swing side +y); for a target just off the
-// open edge in front of the tower the boom lies almost flat over the roof
-// strip, the jib folded back down to the target.
-// Stowed (rest): boom along the roof toward -x (shoulder +π/2, elbow at
-// (-390, 140), inside the ±500 width), jib folded back over it (elbow 3.0)
-// so the clamp tucks INTO the dock, ≈ 55 below the pivot: every part origin
-// sits inside the footprint.
-//
-// The `lip` under-layer part is the painted landing apron: the pad floor
-// (pad + 12 margin on x and at the far end), from the open edge out to
-// y = 722. Cosmetic, no collider; the arm parts are over-layer cosmetic.
-
-// ── Crane bays: one spec per kind (structure-restyle 3i) ─────────────────────
-//
-// "A structure with a crane bay" = a kind whose `keepClear` pad (beyond its
-// open +y edge) is served by the crane rig. Per kind only the host geometry
-// differs: the open edge (footprint half height), the crane tower's inset
-// from it and its x. The arm (boom, jib, clamp), its clips and the service
-// rule are the same everywhere. The server finds a bay with `craneBayFor`,
-// tests a ship with `inCraneBay`; the rig is built by `craneRigDef`.
-//
-// structure-shapes S9 (owner decision 8): the Capital lost its crane bay and
-// takes cargo by hover drop, like a Cargo Bay or a Storage Vault
-// (`takesHoverDeposit`, server/cargo/storageReach.ts). The freight dock is the
-// only crane building.
+// The server finds a bay with `craneBayFor`, tests a ship with
+// `inCraneBay`, picks the arm with `craneArmNearest`; the rig is built by
+// `craneRigDef`.
 
 /** One crane arm on a bay (host frame). Its parts are `plinth`, `boom`,
  *  `jib`, `clamp` + `suffix`, its clips `arm` + `suffix` + `-reach` /
@@ -106,30 +58,24 @@ export interface CraneArm {
 export interface CraneBay {
   readonly kindId: string;
   readonly rigId: string;
-  /** Host footprint half extents; a pad bay's open edge is y = +halfH. */
+  /** Host footprint half extents (the parts' bbox). */
   readonly halfW: number;
   readonly halfH: number;
-  /** The first arm's pivot (a pad bay: the roof tower's centre,
-   *  `towerInset` in from the open edge). */
+  /** The first arm's pivot; `towerInset` = halfH − pivotY. */
   readonly towerInset: number;
   readonly pivotX: number;
   readonly pivotY: number;
-  /** The arms (one on a pad bay, two on the dock's apron). */
+  /** The arms (two on the dock's apron). */
   readonly arms: readonly CraneArm[];
-  /** > 0: an APRON bay, a pointy-top hex of this inradius round the host
-   *  centre (no pad box, no lip). 0: a pad bay (the box below). */
+  /** The apron: a pointy-top hex of this inradius round the host centre. */
   readonly apronInradius: number;
-  /** Pad bay: the pad (the kind's `keepClear` box), centre and half extents.
-   *  Apron bay: (cx, cy) is the park point (where a convoy hauler parks,
-   *  `craneBayWorldCentre`), the half extents the apron's bbox. */
+  /** (cx, cy): the park point (where a convoy hauler parks,
+   *  `craneBayWorldCentre`); the half extents: the apron's bbox. */
   readonly cx: number;
   readonly cy: number;
   readonly padHalfW: number;
   readonly padHalfH: number;
 }
-
-/** A pad bay's arm: boom and jib 390 each. */
-const ARM_LEN = 390;
 
 function arm(
   suffix: string, pivotX: number, pivotY: number, facing: number, len: number,
@@ -142,24 +88,10 @@ function arm(
   };
 }
 
-/** A bay from the kind catalogue: its `keepClear` box IS the pad (ONE
- *  definition, so the crane, the bay rule and placement agree). One arm. */
-function craneBayOf(kind: StructureKind, rigId: string, towerInset: number, pivotX: number): CraneBay {
-  const pad = kind.keepClear;
-  if (pad === undefined) throw new Error(`crane bay ${kind.id}: the kind has no keepClear pad`);
-  const halfH = kind.footprint.h / 2;
-  const pivotY = halfH - towerInset;
-  return {
-    kindId: kind.id, rigId, halfW: kind.footprint.w / 2, halfH, towerInset, pivotX, pivotY,
-    arms: [arm('', pivotX, pivotY, Math.PI / 2, ARM_LEN, -2.8, 2.4, Math.PI / 2, 0, 0, 1)],
-    apronInradius: 0, cx: pad.cx, cy: pad.cy, padHalfW: pad.w / 2, padHalfH: pad.h / 2,
-  };
-}
-
 // ── Apron bays (structure shapes S8b) ────────────────────────────────────────
 //
-// A live option-B kind with an apron and crane pivots (the freight dock): the
-// bay is the apron hex, one arm per pivot. Arms 430 + 430 = 860: each reaches
+// A kind with an option-B apron and crane pivots (the freight dock): the bay
+// is the apron hex, one arm per pivot. Arms 430 + 430 = 860: each reaches
 // the whole apron, edge to edge (the far corner (520, 300) is 853 from the
 // pivot (-278.5, 0)), so either arm can serve any ship. 360° each (boom
 // limits ±π about the plinth, which faces OUT from the island: left arm π,
@@ -168,7 +100,7 @@ function craneBayOf(kind: StructureKind, rigId: string, towerInset: number, pivo
 // axis, the jib folded over it (the arms are a half turn apart, so the
 // stowed booms run parallel, ≈ 110 apart, and never cross). READY: the boom
 // out across the apron's side (left arm +y, right arm −y), jib still folded,
-// as on a pad bay. One ship at a time today (one clip record per structure
+// as the old pad bay's. One ship at a time today (one clip record per structure
 // on the wire): the server serves with the arm nearer the ship
 // (`craneArmNearest`). The park point (0, 460) is the open strip past the
 // top tubs (they end at y 313; the inset apron reaches y 554 there).
@@ -176,11 +108,10 @@ function craneBayOf(kind: StructureKind, rigId: string, towerInset: number, pivo
 const APRON_ARM_LEN = 430;
 const STOW_TILT = 0.2;
 
-function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay | null {
-  if (!(STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(kind.id)) return null;
+function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay {
   const apron = structureBApron(kind.id);
   const pivots = structureBCranes(kind.id);
-  if (apron === null || pivots.length === 0) return null;
+  if (apron === null || pivots.length === 0) throw new Error(`crane bay ${kind.id}: no option-B apron or crane pivots`);
   const inradius = Math.abs(apron[1]!.x);
   const half = structureFootprintHalf(kind.id);
   const arms = pivots.map((p, i) => {
@@ -196,9 +127,8 @@ function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay | null {
   };
 }
 
-/** The freight dock's bay: the option-B apron with two arms (S8b); a pad bay
- *  (tower centred, 60 in) only while its B shape is not live. */
-export const FREIGHT_DOCK_BAY: CraneBay = craneBayOfApron(FREIGHT_DOCK, 'dock-crane') ?? craneBayOf(FREIGHT_DOCK, 'dock-crane', 60, 0);
+/** The freight dock's bay: the option-B apron with two arms (S8b). */
+export const FREIGHT_DOCK_BAY: CraneBay = craneBayOfApron(FREIGHT_DOCK, 'dock-crane');
 /** Every kind with a crane bay. */
 export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY];
 
@@ -232,34 +162,32 @@ export function craneBayFor(kindId: string): CraneBay | null {
 
 export const FREIGHT_DOCK_HALF_W = FREIGHT_DOCK_BAY.halfW;
 export const FREIGHT_DOCK_HALF_H = FREIGHT_DOCK_BAY.halfH;
-/** Crane pivot inset from the open edge: the roof tower's centre. */
+/** The first arm's pivot inset from the footprint's +y edge. */
 export const DOCK_CRANE_TOWER_INSET = FREIGHT_DOCK_BAY.towerInset;
 export const DOCK_CRANE_PIVOT_X = FREIGHT_DOCK_BAY.pivotX;
 export const DOCK_CRANE_PIVOT_Y = FREIGHT_DOCK_BAY.pivotY;
-/** The dock's arm lengths (each arm; a pad bay's are 390). */
+/** The dock's arm lengths (each arm). */
 export const DOCK_CRANE_BOOM = FREIGHT_DOCK_BAY.arms[0]!.boom;
 export const DOCK_CRANE_JIB = FREIGHT_DOCK_BAY.arms[0]!.jib;
-/** The dock's apron bbox half extents (a pad bay: its pad's). */
+/** The dock's apron bbox half extents. */
 export const DOCK_BAY_HALF_W = FREIGHT_DOCK_BAY.padHalfW;
 export const DOCK_BAY_HALF_H = FREIGHT_DOCK_BAY.padHalfH;
 /** The dock's park point in its host frame (game units, y-up): on the apron. */
 export const DOCK_BAY_CX = FREIGHT_DOCK_BAY.cx;
 export const DOCK_BAY_CY = FREIGHT_DOCK_BAY.cy;
-/** Gap between a bay's open (+y) edge and its pad's near edge (10). */
-const bayGap = (b: CraneBay): number => b.cy - b.padHalfH - b.halfH;
 /** Clip reach / retract time: ~1 s of game time. */
 export const DOCK_CRANE_REACH_TICKS = 60;
 
 // ── Bay service rule: "stop = go" (structure-restyle 3a) ─────────────────────
 //
-// A ship is served when its centre is on the pad and it has come to rest.
+// A ship is served when its centre is on the apron and it has come to rest.
 // These are pure host-frame helpers; the server (3b) transforms the ship into
 // the dock's frame and calls them.
 
-/** Inset from the pad edge a ship's centre must clear to count as parked.
+/** Inset from the apron edge a ship's centre must clear to count as parked.
  *  40 = half a trader-hauler's beam (≈ 80 wide): a centre that far in puts
- *  most of the hull on the pad, so a ship nosing the edge or drifting off it
- *  is not served, while the pad still holds three haulers side by side. */
+ *  most of the hull on the apron, so a ship nosing the edge or drifting off
+ *  it is not served. */
 export const DOCK_BAY_INSET = 40;
 
 /** True when host-frame point (lx, ly) is on the freight dock's apron, at
@@ -269,23 +197,18 @@ export function inDockBay(lx: number, ly: number): boolean {
 }
 
 /** The same rule on any kind's bay (`craneBayFor`): host-frame point
- *  (lx, ly) on `bay`'s pad (or apron), at least `DOCK_BAY_INSET` inside
- *  its edges. */
+ *  (lx, ly) on `bay`'s apron, at least `DOCK_BAY_INSET` inside its edges. */
 export function inCraneBay(bay: CraneBay, lx: number, ly: number): boolean {
   return onCraneBayArea(bay, lx, ly, DOCK_BAY_INSET);
 }
 
-/** Host-frame point (lx, ly) at least `inset` inside `bay`'s area: a pad
- *  bay's axis-aligned box, or an apron bay's pointy-top hex (flat sides at
- *  x = ±inradius). The island and crane bases inside the apron are solid, so
- *  no ship centre is ever on them. Alloc-free. */
+/** Host-frame point (lx, ly) at least `inset` inside `bay`'s apron, a
+ *  pointy-top hex (flat sides at x = ±inradius). The island, tubs and crane
+ *  bases inside it are solid, so no ship centre is ever on them. Alloc-free. */
 export function onCraneBayArea(bay: CraneBay, lx: number, ly: number, inset: number): boolean {
-  if (bay.apronInradius > 0) {
-    const r = bay.apronInradius - inset;
-    const ax = Math.abs(lx);
-    return ax <= r && ax * 0.5 + Math.abs(ly) * (Math.sqrt(3) / 2) <= r;
-  }
-  return Math.abs(lx - bay.cx) <= bay.padHalfW - inset && Math.abs(ly - bay.cy) <= bay.padHalfH - inset;
+  const r = bay.apronInradius - inset;
+  const ax = Math.abs(lx);
+  return ax <= r && ax * 0.5 + Math.abs(ly) * (Math.sqrt(3) / 2) <= r;
 }
 
 /** structure-restyle 3h — the world centre of `bay` on a host at (x, y)
@@ -316,9 +239,9 @@ export function onStructureCraneBay(
 /** Speed (game units / s) below which a ship on the bay counts as stopped.
  *  Ship top speeds run 420 (trader-hauler) .. 950; the helm's own "arrived"
  *  gate is 5 % of top speed (21 .. 48). 25 is met by a ship hovering on the
- *  pad (linear damping 0.45 takes a hauler from full speed to 25 in ≈ 6 s
- *  hands-off, faster on reverse thrust), but a ship crossing the 500-deep pad
- *  at 25 would take 20 s: nothing flying through qualifies. Fixed, the same
+ *  apron (linear damping 0.45 takes a hauler from full speed to 25 in ≈ 6 s
+ *  hands-off, faster on reverse thrust), but a ship crossing the apron
+ *  (≈ 1000 across) at 25 would take 20 s: nothing flying through qualifies. Fixed, the same
  *  for every ship. */
 export const DOCK_STILL_SPEED = 25;
 
@@ -347,16 +270,9 @@ export function dockUnloadHoldTicks(load: number, capacity: number): number {
   return Math.round(DOCK_UNLOAD_HOLD_MIN_TICKS + DOCK_UNLOAD_HOLD_LOAD_TICKS * f);
 }
 const JIB_FOLD = 3.0;
-const APRON_MARGIN = 12;
-/** How far a bay's area reaches from its host centre: an apron's corner, or
- *  a pad's far corner with the painted margin. */
-function bayFarReach(b: CraneBay): number {
-  if (b.apronInradius > 0) return b.apronInradius / (Math.sqrt(3) / 2);
-  return Math.hypot(Math.abs(b.cx) + b.padHalfW + APRON_MARGIN, b.cy + b.padHalfH + APRON_MARGIN);
-}
 /** A freight dock's deposit circle (around its centre): covers the whole
- *  apron, rounded up to 50 (= 650 for the option-B apron, inradius 520). */
-export const DOCK_DEPOSIT_RANGE = Math.ceil(bayFarReach(FREIGHT_DOCK_BAY) / 50) * 50;
+ *  apron (its corner), rounded up to 50 (= 650 for inradius 520). */
+export const DOCK_DEPOSIT_RANGE = Math.ceil(FREIGHT_DOCK_BAY.apronInradius / (Math.sqrt(3) / 2) / 50) * 50;
 
 const lockedHinge = { type: 'hinge', min: 0, max: 0 } as const;
 
@@ -390,33 +306,20 @@ function armParts(a: CraneArm): PartDef[] {
   ];
 }
 
-/** The crane parts on `bay`: a pad bay's painted apron under its pad, then
- *  every arm. An apron bay has no lip (the dock art paints the apron). */
+/** The crane parts on `bay`: every arm (the dock art paints the apron:
+ *  `structureDeckZones.ts`). */
 function craneParts(bay: CraneBay): readonly PartDef[] {
-  const gap = bayGap(bay);
-  const lip: PartDef[] = bay.apronInradius > 0 ? [] : [
-    // Under band: the painted landing apron over the bay floor, from the open
-    // (+y) edge outward (no collider, no motion).
-    {
-      id: 'lip', parent: null, anchorX: 0, anchorY: bay.halfH,
-      joint: lockedHinge, rest: 0, layer: 'under', kind: 'cosmetic',
-      outline: box(
-        bay.cx - bay.padHalfW - APRON_MARGIN, 0,
-        bay.cx + bay.padHalfW + APRON_MARGIN, gap + 2 * bay.padHalfH + APRON_MARGIN,
-      ),
-    },
-  ];
-  return [...lip, ...bay.arms.flatMap(armParts)];
+  return bay.arms.flatMap(armParts);
 }
 
 // Path (structure-restyle 2g). A crane never passes through its own dock:
-//  - swing side +y: per target the elbow takes the fold that puts it out over
-//    the pad (CCW for targets left of the pivot, CW right of it). A fixed fold
+//  - swing side out from the island: per target the elbow takes the fold that
+//    puts it out over the apron, away from the island. A fixed fold
 //    sent the boom back across the roof for targets on the other side;
 //  - the jib may slew over its boom (limits [0, 2π]), so going from the
 //    stowed CCW fold to a CW reach passes the fold (tip over the tower), never
-//    straight out (780 long always pokes past the apron or the dock);
-//  - a READY waypoint halfway: the boom first swings up from the roof to +y
+//    straight out (860 long always pokes past the apron);
+//  - a READY waypoint halfway: the boom first swings out from the island
 //    with the jib still folded, then reaches. A straight blend from the stow
 //    unfolded the jib while the boom swung, so the jib swept down through the
 //    dock house (the far-corner bug). READY's jib is `foldMirror`: on a CW

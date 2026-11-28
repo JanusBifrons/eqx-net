@@ -85,7 +85,7 @@ function build(kindId: string): BShapeArt | null {
   for (const part of parts) for (const p of part) { hw = Math.max(hw, Math.abs(p.x)); hh = Math.max(hh, Math.abs(p.y)); }
   const apron = structureBApron(kindId);
   return Object.freeze({
-    core, coreScale: shape.coreScale, tubs, craneBases, other,
+    core, coreScale: shape.coreScale ?? 1, tubs, craneBases, other,
     footprint: { w: 2 * hw, h: 2 * hh },
     apron: apron === null ? null : apron.map(toPx),
   });
