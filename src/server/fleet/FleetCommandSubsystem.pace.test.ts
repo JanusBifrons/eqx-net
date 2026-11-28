@@ -6,7 +6,9 @@
  * the speed it holds on thrust alone, #18). A paced ship's fraction is < 1, so
  * the AI pilot never boosts on that Move (`TravelMode.writeGoal` boosts only at
  * full). The factor stays on the ship, so the speed telegraph keeps it; a
- * single-ship Move or a group of one kind is not paced.
+ * single-ship Move or a group of one kind is not paced. A group Move's
+ * followers (form up, F3) hold their paced slot Move until the group arrives:
+ * read it from the status line.
  */
 import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
@@ -43,7 +45,7 @@ function harness() {
 }
 
 const speedOf = (sys: FleetCommandSubsystem, id: string): number =>
-  (sys.ordersOf(id)!.order as { kind: 'move'; speed: number }).speed;
+  (sys.statusFor('alice').find((s) => s.id === id)!.order as { kind: 'move'; speed: number }).speed;
 
 describe('FleetCommandSubsystem — group Move keeps pace (formations F1)', () => {
   it('a mixed fighter + destroyer Move flies both at the destroyer pace', () => {
