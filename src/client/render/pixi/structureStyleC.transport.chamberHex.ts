@@ -104,12 +104,13 @@ export function chamberLights(
 
 // ── The hex chamber's geometry ──────────────────────────────────────────────
 
-/** A slanted wall: its polygon, outward normal (angle and unit vector) and
- *  half its inner face's length. */
-interface HexWall { readonly pts: Pt[]; readonly ang: number; readonly nx: number; readonly ny: number; readonly half: number }
-/** A doorway stub: its polygon, the doorway side (Pixi ±1) and the x span of
- *  its inner face (on the floor edge). */
-interface HexStub { readonly pts: Pt[]; readonly sy: number; readonly ix0: number; readonly ix1: number }
+/** A slanted wall: its raised armour (`pts`, standing back TOWER_LIP from
+ *  the corner towers' outer faces), its low plinth (`plinth`, the part), outward normal (angle and unit vector) and half its inner
+ *  face's length. */
+interface HexWall { readonly pts: Pt[]; readonly plinth: Pt[]; readonly ang: number; readonly nx: number; readonly ny: number; readonly half: number }
+/** A doorway stub: its raised armour and plinth (as a wall's), the doorway
+ *  side (Pixi ±1) and the x span of its inner face (on the floor edge). */
+interface HexStub { readonly pts: Pt[]; readonly plinth: Pt[]; readonly sy: number; readonly ix0: number; readonly ix1: number }
 
 export interface HexChamberGeom extends ChamberLights {
   readonly ro: number;
@@ -151,10 +152,26 @@ function floorPlates(r: number, k: number): Pt[][] {
   return out;
 }
 
+/** `pts` cut `back` in from every corner tower's radial outer face. The
+ *  wall parts already end at those faces (`HEX_CHAMBER_PARTS`); the raised
+ *  armour stands TOWER_LIP back from them, like the towers' own, so the
+ *  radial cable socket plugs into a low lip and never sits under armour. */
+function endAtTowers(pts: Pt[], towers: readonly Pt[], half: number, back: number): Pt[] {
+  let out = pts;
+  for (const [x, y] of towers) {
+    const l = Math.hypot(x, y);
+    out = clipHalf(out, x / l, y / l, l + half - back);
+  }
+  return out;
+}
+
 /** The hex chamber of `r` (floor inradius), `ro` (hull inradius), `post`,
  *  `door` (cold: built once per kind). */
 export function hexChamberGeom(r: number, ro: number, post: number, door: number): HexChamberGeom {
-  const k = post / 80, nT = HEX_TOWER_CENTERS.length;
+  const k = post / 80, nT = HEX_TOWER_CENTERS.length, lip = TOWER_LIP * k;
+  const towers = HEX_TOWER_CENTERS.map(([x, y]) => [x, -y] as const);
+  const cut = (pts: Pt[]): { pts: Pt[]; plinth: Pt[] } =>
+    ({ pts: endAtTowers(pts, towers, post / 2, lip), plinth: pts });
   const solid = HEX_CHAMBER_PARTS.slice(0, HEX_CHAMBER_PARTS.length - nT);
   const walls: HexWall[] = [];
   const stubs: HexStub[] = [];
@@ -164,20 +181,19 @@ export function hexChamberGeom(r: number, ro: number, post: number, door: number
     if (pts.every(([, y]) => Math.abs(y) >= r - 0.5)) {
       // A doorway stub: wholly in a flat ±y side.
       const xs = inner.map(([x]) => x);
-      stubs.push({ pts, sy: Math.sign(pts[0]![1]), ix0: Math.min(...xs), ix1: Math.max(...xs) });
+      stubs.push({ ...cut(pts), sy: Math.sign(pts[0]![1]), ix0: Math.min(...xs), ix1: Math.max(...xs) });
       continue;
     }
     let cx = 0, cy = 0;
     for (const [x, y] of pts) { cx += x; cy += y; }
     const ang = Math.atan2(cy, cx), nx = Math.cos(ang), ny = Math.sin(ang);
-    walls.push({ pts, ang, nx, ny, half: r / SQRT3 });
+    walls.push({ ...cut(pts), ang, nx, ny, half: r / SQRT3 });
   }
   // Status strip on the inner face of each slanted wall, clear of the towers.
   const wallStrips = walls.map((w) => {
     const tx = -w.ny, ty = w.nx, run = w.half * 0.66;
     return clipHalf(clipHalf(stripe(w.pts, w.ang, r + 13 * k, 6 * k), tx, ty, run), -tx, -ty, run);
   });
-  const towers = HEX_TOWER_CENTERS.map(([x, y]) => [x, -y] as const);
   const lights = chamberLights(r, post, ro, door, towers, wallStrips);
   return {
     ...lights, ro, walls, stubs,
@@ -205,19 +221,22 @@ export function hexFloor(c: StyleCtx, g: HexChamberGeom): void {
   for (const seg of ringSegs(0, 0, r * 0.4, r * 0.41, 24, 0.04)) poly(c, seg, FLOOR_PAINT, 'mark', 0, 0.3);
 }
 
-/** The four slanted walls (dark armour, worn trim on the keep line, rivets
+/** The four slanted walls (a low plinth to the towers' faces, dark armour
+ *  standing back TOWER_LIP from them, worn trim on the keep line, rivets
  *  down the middle) and the four doorway stubs, each carrying the pocket
  *  slot its blast-door leaf slides into. */
 export function hexWalls(c: StyleCtx, g: HexChamberGeom): void {
   const { r, ro, band, k } = g;
   let salt = 61;
   for (const w of g.walls) {
+    poly(c, w.plinth, SLAB_DARK, 'metal', 4, 1);
     const body = core(c, w.pts, SLAB_DARK, 22, w.ang);
     wornStripe(c, body, w.ang, ro - 14 * k, 8 * k, salt++);
     const m = (r + ro) / 2 + 4 * k, run = w.half * 0.62, tx = -w.ny, ty = w.nx;
     rivets(c, [w.nx * m - tx * run, w.ny * m - ty * run], [w.nx * m + tx * run, w.ny * m + ty * run], 16 * k, 1.8 * k);
   }
   for (const s of g.stubs) {
+    poly(c, s.plinth, SLAB_DARK, 'metal', 4, 1);
     const body = core(c, s.pts, SLAB_DARK, 22, Math.PI / 2);
     const dy = s.sy * band;
     wornStripe(c, body, Math.PI / 2, s.sy * (ro - 10 * k), 7 * k, salt++);

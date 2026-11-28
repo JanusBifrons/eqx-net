@@ -80,9 +80,48 @@ function towerPart(cx: number, cy: number): ReadonlyArray<Pt> {
   ]);
 }
 
+/** How far a ray from a corner tower's centre along the unit (nx, ny)
+ *  runs before it leaves the tower (its chamfered square, `towerPart`): the
+ *  radial cable socket sits there, on the tower's outer hull. 40 straight out
+ *  at the ±x towers; past the flat face at the slanted ones. */
+export function hexTowerReach(nx: number, ny: number): number {
+  const h = HEX_TOWER_SIDE / 2, ax = Math.abs(nx), ay = Math.abs(ny);
+  const cut = (2 * h - HEX_TOWER_CHAMFER) / (ax + ay);
+  return Math.min(ax > 0 ? h / ax : Infinity, ay > 0 ? h / ay : Infinity, cut);
+}
+
+/** Keep the side of `poly` where n · p ≤ d (Sutherland–Hodgman, one plane). */
+function clipPlane(poly: ReadonlyArray<{ x: number; y: number }>, nx: number, ny: number, d: number): Array<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const sa = nx * a.x + ny * a.y - d, sb = nx * b.x + ny * b.y - d;
+    if (sa <= 0) out.push(a);
+    if ((sa <= 0) !== (sb <= 0)) {
+      const t = sa / (sa - sb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+
+/** A wall part ended at the corner towers: cut at each tower's radial outer
+ *  face (ring + half the side). The hull hex's corners (599 u) lie past the
+ *  towers (582 u), so an uncut wall would poke a thin tip out beyond its
+ *  tower, over the tower's radial cable socket. */
+function endAtTowers(poly: ReadonlyArray<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+  let out = poly.slice();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    out = clipPlane(out, Math.cos(a), Math.sin(a), HEX_TOWER_RING + HEX_TOWER_SIDE / 2);
+  }
+  return out;
+}
+
 /** The hex chamber's solid parts, kind frame, every one convex and CCW: the
  *  four slanted walls, the four door-side stubs (doorway edge to the hex
- *  corner) and the six towers. THE one source: the B shape table
+ *  corner), each ended at the corner towers (`endAtTowers`), and the six
+ *  towers. THE one source: the B shape table
  *  (`outline.ts`), the collider (`gateColliderParts`) and the hit parts all
  *  read it. Symmetric about both axes, so a build mirror changes nothing. */
 export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
@@ -97,9 +136,9 @@ export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
       const [ix, ox] = i === 1 ? [i0.x, o0.x] : [i1.x, o1.x];
       const right = [{ x: d, y: s * ri }, { x: ix, y: s * ri }, { x: ox, y: s * ro }, { x: d, y: s * ro }];
       const left = right.map((p) => ({ x: -p.x, y: p.y }));
-      for (const poly of [right, left]) out.push(freeze(ccw(poly)));
+      for (const poly of [right, left]) out.push(freeze(ccw(endAtTowers(poly))));
     } else {
-      out.push(freeze(ccw([i0, o0, o1, i1])));
+      out.push(freeze(ccw(endAtTowers([i0, o0, o1, i1]))));
     }
   }
   for (const [x, y] of HEX_TOWER_CENTERS) out.push(towerPart(x, y));

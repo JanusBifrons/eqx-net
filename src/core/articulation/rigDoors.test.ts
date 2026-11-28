@@ -301,8 +301,10 @@ describe('tp-doors (teleporter chamber)', () => {
     } else {
       // D1: the hex stubs and towers are polygons (`HEX_CHAMBER_PARTS`).
       const parts = gateColliderParts(kind)!;
-      const onBand = (v: Vec2): boolean => Math.abs(Math.abs(v.y) - r) < 1e-9 || Math.abs(Math.abs(v.y) - half) < 1e-9;
-      const stubs = parts.filter((p) => p.length === 4 && p.every(onBand) && p.some((v) => Math.abs(Math.abs(v.x) - door) < 1e-9));
+      // A stub lies wholly in a flat ±y side, between the floor edge and the
+      // keep line (its corner end cut at the tower: 5 vertices).
+      const inSide = (v: Vec2): boolean => Math.abs(v.y) >= r - 1e-9 && Math.abs(v.y) <= half + 1e-9;
+      const stubs = parts.filter((p) => p.length < 8 && p.every(inSide) && p.some((v) => Math.abs(Math.abs(v.x) - door) < 1e-9));
       const towers = parts.filter((p) => p.length === 8);
       /** Box `b` lies inside convex CCW polygon `poly`. */
       const boxIn = (b: Box, poly: ReadonlyArray<Vec2>): boolean => {
