@@ -36,6 +36,8 @@ import { HEX_DIRS, hexCornerInto, type HexPoint } from '../hex/hex.js';
 import { DECK_HEX_SIZE, deckHexCentreInto, plateHexes, plateOfHexInto, type PlateIndex } from '../hex/plates.js';
 import type { DeckSnap } from '../hex/deckSnap.js';
 import { snapPlacementToDeck } from '../structures/deckPlacement.js';
+import { segmentHitsGridNodeBox, segmentIntersectsOrientedBox } from '../structures/gridNodeBox.js';
+import { gridNodePadBox } from '../structures/cableCurve.js';
 import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND, DECK_LINK_ON_PLATE, deckLinkKind } from '../structures/deckLinks.js';
 import { DECK_ROAD_KIND } from '../structures/deckGateRoad.js';
 import type { GrownPlacement } from './growBuilder.js';
@@ -131,12 +133,24 @@ const MAX_WIDEN = 12;
 function clearBoundary(L: DeckLayout): Seam[] {
   for (let n = 0; n < MAX_WIDEN; n++) {
     const seams = boundarySeams(L);
-    const blocked = seams.find((s) => !postFits(L, s.a) || !postFits(L, s.b));
+    const blocked = seams.find((s) => !postFits(L, s.a) || !postFits(L, s.b) || !wallFits(L, s));
     if (blocked === undefined) return seams;
     plateOfHexInto(blocked.oq, blocked.or, plate);
     if (!L.layPlate(plate.i, plate.j)) return seams;
   }
   return boundarySeams(L);
+}
+
+/** Is seam `s`'s wall line clear of every placed box and landing pad (the
+ *  fence link's line-of-sight test)? A building wider than its hex (any
+ *  kind whose footprint pokes past a hex edge) blocks the seam it crosses. */
+function wallFits(L: DeckLayout, s: Seam): boolean {
+  for (const n of L.B.nodes.values()) {
+    if (segmentHitsGridNodeBox(s.a.x, s.a.y, s.b.x, s.b.y, n)) return false;
+    const pad = gridNodePadBox(n);
+    if (pad !== null && segmentIntersectsOrientedBox(s.a.x, s.a.y, s.b.x, s.b.y, pad.x, pad.y, pad.lhw, pad.lhh, pad.cos, pad.sin)) return false;
+  }
+  return true;
 }
 
 /** Would a post stand on corner `p` (placed and taken back)? */

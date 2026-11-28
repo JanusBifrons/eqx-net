@@ -117,6 +117,7 @@ describe('SelectionBracket', () => {
   // bracket must hug the structure's (quarter-turn) footprint box, as the pick does.
   describe('structures: the bracket hugs the footprint box, not the bounding radius', () => {
     const yard = (angle: number) => ({ x: -1488, y: -405, radius: 567, kind: 2, shipKind: 'shipyard', angle });
+    const YARD = structureFootprintHalf('shipyard');
     function drawnBox(b: SelectionBracket): { x0: number; x1: number; y0: number; y1: number } {
       const g = gfxOf(b);
       const pts = [...g.moveTo.mock.calls, ...g.lineTo.mock.calls] as [number, number][];
@@ -125,12 +126,12 @@ describe('SelectionBracket', () => {
       return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
     }
 
-    it('a Shipyard at default rotation: wide box, 960 x 600 plus the pad', () => {
+    it('a Shipyard at default rotation: its parts box (S5) plus the pad', () => {
       const m = mirror({ swarm: new Map([[7, yard(0)]]) as never });
       bracket.draw(m, new Set(), 'swarm-7', project, 1);
       const box = drawnBox(bracket);
-      expect(box.x1 - box.x0).toBeCloseTo(960 + 16);
-      expect(box.y1 - box.y0).toBeCloseTo(600 + 16);
+      expect(box.x1 - box.x0).toBeCloseTo(2 * YARD.hw + 16);
+      expect(box.y1 - box.y0).toBeCloseTo(2 * YARD.hh + 16);
       expect((box.x0 + box.x1) / 2).toBeCloseTo(-1488);
       expect((box.y0 + box.y1) / 2).toBeCloseTo(405); // pixiY = -gameY
     });
@@ -139,8 +140,8 @@ describe('SelectionBracket', () => {
       const m = mirror({ swarm: new Map([[7, yard(Math.PI / 2)]]) as never });
       bracket.draw(m, new Set(), 'swarm-7', project, 1);
       const box = drawnBox(bracket);
-      expect(box.x1 - box.x0).toBeCloseTo(600 + 16);
-      expect(box.y1 - box.y0).toBeCloseTo(960 + 16);
+      expect(box.x1 - box.x0).toBeCloseTo(2 * YARD.hh + 16);
+      expect(box.y1 - box.y0).toBeCloseTo(2 * YARD.hw + 16);
     });
   });
 
@@ -171,9 +172,9 @@ describe('SelectionBracket', () => {
     });
 
     it('a non-live kind keeps its catalogue footprint box', () => {
-      expect(STRUCTURE_B_SHAPES_LIVE.has('shipyard')).toBe(false);
-      const { w, h } = getStructureKind('shipyard').footprint;
-      resolveSelectable(at('shipyard', 0), 'swarm-3', out);
+      expect(STRUCTURE_B_SHAPES_LIVE.has('cargo_bay')).toBe(false);
+      const { w, h } = getStructureKind('cargo_bay').footprint;
+      resolveSelectable(at('cargo_bay', 0), 'swarm-3', out);
       expect([out.hw, out.hh]).toEqual([w / 2, h / 2]);
     });
   });

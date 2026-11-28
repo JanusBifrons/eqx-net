@@ -18,7 +18,7 @@ import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { structureArtCoreScale, withCoreParts } from './structurePartsArt.js';
-import { batteryBankParts, drawBankGauges, drawReactorGaugeDark, reactorParts, solarParts } from './structureStyleC.powerParts.js';
+import { batteryBankParts, drawBankGauges, drawReactorGaugeDark, reactorParts } from './structureStyleC.powerParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
@@ -442,7 +442,7 @@ export const kinds: StyleDrawerTable = {
   battery: powerStore,
   battery_bank: withCoreParts('battery_bank', batteryBank, batteryBankParts),
   reactor: withCoreParts('reactor', powerStation, reactorParts),
-  solar: withCoreParts('solar', solarArray, solarParts),
+  solar: solarArray,
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,
