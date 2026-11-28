@@ -18,6 +18,7 @@ import { SWARM_KIND_DRONE } from '../../../shared-types/swarmWireFormat.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF, SLOT_VX_OFF, SLOT_VY_OFF, SLOT_ANGLE_OFF, SLOT_ANGVEL_OFF } from '../../../shared-types/sabLayout.js';
 import { pilotKindFor, type FleetCommandSubsystem, type FleetPose, type FleetShipOrders } from '../../fleet/FleetCommandSubsystem.js';
 import { clearFleetOrder, defendAt, stepFleetPatrol } from '../../fleet/fleetShipOrders.js';
+import { followSquadLeader } from '../../fleet/squadFollowSlot.js';
 import type { SwarmEntityRecord, SwarmEntityRegistry } from '../../net/SwarmEntityRegistry.js';
 import type { TransitOrchestrator } from '../../transit/TransitOrchestrator.js';
 import type { ShipState } from '../schema/SectorState.js';
@@ -266,12 +267,7 @@ export class WingmanPilots {
       return;
     }
     const lead = fleet.squadFollowOf(id);
-    if (lead !== null && sq !== null && brain.setFlockFollow !== undefined) {
-      brain.setHunt?.(false);
-      brain.clearGuardPost?.();
-      brain.setFlockFollow(lead, sq.memberIds);
-      return;
-    }
+    if (lead !== null && sq !== null && brain.setFlockFollow !== undefined) { followSquadLeader(brain, lead, sq.memberIds, id, this.h.state().ships); return; }
     if (w.mode === 'hunt') { brain.setHunt?.(true); return; }
     brain.setHunt?.(false);
     const p = this.h.lingeringPoseCache.get(id);

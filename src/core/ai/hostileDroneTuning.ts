@@ -201,6 +201,9 @@ export const FLOCK_ACTIVITY_GAP_MUL = 2;
 /** A follower of a leader faster than the calm cruise flies this multiple of
  *  the leader's speed (capped at its top speed) so the pack closes up. */
 export const FLOCK_CATCH_UP = 1.25;
+/** Formation slots (F2b): a leader slower than this share of the
+ *  follower's cruise lays the slots out along its facing, not its drift. */
+export const FLOCK_SLOT_HEADING_MIN_FRAC = 0.1;
 
 // ── Combat context steering (AI steering plan slice 2c) ─────────────────
 /** Neighbours read per combat tick (nearest first). */

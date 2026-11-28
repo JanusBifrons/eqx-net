@@ -147,9 +147,10 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   2026-11-15): the guarded ship counts as a member of the squad escorting
   it, inside `ownedHullRetaliates`: a hit on it (an AI-flown hull, or the
   ship a pilot flies, by playerId) turns its escorts and its own squad; a
-  hit on an escort turns the guarded ship when an AI pilot flies it. No
-  formation shapes: `formation.ts` is gone and an old save's squad `shape`
-  is stripped on hydrate. Locks: `ownedShipsSquadPack.test.ts`,
+  hit on an escort turns the guarded ship when an AI pilot flies it.
+  Members hold formation slots on the leader ("Formation slots for
+  followers (F2b)", below); the old `formation.ts` is gone and an old
+  save's squad `shape` is stripped on hydrate. Locks: `ownedShipsSquadPack.test.ts`,
   `pilotLedSquad.test.ts`, `FleetCommandSubsystem.squads.test.ts`,
   `FleetCommandSubsystem.persist.test.ts`, `HostileDroneBehaviour.flock.test.ts`.
   Follow-up: a squad leader on a long Move flies full cruise / boost (not
@@ -202,9 +203,35 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     total until none is: a pair whose straight paths cross is always shorter
     swapped, so no two paths cross. `keepShape` keeps every offset, so its
     paths are parallel. All scratch is reused (`FleetSpreadScratch`, #14).
-    Flock followers are not shaped (a later slice). Lock:
+    The per-slot layout is `formationSlotOffset(k, spacing, shape)`, shared
+    with squad followers (below). Lock:
     `fleetSpreadMove.test.ts` (every shape, n = 1..10, two travel
     directions), `FleetCommandSubsystem.test.ts` (a group Move flies a wedge).
+  - **Formation slots for followers (F2b):** a squad member no longer herds
+    into the cohesion blob round its leader: it holds its own slot of the
+    default shape beside the MOVING leader. `followSquadLeader`
+    (`fleet/squadFollowSlot.ts`, called from `applyHullMode`) gives each
+    member `squadFollowSlot(...)`: the leader is slot 0, the other members
+    take slots 1, 2, ... in squad order, spaced by the largest member's
+    `flockSeparation`, laid out by `formationSlotOffset` (the same generator
+    as a group Move), as `{ along, across }` in the leader's travel frame.
+    It rides the existing contract: `setFlockFollow(leader, members, slot?)`
+    (absent = the old pack, byte-identical; Escort and the living-world
+    squads still pass none). In the brain, the flock mode (`modes/flockMode.ts`)
+    swaps cohesion + alignment for the slot when it has one: slot point =
+    leader pose + offset turned into the leader's travel frame (heading =
+    leader velocity, its facing while slower than
+    `FLOCK_SLOT_HEADING_MIN_FRAC` of the follower's cruise;
+    `flocking.ts` `formationSlotPoint`); wanted velocity = the leader's
+    velocity (feed-forward) + an arrive-to-slot correction (≤ the flock pace,
+    `brakingSpeed` to the slot) + the unchanged separation push, capped at
+    top speed, no boost. Single file round rock still wins. The panel's
+    "with its pack" gap is measured to the slot. `keepShape` has no fixed
+    layout, so its followers keep the pack. Lock:
+    `HostileDroneBehaviour.flockSlots.test.ts` (holds a slot through a 90°
+    turn at the leader's speed; the slotless pack does not),
+    `squadFollowSlot.test.ts`. Not yet: form up before the go (F3), the
+    picker (F4).
   - **Group Move pace (formations F1):** one Move to ships of different
     speeds flies the group at its slowest ship's NO-BOOST top speed
     (`makePilotHandling(...).cruiseSpeed`, upgrades in): each ship's speed
