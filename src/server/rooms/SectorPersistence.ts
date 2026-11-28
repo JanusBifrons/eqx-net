@@ -365,21 +365,17 @@ export class SectorPersistence {
           ? 'structure catalogue version mismatch — structures fresh-spawn'
           : 'structure catalogue version bump — flagged kinds wiped',
       );
-      // Deck only P ("refund and clear"): each wiped building's cost goes back
-      // to its owner's wallet, then the live version is stamped soon so the
-      // refund pays once.
-      const wallet = d.refundWallet?.() ?? null;
-      let refunded = 0;
+    }
+    // Deck only P ("refund and clear"): each wiped building's cost goes back
+    // to its owner's wallet — paid at the end of the hydrate, AFTER the
+    // live-stamped snapshot is written (see below), so a restart never pays twice.
+    const wallet = d.refundWallet?.() ?? null;
+    const refunds: Array<{ to: string; n: number }> = [];
+    if (wallet !== null) {
       for (const r of migration.dropped) {
         const to = walletOwnerOf(r.owner);
         const n = wipeRefund(r);
-        if (wallet === null || to === null || n === 0) continue;
-        wallet.credit(to, n, 'structure_wipe_refund');
-        refunded += n;
-      }
-      if (refunded > 0) {
-        d.logger.info({ sectorKey, refunded }, 'wiped structures refunded to their owners');
-        this.persistSoon();
+        if (to !== null && n > 0) refunds.push({ to, n });
       }
     }
     if (structures.length > 0) {
@@ -417,6 +413,15 @@ export class SectorPersistence {
       } catch (err) {
         d.logger.warn({ err, sectorKey }, 'wingman squad restore failed — partial hydrate');
       }
+    }
+    if (refunds.length > 0) {
+      // Once only: the save that stamps the live version goes first (queued
+      // ahead of the wallet ops on the one DB writer), then the credits. A crash
+      // between them loses the refund; it never mints a second one.
+      this.persist();
+      let refunded = 0;
+      for (const r of refunds) { wallet!.credit(r.to, r.n, 'structure_wipe_refund'); refunded += r.n; }
+      d.logger.info({ sectorKey, refunded }, 'wiped structures refunded to their owners');
     }
     d.logger.info(
       {

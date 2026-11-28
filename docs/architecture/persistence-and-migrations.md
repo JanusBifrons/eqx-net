@@ -236,9 +236,10 @@ deck-only move, "refund and clear"): each dropped row's credits go to its
 owner's wallet (`wipeRefund`: the kind's `constructionCost` when built or
 placed from a packed item, else the minerals delivered). An NPC owner has no
 wallet, and a sealed sandbox pays nothing. Version 24 wipes every kind: a base
-saved before it was laid off the hex deck. After a refund the hydrate calls
-`persistSoon`, so the live version is stamped about 2 s later and the wipe
-and its refund happen once; a crash inside that window repeats both. Locks:
+saved before it was laid off the hex deck. The refund is once only: at the end
+of the hydrate the live-stamped snapshot is written FIRST (queued ahead of the
+wallet ops on the one DB writer), then the credits are paid. A crash between
+the two loses the refund rather than paying it twice. Locks:
 `structureKindWipes.test.ts`, `SectorPersistence.structures.test.ts`.
 
 ## Limbo lane — RETIRED (Phase 5 / WS-B, 2026-06-14)
