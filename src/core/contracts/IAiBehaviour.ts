@@ -227,9 +227,11 @@ export interface IAiNeighbourQuery {
    * Fill `outIdx[0..n)` with the (at most `maxK`, and at most `outIdx.length`)
    * entries whose centre lies within `r` of (x, y), nearest first (ties by
    * lower index). `excludeId` skips that entry (pass the caller's own id).
-   * Returns n.
+   * `bySurface`: rank and range by the distance to each entry's hull circle
+   * (centre distance − radius), so a capital whose side is close beats a
+   * crowd of small hulls whose centres are nearer (hull avoidance). Returns n.
    */
-  queryNeighbours(x: number, y: number, r: number, maxK: number, outIdx: Int32Array, excludeId?: string): number;
+  queryNeighbours(x: number, y: number, r: number, maxK: number, outIdx: Int32Array, excludeId?: string, bySurface?: boolean): number;
   idAt(i: number): string;
   xAt(i: number): number;
   yAt(i: number): number;
@@ -250,6 +252,16 @@ export interface IAiNeighbourQuery {
 export interface FlockSlotOffset {
   along: number;
   across: number;
+  /** The group's travel heading (ship angle convention, `facingOf`): a
+   *  temporary squad's FIXED slot frame (F3), so the slots are laid along
+   *  the Move whatever the leader's nose or drift does (a battleship turning
+   *  and creeping round its turn swung a velocity frame to and fro). Absent
+   *  = the leader's velocity, or its facing while near-stopped. */
+  heading?: number | undefined;
+  /** Keep this far (u) from the LEADER's centre: its hull radius + the
+   *  follower's + a margin (`FLOCK_LEADER_CLEAR_SEP_FRAC`). A follower whose
+   *  straight line to the slot crosses it flies round. Absent = 0. */
+  leaderClear?: number | undefined;
 }
 
 /** Mutable pose buffer for `AiWorldView.resolveEntityInto` (caller-owned, so

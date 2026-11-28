@@ -4,16 +4,15 @@
  * This family's moving parts live only here; `rigs` and `rigOfKind` are
  * spread into the catalogue (`rigCatalogue.ts`). Kind -> family:
  * client/render/pixi/structureFamilies.ts (core never imports it).
+ *
+ * structure-shapes S9: none. The Capital lost its crane bay and takes cargo
+ * by hover drop, like a Cargo Bay; the freight dock is the only crane building.
  */
 import type { RigDef } from '../rig.js';
-import { CAPITAL_BAY, craneRigDef } from '../craneRig.js';
 import type { RigKindMap } from './rigFamily.js';
 
-/** The Capital's built-in crane bay (first load home): the shared crane arm. */
-export const CAPITAL_CRANE_DEF: RigDef = craneRigDef(CAPITAL_BAY);
-
 /** This family's rig defs. */
-export const rigs: readonly RigDef[] = [CAPITAL_CRANE_DEF];
+export const rigs: readonly RigDef[] = [];
 
 /** Structure kind id -> rig id, for this family's kinds. */
-export const rigOfKind: RigKindMap = { capital: 'capital-crane' };
+export const rigOfKind: RigKindMap = {};

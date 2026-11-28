@@ -7,7 +7,9 @@
 import type { FormUpWait } from '../../core/ai/formUpWait.js';
 import type { StatAlloc } from '../../core/leveling/shipStats.js';
 import type { ShipKind } from '../../shared-types/shipKinds/types.js';
-import type { FleetActivity, FleetMode, FleetOrder, FleetStance } from '../../shared-types/messages/fleetStatusMessages.js';
+import type {
+  FleetActivity, FleetFormationShape, FleetMode, FleetOrder, FleetStance,
+} from '../../shared-types/messages/fleetStatusMessages.js';
 import type { FleetPaced } from './fleetMovePace.js';
 import type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 
@@ -95,12 +97,20 @@ export interface FleetSquad {
    *  gone when the Move completes or a new order replaces it; never saved,
    *  never shown on the owner's panel. False for a player-made squad. */
   readonly temporary: boolean;
+  /** The formation its followers hold (formations F4: a temporary squad's
+   *  is the Move's picked shape); absent = `DEFAULT_GROUP_MOVE_SHAPE`. */
+  readonly shape?: FleetFormationShape;
+  /** A temporary squad's travel heading (leader -> Move goal, ship angle
+   *  convention): its slot frame while the leader holds (F3). */
+  readonly heading?: number | undefined;
 }
 
 /** A temporary squad's leader-wait (`core/ai/formUpWait.ts`) and what it
  *  reads: the formation spacing and the hold the room was last told. */
 export interface TempFormUp extends FormUpWait {
   spacing: number;
+  /** The last check's worst follower gap in its own spacings (`formUpGap`). */
+  gapSpacings: number;
   /** The leader was told to hold (speed 0) and not yet to go. */
   issuedHold: boolean;
 }
@@ -125,6 +135,9 @@ export interface SquadState extends FleetSquad {
   cmdWhole: boolean;
   /** A temporary squad's leader-wait; null for a player-made squad. */
   readonly formUp: TempFormUp | null;
+  /** Mutable: a pooled temporary squad takes each Move's shape and heading. */
+  shape?: FleetFormationShape;
+  heading?: number | undefined;
 }
 
 export const ROLE_NONE = 0;

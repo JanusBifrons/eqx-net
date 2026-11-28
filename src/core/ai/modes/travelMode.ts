@@ -4,7 +4,7 @@
  * arrive at the full cruise; a leg longer than `TRAVEL_LONG_LEG_GUARD_MUL`
  * guard radii asks for the top speed and lets the pilot boost (its own gate:
  * nose on course, a real speed gap, the pool pays), the old wingman's
- * long-leg rule. Arrived (inside `wingmanArrive`, nearly stopped: `isDone`)
+ * long-leg rule. Arrived (inside `moveArrive`, nearly stopped: `isDone`)
  * the brain guards the point. The course is the brain's shared fly-to (nav
  * routes live there).
  *
@@ -88,7 +88,7 @@ export class TravelMode implements IPilotMode {
    * while the pool pays) and does not stop to fight: it still picks a target
    * (its locks and trigger follow it) but fires only at one already in its
    * sights, never turning toward it or chasing. Arrived (inside
-   * `shipTuning.wingmanArrive`, nearly stopped) it guards the point
+   * `shipTuning.moveArrive`, nearly stopped) it guards the point
    * (`getTravelState` ⇒ arrived). Ends a hunt and the guard post (the
    * leash would hold it to the old post); a guard post, a hunt or a stop
    * ends the travel. Hold fire still wins (no target, no trigger).
@@ -137,13 +137,13 @@ export class TravelMode implements IPilotMode {
     this.leashY = ay + by * t;
   }
 
-  /** Arrived: inside `wingmanArrive` of the travel point, nearly stopped. */
+  /** Arrived: inside `moveArrive` of the travel point, nearly stopped. */
   isDone(ctx: PilotModeContext): boolean {
     const self = ctx.self;
     const t = shipTuning(ctx.kind);
     const dx = this.x - self.x;
     const dy = this.y - self.y;
-    return dx * dx + dy * dy <= t.wingmanArrive * t.wingmanArrive
+    return dx * dx + dy * dy <= t.moveArrive * t.moveArrive
       && Math.hypot(self.vx, self.vy) <= ctx.handling.maxSpeed * TRAVEL_ARRIVE_SPEED_FRAC;
   }
 

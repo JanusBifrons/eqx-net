@@ -59,4 +59,19 @@ describe('formUpWait — the squad leader-wait (formations F3)', () => {
     beginFormUp(w);
     expect(stepFormUp(w, 0, -1, SPACING, PACE)).toBe(false);
   });
+
+  it('a leader still turning onto the heading never holds, nor spends the budget; round, it holds if still scattered', () => {
+    const w = makeFormUpWait();
+    beginFormUp(w);
+    const gap = 3000;
+    const budgetMs = FORM_UP_TIMEOUT_MUL * (gap / PACE) * 1000;
+    expect(stepFormUp(w, 0, gap, SPACING, PACE, gap / SPACING, true), 'turning: goes').toBe(false);
+    expect(stepFormUp(w, budgetMs * 2, gap, SPACING, PACE, gap / SPACING, true)).toBe(false);
+    expect(stepFormUp(w, budgetMs * 2 + 500, gap, SPACING, PACE), 'round, scattered: holds (budget unspent)').toBe(true);
+    // Followers formed during the turn: no hold once round.
+    beginFormUp(w);
+    expect(stepFormUp(w, 0, gap, SPACING, PACE, gap / SPACING, true)).toBe(false);
+    expect(stepFormUp(w, 500, 10, SPACING, PACE, 10 / SPACING, true)).toBe(false);
+    expect(stepFormUp(w, 1000, 2 * SPACING, SPACING, PACE), 'formed while turning: goes').toBe(false);
+  });
 });

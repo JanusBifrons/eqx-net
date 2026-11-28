@@ -3,14 +3,20 @@
  * slot in its leader's travel frame, from the ONE group-Move slot generator
  * (`formationSlotOffset`, `fleetSpreadMove.ts`). The leader is slot 0; the
  * other members take slots 1, 2, ... in squad order, so a wedge's rank-1 pair
- * is the first two followers. Spacing is the largest member's
- * `flockSeparation`, as a group Move (#18). The AI pilot brain holds the slot
- * beside the moving leader (`IAiBehaviour.setFlockFollow` `slot`).
+ * is the first two followers. Each slot is sized by ITS ship
+ * (`flockSeparation`, #18) and neighbouring slots sit the mean of their two
+ * sizes apart, as a group Move: a fighter beside a battleship sits just clear
+ * of it, not a battleship spacing out. The AI pilot brain holds the slot
+ * beside the moving leader (`IAiBehaviour.setFlockFollow` `slot`); a
+ * temporary squad's travel `heading` rides the slot, so the formation is laid
+ * along the Move (formations F3), and each slot carries how far to keep
+ * clear of the leader's hull (`leaderClear`).
  *
  * Event-driven (a squad's roles applied), never per tick; the result is a
  * reused scratch (#14): pass it on at once (the brain copies it).
  */
 import type { FlockSlotOffset, IAiBehaviour } from '../../core/contracts/IAiBehaviour.js';
+import { FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import { DEFAULT_GROUP_MOVE_SHAPE, formationSlotOffset, type FleetFormationShape } from './fleetSpreadMove.js';
@@ -21,34 +27,70 @@ export interface SquadShipKinds {
 }
 
 const scratch: FlockSlotOffset = { along: 0, across: 0 };
+let sizes = new Float64Array(32);
+
+/**
+ * Each squad slot's ship size into `out` (slot 0 = the leader, then the
+ * others in squad order); `sizeOf` answers a member's size (0 = unknown).
+ * Returns the slot count. Shared by the follow slots and the leader-wait
+ * (`fleetFormUp.ts`) so both lay out the same slots.
+ */
+export function fillSquadSlotSizes(
+  memberIds: readonly string[], leaderId: string, sizeOf: (id: string) => number, out: Float64Array,
+): number {
+  out[0] = sizeOf(leaderId);
+  let k = 0;
+  for (let i = 0; i < memberIds.length && k + 1 < out.length; i++) {
+    const m = memberIds[i]!;
+    if (m !== leaderId) out[++k] = sizeOf(m);
+  }
+  return k + 1;
+}
+
+let kinds: SquadShipKinds | undefined;
+const kindSize = (id: string): number => {
+  const kind = kinds?.get(id)?.kind;
+  return kind === undefined ? 0 : shipTuning(getShipKind(kind)).flockSeparation;
+};
 
 /** Follower `id`'s slot behind `leaderId` among `memberIds`, or undefined
  *  (it is the leader, not a member, or `shape` has no fixed layout: then it
- *  flies the cohesion pack). */
+ *  flies the cohesion pack). `heading` (the ship angle convention) is the
+ *  frame while the leader is near-stopped; absent = the leader's facing. */
 export function squadFollowSlot(
   memberIds: readonly string[], leaderId: string, id: string, ships: SquadShipKinds,
-  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE,
+  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE, heading?: number,
 ): Readonly<FlockSlotOffset> | undefined {
   if (shape === 'keepShape' || id === leaderId) return undefined;
-  let k = 0, slot = -1, spacing = 0;
+  let k = 0, slot = -1;
   for (let i = 0; i < memberIds.length; i++) {
     const m = memberIds[i]!;
-    const kind = ships.get(m)?.kind;
-    if (kind !== undefined) spacing = Math.max(spacing, shipTuning(getShipKind(kind)).flockSeparation);
     if (m === leaderId) continue;
     k++;
     if (m === id) slot = k;
   }
   if (slot < 0) return undefined;
-  return formationSlotOffset(slot, spacing, shape, scratch);
+  if (sizes.length < k + 1) sizes = new Float64Array(2 * (k + 1)); // event-driven, rare
+  kinds = ships;
+  fillSquadSlotSizes(memberIds, leaderId, kindSize, sizes);
+  kinds = undefined;
+  formationSlotOffset(slot, sizes, shape, scratch);
+  scratch.heading = heading;
+  const lk = ships.get(leaderId)?.kind, ok = ships.get(id)?.kind;
+  scratch.leaderClear = lk === undefined || ok === undefined ? 0
+    : getShipKind(lk).radius + getShipKind(ok).radius + FLOCK_LEADER_CLEAR_SEP_FRAC * shipTuning(getShipKind(ok)).flockSeparation;
+  return scratch;
 }
 
-/** A squad member's AI pilot brain flies in its slot on `leaderId` (the
- *  room's `applyHullMode`, RTS Part B slice 10): no hunt, no guard leash. */
+/** A squad member's AI pilot brain flies in its slot of `shape` on
+ *  `leaderId` (the room's `applyHullMode`, RTS Part B slice 10; the squad's
+ *  shape, formations F4; a temporary squad's travel `heading`, F3): no hunt,
+ *  no guard leash. */
 export function followSquadLeader(
   brain: IAiBehaviour, leaderId: string, memberIds: readonly string[], id: string, ships: SquadShipKinds,
+  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE, heading?: number,
 ): void {
   brain.setHunt?.(false);
   brain.clearGuardPost?.();
-  brain.setFlockFollow?.(leaderId, memberIds, squadFollowSlot(memberIds, leaderId, id, ships));
+  brain.setFlockFollow?.(leaderId, memberIds, squadFollowSlot(memberIds, leaderId, id, ships, shape, heading));
 }

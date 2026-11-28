@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CraneBays, type CraneBayHost } from './craneBays.js';
-import { CAPITAL_BAY, DOCK_SETTLE_TICKS, FREIGHT_DOCK_BAY, type CraneBay } from '../../../core/articulation/rigCatalogue.js';
+import { DOCK_SETTLE_TICKS, FREIGHT_DOCK_BAY, type CraneBay } from '../../../core/articulation/rigCatalogue.js';
 import { shipHullDistance } from '../../../core/combat/shipHitShape.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
 import type { Hold } from '../../../shared-types/goods.js';
@@ -56,7 +56,6 @@ function serve(bay: CraneBay, kindId: string, lx: number, ly: number, la: number
 describe('crane bay grip: the clamp holds the hull edge, never the ship centre', () => {
   const cases: Array<[string, CraneBay, number, number]> = [
     ['freight dock', FREIGHT_DOCK_BAY, FREIGHT_DOCK_BAY.cx + 120, FREIGHT_DOCK_BAY.cy + 60],
-    ['Capital', CAPITAL_BAY, CAPITAL_BAY.cx - 80, CAPITAL_BAY.cy],
   ];
   for (const [name, bay, lx, ly] of cases) {
     for (const kindId of ['scout', 'fighter', 'trader-hauler']) {

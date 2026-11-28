@@ -85,9 +85,11 @@ let salvageOrder = new Int32Array(TURRET_PICK_MAX);
 /** Half-width (rad) a fixed gun (arcMin === arcMax) counts as covering. */
 const FIXED_GUN_HALF_ARC = 0.3;
 
-/** Can mount `m` engage a lock at offset (dx, dy): in reach and arc. A NaN
- *  offset (the caller has no pose for that lock) never can. */
-function canEngage(
+/** Can mount `m` engage a lock at offset (dx, dy): in reach and arc (a fixed
+ *  gun: within `FIXED_GUN_HALF_ARC` of its line). A NaN
+ *  offset (the caller has no pose for that lock) never can. The client's
+ *  tactical brackets (`tacticalBrackets`) ask the same question. */
+export function turretCanEngage(
   m: FireControlMount, frameAngle: number, dx: number, dy: number, reach: number, shape: MountRangeTarget | undefined,
 ): boolean {
   if (dx !== dx || dy !== dy) return false;
@@ -147,7 +149,7 @@ export function pickTurretLock(
     // Class first (cheap, cached per kind): skip a lock no better than the best.
     const pri = shapes === undefined ? 0 : mountPriority(m.size, targetClassOfKind(shapes[i]!.kindId));
     if (pri >= bestPri) continue;
-    if (!canEngage(m, frameAngle, tx[i]! - mx, ty[i]! - my, reach, shapes?.[i])) continue;
+    if (!turretCanEngage(m, frameAngle, tx[i]! - mx, ty[i]! - my, reach, shapes?.[i])) continue;
     best = i;
     bestPri = pri;
     if (pri === 0) break;
@@ -168,7 +170,7 @@ const SALVAGE_NOT_APPLICABLE = -2;
  * the wire, #15): no piece this mount may work (salvage, not consumable, its
  * tier on this mount's side of the ladder) means `TURRET_NO_LOCK` when every
  * lock is a piece, else the ordinary pick. Lock rank: the workable pieces
- * THIS mount can engage (`canEngage`, the ordinary pick's reach + arc test)
+ * THIS mount can engage (`turretCanEngage`, the ordinary pick's reach + arc test)
  * by `Math.fround(shapes[i].radius)` descending (ties by lock order; float32
  * so both sides' radii rank alike). Mount rank r (`peerRank`) takes lock
  * rank r % k from the big end, or from the small end for a small laser;
@@ -196,7 +198,7 @@ function pickSalvageLock(
     pieces++;
     if (!mountWorks(laser, rung, rungs, f)) continue;
     if (firstCut < 0) firstCut = i;
-    if (!canEngage(m, frameAngle, tx[i]! - mx, ty[i]! - my, reach, shapes?.[i])) continue;
+    if (!turretCanEngage(m, frameAngle, tx[i]! - mx, ty[i]! - my, reach, shapes?.[i])) continue;
     // Insertion by float32 radius, descending; equal radii keep lock order.
     // float32: the server's float64 radius and the client's wire radius rank alike (#15).
     const r = Math.fround(shapes?.[i]?.radius ?? 0);

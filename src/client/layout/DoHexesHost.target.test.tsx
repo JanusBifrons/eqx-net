@@ -89,7 +89,8 @@ describe('target do-hexes (S8)', () => {
     mount();
     select(['a', 'b'], 'p2');
     fireEvent.click(screen.getByTestId('do-hex-move-to'));
-    expect(sendFleetOrder).toHaveBeenCalledWith(['a', 'b'], { kind: 'move', x: 120, y: -40, speed: 1 });
+    // Two ships fly the picked formation (default Wedge, formations F4).
+    expect(sendFleetOrder).toHaveBeenCalledWith(['a', 'b'], { kind: 'move', x: 120, y: -40, speed: 1, shape: 'wedge' });
   });
 
   it('Attack is the T2 Lock: the renderer\'s attack-the-focus order', () => {

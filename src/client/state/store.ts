@@ -18,6 +18,7 @@ import type {
 } from './storeTypes.js';
 import { closeBuildPanel, rightPanelSlice } from './rightPanel.js';
 import { ART_BAKE_REARM, artBakeSlice } from './artBakeUi.js';
+import { formationSlice } from './formationUi.js';
 import { tacticalPrefs, tacticalSlice } from './tacticalOverlay.js';
 export { selectDrawerOpen } from './rightPanel.js';
 
@@ -193,6 +194,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   lastFireMs: null,
   ...rightPanelSlice(set),
   ...artBakeSlice(set, get),
+  ...formationSlice(set),
   ...tacticalSlice(set, () => persistSettings(get()), initialPersisted),
   // Living Galaxy P5 — the live galaxy map is the first screen on load. The
   // `?room=`/`?galaxy=` deep-links still override to 'game' via App's autoJoin

@@ -61,9 +61,10 @@ describe('FleetCommandSubsystem', () => {
 
   it('a move of several ships to one point gives each its own slot of a wedge led from it (RTS stop drift, formations F2)', () => {
     const { sys, add, issued } = harness();
-    // A column north-south, west of the target.
-    add('n', 'alice', 0, 300);
-    add('m', 'alice', 0, 0);
+    // A column north-south, west of the target (the leader, n, in its middle,
+    // so its travel frame and the group's agree).
+    add('n', 'alice', 0, 0);
+    add('m', 'alice', 0, 300);
     add('s', 'alice', 0, -300);
     add('w', 'alice', -300, 0);
     sys.applyOrder('alice', ['n', 'm', 's', 'w'], { kind: 'move', x: 5000, y: 0 });
@@ -90,7 +91,7 @@ describe('FleetCommandSubsystem', () => {
     }
     expect(pts.filter((q) => Math.hypot(q.x - 5000, q.y) < 1e-6), 'one ship on the tip').toHaveLength(1);
     // Each keeps its side of the group: the north ship takes a northern spot.
-    expect(pts[0]!.y).toBeGreaterThan(pts[2]!.y);
+    expect(pts[1]!.y).toBeGreaterThan(pts[2]!.y);
     // One ship goes to the very point.
     sys.applyOrder('alice', ['m'], { kind: 'move', x: 100, y: 200 });
     expect(sys.ordersOf('m')!.order).toEqual({ kind: 'move', x: 100, y: 200, speed: 1 });

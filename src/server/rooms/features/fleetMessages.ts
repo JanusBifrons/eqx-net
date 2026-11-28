@@ -17,6 +17,7 @@ import type { TransitOrchestrator } from '../../transit/TransitOrchestrator.js';
 import type { StructureRegistry } from '../../structures/StructureRegistry.js';
 import type { SwarmEntityRegistry } from '../../net/SwarmEntityRegistry.js';
 import { relationOf, type RelationContext } from '../../../shared-types/relations.js';
+import type { FleetFormationShape, FleetOrder } from '../../../shared-types/messages/fleetStatusMessages.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import {
   DisbandSquadSchema,
@@ -26,6 +27,16 @@ import {
   SetStanceSchema,
 } from '../../../shared-types/messages.js';
 import { isSalvageFleetTarget, makeFleetSalvageOrder } from './fleetSalvageOrder.js';
+
+/** A `move` order from a parsed `fleet_order`: absent `speed` / `shape` stay absent
+ *  (full speed; the shared default formation, formations F4). */
+export function moveOrderOf(x: number, y: number, speed?: number, shape?: FleetFormationShape): FleetOrder {
+  // The one order object the command keeps (no spread temporaries, #14).
+  const o: { kind: 'move'; x: number; y: number; speed?: number; shape?: FleetFormationShape } = { kind: 'move', x, y };
+  if (speed !== undefined) o.speed = speed;
+  if (shape !== undefined) o.shape = shape;
+  return o;
+}
 
 /** The one `stop` order object (the brain only reads it). */
 export const FLEET_STOP_ORDER = { kind: 'stop' } as const;
@@ -97,7 +108,7 @@ export function registerFleetMessages(h: FleetMessageHost): RoomFeature {
     const d = p.data;
     // One order object per accepted command: the brain keeps it as its order.
     let accepted: readonly string[];
-    if (d.kind === 'move') accepted = h.fleet.applyOrder(pid, d.shipIds, d.speed === undefined ? { kind: 'move', x: d.x!, y: d.y! } : { kind: 'move', x: d.x!, y: d.y!, speed: d.speed });
+    if (d.kind === 'move') accepted = h.fleet.applyOrder(pid, d.shipIds, moveOrderOf(d.x!, d.y!, d.speed, d.shape));
     // Command speed: re-pace the running Moves (0 = halt in place, keep the point).
     else if (d.kind === 'speed') accepted = h.fleet.setMoveSpeed(pid, d.shipIds, d.speed!);
     // Never an attack on your own (or a friendly / allied) structure or ship:

@@ -137,4 +137,24 @@ describe('AiNeighbourGrid', () => {
     expect(g.queriesThisTick).toBe(0);
     expect(g.queriesTotal).toBe(2);
   });
+
+  // Live take 2026-11-28 (move-round-ship): a fighter wing among a dozen
+  // wingmates flew into its own battleship's flank. Nearest-K by CENTRE
+  // filled the list with wingmates; the battleship's centre was kilometres
+  // off while its hull side was right there, so the dodge never saw it.
+  it('bySurface ranks by distance to the hull, not the centre: a big hull beats a crowd of small ones', () => {
+    const g = new AiNeighbourGrid();
+    g.begin();
+    for (let i = 0; i < 10; i++) g.addPilot(`w${i}`, 200 + 40 * i, 0, 0, 0, 24);
+    g.addPilot('bs', 0, 3000, 0, 0, 2900, true);
+    g.end();
+    const out = new Int32Array(8);
+    const n0 = g.queryNeighbours(0, 0, 4000, 8, out);
+    const ids0: string[] = [];
+    for (let i = 0; i < n0; i++) ids0.push(g.idAt(out[i]!));
+    expect(ids0, 'by centre the battleship is crowded out').not.toContain('bs');
+    const n = g.queryNeighbours(0, 0, 1000, 8, out, undefined, true);
+    expect(n).toBe(8);
+    expect(g.idAt(out[0]!), 'its hull is 100 u away: nearest').toBe('bs');
+  });
 });

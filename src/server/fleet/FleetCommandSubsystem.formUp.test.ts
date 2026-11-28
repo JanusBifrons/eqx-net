@@ -1,6 +1,8 @@
 /**
  * Formations F3 "Form up, then go": a Move on 2+ loose ships makes a
- * TEMPORARY squad on the squad path. Leader = the largest hull (ties: the
+ * TEMPORARY squad on the squad path (when the followers can turn into it:
+ * `formUpFits`). Leader = the largest hull (ties: the one the spread gave
+ * the lead slot, else the
  * first id); the others follow in their formation slots (F2b); the leader
  * flies the Move at the group pace (F1) and waits until the followers are on
  * their slots (the leader-wait, `core/ai/formUpWait.ts`). The squad
@@ -11,11 +13,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
+import { turnSlotsToHeading } from './fleetFormUp.js';
 import { clearFleetOrder } from './fleetShipOrders.js';
 import { formationSlotOffset, makeFleetSpreadScratch, spreadMoveSlots } from './fleetSpreadMove.js';
 import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocking.js';
 import { FLOCK_SLOT_HEADING_MIN_FRAC } from '../../core/ai/hostileDroneTuning.js';
-import { makePilotHandling } from '../../core/ai/virtualPilot.js';
+import { facingOf, makePilotHandling } from '../../core/ai/virtualPilot.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import type { ShipKind } from '../../shared-types/shipKinds/types.js';
 import { shipBodyMass, shipTuning } from '../../shared-types/shipScale/tuning.js';
@@ -73,15 +76,16 @@ const lastIssued = (issued: Array<{ id: string; order: FleetOrder }>, id: string
 function placeOnSlots(h: ReturnType<typeof harness>): void {
   const sq = h.sys.squadOf('d')!;
   const lp = h.poses.get(sq.leaderId)!;
-  const spacing = Math.max(...sq.memberIds.map((m) => shipTuning(h.kinds.get(m)!).flockSeparation));
+  // Slot sizes in squad order (the leader first), as the follow slots.
+  const sizes = [sq.leaderId, ...sq.memberIds.filter((m) => m !== sq.leaderId)].map((m) => shipTuning(h.kinds.get(m)!).flockSeparation);
   const out = makeFormationSlotPoint();
   let k = 0;
   for (const m of sq.memberIds) {
     if (m === sq.leaderId) continue;
     k++;
-    const o = formationSlotOffset(k, spacing, 'wedge', { along: 0, across: 0 });
+    const o = formationSlotOffset(k, sizes, 'wedge', { along: 0, across: 0 });
     const cruise = makePilotHandling(h.kinds.get(m)!, shipBodyMass(h.kinds.get(m)!)).cruiseSpeed;
-    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
+    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, sq.heading ?? lp.angle, o.along, o.across, cruise * FLOCK_SLOT_HEADING_MIN_FRAC, out);
     const p = h.poses.get(m)!;
     p.x = out.x; p.y = out.y;
   }
@@ -149,7 +153,7 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     expect((lastIssued(h.issued, 'd') as { speed: number }).speed).toBeGreaterThan(0);
   });
 
-  it('dissolves on arrival: every member flies to its own slot round the goal (the spreadMoveSlots layout)', () => {
+  it('dissolves on arrival: every member flies to its own slot round the goal (the spreadMoveSlots layout, in the leader frame)', () => {
     const h = fourMixed();
     h.sys.applyOrder('alice', ['f1', 'g', 'd', 'f2'], { kind: 'move', x: GOAL_X, y: 0 });
     h.sys.refreshSquads();
@@ -161,8 +165,10 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     const ids = ['f1', 'g', 'd', 'f2'];
     const s = makeFleetSpreadScratch(8);
     const start = [[0, 0], [0, 3000], [-2000, 6000], [0, 9000]];
-    ids.forEach((_, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; });
-    spreadMoveSlots(4, GOAL_X, 0, shipTuning(DESTROYER).flockSeparation, s, 'wedge');
+    ids.forEach((id, i) => { s.offX[i] = start[i]![0]!; s.offY[i] = start[i]![1]!; s.size[i] = shipTuning(h.kinds.get(id)!).flockSeparation; });
+    spreadMoveSlots(4, GOAL_X, 0, s, 'wedge');
+    // Turned into the frame the squad flies them in: the leader (d) to the goal.
+    turnSlotsToHeading(4, GOAL_X, 0, s, facingOf(GOAL_X - start[2]![0]!, 0 - start[2]![1]!));
     const want = ids.map((_, i) => `${s.outX[i]!.toFixed(3)},${s.outY[i]!.toFixed(3)}`).sort();
     const got = ['f1', 'g', 'f2'].map((id) => {
       const o = h.sys.ordersOf(id)!.order as { kind: 'move'; x: number; y: number };

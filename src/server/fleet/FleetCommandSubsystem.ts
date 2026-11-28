@@ -51,7 +51,7 @@ import {
   ROLE_LEADER, ROLE_MEMBER, ROLE_NONE, type FleetCommandHooks, type FleetCommandOptions, type FleetEntry, type FleetPose,
   type FleetShipInputs, type FleetShipStatus, type FleetSquad, type SquadState,
 } from './fleetCommandTypes.js';
-import { beginTempFormUp, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp } from './fleetFormUp.js';
+import { beginTempFormUp, formUpFits, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading, turnSlotsToHeading } from './fleetFormUp.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 export type { FleetCommandHooks, FleetCommandOptions, FleetPose, FleetShipInputs, FleetShipStatus, FleetSquad } from './fleetCommandTypes.js';
@@ -237,7 +237,7 @@ export class FleetCommandSubsystem {
       if (sq !== null && sq.cmdWhole && e.id !== this.squadLeader(sq)) { clearFleetOrder(e.orders); continue; }
       movers.push(e);
     }
-    if (order.kind === 'move') this.spreadMove(order.x, order.y, order.speed ?? 1);
+    if (order.kind === 'move') this.spreadMove(order.x, order.y, order.speed ?? 1, order.shape);
     else for (let i = 0; i < movers.length; i++) {
       movers[i]!.orders.order = order;
       this.hooks.orderIssued?.(movers[i]!.id, order);
@@ -290,9 +290,9 @@ export class FleetCommandSubsystem {
       s.size[i] = e.spacing;
       if (this.hooks.readPose(e.id, p)) { s.offX[i] = p.x; s.offY[i] = p.y; } else { s.offX[i] = tx; s.offY[i] = ty; }
     }
-    spreadMoveSlots(n, tx, ty, spacing, s, shape);
+    spreadMoveSlots(n, tx, ty, s, shape);
     paceGroupMove(movers, n);
-    if (shape !== 'keepShape' && this.formTemp(n, tx, ty, speed, spacing)) return;
+    if (shape !== 'keepShape' && this.formTemp(n, tx, ty, speed, spacing, shape)) return;
     for (let k = 0; k < n; k++) {
       const i = s.order[k]!;
       this.issueMove(movers[i]!, s.outX[i]!, s.outY[i]!, speed, movers[i]!.paceFactor);
@@ -790,15 +790,18 @@ export class FleetCommandSubsystem {
    *  squad. The largest hull flies the Move from the lead slot and waits for
    *  the others, who follow in their slots. False (not all loose): the plain
    *  group Move. A pooled record (#14; one is built only when the pool grows). */
-  private formTemp(n: number, tx: number, ty: number, speed: number, spacing: number): boolean {
+  private formTemp(n: number, tx: number, ty: number, speed: number, spacing: number, shape: FleetFormationShape): boolean {
     const movers = this.movers, s = this.spread;
     if (n < FLEET_SQUAD_MIN || n > FLEET_SQUAD_MAX) return false;
     for (let i = 0; i < n; i++) if (movers[i]!.squadId !== null) return false;
+    if (!formUpFits(movers, n, s, this.readPose, this.pose)) return false;
     const sq = this.tempPool.pop() ?? {
       id: `tmp-${this.nextTemp++}`, ownerId: '', leaderId: '', memberIds: [], mode: null, modeData: {}, appliedLeader: null,
       dirty: true, index: 0, cmdStamp: 0, cmdWhole: false, temporary: true, formUp: makeTempFormUp(),
     };
     const lead = layOutTempSquad(movers, n, s, sq.memberIds);
+    sq.heading = travelHeading(this.readPose, movers[lead]!.id, tx, ty, this.pose);
+    if (sq.heading !== undefined) turnSlotsToHeading(n, tx, ty, s, sq.heading);
     for (let i = 0; i < n; i++) {
       const e = movers[i]!, mo = e.moveOrder;
       if (i === lead) { this.issueMove(e, s.outX[i]!, s.outY[i]!, speed, e.paceFactor); continue; }
@@ -806,7 +809,7 @@ export class FleetCommandSubsystem {
       clearFleetOrder(e.orders);
     }
     sq.ownerId = movers[lead]!.ownerId; sq.leaderId = movers[lead]!.id;
-    sq.appliedLeader = null; sq.dirty = true; sq.index = this.squadList.length;
+    sq.appliedLeader = null; sq.dirty = true; sq.index = this.squadList.length; sq.shape = shape;
     this.squads.set(sq.id, sq);
     this.squadList.push(sq);
     for (let k = 0; k < n; k++) {
@@ -823,8 +826,8 @@ export class FleetCommandSubsystem {
   private stepTemp(sq: SquadState): void {
     const f = sq.formUp!, lead = this.byId.get(sq.leaderId);
     if (lead === undefined || lead.orders.order !== lead.moveOrder) { this.dissolveTemp(sq); return; }
-    const gap = formUpGap(sq.memberIds, sq.leaderId, f.spacing, this.byId, this.readPose, this.leadPose, this.pose);
-    const hold = stepTempFormUp(f, this.now(), gap, lead);
+    const gap = formUpGap(sq.memberIds, sq.leaderId, this.byId, this.readPose, this.leadPose, this.pose, sq.shape, sq.heading, f);
+    const hold = stepTempFormUp(f, this.now(), gap, lead, this.leadPose.angle, sq.heading);
     if (hold === f.issuedHold) return;
     f.issuedHold = hold;
     const mo = lead.moveOrder, h = this.holdOrder;

@@ -16,15 +16,20 @@
  *   each stance plus Back in the far corner); a pick sends the builder's stance
  *   order and returns.
  * - More: opens the Orders panel (every order, speed), the strip's ⚙ panel.
+ * - Formation (two or more ships, formations F4): a leftover behind More on
+ *   touch (`DoHexesHost`); its tap opens the `formation` sub-set, the four
+ *   shapes plus Back, the current one lit; a pick holds it for the next Move.
  *
  * Pure: unit-tested; `DoHexesHost` owns the sub-set state.
  */
 import { EqxIcon } from '../../ui/index.js';
 import type { DoHex } from './doHexLayout.js';
+import type { FleetFormationShape } from '@shared-types/messages/fleetStatusMessages';
+import { FORMATION_ICON } from './fleetStripItems.js';
 import type { StripAction, StripButtonAction, StripFlyoutAction } from './stripActions.js';
 
-/** Which hex set is showing: the orders, or the stance choices. */
-export type FleetHexSub = 'stance' | null;
+/** Which hex set is showing: the orders, or the stance / formation choices. */
+export type FleetHexSub = 'stance' | 'formation' | null;
 
 export interface FleetDoHexOptions {
   sub: FleetHexSub;
@@ -43,17 +48,20 @@ function flyout(actions: readonly StripAction[], key: string): StripFlyoutAction
   return a !== undefined && a.kind === 'flyout' ? a : null;
 }
 
-/** The stance choices: one hex per stance (current lit) plus Back. */
-function stanceHexes(stance: StripFlyoutAction, setSub: (s: FleetHexSub) => void): DoHex[] {
-  const out: DoHex[] = stance.options.map((o) => ({
-    key: `stance-${o.id}`,
-    testId: `do-hex-stance-${o.id}`,
+/** A pick-one fly-out's choices (stance, formation): one hex per option
+ *  (current lit) plus Back; a pick returns to the orders. */
+function choiceHexes(
+  name: string, label: string, pick: StripFlyoutAction, setSub: (s: FleetHexSub) => void,
+): DoHex[] {
+  const out: DoHex[] = pick.options.map((o) => ({
+    key: `${name}-${o.id}`,
+    testId: `do-hex-${name}-${o.id}`,
     icon: o.icon,
     word: o.tooltip,
-    tooltip: `Stance: ${o.tooltip}`,
+    tooltip: `${label}: ${o.tooltip}`,
     tone: o.tone === 'danger' ? 'danger' : 'neutral',
-    lit: o.id === stance.value,
-    onPress: () => { setSub(null); stance.onPick(o.id); },
+    lit: o.id === pick.value,
+    onPress: () => { setSub(null); pick.onPick(o.id); },
   }));
   out.push({
     key: 'back', testId: 'do-hex-back', icon: <EqxIcon name="back" />, word: 'Back', tooltip: 'Back to orders',
@@ -67,6 +75,17 @@ function stanceHexes(stance: StripFlyoutAction, setSub: (s: FleetHexSub) => void
  *  hexes draw (`LeftStripHost`). */
 export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop']);
 
+/** The leftovers with the Formation fly-out turned into one hex that opens
+ *  the `formation` sub-set (its icon the current shape), not a tap-to-cycle
+ *  (`leftoverHex`). Every other leftover passes through. Pure. */
+export function withFormationOpener(extras: readonly StripAction[], setSub: (s: FleetHexSub) => void): StripAction[] {
+  return extras.map((a): StripAction => (a.kind !== 'flyout' || a.key !== 'formation' ? a : {
+    kind: 'button', key: 'formation', testId: 'do-hex-formation', tooltip: a.tooltip,
+    icon: FORMATION_ICON[a.value as FleetFormationShape] ?? 'formationWedge',
+    onPress: () => setSub('formation'), state: a.value ?? 'wedge',
+  }));
+}
+
 /** The do-hexes for the fleet builder's `actions`; [] when it has none (not Command, no own ships). */
 export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOptions): DoHex[] {
   if (actions.length === 0) return [];
@@ -74,7 +93,11 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
   const stance = flyout(actions, 'stance');
   const move = button(actions, 'move');
   const stop = button(actions, 'stop');
-  if (opts.sub === 'stance' && stance !== null) return stanceHexes(stance, opts.setSub);
+  if (opts.sub === 'stance' && stance !== null) return choiceHexes('stance', 'Stance', stance, opts.setSub);
+  const formation = flyout(actions, 'formation');
+  if (opts.sub === 'formation' && formation !== null) {
+    return choiceHexes('formation', 'Formation', formation, opts.setSub);
+  }
 
   // Nearness order (doHexLayout): Move under the thumb, then Attack, Stop,
   // Stance, Patrol, More, so the rows read "Stance Attack Move / More Patrol Stop".

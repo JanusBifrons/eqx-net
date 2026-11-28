@@ -141,6 +141,30 @@ export const PATROL_INWARD_GAIN = 1.0;
  *  which the drone ramps thrust down so per-kind damping brakes it to a stop
  *  (the "slow down and come to a stop in formation, don't float past" feel). */
 export const MOVE_ARRIVE_SLOW_RADIUS = 300;
+/** Fly-to detour round hulls (`pilot/hullDetour.ts`): look this many seconds
+ *  of the ship's speed (at least its cruise) along the leg for a hull in the way. */
+export const MOVE_DETOUR_LOOK_S = 5;
+/** The detour keeps this multiple of `hullClearance` off a hull, a margin over
+ *  the last-moment dodge's clearance so a tangent pass never trips it. */
+export const MOVE_DETOUR_CLEAR_MUL = 1.2;
+/** The detour flies round a hull moving slower than this share of my cruise
+ *  (parked, holding a slot, or slow next to me). A faster one is moving
+ *  ground: its disc would be stale at once, and a wingmate a few hull radii
+ *  off on a group Move inside my 1.2-clearance disc bent every outer ship
+ *  outward round it (2026-11-28); `HullAvoid` handles movers by velocity. */
+export const MOVE_DETOUR_STATIC_FRAC = 0.25;
+/** The turn-fit cap on a Move never holds a ship below this share of its
+ *  cruise: a capital whose nose comes round slowly near its slot crawled at
+ *  ~15 u/s from 900 u out (group Move, 2026-11-28); the brake ramp still
+ *  slows it into the slot. */
+export const MOVE_TURN_FIT_FLOOR_FRAC = 0.25;
+/** A capital (nose-only thrust) flies a Move's turn along its nose at this
+ *  share of the arc speed that just meets the goal (`turnFitSpeed`), with
+ *  no floor: it moves off at once and is nose-on sooner (the full arc turns
+ *  twice the bearing; 3.5 km off the beam a battleship took ~160 s on it). */
+export const MOVE_TURN_ARC_FRAC = 0.5;
+/** Interest lobe sharpness toward the goal while detouring (1 broad, 4 tight). */
+export const MOVE_DETOUR_INTEREST_SHAPE = 2;
 /** The fly-to's settle band (`ai/pilot/moveTo.ts`) as a share of the hull
  *  radius: a parked or guarding ship this close to its spot counts as there
  *  (never less than one tap's coast). Keeps a big hull from tapping thrust
@@ -182,6 +206,10 @@ export const FLOCK_ACTIVITY_GAP_MUL = 2;
 /** A follower of a leader faster than the calm cruise flies this multiple of
  *  the leader's speed (capped at its top speed) so the pack closes up. */
 export const FLOCK_CATCH_UP = 1.25;
+/** Formation slots: a follower closes on its slot at this share of its own
+ *  cruise (no boost), whatever the leader's speed (a form-up leader is
+ *  stopped); the arrive ramp slows it onto the slot. */
+export const FLOCK_SLOT_CLOSE_CRUISE_FRAC = 1;
 /** Formation slots (F2b): a leader slower than this share of the
  *  follower's cruise lays the slots out along its facing, not its drift. */
 export const FLOCK_SLOT_HEADING_MIN_FRAC = 0.1;
@@ -194,6 +222,23 @@ export const FORM_UP_REGROUP_MUL = 3;
  *  (at the first check) needs at the group pace, so a stuck ship never
  *  freezes the group. */
 export const FORM_UP_TIMEOUT_MUL = 3;
+/** ...and does not hold (nor spend that budget) while it is still turning
+ *  onto the travel heading: its facing is off the heading by more than the
+ *  angle with this cosine (20°). A slow-turning hull (a battleship, ~1.2°/s)
+ *  sets off creeping round its turn; holding would not shorten the turn. */
+export const FORM_UP_TURN_COS = Math.cos((20 * Math.PI) / 180);
+/** A group Move forms up only when every follower's own trip to its slot is
+ *  at least this many of its turning radii (`pilotTurnRadius`): a ship that
+ *  cannot turn into a formation and back on the way (six destroyers, ~1°/s,
+ *  9 km turning radius, on a 10 km Move) flies straight to its slot. */
+export const FORM_UP_TURN_LEG_MUL = 2;
+/** Formation slots: a follower keeps clear of its LEADER's hull by the two
+ *  radii plus this share of its own `flockSeparation` (`FlockSlotOffset.
+ *  leaderClear`), flying round a big leader to a slot on its far side. */
+export const FLOCK_LEADER_CLEAR_SEP_FRAC = 0.5;
+/** ...flying round it at this multiple of that clearance (a margin, so the
+ *  line to the slot opens before it reaches the circle). */
+export const FLOCK_LEADER_CLEAR_AIM = 1.15;
 
 // ── Combat context steering (AI steering plan slice 2c) ─────────────────
 /** Neighbours read per combat tick (nearest first). */

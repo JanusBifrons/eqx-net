@@ -8,8 +8,12 @@
  * group already sits on the goal); left = forward turned +90°. The GOAL is
  * the formation's LEAD slot: the wedge tip, the line's centre, the column's
  * head; for `keepShape` the largest hull (the fleet warp's arrival rule,
- * `transit/fleetArrivalPoses.ts`). Slots sit `spacing` apart (the largest
- * mover's `flockSeparation`, #18: no fixed numbers).
+ * `transit/fleetArrivalPoses.ts`). NEIGHBOURING slots sit the mean of their
+ * two ships' sizes apart (`flockSeparation`, #18: no fixed numbers),
+ * cumulative along a line / wedge arm / column: a fighter beside a battleship
+ * sits just clear of its hull, fighters beside fighters at fighter spacing.
+ * A group Move sizes its slots largest first (the lead slot is a largest
+ * mover's) and each mover takes only a slot of its own size.
  *
  * Assignment (wedge / line / column): outermost ships pick first, each the
  * free slot nearest its place in the group (formation centre + its offset
@@ -25,12 +29,17 @@ import {
   type FleetArrivalPose,
   type FleetHullPose,
 } from '../transit/fleetArrivalPoses.js';
+import {
+  DEFAULT_FLEET_FORMATION_SHAPE,
+  type FleetFormationShape,
+} from '../../shared-types/messages/fleetStatusMessages.js';
 
-/** The formation a group Move flies into (owner-chosen set). */
-export type FleetFormationShape = 'wedge' | 'lineAbreast' | 'column' | 'keepShape';
+/** The formation a group Move flies into: the SHARED set the client's picker
+ *  sends (formations F4, #15), re-exported for the server's callers. */
+export type { FleetFormationShape };
 
-/** The shape a group Move uses when none is asked for (owner may change). */
-export const DEFAULT_GROUP_MOVE_SHAPE: FleetFormationShape = 'wedge';
+/** The shape a group Move uses when none is asked for (the shared default). */
+export const DEFAULT_GROUP_MOVE_SHAPE: FleetFormationShape = DEFAULT_FLEET_FORMATION_SHAPE;
 
 /** A wedge arm runs back at 45° to travel: a step along it is `spacing`,
  *  so the two rank-1 ships are √2 × spacing apart. */
@@ -44,8 +53,11 @@ export interface FleetSpreadScratch {
   /** In: each mover's position (the target point when unknown). Clobbered. */
   readonly offX: Float64Array;
   readonly offY: Float64Array;
-  /** In: each mover's size (only `keepShape` reads it: the largest leads). */
+  /** In: each mover's size (`flockSeparation`): it spaces the slots, and
+   *  for `keepShape` the largest leads. */
   readonly size: Float64Array;
+  /** Each slot's size: the movers' sizes, largest first (slot 0 = lead). */
+  readonly slotSize: Float64Array;
   readonly slotX: Float64Array;
   readonly slotY: Float64Array;
   readonly used: Uint8Array;
@@ -55,6 +67,9 @@ export interface FleetSpreadScratch {
   /** Out: mover i's own spot. */
   readonly outX: Float64Array;
   readonly outY: Float64Array;
+  /** Out: the slot frame's forward unit (group centre to the point); not
+   *  written for `keepShape`. */
+  readonly fwd: { x: number; y: number };
   /** `keepShape` through `fleetArrivalPoses`: a reused view of `n` hulls,
    *  its poses and anchor. */
   readonly hulls: { length: number; [i: number]: FleetHullPose };
@@ -67,11 +82,11 @@ export function makeFleetSpreadScratch(max: number): FleetSpreadScratch {
   const poses: FleetArrivalPose[] = [];
   for (let i = 0; i < max; i++) { hulls[i] = { x: 0, y: 0, radius: 0 }; poses.push({ x: 0, y: 0 }); }
   return {
-    offX: new Float64Array(max), offY: new Float64Array(max), size: new Float64Array(max),
+    offX: new Float64Array(max), offY: new Float64Array(max), size: new Float64Array(max), slotSize: new Float64Array(max),
     slotX: new Float64Array(max), slotY: new Float64Array(max),
     used: new Uint8Array(max), done: new Uint8Array(max), order: new Uint8Array(max),
     outX: new Float64Array(max), outY: new Float64Array(max),
-    hulls, poses, anchor: { x: 0, y: 0 },
+    fwd: { x: 1, y: 0 }, hulls, poses, anchor: { x: 0, y: 0 },
   };
 }
 
@@ -87,26 +102,49 @@ const slotScratch: FormationSlotOffset = { along: 0, across: 0 };
  * alternate left, right: k = 1, 2 are rank 1, k = 3, 4 rank 2... The one
  * layout behind `spreadMoveSlots` and a squad's follow slots (formations
  * F2b, `squadFollowSlot.ts`). `keepShape` has no fixed layout.
+ *
+ * `spacing`: one number = every slot the same size; or each slot's ship size
+ * by slot index (`sizes[0]` = the lead's): then each step out along a line /
+ * wedge arm / column is the mean of the two neighbouring slots' sizes (the
+ * left arm runs 0, 1, 3, 5..., the right 0, 2, 4..., a column 0, 1, 2...).
  */
 export function formationSlotOffset(
-  k: number, spacing: number, shape: Exclude<FleetFormationShape, 'keepShape'>, out: FormationSlotOffset,
+  k: number, spacing: number | ArrayLike<number>, shape: Exclude<FleetFormationShape, 'keepShape'>, out: FormationSlotOffset,
 ): FormationSlotOffset {
   const rank = (k + 1) >> 1, side = (k & 1) === 1 ? 1 : -1;
+  let reach = 0; // the distance out along the arm / column
+  if (typeof spacing === 'number') reach = (shape === 'column' ? k : rank) * spacing;
+  else if (shape === 'column') for (let j = 1; j <= k; j++) reach += (spacing[j - 1]! + spacing[j]!) * 0.5;
+  else {
+    for (let m = 1, prev = 0; m <= rank; m++) {
+      const j = side === 1 ? 2 * m - 1 : 2 * m;
+      reach += (spacing[prev]! + spacing[j]!) * 0.5;
+      prev = j;
+    }
+  }
   out.along = 0; out.across = 0;
-  if (shape === 'wedge') { out.along = -rank * spacing * WEDGE_ARM; out.across = side * rank * spacing * WEDGE_ARM; }
-  else if (shape === 'lineAbreast') out.across = side * rank * spacing;
-  else out.along = -k * spacing; // column
+  if (shape === 'wedge') { out.along = -reach * WEDGE_ARM; out.across = side * reach * WEDGE_ARM; }
+  else if (shape === 'lineAbreast') out.across = side * reach;
+  else out.along = -reach; // column
   return out;
 }
 
 /** Give each of the `n` movers (positions in `s.offX/offY`, sizes in
  *  `s.size`) its own slot of `shape` led from (tx, ty), written to
- *  `s.outX/outY`. */
+ *  `s.outX/outY`: slots sized largest first, each mover on one of its own
+ *  size (so the lead slot, the goal, is a largest mover's). */
 export function spreadMoveSlots(
-  n: number, tx: number, ty: number, spacing: number, s: FleetSpreadScratch,
+  n: number, tx: number, ty: number, s: FleetSpreadScratch,
   shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE,
 ): void {
   if (shape === 'keepShape') { keepShapeSlots(n, tx, ty, s); return; }
+  const sz = s.slotSize;
+  for (let i = 0; i < n; i++) { // insertion sort, largest first (n is small)
+    const v = s.size[i]!;
+    let j = i;
+    while (j > 0 && sz[j - 1]! < v) { sz[j] = sz[j - 1]!; j--; }
+    sz[j] = v;
+  }
   const ox = s.offX, oy = s.offY;
   let cx = 0, cy = 0;
   for (let i = 0; i < n; i++) { cx += ox[i]!; cy += oy[i]!; }
@@ -117,10 +155,11 @@ export function spreadMoveSlots(
   const len = Math.hypot(fx, fy);
   if (len > 1e-9) { fx /= len; fy /= len; } else { fx = 1; fy = 0; }
   const lx = -fy, ly = fx;
+  s.fwd.x = fx; s.fwd.y = fy;
   const sx = s.slotX, sy = s.slotY, used = s.used;
   let scx = 0, scy = 0;
   for (let k = 0; k < n; k++) {
-    const o = formationSlotOffset(k, spacing, shape, slotScratch);
+    const o = formationSlotOffset(k, sz, shape, slotScratch);
     sx[k] = tx + fx * o.along + lx * o.across;
     sy[k] = ty + fy * o.along + ly * o.across;
     used[k] = 0;
@@ -137,7 +176,7 @@ export function spreadMoveSlots(
     const wx = scx + ox[pick]!, wy = scy + oy[pick]!;
     let best = -1, bestD = Infinity;
     for (let j = 0; j < n; j++) {
-      if (used[j] === 1) continue;
+      if (used[j] === 1 || sz[j] !== s.size[pick]) continue;
       const dx = sx[j]! - wx, dy = sy[j]! - wy;
       const d = dx * dx + dy * dy;
       if (d < bestD) { bestD = d; best = j; }
@@ -156,14 +195,15 @@ function pathLen(i: number, cx: number, cy: number, x: number, y: number, s: Fle
   return Math.hypot(x - (cx + s.offX[i]!), y - (cy + s.offY[i]!));
 }
 
-/** Swap slots between any two movers whose total path is shorter swapped,
- *  until none is (a crossing pair always is: triangle inequality). */
+/** Swap slots between any two same-size movers whose total path is shorter
+ *  swapped, until none is (a crossing pair always is: triangle inequality). */
 function uncross(n: number, cx: number, cy: number, s: FleetSpreadScratch): void {
   const outX = s.outX, outY = s.outY;
   for (let pass = 0; pass < MAX_UNCROSS_PASSES; pass++) {
     let swapped = false;
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
+        if (s.size[i] !== s.size[j]) continue;
         const now = pathLen(i, cx, cy, outX[i]!, outY[i]!, s) + pathLen(j, cx, cy, outX[j]!, outY[j]!, s);
         const alt = pathLen(i, cx, cy, outX[j]!, outY[j]!, s) + pathLen(j, cx, cy, outX[i]!, outY[i]!, s);
         if (alt < now - 1e-6) {
