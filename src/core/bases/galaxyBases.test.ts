@@ -55,8 +55,10 @@ function deckGrown(key: string, b: ReturnType<typeof galaxyBasePlan>[number], at
 
 // Solar-system sectors off: every base of a sector shares the home pocket.
 // (Deck only 10: grown on the deck and sited by its whole deck, as the room
-// does; the row base and its row extent are gone.)
-describe('galaxy bases fit their sectors (coastal defences grew the bastions)', () => {
+// does; the row base and its row extent are gone.) Only with solar off, as
+// the room shares the home pocket only then (`NpcBaseSubsystem`); with it on
+// the last base takes the outer pocket (the deck only 8 test below).
+describe.runIf(!SOLAR_SECTORS)('galaxy bases fit their sectors (coastal defences grew the bastions)', () => {
   it("every sector's bases find a site in turn, a base gap apart (the room's site rule, solar off)", () => {
     for (const s of GALAXY_SECTORS) {
       const hard: SiteBox[] = [];

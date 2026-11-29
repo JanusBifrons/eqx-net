@@ -63,6 +63,25 @@ export const DECK_MAX_PLATES = 96;
 /** Turns tried for a `'hex'`-slot building (the snap rounds each to the
  *  kind's own rule); a `'small'` slot's turn is the rhombus's. */
 const HEX_TURNS = [0, 90, 180, 270, 30, 60, 120, 150, 210, 240, 300, 330] as const;
+/** Scratch: `HEX_TURNS` reordered nearest-first to a wanted facing (seed-time). */
+const turnOrder: number[] = [];
+
+/** Does `kind` fire through an arc (not all round)? Such a gun faces out. */
+function firesThroughArc(kind: string): boolean {
+  const m = getStructureKind(kind).mounts?.[0];
+  return m !== undefined && m.arcMax - m.arcMin < 2 * Math.PI - 1e-6;
+}
+
+/** `HEX_TURNS` into `turnOrder`: as listed, or for a gun with an arc nearest
+ *  first to facing away from the origin (rotation 0 = +y, game convention). */
+function orderTurns(arc: boolean, x: number, y: number): void {
+  turnOrder.length = 0;
+  for (const t of HEX_TURNS) turnOrder.push(t);
+  if (!arc) return;
+  const out = (Math.atan2(-x, y) * 180) / Math.PI;
+  const off = (t: number): number => Math.abs(((((t - out) % 360) + 540) % 360) - 180);
+  turnOrder.sort((a, b) => off(a) - off(b));
+}
 /** "Mostly empty" (plan: space is cheap): the most outer hexes of one plate
  *  that hold buildings (small kinds share a hex). 3 of 6 leaves every other
  *  hex open floor; 6 packs a plate full (the dense variant, slice 25). */
@@ -194,10 +213,11 @@ export class DeckLayout {
         if (held === 0 && this.used[n]! >= this.perPlate) continue;
         deckHexCentreInto(q, r, pt);
         const cx = pt.x, cy = pt.y;
-        for (let s = 0; s < (small ? 3 : HEX_TURNS.length); s++) {
+        if (!small) orderTurns(firesThroughArc(w.kind), cx, cy);
+        for (let s = 0; s < (small ? 3 : turnOrder.length); s++) {
           if (small && (held & (1 << s)) !== 0) continue;
           if (small) rhombusCentroidInto(cx, cy, s, pt);
-          const li = this.tryAt(w, small ? pt.x : cx, small ? pt.y : cy, small ? 0 : HEX_TURNS[s]!, l.anchor);
+          const li = this.tryAt(w, small ? pt.x : cx, small ? pt.y : cy, small ? 0 : turnOrder[s]!, l.anchor);
           if (li < 0) continue;
           if (held === 0) this.used[n] = this.used[n]! + 1;
           if (small) this.smallHeld.set(key, held | (1 << s));

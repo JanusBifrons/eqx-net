@@ -72,8 +72,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
  *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
  *  32→33 (structure shapes Capital): the Capital ring fortress is live and anchors the origin plate itself (no Connector under it, `isPlateAnchorKind`); it fills that plate; a fenced deck lays inside plates until it has 2 gates (`growDeckFence.ts`).
- *  33→34 (deck only 10): the row layout is gone; every base grows on the deck (no `deck` option), so a call without options now gives the deck base. */
-export const BASE_GROWTH_VERSION = 34;
+ *  33→34 (deck only 10): the row layout is gone; every base grows on the deck (no `deck` option), so a call without options now gives the deck base.
+ *  34→35 (deck only 10b): a gun that fires through an arc tries the hex turn facing away from the Capital first (it faced in at rotation 0); a fence seam whose wall line a placed box or pad crosses widens the deck as a blocked corner does. */
+export const BASE_GROWTH_VERSION = 35;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
