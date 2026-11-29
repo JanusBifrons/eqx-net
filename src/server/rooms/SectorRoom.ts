@@ -3990,7 +3990,7 @@ export class SectorRoom extends Room<SectorState> {
     lingeringSlots: this.lingeringSlots, lingeringPoseCache: this.lingeringPoseCache, freeSlots: () => this.freeSlots,
     ownerlessShips: this.ownerlessShips, fleet: this.fleet, wingmen: () => this.wingmen, snapshotRestore: () => this.snapshotRestore,
     warpTravel: () => this.warpTravel, logger, postToWorker: (cmd) => this.postToWorker(cmd),
-    landingPoint: (pid, x, y, kind, skip) => this.landingPoint(pid, x, y, kind, skip), playerToUser: this.playerToUser,
+    landingPoint: (pid, x, y, kind, skip, parts) => this.landingPoint(pid, x, y, kind, skip, parts), playerToUser: this.playerToUser,
   });
 
   /**
@@ -4219,14 +4219,15 @@ export class SectorRoom extends Room<SectorState> {
    *  rocks with no body, blocking walls, and other players' ships and parked
    *  hulls (the pilot's own are not obstacles; `SectorObstacles.landing`).
    *  With `onlySkipShipId` (a fleet warp placing one of its hulls) the
-   *  owner's own ships and hulls ARE obstacles; only that ship is skipped. */
+   *  owner's own ships and hulls ARE obstacles; only that ship is skipped.
+   *  `solidParts`: a Capital is its solid parts (`SectorObstacles.landing`). */
   private landingPoint(
-    playerId: string, x: number, y: number, kind: string | undefined, onlySkipShipId?: string,
+    playerId: string, x: number, y: number, kind: string | undefined, onlySkipShipId?: string, solidParts?: boolean,
   ): { x: number; y: number } {
     const ownClear = kind ? tuningFor(kind).spawnClearance : 60;
     const { near, maxDistance } = landingReach(ownClear);
     const o = this.obstacles;
-    o.landing(playerId, x, y, near, onlySkipShipId);
+    o.landing(playerId, x, y, near, onlySkipShipId, solidParts);
     return nearestClearPoint(x, y, o.boxes, ownClear, maxDistance, o.circles, ownClear, o.walls);
   }
 
