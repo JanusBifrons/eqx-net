@@ -223,8 +223,10 @@ export const SPEED_FX_EASE_MS = 300;
 /** Faster than this (world units / s) is a jump (respawn, glide, sector
  *  change), not flight: it doesn't count. */
 export const SPEED_FX_JUMP = 6000;
-/** A frame gap longer than this (a hitch, a hidden tab) just re-primes. */
-export const SPEED_FX_MAX_GAP_MS = 250;
+/** A frame gap longer than this (a long stall, a hidden tab) just re-primes.
+ *  Above the slowest real frame cadence: at 250 ms a device drawing at ~3 fps
+ *  (CI's software GL) re-primed EVERY frame, so the speed never left 0. */
+export const SPEED_FX_MAX_GAP_MS = 1000;
 
 export function newSpeedFxState(): SpeedFxState {
   return { vx: 0, vy: 0, sf: 0, px: 0, py: 0, t: 0, primed: false };
