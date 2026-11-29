@@ -59,31 +59,39 @@ describe('FleetCommandSubsystem', () => {
     expect(o.guardPostY).toBe(-50);
   });
 
-  it('a move of several ships to one point gives each its own spot round it (RTS stop drift)', () => {
+  it('a move of several ships to one point gives each its own slot of a wedge led from it (RTS stop drift, formations F2)', () => {
     const { sys, add, issued } = harness();
-    // A column north-south, west of the target.
-    add('n', 'alice', 0, 300);
-    add('m', 'alice', 0, 0);
+    // A column north-south, west of the target (the leader, n, in its middle,
+    // so its travel frame and the group's agree).
+    add('n', 'alice', 0, 0);
+    add('m', 'alice', 0, 300);
     add('s', 'alice', 0, -300);
     add('w', 'alice', -300, 0);
     sys.applyOrder('alice', ['n', 'm', 's', 'w'], { kind: 'move', x: 5000, y: 0 });
-    expect([...issued].sort(), 'each ship is told its own order').toEqual(['m', 'n', 's', 'w']);
+    // Form up, then go (F3): the first of the equal hulls leads the Move; the
+    // others follow it and keep their own slot Move for the arrival.
+    expect([...issued], 'the leader is told the Move').toEqual(['n']);
+    expect(sys.squadOf('w')!.leaderId).toBe('n');
     const spacing = shipTuning(FIGHTER.kind).flockSeparation;
     const pts = ['n', 'm', 's', 'w'].map((id) => {
-      const o = sys.ordersOf(id)!.order!;
+      const o = sys.statusFor('alice').find((s) => s.id === id)!.order!;
       expect(o.kind).toBe('move');
       return o as { x: number; y: number };
     });
     for (let i = 0; i < pts.length; i++) {
-      // Round the point: the cluster's first ring.
-      expect(Math.hypot(pts[i]!.x - 5000, pts[i]!.y)).toBeLessThanOrEqual(spacing + 1e-6);
+      // The default shape is a wedge: tip on the point, arms trailing back
+      // (west, against travel) at 45°, within two ranks of the tip.
+      expect(pts[i]!.x).toBeLessThanOrEqual(5000 + 1e-6);
+      expect(Math.abs(Math.abs(pts[i]!.y) - (5000 - pts[i]!.x))).toBeLessThan(1e-6);
+      expect(Math.hypot(pts[i]!.x - 5000, pts[i]!.y)).toBeLessThanOrEqual(2 * spacing + 1e-6);
       for (let j = i + 1; j < pts.length; j++) {
         expect(Math.hypot(pts[i]!.x - pts[j]!.x, pts[i]!.y - pts[j]!.y), 'spots a spacing apart')
           .toBeGreaterThanOrEqual(spacing - 1e-6);
       }
     }
+    expect(pts.filter((q) => Math.hypot(q.x - 5000, q.y) < 1e-6), 'one ship on the tip').toHaveLength(1);
     // Each keeps its side of the group: the north ship takes a northern spot.
-    expect(pts[0]!.y).toBeGreaterThan(pts[2]!.y);
+    expect(pts[1]!.y).toBeGreaterThan(pts[2]!.y);
     // One ship goes to the very point.
     sys.applyOrder('alice', ['m'], { kind: 'move', x: 100, y: 200 });
     expect(sys.ordersOf('m')!.order).toEqual({ kind: 'move', x: 100, y: 200, speed: 1 });
@@ -143,7 +151,9 @@ describe('FleetCommandSubsystem', () => {
     // s0, s1 move to a new squad; the old one keeps 22 and a new leader.
     const sq2 = sys.formSquad('alice', ['s0', 's1'])!;
     expect(sys.squad(sq.squadId)!.memberIds).toHaveLength(22);
-    expect(sys.squad(sq.squadId)!.leaderId).toBe('s2');
+    const left = sys.squad(sq.squadId)!; // members are in slot order (F2b), so the next one leads
+    expect(left.leaderId).toBe(left.memberIds[0]);
+    expect(['s0', 's1']).not.toContain(left.leaderId);
 
     expect(sys.disbandSquad('bob', sq2.squadId)).toEqual([]);
     expect(sys.squad(sq2.squadId)).not.toBeNull();

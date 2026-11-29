@@ -23,6 +23,10 @@ import { NAVAL_RANGE, type NavalRangeMode } from '../combat/navalRange.js';
 import { REAL_NAVAL_GUNS, navalGunEngageReach, type NavalGunId } from '../combat/navalGuns.js';
 import { DESTRUCTION_PROFILES, destructionProfileIdForKind, type DestructionProfileId } from './destruction.js';
 import { ARCADE_HANDLING, handlingClassOf } from './arcadeHandling.js';
+import {
+  MOVE_ARRIVE_HULL_FRAC, WRECK_PUSH_MAX_PER_RADIUS, WRECK_PUSH_MIN_PER_RADIUS, WRECK_SEPARATE_PER_RADIUS,
+  WRECK_CRACK_PER_RADIUS, WRECK_COLLIDER_INSET_PER_RADIUS, WRECK_KNOCK_PER_RADIUS, WRECK_KNOCK_MAX_PER_RADIUS,
+} from './hullFractions.js';
 
 export type SizeClass = 'fighter' | 'frigate' | 'cruiser' | 'capital';
 export const SIZE_CLASSES: readonly SizeClass[] = ['fighter', 'frigate', 'cruiser', 'capital'];
@@ -269,8 +273,12 @@ export interface ShipTuning {
   /** Smallest guard radius round an NPC's guard post (`HostileDroneBehaviour.setGuardPost`):
    *  a post smaller than this would leave a big hull no room to turn. */
   guardRadiusMin: number;
-  /** RTS Move order arrival radius (AI pilot travel); a big hull can't park on a dot. */
+  /** Course arrival radius (nav waypoints, patrol legs, flock courses); a big hull can't park on a dot. */
   wingmanArrive: number;
+  /** An owner's Move is done inside this of its spot (`modes/travelMode.ts`, `pilot/moveTo.ts`):
+   *  a capital only a small share of its hull off (`MOVE_ARRIVE_HULL_FRAC`), so a spot
+   *  closer than `wingmanArrive` still moves it. */
+  moveArrive: number;
   /** Wreck break-up outward push at / far from the kill point (u/s, as the
    *  speed of the WHOLE hull; a piece gets this / sqrt(mass share) x `pushScale`).
    *  Proportional to radius. Why and history: capital-destruction.md. */
@@ -327,21 +335,10 @@ export interface ShipTuning {
 
 const CACHE = new WeakMap<object, ShipTuning>();
 
-/** Wreck push at the kill point / far from it, per unit of hull radius per
- *  second (`wreckPushMax` / `wreckPushMin`). */
-export const WRECK_PUSH_MAX_PER_RADIUS = 0.01;
-export const WRECK_PUSH_MIN_PER_RADIUS = 0.004;
-/** Least parting speed of two neighbouring wreck pieces, per unit of hull
- *  radius per second (`wreckSeparate`). */
-export const WRECK_SEPARATE_PER_RADIUS = 0.014;
-/** Wreck crack impulse speed, per unit of hull radius per second (`wreckCrack`). */
-export const WRECK_CRACK_PER_RADIUS = 0.0016;
-/** Wreck collider inset, per unit of hull radius (`wreckColliderInset`). */
-export const WRECK_COLLIDER_INSET_PER_RADIUS = 0.0005;
-/** Wreck overkill knock speed / per-hit speed ceiling, per unit of hull
- *  radius per second (`wreckKnockSpeed` / `wreckKnockMax`). */
-const WRECK_KNOCK_PER_RADIUS = 0.012;
-const WRECK_KNOCK_MAX_PER_RADIUS = 0.025;
+export {
+  MOVE_ARRIVE_HULL_FRAC, WRECK_PUSH_MAX_PER_RADIUS, WRECK_PUSH_MIN_PER_RADIUS, WRECK_SEPARATE_PER_RADIUS,
+  WRECK_CRACK_PER_RADIUS, WRECK_COLLIDER_INSET_PER_RADIUS,
+};
 
 /** The size-dependent numbers for a (scaled) kind. */
 export function shipTuning(kind: ShipKind): ShipTuning {
@@ -377,6 +374,7 @@ export function shipTuning(kind: ShipKind): ShipTuning {
     attackRunOvershoot: Math.max(BASE.attackRunOvershoot * sp, kind.radius * 4),
     guardRadiusMin: ct.clearHull ? Math.max(BASE.guardRadiusMin * sp, kind.radius * 2) : BASE.guardRadiusMin * sp,
     wingmanArrive: ct.clearHull ? Math.max(BASE.wingmanArrive * sp, kind.radius * 1.5) : BASE.wingmanArrive * sp,
+    moveArrive: ct.clearHull ? Math.max(BASE.wingmanArrive * sp, kind.radius * MOVE_ARRIVE_HULL_FRAC) : BASE.wingmanArrive * sp,
     wreckPushMax: WRECK_PUSH_MAX_PER_RADIUS * kind.radius,
     wreckPushMin: WRECK_PUSH_MIN_PER_RADIUS * kind.radius,
     wreckSeparate: WRECK_SEPARATE_PER_RADIUS * kind.radius,

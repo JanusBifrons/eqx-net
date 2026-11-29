@@ -18,6 +18,10 @@ import { db } from '../db/Database.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import type { WorldHandles } from './worldHandles.js';
 import { isSealedSectorKey } from '../rooms/sealedSectors.js';
+import { SectorAttention } from '../livingworld/SectorAttention.js';
+import { SectorSleepDriver, isSectorSleepEnabled } from '../rooms/SectorSleep.js';
+import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
+import { serverLogEvent } from '../debug/ServerEventLog.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -112,6 +116,23 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
       world.robotTerritory = territory;
       logger.info({ bots: ROBOT_BOT_COUNT, nexus: territory.nexusState() }, 'robot director started');
     }
+    // Empty-sectors S2 — which sectors need full attention (presence, the
+    // sticky window, inbound squads/players, recent fights). S3: with
+    // EQX_SECTOR_SLEEP on, sectors nothing needs go to sleep (SectorSleep.ts).
+    world.sectorAttention = new SectorAttention({
+      rooms: galaxyRooms,
+      forEachInboundSector: (visit) => {
+        world.livingWorldDirector?.forEachInboundSector(visit);
+        world.robotDirector?.forEachInboundSector(visit);
+      },
+      playerStickyMs: directorOpts.playerStickyMs ?? DEFAULT_LIVING_WORLD_OPTIONS.playerStickyMs,
+      onChange: (c) => serverLogEvent('sector_attention', { ...c }),
+    });
+    const sleepDriver = isSectorSleepEnabled()
+      ? new SectorSleepDriver(galaxyRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: galaxyRooms.size }))
+      : null;
+    const sectorIsAwake = (k: string): boolean => world.sectorAttention?.isAwake(k) ?? true;
+    if (sleepDriver) logger.info('sector sleep ON (EQX_SECTOR_SLEEP)');
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,
@@ -125,6 +146,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
         // P4a — named elites: ticked on the drone director's control loop and
         // marked on the galaxy map.
         onTick: (now) => {
+          world.sectorAttention?.tick(now);
+          sleepDriver?.apply(sectorIsAwake);
           world.eliteDirector?.tick(now);
           world.flagshipDirector?.tick(now);
           world.eventDirector?.tick(now);

@@ -249,6 +249,44 @@ export function addDangerFromSegment(
 }
 
 /**
+ * Danger for headings whose straight ray meets a solid disc (a hull's
+ * clearance circle, `clear` round offset (dx, dy)) within `lookahead`: a
+ * heading reaching it after `t` scores `weight · (1 − t / lookahead)`;
+ * headings that pass outside it, or point away, score 0. Unlike
+ * `addDangerFromPoint` (a whole hemisphere), only the headings that really
+ * hit are dangerous, so a ship can fly a tangent past a big hull. Already
+ * inside the disc: the point rule (straight out is best).
+ */
+export function addDangerFromDisc(
+  m: ContextMaps,
+  dx: number,
+  dy: number,
+  clear: number,
+  lookahead: number,
+  weight: number,
+): void {
+  if (weight <= 0 || lookahead <= 0) return;
+  const p2 = dx * dx + dy * dy;
+  const c2 = clear * clear;
+  if (p2 <= c2) {
+    const d = Math.sqrt(p2);
+    addDangerFromPoint(m, dx, dy, d, clear, 0, weight);
+    return;
+  }
+  const danger = m.danger;
+  for (let i = 0; i < CONTEXT_SLOTS; i++) {
+    const along = SLOT_DIR_X[i]! * dx + SLOT_DIR_Y[i]! * dy;
+    if (along <= 0) continue;
+    const perp2 = p2 - along * along;
+    if (perp2 >= c2) continue;
+    const t = along - Math.sqrt(c2 - perp2);
+    if (t > lookahead) continue;
+    const v = weight * (1 - t / lookahead);
+    if (v > danger[i]!) danger[i] = v;
+  }
+}
+
+/**
  * Resolve the maps into a desired heading and speed scale (see header).
  * Writes and returns `out`; allocates nothing.
  */

@@ -134,6 +134,86 @@ cycling sol-prime↔neighbours on the rigid control cadence). Regression
 lock: `livingWorldDirector.test.ts` → "does NOT evacuate the pack when
 the player connection briefly flaps".
 
+The occupancy distribution itself has since been retired; the dead
+`HunterBotDistribution` module was removed and its `playerStickyMs` map
+now lives in `SectorAttention` (below), same window, no new knob.
+
+### Sector attention (empty-sectors plan, S2)
+
+`SectorAttention` ([SectorAttention.ts](../../src/server/livingworld/SectorAttention.ts))
+answers "does this sector need full attention?" per galaxy sector, built
+**only** from trackers the game already has, strongest reason first:
+
+1. `players`: `room.playerCount() > 0` (active, alive, non-lingering);
+2. `recent-players`: a player was seen within `playerStickyMs` (covers a
+   mobile reconnect flap);
+3. `inbound`: any director's `IncomingRegistry` has an entry heading
+   there (squad hops and player transits, which stay registered until the
+   arrival's join handshake);
+4. `combat`: `room.recentCombat()` (the galaxy map's "fighting here" window).
+
+No reason ⇒ the sector could sleep; an unknown sector is always awake.
+It ticks first on the drone director's ~1.5 s control loop (never the
+60 Hz loop), allocation-free after the first tick. It is named
+"attention" because `sectorIdleEvaluator` already owns "idle" (snapshot
+suppression). S2 only **logs**: a full-fidelity `sector_attention` event
+reports sleepers at boot, then each awake↔asleep change with the awake
+count. S3 acts on it behind a flag (default off). Lock:
+`SectorAttention.test.ts`.
+
+### Sector sleep (empty-sectors plan, S3)
+
+`EQX_SECTOR_SLEEP=1` (default off) puts every galaxy sector that attention
+calls asleep to sleep ([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)).
+`SectorSleepDriver` re-applies the attention answer to each room on every
+control tick, so a refused sleep is retried. Asleep means:
+
+- the room leaves the shared tick pump (no `update()`, no snapshot encode,
+  no hit-check history);
+- its physics world stops stepping (worker `SET_PAUSED`; resume resets the
+  worker's next-tick time, so there is no catch-up burst);
+- the structure-grid and turret timers are cancelled, then re-armed on wake.
+
+The room, its ships, structures and records stay as they are, so a wake is
+instant. A room with any connected client refuses to sleep (a pending-join
+hull is not in `playerCount()` yet and activates in `update()`); `onJoin`
+wakes the room before the join handshake. The sector snapshot is saved on
+the way down, because the tick-counted save does not run while asleep.
+A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
+with the asleep count.
+
+**Catch-up on wake (S4a).** The room records the game time when it falls
+asleep; on wake it owes `slept / pulseMs` grid pulses
+([pulseCatchUp.ts](../../src/server/rooms/pulseCatchUp.ts)), with the
+remainder carried to the next sleep. Every grid-pulse sub-step counts per
+pulse (fuel timers, production cycles, mining and research amounts,
+teleporter unloads), so running the missed pulses is exact: no formula of
+its own. The grid tick runs up to 30 owed pulses before each normal pulse
+(`StructuresSliceSync.simulatePulse`: grid, production, teleporters, labs;
+no slice rebuild or broadcast per owed pulse), so a long debt spreads over
+a few game minutes instead of one hitch. At most 1 h of game time is owed;
+a longer sleep loses the rest. A sector with no structures owes nothing.
+Locks: `pulseCatchUp.test.ts`, `structuresSlice.catchUp.test.ts`.
+
+**Shields (S4b).** Shield regen counts server ticks, and the server tick
+stands still while asleep. On wake `ShieldHullRouter.catchUpShieldRegen`
+moves every last-damage tick back by the slept ticks (60 per game second),
+so the regen delay counts the sleep, then runs one regen pass worth those
+ticks: the same shield, restore event and collider reset as tick-by-tick
+regen. Lock: `ShieldHullRouter.catchUp.test.ts` (catch-up equals live).
+
+**Convoys (S5).** A convoy whose current sector is asleep does not fly:
+the leg takes the hauler's flying time at its top speed from where it
+stood, then the visit's one atomic `tradeTransfer` runs (no crane bay; a
+crane job in progress is cancelled). If the sector wakes mid-leg the hauler
+flies on from where it stood. Lock: `ConvoyDirector.test.ts`.
+
+Known gaps: energy pools do not catch up (they refill in seconds), and a ship
+spawned straight into a sleeping room (not through a transit, which
+`inbound` wakes) sits frozen until something wakes the room.
+Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of
+a core. Locks: `SectorSleep.test.ts`, `tests/integration/sectorRoom/sectorSleep.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

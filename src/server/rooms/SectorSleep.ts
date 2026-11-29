@@ -1,0 +1,141 @@
+/**
+ * Puts an empty galaxy sector to sleep and wakes it (empty-sectors plan, S3).
+ *
+ * The decision is `SectorAttention`'s (S2); this module only carries it out,
+ * and only when the `EQX_SECTOR_SLEEP` flag is on (default off).
+ *
+ * Asleep = the room leaves the shared tick pump (no `update()`: no 60 Hz
+ * tick, no snapshot encode, no hit-check history), its physics world stops
+ * stepping (`SET_PAUSED`), and its structure grid + turret timers are
+ * cancelled. The room itself stays: ships, structures and records are kept
+ * as they are, so a wake is instant and nothing is rebuilt. Time still
+ * passes on the game clock: on wake the room is told how much game time it
+ * slept (`onWake`) and owes the missed grid pulses (S4, `pulseCatchUp.ts`).
+ *
+ * A room with any connected client never sleeps (a pending-join hull is not
+ * yet "present" to `playerCount()`, and its activation runs in `update()`).
+ * The sector snapshot is saved on the way down, because the tick-counted
+ * 60 s save does not run while asleep.
+ */
+import type { GameTimer } from '../../core/clock/GameClock.js';
+import type { WorkerCmd as WorkerCommand } from './PhysicsWorkerProxy.js';
+
+/** Read once per process: `EQX_SECTOR_SLEEP=1|true` turns sector sleep on. */
+export function isSectorSleepEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = env['EQX_SECTOR_SLEEP'];
+  return v === '1' || v === 'true';
+}
+
+export interface SectorSleepDeps {
+  /** Join / leave the shared room tick pump. */
+  startTicks(): void;
+  stopTicks(): void;
+  /** Arm the room's slow gameplay timers (structure grid, turrets). */
+  armTimers(): readonly GameTimer[];
+  post(cmd: WorkerCommand): void;
+  /** False while anything in the room needs its tick (a connected client). */
+  canSleep(): boolean;
+  /** Save the sector snapshot (galaxy rooms only). */
+  persist(): void;
+  /** The room's game clock (`gameClock.now()`). */
+  gameNow(): number;
+  /** Woken after `sleptGameMs` of game time asleep: owe the missed work (S4). */
+  onWake(sleptGameMs: number): void;
+}
+
+/** The one room method the driver calls (`SectorRoom.setSectorAsleep`). */
+export interface SleepableRoom {
+  /** Sleep (true) or wake (false); returns whether the room is now asleep. */
+  setSectorAsleep(asleep: boolean): boolean;
+}
+
+/**
+ * Applies the attention answer to every galaxy room on each control tick.
+ * Re-applied every tick (not only on attention changes), so a sleep a room
+ * refused (a client was still connected) is retried once it can sleep.
+ */
+export class SectorSleepDriver {
+  /** sectorKey → asleep, as of the last apply. */
+  private readonly state = new Map<string, boolean>();
+  /** sectorKey → asleep, as last reported. */
+  private readonly reported = new Map<string, boolean>();
+
+  constructor(
+    private readonly rooms: ReadonlyMap<string, SleepableRoom>,
+    private readonly onSwitch?: (sectorKey: string, asleep: boolean, asleepCount: number) => void,
+  ) {}
+
+  apply(isAwake: (sectorKey: string) => boolean): void {
+    let count = 0;
+    for (const [key, room] of this.rooms) {
+      const asleep = room.setSectorAsleep(!isAwake(key));
+      if (asleep) count++;
+      this.state.set(key, asleep);
+    }
+    // Second pass so each report carries the tick's final asleep count.
+    for (const [key, asleep] of this.state) {
+      if (asleep === (this.reported.get(key) ?? false)) continue;
+      this.reported.set(key, asleep);
+      this.onSwitch?.(key, asleep, count);
+    }
+  }
+
+  /** Whether `sectorKey` was asleep after the last apply. */
+  isAsleep(sectorKey: string): boolean {
+    return this.state.get(sectorKey) ?? false;
+  }
+}
+
+const PAUSE: WorkerCommand = { type: 'SET_PAUSED', paused: true };
+const RESUME: WorkerCommand = { type: 'SET_PAUSED', paused: false };
+
+export class SectorSleep {
+  private timers: readonly GameTimer[] = [];
+  private asleep = false;
+  private disposed = false;
+  private sleptAtGameMs = 0;
+
+  constructor(private readonly deps: SectorSleepDeps) {}
+
+  /** First start: ticks + timers. */
+  start(): void {
+    this.deps.startTicks();
+    this.timers = this.deps.armTimers();
+  }
+
+  get isAsleep(): boolean { return this.asleep; }
+
+  /** Sleep if allowed; returns whether the room is now asleep. */
+  sleep(): boolean {
+    if (this.asleep || this.disposed) return this.asleep;
+    if (!this.deps.canSleep()) return false;
+    this.deps.persist();
+    this.deps.stopTicks();
+    this.cancelTimers();
+    this.deps.post(PAUSE);
+    this.sleptAtGameMs = this.deps.gameNow();
+    this.asleep = true;
+    return true;
+  }
+
+  /** Wake at once (idempotent). */
+  wake(): void {
+    if (!this.asleep || this.disposed) return;
+    this.asleep = false;
+    this.deps.post(RESUME);
+    this.timers = this.deps.armTimers();
+    this.deps.startTicks();
+    this.deps.onWake(this.deps.gameNow() - this.sleptAtGameMs);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.cancelTimers();
+    this.deps.stopTicks();
+  }
+
+  private cancelTimers(): void {
+    for (const t of this.timers) t.cancel();
+    this.timers = [];
+  }
+}

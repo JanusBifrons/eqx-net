@@ -164,6 +164,11 @@ export interface PickTargetOptions {
   /** Spread targets (2026-11-14): penalty per ally already on a candidate
    *  (`target.claims`). `0` (default) ⇒ byte-identical. Server drone AI only. */
   claimWeight?: number;
+  /** Focus fire (owner 2026-11-29, owned ships on Hunt): the opposite of
+   *  `claimWeight`, a bonus per ally already on a candidate (score ÷
+   *  `1 + focusWeight × claims`), so the group kills one target at a time.
+   *  `0` (default) ⇒ byte-identical. Server AI only. */
+  focusWeight?: number;
 }
 
 /**
@@ -206,6 +211,7 @@ export function pickTarget(
   const ticksSincePrev = options?.ticksSincePrevTarget ?? Infinity;
   const priorityBias = options?.priorityBias ?? 0;
   const claimWeight = options?.claimWeight ?? 0;
+  const focusWeight = options?.focusWeight ?? 0;
   // Pre-square the gate so the hot loop stays sqrt-free.
   const maxD2 = maxDistance === Infinity ? Infinity : maxDistance * maxDistance;
   const prevMaxDistance = options?.prevMaxDistance ?? maxDistance;
@@ -249,6 +255,10 @@ export function pickTarget(
     // Spread targets: allies already on it make it a worse pick.
     if (claimWeight > 0 && t.claims !== undefined && t.claims > 0) {
       score *= 1 + claimWeight * t.claims;
+    }
+    // Focus fire: allies already on it make it a better pick.
+    if (focusWeight > 0 && t.claims !== undefined && t.claims > 0) {
+      score /= 1 + focusWeight * t.claims;
     }
     if (inRange && score < bestScore) {
       bestScore = score;

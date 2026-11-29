@@ -3,6 +3,7 @@ import type { RobotTerritory } from '../livingworld/RobotTerritory.js';
 import type { EliteDirector } from '../livingworld/EliteDirector.js';
 import type { FlagshipDirector } from '../livingworld/FlagshipDirector.js';
 import type { EventDirector } from '../livingworld/EventDirector.js';
+import type { SectorAttention } from '../livingworld/SectorAttention.js';
 import type { EconomyStore } from '../economy/EconomyStore.js';
 import type { TradeDirector } from '../economy/TradeDirector.js';
 import type { ConvoyDirector } from '../economy/ConvoyDirector.js';
@@ -26,6 +27,8 @@ export interface WorldHandles {
   flagshipDirector: FlagshipDirector | null;
   /** Living World P4b — world events (null when the Living World is disabled). */
   eventDirector: EventDirector | null;
+  /** Empty-sectors S2 — per-sector attention (null when the Living World is disabled). */
+  sectorAttention: SectorAttention | null;
   /** Living World P2 — the economy (null until boot finishes). */
   economyStore: EconomyStore | null;
   tradeDirector: TradeDirector | null;
@@ -40,6 +43,7 @@ export function createWorldHandles(): WorldHandles {
     eliteDirector: null,
     flagshipDirector: null,
     eventDirector: null,
+    sectorAttention: null,
     economyStore: null,
     tradeDirector: null,
     convoyDirector: null,

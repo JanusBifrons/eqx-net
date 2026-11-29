@@ -41,6 +41,7 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   post and returns there when idle ([ai-pilots](ai-pilots.md) "Capital
   broadside and guard posts"). Lock:
   `tests/integration/sectorRoom/ownedShipsGuardLeash.test.ts`.
+- **Hunt focus fire (owner 2026-11-29):** hunting owned ships gang up on one target at a time, then the next (claims are a bonus, not a penalty; [ai-dogfight](ai-dogfight.md) "Hunt focus fire").
 - **Hunt and attitude (slice 6):** `modeSet` → `applyHullMode`: Hunt ⇒
   `setHunt(true)` (no leash; it searches the sector and engages what it
   finds, [ai-pilots](ai-pilots.md) "Player-owned ships"); Defend ⇒ guard
@@ -147,9 +148,10 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   2026-11-15): the guarded ship counts as a member of the squad escorting
   it, inside `ownedHullRetaliates`: a hit on it (an AI-flown hull, or the
   ship a pilot flies, by playerId) turns its escorts and its own squad; a
-  hit on an escort turns the guarded ship when an AI pilot flies it. No
-  formation shapes: `formation.ts` is gone and an old save's squad `shape`
-  is stripped on hydrate. Locks: `ownedShipsSquadPack.test.ts`,
+  hit on an escort turns the guarded ship when an AI pilot flies it.
+  Members hold formation slots on the leader ("Formation slots for
+  followers (F2b)", below); the old `formation.ts` is gone and an old
+  save's squad `shape` is stripped on hydrate. Locks: `ownedShipsSquadPack.test.ts`,
   `pilotLedSquad.test.ts`, `FleetCommandSubsystem.squads.test.ts`,
   `FleetCommandSubsystem.persist.test.ts`, `HostileDroneBehaviour.flock.test.ts`.
   Follow-up: a squad leader on a long Move flies full cruise / boost (not
@@ -177,6 +179,142 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     the top speed with boost allowed; the virtual pilot's own boost gate
     (nose on course, speed gap, the pool pays) presses it. Shorter legs fly
     the full cruise. No reserve is kept (as the old wingman).
+  - **Group Move shapes (formations F2):** `spreadMoveSlots`
+    (`fleet/fleetSpreadMove.ts`) is the ONE slot generator for a group Move;
+    the shape is `wedge`, `lineAbreast`, `column` or `keepShape`
+    (`FLEET_FORMATION_SHAPES`, shared with the client, #15), and
+    `DEFAULT_GROUP_MOVE_SHAPE` (= the shared `DEFAULT_FLEET_FORMATION_SHAPE`,
+    `wedge`) is what a group Move uses when the order names none (the
+    picker, F4, below). Slots live in the TRAVEL frame: forward = from the
+    group's centre to the goal (+x if the group already sits on it), left =
+    forward turned 90°. The goal is the LEAD slot:
+    - `wedge`: tip on the goal; slot k (k ≥ 1) is rank ⌈k/2⌉ on the left arm
+      (odd k) or the right arm (even k), `rank × spacing / √2` back and the
+      same out to the side (45° arms: one spacing per step, the rank-1 pair
+      √2 spacings apart).
+    - `lineAbreast`: centre on the goal, then alternately left / right at
+      `rank × spacing` across travel (an even count has one more on the left).
+    - `column`: head on the goal, slot k `k × spacing` behind it.
+    - `keepShape`: the group's current layout translated so its largest hull
+      (by `spacing`) lands on the goal: the fleet warp's arrival rule, reused
+      by calling `fleetArrivalPoses` (its sector-bound clamp included).
+
+    **Mixed sizes (live film 2026-11-28):** each slot is sized by the ship
+    on it, never by the largest mover for everyone. Two neighbouring slots
+    are the MEAN of their two ships' `flockSeparation` apart (#18),
+    summed outward along the line, wedge arm or column, so a fighter beside
+    a battleship sits just clear of its hull (≈ 1.1 R + half a fighter
+    spacing), and fighters beside fighters a fighter spacing apart. The
+    slot sizes are the movers' sizes sorted largest first (the largest takes
+    the lead slot), and each mover may only take a slot of its own size, so
+    a fighter never lands in a battleship-sized gap; the uncross pass only
+    swaps two ships of the same size. One spacing for all (the old rule) set
+    a battleship + 6 fighters out a battleship spacing per rank: ±7 km.
+    Wedge, line and
+    column are assigned as before (outermost ship first, each the free slot
+    nearest its place in the group, measured from the formation's centre),
+    then an uncross pass swaps any pair whose swapped slots are shorter in
+    total until none is: a pair whose straight paths cross is always shorter
+    swapped, so no two paths cross. `keepShape` keeps every offset, so its
+    paths are parallel. All scratch is reused (`FleetSpreadScratch`, #14).
+    The per-slot layout is `formationSlotOffset(k, sizes, shape)` (a single number = the old equal spacing), shared
+    with squad followers (below). Lock:
+    `fleetSpreadMove.test.ts` (every shape, n = 1..10, two travel
+    directions), `FleetCommandSubsystem.test.ts` (a group Move flies a wedge).
+
+    **Mixed groups: escorts screen the capitals (owner decision 3).** A
+    Move of capitals AND sub-caps (`isCapitalKindId`; each `FleetEntry`
+    carries its `kindId`, the spread scratch `s.kind`) lays only the
+    CAPITALS in the picked shape, among themselves (sizes as above); the
+    sub-caps take stations on one escort ring round the capitals' centre
+    (one capital: the lead itself), spread evenly from dead ahead
+    (`2πj/m` in the travel frame). The ring radius is the largest, over
+    the capitals, of (that capital's distance from the centre +
+    `escortRing(capital, escort)`, the flagship escorts' own hull-radius
+    rule), so every station clears every capital's hull, whatever the shape.
+    One function gives every slot, goal and follow alike:
+    `groupSlotOffset(k, n, sizes, kinds, shape)` (unmixed: exactly
+    `formationSlotOffset`), so the goal slots, the squad's follow slots
+    (`squadFollowSlot`, through the same `setFlockFollow` slot seam) and
+    the leader-wait agree. The wait (`formUpGap`) counts an escort's
+    distance off the RING only (radial), within its own spacing: it slides
+    round the ring on the way, so the capitals' shape plus a ring near
+    enough is formed. A mover only takes a slot of its own size AND kind,
+    and the uncross pass only swaps same-kind pairs. `keepShape`, mixed:
+    the capitals keep their layout (`fleetArrivalPoses` over the capitals
+    only), the sub-caps take ring stations round the capitals' arrival
+    centre (outermost first, each the nearest free station), then the
+    uncross pass over the sub-caps only; still no temporary squad. Only
+    sub-caps, or only capitals: unchanged. A player-made squad with a
+    capital lead and sub-cap members rings the same way. Lock:
+    `FleetCommandSubsystem.formUpEscorts.test.ts` (battleship + heavy
+    cruiser + 6 fighters, Line abreast: slots, goal slots, form-up, both
+    unmixed cases), `squadFollowSlot.test.ts`,
+    `ownedShipsBattleMixedFormation.test.ts` (integration: the fighters
+    end ringed round the battleship, fore and aft of it).
+  - **Formation slots for followers (F2b):** a squad member no longer herds
+    into the cohesion blob round its leader: it holds its own slot of the
+    default shape beside the MOVING leader. `followSquadLeader`
+    (`fleet/squadFollowSlot.ts`, called from `applyHullMode`) gives each
+    member `squadFollowSlot(...)`: the leader is slot 0, the other members
+    take slots 1, 2, ... in squad order, each sized by its own ship (the
+    mixed-size rule above, `fillSquadSlotSizes` from `shipTuning`), laid out by `formationSlotOffset` (the same generator
+    as a group Move), as `{ along, across }` in the leader's travel frame.
+    It rides the existing contract: `setFlockFollow(leader, members, slot?)`
+    (absent = the old pack, byte-identical; Escort and the living-world
+    squads still pass none). In the brain, the flock mode (`modes/flockMode.ts`)
+    swaps cohesion + alignment for the slot when it has one: slot point =
+    leader pose + offset turned into the leader's travel frame (heading =
+    leader velocity, its facing while slower than
+    `FLOCK_SLOT_HEADING_MIN_FRAC` of the follower's cruise;
+    `flocking.ts` `formationSlotPoint`); wanted velocity = the leader's
+    velocity (feed-forward) + an arrive-to-slot correction (≤ the flock pace,
+    `brakingSpeed` to the slot) + the unchanged separation push, capped at
+    top speed, no boost. Single file round rock still wins. The panel's
+    "with its pack" gap is measured to the slot. `keepShape` has no fixed
+    layout, so its followers keep the pack. Lock:
+    `HostileDroneBehaviour.flockSlots.test.ts` (holds a slot through a 90°
+    turn at the leader's speed; the slotless pack does not),
+    `squadFollowSlot.test.ts`. Form up before the go: F3, below.
+  - **Formation picker (formations F4):** the Move `fleet_order` carries an
+    optional `shape` (`FleetFormationShapeSchema`, a `z.enum` over the
+    shared list; refused on any other order kind; absent = Wedge, so an old
+    client still parses). `fleetMessages.ts` builds the order with
+    `moveOrderOf` and `applyOrder` hands the shape to `spreadMove` →
+    `spreadMoveSlots`. Client: the pick is one discrete store field,
+    `formationShape` (`state/formationUi.ts`, default Wedge, not saved);
+    `sendMoveOrder` sends it with every Move of two or more ships (one ship
+    flies to the point, no shape). The UI is the fleet builder's
+    `formation` fly-out (`fleetStripItems.tsx`, two or more ships; icons
+    `formationWedge` / `formationLine` / `formationColumn` /
+    `formationKeep`). On touch it is a leftover behind the orders' More
+    (`withFormationOpener`, `fleetDoHexes.tsx`): its hex shows the current
+    shape and opens the `formation` sub-set IN the honeycomb (the four shapes
+    plus Back, current lit, the Stance sub-set's pattern); a pick holds it and
+    returns to the orders. On desktop the left strip draws the same fly-out.
+    The picked shape rides the F3 TEMPORARY squad too: `formTemp` stores it
+    on the squad (`FleetSquad.shape`), the followers' slots come from it
+    (`followSquadLeader` → `squadFollowSlot`, `wingmanPilots.ts`) and so
+    does the leader-wait's gap (`formUpGap`). `keepShape` makes no
+    temporary squad (no fixed slots): each ship flies its own slot Move.
+    A STANDING squad (F2b) has its own shape: `form_squad` carries the
+    picker's `formationShape` (`sendFormSquad`) into `sq.shape`, and a Move
+    with a shape to the WHOLE squad re-shapes it (dirty, roles re-apply). Its
+    followers are kept in slot order so no two cross to reach their slots:
+    on forming and on every whole-squad Move, `uncrossSquadOrder`
+    (`fleetFormUp.ts`) runs the same `spreadMoveSlots` + `layOutTempSquad`
+    as a temporary squad, with the leader forced (the first id stays the
+    leader) and the frame the leader's facing (forming) or the Move goal;
+    `keepShape`, or a member the owner is flying, keeps the order. The shape
+    is saved with the squad (`FleetSavedSquad.shape`; absent or an unknown
+    old value loads as the default). Lock:
+    `FleetCommandSubsystem.squadShape.test.ts`; also:
+    `FleetCommandSubsystem.shape.test.ts` (schema = shared list, every shape
+    reaches `spreadMoveSlots`, absent = Wedge, a bad shape is dropped as
+    malformed), `shipActionsClient.fleet.test.ts` (every shape passes the
+    server schema), `fleetFormationHex.test.tsx`, `gameRafLoop.orders.test.ts`,
+    `FleetCommandSubsystem.formUpShape.test.ts` (a Line abreast Move's followers
+    hold line-abreast slots beside the leader).
   - **Group Move pace (formations F1):** one Move to ships of different
     speeds flies the group at its slowest ship's NO-BOOST top speed
     (`makePilotHandling(...).cruiseSpeed`, upgrades in): each ship's speed
@@ -187,6 +325,88 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     sub-cap's boosted top speed is about twice its thrust-only speed: a
     slowest ship left at fraction 1 would boost away from the rest. Every
     paced fraction is below 1, so no paced ship boosts on that Move.
+  - **Form up, then go (formations F3):** a Move on 2+ LOOSE ships (none in
+    a squad, at most `FLEET_SQUAD_MAX`) makes a TEMPORARY squad on the squad
+    path, not a second grouping structure: a `SquadState` with
+    `temporary: true` and a `formUp` record, pooled in
+    `FleetCommandSubsystem.tempPool` (ids `tmp-<n>`), built by `formTemp`
+    after the slots (`spreadMoveSlots`) and pace (F1) are set
+    (`fleet/fleetFormUp.ts` `layOutTempSquad`), unless a follower could
+    not turn into the formation on the way: its own trip to its slot is
+    under `FORM_UP_TURN_LEG_MUL` (2) of its turning radii (`formUpFits`,
+    `FleetPaced.turnRadius`; six destroyers on a 10 km Move have a 9 km
+    turning radius), and then each flies straight to its slot as a plain
+    group Move. The largest hull (`flockSeparation`; ties to the mover the
+    spread gave the lead slot, else the first, so a line's end ship never
+    leads its line) leads: it takes the lead
+    slot (the goal) and the Move. The others drop their order and follow
+    in their F2b slots, in the order of the slots the generator gave them,
+    so each still holds its own slot Move (`moveOrder`, paced) for the
+    arrival. Each tick `refreshSquads` → `stepTemp` measures the worst
+    follower-to-slot gap (a follower AHEAD of its slot along the travel
+    frame counts only its sideways error: the slot comes to it) beside the leader's live pose (`formUpGap`, the
+    same `formationSlotOffset` + `formationSlotPoint` the follower flies)
+    and runs the leader-wait (`core/ai/formUpWait.ts`): the leader holds
+    (the hook gets its Move at speed 0, the stored order unchanged) until
+    every follower is within `FORM_UP_SLOT_TOL_MUL` of ITS OWN spacings of
+    its slot (`formUpGap` writes the worst gap in each follower's spacing,
+    `gapSpacings`: a fighter is on its slot within a fighter spacing, not a
+    battleship's), holds again past `FORM_UP_REGROUP_MUL` of them, and stops waiting for
+    good after `FORM_UP_TIMEOUT_MUL` × the farthest follower's time at the
+    pace (the game clock, the `now` option). It dissolves (`dissolveTemp`)
+    when the leader's order is no longer its Move (arrived:
+    `completeHullTravel`; or replaced), when any member gets a new order or
+    mode (`applyOrder` / `setMode` / `formSquad`), or when a member leaves
+    (detach, even `keepSquad`). Then every follower flies its own Move to
+    its slot round the goal (the `spreadMoveSlots` layout) and arrival
+    completion guards it there; every mode resumes as before. Never saved
+    (`exportShip` / `exportSquads` skip it), never disbanded by the owner,
+    and the status line shows no squad (`squadId` null) and the follower's
+    slot Move as its order. `setMoveSpeed` re-paces the leader and the
+    followers' slot Moves. A player-made squad is never touched: a Move
+    that includes any squad member keeps the plain group Move (F2), and a
+    player squad has no leader-wait. Single-ship Moves are unchanged.
+    **Slot frame: the travel heading, fixed:** the leader's nose is not the
+    way the group goes. `formTemp` stores the travel heading (leader → goal,
+    `travelHeading`) on the squad (`FleetSquad.heading`); it rides
+    `FlockSlotOffset.heading` to the followers (`followSquadLeader`) and
+    `formUpGap` uses it as the slot frame for the whole Move (never the
+    leader's velocity: a battleship creeping round its turn at ~28 u/s sat
+    on the `FLOCK_SLOT_HEADING_MIN_FRAC` swap speed, so the slots swung ~45°
+    to and fro and the hold flickered). Without a heading (a player squad)
+    the velocity, or the facing while near-stopped, is the frame as before.
+    **No hold while the leader turns:** `stepTempFormUp` passes `turning`
+    to `stepFormUp` while the leader's facing is more than
+    `FORM_UP_TURN_COS` (20°) off the heading: it does not hold and the
+    budget is not spent, so a 1.2°/s battleship sets off at once, creeping
+    round its turn; it holds only once round if the followers are still
+    off their slots. **Round the leader's hull:** each slot carries
+    `leaderClear` (the two radii + `FLOCK_LEADER_CLEAR_SEP_FRAC` of the
+    follower's own separation, `squadFollowSlot`); a follower whose straight
+    line to its slot passes inside that circle flies round it
+    (`leaderDetour`, `core/ai/flocking.ts`, from `flockMode`). Before, only
+    the follower's own 300 u separation pushed it off the leader's centre,
+    so fighters bound for the battleship's far side flew into its hull and
+    stuck there while the leader held for them.
+    **Goal slots in the leader frame:** `spreadMoveSlots` lays the goal
+    slots across the group centre → goal line (`FleetSpreadScratch.fwd`),
+    but the squad flies them across the leader → goal line. With a slow
+    capital far behind its fighters the two differ by tens of degrees, so
+    after the dissolve each fighter had a long cross-over to a turned
+    line. `formTemp` turns the goal slots about the goal into the leader
+    frame (`turnSlotsToHeading`, `fleetFormUp.ts`) before the followers'
+    slot Moves are written. Lock:
+    `ownedShipsBattleMixedFormation.test.ts` (integration).
+    **Followers form up at their own cruise:** a follower whose slot is far
+    flies at `FLOCK_SLOT_CLOSE_CRUISE_FRAC` × its own no-boost cruise
+    (`modes/flockMode.ts`), not the pack's calm 45 %, whatever the held
+    leader's speed; the arrive ramp brakes it onto the slot. The group Move
+    pace never clamps a follower: it reaches a ship only through
+    `setTravel`, and following ends the travel.
+    Lock: `formUpWait.test.ts`, `FleetCommandSubsystem.formUp.test.ts`,
+    `FleetCommandSubsystem.formUpMixed.test.ts` (battleship + 6 fighters,
+    Line abreast: the escort ring, travel-heading frame, own-spacing
+    tolerance off the ring), `HostileDroneBehaviour.flockFormUp.test.ts`.
   - **Holding the point:** inside `wingmanArrive` of its post a holding ship
     only brakes (no taps onto the exact point: with the nose kept, a sideways
     offset of a few units was never closed and the ship tapped forward and
@@ -292,9 +512,10 @@ side, §0). What the owner tells the ship is its fleet ORDERS
 - **Order** (`move`, `stop`, `attack`): a one-off on top of the mode; when it
   completes the mode resumes from where the ship is now. `stop` brakes to a
   halt and guards the spot; a `move`
-  of several ships to one point gives each its own spot in a hex cluster
-  `flockSeparation` apart (`FleetCommandSubsystem.spreadMove`), so they never
-  pile onto one point and shove (RTS stop drift, 2026-11-14).
+  of several ships to one point gives each its own slot of a formation shape
+  (default a wedge), `flockSeparation` apart (`FleetCommandSubsystem.spreadMove`,
+  "Group Move shapes" in section 0), so they never pile onto one point and
+  shove (RTS stop drift, 2026-11-14).
 - **Salvage order** (`salvage { targetId }`): only a live wreck piece (kind 4) or scrap (kind 3, never a loot pod) by its `swarm-<n>` id; ships with a mining tool (`hasMiningTool`) take it, the rest of the command escort the first of them; no miner ⇒ nothing (`features/fleetSalvageOrder.ts`). Salvage groups lock and fire on the piece, guns never (`features/wingmanSalvage.ts`; Hold fire stops only the guns); the hull travels into reach, holds, retargets along the piece's split lineage and finishes when the wreck is gone, the hold is full or nothing left is workable (`features/wingmanSalvageOrder.ts`), sending fleet status on retarget and finish. What it cuts reaches the hold through `LootCollectors.forEachSalvager` / `LootSubsystem.collectTick`; no auto-unload. The panel reads the hull as "Salvaging" (`orderKind === 'salvage'` in `fleet/fleetView.ts` `describeActivity`; a retreat still says why).
 - **Stance** (`aggressive`, `defensive`, `holdFire`): the brain's attitude
   (`applyHullStance`).
@@ -761,7 +982,7 @@ slice 12, §0).
 - Size-dependent radii from `shipTuning` (`guardRadiusMin`, `wingmanArrive`, #18); stats via `wingmanConfigFor(kind, statAlloc, fireRange?)` (also carries `aiRole` for hunt sensor range and morale weights).
 - **Modes (slice 8):** `setMode(caller, ids, mode, { x?, y?, route?, escortId? })` mirrors the `set_mode` wire message. An escort target may be ANY live ship (owner 2026-11-27): a fleet hull of any owner (`ownerOf` non-null), the one the caller flies (`pilotShipOf`), or a ship the optional `isLiveShip` hook vouches for (the room: a swarm DRONE record, i.e. an NPC ship, or a pilot's live active ship by shipInstanceId); never the ship itself, a rock, pod, structure, wreck or unknown id, which leave that ship defending where it is. Stance rules are unchanged: escorting a neutral starts no fight, and a hit on a foreign escorted ship turns no escorts (`ownedHullRetaliates` marks only the hit ship's owner's ships). `set_mode` maps the client's names into the fleet's id space (a pilot's playerId → their active shipInstanceId, `swarm-<n>` → the swarm record id) and the status stream maps them back (`wireShipId`). An escorted NPC's eviction (`SwarmEvictor` `escortGone`) re-applies its escorts (`reapplyEscortsOf`), so they hold where they are, like an escorted fleet hull leaving. Lock: `tests/integration/sectorRoom/escortAnyShip.test.ts`. Hunt asks the optional `nearestHostile(shipId, x, y, range, out)` hook (target choice belongs to the room / targeting slice).
 - **Squads (slice 15b; flying since Part B slice 10, §0):** members follow the squad LEADER as a loose pack (`formSquad(caller, ids)`, roles re-applied on form / leader change / member removal / squad mode). A command whose ids cover every AI-flown member is SQUAD-WIDE: an order goes to the leader only (members' orders cleared), a mode becomes `squad.mode` (flown by the leader, re-applied to any new AI leader), stance goes to all. A subset: orders go to those ships, which rejoin their slots after; a MODE takes those ships out of the squad. Members follow the AI leader's `targetId` per stance. **Pilot-led:** if `pilotShipOf(owner)` is a squad member that is not attached, it becomes `leaderId` and the members form up on it (resolved through the room's `resolvePoseInto`; attached ships resolve through `readPose`); on release (re-`attach`) it leads as AI on the squad mode. The room must call `detach(id, { keepSquad: true })` when the owner takes a member's helm, and `forgetSquadMember(id)` when a pilot-flown member dies / is abandoned. `statusFor` rows carry `squadLeaderId`. Lock: `FleetCommandSubsystem.squads.test.ts` (real `PhysicsWorld`, input held between re-plans like the worker).
-- **Group moves spread (RTS stop drift, 2026-11-14):** a `move` that sends 2+ ships (loose ships and whole squads' leaders) to one point gives each its own spot (`spreadMove`: hex cluster spaced by the largest mover's `shipTuning(kind).flockSeparation`, #18; outermost ship picks first, nearest its place in the group), through the entry's reused `moveOrder` (no allocation). Sent to one point they arrived hull to hull and shoved. Lock: `FleetCommandSubsystem.test.ts`, `tests/integration/sectorRoom/wingmanStopSettles.test.ts`.
+- **Group moves spread (RTS stop drift, 2026-11-14):** a `move` that sends 2+ ships (loose ships and whole squads' leaders) to one point gives each its own spot (`spreadMove`: the slots of a formation shape, default wedge, spaced by the largest mover's `shipTuning(kind).flockSeparation`, #18; outermost ship picks first, nearest its place in the group, then an uncross pass; "Group Move shapes" in section 0), through the entry's reused `moveOrder` (no allocation). Sent to one point they arrived hull to hull and shoved. Lock: `FleetCommandSubsystem.test.ts`, `tests/integration/sectorRoom/wingmanStopSettles.test.ts`.
 - Kill switch `EQX_DISABLE_WINGMEN=1` (attach is a no-op). Lock: `FleetCommandSubsystem.test.ts`.
 - **Fleet warp** (`engage_transit.shipIds`) is a `TransitOrchestrator` branch keyed per GROUP, never a fleet order: its only drop point is `detachWingman` → `dropHull`; every fleet order / mode / stance handler calls `fleetCommandIssued`, and `reclaimLingeringHull` calls `noteTakeControls` before its detach. Story: [fleet-command](../../src/server/fleet-command.md) "Fleet warp".
 - **Wired into `SectorRoom` (slice 4; the AI-pilot half lives in `rooms/features/wingmanPilots.ts`):** every LINGERING hull is AI-flown. `attachWingman(id)` runs at every entry into `lingeringSlots` (spectate/pilot-swap displace, onJoin fresh-spawn displace, snapshot restore, cross-sector `receiveLingeringHull`, after the REKEY/SPAWN) and `detachWingman(id)` at every exit (reclaim BEFORE the REKEY back, quiet teleporter removal, abandon→scrap, lingering death via `onLingeringHullDeath`, `evictOwnerlessShip`). Adding a new `lingeringSlots.set` / `.delete`? Call the matching helper next to it. Detach posts neutral controls so a queued wingman INPUT can't become the reclaimed hull's held input.
@@ -823,5 +1044,7 @@ slice 12, §0).
 - **UI:** quick orders are the left strip's fleet section (`layout/fleetStripItems.tsx`: Order / Stance `EqxStatusFlyout`s, Move (a one-point move pick, tap rule T3) and Stop; speed is in the ⚙ Orders panel), shown for own ships in Command; a pick goes through `resolveFleetCommands`, the panel's path (Patrol / Escort / Retreat start the map pick). The Orders panel (`panels/OrdersPanel.tsx`, `rightPanel = 'orders'`, opened by the strip's ⚙ or the rail's Fleet item) holds Order / Stance / Speed as `EqxSegmented`s: a pick is a draft (amber via `appliedValue`) until Apply, which sends only the changed fields (`panels/ordersDraft.ts`) and folds the panel; Stop, squad and Take controls send at once; plus the ship list; a running map pick shows its tools on the left strip (above). The touch sticks are mounted only while flying, so the strip never meets them. Rows show kind names and `describeActivity` text (`fleet/fleetView.ts`), never ids. Locks: `fleetStatus.test.ts`, `OrdersPanel.test.tsx`.
 
 ## History
+
+- 2026-11-28: Formation picker (formations F4): Move carries an optional shared `shape`; Command's touch do-hexes get a Formation hex behind More that opens the four shapes (owner plan: Wedge default).
 
 - 2026-11-28: Command view fleet lock marks: `fleet_status` slot 14 carries each AI-flown ship's locks (from the AI pilots' `LockSubsystem`); `FleetOverlay` draws a thin own-fleet line to each, dashed while acquiring, solid when locked (owner decision).

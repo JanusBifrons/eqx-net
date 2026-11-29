@@ -35,8 +35,10 @@ function harness() {
   return { sys, add, issued };
 }
 
+/** The ship's own Move (a group Move's follower holds its slot Move on its
+ *  status line until the group arrives: form up, F3). */
 const moveOf = (sys: FleetCommandSubsystem, id: string) =>
-  sys.ordersOf(id)!.order as { kind: 'move'; x: number; y: number; speed?: number };
+  sys.statusFor('alice').find((s) => s.id === id)!.order as { kind: 'move'; x: number; y: number; speed?: number };
 
 describe('FleetCommandSubsystem — Command speed', () => {
   it('a Move carries its speed to every ship (alone and spread); absent = full', () => {
@@ -63,7 +65,10 @@ describe('FleetCommandSubsystem — Command speed', () => {
     const acc = sys.setMoveSpeed('alice', ['a', 'b', 'idle'], 0);
     expect([...acc].sort()).toEqual(['a', 'b', 'idle']);
     expect(moveOf(sys, 'a')).toMatchObject({ kind: 'move', ...destA, speed: 0 });
-    expect(issued.map((i) => i.id).sort(), 'only the moving ships are re-issued').toEqual(['a', 'b']);
+    // The group's leader flies the Move (b follows it, form up F3): only it is
+    // re-issued; b's own slot Move keeps the new speed for the arrival.
+    expect(issued.map((i) => i.id).sort(), 'only the moving ships are re-issued').toEqual(['a']);
+    expect(moveOf(sys, 'b').speed).toBe(0);
     expect(issued.every((i) => i.order.kind === 'move' && i.order.speed === 0)).toBe(true);
     expect(sys.ordersOf('idle')!.order, 'an idle ship takes no order').toBeNull();
     sys.setMoveSpeed('alice', ['a'], 1);
@@ -78,6 +83,6 @@ describe('FleetCommandSubsystem — Command speed', () => {
     issued.length = 0;
     expect(sys.setMoveSpeed('alice', ['m', 'a'], 0)).toEqual(['a']);
     expect(issued).toEqual([]);
-    expect(moveOf(sys, 'm').speed).toBe(1);
+    expect((sys.ordersOf('m')!.order as { speed: number }).speed).toBe(1);
   });
 });
