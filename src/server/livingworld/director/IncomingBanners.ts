@@ -27,7 +27,7 @@ export function squadDisplayLabel(kind: ShipKindId): string {
 }
 
 export interface IncomingBannersDeps {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   pool: HunterBotPool;
   squadPool: SquadPool;
   herding: Pick<SquadHerding, 'squadGatheredAt'>;

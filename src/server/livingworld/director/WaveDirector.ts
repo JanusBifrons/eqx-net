@@ -50,7 +50,7 @@ export type WaveStep =
     };
 
 export interface WaveDirectorOptions {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   squadPool: SquadPool;
   hunterPool: HunterBotPool;
   behaviour: SquadBehaviour;
@@ -77,7 +77,7 @@ export const DEFAULT_DISPATCH_INTERVAL_MS = 300_000;
 export const DEFAULT_WAVE_MAX_ATTACK_MS = 180_000;
 
 export class WaveDirector {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly squadPool: SquadPool;
   private readonly hunterPool: HunterBotPool;
   private readonly behaviour: SquadBehaviour;

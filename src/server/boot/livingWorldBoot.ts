@@ -22,6 +22,7 @@ import { SectorAttention } from '../livingworld/SectorAttention.js';
 import { SectorSleepDriver, isSectorSleepEnabled } from '../rooms/SectorSleep.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
+import { getSectorRooms } from '../rooms/sectorRooms.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -30,7 +31,7 @@ const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
  * flagship fleets, elites, world events and the Contracts board. Fills the
  * director fields of `world`; leaves them null when a kill switch is set.
  */
-export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string, SectorRoom>; sealedRooms?: ReadonlyMap<string, SectorRoom>; world: WorldHandles }): void {
+export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMap<string, SectorRoom>; sealedRooms?: ReadonlyMap<string, SectorRoom>; world: WorldHandles }): void {
   const { logger, galaxyRooms, world } = deps;
   if (isLivingWorldDisabled()) {
     logger.warn(
@@ -132,7 +133,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
     // they are asleep whenever empty (a join wakes the room; `canSleep`
     // refuses while a client is connected).
     const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
-    const sleepRooms = new Map<string, SectorRoom>([...galaxyRooms, ...sealedRooms]);
+    // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
+    const sleepRooms = getSectorRooms().view((k) => galaxyRooms.has(k) || sealedRooms.has(k)) as unknown as ReadonlyMap<string, SectorRoom>;
     const sleepDriver = isSectorSleepEnabled()
       ? new SectorSleepDriver(sleepRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: sleepRooms.size }))
       : null;
