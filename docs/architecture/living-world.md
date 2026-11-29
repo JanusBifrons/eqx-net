@@ -195,8 +195,14 @@ a few game minutes instead of one hitch. At most 1 h of game time is owed;
 a longer sleep loses the rest. A sector with no structures owes nothing.
 Locks: `pulseCatchUp.test.ts`, `structuresSlice.catchUp.test.ts`.
 
-Known gaps: shield regen is counted in server ticks, so shields do not
-catch up yet (S4b), and a ship
+**Shields (S4b).** Shield regen counts server ticks, and the server tick
+stands still while asleep. On wake `ShieldHullRouter.catchUpShieldRegen`
+moves every last-damage tick back by the slept ticks (60 per game second),
+so the regen delay counts the sleep, then runs one regen pass worth those
+ticks: the same shield, restore event and collider reset as tick-by-tick
+regen. Lock: `ShieldHullRouter.catchUp.test.ts` (catch-up equals live).
+
+Known gaps: energy pools do not catch up (they refill in seconds), and a ship
 spawned straight into a sleeping room (not through a transit, which
 `inbound` wakes) sits frozen until something wakes the room.
 Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of
