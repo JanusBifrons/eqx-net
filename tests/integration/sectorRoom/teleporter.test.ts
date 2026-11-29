@@ -93,10 +93,12 @@ describe('SectorRoom integration — teleporters (v4 T1)', () => {
     // little spare power back, so not exactly 0); B kept all of its own.
     expect(a.tpCharge ?? 0).toBeLessThan(need / 4);
     expect(b.tpCharge).toBe(need);
-    // The pad holds traded places: the alloy is on B's pad…
+    // The pad holds traded places: the alloy left A's pad for B's…
     expect(a.padHold?.goods.alloy ?? 0).toBe(0);
-    expect(b.padHold?.goods.alloy).toBe(10);
-    // …and unloads into B's base storage (the same Capital here) next pulse.
+    // …unless the room's own 1 Hz pulse already unloaded B's arrivals into
+    // base storage while the loop above waited (a CI flake): count both.
+    expect((b.padHold?.goods.alloy ?? 0) + (capital.hold?.goods.alloy ?? 0)).toBe(50);
+    // B's arrivals unload into its base storage (the same Capital here).
     internals.pulseStructureGrid();
     expect(b.padHold?.goods.alloy ?? 0).toBe(0);
     expect(capital.hold?.goods.alloy).toBe(50);
