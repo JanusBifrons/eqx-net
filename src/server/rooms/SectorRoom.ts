@@ -3237,7 +3237,7 @@ export class SectorRoom extends Room<SectorState> {
     structureRegistry: this.structureRegistry, swarmRegistry: this.swarmRegistry, lingeringPoseCache: this.lingeringPoseCache,
     patrols: this.patrols, obstacles: this.obstacles, gateGuard: this.gateGuard, logger,
     sabF32: () => this.sabF32, structurePlacement: () => this.structurePlacement, teleporters: () => this.teleporters,
-    swarmHealth: () => this.swarmHealth, sectorKey: () => this.sectorKey,
+    swarmHealth: () => this.swarmHealth, sectorKey: () => this.sectorKey, storage: () => this.storage,
     evictSwarmEntity: (rec, opts) => this.evictSwarmEntity(rec, opts),
     structureGridTick: () => this.structureGridTick(), rebuildStructuresSlice: () => this.rebuildStructuresSlice(),
   };

@@ -203,6 +203,12 @@ export function chooseBaseSite(
   return finish(best, ext, soft, o.margin);
 }
 
+/** Cold sectors C5a — the asteroids under a base already sited at `at` (a
+ *  saved base rebuilt where it stood), with the same margin box as a chosen site. */
+export function baseSiteAt(at: { x: number; y: number }, ext: BaseExtent, soft: readonly SiteCircle[], margin: number): BaseSite {
+  return finish(at, ext, soft, margin)!;
+}
+
 /** The chosen site and the asteroids under its footprint (plus margin). */
 function finish(best: { x: number; y: number } | null, ext: BaseExtent, soft: readonly SiteCircle[], margin: number): BaseSite | null {
   if (best === null) return null;
