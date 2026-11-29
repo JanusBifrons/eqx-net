@@ -251,6 +251,28 @@ spawned straight into a sleeping room (not through a transit, which
 Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of
 a core. Locks: `SectorSleep.test.ts`, `tests/integration/sectorRoom/sectorSleep.test.ts`.
 
+### The sector room list (cold-sectors plan C1)
+
+Every `SectorRoom` with a sector key (the sandbox included) joins one live
+list, `getSectorRooms()` ([sectorRooms.ts](../../src/server/rooms/sectorRooms.ts)),
+at the end of `onCreate` and leaves it in `onDispose`. A late dispose never
+drops a newer room under the same key. Nothing keeps its own copy of "the
+rooms":
+
+- The squad, elite, event, flagship and convoy directors, territory and sector
+  sleep read live views (`view` / `viewOf`). The teleport broker reads every room
+  outside the sandbox seal.
+- The trade director keeps its own map, because testMode rooms join it by
+  `registerRoom`. The boot re-registers a re-created galaxy room there.
+- Each director's bus listeners live in a `RoomBusSubs`
+  ([RoomBusSubs.ts](../../src/server/rooms/RoomBusSubs.ts)). The boot calls
+  `roomJoined(key)` from `getSectorRooms().onAdd`, so a room re-created under
+  its key moves the subscription onto the new bus. This happens on the dev
+  reset today and when a cold sector warms later.
+
+A new director that listens to room buses uses `RoomBusSubs` and joins the
+boot's `onAdd` hook. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

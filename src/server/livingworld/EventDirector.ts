@@ -21,7 +21,8 @@
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
-import type { Bus, BusEventPayloads } from '../../core/events/Bus.js';
+import type { BusEventPayloads } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import {
   EVENT_ID_PREFIX,
@@ -83,11 +84,19 @@ export class EventDirector {
   private active: ActiveEvent | null = null;
   private nextAtMs: number;
   private seq = 0;
-  private readonly subs: Array<{
-    bus: Bus;
-    fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void;
-    onDeparted: (e: BusEventPayloads['BOT_DESPAWNED']) => void;
-  }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      if (e.entityId.startsWith(EVENT_ID_PREFIX)) this.onMobDestroyed(e.entityId);
+    };
+    // An event mob that fled (its own morale warp-out) is gone for the
+    // event's progress, like a loss (2026-11-14).
+    const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
+      if (e.reason === 'fled' && e.botId.startsWith(EVENT_ID_PREFIX)) this.onMobDestroyed(e.botId, true);
+    };
+    bus.on('ENTITY_DESTROYED', fn);
+    bus.on('BOT_DESPAWNED', onDeparted);
+    return () => { bus.off('ENTITY_DESTROYED', fn); bus.off('BOT_DESPAWNED', onDeparted); };
+  });
 
   constructor(
     private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
@@ -100,28 +109,18 @@ export class EventDirector {
   }
 
   start(): void {
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        if (e.entityId.startsWith(EVENT_ID_PREFIX)) this.onMobDestroyed(e.entityId);
-      };
-      // An event mob that fled (its own morale warp-out) is gone for the
-      // event's progress, like a loss (2026-11-14).
-      const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
-        if (e.reason === 'fled' && e.botId.startsWith(EVENT_ID_PREFIX)) this.onMobDestroyed(e.botId, true);
-      };
-      bus.on('ENTITY_DESTROYED', fn);
-      bus.on('BOT_DESPAWNED', onDeparted);
-      this.subs.push({ bus, fn, onDeparted });
-    }
+    this.busSubs.start(this.rooms);
   }
 
   stop(): void {
-    for (const s of this.subs) {
-      s.bus.off('ENTITY_DESTROYED', s.fn);
-      s.bus.off('BOT_DESPAWNED', s.onDeparted);
-    }
-    this.subs.length = 0;
+    this.busSubs.stop();
+  }
+
+  /** A room joined the sector room list under `sectorKey` (the dev reset
+   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
+  roomJoined(sectorKey: string): void {
+    const room = this.rooms.get(sectorKey);
+    if (room) this.busSubs.add(sectorKey, room);
   }
 
   /** Control-tick step: fade an overdue event, or start the next one. */

@@ -23,6 +23,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Bus } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import type { Hold, GoodId } from '../../shared-types/goods.js';
 import {
   ECON_ALLEGIANCES,
@@ -146,7 +147,13 @@ export class TradeDirector implements TradeSink {
   private readonly underFireAt = new Map<string, number>();
   private readonly push: ((ownerPlayerId: string, title: string, body: string, tag: string) => void) | null;
   private timer: GameTimer | null = null;
-  private readonly subs: Array<{ bus: Bus; fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      if (e.entityId.startsWith(HAULER_ID_PREFIX)) this.onHaulerDestroyed(e.entityId);
+    };
+    bus.on('ENTITY_DESTROYED', fn);
+    return () => { bus.off('ENTITY_DESTROYED', fn); };
+  });
 
   /** Its OWN copy of the room map: `registerRoom` must never add a testMode
    *  room to the caller's map (in production that is the galaxy room map the
@@ -190,22 +197,14 @@ export class TradeDirector implements TradeSink {
     if (this.timer) return;
     this.reconcile();
     this.rotateOffers();
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        if (e.entityId.startsWith(HAULER_ID_PREFIX)) this.onHaulerDestroyed(e.entityId);
-      };
-      bus.on('ENTITY_DESTROYED', fn);
-      this.subs.push({ bus, fn });
-    }
+    this.busSubs.start(this.rooms);
     const timer = gameSetInterval(guarded('trade-tick', () => this.tick()), this.opts.controlIntervalMs);
     this.timer = timer;
   }
 
   stop(): void {
     if (this.timer) { gameClearTimer(this.timer); this.timer = null; }
-    for (const s of this.subs) s.bus.off('ENTITY_DESTROYED', s.fn);
-    this.subs.length = 0;
+    this.busSubs.stop();
   }
 
   /**
@@ -405,31 +404,20 @@ export class TradeDirector implements TradeSink {
   }
 
   /**
-   * Add a room after boot (testMode rooms that opt into trade — showcase/E2E).
-   * Galaxy rooms are passed to the constructor.
+   * Add a room after boot: a testMode room that opts into trade (showcase/E2E),
+   * or a galaxy room re-created under its key (the dev reset; the boot calls
+   * this from `getSectorRooms().onAdd`), which replaces the disposed one.
    */
   registerRoom(sectorKey: string, room: TradeRoom): void {
-    if (this.rooms.has(sectorKey)) return;
+    if (this.rooms.get(sectorKey) === room) return;
     this.rooms.set(sectorKey, room);
-    if (this.timer === null) return;
-    const bus = room.eventBus();
-    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-      if (e.entityId.startsWith(HAULER_ID_PREFIX)) this.onHaulerDestroyed(e.entityId);
-    };
-    bus.on('ENTITY_DESTROYED', fn);
-    this.subs.push({ bus, fn });
+    this.busSubs.add(sectorKey, room);
   }
 
   unregisterRoom(sectorKey: string, room: TradeRoom): void {
     if (this.rooms.get(sectorKey) !== room) return;
     this.rooms.delete(sectorKey);
-    const bus = room.eventBus();
-    for (let i = this.subs.length - 1; i >= 0; i--) {
-      if (this.subs[i]!.bus === bus) {
-        bus.off('ENTITY_DESTROYED', this.subs[i]!.fn);
-        this.subs.splice(i, 1);
-      }
-    }
+    this.busSubs.remove(sectorKey, room);
   }
 
   onRobotDamaged(attackerPlayerId: string): void {
