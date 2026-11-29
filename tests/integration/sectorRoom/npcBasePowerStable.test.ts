@@ -16,6 +16,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
+import { isFlatDeckKind } from '../../../src/shared-types/structureKinds.js';
 
 const BASES = [
   { baseId: 'outpost', role: 'mining', tier: 'outpost', seed: 11, x: 0, y: 0, features: ['asteroid'] },
@@ -40,6 +41,7 @@ describe('SectorRoom integration — NPC base power is stable', () => {
         asteroidConfig: [],
         peacefulDrones: true,
         sectorFeatures: [],
+        deck: true,
         npcBases: [{ ...base, features: [...base.features] }],
         defaultSpawnX: 0,
         defaultSpawnY: -6000,
@@ -47,6 +49,9 @@ describe('SectorRoom integration — NPC base power is stable', () => {
       await harness.connectAs(randomUUID());
       const internals = harness.getServerRoom()!._internals;
 
+      // The base is laid on the hex deck; a flat deck tile (a road) draws no
+      // power and sits on no grid, so it is never "powered".
+      const kindOf = new Map([...internals.structureRegistry.all()].map((r) => [r.stateKey, r.kind]));
       const unpowered = new Map<string, number>();
       const wallsDown = new Map<string, number>();
       const STEPS = 40;
@@ -55,8 +60,9 @@ describe('SectorRoom integration — NPC base power is stable', () => {
         // The 10 Hz structure tick runs ~10× per 1 Hz pulse (walls, turrets, production gates).
         for (let t = 0; t < 10; t++) internals.tickStructureTurrets();
         for (const row of internals.getStructuresSlice() ?? []) {
-          const label = `#${row.id}`;
-          if (!row.powered) unpowered.set(label, (unpowered.get(label) ?? 0) + 1);
+          const kind = kindOf.get(String(row.id));
+          const label = `#${row.id} ${kind}`;
+          if (!row.powered && !isFlatDeckKind(kind)) unpowered.set(label, (unpowered.get(label) ?? 0) + 1);
           if (row.wallActive === false) wallsDown.set(label, (wallsDown.get(label) ?? 0) + 1);
         }
       }
