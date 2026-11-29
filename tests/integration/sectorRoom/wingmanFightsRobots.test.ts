@@ -67,9 +67,10 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     const orig = r.applyDamage.bind(room);
     const own = new Set(ids);
     let wingOnRobot = 0;
+    const hitBy = new Map<string, number>(); const boltBy = new Map<string, number>();
     let wingOnWing = 0;
     r.applyDamage = (t, s, d, x, y) => {
-      if (own.has(s) && robots.includes(t)) wingOnRobot++;
+      if (own.has(s) && robots.includes(t)) { wingOnRobot++; hitBy.set(s, (hitBy.get(s) ?? 0) + 1); }
       if (own.has(s) && own.has(t)) wingOnWing++;
       orig(t, s, d, x, y);
     };
@@ -82,7 +83,7 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     pipe.spawn = (o, x, y, ...rest) => {
       const p = poses.get(o);
       if (own.has(o) && p !== undefined) {
-        bolts++;
+        bolts++; boltBy.set(o, (boltBy.get(o) ?? 0) + 1);
         worstOrigin = Math.max(worstOrigin, Math.hypot(x - p.x, y - p.y));
       }
       origSpawn(o, x, y, ...rest);
@@ -101,7 +102,7 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
       const w = ids.map((id) => {
         const p = poses.get(id); const b = internals.aiBrainOf(id) as unknown as Record<string, () => unknown> | null;
         const call = (k: string): unknown => (b !== null && typeof b[k] === "function" ? b[k]!() : "-");
-        return `${id.slice(-1)}:${state.ships.get(id)?.alive === true ? "A" : "D"}@${Math.round(p?.x ?? NaN)},${Math.round(p?.y ?? NaN)} st=${String(call("getState"))} mv=${String(call("getManoeuvre"))} tg=${String(call("getTargetId"))} hunt=${String(call("isHunting"))} fl=${String(call("getFlockLeaderId"))} tr=${String(call("getTravelState"))} ord=${internals.fleet.ordersOf(id)?.order?.kind ?? "none"} lk=${JSON.stringify(internals.locksOf(id) ?? null)}`;
+        return `${id.slice(-1)}:${state.ships.get(id)?.alive === true ? "A" : "D"}@${Math.round(p?.x ?? NaN)},${Math.round(p?.y ?? NaN)} st=${String(call("getState"))} mv=${String(call("getManoeuvre"))} tg=${String(call("getTargetId"))} hunt=${String(call("isHunting"))} fl=${String(call("getFlockLeaderId"))} tr=${String(call("getTravelState"))} ord=${internals.fleet.ordersOf(id)?.order?.kind ?? "none"} b=${boltBy.get(id) ?? 0} h=${hitBy.get(id) ?? 0} en=${String(call("getEnergyFrac"))} hold=${String(call("isHoldingFire"))} wm=${String(call("getWeaponMode"))} lk=${JSON.stringify(internals.locksOf(id) ?? null)}`;
       }).join(" | ");
       const rb = robots.map((id) => { const q = internals.swarmPose(id); return `${id}:${internals.swarmHealth.get(id) ?? "dead"}@${Math.round(q?.x ?? NaN)},${Math.round(q?.y ?? NaN)}`; }).join(" ");
       console.log(`WFR t=${i / 2}s hits=${wingOnRobot}/${wingOnWing} ${rb} || ${w}`);
