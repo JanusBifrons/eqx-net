@@ -63,7 +63,8 @@ export class StructureClientLeaf extends ClientEntityLeafBase {
     // Gates: the posts (and airlock walls) as separate parts, matching the
     // server body, so the local ship can fly through the gap (#15). Flipped
     // with the build mirror exactly as `SwarmSpawner.spawnStructure` does
-    // (the Shipyard's parts are lopsided).
+    // (the Shipyard's parts are lopsided). A live option-B kind (the
+    // Capital's ring fortress) is its parts, open at its gates.
     const parts = structureColliderPolygons(ctx.entry.shipKind, mirror) ?? undefined;
     ctx.predWorld.spawnObstacle(
       ctx.key,

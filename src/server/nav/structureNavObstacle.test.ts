@@ -3,6 +3,7 @@ import { StructureRegistry, type StructureRecord } from '../structures/Structure
 import { structureNavObstacle } from './RoomNav.js';
 import { structureHalfExtents, structureKindToIndex, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { pointToShipPolygonDistance } from '../../core/combat/Weapons.js';
+import { structureColliderPolygons } from '../../core/structures/structureHitParts.js';
 
 function rec(id: string, kind: StructureKindId, x: number, y: number, rot = 0): StructureRecord {
   const { hw, hh } = structureHalfExtents(kind, rot);
@@ -25,12 +26,25 @@ describe('structures as the fine nav layer\'s static obstacles (nav fine rebuild
   });
 
   it('a structure\'s obstacle is its collider: the footprint at its quarter turn, the circle enclosing it', () => {
-    const r = rec('c', 'capital', 1000, 2000, 90), o = structureNavObstacle(r);
-    const { hw, hh } = structureHalfExtents('capital', 90); // the rotated box every rule reads
+    // A box kind (no collider parts of its own): the footprint hull.
+    expect(structureColliderPolygons('battery')).toBeNull();
+    const r = rec('c', 'battery', 1000, 2000, 90), o = structureNavObstacle(r);
+    const { hw, hh } = structureHalfExtents('battery', 90); // the rotated box every rule reads
     expect(o.radius).toBeCloseTo(Math.hypot(hw, hh), 6);
     expect(pointToShipPolygonDistance(1000 + hw + 50, 2000, o.x, o.y, o.angle!, o.parts!)).toBeCloseTo(50, 4);
     expect(pointToShipPolygonDistance(1000, 2000 + hh + 70, o.x, o.y, o.angle!, o.parts!)).toBeCloseTo(70, 4);
     expect(pointToShipPolygonDistance(1000, 2000, o.x, o.y, o.angle!, o.parts!)).toBe(0);
+  });
+
+  it('the Capital\'s obstacle is its ring fortress collider parts, not its footprint box', () => {
+    const o = structureNavObstacle(rec('k', 'capital', 0, 0)), parts = structureColliderPolygons('capital')!;
+    expect(o.parts).toEqual(parts);
+    let far = 0;
+    for (const part of parts) for (const p of part) far = Math.max(far, Math.hypot(p.x, p.y));
+    expect(o.radius).toBeCloseTo(far, 6);
+    const { hw, hh } = structureHalfExtents('capital', 0);
+    expect(o.radius).toBeLessThan(Math.hypot(hw, hh)); // tighter than the box's circle
+    expect(pointToShipPolygonDistance(0, 0, 0, 0, o.angle!, o.parts!)).toBe(0); // the keep is solid
   });
 
   it('a gate keeps its gap open (posts as separate parts, as its physics body)', () => {

@@ -35,6 +35,9 @@ class FakeRoom implements ConvoyRoom {
   readonly poses = new Map<string, { x: number; y: number; angle: number }>();
   readonly dropped: Hold[] = [];
   readonly committedOps: unknown[] = [];
+  /** S5 — the sector is asleep (haulers do not fly). */
+  asleep = false;
+  isSectorAsleep(): boolean { return this.asleep; }
   constructor(readonly bases: FakeBase[], readonly holds: HoldStore) {}
   eventBus(): Bus { return this.bus; }
   hasFreeSlot(): boolean { return true; }
@@ -451,5 +454,46 @@ describe('ConvoyDirector — the crane bay (structure-restyle 3h)', () => {
     } finally {
       dir.stop();
     }
+  });
+});
+
+describe('ConvoyDirector — sleeping sectors (empty-sectors S5)', () => {
+  it('asleep at both ends: the hauler never flies, each leg takes its flying time, goods still move', () => {
+    const clock = { t: 0 };
+    const { holds, exporter, importer, ra, rb, dir } = setup(false, clock);
+    ra.asleep = true;
+    rb.asleep = true;
+    dir.tick();
+    const haulerId = dir.active()[0]!.haulerId;
+    const spawned = { ...ra.poses.get(haulerId)! };
+    clock.t += 1000; dir.tick();
+    expect(dir.active()[0]!.phase, 'a leg is not instant').toBe('pickup');
+    expect(ra.poses.get(haulerId), 'the frozen hauler stays put').toEqual(spawned);
+    let loadedAt = -1;
+    const mine = () => dir.active().find((c) => c.haulerId === haulerId);
+    for (let i = 0; i < 2000 && mine() !== undefined; i++) {
+      clock.t += 1000; dir.tick();
+      if (loadedAt < 0 && mine()?.phase === 'outbound') loadedAt = clock.t;
+    }
+    expect(mine(), 'the first convoy finished').toBeUndefined();
+    expect(loadedAt, 'loaded after flying to the dock (well past 1 s)').toBeGreaterThan(2000);
+    const moved = importer.stock.alloy ?? 0;
+    expect(moved, 'the pickup traded instead of timing out empty').toBeGreaterThan(0);
+    const aboard = holds.ofType('hauler').reduce((n, h) => n + (h.hold.goods.alloy ?? 0), 0);
+    expect((exporter.stock.alloy ?? 0) + moved + aboard, 'conserved (later convoys may be mid-run)').toBe(1000);
+    expect(ra.poses.has(haulerId) || rb.poses.has(haulerId)).toBe(false);
+  });
+
+  it('a sector that wakes mid-leg flies the hauler from where it stood', () => {
+    const clock = { t: 0 };
+    const { importer, ra, dir } = setup(true, clock);
+    ra.asleep = true;
+    dir.tick();
+    clock.t += 1000; dir.tick();
+    expect(dir.active()[0]!.phase).toBe('pickup');
+    ra.asleep = false;
+    for (let i = 0; i < 8 && dir.active().length > 0; i++) { clock.t += 1000; dir.tick(); }
+    expect(dir.active()).toHaveLength(0);
+    expect(importer.stock.alloy ?? 0).toBeGreaterThan(0);
   });
 });

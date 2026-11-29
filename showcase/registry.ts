@@ -25,6 +25,8 @@ import { packBattle } from './shots/packBattle.js';
 import { longGuns } from './shots/longGuns.js';
 import { fleetMelee } from './shots/fleetMelee.js';
 import { npcDogfight } from './shots/npcDogfight.js';
+import { formationPicker } from './shots/formationPicker.js';
+import { formationTurn } from './shots/formationTurn.js';
 import { timeScaleDial, timeScaleCapitals4x, capitalBreakupSlowmo, capitalBreakupFast } from './shots/timeScaleDial.js';
 import { wreckResplit } from './shots/wreckResplit.js';
 import { scrap } from './shots/scrap.js';
@@ -37,6 +39,7 @@ import { waveAttack } from './shots/waveAttack.js';
 import { levelUp } from './shots/levelUp.js';
 import { spectator } from './shots/spectator.js';
 import { rtsCommand } from './shots/rtsCommand.js';
+import { moveRoundShip } from './shots/moveRoundShip.js';
 import { warp } from './shots/warp.js';
 import { scale } from './shots/scale.js';
 import { mobile } from './shots/mobile.js';
@@ -104,6 +107,8 @@ export const SHOTS: readonly Shot[] = [
   packBattle,
   fleetMelee,
   npcDogfight,
+  formationPicker,
+  formationTurn,
   timeScaleDial,
   timeScaleCapitals4x,
   capitalBreakupSlowmo,
@@ -147,6 +152,7 @@ export const SHOTS: readonly Shot[] = [
   levelUp,
   spectator,
   rtsCommand,
+  moveRoundShip,
   radar,
   warp,
   scale,

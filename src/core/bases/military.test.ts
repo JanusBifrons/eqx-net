@@ -1,6 +1,6 @@
 /**
  * v4 M — military bases: where they go, who owns them, and their character
- * (fenced, turret-heavy, every gun on a bastion outside the fence).
+ * (fenced, turret-heavy, every gun on a bastion outside the fence ring).
  */
 import { describe, expect, it } from 'vitest';
 import { getSector, isEntrySector } from '../galaxy/galaxy.js';
@@ -8,7 +8,7 @@ import { regionHeart, sectorController } from '../galaxy/control.js';
 import { MILITARY_BASE_ID, galaxyBasePlan, militarySites } from './galaxyBases.js';
 import { TURRET_KINDS, growBase } from './growBase.js';
 import { minorFactionsOf } from '../../shared-types/factions.js';
-import { structureHalfExtents } from '../../shared-types/structureKinds.js';
+import { fencedSeams, hexOf, hk, insideHexes } from './deckChecks.testutil.js';
 
 // Coastal defences: every gun kind (energy turrets and the gun batteries).
 const TURRETS: ReadonlySet<string> = TURRET_KINDS;
@@ -56,16 +56,13 @@ describe('military bases (v4 M)', () => {
       const work = grown.placements.filter((p) => !TURRETS.has(p.kind) && !FENCE.has(p.kind) && !POWER.has(p.kind));
       expect(guns.length, k).toBeGreaterThanOrEqual(4);
       expect(guns.length, `${k}: more guns than working structures`).toBeGreaterThan(work.length);
-      let fx = 0, fy = 0;
-      for (const p of grown.placements) {
-        if (!FENCE.has(p.kind)) continue;
-        fx = Math.max(fx, Math.abs(p.x));
-        fy = Math.max(fy, Math.abs(p.y));
-      }
+      // Deck only 10: outside the deck's seam ring (the row base's fence
+      // box is gone).
+      const { inside, escaped } = insideHexes(grown, fencedSeams(grown), 80);
+      expect(escaped, `${k}: the ring is closed`).toBe(false);
       for (const g of guns) {
-        const { hw, hh } = structureHalfExtents(g.kind, g.rot ?? 0);
-        const outside = Math.abs(g.x) - hw >= fx || Math.abs(g.y) - hh >= fy;
-        expect(outside, `${k}: ${g.kind} at ${g.x},${g.y} is outside the fence`).toBe(true);
+        const h = hexOf(g.x, g.y);
+        expect(inside.has(hk(h.q, h.r)), `${k}: ${g.kind} at ${g.x},${g.y} is outside the fence`).toBe(false);
       }
     }
   });

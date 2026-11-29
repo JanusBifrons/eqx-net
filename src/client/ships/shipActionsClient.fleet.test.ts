@@ -13,6 +13,9 @@ import {
 } from './shipActionsClient.js';
 import { ClientMessageSchema } from '../../shared-types/messages.js';
 import { HELM_SPEED_FRACTION } from '../../core/helm/helm.js';
+import { DEFAULT_FLEET_FORMATION_SHAPE, FLEET_FORMATION_SHAPES } from '../../shared-types/messages/fleetStatusMessages.js';
+import { FormSquadSchema } from '../../shared-types/messages/clientMessages.js';
+import { useUIStore } from '../state/store.js';
 
 const send = vi.fn();
 let hasRoom = true;
@@ -65,6 +68,26 @@ describe('fleet command senders (RTS slice 6a)', () => {
     expect(HELM_SPEED_FRACTION[3]).toBe(1);
   });
 
+  it('sendFormSquad sends the picked formation (F2b); every shape passes the server schema (#15)', () => {
+    for (const shape of FLEET_FORMATION_SHAPES) {
+      useUIStore.getState().setFormationShape(shape);
+      sendFormSquad(['a', 'b']);
+      expect(FormSquadSchema.parse(lastSent().payload).shape).toBe(shape);
+    }
+    useUIStore.getState().setFormationShape(DEFAULT_FLEET_FORMATION_SHAPE);
+    expect(FormSquadSchema.safeParse({ type: 'form_squad', shipIds: ['a', 'b'], shape: 'blob' }).success).toBe(false);
+  });
+
+  it('formation parity (#15): every shared shape crosses the wire and passes the server schema', () => {
+    for (const shape of FLEET_FORMATION_SHAPES) {
+      sendFleetOrder(['a', 'b'], { kind: 'move', x: 1, y: 2, speed: 1, shape });
+      const move = ClientMessageSchema.parse(lastSent().payload) as { kind: string; shape?: string };
+      expect(move).toMatchObject({ kind: 'move', shape });
+    }
+    sendFleetOrder(['a'], { kind: 'move', x: 1, y: 2 });
+    expect(lastSent().payload).not.toHaveProperty('shape');
+  });
+
   it('the server schema rejects a bad speed', () => {
     const base = { type: 'fleet_order', shipIds: ['a'] };
     for (const speed of [-0.1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -88,7 +111,7 @@ describe('fleet command senders (RTS slice 6a)', () => {
     sendSetStance(['a'], 'holdFire');
     expect(lastSent()).toEqual({ type: 'set_stance', payload: { type: 'set_stance', shipIds: ['a'], stance: 'holdFire' } });
     sendFormSquad(['a', 'b']);
-    expect(lastSent()).toEqual({ type: 'form_squad', payload: { type: 'form_squad', shipIds: ['a', 'b'] } });
+    expect(lastSent()).toEqual({ type: 'form_squad', payload: { type: 'form_squad', shipIds: ['a', 'b'], shape: DEFAULT_FLEET_FORMATION_SHAPE } });
     sendDisbandSquad('q1');
     expect(lastSent()).toEqual({ type: 'disband_squad', payload: { type: 'disband_squad', squadId: 'q1' } });
   });

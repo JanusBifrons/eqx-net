@@ -31,7 +31,6 @@ export const SANDBOX_OPTS = {
   freeBuilds: true,
   ownedFleet: true,
   persistSector: false,
-  deck: true,
   asteroidConfig: [],
   droneCount: 0,
   peacefulDrones: true,

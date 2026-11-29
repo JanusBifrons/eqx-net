@@ -27,8 +27,12 @@
 
 After that, nothing is special about the base. Power, batteries, the fence,
 turrets, production and destruction all run through the systems players use.
-NPC structures are not persisted; a restart regenerates the base from its seed
-(`BASE_GROWTH_VERSION` pins the output).
+An NPC base is saved with its sector like any structure (cold sectors C5a). A
+rebuild (a restart, or an unloaded sector coming back) regrows the same layout
+from the seed (`BASE_GROWTH_VERSION` pins the output), lines the saved pieces
+up with it (`savedBaseMatch.ts`: kind and position), and re-places only the
+survivors where the base stood, with their saved health, hold, production and
+power. A destroyed piece stays gone, and a rebuild never adds fresh stock.
 
 Full story of the roles, the chain and the generator:
 [production-chains.md](production-chains.md). Network and wire costs at base
@@ -195,7 +199,7 @@ The design research behind the original plan is kept in
 - **Place and link:** placements go through `structurePlacement.place(…, { skipAutoConnect: true, rot })`, edges through `connectExplicit`. Never auto-connect a generated base, because it would close gates and link the wrong things.
 - **Built and set up:** structures spawn built at their level. Processors get recipes and BOUND originals (`rec.blueprint.bound`, which `unloadBlueprint` refuses). Gates open for anyone not hostile.
 - **Stocked:** storage starts with an hour of fuel, munitions, and 20 cycles of inputs.
-- **Not persisted:** NPC structures aren't saved (B2); a restart regenerates them from the seed.
+- **Saved, then rebuilt in place (cold sectors C5a):** `SectorSnapshotRestore` stashes NPC rows on `StructureRegistry.savedNpcRows`; `seedGalaxyBase` takes each base's rows, matches them to the grown layout (`matchSavedBase`) and seeds only those placements with `applySavedStructureFields` (the same field apply as player structures) on the grown graph's explicit edges. No stock() on that path. Fallbacks seed fresh: rows that match no placement (a changed layout), or no rows at all. A fresh seed restores any saved holds rows for its uids (uids come from owner, kind and position) and stocks only when none exist. A catalogue wipe that holes a base drops the whole base's rows (`keepWholeNpcBases`), so it reseeds whole. A link teleporter never restores a saved partner: it re-pairs through `findLinkTwin`. Rocks under a restored footprint are cleared as on a fresh site (`baseSiteAt`). Locks: `npcBaseNoRegrow.test.ts` (ten round trips mint nothing).
 - **Galaxy sectors (T1):** `galaxyBases` (set by `resolveSectorConfig`) → `seedGalaxyBase`, run AFTER `hydrateFromSnapshot`.
   - **Order matters.** Seeding before the restore would make saved player structures fail their overlap check and be lost. Keep it after.
   - **Site.** The site comes from `chooseBaseSite`: player structures and parked hulls are hard blockers. Asteroids under the footprint are evicted quietly. In a deck room the footprint is the base's whole plate extent (`deckExtent`) and the site is a plate centre (`deck` option). A base whose pocket is a cut field's clearing (`galaxyBaseClearing`) grows dense (all 6 outer hexes per plate), so it is sited by its smaller dense deck and clears less rock.
@@ -209,7 +213,7 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 
 #### NPC bases, convoys and transit links
 
-- **Order:** galaxy bases seed AFTER `hydrateFromSnapshot`, and alien gates AFTER the bases; keep it. NPC structures are not persisted (regenerated from the seed). Kill switches `EQX_DISABLE_NPC_BASES=1`, `EQX_DISABLE_CONVOYS`. Lock: `galaxyBases.test.ts`.
+- **Order:** galaxy bases seed AFTER `hydrateFromSnapshot`, and alien gates AFTER the bases; keep it. NPC bases are saved and rebuilt in place from their saved pieces; a rebuild never stocks over saved holds. Kill switches `EQX_DISABLE_NPC_BASES=1`, `EQX_DISABLE_CONVOYS`. Lock: `galaxyBases.test.ts`.
 - **Convoys:** `ConvoyDirector` runs on its 1 s unref'd loop, never the 60 Hz tick; every value move is ONE `tradeTransfer`; every trade quote goes through `TradeDirector.quote(kind, good, rep, sectorKey)`.
 - **Link teleporters** pair at run time through `findLinkTwin`, never by position; NPC-owned teleporters refuse pairing requests. Military bases' gates are owner + allies; patrol ids start `patrol-` (in `isDirectorBotId`). Lock: `transitHubs.test.ts`.
 - Detail: [procedural-bases.md](../../docs/architecture/procedural-bases.md#server-implementation-notes), [economy-and-trade.md](../../docs/architecture/economy-and-trade.md#server-implementation-notes), [transit-hubs.md](../../docs/features/transit-hubs.md#server-implementation-notes), [military-bases.md](../../docs/features/military-bases.md#server-implementation-notes).

@@ -19,7 +19,7 @@ import { edgeDistance, isConnectionLineBlocked, type GridNode } from './Grid.js'
 import { gateColliderBoxes } from './gateGeometry.js';
 import { isHexPadKind } from '../../shared-types/teleport.js';
 import {
-  HEX_CHAMBER_TURN_STEP, playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
+  HEX_CHAMBER_TURN_STEP, PLATE_TURN_STEP, playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
   snapRotationToStep, type StructureRotationStep,
   structureTurnedBoxInto, STRUCTURE_KINDS_LIST,
 } from '../../shared-types/structureKinds.js';
@@ -170,6 +170,8 @@ describe('quarter-turn-only kinds (gates, doors, teleporters)', () => {
     for (const k of STRUCTURE_KINDS_LIST) {
       const step = playerStructureRotationStep(k.id);
       if (isHexPadKind(k.id)) { expect([k.id, step]).toEqual([k.id, HEX_CHAMBER_TURN_STEP]); continue; }
+      // The live ring fortress fills its hex plate: it turns by the plate's 60°.
+      if (k.id === 'capital') { expect(step).toBe(PLATE_TURN_STEP); continue; }
       expect([k.id, step.stepDeg === 90]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);
       expect([k.id, step.stepDeg, step.offsetDeg]).toEqual([k.id, gateColliderBoxes(k.id) !== null ? 90 : 30, 0]);
       expect(Object.isFrozen(step)).toBe(true);

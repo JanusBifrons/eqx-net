@@ -19,7 +19,7 @@
 import { snapPlacementToDeck } from '../../core/structures/deckPlacement.js';
 import type { DeckSnap } from '../../core/hex/deckSnap.js';
 import {
-  snapPlayerStructureRotation, structureHalfExtentsInto, structureKindToIndex, type StructureKindId,
+  structureHalfExtentsInto, structureKindToIndex, type StructureKindId,
 } from '../../shared-types/structureKinds.js';
 import { PLACE_STRUCTURES_MAX } from '../../shared-types/messages.js';
 
@@ -49,18 +49,14 @@ function notify(): void {
 }
 
 /**
- * Add `kind` at the player's point and turn (`rotDeg`), snapped as the
- * server will snap it (`deck`: the room's deck flag). Refused (false) when
+ * Add `kind` at the player's point and turn (`rotDeg`), snapped to its deck
+ * slot as the server will snap it (every room is a deck room). Refused (false) when
  * the list is full or the same building is already planned at that pose.
  */
-export function addPlannedPlacement(kind: StructureKindId, x: number, y: number, rotDeg: number, mirror: boolean, deck: boolean): boolean {
+export function addPlannedPlacement(kind: StructureKindId, x: number, y: number, rotDeg: number, mirror: boolean): boolean {
   if (list.length >= PLACE_STRUCTURES_MAX) return false;
-  let px = x, py = y;
-  let rot: number = snapPlayerStructureRotation(rotDeg, false, kind);
-  if (deck) {
-    snapPlacementToDeck(kind, x, y, snap, rotDeg);
-    px = snap.x; py = snap.y; rot = snap.rot;
-  }
+  snapPlacementToDeck(kind, x, y, snap, rotDeg);
+  const px = snap.x, py = snap.y, rot = snap.rot;
   for (let i = 0; i < list.length; i++) {
     const p = list[i]!;
     if (p.kind === kind && p.x === px && p.y === py && p.rot === rot && p.mirror === mirror) return false;

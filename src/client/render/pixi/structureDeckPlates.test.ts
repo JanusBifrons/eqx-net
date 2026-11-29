@@ -61,7 +61,7 @@ describe('StructureDeckPlates — the deck floor', () => {
     expect(plateGraphics(ship)).not.toContain(first);
     expect(first.destroyed).toBe(true);
     expect(deckPlateContext().destroyed).toBe(false); // the shared context survives
-    deck.sync(mirrorOf(4, [])); // deck flag off ⇒ count 0
+    deck.sync(mirrorOf(4, [])); // every plate gone ⇒ count 0
     expect(ship.children.length).toBe(0);
     deck.sync(undefined);
     expect(ship.children.length).toBe(0);

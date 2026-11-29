@@ -44,11 +44,11 @@ import { chooseCarrier } from '../../core/economy/freight.js';
 import { registerConvoyHauler, forgetConvoyHauler } from './convoyCarriers.js';
 import { parseOwner } from '../../shared-types/relations.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
-import type { Bus } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import { emptyHold } from '../../core/cargo/hold.js';
 import { matchConvoys, type BaseTradeView, type ConvoyPlan } from '../../core/economy/convoys.js';
 import type { Hold, GoodId } from '../../shared-types/goods.js';
-import { HOME_POCKET_HALF_EXTENT, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { SECTOR_BASE_HALF_EXTENT, SECTOR_SPACE_SCALE, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import type { ConvoyBay, ConvoyPayments, ConvoyRoom, CraneHaulJob, NpcBaseTrade } from './convoyRoom.js';
 import { convoyDockTarget, edgeNear, solarLanePoint } from './convoyDocking.js';
 
@@ -68,6 +68,7 @@ import { auditEvent } from '../audit/GameplayAuditLog.js';
 import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { gameNow, gameSetInterval, gameClearTimer, type GameTimer } from '../time/gameTime.js';
 import { holdWeight } from '../../core/cargo/hold.js';
+import { getShipKind } from '../../shared-types/shipKinds.js';
 
 /** Ops kill switch: `EQX_DISABLE_CONVOYS=1` (also off when NPC bases are). */
 export function isConvoysDisabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -109,8 +110,9 @@ export const DEFAULT_CONVOY_OPTIONS: ConvoyDirectorOptions = {
   maxPerSector: 4,
   dockMargin: 250,
   arriveRadius: 300,
-  // The classic edge; solar-system sectors use the gate-pocket lanes instead.
-  edgeRadius: HOME_POCKET_HALF_EXTENT * 0.9,
+  // The classic edge (not the deck-base pocket); solar-system sectors use the
+  // gate-pocket lanes instead.
+  edgeRadius: SECTOR_BASE_HALF_EXTENT * SECTOR_SPACE_SCALE * 0.9,
 };
 
 type Phase = 'pickup' | 'outbound' | 'transit' | 'delivery' | 'leaving';
@@ -157,10 +159,16 @@ export class ConvoyDirector {
   private timer: GameTimer | null = null;
   private lastPlanMs = -Infinity;
   private seq = 0;
-  private readonly subs: Array<{ bus: Bus; fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      if (e.entityId.startsWith(CONVOY_HAULER_ID_PREFIX)) this.onDestroyed(e.entityId);
+    };
+    bus.on('ENTITY_DESTROYED', fn);
+    return () => { bus.off('ENTITY_DESTROYED', fn); };
+  });
 
   constructor(
-    private readonly rooms: Map<string, ConvoyRoom>,
+    private readonly rooms: ReadonlyMap<string, ConvoyRoom>,
     private readonly holds: HoldStore,
     private readonly opts: ConvoyDirectorOptions = DEFAULT_CONVOY_OPTIONS,
     private readonly now: () => number = gameNow,
@@ -173,22 +181,21 @@ export class ConvoyDirector {
     for (const r of this.holds.ofType('hauler')) {
       if (r.holderUid.startsWith(CONVOY_HAULER_ID_PREFIX)) this.holds.delete(r.holderUid);
     }
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        if (e.entityId.startsWith(CONVOY_HAULER_ID_PREFIX)) this.onDestroyed(e.entityId);
-      };
-      bus.on('ENTITY_DESTROYED', fn);
-      this.subs.push({ bus, fn });
-    }
+    this.busSubs.start(this.rooms);
     this.timer = gameSetInterval(guarded('convoy-director', () => this.tick()), this.opts.controlIntervalMs);
   }
 
   stop(): void {
     if (this.timer !== null) gameClearTimer(this.timer);
     this.timer = null;
-    for (const { bus, fn } of this.subs) bus.off('ENTITY_DESTROYED', fn);
-    this.subs.length = 0;
+    this.busSubs.stop();
+  }
+
+  /** A room joined the sector room list under `sectorKey` (the dev reset
+   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
+  roomJoined(sectorKey: string): void {
+    const room = this.rooms.get(sectorKey);
+    if (room) this.busSubs.add(sectorKey, room);
   }
 
   /** Diagnostics (`GET /dev/convoys`): every convoy with its hauler's live
@@ -395,6 +402,15 @@ export class ConvoyDirector {
     if (!room) { this.finish(c, false); return; }
     const pose = room.getBotPose(c.haulerId);
     if (pose === null) return; // destroyed — the bus handler finishes it
+    // Empty-sectors S5: a sleeping sector does not fly its haulers. Each leg
+    // takes the hauler's flying time from where it stands, then the same
+    // atomic trade runs (no crane: the crane needs the room's tick).
+    if (room.isSectorAsleep?.() === true) {
+      if (c.crane !== undefined) { room.craneCancel?.(c.haulerId); c.crane = undefined; }
+      const flyMs = (Math.hypot(c.target.x - pose.x, c.target.y - pose.y) / getShipKind('trader-hauler').maxSpeed) * 1000;
+      if (now - c.phaseAtMs >= flyMs) this.dock(c, room, now, c.target, true);
+      return;
+    }
     const arrived = Math.hypot(pose.x - c.target.x, pose.y - c.target.y) <= this.opts.arriveRadius;
     const timedOut = now - c.phaseAtMs >= c.phaseBudgetMs;
     if (!arrived && !timedOut) {

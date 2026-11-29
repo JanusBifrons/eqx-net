@@ -16,7 +16,7 @@
 import { isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
-import { structureStyleDrawer } from './structureStyles.js';
+import { styleArtFootprint, structureStyleDrawer } from './structureStyles.js';
 import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
@@ -91,7 +91,8 @@ export interface StructureVisualOpts {
 export function buildStructureVisual(kindId: string, opts: StructureVisualOpts): StructureVisual {
   // Catalogue kinds use the catalogue footprint (the collider's source); a style drawing a kind's live B parts, the parts' box.
   const drawStyle = structureStyleDrawer(opts.style, kindId); // a `?restyle=` style draws this kind (else: today's art below)
-  const fp = opts.size ?? (isStructureKindId(kindId) ? partsArtFootprint(kindId, drawStyle) : { w: 80, h: 80 });
+  const fp = opts.size ?? styleArtFootprint(opts.style, kindId)
+    ?? (isStructureKindId(kindId) ? partsArtFootprint(kindId, drawStyle) : { w: 80, h: 80 });
   const rects: RectOp[] = [];
   const lights: LightOp[] = [];
   const W = fp.w, H = fp.h, x0 = -W / 2, y0 = -H / 2;
@@ -109,7 +110,8 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
     const polys: PolyOp[] = [];
     drawStyle({ kindId, styleId: opts.style!, W, H, accent, seed, live, livery, polys, sigils, bands, lit, ...(opts.arms !== undefined ? { arms: opts.arms } : {}) });
     if (opts.built === false) for (const p of polys) p.alpha = (p.alpha ?? 1) * 0.45;
-    const sfp = styleFootprint(kindId, fp); // several solid parts (the Shipyard's wedges): their bbox
+    // Several solid parts (the Shipyard's wedges): their bbox; a style's own art footprint (the ring fortress) stands.
+    const sfp = fp === styleArtFootprint(opts.style, kindId) ? fp : styleFootprint(kindId, fp);
     return livery ? { rects, lights, footprint: sfp, sigils, bands, polys } : { rects, lights, footprint: sfp, polys };
   }
 

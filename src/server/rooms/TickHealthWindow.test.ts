@@ -217,6 +217,24 @@ describe('TickHealthWindow + ProcessTickHealth', () => {
     expect(fields['cause']).toBe('sim-cost');
   });
 
+  it('keeps simBusyPct a real share when buckets flush back to back after a stall', () => {
+    const log = sink();
+    const agg = new ProcessTickHealth(log, fixedLoop(0, 0, 0));
+    const win = (bucket: number) => ({
+      bucket, room: 'sec-0', elapsedMs: TICK_HEALTH_WINDOW_MS, ticks: 10, ticksPerS: 1, targetTicksPerS: 60,
+      maxTickMs: 10, maxGapMs: 4_000, overBudgetTicks: 0, workMs: 100, behind: true,
+    });
+    // After a long stall two buckets close 1 ms apart: the time between
+    // flushes is ~1 ms, but each window still spans the full 10 s.
+    agg.report(50_000, win(4));
+    agg.report(50_001, win(5));
+    agg.poll(50_001 + 2 * TICK_HEALTH_WINDOW_MS);
+    expect(log.info).toHaveBeenCalledTimes(2);
+    for (const [fields] of log.info.mock.calls as [Record<string, number>, string][]) {
+      expect(fields['simBusyPct']).toBeCloseTo(1, 1); // 100 ms of work in 10 s
+    }
+  });
+
   it('classifies by sim share first, then loop utilisation', () => {
     expect(ProcessTickHealth.classify(0.6, 0.9)).toBe('sim-cost');
     expect(ProcessTickHealth.classify(0.1, 0.9)).toBe('main-thread-work');
@@ -253,6 +271,39 @@ describe('TickHealthWindow + ProcessTickHealth', () => {
     }
     expect(w.windowsClosed).toBe(1);
     expect(log.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('a resume after a sleep is neither a stall, a slow window nor lateness', () => {
+    const log = sink();
+    const agg = new ProcessTickHealth(log, fixedLoop(0, 0, 0));
+    const w = new TickHealthWindow(agg, () => 'sec-sleep');
+    const t = new TickBudgetTelemetry(w);
+    let clock = 1_000;
+    let workerTick = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const run = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) {
+        t.beginTick(clock);
+        clock += 1;
+        workerTick++;
+        t.endTick({ serverTick: workerTick, workerTickMs: 1, playerCount: 0, swarmCount: 0, aiSize: 0, liveProjectileCount: 0, workerTick });
+        clock += PERIOD_MS - 1;
+      }
+    };
+    try {
+      run(100); // asleep part-way through a 60-tick tick_budget window
+      clock += 12_000; // asleep: no room tick, no worker tick
+      t.resume();
+      run(60);
+      // The first window after the wake is a full one, not the 20-tick tail.
+      expect(t.lateness().wallTicks).toBeGreaterThanOrEqual(58);
+      run(60 * (ONE_BUCKET_S + 2));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(w.windowsBehind).toBe(0);
+    expect(Math.abs(t.lateness().latenessTicks)).toBeLessThanOrEqual(2);
   });
 });
 

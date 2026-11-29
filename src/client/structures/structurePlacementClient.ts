@@ -15,12 +15,12 @@
  */
 import {
   getStructureKind, normaliseStructureRotation,
-  playerRoomRotationStep, playerStructureRotationStep, snapPlayerStructureRotation, snapRotationToStep, type StructureKindId,
+  playerStructureRotationStep, snapRotationToStep, type StructureKindId,
 } from '../../shared-types/structureKinds.js';
 import { useUIStore } from '../state/store.js';
 
-/** Phase V — the placement ghost's rotation in degrees, cycled with R: quarter
- *  turns, or 30° steps on a `deck` room (base platforms). Module state (a
+/** Phase V — the placement ghost's rotation in degrees, cycled with R in the
+ *  kind's step (`playerStructureRotationStep`: 30° on the deck). Module state (a
  *  discrete selection; renderer reads it through the placement preview's
  *  `angle`). */
 let placementRotationDeg = 0;
@@ -30,17 +30,14 @@ export function getPlacementRotationDeg(): number {
 export function setPlacementRotationDeg(deg: number): void {
   placementRotationDeg = normaliseStructureRotation(deg);
 }
-/** Rotate the ghost one step (R / the strip's Rotate): a quarter turn, or 30°
- *  when the room's `deck` flag is on, except for a quarter-turn-only kind
- *  (gates, teleporters: `playerStructureRotationStep`). The server snaps by
+/** Rotate the ghost one step (R / the strip's Rotate): 30°, except for a
+ *  quarter-turn-only kind (gates, teleporters: `playerStructureRotationStep`). The server snaps by
  *  the same rule (`snapPlayerStructureRotation`). Returns the new rotation. */
 export function cyclePlacementRotation(
-  deck: boolean = useUIStore.getState().deck,
   kind: string | null = useUIStore.getState().placementKind,
 ): number {
-  placementRotationDeg = snapPlayerStructureRotation(
-    placementRotationRaw(kind) + playerRoomRotationStep(deck, kind).stepDeg, deck, kind,
-  );
+  const step = playerStructureRotationStep(kind);
+  placementRotationDeg = snapRotationToStep(placementRotationRaw(kind) + step.stepDeg, step);
   return placementRotationDeg;
 }
 /** The turn a `kind` ghost is drawn and sent at: the held rotation, snapped
@@ -126,9 +123,7 @@ export interface PlacementPreview {
    *  (`isHeldOnSent`). Drawn dim with no verdict; never sets `pending`, so
    *  pointer capture stays on. */
   held?: boolean;
-  /** Room flag `deck` (base platforms): the live ghost snaps to its deck slot. */
-  deck?: boolean;
-  /** Deck rooms only: the local player (whose deck the ghost must stand on)… */
+  /** The local player (whose deck the ghost must stand on)… */
   deckOwner?: string;
   /** …and their plates, flat (i, j) pairs ({@link writePreviewDeck}). */
   deckPlates?: number[];
@@ -153,13 +148,13 @@ export interface PreviewPlateSource {
 }
 
 /**
- * Base platforms: stamp the room's deck flag and, on a deck room, the local
- * player's plates onto the preview, so the (possibly worker) renderer's ghost
- * runs the same `off-deck` rule as the server. Reuses the preview's array (#14).
+ * Base platforms: stamp the local player's plates onto the preview (every room
+ * is a deck room), so the (possibly worker) renderer's ghost runs the same
+ * `off-deck` rule as the server. No plate source yet ⇒ none. Reuses the
+ * preview's array (#14).
  */
-export function writePreviewDeck(out: PlacementPreview, deck: boolean, plates: PreviewPlateSource | null, owner: string | null): void {
-  out.deck = deck;
-  if (!deck || plates === null) {
+export function writePreviewDeck(out: PlacementPreview, plates: PreviewPlateSource | null, owner: string | null): void {
+  if (plates === null) {
     out.deckOwner = undefined;
     if (out.deckPlates) out.deckPlates.length = 0;
     return;
@@ -377,7 +372,7 @@ export function planStructureAhead(kindId: StructureKindId): boolean {
 /** Plan then Build: add `kindId` at (x, y) with the held turn and mirror to
  *  the planned list (`placementPlan.ts`), snapped as the server will place it. */
 export function planStructureAt(kindId: StructureKindId, x: number, y: number): boolean {
-  return addPlannedPlacement(kindId, x, y, placementRotationFor(kindId), placementMirror, useUIStore.getState().deck);
+  return addPlannedPlacement(kindId, x, y, placementRotationFor(kindId), placementMirror);
 }
 
 /** Reused `place_structures` message (Colyseus encodes it on send, #14). */

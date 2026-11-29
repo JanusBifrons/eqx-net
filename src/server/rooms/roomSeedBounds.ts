@@ -25,6 +25,8 @@ export const MAX_SEED_ENTRIES = 64;
 const SEED_ARRAY_FIELDS = [
   'dronePoses',
   'structurePoses',
+  // Kind-only entries lay a deck (`prebuiltPoses`): bounded here, and the
+  // deck they lay by `DECK_MAX_PLATES`.
   'prebuiltStructures',
   'scenarioDrones',
   'scenarioAsteroids',

@@ -30,9 +30,9 @@ describe('chooseBaseSite (T1)', () => {
     expect(free!.x + SMALL.x1).toBeCloseTo(5000 - OPTS.margin, 6);
   });
 
-  it('a dock\x27s grown extent is its parts footprint (S8b: the apron is a zone, no keepClear pad)', () => {
+  it('a dock\x27s grown extent is its footprint box (S8b: the apron is a zone, no keepClear pad; the box holds the parts and the house outline)', () => {
     const e = grownExtent([{ kind: 'freight_dock', x: 0, y: 0 }]);
-    expect(e).toEqual({ x0: -327, x1: 327, y0: -313, y1: 313 });
+    expect(e).toEqual({ x0: -500, x1: 500, y0: -313, y1: 313 });
     const flipped = grownExtent([{ kind: 'freight_dock', x: 0, y: 0, rot: 180 }]);
     expect(flipped).toEqual(e);
   });

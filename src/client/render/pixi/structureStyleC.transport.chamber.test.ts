@@ -10,7 +10,9 @@ import type { StructureRenderState } from '../../../core/contracts/IRenderer.js'
 import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js';
 import { padChamberWalls } from '../../../core/structures/padChamber.js';
 import { DOOR_POS_MAX, DOOR_POWER_LEVELS } from '../../../core/structures/gateGeometry.js';
-import { PAD_SPECS, TP_PHASE, isHexPadKind, padPostCenters } from '../../../shared-types/teleport.js';
+import {
+  HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, PAD_SPECS, TP_PHASE, isHexPadKind, padPostCenters,
+} from '../../../shared-types/teleport.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { structureStyleDrawer, structureStyleVersion } from './structureStyles.js';
 import { artFramePx, insidePoly, polyBounds, polyEdgeDist } from './structureStyleKit.js';
@@ -36,6 +38,8 @@ function row(phase: number, chargePct: number, powered = true, open = true): Str
 }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+const area = (pts: ReadonlyArray<readonly [number, number]>): number =>
+  Math.abs(pts.reduce((s, [x, y], i) => { const [x1, y1] = pts[(i + 1) % pts.length]!; return s + x * y1 - x1 * y; }, 0)) / 2;
 
 describe('teleporter chamber art (T4)', () => {
   it('all three pads draw the chamber (Large from T5); the Ancients\' gate keeps its art; version bumped', () => {
@@ -46,14 +50,14 @@ describe('teleporter chamber art (T4)', () => {
       expect(status[id], id).toBe(chamberStatus);
       expect(hasBodyStatus(id), id).toBe(true);
     }
-    expect(version).toBe('t5e');
+    expect(version).toBe('t5g');
     expect(rigs['tp-doors-large']?.partArt).toBe(rigs['tp-doors']?.partArt);
     expect(structureStyleDrawer('c', 'alien_gate')).not.toBe(chamber);
   });
 
-  for (const id of PADS) {
-    // The hex chamber (S7) still draws the square chamber until its art slice.
-    it.skipIf(isHexPadKind(id))(`${id}: a tower on every core tower box, a wall on every core wall box, all inside the frame`, () => {
+  for (const id of PADS.filter((k) => !isHexPadKind(k))) {
+    // The hex chamber (S7) draws its collider parts: its own test below.
+    it(`${id}: a tower on every core tower box, a wall on every core wall box, all inside the frame`, () => {
       for (const live of [true, false]) {
         const v = buildStructureVisual(id, { accent: 0x66ccaa, style: 'c', livery: true, powered: live });
         const bounds = v.polys!.map((p) => polyBounds(p.pts));
@@ -76,6 +80,66 @@ describe('teleporter chamber art (T4)', () => {
       }
     });
   }
+
+  for (const id of PADS.filter((k) => isHexPadKind(k))) {
+    it(`${id}: a tower on every hex tower part, a wall on every hex wall / stub part, all inside the frame`, () => {
+      const box = (pts: ReadonlyArray<{ x: number; y: number }>) => polyBounds(pts.map((p) => [p.x, -p.y] as const));
+      const same = (a: ReturnType<typeof polyBounds>, b: ReturnType<typeof polyBounds>): boolean =>
+        near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+      const towers = HEX_CHAMBER_PARTS.slice(-HEX_TOWER_CENTERS.length);
+      const walls = HEX_CHAMBER_PARTS.slice(0, -HEX_TOWER_CENTERS.length);
+      expect(walls.length).toBe(8);
+      for (const live of [true, false]) {
+        const v = buildStructureVisual(id, { accent: 0x66ccaa, style: 'c', livery: true, powered: live });
+        const bounds = v.polys!.map((p) => polyBounds(p.pts));
+        for (const t of towers) expect(bounds.some((b) => same(b, box(t))), `${id} tower ${t[0]!.x},${t[0]!.y}`).toBe(true);
+        for (const w of walls) {
+          // A raised slab inside the part (Pixi frame) over most of it: the
+          // part stops at its corner towers' centre lines, under the towers.
+          const part = w.map((p) => [p.x, -p.y] as const);
+          const hit = v.polys!.some((p) => p.lift > 10 && p.pts.every(([x, y]) => polyEdgeDist(part, x, y) > -0.5)
+            && area(p.pts) > 0.75 * area(part));
+          expect(hit, `${id} wall ${w[0]!.x},${w[0]!.y}`).toBe(true);
+        }
+        // Everything inside the hull hex frame (the ±x towers reach past 519).
+        const frame = artFramePx(id, 'c');
+        for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(frame, x, y)).toBeGreaterThan(-0.5);
+        for (const l of v.lights) expect(insidePoly(frame, l.x, l.y)).toBe(true);
+        expect(v.polys!.some((p) => p.mat === 'hazard'), id).toBe(true);
+        expect(v.bands!.length, id).toBeGreaterThan(0);
+        expect(v.sigils!.length, id).toBe(2);
+        expect(live ? v.lights.length > 0 : v.lights.length === 0, `${id} lamps ${live}`).toBe(true);
+      }
+    });
+  }
+
+  it("a hex chamber's floor is the hex: no floor plate past its edge, and its plates reach the corners", () => {
+    const r = PAD_SPECS.teleporter.padRadius;
+    const v = buildStructureVisual('teleporter', { accent: 0x66ccaa, style: 'c', powered: true });
+    const onFloor = (x: number, y: number): boolean => Math.abs(y) <= r + 0.01 && (Math.sqrt(3) / 2) * Math.abs(x) + Math.abs(y) / 2 <= r + 0.01;
+    // Floor plates: the low seamed metal plates (lift 1.5) inside the walls.
+    const plates = v.polys!.filter((p) => p.mat === 'metal' && p.lift === 1.5 && p.seams !== undefined && p.pts.every(([, y]) => Math.abs(y) < r));
+    expect(plates.length).toBeGreaterThan(20);
+    for (const p of plates) for (const [x, y] of p.pts) expect(onFloor(x, y), `plate pt ${x},${y}`).toBe(true);
+    const maxX = Math.max(...plates.flatMap((p) => p.pts.map(([x]) => Math.abs(x))));
+    expect(maxX).toBeGreaterThan(r + 40); // past the old square floor's edge, into the hex corners
+  });
+
+  it("the hex chamber's lit strips line up with the baked glass (status overlay vs bake)", () => {
+    const v = buildStructureVisual('teleporter', { accent: 0x66ccaa, style: 'c', powered: true });
+    const g = new GraphicsContext();
+    const drawn: number[][] = [];
+    const realPoly = g.poly.bind(g);
+    (g as unknown as { poly(p: number[], c: boolean): GraphicsContext }).poly = (p, c) => { drawn.push(p.slice()); return realPoly(p, c); };
+    chamberStatus.draw(g, chamberCode('teleporter', row(TP_PHASE.IDLE, 100), 0), 'teleporter');
+    const glass = v.polys!.filter((p) => p.mat === 'glow' || p.mat === 'mark').map((p) => p.pts.flatMap(([x, y]) => [x, y]));
+    const key = (a: number[]): string => a.map((n) => n.toFixed(2)).join(',');
+    const baked = new Set(glass.map(key));
+    // Every overlay shape (ring, chevrons, wall and door strips, coils, lens) sits exactly on a baked one.
+    const misses = drawn.filter((p) => !baked.has(key(p)));
+    expect(misses.length, 'overlay shapes with no baked glass under them').toBe(0);
+    expect(drawn.length).toBeGreaterThan(40);
+  });
 
   it('the blast doors wear the gatehouse leaf art', () => {
     expect(rigs['tp-doors']?.partArt).toBe(doorLeafContext);

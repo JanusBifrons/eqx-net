@@ -51,7 +51,7 @@ const FORMATION_LEG_SPREAD = Math.PI / 2;
 const FLOCK_GATHER_RADIUS = 500;
 
 export interface SquadHerdingDeps {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   sectorKeys: string[];
   pool: HunterBotPool;
   squadPool: SquadPool;
@@ -62,7 +62,7 @@ export interface SquadHerdingDeps {
 }
 
 export class SquadHerding implements DirectorActivity {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly sectorKeys: string[];
   private readonly pool: HunterBotPool;
   private readonly squadPool: SquadPool;

@@ -40,20 +40,32 @@ export class Connection {
   /** Wall-clock (ms) until which the segment renders "flowing". */
   flashUntilMs = 0;
 
+  readonly id: number;
+  readonly aId: string;
+  readonly bId: string;
+  readonly throughput: number;
+  /** 0d cable sockets: index into `structureSockets(kind)` of the `aId`
+   *  end the cable leaves from (the pair `canConnect` picked), or
+   *  `CABLE_NO_SOCKET` for a fence link. Fixed for the link's life, so
+   *  a cable never jumps when other links come and go, except a connector
+   *  end moved one face to make room for a new cable (`pickWithReseat`). */
+  readonly socketA: number;
+  /** The `bId` end's socket index (as `socketA`). */
+  readonly socketB: number;
+
+  /** Plain fields, not parameter properties: e2e specs load this file through
+   *  Node's type stripping, which rejects parameter properties. */
   constructor(
-    readonly id: number,
-    readonly aId: string,
-    readonly bId: string,
-    readonly throughput: number,
-    /** 0d cable sockets: index into `structureSockets(kind)` of the `aId`
-     *  end the cable leaves from (the pair `canConnect` picked), or
-     *  `CABLE_NO_SOCKET` for a fence link. Fixed for the link's life, so
-     *  a cable never jumps when other links come and go, except a connector
-     *  end moved one face to make room for a new cable (`pickWithReseat`). */
-    readonly socketA: number = CABLE_NO_SOCKET,
-    /** The `bId` end's socket index (as `socketA`). */
-    readonly socketB: number = CABLE_NO_SOCKET,
-  ) {}
+    id: number, aId: string, bId: string, throughput: number,
+    socketA: number = CABLE_NO_SOCKET, socketB: number = CABLE_NO_SOCKET,
+  ) {
+    this.id = id;
+    this.aId = aId;
+    this.bId = bId;
+    this.throughput = throughput;
+    this.socketA = socketA;
+    this.socketB = socketB;
+  }
 
   /** The socket index at endpoint `id`, or `CABLE_NO_SOCKET` if `id` is
    *  not an endpoint (or the link is a fence link). */

@@ -11,8 +11,8 @@
  * Each marking is ONE `Graphics` on a shared per-kind `GraphicsContext`, built
  * once on first use (build time only): a frame only stamps the structures it
  * saw and re-positions a Graphics whose pose changed; a structure gone from the
- * swarm loses its paint at the next frame's sweep (invariant #14). Deck rooms
- * only (the plates' deck flag); `?zones=off` turns it off.
+ * swarm loses its paint at the next frame's sweep (invariant #14).
+ * `?zones=off` turns it off.
  */
 import { Graphics, GraphicsContext, type Container } from 'pixi.js';
 import { arcSubpath } from '../arcSubpath.js';
@@ -216,8 +216,6 @@ interface ZoneEntry { g: Graphics; kind: string; stamp: number; x: number; y: nu
 export class StructureDeckZones {
   private readonly entries = new Map<number, ZoneEntry>();
   private stamp = 0;
-  /** The room floors its plates (the plates' deck flag): off ⇒ no paint. */
-  deck = false;
   private readonly sweepFn = (e: ZoneEntry, id: number): void => {
     if (e.stamp !== this.stamp) this.drop(id, e);
   };
@@ -231,9 +229,7 @@ export class StructureDeckZones {
   graphicsOf(id: number): Graphics | undefined { return this.entries.get(id)?.g; }
 
   /** Free the paint of structures not noted since the last call, then start a frame. */
-  frame(deck: boolean): void {
-    this.deck = deck;
-    if (!deck) this.stamp++; // off the deck: everything goes now
+  frame(): void {
     this.entries.forEach(this.sweepFn);
     this.stamp++;
   }
@@ -242,7 +238,6 @@ export class StructureDeckZones {
    *  `building` (under construction, the hologram's `isUnderConstruction`): no
    *  paint yet; a gun's danger zone appears the frame it is built. */
   note(id: number, kindId: string | undefined, x: number, y: number, angle: number, building = false): void {
-    if (!this.deck) return;
     let e = this.entries.get(id);
     if (building) { if (e !== undefined) this.drop(id, e); return; }
     if (e !== undefined && e.kind !== kindId) { this.drop(id, e); e = undefined; } // recycled id

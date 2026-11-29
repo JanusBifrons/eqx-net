@@ -9,8 +9,13 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 
 const WRECK_KIND = 4;
+/** A Capital and a Solar, laid on the deck. */
+const LAYOUT = [{ kind: 'capital' }, { kind: 'solar' }];
+/** Where the Solar was laid (the hit point, and where its pieces fall). */
+const SOLAR = prebuiltPoses(LAYOUT).find((p) => p.kind === 'solar')!;
 
 describe('SectorRoom integration — structure wrecks (structure break-up T6)', () => {
   let harness: SectorTestHarness;
@@ -19,7 +24,7 @@ describe('SectorRoom integration — structure wrecks (structure break-up T6)', 
   async function boot(structureWrecks: boolean | undefined, owner: string): Promise<SectorRoom['_internals']> {
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, peacefulDrones: true, asteroidConfig: [],
-      prebuiltStructures: [{ kind: 'capital', x: 0, y: 0 }, { kind: 'solar', x: 900, y: 0 }],
+      prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
       ...(structureWrecks !== undefined ? { structureWrecks } : {}),
     });
@@ -38,7 +43,7 @@ describe('SectorRoom integration — structure wrecks (structure break-up T6)', 
     const internal = await boot(undefined, owner);
     const id = solarId(internal);
     await harness.advance(100);
-    internal.applyDamage(id, 'shooter-x', 1e7, 900, 0);
+    internal.applyDamage(id, 'shooter-x', 1e7, SOLAR.x, SOLAR.y);
 
     expect(internal.swarmRegistry.get(id) ?? null).toBeNull();
     expect(internal.structureRegistry.get(id)).toBeUndefined();
@@ -50,7 +55,7 @@ describe('SectorRoom integration — structure wrecks (structure break-up T6)', 
     expect(pieces.length).toBeGreaterThanOrEqual(1);
     for (const p of pieces) {
       const st = internal.wreckState(p.id)!;
-      expect(Math.hypot(st.x - 900, st.y)).toBeLessThan(600);
+      expect(Math.hypot(st.x - SOLAR.x, st.y - SOLAR.y)).toBeLessThan(600);
     }
   }, 25_000);
 
@@ -58,7 +63,7 @@ describe('SectorRoom integration — structure wrecks (structure break-up T6)', 
     const internal = await boot(false, randomUUID());
     const id = solarId(internal);
     await harness.advance(100);
-    internal.applyDamage(id, 'shooter-x', 1e7, 900, 0);
+    internal.applyDamage(id, 'shooter-x', 1e7, SOLAR.x, SOLAR.y);
 
     expect(internal.structureRegistry.get(id)).toBeUndefined();
     expect(internal.wreckDescriptors().length).toBe(0);
