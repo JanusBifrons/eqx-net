@@ -19,7 +19,7 @@ import type { CargoState } from '../../../src/shared-types/messages/cargoMessage
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
 import { CAPITAL_CRATE_PRODUCT, capitalCratePrice } from '../../../src/server/economy/capitalCrateTrade.js';
 import { CAPITAL_STARTING_MINERALS } from '../../../src/core/structures/structureGridConstants.js';
-import { DOCK_BAY_CX, DOCK_BAY_CY, DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_BAY_INSET } from '../../../src/core/articulation/rigCatalogue.js';
+import { DOCK_BAY_HALF_H, DOCK_BAY_INSET, inDockBay } from '../../../src/core/articulation/rigCatalogue.js';
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -61,14 +61,17 @@ describe('SectorRoom integration — NPC Freight Dock market (T4)', () => {
     const entityId = internal.swarmRegistry.get(dock.id)!.entityId;
 
     const pid = randomUUID();
-    // Spawn on the far corner of the dock's landing pad (where a parked ship
-    // can be, `DOCK_BAY_INSET` in from both pad edges), turned into the world
-    // with the dock: 470 past the dock's edge, so the dock's cargo access
-    // range covers its whole pad. The pad is kept clear, so nothing nudges it.
-    const lx = DOCK_BAY_CX + DOCK_BAY_HALF_W - DOCK_BAY_INSET, ly = DOCK_BAY_CY + DOCK_BAY_HALF_H - DOCK_BAY_INSET; // (410, 670)
+    // Park on the far tip of the dock's apron (a pointy-top hex round the
+    // dock; the furthest a parked ship can be, `DOCK_BAY_INSET` in from its
+    // edges), turned into the world with the dock: the dock's cargo reach
+    // covers its whole apron. The join nudges a fresh hull its spawn
+    // clearance off the dock's box, so the ship is put on the spot after.
+    const lx = 0, ly = DOCK_BAY_HALF_H - ((DOCK_BAY_INSET + 1) * 2) / Math.sqrt(3);
+    expect(inDockBay(lx, ly), 'the far apron tip is a parking spot').toBe(true);
     const a = ((dock.rot ?? 0) * Math.PI) / 180;
     const spawnX = dock.x + lx * Math.cos(a) - ly * Math.sin(a), spawnY = dock.y + lx * Math.sin(a) + ly * Math.cos(a);
     const cr = await harness.connectActive(pid, { spawnX, spawnY, initialWallet: 5000 });
+    await harness.placeShip(pid, spawnX, spawnY);
     const replies: CargoState[] = [];
     cr.onMessage('cargo_state', (m: CargoState) => replies.push(m));
     let shipId = '';
