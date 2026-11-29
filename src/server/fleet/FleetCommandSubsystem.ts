@@ -28,6 +28,7 @@ import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import type { FleetMode, FleetOrder, FleetStance } from '../../shared-types/messages/fleetStatusMessages.js';
 import { gameNow } from '../time/gameTime.js';
 import {
+  copyModeData,
   parseSavedMode,
   parseSavedSquad,
   parseSavedStance,
@@ -49,9 +50,12 @@ import { DEFAULT_GROUP_MOVE_SHAPE, makeFleetSpreadScratch, spreadMoveSlots, type
 import { fleetPaceSpeeds, paceGroupMove } from './fleetMovePace.js';
 import {
   ROLE_LEADER, ROLE_MEMBER, ROLE_NONE, type FleetCommandHooks, type FleetCommandOptions, type FleetEntry, type FleetPose,
-  type FleetShipInputs, type FleetShipStatus, type FleetSquad, type SquadState,
+  type FleetShipInputs, type FleetShipStatus, type FleetSquad, type SquadState, makeStandingSquad,
 } from './fleetCommandTypes.js';
-import { beginTempFormUp, formUpFits, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading, turnSlotsToHeading } from './fleetFormUp.js';
+import {
+  beginTempFormUp, formUpFits, formUpGap, layOutTempSquad, makeTempFormUp, stepTempFormUp, travelHeading, turnSlotsToHeading,
+  uncrossSquadOrder,
+} from './fleetFormUp.js';
 
 export type { FleetModeData, FleetShipOrders } from './fleetShipOrders.js';
 export type { FleetCommandHooks, FleetCommandOptions, FleetPose, FleetShipInputs, FleetShipStatus, FleetSquad } from './fleetCommandTypes.js';
@@ -114,6 +118,8 @@ export class FleetCommandSubsystem {
   /** `applyOrder` scratch: the ships that take the order (null once placed). */
   private readonly movers: (FleetEntry | null)[] = [];
   private readonly spread = makeFleetSpreadScratch(FLEET_MAX_IDS_PER_COMMAND);
+  /** `uncrossSquad` scratch: a standing squad's attached members. */
+  private readonly sqMembers: (FleetEntry | null)[] = [];
   private readonly statusOut: FleetShipStatus[] = [];
   private readonly statusPool: FleetShipStatus[] = [];
   /** Temporary squad records not in use (formations F3; reused, #14). */
@@ -236,6 +242,10 @@ export class FleetCommandSubsystem {
       const e = this.byId.get(this.accepted[i]!)!;
       const sq = e.squadId !== null ? this.squads.get(e.squadId)! : null;
       if (sq !== null && sq.cmdWhole && e.id !== this.squadLeader(sq)) { clearFleetOrder(e.orders); continue; }
+      if (sq !== null && sq.cmdWhole && order.kind === 'move') { // F2b: the picked shape, uncrossed toward the goal
+        if (order.shape !== undefined) { sq.shape = order.shape; sq.dirty = true; }
+        this.uncrossSquad(sq, order.x, order.y);
+      }
       movers.push(e);
     }
     if (order.kind === 'move') this.spreadMove(order.x, order.y, order.speed ?? 1, order.shape);
@@ -396,9 +406,12 @@ export class FleetCommandSubsystem {
    * {@link FLEET_SQUAD_MIN} or more than {@link FLEET_SQUAD_MAX} accepted ids
    * ⇒ nothing changes and null. From the next tick the members fly as a loose
    * pack on the leader (the AI pilot brain's flocking); the leader keeps what
-   * it was doing.
+   * it was doing. `shape` (formations F2b): the formation the followers hold
+   * (absent = the default); they are ordered so no two slot paths cross.
    */
-  formSquad(callerId: string, shipIds: readonly string[]): { squadId: string; memberIds: readonly string[] } | null {
+  formSquad(
+    callerId: string, shipIds: readonly string[], shape?: FleetFormationShape,
+  ): { squadId: string; memberIds: readonly string[] } | null {
     const n = this.collect(callerId, shipIds);
     if (n < FLEET_SQUAD_MIN || n > FLEET_SQUAD_MAX) return null;
     const memberIds = this.accepted.slice(0, n);
@@ -406,27 +419,9 @@ export class FleetCommandSubsystem {
       if (this.memberSquad.has(id)) this.removeFromSquad(id);
     }
     const squadId = `sq-${this.nextSquad++}`;
-    const sq: SquadState = {
-      id: squadId,
-      ownerId: callerId,
-      leaderId: memberIds[0]!,
-      memberIds,
-      mode: null,
-      modeData: {},
-      appliedLeader: null,
-      dirty: true,
-      index: this.squadList.length,
-      cmdStamp: 0,
-      cmdWhole: false,
-      temporary: false,
-      formUp: null,
-    };
-    this.squads.set(squadId, sq);
-    this.squadList.push(sq);
-    for (const id of memberIds) {
-      this.byId.get(id)!.squadId = squadId;
-      this.memberSquad.set(id, squadId);
-    }
+    const sq = makeStandingSquad(squadId, callerId, memberIds[0]!, memberIds, this.squadList.length, null, {}, shape);
+    this.addSquad(sq);
+    this.uncrossSquad(sq, NaN, NaN);
     return { squadId, memberIds };
   }
 
@@ -467,6 +462,7 @@ export class FleetCommandSubsystem {
         leaderId: sq.leaderId,
         memberIds: sq.memberIds.slice(),
       };
+      if (sq.shape !== undefined) s.shape = sq.shape;
       if (sq.mode !== null) {
         s.mode = sq.mode;
         const md = copyModeData(sq.modeData);
@@ -545,27 +541,8 @@ export class FleetCommandSubsystem {
           modeData = { ...modeData, escortId: undefined };
         }
       }
-      const sq: SquadState = {
-        id: squadId,
-        ownerId: s.ownerId,
-        leaderId: members.includes(s.leaderId) ? s.leaderId : members[0]!,
-        memberIds: members,
-        mode,
-        modeData,
-        appliedLeader: null,
-        dirty: true,
-        index: this.squadList.length,
-        cmdStamp: 0,
-        cmdWhole: false,
-        temporary: false,
-        formUp: null,
-      };
-      this.squads.set(squadId, sq);
-      this.squadList.push(sq);
-      for (const id of members) {
-        this.byId.get(id)!.squadId = squadId;
-        this.memberSquad.set(id, squadId);
-      }
+      const leaderId = members.includes(s.leaderId) ? s.leaderId : members[0]!;
+      this.addSquad(makeStandingSquad(squadId, s.ownerId, leaderId, members, this.squadList.length, mode, modeData, s.shape));
       formed++;
     }
     return formed;
@@ -785,6 +762,33 @@ export class FleetCommandSubsystem {
     }
   }
 
+  /** Register a new standing squad and its members. */
+  private addSquad(sq: SquadState): void {
+    this.squads.set(sq.id, sq);
+    this.squadList.push(sq);
+    for (const id of sq.memberIds) {
+      this.byId.get(id)!.squadId = sq.id;
+      this.memberSquad.set(id, sq.id);
+    }
+  }
+
+  /** Order a standing squad's members so no two followers' slot paths cross
+   *  (formations F2b, `uncrossSquadOrder`; goal NaN = the leader's facing).
+   *  Only when every member is attached (a pilot-flown one keeps the order). */
+  private uncrossSquad(sq: SquadState, gx: number, gy: number): void {
+    const m = this.sqMembers, ids = sq.memberIds;
+    m.length = 0;
+    let lead = -1;
+    for (let k = 0; k < ids.length; k++) {
+      const e = this.byId.get(ids[k]!);
+      if (e === undefined) { m.length = 0; return; }
+      if (e.id === sq.leaderId) lead = k;
+      m.push(e);
+    }
+    if (lead >= 0 && uncrossSquadOrder(m, m.length, lead, this.spread, sq.shape ?? DEFAULT_GROUP_MOVE_SHAPE, this.readPose, this.pose, ids, gx, gy)) sq.dirty = true;
+    m.length = 0;
+  }
+
   // ---- Temporary squads (formations F3, `fleetFormUp.ts`) -------------
 
   /** A Move on 2+ loose ships (after the slots and pace are set): a TEMPORARY
@@ -874,11 +878,3 @@ export class FleetCommandSubsystem {
 
 const EMPTY: readonly string[] = [];
 
-/** A JSON-safe copy of squad mode data, or null when empty. */
-function copyModeData(md: FleetModeData): FleetSavedModeData | null {
-  const out: FleetSavedModeData = {};
-  if (md.x !== undefined && md.y !== undefined) { out.x = md.x; out.y = md.y; }
-  if (md.route !== undefined) out.route = md.route.map((p) => [p[0], p[1]] as [number, number]);
-  if (md.escortId !== undefined) out.escortId = md.escortId;
-  return Object.keys(out).length > 0 ? out : null;
-}
