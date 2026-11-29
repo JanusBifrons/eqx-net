@@ -49,7 +49,7 @@ import { selectRightPanelOpen } from '../state/rightPanel.js';
 import type { FcGroupSummary, UIStore } from '../state/storeTypes.js';
 import { Slot } from './Slot.js';
 import { doHexLayout, type DoHex } from './doHexLayout.js';
-import { fleetDoHexes, type FleetHexSub } from './fleetDoHexes.js';
+import { fleetDoHexes, withFormationOpener, type FleetHexSub } from './fleetDoHexes.js';
 import { flyDoHexes, type FlyFireMode, type FlyHexSub } from './flyDoHexes.js';
 import { useFleetStripItems } from './fleetStripItems.js';
 import { usePlacingStripItems } from './placingStripItems.js';
@@ -240,20 +240,25 @@ function FleetHexes({ touch, rendererRef }: SetProps): JSX.Element | null {
   const more = useMoreMenu();
   const [sub, setSub] = useState<FleetHexSub>(null);
   const none = fleet.length === 0;
-  // The stance choices close when the selection (or Command) goes away.
-  useEffect(() => { if (none) setSub(null); }, [none]);
+  const noFormation = !fleet.some((a) => a.key === 'formation');
+  // The stance / formation choices close when the selection (or Command) goes
+  // away; the formation ones also when it drops to one ship.
+  useEffect(() => { if (none || (noFormation && sub === 'formation')) setSub(null); }, [none, noFormation, sub]);
   const own = fleetDoHexes(fleet, { sub, setSub, openMore: () => setRightPanel('orders') });
-  if (!touch) return <DoHexGrid hexes={own} label={sub === 'stance' ? 'Stance' : 'Orders'} set={sub ?? 'orders'} />;
+  const subLabel = sub === 'stance' ? 'Stance' : sub === 'formation' ? 'Formation' : 'Orders';
+  if (!touch) return <DoHexGrid hexes={own} label={subLabel} set={sub ?? 'orders'} />;
   // Touch, no own ships (a focus-only pick): the leftovers are the whole set.
   if (none) {
     return <><DoHexGrid hexes={withLeftovers([], left.extras, more, 'Details')} label="Selection" set="focus" />{left.loot}</>;
   }
   const tactical = tacticalHex(tacticalOn, (on) => setTactical('command', on));
-  const hexes = sub === null ? withLeftovers(own, left.extras, more, 'Orders', [tactical]) : own;
+  // Formation (2+ ships) sits behind More and opens its own sub-set (formations F4).
+  const extras = withFormationOpener(left.extras, setSub);
+  const hexes = sub === null ? withLeftovers(own, extras, more, 'Orders', [tactical]) : own;
   const menu = hexes[0]?.key === 'more-panel';
   return (
     <>
-      <DoHexGrid hexes={hexes} label={menu ? 'More' : sub === 'stance' ? 'Stance' : 'Orders'} set={menu ? 'more' : sub ?? 'orders'} />
+      <DoHexGrid hexes={hexes} label={menu ? 'More' : subLabel} set={menu ? 'more' : sub ?? 'orders'} />
       {left.loot}
     </>
   );

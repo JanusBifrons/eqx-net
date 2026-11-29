@@ -45,6 +45,7 @@ export type WorkerCmd =
   | { type: 'AI_INPUTS';      count: number; slots: Uint16Array; bits: Uint8Array }
   | { type: 'CLOCK_RATE';     rate: number }
   | { type: 'SET_TIME_SCALE'; scale: number }
+  | { type: 'SET_PAUSED';     paused: boolean }
   | { type: 'SET_POSITION';   entityId: string; x: number; y: number; angle: number; vx: number; vy: number; angvel: number }
   | { type: 'WARP_RETARGET';  entityId: string; x: number; y: number }
   | { type: 'BOT_WARP';       slot: number; x?: number; y?: number }

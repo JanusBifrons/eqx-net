@@ -1,7 +1,8 @@
 /**
  * Base platforms slice 24 — a deck base is sited by its plate extent, on a
- * plate centre, and the rock under its whole deck is cleared. Flag off, the
- * site search is unchanged.
+ * plate centre, and the rock under its whole deck is cleared. (Deck only 10:
+ * every base grows on the deck; the row base and its site fingerprints are
+ * gone.)
  */
 import { describe, expect, it } from 'vitest';
 import { isConnectorKind } from '../../shared-types/structureKinds.js';
@@ -15,12 +16,6 @@ import type { BaseProfile } from './baseProfile.js';
 const PROFILE: BaseProfile = { tier: 'settlement', role: 'refinery', ownerFaction: 'traders', wealth: 16_000, levelCap: 2, fenced: true };
 const OPTS = { halfExtent: 30_000, margin: 250, step: 250, seed: 11 };
 
-function fnv(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16);
-}
-
 /** A seeded rock field: rocks on a jittered 1500 u grid over the search box. */
 function rockField(): SiteCircle[] {
   const out: SiteCircle[] = [];
@@ -33,7 +28,7 @@ function rockField(): SiteCircle[] {
 }
 
 describe('chooseBaseSite deck option (base platforms 24)', () => {
-  const grown = growBase(PROFILE, 7, [], { deck: true });
+  const grown = growBase(PROFILE, 7, []);
 
   it('the deck extent covers every plate (7 whole hexes each) and the buildings', () => {
     const e = deckExtent(grown.placements);
@@ -90,31 +85,22 @@ describe('chooseBaseSite deck option (base platforms 24)', () => {
     expect(a).toEqual(b);
   });
 
-  it('flag off: the site search is unchanged', () => {
-    const flat = growBase(PROFILE, 7, []);
-    const ext = grownExtent(flat.placements);
-    const soft = rockField();
-    const hard: SiteBox[] = [{ x: 0, y: 0, hw: 4000, hh: 4000 }, { x: 15_000, y: -9000, hw: 2500, hh: 3000 }];
-    const sites = [
-      chooseBaseSite(ext, hard, soft, OPTS),
-      chooseBaseSite(ext, hard, soft, { ...OPTS, deck: false }),
-      chooseBaseSite(ext, [], soft, { ...OPTS, halfExtent: 9000, seed: 3 }),
-      chooseBaseSite(ext, hard, [], { ...OPTS, within: { x: 8000, y: 8000, r: 9000 } }),
-    ];
-    for (const s of sites) expect(s).not.toBeNull();
-    expect(sites.map((s) => fnv(JSON.stringify(s)))).toEqual(FINGERPRINTS);
-  });
-
   // Slice 25: a dense (asteroid-field) base reserves a smaller deck, so the
   // same site in the same field clears fewer rocks.
   it('a dense base is sited by its smaller dense deck and clears no more rock', () => {
-    const dense = growBase(PROFILE, 7, [], { deck: true, dense: true });
+    // Structure shapes SCAP: the Capital's ring fortress fills the origin
+    // plate and no fence post stands on its seams, so every fenced deck rings
+    // all six plates round it: a settlement is 7 plates dense or sparse. A
+    // stronghold is big enough for the dense deck to be the smaller one (its
+    // decks need the wider search circle).
+    const big: BaseProfile = { ...PROFILE, tier: 'stronghold', wealth: 50_000 };
+    const dense = growBase(big, 7, [], { dense: true });
+    const sparse = growBase(big, 7, []);
     const area = (e: { x0: number; x1: number; y0: number; y1: number }): number => (e.x1 - e.x0) * (e.y1 - e.y0);
-    const de = deckExtent(dense.placements), se = deckExtent(grown.placements);
+    const de = deckExtent(dense.placements), se = deckExtent(sparse.placements);
     expect(area(de)).toBeLessThan(area(se));
     const soft = rockField();
-    // Wide enough for the sparse deck once option-B footprints grew it (structure shapes G1).
-    const within = { x: 0, y: 0, r: 14_000 };
+    const within = { x: 0, y: 0, r: 20_000 };
     const ds = chooseBaseSite(de, [], soft, { ...OPTS, within, deck: true });
     const ss = chooseBaseSite(se, [], soft, { ...OPTS, within, deck: true });
     expect(ds).not.toBeNull();
@@ -125,6 +111,3 @@ describe('chooseBaseSite deck option (base platforms 24)', () => {
     expect(ds!.overlapped.length).toBeLessThanOrEqual(ss!.overlapped.length);
   });
 });
-
-/** Taken with the spike tip's `baseSite.ts` before slice 24. */
-const FINGERPRINTS = ['d95e9cfa', 'd95e9cfa', '74164703', 'e1251148']; // structure-shapes S4: rows use the real footprint box

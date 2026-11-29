@@ -4,7 +4,7 @@
  * `clientMessages.ts` (which keeps the `ClientMessageSchema` union).
  */
 import { z } from 'zod';
-import { FLEET_ROUTE_MAX, FLEET_STATUS_MODES, FLEET_STATUS_STANCES } from './fleetStatusMessages.js';
+import { FLEET_FORMATION_SHAPES, FLEET_ROUTE_MAX, FLEET_STATUS_MODES, FLEET_STATUS_STANCES } from './fleetStatusMessages.js';
 
 /* ── RTS command layer (slice 6a) ─────────────────────────────────────────
  * Fleet command wire schemas, built on the fleet vocabulary tables
@@ -15,6 +15,8 @@ import { FLEET_ROUTE_MAX, FLEET_STATUS_MODES, FLEET_STATUS_STANCES } from './fle
 export const FleetModeSchema = z.enum(FLEET_STATUS_MODES);
 /** A `FleetStance`. Append-only. */
 export const FleetStanceSchema = z.enum(FLEET_STATUS_STANCES);
+/** A group Move's `FleetFormationShape` (formations F4). Append-only. */
+export const FleetFormationShapeSchema = z.enum(FLEET_FORMATION_SHAPES);
 
 const FleetShipIdSchema = z.string().min(1).max(64);
 const FleetShipIdsSchema = z.array(FleetShipIdSchema).min(1).max(64);
@@ -26,7 +28,7 @@ const FiniteSchema = z.number().finite();
 export const FleetSpeedSchema = z.number().finite().min(0).max(1);
 
 /** Client → server: a one-off order (`FleetOrder`) for the given owned ships.
- *  `move` needs finite `x`,`y` (optional `speed`); `attack` and `salvage` need `targetId`;
+ *  `move` needs finite `x`,`y` (optional `speed`, `shape`); `attack` and `salvage` need `targetId`;
  *  `speed` (needs `speed`) re-paces the ships' running Move orders: 0 halts
  *  them in place, keeping the destination. Strict. */
 export const FleetOrderSchema = z
@@ -38,8 +40,13 @@ export const FleetOrderSchema = z
     y: FiniteSchema.optional(),
     targetId: z.string().min(1).max(64).optional(),
     speed: FleetSpeedSchema.optional(),
+    /** Move only: the group's formation (absent = the shared default, Wedge). */
+    shape: FleetFormationShapeSchema.optional(),
   })
   .strict()
+  .refine((m) => m.shape === undefined || m.kind === 'move', {
+    message: 'shape is for move only',
+  })
   .refine((m) => m.kind !== 'move' || (m.x !== undefined && m.y !== undefined), {
     message: 'move requires x and y',
   })
@@ -79,11 +86,13 @@ export const SetStanceSchema = z
   })
   .strict();
 
-/** Client → server: group 2..24 owned ships into a squad. Strict. */
+/** Client → server: group 2..24 owned ships into a squad (first id leads),
+ *  flying `shape` (the picker's formation; absent = the default). Strict. */
 export const FormSquadSchema = z
   .object({
     type: z.literal('form_squad'),
     shipIds: z.array(FleetShipIdSchema).min(2).max(24),
+    shape: FleetFormationShapeSchema.optional(),
   })
   .strict();
 

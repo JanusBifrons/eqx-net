@@ -227,12 +227,14 @@ jobs:
   # because it has a different pool configuration and a distinct failure
   # surface (wire format, broadcast gates, schema diff).
   #
-  # SHARDED 4 ways on separate runners (one serial suite took ~19.5 min against
+  # SHARDED 6 ways on separate runners (one serial suite took ~19.5 min against
   # a 20-min timeout and set every PR's wall clock). Separate runners, never
   # parallel vitest processes in one job: the harness picks random ports and
   # the tests are timing-sensitive. `--shard` splits by file; the longest file
   # is ~70 s. The required check is the `integration-tests` summary job below,
   # so the ruleset is unchanged; Auto-retry re-runs only a failed shard.
+  # 4 -> 6 shards (2026-11-29): at 4, each shard ran 710-806 s of tests (+62 s
+  # naval on shard 1) against the 15-min timeout, and shard 1 timed out on a PR.
   integration-shard:
     needs: changes
     runs-on: ubuntu-latest
@@ -240,7 +242,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -255,9 +257,9 @@ jobs:
       - name: Install dependencies
         if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
-      - name: Integration tests (shard ${{ matrix.shard }}/4)
+      - name: Integration tests (shard ${{ matrix.shard }}/6)
         if: needs.changes.outputs.code == 'true'
-        run: pnpm run test:integration --shard=${{ matrix.shard }}/4
+        run: pnpm run test:integration --shard=${{ matrix.shard }}/6
       # The real-scale naval range switch (EQX_NAVAL_RANGE=real) needs its own
       # run: the catalogue is built once per process (real-scale-ranges.md).
       # ~1 min; rides on shard 1.
@@ -288,7 +290,7 @@ jobs:
             echo "integration-tests FAILED: shard result=$SHARDS_RESULT (see the integration-shard jobs)"
             exit 1
           fi
-          echo "integration-tests PASS (all 4 shards)"
+          echo "integration-tests PASS (all 6 shards)"
 
   # Heap-delta suite (`vitest.gc.config.ts`: forks pool + --expose-gc, strictly
   # serial). Locks invariant #14 (no hot-loop allocation) for the pooled

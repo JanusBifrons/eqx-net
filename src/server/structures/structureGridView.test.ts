@@ -31,8 +31,8 @@ function record(id: string, kind: StructureKindId, x: number, y: number, built =
     y,
     radius: k.radius,
     // Phase V — the footprint box every rule reads (as the placement path sets it).
-    halfW: structureHalfExtents(kind, 0).hw,
-    halfH: structureHalfExtents(kind, 0).hh,
+    halfW: kind === 'capital' ? k.footprint.w / 2 : structureHalfExtents(kind, 0).hw,
+    halfH: kind === 'capital' ? k.footprint.h / 2 : structureHalfExtents(kind, 0).hh,
     isConstructed: built,
     constructionProgress: built ? k.constructionCost : 0,
     constructionCost: k.constructionCost,

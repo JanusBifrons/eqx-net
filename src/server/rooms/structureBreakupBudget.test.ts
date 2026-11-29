@@ -28,15 +28,16 @@ import { CapitalWreckSubsystem } from './CapitalWreckSubsystem.js';
 
 /** Most pieces one structure may break into (`structure` profile cap, 1–6). */
 const PIECES_PER_STRUCTURE_MAX = 6;
-/** The budget, from the measured worst whole base (citadel bloomgate/b0:
- *  724 pieces at the cap, 598 measured; 2026-11-22, see the doc): a whole
- *  base fits in 40 % of the sub-cap FIFO (800 of 2000), so two worst bases
- *  dying back to back still fit before any eviction. */
-const BASE_PIECE_BUDGET = Math.floor(MAX_LIVE_SUBCAP_WRECK_PIECES * 0.4);
-/** Collider vertices for one whole base (measured worst 9,189, citadel bloomgate/b0, since
- *  the radial cracks fan from an inner centre: chunkier wedges, longer jagged seams; 7,870
- *  before; ~20 % headroom). */
-const BASE_VERTEX_BUDGET = 11_000;
+/** The budget: a whole base fits in 55 % of the sub-cap FIFO (1,100 of 2,000).
+ *  Deck-grown bases are bigger (worst citadel bloomgate/b0: 1,012 pieces at
+ *  the cap, 874 measured, 2026-11-29). Owner 2026-11-29: bases are never wiped
+ *  whole, salvage consumes wrecks, so raise the share rather than shrink bases;
+ *  if wrecks pile up, AI salvage ships clear them (no harder cap). */
+const BASE_PIECE_BUDGET = Math.floor(MAX_LIVE_SUBCAP_WRECK_PIECES * 0.55);
+/** Collider vertices for one whole base (measured worst 13,084, citadel bloomgate/b0,
+ *  deck-grown, 2026-11-29; 9,189 before decks; ~20 % headroom; raised on the
+ *  owner's same call as the piece share). */
+const BASE_VERTEX_BUDGET = 16_000;
 
 /** Wreck bodies one blast may spawn in one tick (the death path has no
  *  per-tick budget): measured worst 38 at the cap (citadel) with the 320 u splash. */
@@ -136,7 +137,7 @@ describe('whole-base structure break-up counts (structure break-up T8)', () => {
     }
   });
 
-  it('a whole base fits in 40 % of the sub-cap FIFO; a whole sector fits in the FIFO', () => {
+  it('a whole base fits in 55 % of the sub-cap FIFO; a whole sector fits in the FIFO', () => {
     for (const b of bases) {
       expect(b.capPieces, b.key).toBeLessThanOrEqual(BASE_PIECE_BUDGET);
       expect(b.verts, b.key).toBeLessThanOrEqual(BASE_VERTEX_BUDGET);

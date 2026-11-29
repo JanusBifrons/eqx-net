@@ -8,6 +8,7 @@ import type { GridObstacle } from '../../core/structures/Grid.js';
 import { SectorObstacles } from '../rooms/SectorObstacles.js';
 import type { SwarmEntityRecord } from '../net/SwarmEntityRegistry.js';
 import { SAB_TOTAL_BYTES, SLOT_X_OFF, SLOT_Y_OFF, slotBase } from '../../shared-types/sabLayout.js';
+import { deckHexCentreInto, plateCentreHex, plateCentreWorldInto } from '../../core/hex/plates.js';
 
 interface Spawned {
   id: string;
@@ -258,12 +259,13 @@ describe('StructurePlacementSubsystem — packed placement seam (P2b)', () => {
 });
 
 describe('wreck pieces block placement, never links (wreck fields 7, plan R13)', () => {
-  /** A room's gatherer over one swarm body of `kind` at (300, 0): an 80 u
-   *  wide box, `halfH` tall each way. */
-  function rig(kind: number, halfH = 40) {
+  /** A room's gatherer over one swarm body of `kind` at `at` (default
+   *  (300, 0)): an 80 u wide box, `halfH` tall each way. */
+  function rig(kind: number, halfH = 40, at = { x: 300, y: 0 }) {
     const registry = new StructureRegistry();
+    registry.deck = true;
     const sab = new Float32Array(SAB_TOTAL_BYTES / 4);
-    sab[slotBase(0) + SLOT_X_OFF] = 300; sab[slotBase(0) + SLOT_Y_OFF] = 0;
+    sab[slotBase(0) + SLOT_X_OFF] = at.x; sab[slotBase(0) + SLOT_Y_OFF] = at.y;
     const square = [{ x: -40, y: -halfH }, { x: 40, y: -halfH }, { x: 40, y: halfH }, { x: -40, y: halfH }];
     const radius = halfH === 40 ? 57 : Math.ceil(Math.hypot(40, halfH));
     const swarm = [{ id: 'w', kind, slot: 0, radius, wreckParts: [square] } as unknown as SwarmEntityRecord];
@@ -287,18 +289,31 @@ describe('wreck pieces block placement, never links (wreck fields 7, plan R13)',
   });
 
   it('the link line of sight is unchanged with a wreck piece in the way (a rock there still cuts it)', () => {
+    // A deck base: the Capital anchors plate (0, 0), a connector anchors
+    // plate (1, 0). An anchor's deck links follow the seam and ignore line of
+    // sight, so the cable under test runs between two plain connectors 500 u
+    // apart on plate (1, 0), either side of the edge between two side-by-side
+    // outer hexes (same row: a horizontal line), with the piece on that edge.
+    const p0 = plateCentreWorldInto(0, 0, { x: 0, y: 0 });
+    const p1 = plateCentreWorldInto(1, 0, { x: 0, y: 0 });
+    const c1 = plateCentreHex(1, 0);
+    const west = deckHexCentreInto(c1.q, c1.r - 1, { x: 0, y: 0 });
+    const east = deckHexCentreInto(c1.q + 1, c1.r - 1, { x: 0, y: 0 });
+    const mid = { x: (west.x + east.x) / 2, y: (west.y + east.y) / 2 };
     const linked = (kind: number, halfH?: number): number => {
-      const { sub, registry } = rig(kind, halfH);
-      const a = sub.place('player-1', 'capital', -100, 0)!; // hw 280: clear of the piece at 300
-      const b = sub.place('player-1', 'connector', 600, 0)!;
+      const { sub, registry } = rig(kind, halfH, mid);
+      expect(sub.place('player-1', 'capital', p0.x, p0.y), 'capital').not.toBeNull();
+      expect(sub.place('player-1', 'connector', p1.x, p1.y), 'anchor').not.toBeNull();
+      const a = sub.place('player-1', 'connector', mid.x - 250, mid.y)!;
+      const b = sub.place('player-1', 'connector', mid.x + 250, mid.y)!;
       expect(a).not.toBeNull(); expect(b).not.toBeNull();
-      return registry.connectionsOf(b).length;
+      return registry.connectionsOf(b).filter((c) => c.aId === a || c.bId === a).length;
     };
     expect(linked(4)).toBe(linked(99)); // a wreck piece: the same links as nothing there
     expect(linked(4)).toBeGreaterThan(0);
     // Control: an asteroid on the path blocks it. A cable curves socket to
     // socket and bends round a small rock, so the control rock is a tall bar
-    // (x 260..340, y ±500) that every curve from the Capital must cross.
+    // (80 u wide, y ±500 about the edge) that every curve between them must cross.
     expect(linked(0, 500)).toBe(0);
   });
 });

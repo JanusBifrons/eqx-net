@@ -18,7 +18,8 @@
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
-import type { Bus, BusEventPayloads } from '../../core/events/Bus.js';
+import type { BusEventPayloads } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import { ELITE_ID_PREFIX, ELITE_KINDS, eliteName } from '../../shared-types/elites.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import type { WorldNotice } from '../../shared-types/worldNotice.js';
@@ -70,11 +71,19 @@ export class EliteDirector {
   private readonly rng: Rng;
   private readonly now: () => number;
   private readonly respawnMs: number;
-  private readonly subs: Array<{
-    bus: Bus;
-    fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void;
-    onDeparted: (e: BusEventPayloads['BOT_DESPAWNED']) => void;
-  }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      if (e.entityId.startsWith(ELITE_ID_PREFIX)) this.onEliteDestroyed(e.entityId);
+    };
+    // An elite that fled (its own morale warp-out) is gone: its slot frees
+    // like a loss, with no bounty (only a kill pays) and no kill notice.
+    const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
+      if (e.reason === 'fled' && e.botId.startsWith(ELITE_ID_PREFIX)) this.onEliteDestroyed(e.botId, true);
+    };
+    bus.on('ENTITY_DESTROYED', fn);
+    bus.on('BOT_DESPAWNED', onDeparted);
+    return () => { bus.off('ENTITY_DESTROYED', fn); bus.off('BOT_DESPAWNED', onDeparted); };
+  });
   private generation = 0;
 
   constructor(
@@ -91,29 +100,19 @@ export class EliteDirector {
   }
 
   start(): void {
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        if (e.entityId.startsWith(ELITE_ID_PREFIX)) this.onEliteDestroyed(e.entityId);
-      };
-      // An elite that fled (its own morale warp-out) is gone: its slot frees
-      // like a loss, with no bounty (only a kill pays) and no kill notice.
-      const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
-        if (e.reason === 'fled' && e.botId.startsWith(ELITE_ID_PREFIX)) this.onEliteDestroyed(e.botId, true);
-      };
-      bus.on('ENTITY_DESTROYED', fn);
-      bus.on('BOT_DESPAWNED', onDeparted);
-      this.subs.push({ bus, fn, onDeparted });
-    }
+    this.busSubs.start(this.rooms);
     this.tick(this.now());
   }
 
   stop(): void {
-    for (const s of this.subs) {
-      s.bus.off('ENTITY_DESTROYED', s.fn);
-      s.bus.off('BOT_DESPAWNED', s.onDeparted);
-    }
-    this.subs.length = 0;
+    this.busSubs.stop();
+  }
+
+  /** A room joined the sector room list under `sectorKey` (the dev reset
+   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
+  roomJoined(sectorKey: string): void {
+    const room = this.rooms.get(sectorKey);
+    if (room) this.busSubs.add(sectorKey, room);
   }
 
   /** Control-tick step: spawn due elites, then nudge the living ones. */

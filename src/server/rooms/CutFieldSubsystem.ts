@@ -92,7 +92,7 @@ export type CutFieldSource = ChunkSource & { dormantObstacles?(box: ObstacleBox,
 
 export class CutFieldSubsystem {
   readonly streamer: CutFieldStreamer;
-  private readonly timer: GameTimer;
+  private timer: GameTimer | undefined;
   /** Contacts between a field rock and anything else (navigation's count: routed ships touch none). */
   rockContacts = 0;
   private wakeTick = -1;
@@ -198,7 +198,14 @@ export class CutFieldSubsystem {
       },
       nowMs: () => gameClock.now(),
     }, undefined, undefined, undefined, sources);
-    this.timer = gameClock.every(STEP_EVERY_MS, guarded('cut-field', () => this.streamer.step()));
+    this.armStep();
+  }
+
+  /** (Re)start the streamer step; the returned timer stops it (a sleeping sector, SectorSleep `armTimers`). */
+  armStep(): GameTimer {
+    this.timer?.cancel();
+    this.timer = this.gameClock.every(STEP_EVERY_MS, guarded('cut-field', () => this.streamer.step()));
+    return this.timer;
   }
 
   /** A contact between `aId` and `bId` (contact batch, per aggregated pair). */
@@ -209,7 +216,7 @@ export class CutFieldSubsystem {
   }
 
   dispose(): void {
-    this.timer.cancel();
+    this.timer?.cancel();
   }
 
   /** An awake rock's chunk is unloading: keep where it was left (its live SAB

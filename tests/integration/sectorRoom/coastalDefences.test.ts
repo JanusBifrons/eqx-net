@@ -10,11 +10,13 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
-import { SHOWCASE_COASTAL_OPTS, SHOWCASE_PILOT_ID } from '../../../src/server/rooms/showcaseRooms.js';
+import { SHOWCASE_COASTAL_OPTS } from '../../../src/server/rooms/showcaseRooms.js';
+import { coastalWatchSpawn, COASTAL_POSES } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
 import type { SnapshotMessage } from '../../../src/shared-types/messages.js';
 import type { ShellSalvo } from '../../../src/shared-types/messages/shellEvents.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { COASTAL_DEFENCE_KINDS } from '../../../src/shared-types/structureKinds.js';
+import { laidPose } from '../../../src/server/rooms/prebuiltPoses.js';
 
 describe('SectorRoom integration — coastal defences', () => {
   let harness: SectorTestHarness;
@@ -24,12 +26,16 @@ describe('SectorRoom integration — coastal defences', () => {
 
   it('the gun line powers up, every battery opens fire, and its barrels ride the snapshot', { timeout: 90_000 }, async () => {
     harness = await bootSectorTestServer(structuredClone(SHOWCASE_COASTAL_OPTS) as unknown as Record<string, unknown>);
-    // The pilot sits west of the default spawn so the quad AA's short-range
-    // autocannon bolts (projectiles[], ±3,072 u box) are in view. From (0, -2700)
-    // only the last stretch of a bolt to the far fighter was in the box; since
-    // NPC fighters are hit on their shield bubble like a player's (2026-11-13,
-    // `shipHitShape.ts`) the bolts land before that stretch.
-    const cr = await harness.connectActive(SHOWCASE_PILOT_ID === '' ? randomUUID() : randomUUID(), { initialHull: 1_000_000, spawnX: -1500, spawnY: -1500 });
+    // Two watchers, each on open space by the gun it watches: the quad AA's
+    // short autocannon bolts ride projectiles[] (±3,072 u box), and a naval
+    // salvo reaches only viewers its path crosses (the 16" barbette's battleship
+    // stands off the far flank, out of the AA watcher's view).
+    const watchAt = [coastalWatchSpawn('aa_quad_40mm'), coastalWatchSpawn('coastal_barbette_16in')];
+    const aa = laidPose(COASTAL_POSES, 'aa_quad_40mm');
+    expect(Math.max(Math.abs(aa.x - watchAt[0]!.x), Math.abs(aa.y - watchAt[0]!.y)), 'the AA inside the projectile box').toBeLessThan(2500);
+    const watchers = [];
+    for (const p of watchAt) watchers.push(await harness.connectActive(randomUUID(), { initialHull: 1_000_000, spawnX: p.x, spawnY: p.y }));
+    const cr = watchers[0]!;
     const room = matchMaker.getLocalRoomById(cr.roomId) as unknown as SectorRoom;
     const internal = room._internals;
 
@@ -50,7 +56,7 @@ describe('SectorRoom integration — coastal defences', () => {
     const seen = new Set<string>();
     let maxXl = 0;
     let anglesSeen = 0;
-    cr.onMessage('snapshot', (snap: SnapshotMessage) => {
+    for (const w of watchers) w.onMessage('snapshot', (snap: SnapshotMessage) => {
       let xl = 0;
       for (const p of snap.projectiles ?? []) {
         if (p.weaponId) seen.add(p.weaponId);
@@ -61,7 +67,7 @@ describe('SectorRoom integration — coastal defences', () => {
     });
     // Naval shells travel as events (shell-events.md slice 4): one salvo per
     // turret firing, one shell per barrel.
-    cr.onMessage('shell_salvo', (m: ShellSalvo) => {
+    for (const w of watchers) w.onMessage('shell_salvo', (m: ShellSalvo) => {
       seen.add(m.w);
       if (m.w === 'naval_xl') maxXl = Math.max(maxXl, m.sh.length);
     });

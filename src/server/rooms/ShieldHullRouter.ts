@@ -25,6 +25,7 @@ import {
   regenStep,
   type LayerMul,
   type ShieldHullState,
+  type ShieldRegenParams,
 } from '../../core/combat/ShieldHull.js';
 import {
   DEFAULT_SHIP_KIND,
@@ -293,7 +294,40 @@ export class ShieldHullRouter {
    * only on the worker-body side (collider swap); the discrete regen-
    * ramp broadcast is reserved for active player ships.
    */
+  /** Reused regen params for a multi-tick catch-up pass (#14). */
+  private readonly regenScratch: ShieldRegenParams = { shieldMax: 0, shieldRegenDelayTicks: 0, shieldRegenRate: 0 };
+
+  /**
+   * Empty-sectors S4b: the sector slept `sleptGameMs` of game time while its
+   * server tick stood still. Every last-damage tick moves back by the slept
+   * ticks (the regen delay counts the sleep), then one pass regenerates what
+   * those ticks would have, exactly as tick-by-tick regen would.
+   */
+  catchUpShieldRegen(sleptGameMs: number): void {
+    const slept = Math.floor((sleptGameMs * 60) / 1000);
+    if (!(slept > 0)) return;
+    for (const [, ship] of this.deps.shipsMap) ship.shieldLastDamageTick -= slept;
+    for (const [id, last] of this.swarmShieldLastDmg) this.swarmShieldLastDmg.set(id, last - slept);
+    this.regenPass(slept);
+  }
+
+  /** `kind` for one tick; else its rate × the ticks of the last `steps`
+   *  that were past the regen delay (`sinceDamage` = ticks since damage). */
+  private regenParams(kind: ShieldRegenParams, steps: number, sinceDamage: number): ShieldRegenParams {
+    if (steps === 1) return kind;
+    const p = this.regenScratch;
+    p.shieldMax = kind.shieldMax;
+    p.shieldRegenDelayTicks = kind.shieldRegenDelayTicks;
+    p.shieldRegenRate = kind.shieldRegenRate * Math.min(steps, sinceDamage - kind.shieldRegenDelayTicks + 1);
+    return p;
+  }
+
   tickShieldRegen(): void {
+    this.regenPass(1);
+  }
+
+  /** One regen pass worth `steps` ticks (1 = the normal per-update pass). */
+  private regenPass(steps: number): void {
     const d = this.deps;
     const t = d.serverTick();
     for (const [, ship] of d.shipsMap) {
@@ -318,7 +352,7 @@ export class ShieldHullRouter {
         hull: ship.health,
         lastDamageTick: ship.shieldLastDamageTick,
       };
-      const r = regenStep(state, kind, t, effShieldMax);
+      const r = regenStep(state, this.regenParams(kind, steps, t - ship.shieldLastDamageTick), t, effShieldMax);
       if (!r.regenerated) continue;
       ship.shield = state.shield;
       if (r.restoredThisStep) {
@@ -358,7 +392,7 @@ export class ShieldHullRouter {
       const dkind = getShipKind(rec.shipKind);
       if (t - (this.swarmShieldLastDmg.get(id) ?? t) < dkind.shieldRegenDelayTicks) continue;
       const state: ShieldHullState = { shield: shieldVal, hull, lastDamageTick: this.swarmShieldLastDmg.get(id) ?? t };
-      const r = regenStep(state, dkind, t);
+      const r = regenStep(state, this.regenParams(dkind, steps, t - state.lastDamageTick), t);
       if (r.regenerated) this.swarmShield.set(id, state.shield);
       if (r.restoredThisStep) {
         d.serverLogEvent('shield_restored', { entityId: `swarm-${(rec as { entityId?: number }).entityId ?? -1}`, tick: t });

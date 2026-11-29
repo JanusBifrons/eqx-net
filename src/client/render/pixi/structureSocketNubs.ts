@@ -43,6 +43,7 @@ import { SOCKET_ACCENT, SOCKET_OUTLINE, SOCKET_PLATE, SOCKET_PLATE_HI } from './
 import type { LinePath } from './connectorLineLooks.js';
 import { STRUCTURE_FAMILY, type StructureFamilyId } from './structureFamilies.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
+import { capitalFortressLive } from './structureStyleKit.js';
 import { DECK_ROAD_KIND } from '../../../core/structures/deckGateRoad.js';
 import { DECK_LIT_LABEL } from './structureMirrorFlip.js';
 import { ROAD_LIT_SURFACE } from './structureStyleC.transport.road.js';
@@ -57,9 +58,11 @@ export const NUB_HALF_WIDTH = 9;
 export const NUB_OUT = 6;
 export const NUB_IN = 4;
 
-/** Kinds whose sockets are emitter posts, not outline studs. */
-function postSocketKind(kind: string): boolean {
-  return kind === 'shield_gate' || kind === 'shield_airlock';
+/** Kinds whose sockets are emitter posts, not outline studs, and the live
+ *  ring-fortress Capital: it fills its plate and links only by deck links
+ *  (drawn along the seams), so its old beacon studs would sit inside its keep. */
+export function postSocketKind(kind: string): boolean {
+  return kind === 'shield_gate' || kind === 'shield_airlock' || (kind === 'capital' && capitalFortressLive());
 }
 
 /** Bit mask of the sockets this structure has a cable in (its own end of

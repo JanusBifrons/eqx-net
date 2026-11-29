@@ -22,11 +22,37 @@ import type { ShipState } from './schema/SectorState.js';
 export interface SectorLiveCountsHost {
   playerToSlot(): ReadonlyMap<string, number>;
   getActiveShip(playerId: string): Pick<ShipState, 'alive' | 'isActive'> | undefined;
-  swarmRegistry: Pick<SwarmEntityRegistry, 'all'>;
+  swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'version'>;
   structureRegistry: Pick<StructureRegistry, 'all' | 'size'>;
   patrols: Pick<PatrolSubsystem, 'count' | 'factionOf'>;
   /** The room's ONE NPC→player hostility query. */
   npcHostileTo(entityId: string, playerId: string): boolean;
+  /** Asleep sectors reuse their last counts (cold-sectors C2); absent = never. */
+  isAsleep?(): boolean;
+}
+
+/** Cold-sectors C2: an asleep sector runs no ticks, so its counts change only
+ *  when something joins or leaves it (swarm version, structure count, patrol
+ *  count) or while a player is present (hostility is time-based). Directors
+ *  read the counts several times per control tick for every sector; this keeps
+ *  an asleep one at a fingerprint check. Callers treat the result as read-only. */
+interface LiveCountsMemo { swarm: number; structures: number; patrols: number; counts: SectorLiveCounts }
+const memos = new WeakMap<SectorLiveCountsHost, LiveCountsMemo>();
+
+/** `sectorLiveCounts`, memoised while the sector sleeps with nobody present. */
+export function sectorLiveCountsCached(host: SectorLiveCountsHost): SectorLiveCounts {
+  if (host.isAsleep?.() !== true || sectorPlayerCount(host) > 0) {
+    memos.delete(host);
+    return sectorLiveCounts(host);
+  }
+  const swarm = host.swarmRegistry.version;
+  const structures = host.structureRegistry.size;
+  const patrols = host.patrols.count;
+  const m = memos.get(host);
+  if (m && m.swarm === swarm && m.structures === structures && m.patrols === patrols) return m.counts;
+  const counts = sectorLiveCounts(host);
+  memos.set(host, { swarm, structures, patrols, counts });
+  return counts;
 }
 
 /** Active, alive, non-lingering player — the same filter the AI view-rebuild

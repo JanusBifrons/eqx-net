@@ -13,13 +13,7 @@ import type { Logger } from 'pino';
 import type { ShipPhysicsState } from '../../core/physics/World.js';
 import { scrapColliderFor } from '../../core/geometry/scrapCollider.js';
 import { effectiveShipShieldMax, type StatAlloc as CoreStatAlloc } from '../../core/leveling/shipStats.js';
-import { GOOD_IDS, type GoodId } from '../../shared-types/goods.js';
-import { MAX_FREIGHT_ORDERS } from '../../shared-types/messages/cargoMessages.js';
-import { PackedItemSchema } from '../../shared-types/items.js';
-import { isRecipeId } from '../../shared-types/recipes.js';
 import { isNpcOwner } from '../../shared-types/relations.js';
-import { MAX_BUILD_COUNT } from '../../shared-types/production.js';
-import { restoreRecipeQueue } from '../structures/productionQueue.js';
 import {
   SLOT_X_OFF,
   SLOT_Y_OFF,
@@ -31,7 +25,6 @@ import {
 } from '../../shared-types/sabLayout.js';
 import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_SCRAP } from '../../shared-types/swarmWireFormat.js';
-import { TeleportRulesSchema, TeleportTollSchema, isTeleporterKind } from '../../shared-types/teleport.js';
 import type { LootSubsystem } from '../cargo/LootSubsystem.js';
 import type { StorageService } from '../cargo/StorageService.js';
 import { getPlayerShipStore } from '../db/PersistenceWorker.js';
@@ -44,13 +37,12 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
 import type { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
-import { parseSavedDoor } from '../../core/structures/gateLogic.js';
 import { plateAnchorsFirst } from '../../core/hex/plateSet.js';
 import type { WingmanPilots } from './features/wingmanPilots.js';
 import type { WorkerCmd } from './PhysicsWorkerProxy.js';
 import { ShipState } from './schema/SectorState.js';
 import type { SectorSnapshotLingeringHull, SectorSnapshotScrap, SectorSnapshotStructure } from './SectorSnapshot.js';
-import { normalizeStructureThrottle } from '../../shared-types/structurePower.js';
+import { applySavedStructureFields } from './savedStructureFields.js';
 
 /** What the snapshot rows and restores need from the room; getters read the live field. */
 export interface SectorSnapshotRestoreHost {
@@ -95,6 +87,9 @@ export class SectorSnapshotRestore {
     // Base platforms slice 9: plate-anchor connectors come back FIRST, so the
     // derived plate set exists before the buildings that sit on it (stable).
     for (const r of plateAnchorsFirst(rows)) {
+      // Cold sectors C5a — an NPC base's saved pieces wait for its seeder,
+      // which re-places them on the base's own grown graph (explicit edges).
+      if (isNpcOwner(r.owner)) { this.h.structureRegistry.stashSavedNpcRow(r); continue; }
       // PR 3a — a structure saved under one of the account's historical
       // per-browser ids belongs to the account's canonical playerId now.
       const id = this.h.structurePlacement().place(canonicalPlayerId(r.owner), r.kind, r.x, r.y, { rot: r.rot, mirror: r.mirror === true });
@@ -103,57 +98,7 @@ export class SectorSnapshotRestore {
         continue;
       }
       const rec = this.h.structureRegistry.get(id);
-      if (rec) {
-        rec.isConstructed = r.isConstructed;
-        rec.constructionProgress = r.constructionProgress;
-        rec.minerals = r.minerals;
-        rec.storedPower = r.storedPower;
-        // Phase 4 (Leveling & XP, WS-B4) — restore the persisted level (default
-        // 1 for a pre-v6 / un-levelled row). The hydrated HP below is the
-        // persisted (already-leveled) value, so no re-seed is needed.
-        rec.level = r.level ?? 1;
-        if (r.gateAccess !== undefined) rec.gateAccess = r.gateAccess;
-        // Door-power slice 12: a gate door comes back frozen where it was.
-        const door = parseSavedDoor(r.doorPos, r.doorClip);
-        if (door) rec.doorRestore = door;
-        if (r.switchedOff === true) rec.switchedOff = true;
-        const throttle = normalizeStructureThrottle(r.throttle);
-        if (throttle !== undefined) rec.throttle = throttle;
-        // v4 T1 — a teleporter's partner, rules, charge and pad hold survive a restart.
-        if (isTeleporterKind(rec.kind)) {
-          const t = r.teleport;
-          if (t?.partner && typeof t.partner.uid === 'string' && typeof t.partner.sectorKey === 'string') rec.tpPartner = { ...t.partner };
-          const rules = TeleportRulesSchema.safeParse(t?.rules);
-          if (rules.success) rec.tpRules = rules.data;
-          if (typeof t?.charge === 'number' && Number.isFinite(t.charge) && t.charge > 0) rec.tpCharge = t.charge;
-          const toll = TeleportTollSchema.safeParse(t?.toll);
-          if (toll.success && toll.data.per1000 > 0) rec.tpToll = toll.data;
-          this.h.storage().restorePad(rec);
-        }
-        // P2b — the owner's recipe choice and a cycle in progress survive a restart.
-        if (r.recipe !== undefined && isRecipeId(r.recipe)) rec.recipe = r.recipe;
-        if (Number.isInteger(r.prodCount) && r.prodCount! >= 0) rec.prodCount = Math.min(r.prodCount!, MAX_BUILD_COUNT); // job 2E
-        restoreRecipeQueue(rec, r.prodQueue, r.prodQueueRepeat); // B4
-        if (r.prepaid === true) rec.prepaid = true;
-        // T4b — a Freight Dock's standing orders survive a restart.
-        if (r.freightOrders) {
-          const ok = r.freightOrders.filter((o) => (GOOD_IDS as readonly string[]).includes(o.good) && (o.mode === 'import' || o.mode === 'export') && o.level > 0);
-          if (ok.length > 0) rec.freightOrders = ok.map((o) => ({ good: o.good as GoodId, mode: o.mode, level: Math.floor(o.level) })).slice(0, MAX_FREIGHT_ORDERS);
-        }
-        if (r.acceptAutoUnload === false) rec.acceptAutoUnload = false; // cargo pods 14c
-        if (typeof r.packedQuality === 'number') rec.packedQuality = r.packedQuality;
-        if (typeof r.originBase === 'string' && isNpcOwner(r.originBase)) rec.originBase = r.originBase; // 4E S6
-        if (r.prodLoaded === true) {
-          rec.prodLoaded = true;
-          rec.prodProgress = r.prodProgress ?? 0;
-          if (r.prodChunk) { const c = PackedItemSchema.safeParse(r.prodChunk); if (c.success) rec.prodChunk = c.data; }
-        }
-        // Living World P1a-2 — overlay the fresher holds-table payload (bank +
-        // deposited goods) keyed by the structure's stable uid.
-        this.h.storage().restore(rec);
-        // P2b — a processor's loaded blueprint comes back into its slot.
-        this.h.storage().restoreSlot(rec);
-      }
+      if (rec) applySavedStructureFields(rec, r, this.h.storage());
       this.h.swarmHealth().set(id, r.health);
       restored += 1;
     }

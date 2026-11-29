@@ -6,14 +6,15 @@
  * link against the player's deck rules (fenced cases included).
  */
 import { describe, expect, it } from 'vitest';
-import { HEX_DIRS, pixelToAxialInto, type AxialHex } from '../hex/hex.js';
+import { HEX_DIRS } from '../hex/hex.js';
 import { DECK_HEX_SIZE, deckHexCentreInto, plateOfHexInto } from '../hex/plates.js';
-import { isDeckSeam, isDeckSeamEnd, isOnDeckCorner } from '../hex/deckCorners.js';
+import { isDeckSeamEnd, isOnDeckCorner } from '../hex/deckCorners.js';
 import { PlateSet } from '../hex/plateSet.js';
 import { placementRejection } from '../structures/placementRules.js';
 import { isRoadBesideDeckGate } from '../structures/deckGateRoad.js';
-import { growBase, TURRET_KINDS, type GrownBase } from './growBase.js';
+import { growBase, TURRET_KINDS } from './growBase.js';
 import type { BaseProfile, BaseRole, BaseTier } from './baseProfile.js';
+import { fencedSeams, hexOf, hk, insideHexes, sk } from './deckChecks.testutil.js';
 
 function profile(tier: BaseTier, role: BaseRole, fenced = true): BaseProfile {
   const wealth = { outpost: 5_000, settlement: 16_000, stronghold: 50_000, citadel: 120_000 }[tier];
@@ -24,58 +25,10 @@ const FEATURES = ['asteroid', 'nebula', 'minerals'] as const;
 const CASES: Array<[BaseTier, BaseRole, number]> = [
   ['outpost', 'mining', 1], ['settlement', 'refinery', 7], ['stronghold', 'military', 42], ['citadel', 'workshop', 1234],
 ];
-const hk = (q: number, r: number): string => `${q},${r}`;
-/** A seam's key: its midpoint, rounded. */
-const sk = (x: number, y: number): string => `${Math.round(x)},${Math.round(y)}`;
-
-/** The hex holding a world point. */
-function hexOf(x: number, y: number): AxialHex {
-  return pixelToAxialInto(x, y, DECK_HEX_SIZE, { q: 0, r: 0 });
-}
-
-/** Seams the fence covers (walls between two posts, gates on theirs). */
-function fencedSeams(b: GrownBase): Set<string> {
-  const out = new Set<string>();
-  for (const [i, j] of b.edges) {
-    const p = b.placements[i]!, q = b.placements[j]!;
-    if (p.kind === 'shield_pylon' && q.kind === 'shield_pylon') {
-      expect(isDeckSeam(p.x, p.y, q.x, q.y), `wall ${i}-${j} on a seam`).toBe(true);
-      out.add(sk((p.x + q.x) / 2, (p.y + q.y) / 2));
-    }
-  }
-  for (const g of b.placements) if (g.kind === 'shield_gate') out.add(sk(g.x, g.y));
-  return out;
-}
-
-/** Hexes reachable from the Capital's hex without crossing the fence, out to
- *  `reach` steps (a closed ring keeps it bounded). */
-function insideHexes(b: GrownBase, fenced: Set<string>, reach: number): { inside: Set<string>; escaped: boolean } {
-  const cap = b.placements.find((p) => p.kind === 'capital')!;
-  const start = hexOf(cap.x, cap.y);
-  const inside = new Set([hk(start.q, start.r)]);
-  const q: AxialHex[] = [start];
-  const c = { x: 0, y: 0 }, n = { x: 0, y: 0 };
-  let escaped = false;
-  while (q.length) {
-    const h = q.pop()!;
-    deckHexCentreInto(h.q, h.r, c);
-    for (const d of HEX_DIRS) {
-      const o = { q: h.q + d.q, r: h.r + d.r };
-      if (inside.has(hk(o.q, o.r))) continue;
-      deckHexCentreInto(o.q, o.r, n);
-      if (fenced.has(sk((c.x + n.x) / 2, (c.y + n.y) / 2))) continue;
-      if (Math.abs(o.q) + Math.abs(o.r) > reach) { escaped = true; continue; }
-      inside.add(hk(o.q, o.r));
-      q.push(o);
-    }
-  }
-  return { inside, escaped };
-}
-
 describe('fenced deck base: a closed seam ring with road gates (base platforms 26)', () => {
   for (const dense of [false, true]) for (const [tier, role, seed] of CASES) {
     it(`${dense ? 'dense ' : ''}${tier} ${role}: ring closed, gates on roads, guns outside`, () => {
-      const b = growBase(profile(tier, role), seed, [...FEATURES], dense ? { deck: true, dense: true } : { deck: true });
+      const b = growBase(profile(tier, role), seed, [...FEATURES], { dense });
       const posts = b.placements.filter((p) => p.kind === 'shield_pylon');
       const gates = b.placements.filter((p) => p.kind === 'shield_gate');
       expect(posts).toHaveLength(b.fencePylons);
@@ -152,13 +105,13 @@ describe('fenced deck base: a closed seam ring with road gates (base platforms 2
 
   it('is deterministic per seed (sparse and dense)', () => {
     const p = profile('stronghold', 'military');
-    expect(growBase(p, 42, [], { deck: true })).toEqual(growBase(p, 42, [], { deck: true }));
-    expect(growBase(p, 42, [], { deck: true, dense: true })).toEqual(growBase(p, 42, [], { deck: true, dense: true }));
+    expect(growBase(p, 42, [])).toEqual(growBase(p, 42, []));
+    expect(growBase(p, 42, [], { dense: true })).toEqual(growBase(p, 42, [], { dense: true }));
   });
 
   it('unfenced deck bases lay no fence, road or bastion', () => {
     for (const dense of [false, true]) {
-      const b = growBase(profile('settlement', 'trade', false), 9, [...FEATURES], { deck: true, dense });
+      const b = growBase(profile('settlement', 'trade', false), 9, [...FEATURES], { dense });
       expect(b.placements.some((p) => p.kind === 'shield_pylon' || p.kind === 'shield_gate' || p.kind === 'road')).toBe(false);
     }
   });

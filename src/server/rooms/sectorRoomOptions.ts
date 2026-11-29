@@ -11,16 +11,12 @@ import type { FieldClearing } from '../../core/terrain/fieldLayout.js';
 import type { WreckFieldRoomOpts } from './WreckFieldSource.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import type { StructureKindId } from '../../shared-types/structureKinds.js';
-import type { GateAccess } from '../../shared-types/gateAccess.js';
 import type { NpcBaseSpec } from '../bases/NpcBaseSubsystem.js';
 import type { GoodId } from '../../shared-types/goods.js';
-import type { RecipeId } from '../../shared-types/recipes.js';
+import type { PrebuiltEntry } from './prebuiltPoses.js';
 
 export interface SectorRoomOptions {
   testMode?: boolean;
-  /** Base-platforms prototype: the room builds on hex deck plates
-   *  (`state.deck`). Honoured only with testMode or `sealed`; default false. `?room=deck`. */
-  deck?: boolean;
   asteroidConfig?: ReadonlyArray<AsteroidSpec>;
   /** P2c (testMode) — sector features for a non-galaxy room (asteroid mix,
    *  nebula for Gas Collectors). Galaxy rooms use their sector's features. */
@@ -194,8 +190,9 @@ export interface SectorRoomOptions {
    *  at hand-authored poses (owner `scenario`). testMode-only bespoke
    *  trigger: gives E2E a fully-functional powered grid without fighting the
    *  place-ahead UI (which stacks/overlaps multiple placements) or the
-   *  construction wait. Each is born `isConstructed` at full HP. */
-  prebuiltStructures?: ReadonlyArray<{ kind: StructureKindId; x: number; y: number; rot?: number; gateAccess?: GateAccess; recipe?: RecipeId }>;
+   *  construction wait. Each is born `isConstructed` at full HP. An entry
+   *  with no x/y is a kind laid on the deck (`prebuiltPoses`). */
+  prebuiltStructures?: ReadonlyArray<PrebuiltEntry & { kind: StructureKindId }>;
   /** Plan soft-leaping-truffle v2, A0 — seed a RULE-VALID structure lattice
    *  of `n` structures (+ an optional closed pylon fence) for scale
    *  measurement. Generated server-side from (n, seed), so it is not bound

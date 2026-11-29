@@ -13,11 +13,15 @@
  * - The shown value comes from the selection's fleet status
  *   (`useFleetSelectionView`, the panel's source); a mixed or unreported
  *   selection shows the neutral `mixed` icon.
+ * - Formation (formations F4, two or more ships): Wedge / Line abreast /
+ *   Column / Keep shape, held in the store (`formationShape`) and sent with
+ *   the next group Move (`sendMoveOrder`); the do-hexes open it as a sub-set.
  * - Returned as data (`StripAction`, `stripActions.tsx`); the strip draws it
  *   with `renderStripActions`.
  */
 import {
-  FLEET_STATUS_MODES, FLEET_STATUS_STANCES, type FleetMode, type FleetStance,
+  FLEET_FORMATION_SHAPES, FLEET_STATUS_MODES, FLEET_STATUS_STANCES,
+  type FleetFormationShape, type FleetMode, type FleetStance,
 } from '@shared-types/messages/fleetStatusMessages';
 import { EqxIcon, type EqxIconName, type EqxStatusOption } from '../../ui/index.js';
 import { useUIStore } from '../state/store.js';
@@ -43,6 +47,17 @@ const STANCE_OPTIONS: readonly EqxStatusOption<FleetStance>[] = FLEET_STATUS_STA
   ...(s === 'aggressive' ? { tone: 'danger' as const } : {}),
 }));
 
+/** The formation choices' short names and icons (formations F4). */
+export const FORMATION_LABELS: Readonly<Record<FleetFormationShape, string>> = {
+  wedge: 'Wedge', lineAbreast: 'Line abreast', column: 'Column', keepShape: 'Keep shape',
+};
+export const FORMATION_ICON: Readonly<Record<FleetFormationShape, EqxIconName>> = {
+  wedge: 'formationWedge', lineAbreast: 'formationLine', column: 'formationColumn', keepShape: 'formationKeep',
+};
+const FORMATION_OPTIONS: readonly EqxStatusOption<FleetFormationShape>[] = FLEET_FORMATION_SHAPES.map((f) => ({
+  id: f, icon: <EqxIcon name={FORMATION_ICON[f]} />, tooltip: FORMATION_LABELS[f],
+}));
+
 const MIXED = <EqxIcon name="mixed" />;
 
 /** A single shared value, or null for mixed / not yet reported. */
@@ -56,6 +71,8 @@ export function useFleetStripItems(): StripAction[] {
   const command = useUIStore(helmOrdersAllowed);
   const setPick = useUIStore((s) => s.setFleetPick);
   const moveArmed = useUIStore((s) => s.fleetPick?.kind === 'move');
+  const shape = useUIStore((s) => s.formationShape);
+  const setShape = useUIStore((s) => s.setFormationShape);
   if (!view.active || !command) return [];
   const { ids } = view;
   const mode = known(view.mode);
@@ -70,6 +87,12 @@ export function useFleetStripItems(): StripAction[] {
   // A second tap disarms: the pressed state is the player's only cue a pick is waiting.
   const onMove = (): void => setPick(moveArmed ? null : 'move');
 
+  // One ship flies to the point: a formation needs two or more.
+  const formation: StripAction[] = ids.length >= 2
+    ? [{ kind: 'flyout', key: 'formation', value: shape, options: FORMATION_OPTIONS, onPick: setShape,
+        tooltip: `Formation: ${FORMATION_LABELS[shape]}`, testId: 'left-strip-formation' }]
+    : [];
+
   return [
     { kind: 'flyout', key: 'order', value: mode, emptyIcon: MIXED, options: MODE_OPTIONS, onPick: onMode,
       tooltip: `Order: ${mode === null ? 'mixed' : MODE_LABELS[mode]}`, testId: 'left-strip-order' },
@@ -78,5 +101,6 @@ export function useFleetStripItems(): StripAction[] {
     { kind: 'flyout', key: 'stance', value: stance, emptyIcon: MIXED, options: STANCE_OPTIONS, onPick: onStance,
       tooltip: `Stance: ${stance === null ? 'mixed' : STANCE_LABELS[stance]}`, testId: 'left-strip-stance' },
     { kind: 'button', key: 'stop', icon: 'stop', tooltip: 'Stop', onPress: onStop, testId: 'left-strip-stop' },
+    ...formation,
   ];
 }
