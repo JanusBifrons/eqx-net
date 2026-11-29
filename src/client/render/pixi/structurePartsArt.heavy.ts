@@ -1,36 +1,40 @@
 /**
- * Structure shapes parts art, heavy industry + mining (S4 live kinds): the
- * miner's twin outriggers and chunk-bin gauge, the reclaimer's four grab jaws
- * and bin gauge, the assembly plant's intake racks and output pad, the ore
- * complex's funnel hopper and sorted-ore bins, and the deep core rig's three
- * braced legs and feet, winch house, pump tank and ore bin (designs:
- * diag/structure-shapes, `fp11.json` / `span11.json`). Every plate is placed
- * from its part's own polygon (`structureParts`, `PartsCtx.parts`), never a
- * hard-coded coordinate; the part index order is the B table's
- * (core, boxes, polys). Gauge glass is baked dead: the level it shows is
- * live state (structurePartsGauges.ts).
+ * Structure shapes parts art, heavy industry + mining (S4 live kinds), drawn
+ * to the approved `fp11.json` designs (diag/structure-shapes/outline-check/
+ * design): the miner's two capsule pods on lattice arms and its bin gauge;
+ * the reclaimer's four flat wing pods and bin gauge; the assembly plant's
+ * top tank and left level gauge on stubs and its dashed output bay (right);
+ * the ore complex's ribbed copper tank (top), and below it the lattice
+ * column to the lower tank and the small gauge on its stub; the deep core
+ * rig's capsule pods on lattice arms, capsule sensor (top), copper tank and
+ * gauge (bottom). Every plate is placed from its part's own polygon
+ * (`structureParts`, `PartsCtx.parts`), never a hard-coded coordinate; the
+ * part index order is the B table's (core, boxes). Machined finish: slab
+ * housings, bevels, seams, rivets, hazard dashes, worn stripes and lamps.
+ * Gauge glass is baked dead: the level it shows is live state
+ * (structurePartsGauges.ts).
  */
 import {
-  CONTAINERS, CRANE, HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, RUST, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL, STENCIL,
-  centroid, chamferBox, chevron, clipHalf, edgeTrim, mixColor, ngon, polyBounds, rng, stripe, strip,
-  type Pt, type Pts, type StyleCtx,
+  HAZARD, LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL,
+  chamferBox, edgeTrim, mixColor, polyBounds, strip,
+  type Pts, type StyleCtx,
 } from './structureStyleKit.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 import {
   gaugeIn, hazardDashes, hubIn, rivetsIn, shrink, slabPart, trussIn, polyParts, type PartsCtx, type PolyPartsDrawer,
 } from './structurePartsKit.js';
 
-/** Dead gauge glass (amber level windows) and the hopper throat's glow. */
+/** Dead gauge glass (amber level windows). */
 const GAUGE_DEAD = 0x2a1a10;
-const THROAT_LIT = 0xffa040;
-/** Muted coolant teal for the rig's pump tank (nothing pastel). */
-const TEAL = 0x24403e;
-/** Sorted-ore bins: a worn ochre plate. */
-const BIN_TAN = mixColor(CONTAINERS[3], SLAB, 0.25);
-/** The hopper's rusted plate. */
-const HOPPER = mixColor(RUST, SLAB, 0.35);
-/** Ore lumps heaped in bins. */
-const ORE = [0x4a3324, 0x3b352e, 0x56472a, 0x2e2a26] as const;
+/** The design's slate-blue tank and sensor shell, machined down. */
+const SHELL_BLUE = mixColor(0x4a5672, SLAB, 0.3);
+/** The design's pale capsule pods and wing plates, machined down. */
+const POD_GREY = mixColor(0x8a96aa, SLAB, 0.38);
+/** The design's copper tanks (ore complex, rig), machined down. */
+const COPPER = mixColor(0xb86a3a, SLAB, 0.3);
+/** The lattice arms: pale rails and an olive X lace (the design's). */
+const RAIL = mixColor(0x8a96aa, SLAB, 0.45);
+const LACE = mixColor(HAZARD, SLAB, 0.15);
 
 const sgn = (v: number): number => (v < 0 ? -1 : 1);
 
@@ -40,275 +44,207 @@ function frameOf(f: Pts): { b: ReturnType<typeof polyBounds>; cx: number; cy: nu
   return { b, cx: b.x + b.w / 2, cy: b.y + b.h / 2 };
 }
 
-/** A seeded heap of ore lumps over the box (x, y, w, h) inside `f`. */
-function oreHeap(c: PartsCtx, f: Pts, x: number, y: number, w: number, h: number, n: number, salt: number): void {
-  const r = rng(c.seed * 6151 + salt);
-  const s = Math.min(w, h);
-  for (let k = 0; k < n; k++) {
-    const rr = s * (0.06 + 0.08 * r());
-    const px = x + rr + r() * Math.max(1, w - 2 * rr), py = y + rr + r() * Math.max(1, h - 2 * rr);
-    c.put(f, ngon(px, py, rr, 5 + Math.floor(r() * 3), r() * Math.PI), ORE[Math.floor(r() * ORE.length)]!, 'metal', 2 + r() * 4, rr * 0.3);
-  }
+/** The deck lip a housing stands on (lift 4, under the stud audit's raised
+ *  line, like the power family's): its raised art steps in by `LIP`, so a
+ *  cable stud on the part's outer face sits on the lip, never under a slab.
+ *  Returns the part's box stepped in by `LIP` (the housing's frame). */
+const LIP = 7;
+function deckLip(c: PartsCtx, f: Pts): Pts {
+  const { b } = frameOf(f);
+  c.put(f, f, SLAB_DARK, 'metal', 4, 2);
+  return chamferBox(b.x + LIP, b.y + LIP, b.w - 2 * LIP, b.h - 2 * LIP, 1);
 }
 
-/** A gauge housing filling part `f`: slab, rivets, a level window. */
-function gaugeHouse(c: PartsCtx, f: Pts, salt: number): void {
+/** A gauge housing filling part `f`: slab, rivets, a level window (along the
+ *  part's long axis: cells left to right, or bottom up when tall). */
+function gaugeHouse(c: PartsCtx, part: Pts, salt: number): void {
+  const f = deckLip(c, part);
   const { b } = frameOf(f);
-  slabPart(c, f, SLAB, 16, Math.PI / 2);
-  gaugeIn(c, f, b.x + b.w * 0.12, b.y + b.h * 0.2, b.w * 0.76, b.h * 0.6, SLAB_LIGHT, GAUGE_DEAD, 18);
-  rivetsIn(c, f, [b.x + 6, b.y + 4], [b.x + b.w - 6, b.y + 4], 10, 1.6);
+  const tall = b.h > b.w;
+  slabPart(c, f, SLAB, 16, tall ? 0 : Math.PI / 2);
+  if (tall) gaugeIn(c, f, b.x + b.w * 0.2, b.y + b.h * 0.12, b.w * 0.6, b.h * 0.76, SLAB_LIGHT, GAUGE_DEAD, 18);
+  else gaugeIn(c, f, b.x + b.w * 0.12, b.y + b.h * 0.2, b.w * 0.76, b.h * 0.6, SLAB_LIGHT, GAUGE_DEAD, 18);
+  const m = Math.min(b.w, b.h);
+  rivetsIn(c, f, [b.x + m * 0.14, b.y + 4], [b.x + b.w - m * 0.14, b.y + 4], 10, 1.6);
   c.worn(f, Math.PI / 2, b.y + b.h - 5, 4, salt);
 }
 
-// ── Miner: twin outriggers bracing the drill, a chunk-bin gauge ────────────
-
-/** An outrigger arm along the part's long axis: an under-plate, a lattice
- *  girder and a hydraulic ram. */
-function outrigger(c: PartsCtx, f: Pts): void {
-  const { b, cy } = frameOf(f);
-  c.put(f, chamferBox(b.x + 2, b.y + b.h * 0.2, b.w - 4, b.h * 0.6, b.h * 0.15), SLAB_DARK, 'metal', 5, 1.5);
-  trussIn(c, f, [b.x + b.h * 0.3, cy], [b.x + b.w - b.h * 0.3, cy], b.h * 0.8, STEEL, 10);
-  c.put(f, strip([b.x + b.w * 0.2, cy], [b.x + b.w * 0.8, cy], b.h * 0.2), SLAB_LIGHT, 'metal', 13, 1);
-}
-
-/** A bolted foot block; its outer face (away from the core) hazard-striped. */
-function footBlock(c: PartsCtx, f: Pts, lamp: number): void {
+/** A capsule in a housing filling part `f`: a slab housing, a dark collar, a
+ *  chamfered shell (along the part's long axis) with a lit top edge; `slot`:
+ *  a dark slot down its middle; `ribs`: that many dark bands across it.
+ *  Returns the shell's box. */
+function capsule(c: PartsCtx, part: Pts, body: number, lift: number, salt: number, slot: boolean, ribs = 0): { x: number; y: number; w: number; h: number } {
+  const f = deckLip(c, part);
   const { b, cx, cy } = frameOf(f);
-  const out = sgn(cx), m = Math.min(b.w, b.h);
-  slabPart(c, f, SLAB_LIGHT, 14);
-  c.put(f, chamferBox(b.x + m * 0.2, b.y + m * 0.2, b.w - m * 0.4, b.h - m * 0.4, m * 0.12), SLAB_DARK, 'metal', 2, 1.5);
-  for (const sy of [-1, 1]) hubIn(c, f, cx - out * m * 0.1, cy + sy * (b.h / 2 - m * 0.28), m * 0.14, SLAB_LIGHT, 16);
-  const ex = out > 0 ? b.x + b.w - m * 0.18 : b.x + m * 0.06;
-  c.put(f, chamferBox(ex, b.y + m * 0.25, m * 0.12, b.h - m * 0.5, m * 0.04), HAZARD, 'hazard', 15, 0.6);
-  c.lamp(f, cx - out * m * 0.1, cy, m * 0.08, lamp);
+  const m = Math.min(b.w, b.h), along = b.w >= b.h;
+  slabPart(c, f, SLAB, lift - 6, along ? Math.PI / 2 : 0);
+  const ix = b.x + m * 0.13, iy = b.y + m * 0.13, iw = b.w - m * 0.26, ih = b.h - m * 0.26;
+  c.put(f, chamferBox(ix, iy, iw, ih, Math.min(iw, ih) * 0.3), SLAB_DARK, 'metal', lift - 2, 2);
+  const s = { x: ix + m * 0.05, y: iy + m * 0.05, w: iw - m * 0.1, h: ih - m * 0.1 };
+  const sm = Math.min(s.w, s.h);
+  c.put(f, chamferBox(s.x, s.y, s.w, s.h, sm * 0.3), body, 'metal', lift, Math.max(2, sm * 0.06), { roof: [3, sm * 0.1], seams: Math.max(12, sm * 0.4), seamAngle: along ? 0 : Math.PI / 2 });
+  const hi = mixColor(body, LAMP_WHITE, 0.35);
+  if (along) c.put(f, strip([s.x + sm * 0.35, s.y + sm * 0.12], [s.x + s.w - sm * 0.35, s.y + sm * 0.12], Math.max(2, sm * 0.05)), hi, 'mark', 0.3, 0.3);
+  else c.put(f, strip([s.x + sm * 0.12, s.y + sm * 0.35], [s.x + sm * 0.12, s.y + s.h - sm * 0.35], Math.max(2, sm * 0.05)), hi, 'mark', 0.3, 0.3);
+  if (slot) {
+    const t = Math.max(3, sm * 0.08);
+    if (along) c.put(f, strip([s.x + sm * 0.3, cy], [s.x + s.w - sm * 0.3, cy], t), SOOT, 'metal', lift + 2, 0.6);
+    else c.put(f, strip([cx, s.y + sm * 0.3], [cx, s.y + s.h - sm * 0.3], t), SOOT, 'metal', lift + 2, 0.6);
+  }
+  for (let k = 0; k < ribs; k++) {
+    const t = (k + 1) / (ribs + 1), w = Math.max(3, sm * 0.07);
+    if (along) {
+      const x = s.x + s.w * (0.18 + 0.64 * t);
+      c.put(f, strip([x, s.y + s.h * 0.25], [x, s.y + s.h * 0.75], w), mixColor(body, SOOT, 0.7), 'metal', lift + 2, 0.6);
+    } else {
+      const y = s.y + s.h * (0.18 + 0.64 * t);
+      c.put(f, strip([s.x + s.w * 0.25, y], [s.x + s.w * 0.75, y], w), mixColor(body, SOOT, 0.7), 'metal', lift + 2, 0.6);
+    }
+  }
+  if (along) rivetsIn(c, f, [b.x + m * 0.3, b.y + b.h - m * 0.06], [b.x + b.w - m * 0.3, b.y + b.h - m * 0.06], 14, 1.8);
+  else rivetsIn(c, f, [b.x + b.w - m * 0.06, b.y + m * 0.3], [b.x + b.w - m * 0.06, b.y + b.h - m * 0.3], 14, 1.8);
+  c.worn(f, along ? Math.PI / 2 : 0, along ? b.y + m * 0.06 : b.x + m * 0.06, Math.max(3, m * 0.05), salt);
+  return s;
 }
+
+/** A lattice arm along the part's long axis: a dark under-plate, an olive
+ *  X-braced girder between two pale rails, and a bolt hub at each end. */
+function latticeArm(c: PartsCtx, f: Pts): void {
+  const { b, cx, cy } = frameOf(f);
+  const along = b.w >= b.h, m = Math.min(b.w, b.h);
+  c.put(f, chamferBox(b.x + 1, b.y + 1, b.w - 2, b.h - 2, m * 0.1), SLAB_DARK, 'metal', 5, 1.5);
+  const e = Math.max(4, m * 0.06);
+  const a: [number, number] = along ? [b.x + e, cy] : [cx, b.y + e];
+  const z: [number, number] = along ? [b.x + b.w - e, cy] : [cx, b.y + b.h - e];
+  trussIn(c, f, a, z, m * 0.68, LACE, 10);
+  for (const s of [-1, 1]) {
+    const o = s * m * 0.34;
+    const p: [number, number] = along ? [a[0], cy + o] : [cx + o, a[1]];
+    const q: [number, number] = along ? [z[0], cy + o] : [cx + o, z[1]];
+    c.put(f, strip(p, q, m * 0.12), RAIL, 'metal', 13, 1.2);
+  }
+}
+
+/** A plain stub joining a part to the core: a slab with a conduit down it. */
+function stubPlate(c: PartsCtx, part: Pts): void {
+  const f = deckLip(c, part);
+  const { b, cx, cy } = frameOf(f);
+  const along = b.w >= b.h, m = Math.min(b.w, b.h);
+  slabPart(c, f, SLAB_DARK, 8, along ? Math.PI / 2 : 0);
+  const p: [number, number] = along ? [b.x + 4, cy] : [cx, b.y + 4];
+  const q: [number, number] = along ? [b.x + b.w - 4, cy] : [cx, b.y + b.h - 4];
+  c.put(f, strip(p, q, m * 0.22), STEEL, 'metal', 10, 1);
+}
+
+/** A flat wing pod (the reclaimer): a housing slab, a pale chamfered plate
+ *  with a lit top edge, a hazard band at the outer end. */
+function wingPod(c: PartsCtx, part: Pts): void {
+  const f = deckLip(c, part);
+  const { b, cx } = frameOf(f);
+  const m = b.h, out = sgn(cx);
+  slabPart(c, f, SLAB, 12, Math.PI / 2);
+  const ix = b.x + m * 0.14, iy = b.y + m * 0.16, iw = b.w - m * 0.28, ih = b.h - m * 0.32;
+  c.put(f, chamferBox(ix, iy, iw, ih, ih * 0.35), POD_GREY, 'metal', 16, 1.5, { seams: 18, seamAngle: 0 });
+  c.put(f, strip([ix + ih * 0.5, iy + ih * 0.16], [ix + iw - ih * 0.5, iy + ih * 0.16], 2), mixColor(POD_GREY, LAMP_WHITE, 0.35), 'mark', 0.3, 0.3);
+  const hx = out > 0 ? b.x + b.w - m * 0.12 : b.x + m * 0.04;
+  c.put(f, chamferBox(hx, b.y + m * 0.24, m * 0.08, b.h - m * 0.48, 1), HAZARD, 'hazard', 14, 0.6);
+}
+
+// ── Miner: two capsule pods on lattice arms, a bin gauge on top ────────────
 
 function miner(c: PartsCtx): void {
   const p = c.parts;
-  outrigger(c, p[1]!);
-  footBlock(c, p[2]!, LAMP_AMBER);
-  outrigger(c, p[3]!);
-  footBlock(c, p[4]!, LAMP_WHITE);
+  latticeArm(c, p[1]!);
+  capsule(c, p[2]!, POD_GREY, 18, 81, false);
+  latticeArm(c, p[3]!);
+  capsule(c, p[4]!, POD_GREY, 18, 82, false);
+  for (const i of [2, 4]) {
+    const { b, cx } = frameOf(p[i]!);
+    c.lamp(p[i]!, cx, b.y + b.h * 0.1, 3, i === 2 ? LAMP_AMBER : LAMP_WHITE);
+  }
   gaugeHouse(c, p[5]!, 91);
 }
 
-// ── Reclaimer: four grab jaws (two each end), a bin gauge ──────────────────
-
-/** A grab jaw: a crane-yellow arm with its outer far corner cut, a pin hub
- *  at the root, a ram along it, serrated teeth on the edge facing its
- *  partner and a hazard band at the tip. */
-function jaw(c: PartsCtx, f: Pts): void {
-  const { b, cx, cy } = frameOf(f);
-  const out = sgn(cx), side = sgn(cy), h = b.h;
-  const x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h;
-  const xo = out > 0 ? x1 : x0, xi = out > 0 ? x0 : x1;
-  const yAway = side > 0 ? y1 : y0, yNear = side > 0 ? y0 : y1;
-  const cut = h * 0.6;
-  const arm: Pt[] = [[xi, yNear], [xo, yNear], [xo, yAway - side * cut], [xo - out * cut, yAway], [xi, yAway]];
-  c.put(f, arm, CRANE, 'metal', 14, 2, { seams: 14, seamAngle: 0 });
-  const tip = chamferBox(out > 0 ? xo - h * 0.9 : xo + h * 0.6, b.y + h * 0.15, h * 0.3, h * 0.55, 1);
-  c.put(f, tip, HAZARD, 'hazard', 15, 0.6);
-  for (let k = 0; k < 4; k++) {
-    const tx = xo - out * (h * 1.3 + k * h * 0.4);
-    c.put(f, [[tx - h * 0.14, yNear - side * 1], [tx + h * 0.14, yNear - side * 1], [tx, yNear - side * h * 0.3]] as Pt[], SLAB_LIGHT, 'metal', 16, 0.5);
-  }
-  const hx = xi + out * h * 0.5;
-  c.put(f, strip([hx, cy], [xo - out * h * 1.4, cy], h * 0.2), STEEL, 'metal', 17, 0.8);
-  hubIn(c, f, hx, cy, h * 0.36, SLAB_LIGHT, 18);
-}
+// ── Reclaimer: four flat wing pods (two each side), a bin gauge ────────────
 
 function reclaimer(c: PartsCtx): void {
-  for (let i = 1; i <= 4; i++) jaw(c, c.parts[i]!);
+  for (let i = 1; i <= 4; i++) wingPod(c, c.parts[i]!);
   gaugeHouse(c, c.parts[5]!, 93);
 }
 
-// ── Wedges (the one-hex designs' top and bottom corners) ───────────────────
+// ── Assembly plant: top tank and left gauge on stubs, output bay (right) ───
 
-/** A wedge's facts: which side of the core it is on (pixi y sign), its near
- *  edge (facing the core) and far edge y. */
-function wedgeOf(f: Pts): { side: number; nearY: number; farY: number; b: ReturnType<typeof polyBounds> } {
-  const b = polyBounds(f), side = sgn(centroid(f)[1]);
-  return { b, side, nearY: side < 0 ? b.y + b.h : b.y, farY: side < 0 ? b.y : b.y + b.h };
-}
-
-/** The wedge band between `t0` and `t1` (fractions from the near edge),
- *  pulled in so it sits clear of the wedge edges. */
-function wedgeBand(f: Pts, t0: number, t1: number, k = 0.94): Pt[] {
-  const { nearY, farY } = wedgeOf(f);
-  const ya = nearY + (farY - nearY) * t0, yb = nearY + (farY - nearY) * t1;
-  const band = stripe(f, Math.PI / 2, (ya + yb) / 2, Math.abs(yb - ya));
-  return band.length >= 3 ? shrink(band, k) : [];
-}
-
-/** Assembly intake racks: a steel wedge, three rows of parts bins with
- *  stacked crates, three stock-bar gauges in the middle, a hazard lip on
- *  the core side, a worn stripe and lamps. */
-function intakeRacks(c: PartsCtx, f: Pts): void {
-  const { b, side, nearY, farY } = wedgeOf(f);
-  slabPart(c, f, SLAB, 18, Math.PI / 2);
-  const r = rng(c.seed * 7243 + 5);
-  for (const [t0, t1] of [[0.14, 0.36], [0.42, 0.64], [0.7, 0.88]] as const) {
-    const row = wedgeBand(f, t0, t1);
-    if (row.length < 3) continue;
-    c.put(f, row, SLAB_DARK, 'metal', 3, 1.5, { seams: 22, seamAngle: 0 });
-    const rb = polyBounds(row);
-    for (let x = rb.x + 18; x < rb.x + rb.w - 30; x += 30 + r() * 10) {
-      c.put(f, chamferBox(x, rb.y + rb.h * 0.2, 22, rb.h * 0.6, 3), CONTAINERS[Math.floor(r() * CONTAINERS.length)]!, 'metal', 8 + r() * 6, 1.2, { seams: 5, seamAngle: 0 });
-    }
-  }
-  const gw = b.w * 0.09, gy = Math.min(nearY, farY) + (side < 0 ? b.h * 0.33 : b.h * 0.13);
-  for (const k of [-1, 0, 1]) gaugeIn(c, f, k * b.w * 0.14 - gw / 2, gy, gw, b.h * 0.53, SLAB_LIGHT, GAUGE_DEAD, 20);
-  hazardDashes(c, f, b.x + b.w * 0.15, nearY - (side < 0 ? 14 : -6), b.w * 0.7, 8, 19);
-  c.worn(f, Math.PI / 2, farY - side * 14, 9, 61);
-  c.sigil(f, -b.w * 0.3, nearY + side * b.h * 0.22, 16);
-  for (const sx of [-1, 1]) c.lamp(f, sx * b.w * 0.14, farY - side * 10, 4, LAMP_AMBER);
-}
-
-/** The assembly output pad (a ZONE, not solid): a flat deck plate with a
- *  dashed hazard border, chevrons pointing out the way goods leave, and
- *  white edge lamps. */
-function outputPad(c: PartsCtx, f: Pts): void {
-  const { b, side, nearY, farY } = wedgeOf(f);
+/** The assembly output bay (a ZONE, not solid): a flat dark deck plate with
+ *  a dashed hazard border and white corner lamps. */
+function outputBay(c: PartsCtx, f: Pts): void {
   c.put(f, f, 0x0d0e0f, 'metal', 2, 2, { seams: 30, seamAngle: 0 });
-  for (let i = 0; i < f.length; i++) {
-    for (let t = 0.04; t < 0.96; t += 0.16) c.put(f, edgeTrim(f, i, t, Math.min(0.96, t + 0.09), 3, 5), HAZARD, 'hazard', 1, 0.5);
+  const inner = shrink(f, 0.9);
+  for (let i = 0; i < inner.length; i++) {
+    const a = inner[i]!, z = inner[(i + 1) % inner.length]!;
+    const len = Math.hypot(z[0] - a[0], z[1] - a[1]);
+    const n = Math.max(1, Math.round(len / 28));
+    for (let k = 0; k < n; k++) c.put(f, edgeTrim(inner, i, (k + 0.2) / n, (k + 0.8) / n, 0, 6), HAZARD, 'hazard', 1, 0.5);
   }
-  const mid = (nearY + farY) / 2;
-  for (let k = -1; k <= 1; k++) c.put(f, chevron(0, mid + side * k * b.h * 0.16, b.w * 0.18, b.h * 0.12, 6, side > 0 ? 1 : -1), STENCIL, 'mark', 0.5, 0.5);
-  for (const [x, y] of shrink(f, 0.86)) c.lamp(f, x, y, 3.5, LAMP_WHITE);
-}
-
-/** Ore funnel hopper: a rusted wedge with horizontal plate seams, a sunken
- *  funnel narrowing toward the core, its mouth on the core side with the
- *  throat's work glow, a hazard rim, rivets and lamps. */
-function funnelHopper(c: PartsCtx, f: Pts): void {
-  const { b, side, nearY, farY } = wedgeOf(f);
-  slabPart(c, f, HOPPER, 22, Math.PI / 2);
-  c.put(f, shrink(f, 0.8), mixColor(HOPPER, SOOT, 0.45), 'metal', -6, 6);
-  c.put(f, shrink(f, 0.56), SOOT, 'metal', -6, 4);
-  const mw = b.w * 0.11, y1 = nearY - side * 6, y2 = nearY - side * b.h * 0.2;
-  const mouth: Pt[] = side < 0 ? [[-mw, y2], [mw, y2], [mw * 0.5, y1], [-mw * 0.5, y1]] : [[-mw * 0.5, y1], [mw * 0.5, y1], [mw, y2], [-mw, y2]];
-  c.put(f, mouth, SLAB_DARK, 'metal', 4, 2);
-  c.put(f, chamferBox(-mw * 0.4, Math.min(y1, y2) + b.h * 0.05, mw * 0.8, b.h * 0.06, 2), c.live ? THROAT_LIT : GAUGE_DEAD, 'glow', -0.8, 1, { alpha: 0.85 });
-  hazardDashes(c, f, b.x + b.w * 0.2, farY - (side < 0 ? -8 : 16), b.w * 0.6, 8, 24);
-  rivetsIn(c, f, [b.x + b.w * 0.12, nearY - side * 8], [b.x + b.w * 0.88, nearY - side * 8], 14, 2);
-  c.worn(f, Math.PI / 2, nearY - side * 22, 8, 63);
-  for (const sx of [-1, 1]) c.lamp(f, sx * b.w * 0.36, nearY - side * 16, 4, LAMP_AMBER);
-}
-
-/** Sorted-ore bins: an ochre wedge split by two divider walls into three
- *  sunken bins heaped with ore, a level window over each. */
-function oreBins(c: PartsCtx, f: Pts): void {
-  const { b, side, nearY, farY } = wedgeOf(f);
-  slabPart(c, f, BIN_TAN, 16, 0);
-  const dx = b.w * 0.083;
-  const regions = [clipHalf(f, 1, 0, -dx), clipHalf(clipHalf(f, 1, 0, dx), -1, 0, dx), clipHalf(f, -1, 0, -dx)];
-  regions.forEach((reg, i) => {
-    if (reg.length < 3) return;
-    const pit = shrink(reg, 0.8);
-    c.put(f, pit, SOOT, 'metal', -5, 3);
-    const pb = polyBounds(pit);
-    oreHeap(c, pit, pb.x, pb.y, pb.w, pb.h, 10, 40 + i);
-  });
-  for (const sx of [-1, 1]) c.put(f, strip([sx * dx, nearY - side * 4], [sx * dx, farY + side * 4], 10), SLAB_LIGHT, 'metal', 18, 1.5);
-  const top = Math.min(nearY, farY) + (side > 0 ? 32 : b.h - 32 - b.h * 0.53);
-  for (const [x, hk] of [[-b.w * 0.208, 0.35], [0, 0.53], [b.w * 0.208, 0.35]] as const) {
-    gaugeIn(c, f, x - b.w * 0.028, side > 0 ? top : top + b.h * (0.53 - hk), b.w * 0.056, b.h * hk, SLAB_LIGHT, GAUGE_DEAD, 20);
-  }
-  c.worn(f, Math.PI / 2, farY - side * 12, 8, 64);
-  c.sigil(f, -b.w * 0.2, farY - side * 30, 12);
+  for (const [x, y] of shrink(f, 0.8)) c.lamp(f, x, y, 3.5, LAMP_WHITE);
 }
 
 function assemblyPlant(c: PartsCtx): void {
-  intakeRacks(c, c.parts[1]!);
-  for (const z of c.zones) outputPad(c, z);
+  const p = c.parts;
+  stubPlate(c, p[2]!);
+  stubPlate(c, p[4]!);
+  const s = capsule(c, p[1]!, SHELL_BLUE, 22, 61, true);
+  c.sigil(p[1]!, s.x + s.w * 0.15, s.y + s.h * 0.5, 12);
+  gaugeHouse(c, p[3]!, 62);
+  const g = frameOf(p[3]!);
+  c.lamp(p[3]!, g.cx, g.b.y + g.b.h * 0.06, 3.5, LAMP_AMBER);
+  for (const z of c.zones) outputBay(c, z);
+}
+
+// ── Ore complex: ribbed tank on top; lattice column, tank and gauge below ──
+
+/** The lattice column under the core: a plain stub above, an X-braced
+ *  girder box (across) at its foot where it meets the lower tank. */
+function latticeColumn(c: PartsCtx, part: Pts): void {
+  const f = deckLip(c, part);
+  const { b } = frameOf(f);
+  slabPart(c, f, SLAB_DARK, 8, 0);
+  const y0 = b.y + b.h * 0.56, h = b.h * 0.34;
+  c.put(f, chamferBox(b.x + 4, y0, b.w - 8, h, 3), SLAB_DARK, 'metal', 9, 1.2);
+  trussIn(c, f, [b.x + 6, y0 + h / 2], [b.x + b.w - 6, y0 + h / 2], h * 0.8, LACE, 11);
+  for (const y of [y0 + h * 0.1, y0 + h * 0.9]) c.put(f, strip([b.x + 6, y], [b.x + b.w - 6, y], h * 0.12), RAIL, 'metal', 13, 1);
+  hazardDashes(c, f, b.x + b.w * 0.15, b.y + 6, b.w * 0.7, 6, 10);
 }
 
 function oreProcessing(c: PartsCtx): void {
-  funnelHopper(c, c.parts[1]!);
-  oreBins(c, c.parts[2]!);
+  const p = c.parts;
+  stubPlate(c, p[2]!);
+  stubPlate(c, p[5]!);
+  const top = capsule(c, p[1]!, COPPER, 22, 63, false, 4);
+  for (const sx of [-1, 1]) c.lamp(p[1]!, top.x + top.w / 2 + sx * top.w * 0.46, top.y + top.h / 2, 3.5, LAMP_AMBER);
+  latticeColumn(c, p[3]!);
+  const low = capsule(c, p[4]!, COPPER, 20, 64, false);
+  c.sigil(p[4]!, low.x + low.w * 0.8, low.y + low.h * 0.5, 12);
+  gaugeHouse(c, p[6]!, 65);
 }
 
-// ── Deep core rig: three braced legs and feet, winch, pump, ore bin ────────
-
-/** A round anchor foot inside the part: pad, sunken ring, bolt hubs on a
- *  ring, a centre pin and an amber lamp. */
-function anchorFoot(c: PartsCtx, f: Pts): void {
-  const { b, cx, cy } = frameOf(f);
-  const r = Math.min(b.w, b.h) / 2;
-  c.put(f, ngon(cx, cy, r * 0.97, 12, Math.PI / 12), SLAB_LIGHT, 'metal', 14, r * 0.12, { roof: [2, r * 0.15] });
-  c.put(f, ngon(cx, cy, r * 0.68, 12, Math.PI / 12), SLAB_DARK, 'metal', 2, 2);
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI) / 3;
-    hubIn(c, f, cx + Math.cos(a) * r * 0.83, cy + Math.sin(a) * r * 0.83, r * 0.09, SLAB, 16);
-  }
-  hubIn(c, f, cx, cy, r * 0.26, SLAB, 18);
-  c.lamp(f, cx, cy, r * 0.1, LAMP_AMBER);
-}
-
-/** A braced leg along the quad's long axis (between its two short edges'
- *  midpoints): an under-plate and a lattice girder. */
-function bracedLeg(c: PartsCtx, f: Pts): void {
-  let s = 0;
-  const len = (i: number): number => Math.hypot(f[(i + 1) % 4]![0] - f[i]![0], f[(i + 1) % 4]![1] - f[i]![1]);
-  if (len(1) < len(0)) s = 1;
-  const mid = (i: number): Pt => [(f[i]![0] + f[(i + 1) % 4]![0]) / 2, (f[i]![1] + f[(i + 1) % 4]![1]) / 2];
-  const a = mid(s), b = mid(s + 2), w = len(s);
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-  const pull = w * 0.2;
-  c.put(f, shrink(f, 0.9), SLAB_DARK, 'metal', 5, 1.5);
-  trussIn(c, f, [a[0] + ux * pull, a[1] + uy * pull], [b[0] - ux * pull, b[1] - uy * pull], w * 0.78, STEEL, 12);
-}
-
-/** The winch house: a rusted slab, the cable drum across its top end and
- *  the string's tension gauge (a tall level window) down its middle. */
-function winchHouse(c: PartsCtx, f: Pts): void {
-  const { b } = frameOf(f);
-  slabPart(c, f, HOPPER, 22, Math.PI / 2);
-  const dy = b.y + b.h * 0.075;
-  c.put(f, strip([b.x + b.w * 0.14, dy], [b.x + b.w * 0.86, dy], b.h * 0.09), STEEL, 'metal', 26, 1.5, { seams: 4, seamAngle: 0 });
-  for (const x of [b.x + b.w * 0.12, b.x + b.w * 0.88]) hubIn(c, f, x, dy, b.h * 0.05, SLAB_LIGHT, 27);
-  gaugeIn(c, f, b.x + b.w * 0.33, b.y + b.h * 0.15, b.w * 0.34, b.h * 0.7, SLAB_LIGHT, GAUGE_DEAD, 24);
-  c.worn(f, 0, b.x + b.w * 0.14, 8, 65);
-  rivetsIn(c, f, [b.x + b.w * 0.85, b.y + b.h * 0.2], [b.x + b.w * 0.85, b.y + b.h * 0.9], 14, 2);
-}
-
-/** The drill-coolant pump tank: a teal drum with a bolt ring, a pipe stub
- *  toward the derrick and a hatch hub on top. */
-function pumpTank(c: PartsCtx, f: Pts): void {
-  const { b, cx, cy } = frameOf(f);
-  const r = Math.min(b.w, b.h) / 2;
-  const toward = -sgn(cx);
-  c.put(f, strip([cx, cy], [toward > 0 ? b.x + b.w - 2 : b.x + 2, cy], r * 0.28), STEEL, 'metal', 12, 1);
-  c.put(f, ngon(cx, cy, r * 0.86, 16), TEAL, 'metal', 26, r * 0.12, { roof: [3, r * 0.2], seams: 18, seamAngle: Math.PI / 2 });
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6;
-    c.put(f, ngon(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, 2.2, 6), RIVET, 'metal', 28, 0.6);
-  }
-  hubIn(c, f, cx, cy, r * 0.28, SLAB_LIGHT, 30);
-  c.sigil(f, cx, cy + r * 0.45, r * 0.16);
-}
-
-/** The ore bin: a raised slab with a sunken ore pit and its level window on
- *  the outer face. */
-function rigOreBin(c: PartsCtx, f: Pts): void {
-  const { b, cy } = frameOf(f);
-  const out = sgn(cy);
-  slabPart(c, f, SLAB, 18, 0);
-  const py = out > 0 ? b.y + b.h * 0.12 : b.y + b.h * 0.36;
-  const pit = chamferBox(b.x + b.w * 0.1, py, b.w * 0.8, b.h * 0.52, 6);
-  c.put(f, pit, SOOT, 'metal', -5, 3);
-  oreHeap(c, pit, b.x + b.w * 0.12, py + 2, b.w * 0.76, b.h * 0.48, 12, 71);
-  gaugeIn(c, f, b.x + b.w * 0.2, out > 0 ? b.y + b.h * 0.7 : b.y + b.h * 0.06, b.w * 0.6, b.h * 0.24, SLAB_LIGHT, GAUGE_DEAD, 20);
-}
+// ── Deep core rig: capsule pods on lattice arms, sensor, tank and gauge ────
 
 function deepCoreRig(c: PartsCtx): void {
   const p = c.parts;
-  for (const i of [7, 8, 9]) bracedLeg(c, p[i]!);
-  for (const i of [1, 2, 3]) anchorFoot(c, p[i]!);
-  winchHouse(c, p[4]!);
-  pumpTank(c, p[5]!);
-  rigOreBin(c, p[6]!);
+  latticeArm(c, p[1]!);
+  latticeArm(c, p[3]!);
+  for (const i of [2, 4]) {
+    const s = capsule(c, p[i]!, POD_GREY, 20, 70 + i, false);
+    c.lamp(p[i]!, s.x + s.w / 2, s.y + s.h * 0.08, 3.5, i === 2 ? LAMP_AMBER : LAMP_WHITE);
+  }
+  const top = capsule(c, p[5]!, SHELL_BLUE, 22, 75, true);
+  hubIn(c, p[5]!, top.x + top.w * 0.06, top.y + top.h / 2, 5, SLAB_LIGHT, 26);
+  hubIn(c, p[5]!, top.x + top.w * 0.94, top.y + top.h / 2, 5, SLAB_LIGHT, 26);
+  const tank = capsule(c, p[6]!, COPPER, 20, 76, false, 3);
+  c.sigil(p[6]!, tank.x + tank.w * 0.5, tank.y + tank.h * 0.78, 10);
+  gaugeHouse(c, p[7]!, 77);
+  const g = frameOf(p[7]!);
+  c.put(p[7]!, chamferBox(g.b.x + g.b.w * 0.2, g.b.y + g.b.h - 10, g.b.w * 0.6, 5, 1), RIVET, 'metal', 19, 0.5);
 }
 
 /** The polygon parts drawers by kind (the gauge collector, structurePartsGauges.ts, reruns them). */

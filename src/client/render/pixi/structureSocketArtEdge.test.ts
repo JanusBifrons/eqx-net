@@ -32,10 +32,10 @@ describe('socket studs vs the drawn style C edge', () => {
   const tolFor = (id: string): number =>
     id === 'shield_pylon' ? Math.max(TOL, 0.11 * (STRUCTURE_KINDS_LIST.find((k) => k.id === id)!.footprint.w / 2) + 1) : TOL;
 
-  // Sockets still on the full outline that a live option-B part (structureParts,
-  // drawn by structurePartsArt.ts) now covers: the rig's winch house sits over
-  // its right socket. The sockets slice moves them onto the parts' edge.
-  const BURIED_IN_PART = new Set(['deep_core_rig#1']);
+  // Sockets a live option-B part (structureParts, drawn by structurePartsArt.ts)
+  // covers on purpose: none today (every rule 4b kind's studs sit on its parts'
+  // deck lips). A kind listed here must stay buried.
+  const BURIED_IN_PART = new Set<string>([]);
 
   it('every kind: each socket lies on the drawn outer edge, art behind it, nothing raised on it', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
