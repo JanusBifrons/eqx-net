@@ -1865,7 +1865,7 @@ Commit: Phase 8 sub-phase A.
 
 The `game_snapshots` row produced by `saveSnapshot(sectorKey, payload)` carries an explicit `schemaVersion` field (defined in [src/server/rooms/SectorSnapshot.ts](../src/server/rooms/SectorSnapshot.ts) as `CURRENT_SCHEMA_VERSION`). On boot, `SectorRoom.hydrateFromSnapshot` reads the most recent row, parses it via `parseSnapshot`, and:
 - discards rows whose `schemaVersion !== CURRENT_SCHEMA_VERSION` (logs a warn, falls through to fresh-spawn);
-- discards rows older than 24 h (`SNAPSHOT_STALENESS_MS`);
+- never discards a row for its age (cold sectors C6 removed the old 24 h `SNAPSHOT_STALENESS_MS`: a sector left cold keeps its player structures);
 - otherwise restores swarm health (positions are deterministic from config and are NOT restored — keeps the substrate simple and dodges entity-id-stability problems on shape changes).
 
 **Bumping `CURRENT_SCHEMA_VERSION` is the canonical "tear down all sectors and reseed" knob.** When introducing a breaking sector-shape change: bump the version. All persisted snapshots become unloadable on next boot and sectors fresh-spawn from config. To preserve data across a bump, register a migration in `migrateSnapshot()` (currently throws by default — Phase 8 strategy is tear-down-on-change). See [docs/architecture/persistence-and-migrations.md](architecture/persistence-and-migrations.md) for the full pipeline.
@@ -3501,3 +3501,9 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** each `SectorRoom` spun its own loop. The worker-loop lesson above says libuv raises the Windows timer to 1 ms; measured on Windows 11 (Node 24) it does not: `setTimeout(1)` and `Atomics.wait(…, 1)` both sleep ~15.5 ms (p50), up to ~16.7 ms.
 - **Fix:** one shared pump (`core/physics/tickPump.ts`) drives the worker worlds and all rooms; it MEASURES its sleep length and only sleeps when that still lands by the due tick (+ tolerance), else spins once for everyone. See [physics-worker](architecture/physics-worker.md#the-shared-tick-pump).
 - **Rule:** never assume a timer's resolution on Windows; measure it at runtime. A room never gets a loop of its own.
+
+## 2026-11-29 — A disposed room leaves ghost AI ships in the directors
+- **Symptom:** after a sector room was disposed and rebuilt (the dev reset, or a cold sector warming), the directors still counted squads, elites and flagships there, but the new room had no ships: ghosts that never fought and never died.
+- **Cause:** `SectorRoom.onDispose` emits no death events, so director records outlive the room's ships.
+- **Fix:** cold sectors C4 parks a disposing room's director ships as data (`coldBotPark.ts`) and re-spawns them with the same ids in the next room of that key. See [living-world](architecture/living-world.md#ai-ships-in-a-cold-sector-cold-sectors-plan-c4).
+- **Rule:** anything a director tracks by id must survive a room rebuild; a dispose is not a death.
