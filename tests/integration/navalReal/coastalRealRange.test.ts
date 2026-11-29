@@ -41,7 +41,7 @@ describe.runIf(NAVAL_RANGE === 'real')('real naval ranges — a 16" barbette vs 
     // The barbette as the room lays it (on its bastion plate), and the
     // battleship dead ahead of it: facing (-sin rot, cos rot).
     const barbettePose = laidPose(COASTAL_DUEL_POSES, 'coastal_barbette_16in');
-    const rot = barbettePose.rot ?? 0;
+    const rot = ((barbettePose.rot ?? 0) * Math.PI) / 180;
     opts['dronePoses'] = [{ kind: 'battleship', x: barbettePose.x - Math.sin(rot) * RANGE, y: barbettePose.y + Math.cos(rot) * RANGE, angle: rot + Math.PI / 2 }];
     opts['lockTimeCapS'] = 1;
     harness = await bootSectorTestServer(opts as Parameters<typeof bootSectorTestServer>[0]);
