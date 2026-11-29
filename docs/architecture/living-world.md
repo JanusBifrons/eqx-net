@@ -266,12 +266,13 @@ rooms":
   `registerRoom`. The boot re-registers a re-created galaxy room there.
 - Each director's bus listeners live in a `RoomBusSubs`
   ([RoomBusSubs.ts](../../src/server/rooms/RoomBusSubs.ts)). The boot calls
-  `roomJoined(key)` from `getSectorRooms().onAdd`, so a room re-created under
-  its key moves the subscription onto the new bus. This happens on the dev
-  reset today and when a cold sector warms later.
+  `roomChanged(key)` from `getSectorRooms().onAdd` and `onRemove`, so a room
+  re-created under its key moves the subscription onto the new bus (the dev
+  reset, a cold sector warming), and a room that leaves drops it: the
+  listener closures would otherwise hold a cold sector's room alive.
 
 A new director that listens to room buses uses `RoomBusSubs` and joins the
-boot's `onAdd` hook. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
+boot's `onAdd`/`onRemove` hooks. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
 
 ### AI ships in a cold sector (cold-sectors plan C4)
 
@@ -324,10 +325,12 @@ timetable fire finds it. Locks: `coldTeleporters.test.ts`,
 `teleportTwins.test.ts`.
 
 **Director spawns.** Every director spawn site (squad respawns, elites,
-flagship fleets, world events) reads its room through `spawnRoom`
+flagship fleets, world events, and the far end of every squad hop) reads its room through `spawnRoom`
 ([spawnRoom.ts](../../src/server/livingworld/spawnRoom.ts)): a cold sector
 starts its build and the spawn retries on the next control tick, as it already
-did for a full room. A plain read of a missing room never warms it.
+did for a full room. A squad hop starts its far sector building when the
+spool begins, so the room is live at commit (`squadHopCold.test.ts`). A plain
+read of a missing room never warms it.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
@@ -347,9 +350,12 @@ rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
 key, never sealed; no ship in the room at all (pending-join or lingering
 player hulls stay in their room, so their sector stays warm); no reserved
 seat; no convoy from, to or in it; no running or scheduled trade deal there.
-Inbound director bots already keep a sector awake. A room sent cold is skipped
+Inbound director bots already keep a sector awake, and so does each end of
+a bot hop in flight (`IncomingBanners.forEachInboundSector`): the spooling
+bot sits in its source room until commit, and the registry's one entry per
+squad cannot hold two members bound for different sectors. A room sent cold is skipped
 until it leaves the list, and a rebuilt one under the same key starts afresh.
-The directors re-subscribe on the list's add event (`roomJoined`). Kill
+The directors follow the list's add and remove events (`roomChanged`). Kill
 switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
 Locks: `sectorCold.test.ts`.
 
