@@ -292,6 +292,19 @@ directors find their ships where they left them.
 
 Locks: `coldBotPark.test.ts`.
 
+### Getting into a cold sector (cold-sectors plan C7)
+
+A cold sector has no room. Server code that needs one (a warp now; teleports
+and director spawns later) calls `liveRoomListing(roomName)`
+([sectorWarmup.ts](../../src/server/rooms/sectorWarmup.ts)): it returns the
+live room, or builds it with `matchMaker.createRoom`, which resolves once
+`onCreate` has hydrated the sector. Calls for one room while it builds share
+that build, so two arrivals never make two rooms. A failed build is not
+remembered. `TransitOrchestrator` reserves its seat on that listing, so a
+warp into a cold sector no longer fails with `destination_unavailable`. A
+player joining from the client needs none of this: `joinOrCreate` builds the
+room. Locks: `sectorWarmup.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live
