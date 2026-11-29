@@ -28,7 +28,6 @@ import { SWARM_KIND_SCRAP } from '../../shared-types/swarmWireFormat.js';
 import { STRUCTURE_KIND_CATALOGUE_VERSION } from '../../shared-types/structureKinds.js';
 import {
   CURRENT_SCHEMA_VERSION,
-  SNAPSHOT_STALENESS_MS,
   parseSnapshot,
   type SectorSnapshotPayload,
   type SectorSnapshotStructure,
@@ -140,6 +139,10 @@ export interface SectorPersistenceDeps {
   restoreFleetSquads?: (rows: readonly unknown[]) => void;
   /** Write a snapshot row for this sector (production: `saveSnapshot`). */
   saveRow: (sectorKey: string, payload: SectorSnapshotPayload) => void;
+  /** Cold sectors C6 — write the row and resolve once it is on disk, after
+   *  every write queued before it (production: `saveSnapshotLanded`). Used by
+   *  `persistFinal`. Optional: absent ⇒ `saveRow`, resolved at once. */
+  saveRowLanded?: (sectorKey: string, payload: SectorSnapshotPayload) => Promise<unknown>;
   /** Load the most-recent snapshot row for this sector (production: a sqlite
    *  SELECT). Returns undefined when there is none. */
   loadRow: (sectorKey: string) => { snapshot: string; created_at: number } | undefined;
@@ -191,9 +194,20 @@ export class SectorPersistence {
 
   /** Galaxy-only — engineering rooms have no persistent identity. */
   persist(): void {
+    void this.write(false);
+  }
+
+  /** Cold sectors C6 — the dispose save: resolves once it (and every write
+   *  queued before it) has landed, so a rebuild of this sector reads it.
+   *  Never rejects (a failed write is logged; the rebuild reads what landed). */
+  persistFinal(): Promise<void> {
+    return this.write(true);
+  }
+
+  private write(landed: boolean): Promise<void> {
     const d = this.deps;
     const sectorKey = d.sectorKey();
-    if (sectorKey === null) return;
+    if (sectorKey === null) return Promise.resolve();
     const swarm: SectorSnapshotPayload['swarm'] = [];
     for (const rec of d.swarmRegistry.all()) {
       // The persistence BLACKLIST (opt-out model). Drones (kind 1) are NOT
@@ -290,10 +304,17 @@ export class SectorPersistence {
       ...(fallenBases.length > 0 ? { fallenBases } : {}),
     };
     try {
+      if (landed && d.saveRowLanded !== undefined) {
+        return d.saveRowLanded(sectorKey, payload).then(
+          () => undefined,
+          (err: unknown) => { d.logger.warn({ err, sectorKey }, 'final sector snapshot did not land'); },
+        );
+      }
       d.saveRow(sectorKey, payload);
     } catch (err) {
       d.logger.warn({ err, sectorKey }, 'sector snapshot enqueue failed');
     }
+    return Promise.resolve();
   }
 
   /** C5b — the save lists every roster rock alive at save time, so a seeded
@@ -315,8 +336,8 @@ export class SectorPersistence {
   /**
    * Look up the most recent on-disk snapshot for this sector and restore swarm
    * health + reconstruct placed structures. Discards rows that mismatch
-   * CURRENT_SCHEMA_VERSION or exceed SNAPSHOT_STALENESS_MS; the caller falls
-   * through to fresh-spawn.
+   * CURRENT_SCHEMA_VERSION (a save never expires: cold sectors C6); the caller
+   * falls through to fresh-spawn.
    */
   hydrate(): void {
     const d = this.deps;
@@ -333,11 +354,9 @@ export class SectorPersistence {
       d.logger.info({ sectorKey }, 'no prior snapshot — fresh sector spawn');
       return;
     }
-    const ageMs = Date.now() - row.created_at;
-    if (ageMs > SNAPSHOT_STALENESS_MS) {
-      d.logger.info({ sectorKey, ageMs }, 'snapshot stale — fresh sector spawn');
-      return;
-    }
+    // Cold sectors C6: a save never expires (a sector left alone keeps its
+    // player structures however long it was cold or the server was down).
+    const ageMs = Date.now() - row.created_at; // logged only
     let payload: SectorSnapshotPayload;
     try {
       payload = parseSnapshot(JSON.parse(row.snapshot));
