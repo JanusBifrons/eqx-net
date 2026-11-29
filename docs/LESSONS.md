@@ -3507,3 +3507,9 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** `SectorRoom.onDispose` emits no death events, so director records outlive the room's ships.
 - **Fix:** cold sectors C4 parks a disposing room's director ships as data (`coldBotPark.ts`) and re-spawns them with the same ids in the next room of that key. See [living-world](architecture/living-world.md#ai-ships-in-a-cold-sector-cold-sectors-plan-c4).
 - **Rule:** anything a director tracks by id must survive a room rebuild; a dispose is not a death.
+
+## 2026-11-29 — Cold sectors: an alien gate's timetable would keep every sector warm
+- **Symptom (caught in review, never shipped):** warming a gate's cold twin whenever the gate fired would rebuild every neighbour within a few timetable cycles, so no sector would ever stay cold.
+- **Cause:** every sector has an alien gate on every neighbour edge, and gates fire on a timetable with or without anyone aboard.
+- **Fix:** a gate or NPC link pad builds its twin's sector only while a ship is aboard (`warmColdTwin`, `teleportTwins.ts`). See [living-world](architecture/living-world.md#getting-into-a-cold-sector-cold-sectors-plan-c7).
+- **Rule:** something that runs in every sector on its own must never warm a cold one; warm only on a real arrival, a player action or a spawn.

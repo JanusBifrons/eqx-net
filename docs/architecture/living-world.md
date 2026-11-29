@@ -314,10 +314,20 @@ them and a pair request can name one. Pressing Fire or a rule firing on a pad
 whose partner is cold calls `TeleportBroker.warm`, which builds the far room in
 the background (never for a sealed, non-galaxy or live key); the next fire
 finds it. Accepting a pair, or pairing with a cold pad, warms through
-`findOrWarm` first. Gap: alien and NPC link twins (`findAlienTwin`,
-`findLinkTwin`) still need the far room live to find their partner, so a gate
-whose twin is cold waits until something warms it (C8). Locks:
-`coldTeleporters.test.ts`.
+`findOrWarm` first. Alien and NPC link twins (`findAlienTwin`,
+`findLinkTwin`) need the far room live to find their partner. Every sector
+has an alien gate on every neighbour edge, so a gate that warmed its twin on
+its timetable would keep the whole galaxy warm: a gate or link pad builds its
+cold twin's sector only while a ship is aboard (`warmColdTwin` in
+[teleportTwins.ts](../../src/server/structures/teleportTwins.ts)); the next
+timetable fire finds it. Locks: `coldTeleporters.test.ts`,
+`teleportTwins.test.ts`.
+
+**Director spawns.** Every director spawn site (squad respawns, elites,
+flagship fleets, world events) reads its room through `spawnRoom`
+([spawnRoom.ts](../../src/server/livingworld/spawnRoom.ts)): a cold sector
+starts its build and the spawn retries on the next control tick, as it already
+did for a full room. A plain read of a missing room never warms it.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
@@ -326,6 +336,22 @@ cold sector to `/galaxy/snapshot` (no players, no recent combat, its parked
 ships as drones, split by wave as usual) and to `/galaxy/presence`. A live room
 wins over a stale record; the record goes when the room comes back. Locks:
 `coldSectorSummary.test.ts`.
+
+### Turning a sector cold (cold-sectors plan C8)
+
+`SectorSleepDriver` takes an optional cold step
+([sectorCold.ts](../../src/server/rooms/sectorCold.ts)). A room asleep for
+`afterMs` of game time (`SECTOR_COLD_AFTER_MS`, 0: the owner wants a sector
+unloaded as soon as it is empty, with the warp's loading time covering the
+rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
+key, never sealed; no ship in the room at all (pending-join or lingering
+player hulls stay in their room, so their sector stays warm); no reserved
+seat; no convoy from, to or in it; no running or scheduled trade deal there.
+Inbound director bots already keep a sector awake. A room sent cold is skipped
+until it leaves the list, and a rebuilt one under the same key starts afresh.
+The directors re-subscribe on the list's add event (`roomJoined`). Kill
+switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
+Locks: `sectorCold.test.ts`.
 
 ## Instrumentation & observability
 

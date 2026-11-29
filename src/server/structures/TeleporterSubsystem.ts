@@ -55,8 +55,8 @@ import { getStructureKind } from '../../shared-types/structureKinds.js';
 import type { SwarmEntityRecord, SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { AlienGateGuard } from './AlienGateGuard.js';
 import type { StructurePlacementSubsystem } from './StructurePlacementSubsystem.js';
-import { getTeleportBroker } from '../teleport/TeleportBroker.js';
-import { linkEnds } from '../../core/bases/transitNetwork.js';
+import { warmColdTwin } from './teleportTwins.js';
+export { findAlienTwin, findLinkTwin, type GateTwinHost } from './teleportTwins.js';
 
 /** A teleporter's partner, local or in another sector's room. */
 export interface PartnerLink {
@@ -252,7 +252,7 @@ export class TeleporterSubsystem {
   /** Fire now (Manual, or a rule). Needs a present, idle partner, power and charge. */
   fire(rec: StructureRecord, nowMs: number): boolean {
     const l = this.link(rec);
-    if (l === null && rec.tpPartner !== undefined && rec.tpPartner.sectorKey !== this.here()) getTeleportBroker().warm(rec.tpPartner.sectorKey); // cold sectors C7: build a cold far side on use (warm skips sealed/live keys)
+    if (l === null) warmColdTwin(rec, this.here(), this.h.shipsOnPad(rec)); // cold sectors C7: build a cold far side on use
     if (l === null || this.busy(rec) || l.sys.busy(l.rec)) return false;
     const free = isFreeTeleporterKind(rec.kind); // alien gates + transit pads: no grid, no charge
     if (!rec.isConstructed || (!free && (!this.h.isPowered(rec) || !this.isCharged(rec)))) return false;
@@ -344,7 +344,7 @@ export class TeleporterSubsystem {
   private alienTimetable(rec: StructureRecord, nowMs: number): void {
     if (rec.tpPartner === undefined) {
       const twin = this.h.findAlienTwin?.(rec) ?? null;
-      if (twin === null) return;
+      if (twin === null) { warmColdTwin(rec, this.here(), this.h.shipsOnPad(rec)); return; }
       rec.tpPartner = twin;
       this.h.onChanged();
     }
@@ -358,7 +358,7 @@ export class TeleporterSubsystem {
     }
     if (nowMs < rec.tpNextJumpMs) return;
     rec.tpNextJumpMs = nextAlienGateJumpMs(nowMs, offset, interval);
-    if (here < p.sectorKey) this.fire(rec, nowMs);
+    if (here < p.sectorKey) this.fire(rec, nowMs); else if (this.link(rec) === null) warmColdTwin(rec, here, this.h.shipsOnPad(rec));
   }
 
   /** When this alien gate next jumps (ms since epoch), if known. */
@@ -555,45 +555,3 @@ export function seedPocketPads(h: NpcGateSeedHost, sectorKey: string): void {
   h.rebuildStructuresSlice();
 }
 
-/** What the gate-twin lookups read from the room (read at call time). */
-export interface GateTwinHost {
-  sectorKey(): string | null;
-  structureRegistry(): StructureRegistry;
-}
-
-/** v4 H — the teleporter at the other end of `rec.npcLink` (another sector's
- *  room, found through the broker; it carries the same link id). */
-export function findLinkTwin(h: GateTwinHost, rec: StructureRecord): { sectorKey: string; uid: string } | null {
-  const id = rec.npcLink;
-  const sectorKey = h.sectorKey();
-  if (id === undefined || sectorKey === null) return null;
-  const ends = linkEnds(id);
-  if (ends === null) return null;
-  const there = ends[0].sector === sectorKey ? ends[1].sector : ends[0].sector;
-  // Both ends in this sector: look here (another instance of a test room may
-  // share the sector key in the broker).
-  let candidates: Iterable<StructureRecord>;
-  if (there === sectorKey) candidates = h.structureRegistry().all();
-  else {
-    const room = getTeleportBroker().room(there);
-    if (room === null) return null;
-    candidates = room.structures();
-  }
-  for (const r of candidates) {
-    if (r !== rec && r.npcLink === id && r.uid !== undefined && r.isConstructed) return { sectorKey: there, uid: r.uid };
-  }
-  return null;
-}
-
-/** v4 A — the alien gate in `rec.alienNeighbour`'s room that faces back here. */
-export function findAlienTwin(h: GateTwinHost, rec: StructureRecord): { sectorKey: string; uid: string } | null {
-  const there = rec.alienNeighbour;
-  const sectorKey = h.sectorKey();
-  if (there === undefined || sectorKey === null) return null;
-  const room = getTeleportBroker().room(there);
-  if (room === null) return null;
-  for (const g of room.ownTeleporters(ALIEN_GATE_OWNER)) {
-    if (g.alienNeighbour === sectorKey && g.uid !== undefined) return { sectorKey: there, uid: g.uid };
-  }
-  return null;
-}
