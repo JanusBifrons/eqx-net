@@ -25,19 +25,29 @@ import { quotePacked } from '../../../src/core/economy/market.js';
 import { CONSTRUCTION_PULSE_AMOUNT } from '../../../src/core/structures/structureGridConstants.js';
 import { hullBillValue, packBillValue } from '../../../src/shared-types/recipes.js';
 import type { ShipKindId } from '../../../src/shared-types/shipKinds.js';
-import { getStructureKind, structureHalfExtentsInto, type StructureKindId } from '../../../src/shared-types/structureKinds.js';
+import { getStructureKind, type StructureKindId } from '../../../src/shared-types/structureKinds.js';
+import { laidPose, prebuiltPoses, type PrebuiltPose } from '../../../src/server/rooms/prebuiltPoses.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
 
 const SECTOR = 'trade-test';
 
-/** A spot due south of the seeded Capital where `kind` clears its footprint
- *  (read from the kinds' boxes, not hand-picked: the Capital's is big). */
-function southOfCapital(capital: { x: number; y: number }, kind: string): { x: number; y: number } {
-  const cap = structureHalfExtentsInto('capital', 0, { hw: 0, hh: 0 }).hh;
-  const mine = structureHalfExtentsInto(kind, 0, { hw: 0, hh: 0 }).hh;
-  return { x: capital.x, y: capital.y - (cap + mine + 100) };
+/** Where the deck layout lays `kind` beside a Capital (null: it has no spot
+ *  there), read off the base generator's laid deck, never hand-picked. */
+function laidSpot(kind: string): PrebuiltPose | null {
+  try { return laidPose(prebuiltPoses([{ kind: 'capital' }, { kind }]), kind); } catch { return null; }
 }
+/** The Capital anchors the owner's deck at plate (0, 0). */
+const CAPITAL = deckSpot(0, 0);
+/** The connector anchoring the plate the layout lays a building on. */
+const SITE_ANCHOR = laidPose(prebuiltPoses([{ kind: 'capital' }, { kind: 'solar' }]), 'connector');
+/** A lone plate far from the base (no storage on its network): a building
+ *  stands on it, unlinked to the Capital. */
+const FAR_ANCHOR = deckSpot(3, 0);
+/** An open plate centre clear of the base, where a Capital could lay its own
+ *  plate: it is refused only for want of its crate. */
+const OPEN_PLATE = deckSpot(0, 3);
 
 async function until(pred: () => boolean, ms: number, label: string): Promise<void> {
   const end = Date.now() + ms;
@@ -56,7 +66,11 @@ describe('SectorRoom integration — buying + placing packed structures (economy
   beforeEach(async () => {
     harness = await bootSectorTestServer({
       sectorKey: SECTOR, droneCount: 0, testMode: true, asteroidConfig: [],
-      prebuiltStructures: [{ kind: 'capital', x: 0, y: 0 }],
+      prebuiltStructures: [
+        { kind: 'capital', ...CAPITAL },
+        { kind: 'connector', x: SITE_ANCHOR.x, y: SITE_ANCHOR.y },
+        { kind: 'connector', ...FAR_ANCHOR },
+      ],
       prebuiltStructuresOwner: owner,
     } as never);
   }, 20_000);
@@ -84,8 +98,11 @@ describe('SectorRoom integration — buying + placing packed structures (economy
     const hulls = dir.offersFor(owner).filter((o) => o.product?.startsWith('hull:') === true);
     expect(hulls).toHaveLength(PACKED_HULL_OFFERS_ON_BOARD);
     for (const h of hulls) expect(h.unitPrice).toBe(quotePacked(hullBillValue(h.product!.slice('hull:'.length) as ShipKindId), 0));
-    const offer = dir.offersFor(owner).find((o) => o.product?.startsWith('structure:') === true);
-    expect(offer, 'a packed-structure offer is on the board').toBeDefined();
+    expect(dir.offersFor(owner).some((o) => o.product?.startsWith('structure:') === true), 'a packed-structure offer is on the board').toBe(true);
+    // The first one that has a spot on the deck beside the Capital.
+    const offer = dir.offersFor(owner).find((o) => o.product?.startsWith('structure:') === true
+      && laidSpot(o.product.slice('structure:'.length)) !== null);
+    expect(offer, 'a packed-structure offer with a deck spot is on the board').toBeDefined();
     expect(offer!.kind).toBe('buy');
     expect(offer!.good).toBeNull();
     const kind = offer!.product!.slice('structure:'.length) as StructureKindId;
@@ -97,7 +114,7 @@ describe('SectorRoom integration — buying + placing packed structures (economy
     cr.onMessage('notice', (m: { text: string }) => notices.push(m.text));
     const count = (): number => [...internal.structureRegistry.all()].length;
     const before = count();
-    cr.send('place_structure', { type: 'place_structure', kind: 'capital', ...southOfCapital(capital, 'capital') });
+    cr.send('place_structure', { type: 'place_structure', kind: 'capital', ...OPEN_PLATE });
     await until(() => notices.some((t) => t.includes('Packed')), 3000, 'refusal notice');
     expect(count()).toBe(before);
     expect(notices.join(' ')).not.toContain('structure:');
@@ -119,7 +136,8 @@ describe('SectorRoom integration — buying + placing packed structures (economy
 
     // 4. Placing it now consumes the packed item; the build is prepaid.
     const minerals = capital.minerals;
-    cr.send('place_structure', { type: 'place_structure', kind, ...southOfCapital(capital, kind) });
+    const spot = laidSpot(kind)!;
+    cr.send('place_structure', { type: 'place_structure', kind, x: spot.x, y: spot.y, ...(spot.rot !== undefined ? { rot: spot.rot } : {}) });
     await until(() => count() === before + 1, 3000, 'placed');
     const placed = [...internal.structureRegistry.all()].find((s) => s.kind === kind)!;
     expect(placed.prepaid).toBe(true);
@@ -166,8 +184,9 @@ describe('SectorRoom integration — buying + placing packed structures (economy
       return stock[stock.length - 1]!;
     };
     expect(await askStock()).toEqual({ 'structure:missile_turret': 1 });
-    // Far from any storage, so taking it down repacks it as a POD.
-    cr.send('place_structure', { type: 'place_structure', kind: 'missile_turret', x: 2500, y: -2500 });
+    // On the lone far plate, away from any storage, so taking it down repacks it as a POD.
+    const far = deckSpot(3, 0, 0);
+    cr.send('place_structure', { type: 'place_structure', kind: 'missile_turret', x: far.x, y: far.y });
     await until(() => [...internal.structureRegistry.all()].length === before + 1, 3000, 'placed from the ship hold');
     expect(getHoldStore().get(shipId)).toBeUndefined(); // the only item: the row is gone
     expect(await askStock()).toEqual({}); // used up

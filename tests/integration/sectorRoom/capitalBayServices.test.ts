@@ -3,10 +3,10 @@
  * the Capital. The Capital has no crane bay since S9 (owner decision 8: hover
  * drop, like a Cargo Bay), so "at" the Capital (`nearStorage`) is its 400 u
  * deposit circle: a ship hovering there to unload can repair and install.
- * Where the old bay's far edge was (485 u out), or 600 u off the side, it
- * can't.
+ * Where the old bay's far edge was (485 u out), or off the side past its
+ * yard drop-off circle (`CAPITAL_DEPOSIT_RANGE`), it can't.
  *
- * Capital at (0, 0), rot 0.
+ * Capital on its deck plate (0, 0), rot 0.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,13 @@ import type { SectorState } from '../../../src/server/rooms/schema/SectorState.j
 import type { StructureRecord } from '../../../src/server/structures/StructureRegistry.js';
 import type { BlueprintResult } from '../../../src/shared-types/blueprints.js';
 import { legacyBlueprintItem } from '../../../src/shared-types/items.js';
-import { DEPOSIT_RANGE } from '../../../src/server/cargo/storageReach.js';
+import { CAPITAL_DEPOSIT_RANGE, DEPOSIT_RANGE } from '../../../src/server/cargo/storageReach.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
+
+/** The Capital anchors its owner's deck at plate (0, 0). */
+const CAP = deckSpot(0, 0);
+/** Off its side, past the yard drop-off circle but inside the ring wall. */
+const PAST_YARD = CAPITAL_DEPOSIT_RANGE + 100;
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -48,7 +54,7 @@ describe('SectorRoom integration — repair and install hovering by the Capital'
     }, 3_000)).toBe(true);
     const room = harness.getServerRoom()!;
     const reg = room._internals.structureRegistry;
-    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: 0 });
+    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: CAP.x, y: CAP.y });
     expect(await until(() => [...reg.all()].some((r) => r.owner === pid && r.kind === 'capital'), 5_000)).toBe(true);
     const cap = [...reg.all()].find((r) => r.owner === pid && r.kind === 'capital')!;
     cap.hold = { goods: {}, blueprints: [legacyBlueprintItem('bp-reinforced-hull')] };
@@ -88,8 +94,9 @@ describe('SectorRoom integration — repair and install hovering by the Capital'
     expect(r.ok).toBe(false);
   });
 
-  it('a ship 600 u off the Capital\'s side can neither repair nor install', { timeout: 40_000 }, async () => {
-    const { cr, shipId, capEid } = await boot(600, 0);
+  it('a ship off the Capital\'s side, past its yard circle, can neither repair nor install', { timeout: 40_000 }, async () => {
+    expect(PAST_YARD, 'past the yard drop-off circle').toBeGreaterThan(CAPITAL_DEPOSIT_RANGE);
+    const { cr, shipId, capEid } = await boot(CAP.x + PAST_YARD, CAP.y);
     cr.send('repair_ship', { type: 'repair_ship' });
     await new Promise((res) => setTimeout(res, 400));
     expect(healthOf(shipId)).toBe(50);
