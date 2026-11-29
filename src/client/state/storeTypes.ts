@@ -241,8 +241,6 @@ export interface UIStore extends ShieldToggleUi, RightPanelUi, ArtBakeUi, Tactic
   swarmCount: number;
   /** Phase 6 TiDi rate broadcast by the server (1.0 = normal, 0.7 = floor). */
   clockRate: number;
-  /** Room flag `state.deck` (base-platforms prototype): build on hex deck plates. */
-  deck: boolean;
   /** Room flag `state.freeBuilds` (sandbox): every build is free, so no kind
    *  needs a crate (`buildEntry` / `placementEndsAfterPlace` drop the crate rule). */
   freeBuilds: boolean;
@@ -521,8 +519,8 @@ export interface UIStore extends ShieldToggleUi, RightPanelUi, ArtBakeUi, Tactic
   setShipCount: (n: number) => void;
   setSwarmCount: (n: number) => void;
   setClockRate: (n: number) => void;
-  /** The room flags `state.deck` + `state.freeBuilds` (one per-snapshot read). */
-  setRoomFlags: (deck: boolean, freeBuilds: boolean) => void;
+  /** The room flag `state.freeBuilds` (one per-snapshot read). */
+  setRoomFlags: (freeBuilds: boolean) => void;
   setServerTickHz: (n: number) => void;
   setDevData: (d: DevData) => void;
   setHealthStats: (s: UIHealthStats) => void;
