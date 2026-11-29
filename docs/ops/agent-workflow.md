@@ -58,6 +58,16 @@ pnpm heavy run --kind perf --priority 2 --minutes 30 -- pnpm perf:scenes --base 
 pnpm heavy status
 ```
 
+## Conductor installs
+
+The PR conductor session runs every `pnpm install` and every worktree deletion; no other session runs them.
+
+Two `pnpm install`s and three robocopy deletions at once took free RAM to 1.9 GB and stalled the phone-lane game server for seconds at a time (the owner's connection dropped). Run one at a time, they do not.
+- **Ask, don't run.** A session that needs `node_modules` in a new worktree, or needs one removed, sends the conductor the worktree path and the reason. The conductor replies when it is done; carry on with other work meanwhile.
+- **Cheapest first.** If an existing worktree has the same `pnpm-lock.yaml` (same hash), the conductor junctions its `node_modules` in (seconds, no I/O); fine for typecheck, lint and vitest. A real install runs only for a changed lockfile or when a dev server / Playwright run needs its own `node_modules` (Vite keeps its dep cache inside `node_modules`, so two worktrees sharing one would clash). Real installs go through `pnpm heavy run --kind other`, frozen lockfile, `--prefer-offline` from the shared store.
+- **Deleting a worktree with a junctioned `node_modules`:** remove the junction FIRST (`(Get-Item node_modules).Delete()` in PowerShell), never `rm -r` or robocopy through it: either would empty the shared install it points at.
+- **Deletions run one at a time** at low priority, queued like any heavy job.
+
 ## NEVER build a parallel system (standing user directive)
 
 Owner: "NEVER build a parallel system." When a feature needs something the game already does (AI pilots and tactics, ship drawing, an entity type, a fire path, a UI surface), EXTEND that system with the hooks it needs. Never write a sibling next to it, however much easier or "safer for its tests" that looks. (A sibling `WingmanBehaviour` once lacked the NPC dogfight work and drew ships differently; the owner had never been asked.)
