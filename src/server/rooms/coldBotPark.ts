@@ -44,3 +44,27 @@ export function takeParkedBots(sectorKey: string): ParkedBot[] {
   parked.delete(sectorKey);
   return bots;
 }
+
+/** Cold sectors C10a — one ship arrives in a cold sector (a convoy hauler
+ *  entering it): added to its park, replacing a ship of the same id. */
+export function parkBot(sectorKey: string, bot: ParkedBot): void {
+  const list = (parked.get(sectorKey) ?? []).filter((b) => b.botId !== bot.botId);
+  list.push(bot);
+  parked.set(sectorKey, list);
+}
+
+/** A ship parked in a cold sector, or undefined. */
+export function parkedBot(sectorKey: string, botId: string): ParkedBot | undefined {
+  return parked.get(sectorKey)?.find((b) => b.botId === botId);
+}
+
+/** One ship leaves a cold sector's park (a hauler flying out); undefined when
+ *  it is not there. */
+export function takeParkedBot(sectorKey: string, botId: string): ParkedBot | undefined {
+  const list = parked.get(sectorKey);
+  const i = list?.findIndex((b) => b.botId === botId) ?? -1;
+  if (list === undefined || i < 0) return undefined;
+  const [bot] = list.splice(i, 1);
+  if (list.length === 0) parked.delete(sectorKey);
+  return bot;
+}

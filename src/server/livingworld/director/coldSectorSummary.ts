@@ -3,6 +3,10 @@
  * room. When a galaxy room leaves the room list it leaves its structure count
  * and who owns them; the drone count is its parked ships (`coldBotPark`). The
  * record goes when the sector's room comes back.
+ *
+ * C10a: it also keeps the sector's trade record and a `ColdSectorRoom` stand-in
+ * over it, so a convoy keeps trading with the sector while it is unloaded.
+ * The stand-in retires when a rebuild of the sector starts.
  */
 import { getSector } from '../../../core/galaxy/galaxy.js';
 import { isSealedSectorKey } from '../../rooms/sealedSectors.js';
@@ -10,6 +14,9 @@ import { getSectorRooms } from '../../rooms/sectorRooms.js';
 import { parkedBotCount } from '../../rooms/coldBotPark.js';
 import type { SectorRoomList } from '../../rooms/SectorRoomList.js';
 import type { ListedSectorRoom } from '../../rooms/sectorRooms.js';
+import { ColdSectorRoom } from '../../rooms/coldSectorRoom.js';
+import { onSectorBuildStarting } from '../../rooms/sectorSaveBarrier.js';
+import type { HoldStore } from '../../cargo/HoldStore.js';
 
 export interface ColdSector {
   structures: number;
@@ -19,10 +26,18 @@ export interface ColdSector {
 
 export class ColdSectorSummary {
   private readonly cold = new Map<string, ColdSector>();
+  private readonly standIns = new Map<string, ColdSectorRoom>();
+  private readonly roomListeners: Array<(key: string) => void> = [];
+  /** Set by the economy boot (`tradeWith`); no stand-ins without it. */
+  private holds: (() => HoldStore) | null = null;
 
-  constructor(list: SectorRoomList<ListedSectorRoom> = getSectorRooms()) {
-    list.onAdd((key) => { this.cold.delete(key); });
+  constructor(
+    list: SectorRoomList<ListedSectorRoom> = getSectorRooms(),
+    buildStarting: (fn: (key: string) => void) => void = onSectorBuildStarting,
+  ) {
+    list.onAdd((key) => { this.cold.delete(key); this.retire(key); });
     list.onRemove((key, room) => { this.record(key, room); });
+    buildStarting((key) => { this.retire(key); });
   }
 
   private record(key: string, room: ListedSectorRoom): void {
@@ -34,6 +49,38 @@ export class ColdSectorSummary {
       owners.set(r.owner, (owners.get(r.owner) ?? 0) + 1);
     }
     this.cold.set(key, { structures, owners });
+    const trade = room.coldTrade?.();
+    if (trade === undefined || this.holds === null) return;
+    this.standIns.set(key, new ColdSectorRoom(key, trade, this.holds()));
+    this.changed(key);
+  }
+
+  private retire(key: string): void {
+    if (this.standIns.delete(key)) this.changed(key);
+  }
+
+  private changed(key: string): void {
+    for (const fn of this.roomListeners) fn(key);
+  }
+
+  /** Keep a trade stand-in for each cold sector over `holds` (the boot's HoldStore). */
+  tradeWith(holds: () => HoldStore): void {
+    this.holds = holds;
+  }
+
+  /** The stand-in for cold sector `key` (none once a rebuild has started). */
+  room(key: string): ColdSectorRoom | undefined {
+    return this.standIns.get(key);
+  }
+
+  /** Every cold sector's stand-in, live. */
+  rooms(): ReadonlyMap<string, ColdSectorRoom> {
+    return this.standIns;
+  }
+
+  /** `fn(key)` runs when a sector's stand-in is made or retired. */
+  onColdRoom(fn: (key: string) => void): void {
+    this.roomListeners.push(fn);
   }
 
   /** Cold sectors by key (a key whose room is back is gone from here). */

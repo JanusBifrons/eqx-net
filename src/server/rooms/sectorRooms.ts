@@ -9,11 +9,14 @@
  */
 import type { TeleportRoom } from '../teleport/teleportRoom.js';
 import { SectorRoomList } from './SectorRoomList.js';
+import type { ColdTradeRecord } from '../cargo/tradeNetwork.js';
 
 /** What a listed room offers. Only SectorRoom joins, so the boot may read its
  *  views as SectorRoom maps. */
 export interface ListedSectorRoom {
   readonly teleportRoom: TeleportRoom;
+  /** C10a — what trade needs once the room is gone (`ColdSectorRoom`). */
+  coldTrade?(): ColdTradeRecord;
 }
 
 let _list: SectorRoomList<ListedSectorRoom> | null = null;
