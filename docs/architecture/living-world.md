@@ -182,8 +182,33 @@ the way down, because the tick-counted save does not run while asleep.
 A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
 with the asleep count.
 
-Known gaps until S4: production and other game-time work do not catch up
-on wake (time passes on the clock, the work does not happen), and a ship
+**Catch-up on wake (S4a).** The room records the game time when it falls
+asleep; on wake it owes `slept / pulseMs` grid pulses
+([pulseCatchUp.ts](../../src/server/rooms/pulseCatchUp.ts)), with the
+remainder carried to the next sleep. Every grid-pulse sub-step counts per
+pulse (fuel timers, production cycles, mining and research amounts,
+teleporter unloads), so running the missed pulses is exact: no formula of
+its own. The grid tick runs up to 30 owed pulses before each normal pulse
+(`StructuresSliceSync.simulatePulse`: grid, production, teleporters, labs;
+no slice rebuild or broadcast per owed pulse), so a long debt spreads over
+a few game minutes instead of one hitch. At most 1 h of game time is owed;
+a longer sleep loses the rest. A sector with no structures owes nothing.
+Locks: `pulseCatchUp.test.ts`, `structuresSlice.catchUp.test.ts`.
+
+**Shields (S4b).** Shield regen counts server ticks, and the server tick
+stands still while asleep. On wake `ShieldHullRouter.catchUpShieldRegen`
+moves every last-damage tick back by the slept ticks (60 per game second),
+so the regen delay counts the sleep, then runs one regen pass worth those
+ticks: the same shield, restore event and collider reset as tick-by-tick
+regen. Lock: `ShieldHullRouter.catchUp.test.ts` (catch-up equals live).
+
+**Convoys (S5).** A convoy whose current sector is asleep does not fly:
+the leg takes the hauler's flying time at its top speed from where it
+stood, then the visit's one atomic `tradeTransfer` runs (no crane bay; a
+crane job in progress is cancelled). If the sector wakes mid-leg the hauler
+flies on from where it stood. Lock: `ConvoyDirector.test.ts`.
+
+Known gaps: energy pools do not catch up (they refill in seconds), and a ship
 spawned straight into a sleeping room (not through a transit, which
 `inbound` wakes) sits frozen until something wakes the room.
 Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of

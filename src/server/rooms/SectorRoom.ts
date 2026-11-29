@@ -2598,6 +2598,7 @@ export class SectorRoom extends Room<SectorState> {
       startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
       armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick()))],
       canSleep: () => this.sectorKey !== null && this.clients.length === 0,
+      gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
     this.sectorSleep.start();
     logger.info('SectorRoom created');
@@ -2611,6 +2612,8 @@ export class SectorRoom extends Room<SectorState> {
     if (!asleep) { this.sectorSleep?.wake(); return false; }
     return this.sectorSleep?.sleep() ?? false;
   }
+  /** ConvoyRoom (S5): asleep, so convoys trade without flying. */
+  isSectorAsleep(): boolean { return this.sectorSleep?.isAsleep ?? false; }
 
   // ── Phase 6a — playerId → shipInstanceId indirection ──────────────────────
 

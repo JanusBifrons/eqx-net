@@ -9,7 +9,8 @@
  * stepping (`SET_PAUSED`), and its structure grid + turret timers are
  * cancelled. The room itself stays: ships, structures and records are kept
  * as they are, so a wake is instant and nothing is rebuilt. Time still
- * passes on the game clock; catching up on it is S4.
+ * passes on the game clock: on wake the room is told how much game time it
+ * slept (`onWake`) and owes the missed grid pulses (S4, `pulseCatchUp.ts`).
  *
  * A room with any connected client never sleeps (a pending-join hull is not
  * yet "present" to `playerCount()`, and its activation runs in `update()`).
@@ -36,6 +37,10 @@ export interface SectorSleepDeps {
   canSleep(): boolean;
   /** Save the sector snapshot (galaxy rooms only). */
   persist(): void;
+  /** The room's game clock (`gameClock.now()`). */
+  gameNow(): number;
+  /** Woken after `sleptGameMs` of game time asleep: owe the missed work (S4). */
+  onWake(sleptGameMs: number): void;
 }
 
 /** The one room method the driver calls (`SectorRoom.setSectorAsleep`). */
@@ -88,6 +93,7 @@ export class SectorSleep {
   private timers: readonly GameTimer[] = [];
   private asleep = false;
   private disposed = false;
+  private sleptAtGameMs = 0;
 
   constructor(private readonly deps: SectorSleepDeps) {}
 
@@ -107,6 +113,7 @@ export class SectorSleep {
     this.deps.stopTicks();
     this.cancelTimers();
     this.deps.post(PAUSE);
+    this.sleptAtGameMs = this.deps.gameNow();
     this.asleep = true;
     return true;
   }
@@ -118,6 +125,7 @@ export class SectorSleep {
     this.deps.post(RESUME);
     this.timers = this.deps.armTimers();
     this.deps.startTicks();
+    this.deps.onWake(this.deps.gameNow() - this.sleptAtGameMs);
   }
 
   dispose(): void {

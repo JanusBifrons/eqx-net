@@ -129,6 +129,7 @@ value is superseded, move its row to [History](#history). Values were checked ag
 | Recent-combat window | 5 min sliding | `RECENT_COMBAT_WINDOW_MS`, `src/server/rooms/RecentCombatLog.ts` | Galaxy-map combat icon, roam avoidance | `RecentCombatLog.test.ts` |
 | Named elites | 2 alive; respawn 8 min | `MAX_ELITES`, `ELITE_RESPAWN_MS`, `src/server/livingworld/EliteDirector.ts` | Elite population ([bounties-and-events](../features/bounties-and-events.md)) | `tests/integration/sectorRoom/eliteDirector.test.ts` |
 | Robot sector control | pressure −100..100; claim at 60, release at 20; 1.5 per s | `CONTROL_MAX`, `CLAIM_AT`, `RELEASE_AT`, `PRESSURE_RATE_PER_S`, `src/core/territory/sectorControl.ts` | Robot territory ([robot-territory](../features/robot-territory.md)) | `sectorControl.test.ts` |
+| Sleep catch-up | ≤ 3600 owed grid pulses (1 h game time); 30 owed pulses per grid pulse | `SLEEP_CATCHUP_MAX_PULSES`, `SLEEP_CATCHUP_PULSES_PER_TICK`, `src/server/rooms/pulseCatchUp.ts` | Work a woken sector replays; hitch per grid pulse while catching up | `pulseCatchUp.test.ts` |
 
 ### Cargo and economy ([loot-and-cargo](../features/loot-and-cargo.md), [economy-and-trade](economy-and-trade.md))
 

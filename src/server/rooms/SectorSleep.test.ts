@@ -4,7 +4,8 @@ import { SectorSleep, SectorSleepDriver, isSectorSleepEnabled, type SleepableRoo
 function setup(canSleep = true) {
   const log: string[] = [];
   let armed = 0, cancelled = 0;
-  const state = { canSleep };
+  const state = { canSleep, gameMs: 0 };
+  const woke: number[] = [];
   const s = new SectorSleep({
     startTicks: () => log.push('start'),
     stopTicks: () => log.push('stop'),
@@ -12,8 +13,10 @@ function setup(canSleep = true) {
     post: (c) => log.push(`${c.type}:${(c as { paused: boolean }).paused}`),
     canSleep: () => state.canSleep,
     persist: () => log.push('persist'),
+    gameNow: () => state.gameMs,
+    onWake: (ms) => { woke.push(ms); },
   });
-  return { s, log, state, timers: () => ({ armed, cancelled }) };
+  return { s, log, state, woke, timers: () => ({ armed, cancelled }) };
 }
 
 describe('SectorSleep', () => {
@@ -36,6 +39,17 @@ describe('SectorSleep', () => {
     expect(log).toEqual(['SET_PAUSED:false', 'start']);
     expect(timers().armed).toBe(4);
     expect(s.isAsleep).toBe(false);
+  });
+
+  it('wake reports the game time slept (S4 catch-up)', () => {
+    const { s, state, woke } = setup();
+    s.start();
+    state.gameMs = 1_000;
+    s.sleep();
+    state.gameMs = 61_500;
+    s.wake();
+    s.wake();
+    expect(woke).toEqual([60_500]);
   });
 
   it('sleep and wake are idempotent', () => {
