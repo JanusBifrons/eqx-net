@@ -20,7 +20,7 @@
  */
 import type { RenderMirror } from '../../core/contracts/IRenderer.js';
 import type { RendererFeedback } from '../../core/contracts/render/RendererFeedback.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import { turretFireCrossesWall } from './fenceFireHint.js';
 import { placementRejectionNotice } from '../../core/structures/placementRules.js';
 import { EMPTY_RADAR_INSETS, type RadarInsets } from '../../shared-types/settings/radar.js';
@@ -44,8 +44,8 @@ const BELOW_GHOST_PX = 10;
  *  0 scale (before the first frame) ⇒ just the gap. Alloc-free. */
 export function belowGhostPx(kind: string | null, viewHalf: number, winW: number, winH: number): number {
   if (kind === null || !(viewHalf > 0)) return BELOW_GHOST_PX;
-  const { w, h } = getStructureKind(kind).footprint;
-  return (Math.max(w, h) / 2) * (Math.max(winW, winH) / 2 / viewHalf) + BELOW_GHOST_PX;
+  const { hw, hh } = structureFootprintHalf(kind);
+  return Math.max(hw, hh) * (Math.max(winW, winH) / 2 / viewHalf) + BELOW_GHOST_PX;
 }
 
 /** Screen px kept between the hint block and the screen edge. */

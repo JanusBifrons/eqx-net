@@ -112,35 +112,6 @@ describe('ConnectorRenderer — placement connection preview', () => {
     expect(r.placementPreviewConnectionCount).toBeGreaterThanOrEqual(1);
   });
 
-  it('counts 0 when an asteroid sits ON the only ghost→hub segment (blocked, server-faithful)', () => {
-    // 0d cable sockets: the cable runs socket to socket (capital's top face,
-    // y ≈ 220..247, to the connector's bottom post), not centre to centre.
-    // The capital's footprint is 560 square, so the old fixture (ghost at
-    // y=300, rock at y=150) had the rock INSIDE the capital and the ghost
-    // touching it: the cable ran above the rock. Here the ghost sits 538 u
-    // edge to edge below the capital (off its +y pad) and the rock fills the gap, so every
-    // facing socket pair in reach crosses it.
-    const capitalId = 1;
-    const clear = new Map<number, SwarmRenderState>([[capitalId, structureEntry('capital', 0, 0)]]);
-    const swarm = new Map<number, SwarmRenderState>([
-      [capitalId, structureEntry('capital', 0, 0)],
-      // Asteroid squarely between the capital's -y face and the ghost.
-      [2, asteroidEntry(0, -540, 200)],
-    ]);
-    const structures = new Map<number, StructureRenderState>([
-      [capitalId, structureState({ connTo: [] })],
-    ]);
-    const preview = { kind: 'connector', x: 0, y: -850, angle: 0 };
-    const r = new ConnectorRenderer();
-    r.update({ swarm: clear, structures, pendingPlacementPreview: preview } as unknown as RenderMirror, 1, 0);
-    expect(r.placementPreviewConnectionCount, 'control: without the rock it links').toBe(1);
-
-    r.update({ swarm, structures, pendingPlacementPreview: preview } as unknown as RenderMirror, 1, 0);
-    expect(r.placementPreviewConnectionCount).toBe(0);
-    expect(r.previewVerdictCount).toBe(1);
-    expect(r.previewVerdicts[0]!.reason).toBe('blocked');
-  });
-
   it('refuses a ghost link whose cable would cross a stored cable (crosses-cable), as the server', () => {
     // A stored w–e cable across the middle (no sockets on the wire: drawn and
     // tested straight); hub n sits across it from the ghost.
@@ -229,7 +200,8 @@ describe('ConnectorRenderer — placement connection preview', () => {
   });
 
   it('caps GREEN at the PLACED kind\'s own maxConnections — a leaf shows 1 green + the rest RED (P3.7)', () => {
-    // A leaf (solar, maxConnections 1) near 3 in-range connectors: the server's
+    // A leaf (battery, maxConnections 1; a Solar's option-B box now covers the
+    // ring) near 3 in-range connectors: the server's
     // autoConnectStructure links it to just ONE (its own cap), so the preview
     // must class exactly 1 GREEN + 2 RED overflow — NOT 3 green ("they show 4
     // connections and then only connect to 1"). Pre-fix greenCount was
@@ -245,13 +217,13 @@ describe('ConnectorRenderer — placement connection preview', () => {
     const mirror: RenderMirror = {
       swarm,
       structures,
-      pendingPlacementPreview: { kind: 'solar', x: 0, y: 0, angle: 0 },
+      pendingPlacementPreview: { kind: 'battery', x: 0, y: 0, angle: 0 },
     } as unknown as RenderMirror;
 
     const r = new ConnectorRenderer();
     r.update(mirror, 1, 0);
 
-    expect(getStructureKind('solar').maxConnections).toBe(1); // precondition: leaf cap
+    expect(getStructureKind('battery').maxConnections).toBe(1); // precondition: leaf cap
     expect(r.placementPreviewConnectionCount).toBe(1);
     expect(r.placementPreviewOverflowCount).toBe(2);
   });

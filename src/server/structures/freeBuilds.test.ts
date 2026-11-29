@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { StructurePlacementSubsystem, type StructurePlacementHooks } from './StructurePlacementSubsystem.js';
 import { StructureGridSubsystem } from './StructureGridSubsystem.js';
 import { StructureRegistry, type StructureRecord } from './StructureRegistry.js';
+import { plateCentreWorldInto } from '../../core/hex/plates.js';
 
 function rig(freeBuild: boolean, crateHeld = false) {
   const registry = new StructureRegistry();
@@ -109,9 +110,12 @@ describe('freeBuilds — grid pulse', () => {
 
   it('a free Capital keeps its bank while a free blueprint builds beside it', () => {
     const r = rig(true);
+    r.registry.deck = true; // a deck room: the connector links over the plate edge
     const cap = r.registry.get(r.placement.place('alice', 'capital', 0, 0, { requirePacked: true, rot: 180 })!)!; // crane pad away from the link
     const bank = cap.minerals;
-    const bp = r.registry.get(r.placement.place('alice', 'connector', 0, 490, { requirePacked: true })!)!;
+    // The Capital anchors plate (0, 0); the connector anchors the next plate.
+    const at = plateCentreWorldInto(1, 0, { x: 0, y: 0 });
+    const bp = r.registry.get(r.placement.place('alice', 'connector', at.x, at.y, { requirePacked: true })!)!;
     expect(r.registry.connectionsOf(bp.id).length).toBeGreaterThan(0); // routed: a paid build would draw
     r.pulseUntil(() => bp.isConstructed);
     expect(bp.isConstructed).toBe(true);

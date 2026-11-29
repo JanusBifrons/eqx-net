@@ -1264,7 +1264,7 @@ export class SectorRoom extends Room<SectorState> {
     // create, so reject oversized seed arrays before they seed the sector.
     assertRoomSeedBounds(roomOpts as Record<string, unknown>);
     this.testMode = roomOpts.testMode ?? false;
-    this.state.deck = this.structureRegistry.deck = (this.testMode || roomOpts.sealed === true) && roomOpts.deck === true; // base-platforms flag (synced; client-suppliable, so testMode or a sealed room only; the registry feeds canConnect)
+    this.state.deck = this.structureRegistry.deck = true; // deck only 9: every room is a deck room (synced; the registry feeds canConnect)
     this.enforceHullGate = !this.testMode || roomOpts.enforceHullGate === true;
     this.launchCostsOn = this.testMode ? (roomOpts.launchCosts ?? LAUNCH_COSTS_ON) : LAUNCH_COSTS_ON;
     this.disableCollisionDamage = this.testMode && (roomOpts.disableCollisionDamage ?? false);
@@ -1946,7 +1946,7 @@ export class SectorRoom extends Room<SectorState> {
             'SELECT snapshot, created_at FROM game_snapshots WHERE sector_id = ? ORDER BY created_at DESC LIMIT 1',
           )
           .get(key) as { snapshot: string; created_at: number } | undefined,
-      logger,
+      logger, refundWallet: () => (paysRealCredits(this.sectorKey) ? getWallet() : null), // deck only P: wiped bases refund
     });
 
     // Per-client binary swarm packet broadcaster. Encodes the swarm
@@ -2592,7 +2592,7 @@ export class SectorRoom extends Room<SectorState> {
     // Ticks, grid pulse, turret timer, rock-field step, state patches and the inspector/fleet-panel refresh (real time): all paused while the sector sleeps (SectorSleep.ts, sleepTimers.ts).
     const armPatches = pausablePatches(this);
     this.sectorSleep = new SectorSleep({
-      startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
+      startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(), everyRealMs: realTimeEvery,
       armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick())),
         armPatches(), realTimeEvery(SELECTION_STATS_INTERVAL_MS, guarded('selection-stats-tick', () => { this.selectionStats.tick(); this.fleetHooks.fleetStatus.tick(); })), ...(this.cutField ? [this.cutField.armStep()] : [])],
       canSleep: () => this.sectorKey !== null && this.clients.length === 0,
@@ -3985,7 +3985,7 @@ export class SectorRoom extends Room<SectorState> {
     lingeringSlots: this.lingeringSlots, lingeringPoseCache: this.lingeringPoseCache, freeSlots: () => this.freeSlots,
     ownerlessShips: this.ownerlessShips, fleet: this.fleet, wingmen: () => this.wingmen, snapshotRestore: () => this.snapshotRestore,
     warpTravel: () => this.warpTravel, logger, postToWorker: (cmd) => this.postToWorker(cmd),
-    landingPoint: (pid, x, y, kind, skip) => this.landingPoint(pid, x, y, kind, skip), playerToUser: this.playerToUser,
+    landingPoint: (pid, x, y, kind, skip, parts) => this.landingPoint(pid, x, y, kind, skip, parts), playerToUser: this.playerToUser,
   });
 
   /**
@@ -4213,14 +4213,15 @@ export class SectorRoom extends Room<SectorState> {
    *  rocks with no body, blocking walls, and other players' ships and parked
    *  hulls (the pilot's own are not obstacles; `SectorObstacles.landing`).
    *  With `onlySkipShipId` (a fleet warp placing one of its hulls) the
-   *  owner's own ships and hulls ARE obstacles; only that ship is skipped. */
+   *  owner's own ships and hulls ARE obstacles; only that ship is skipped.
+   *  `solidParts`: a Capital is its solid parts (`SectorObstacles.landing`). */
   private landingPoint(
-    playerId: string, x: number, y: number, kind: string | undefined, onlySkipShipId?: string,
+    playerId: string, x: number, y: number, kind: string | undefined, onlySkipShipId?: string, solidParts?: boolean,
   ): { x: number; y: number } {
     const ownClear = kind ? tuningFor(kind).spawnClearance : 60;
     const { near, maxDistance } = landingReach(ownClear);
     const o = this.obstacles;
-    o.landing(playerId, x, y, near, onlySkipShipId);
+    o.landing(playerId, x, y, near, onlySkipShipId, solidParts);
     return nearestClearPoint(x, y, o.boxes, ownClear, maxDistance, o.circles, ownClear, o.walls);
   }
 

@@ -6,8 +6,11 @@ import { describe, expect, it } from 'vitest';
 import type { RenderMirror, SwarmRenderState } from '@core/contracts/IRenderer';
 import { pickEntityAt } from './pickEntity.js';
 import { resolveSelectable, type SelectableTarget } from './SelectionBracket.js';
+import { structureHalfExtents } from '../../shared-types/structureKinds.js';
 
 const DEG = Math.PI / 180;
+/** The Solar's unturned half box (its live option-B parts' bbox). */
+const { hw: HW, hh: HH } = structureHalfExtents('solar', 0);
 
 function solar(angleDeg: number): SwarmRenderState {
   return {
@@ -29,36 +32,36 @@ function world(lx: number, ly: number, deg: number): { x: number; y: number } {
 describe('pickEntityAt: a 30° structure is its turned box', () => {
   it('hits the turned corner the axis box misses, and misses the axis corner', () => {
     const m = mirrorOf(solar(30));
-    const inTurned = world(330, 100, 30); // (235.8, 251.6): above the axis box's y 150
+    const inTurned = world(HW - 20, HH - 50, 30); // above the axis box's top
     expect(pickEntityAt(inTurned.x, inTurned.y, m, 0)).toEqual({ id: 'swarm-7', kind: 'structure' });
-    expect(pickEntityAt(340, -140, m, 0)).toBeNull(); // inside the axis box, off the turned one
+    expect(pickEntityAt(HW - 10, -(HH - 10), m, 0)).toBeNull(); // inside the axis box, off the turned one
   });
   it('the slop grows the turned box', () => {
     const m = mirrorOf(solar(30));
-    const p = world(360, 0, 30); // 10 past the end
+    const p = world(HW + 10, 0, 30); // 10 past the end
     expect(pickEntityAt(p.x, p.y, m, 0)).toBeNull();
     expect(pickEntityAt(p.x, p.y, m, 12)).not.toBeNull();
   });
   it('quarter turns keep the axis box', () => {
-    expect(pickEntityAt(340, -140, mirrorOf(solar(0)), 0)).not.toBeNull();
-    expect(pickEntityAt(140, -340, mirrorOf(solar(90)), 0)).not.toBeNull();
-    expect(pickEntityAt(340, -140, mirrorOf(solar(90)), 0)).toBeNull();
+    expect(pickEntityAt(HW - 10, -(HH - 10), mirrorOf(solar(0)), 0)).not.toBeNull();
+    expect(pickEntityAt(HH - 10, -(HW - 10), mirrorOf(solar(90)), 0)).not.toBeNull();
+    expect(pickEntityAt(HW - 10, -(HH - 10), mirrorOf(solar(90)), 0)).toBeNull();
   });
 });
 
 describe('resolveSelectable: the bracket frames a 30° structure by its turned bound', () => {
   const out: SelectableTarget = { x: 0, y: 0, r: 0, hw: 0, hh: 0 };
-  it('30°: the bound of the turned 350 × 150 box', () => {
+  it('30°: the bound of the turned box', () => {
     expect(resolveSelectable(mirrorOf(solar(30)), 'swarm-7', out)).toBe(true);
     const c = Math.cos(30 * DEG), s = Math.sin(30 * DEG);
-    expect(out.hw).toBeCloseTo(c * 350 + s * 150, 6);
-    expect(out.hh).toBeCloseTo(s * 350 + c * 150, 6);
+    expect(out.hw).toBeCloseTo(c * HW + s * HH, 6);
+    expect(out.hh).toBeCloseTo(s * HW + c * HH, 6);
   });
   it('quarter turns: the swapped axis box, as before', () => {
     resolveSelectable(mirrorOf(solar(90)), 'swarm-7', out);
-    expect([out.hw, out.hh]).toEqual([150, 350]);
+    expect([out.hw, out.hh]).toEqual([HH, HW]);
     resolveSelectable(mirrorOf(solar(0)), 'swarm-7', out);
-    expect([out.hw, out.hh]).toEqual([350, 150]);
+    expect([out.hw, out.hh]).toEqual([HW, HH]);
   });
 });
 
@@ -68,8 +71,8 @@ describe('placement ghost: quarter-turn-only kinds never take a 30° step', () =
     p.setPlacementRotationDeg(30);
     expect(p.placementRotationFor('shield_gate')).toBe(0);
     expect(p.placementRotationFor('solar')).toBe(30);
-    expect(p.cyclePlacementRotation(true, 'shield_gate')).toBe(90);
-    expect(p.cyclePlacementRotation(true, 'solar')).toBe(120);
+    expect(p.cyclePlacementRotation('shield_gate')).toBe(90);
+    expect(p.cyclePlacementRotation('solar')).toBe(120);
     p.setPlacementRotationDeg(0);
   });
 });

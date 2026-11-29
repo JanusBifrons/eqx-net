@@ -6,17 +6,13 @@ This page records what the structure system costs at that scale, and the budget 
 
 ## How it is measured (A0)
 
-**The lattice.** [`buildStructureLattice({n, seed, fence})`](../../src/core/structures/structureLattice.ts) builds a valid base of N structures. It measures the structure system at base scale and is the seed of the base generator:
-- a Capital at the centre;
-- a grid of Connector hubs (a vertical spine plus row chains);
-- 2–3 leaves per connector (a Solar / Battery / Cargo Bay / Turret mix, with Solars added until the base is powered);
-- a closed Shield Pylon fence, tapped into the row ends, with a gate per side (rot 0 top and bottom, 90 left and right), still checked against the real rules.
+**The lattice.** [`buildStructureLattice({n, seed, fence})`](../../src/core/structures/structureLattice.ts) builds a valid base of N bought buildings on the hex deck, as every base is: the buildings (a Solar / Battery / Cargo Bay / Turret mix, with Solars added until the base is powered) go to the base generator's own deck layout (`layDeckBase`, the dense per-plate cap). The Capital anchors the origin plate, Connectors anchor the rest, and `fence` rings the deck like a real fenced base (seam pylons, road gates, turrets on bastions outside). Plate anchors, fence and roads are extra (270 buildings make about 442 structures, 600 about 851); past `LATTICE_MAX_N` (800, one deck's worth) it throws.
 
-`structureLattice.test.ts` checks every placement and every link against the real `placementRejection` and `canConnect`, and checks that everything reaches the Capital.
+`structureLattice.test.ts` checks the base is whole, connected to the Capital, powered and fenced; every placement and link passes the player's deck `placementRejection` and `canConnect` inside `Builder`.
 
 **The room.** The testMode room option `scaleGrid {n, seed, fence}` seeds that lattice server-side, so it isn't limited by the 64-entry seed cap. It places structures with `skipAutoConnect` and applies the lattice's links through `connectExplicit`, which re-checks the real rule.
 
-**The measurement test.** [`tests/integration/sectorRoom/structureScale.measure.test.ts`](../../tests/integration/sectorRoom/structureScale.measure.test.ts) boots real rooms at N = 30 / 100 / 400 / 800 with 300 drones, then measures:
+**The measurement test.** [`tests/integration/sectorRoom/structureScale.measure.test.ts`](../../tests/integration/sectorRoom/structureScale.measure.test.ts) boots real rooms at N = 30 / 100 / 400 / 600 with 300 drones, then measures:
 - the grid pulse, turret tick and snapshot-slice rebuild, through `_internals`;
 - the structures slice packed with the real `@colyseus/msgpackr` encoder.
 
@@ -188,6 +184,8 @@ Measured at the citadel (456 structures incl. a fenced lattice) on the dev box.
 **Measurement note.** These A1 numbers were taken while another session ran a game server and a Playwright recording on the same machine (CPU ~64 %). The medians are noisy, so the locks are deterministic op counts and same-run A/B benches, not absolute times.
 
 ## History
+
+- Deck only 12b: the lattice is one deck base laid by `layDeckBase`; the row-and-spine grid layout is gone. N now counts bought buildings, not structures.
 
 > Moved from `src/server/CLAUDE.md`.
 

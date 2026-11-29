@@ -5,6 +5,9 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
+import { TELEPORT_TEST, TELEPORT_TEST_PREBUILT } from '../teleportTestLayout.js';
+import { TRADE_TEST_SPAWN } from '../scenarioLayouts.js';
+import { structureHalfExtents } from '../../../shared-types/structureKinds.js';
 
 /** v4 T1 — the owner the teleport-test room's base belongs to (the E2E joins
  *  as this id). Kept in sync with tests/e2e/teleporter.spec.ts. */
@@ -96,6 +99,8 @@ export function defineWorldRooms(gameServer: Server): void {
       testMode: true,
       droneCount: 0,
       asteroidConfig: [],
+      defaultSpawnX: TRADE_TEST_SPAWN.x,
+      defaultSpawnY: TRADE_TEST_SPAWN.y,
       maxClients: 4,
       tradeEnabled: true,
       seedStorageHold: { goods: { salvage: 120, alloy: 20 }, credits: 3000 },
@@ -108,7 +113,10 @@ export function defineWorldRooms(gameServer: Server): void {
   // C2/C3 break-in E2Es: a Capital owned by 'scenario' (a neutral owner, so its
   // cargo is locked to a visiting pilot) holding 7 alloy, a peaceful NPC fighter
   // beside the spawn, and breakInMs so a break-in resolves in under a second.
-  // A real sectorKey: cargo access needs the ship's roster row.
+  // A real sectorKey: cargo access needs the ship's roster row. The default
+  // spawn and the fighter sit 650 u south of the Capital's footprint: a default
+  // spawn inside it is nudged clear, out of cargo reach of a fighter left inside.
+  const breakInY = -(structureHalfExtents('capital', 0).hh + 650);
   gameServer
     .define('break-in-test', SectorRoom, {
       sectorKey: 'break-in-test',
@@ -117,16 +125,16 @@ export function defineWorldRooms(gameServer: Server): void {
       asteroidConfig: [],
       peacefulDrones: true,
       breakInMs: 800,
-      prebuiltStructures: [{ kind: 'capital', x: 0, y: 0 }],
+      prebuiltStructures: [{ kind: 'capital' }], // laid on the origin plate
       prebuiltStorageGoods: { alloy: 7 },
-      dronePoses: [{ kind: 'fighter', x: 260, y: -650, angle: 0 }],
+      dronePoses: [{ kind: 'fighter', x: 260, y: breakInY, angle: 0 }],
       defaultSpawnX: 0,
-      defaultSpawnY: -650,
+      defaultSpawnY: breakInY,
       maxClients: 4,
     })
     .filterBy(['testId']);
-  // v4 T1 — teleporters: a powered Capital with a teleporter on each side,
-  // paired at seed, owned by a fixed sentinel the E2E joins as (anonymous
+  // v4 T1 — teleporters: a powered Capital and two teleporters, laid on the
+  // deck by the base generator (deck only s5b), paired at seed, owned by a fixed sentinel the E2E joins as (anonymous
   // context + localStorage eqxPlayerId). Jump cycles run 10× fast and the grid
   // pulses every 100 ms, so a capacitor fills in a couple of seconds.
   const TELEPORT_TEST_OPTS = {
@@ -135,18 +143,12 @@ export function defineWorldRooms(gameServer: Server): void {
     asteroidConfig: [],
     peacefulDrones: true,
     structureGridPulseMs: 100,
-    prebuiltStructures: [
-      { kind: 'capital', x: 0, y: 0 },
-      { kind: 'connector', x: -600, y: 0 },
-      { kind: 'connector', x: 600, y: 0 },
-      { kind: 'teleporter', x: -1300, y: 0 },
-      { kind: 'teleporter', x: 1300, y: 0 },
-    ],
+    prebuiltStructures: TELEPORT_TEST_PREBUILT,
     prebuiltStructuresOwner: TELEPORT_TEST_OWNER,
     prebuiltStorageGoods: { alloy: 50 },
     pairTeleporters: true,
-    defaultSpawnX: 0,
-    defaultSpawnY: 900,
+    defaultSpawnX: TELEPORT_TEST.spawn.x,
+    defaultSpawnY: TELEPORT_TEST.spawn.y,
     maxClients: 4,
   };
   gameServer

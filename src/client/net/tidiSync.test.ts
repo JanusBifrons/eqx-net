@@ -31,23 +31,16 @@ describe('syncTidiFromRoom — unchanged rate', () => {
   });
 });
 
-/** Base-platforms room flag: the per-snapshot state read mirrors `state.deck`. */
-describe('syncTidiFromRoom — deck room flag', () => {
+/** Sandbox room flag: the per-snapshot state read mirrors `state.freeBuilds`
+ *  (every room is a deck room: `state.deck` is not mirrored). */
+describe('syncTidiFromRoom — freeBuilds room flag', () => {
   beforeEach(() => {
-    useUIStore.setState({ clockRate: 1, sectorAlert: null, deck: false });
+    useUIStore.setState({ clockRate: 1, sectorAlert: null, freeBuilds: false });
   });
 
-  it('mirrors state.deck into the store, absent = false', () => {
-    syncTidiFromRoom({ state: { clockRate: 1, deck: true } } as unknown as Room, null);
-    expect(useUIStore.getState().deck).toBe(true);
-    syncTidiFromRoom({ state: { clockRate: 1 } } as unknown as Room, null);
-    expect(useUIStore.getState().deck).toBe(false);
-  });
-
-  it('mirrors state.freeBuilds (sandbox) the same way', () => {
+  it('mirrors state.freeBuilds (sandbox), absent = false', () => {
     syncTidiFromRoom({ state: { clockRate: 1, freeBuilds: true } } as unknown as Room, null);
     expect(useUIStore.getState().freeBuilds).toBe(true);
-    expect(useUIStore.getState().deck).toBe(false);
     syncTidiFromRoom({ state: { clockRate: 1 } } as unknown as Room, null);
     expect(useUIStore.getState().freeBuilds).toBe(false);
   });

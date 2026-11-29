@@ -77,7 +77,7 @@ describe('which connector layer a deck link draws on', () => {
     const link = (a: number, b: number): void => { structures.get(a)!.connTo.push(b); structures.get(b)!.connTo.push(a); };
     if (fence) link(1, 2);
     if (cable) link(3, 4);
-    return { swarm, structures, deckPlates: { deck: true } } as unknown as RenderMirror;
+    return { swarm, structures } as unknown as RenderMirror;
   }
 
   function strokes(layer: Container): number {

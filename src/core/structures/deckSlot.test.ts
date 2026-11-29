@@ -21,6 +21,7 @@
 import { describe, expect, it } from 'vitest';
 import { STRUCTURE_KINDS_LIST } from '../../shared-types/structureKinds/catalogueOrder.js';
 import type { StructureKind } from '../../shared-types/structureKinds/types.js';
+import { HEX_CHAMBER_OUTER, isHexPadKind } from '../../shared-types/teleport.js';
 import { snapPlacementToDeck } from './deckPlacement.js';
 import { deckSlotOutline, rhombusCentroidInto, type DeckSnap } from '../hex/deckSnap.js';
 import { deckHexCentreInto, isPlateCentreHex } from '../hex/plates.js';
@@ -109,14 +110,17 @@ function polyRoom(box: P[], edges: Array<[P, P]>): number {
 function slotRoom(k: StructureKind, slot: Slot): number {
   const { w, h } = k.footprint;
   const e = SLOT_EDGES[slot];
+  // S7: the hex chamber's hull is a hex (inradius HEX_CHAMBER_OUTER), set on
+  // the deck at its 30° step, flat side to flat side; its box would poke out.
+  if (isHexPadKind(k.id)) return polyRoom(hexAt(0, 0).map(([x, y]) => [x * HEX_CHAMBER_OUTER / (FLAT / 2), y * HEX_CHAMBER_OUTER / (FLAT / 2)] as const), e);
   return Math.max(boxRoom(w / 2, h / 2, e), boxRoom(h / 2, w / 2, e));
 }
 
 const ORDER: readonly Slot[] = ['small', 'hex', 'plate'];
-/** The 800 u teleporter pads fit a hex with ~104 u room (short of 130).
- *  Plate is kept for the large teleporter + Ancients' gate, so they stay
- *  'hex' and are flagged here — an owner decision, not a silent force-fit. */
-const SHORT_ROOM: readonly string[] = ['teleporter', 'pocket_pad'];
+/** Kinds short of 130 u room in their slot (an owner decision, not a silent
+ *  force-fit). None since the one-hex chamber (S7: 131 u, hull hex in the deck
+ *  hex). */
+const SHORT_ROOM: readonly string[] = [];
 
 /** A small kind's footprint at the snapped centre + turn in rhombus `k` of
  * a deck hex that is not a plate centre (a connector there lays a plate).
@@ -159,6 +163,10 @@ describe('deckSlot (base platforms)', () => {
   it.each(STRUCTURE_KINDS_LIST.map((k) => [k.id, k] as const))(
     '%s fits its slot with >= 130 u room, and no smaller slot',
     (id, k) => {
+      // Structure shapes SCAP: the Capital's ring fortress FILLS its plate by
+      // design (its parts, not its 560 art box, are its shape);
+      // `capitalFortress.test.ts` checks every part sits on its own plate.
+      if (id === 'capital') { expect(k.deckSlot).toBe('plate'); return; }
       const room = slotRoom(k, k.deckSlot);
       if (SHORT_ROOM.includes(id)) {
         expect(k.deckSlot).toBe('hex');
@@ -186,8 +194,8 @@ describe('deckSlot (base platforms)', () => {
     },
   );
 
-  it('plate is only the large teleporter and the Ancients\' gate', () => {
+  it('plate is only the Capital, the large teleporter and the Ancients\' gate', () => {
     expect(STRUCTURE_KINDS_LIST.filter((k) => k.deckSlot === 'plate').map((k) => k.id))
-      .toEqual(['teleporter_large', 'alien_gate']);
+      .toEqual(['capital', 'teleporter_large', 'alien_gate']);
   });
 });
