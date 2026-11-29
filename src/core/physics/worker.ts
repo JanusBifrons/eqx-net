@@ -102,7 +102,7 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
   // This world's tick schedule (time scale stream): 60 × its game speed per
   // wall second, set by SET_TIME_SCALE. Pumped by the worker loop.
   let tickMs = tickPeriodMs(1);
-  let nextTickAt = performance.now();
+  let nextTickAt = performance.now(), paused = false;
   const schedule: CatchUpResult = { nextTickAt, dropped: 0 };
 
   const physics = await PhysicsWorld.create();
@@ -296,6 +296,7 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
         }
         break;
       }
+      case 'SET_PAUSED': paused = cmd.paused; if (!paused) nextTickAt = performance.now(); break;
       case 'SET_TIME_SCALE': {
         tickMs = tickPeriodMs(cmd.scale);
         break;
@@ -644,6 +645,7 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
   return {
     handle,
     pump: (now: number): number => {
+      if (paused) return Number.POSITIVE_INFINITY;
       if (now < nextTickAt) return nextTickAt;
       step();
       // Catch-up cap: more than 5 ticks behind (a GC pause, a starved host) jumps

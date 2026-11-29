@@ -161,6 +161,34 @@ reports sleepers at boot, then each awake↔asleep change with the awake
 count. S3 acts on it behind a flag (default off). Lock:
 `SectorAttention.test.ts`.
 
+### Sector sleep (empty-sectors plan, S3)
+
+`EQX_SECTOR_SLEEP=1` (default off) puts every galaxy sector that attention
+calls asleep to sleep ([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)).
+`SectorSleepDriver` re-applies the attention answer to each room on every
+control tick, so a refused sleep is retried. Asleep means:
+
+- the room leaves the shared tick pump (no `update()`, no snapshot encode,
+  no hit-check history);
+- its physics world stops stepping (worker `SET_PAUSED`; resume resets the
+  worker's next-tick time, so there is no catch-up burst);
+- the structure-grid and turret timers are cancelled, then re-armed on wake.
+
+The room, its ships, structures and records stay as they are, so a wake is
+instant. A room with any connected client refuses to sleep (a pending-join
+hull is not in `playerCount()` yet and activates in `update()`); `onJoin`
+wakes the room before the join handshake. The sector snapshot is saved on
+the way down, because the tick-counted save does not run while asleep.
+A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
+with the asleep count.
+
+Known gaps until S4: production and other game-time work do not catch up
+on wake (time passes on the clock, the work does not happen), and a ship
+spawned straight into a sleeping room (not through a transit, which
+`inbound` wakes) sits frozen until something wakes the room.
+Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of
+a core. Locks: `SectorSleep.test.ts`, `tests/integration/sectorRoom/sectorSleep.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live
