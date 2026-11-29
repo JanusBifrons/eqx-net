@@ -57,8 +57,12 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  →24 (structure shapes SCAP): CAPITAL becomes the ring fortress (radius
  *  396 → 1885; its footprint follows the parts, 3753 × 3425 u, the whole
  *  deck plate; `deckSlot` hex → plate, 60° deck turns). Not wiped: cables
- *  re-seat on restore (`socketReseat`) (`STRUCTURE_KIND_WIPES[24] = []`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 24;
+ *  re-seat on restore (`socketReseat`) (`STRUCTURE_KIND_WIPES[24] = []`).
+ *  →25 (structure shapes A-solar): SOLAR takes its option-B parts (the
+ *  array scaled to 0.8, two side panel wings, the inverter, the output gauge,
+ *  the spine and two arms joining them), footprint 700×300 → 1000×880: an
+ *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[25] = ['solar']`). */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 25;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

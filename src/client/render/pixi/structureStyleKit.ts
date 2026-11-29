@@ -8,7 +8,7 @@
  * Pure and deterministic (no Pixi). Pixi space (y down), centred on the
  * structure, in catalogue footprint units.
  */
-import { structureOutline, type StructureKindId } from '../../../shared-types/structureKinds.js';
+import { structureFootprintHalf, structureOutline, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, isHexPadKind, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
 import { HEX_CHAMBER_OUTER } from '../../../shared-types/teleportPadFloor.js';
 import { insidePoly } from '../art/raster.js';
@@ -100,6 +100,35 @@ const CAPITAL_FORTRESS_FRAME: Pt[] = (() => {
   const hw = CAPITAL_FORTRESS_FOOTPRINT.w / 2 + 1, hh = CAPITAL_FORTRESS_FOOTPRINT.h / 2 + 1;
   return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
 })();
+
+/** A kind's solid parts (`structureParts`) in pixi space when it has more
+ *  than one (a live option-B shape: the Shipyard's frame and corner wedges),
+ *  else none (its one part is the outline). Built once per kind. */
+const partsPxCache = new Map<string, readonly Pts[]>();
+export function partsPx(kindId: string): readonly Pts[] {
+  let hit = partsPxCache.get(kindId);
+  if (hit === undefined) {
+    const parts = structureParts(kindId);
+    hit = parts.length > 1 ? parts.map((p) => p.map((q) => [q.x, -q.y] as const)) : [];
+    partsPxCache.set(kindId, hit);
+  }
+  return hit;
+}
+
+/** Every polygon style art may fit in: the art frame, plus the kind's solid
+ *  parts (`partsPx`), so art can stand on a part outside the outline (the
+ *  Shipyard's wedges). A polygon must fit inside ONE of them. */
+export function artFramesPx(kindId: string, styleId: string): Pts[] {
+  return [artFramePx(kindId, styleId), ...partsPx(kindId)];
+}
+
+/** A style plan's footprint: the parts' bbox when the kind has several parts
+ *  (`structureFootprintHalf`, so the bake holds the wedges), else `fp`. */
+export function styleFootprint(kindId: string, fp: { w: number; h: number }): { w: number; h: number } {
+  if (kindId === 'capital' || partsPx(kindId).length === 0) return fp; // the Capital: `styleArtFootprint`
+  const { hw, hh } = structureFootprintHalf(kindId);
+  return { w: 2 * hw, h: 2 * hh };
+}
 
 /** Scale points about (cx, cy). */
 export function scalePts(pts: Pts, kx: number, ky = kx, cx = 0, cy = 0): Pt[] {
@@ -344,15 +373,21 @@ export function rng(seed: number): () => number {
   };
 }
 
+/** `pts` fits inside `c.frame` when set, else inside one of `artFramesPx`. */
+function fitsCtx(c: StyleCtx, pts: Pts): boolean {
+  if (c.frame) return fits(c.frame, pts, 0);
+  for (const f of artFramesPx(c.kindId, c.styleId)) if (fits(f, pts, 0)) return true;
+  return false;
+}
 export function poly(c: StyleCtx, pts: Pts, color: number, mat: PolyOp['mat'], lift: number, bevel: number, extra?: Partial<PolyOp>): void {
-  if (pts.length >= 3 && fits(c.frame ?? artFramePx(c.kindId, c.styleId), pts, 0)) c.polys.push({ pts, color, mat, lift, bevel, ...extra });
+  if (pts.length >= 3 && fitsCtx(c, pts)) c.polys.push({ pts, color, mat, lift, bevel, ...extra });
 }
 export function glow(c: StyleCtx, pts: Pts, color: number, alpha = 1): void {
   poly(c, pts, color, 'glow', -0.8, 1, { alpha });
 }
 /** A small hard work lamp, only where it lands on the structure. */
 export function lamp(c: StyleCtx, x: number, y: number, r: number, color = LAMP_AMBER): void {
-  if (polyEdgeDist(artFramePx(c.kindId, c.styleId), x, y) > r * 0.5) c.lit(x, y, r, color);
+  if (artFramesPx(c.kindId, c.styleId).some((f) => polyEdgeDist(f, x, y) > r * 0.5)) c.lit(x, y, r, color);
 }
 
 // ── Engineered parts ───────────────────────────────────────────────────────
@@ -445,14 +480,13 @@ export function wornStripe(c: StyleCtx, pts: Pts, ang: number, off: number, w: n
   let lo = Infinity, hi = -Infinity;
   for (const [x, y] of band) { const s = x * tx + y * ty; lo = Math.min(lo, s); hi = Math.max(hi, s); }
   const r = rng(c.seed * 104729 + salt);
-  const out = artFramePx(c.kindId, c.styleId);
   let s = lo;
   while (s < hi - 2) {
     const len = Math.min(hi - s, 10 + r() * 26);
     const seg = clipHalf(clipHalf(band, tx, ty, s + len), -tx, -ty, -s);
     if (seg.length >= 3) {
       poly(c, seg, mixColor(c.accent, SLAB_DARK, 0.7), 'paint', 0.8, 0.8);
-      if (c.livery && fits(out, seg, 0)) c.bands.push({ ...polyBounds(seg), pts: seg });
+      if (c.livery && fitsCtx(c, seg)) c.bands.push({ ...polyBounds(seg), pts: seg });
     }
     s += len + 3 + r() * 7;
   }

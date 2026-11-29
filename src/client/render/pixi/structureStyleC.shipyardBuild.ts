@@ -25,7 +25,7 @@
 import { GraphicsContext, type Graphics } from 'pixi.js';
 import type { Rig } from '../../../core/articulation/rig.js';
 import {
-  SHIPYARD_BAY_COUNT, SHIPYARD_BAY_LEN, SHIPYARD_BUILD_BEATS, SHIPYARD_FIT_STAGES, SHIPYARD_FIT_X, SHIPYARD_HOIST_HALF, SHIPYARD_GANTRY_TRAVEL, SHIPYARD_HULL_BLOCK_XS, SHIPYARD_HULL_BLOCKS, SHIPYARD_HULL_HALF_L,
+  SHIPYARD_BAY_COUNT, SHIPYARD_BAY_LEN, SHIPYARD_BUILD_BEATS, SHIPYARD_BUILD_TICKS, SHIPYARD_FIT_STAGES, SHIPYARD_FIT_X, SHIPYARD_HOIST_HALF, SHIPYARD_GANTRY_TRAVEL, SHIPYARD_HULL_BLOCK_XS, SHIPYARD_HULL_BLOCKS, SHIPYARD_HULL_HALF_L,
   SHIPYARD_LIGHT_BAR_Y, SHIPYARD_LIGHT_HALF_L, SHIPYARD_LIGHT_HALF_T, shipyardBayKeel, shipyardBuildPlaying, shipyardHullHalfBeam,
   SHIPYARD_SLIP_X1, type ShipyardFitStage,
 } from '../../../core/articulation/rigs/heavyIndustry.js';
@@ -35,6 +35,7 @@ import { RECIPES, RECIPE_IDS } from '../../../shared-types/recipes.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
 import { LAMP_AMBER, LAMP_WHITE, SLAB_DARK, SOOT, STEEL } from './structureStyleKit.js';
 import type { RigRowClipMemo } from './structureRigLook.js';
+import { shipyardGaugeCells, shipyardGaugeContext } from './structureStyleC.shipyardGauges.js';
 
 /** The print line: the cyan of the restyle's live glass (the yard's
  *  headhouse panel), on a part still being printed and on its seams. */
@@ -226,7 +227,7 @@ function queuedContext(st: StructureRenderState | undefined, bay: number, queued
 
 // ── per-frame presentation ───────────────────────────────────────────────────
 
-const enum Show { None, Print, Light, Gantry, Hoist, Keel }
+const enum Show { None, Print, Light, Gantry, Hoist, Keel, Gauge }
 let showRig: Rig | null = null;
 let showOf: Uint8Array = new Uint8Array(0);
 /** Per part of `showRig`: a printed part's finished and printing art. */
@@ -251,7 +252,7 @@ function showKinds(rig: Rig): Uint8Array {
       printCtx[i] = shipyardPrintContext(id, true);
       showOf[i] = id.startsWith('hull-') || id.startsWith('fit-') ? Show.Print
         : id.startsWith('light-') ? Show.Light : id === 'gantry' ? Show.Gantry : id === 'gantry-hoist' ? Show.Hoist
-            : id === 'keel' ? Show.Keel : Show.None;
+            : id === 'keel' ? Show.Keel : id === 'bay-gauge' ? Show.Gauge : Show.None;
       if (id.startsWith('hull-')) { sweepX[i] = SHIPYARD_HULL_BLOCK_XS[Number(id.slice(5))] ?? 0; sweepHalf[i] = BLOCK_HALF; }
       else if (id.startsWith('fit-')) { sweepX[i] = SHIPYARD_FIT_X[id.slice(4) as ShipyardFitStage] ?? 0; sweepHalf[i] = FIT_RAMP; }
     }
@@ -375,6 +376,13 @@ export function shipyardPartShow(rig: Rig, i: number, value: number, st: Structu
     return;
   }
   const bay = st?.prodBay ?? 0;
+  if (kind === Show.Gauge) {
+    // Building (a clip plays): its bay fills by thirds; idle: no bay lit.
+    const lit = Number.isFinite(clipTicks) ? shipyardGaugeCells(clipTicks / SHIPYARD_BUILD_TICKS) : 0;
+    const want = shipyardGaugeContext(bay, lit, st?.prodQueued ?? 0);
+    if (g.context !== want) g.context = want;
+    return;
+  }
   if (kind === Show.Keel) {
     const q = st?.prodQueued ?? 0;
     const want = q > 0 ? queuedContext(st, bay, q) : shipyardKeelContext();

@@ -82,6 +82,8 @@ export {
   STRUCTURE_SOCKET_SPACING,
   STRUCTURE_SOCKET_OVERRIDES,
   SOCKET_OUTLINE_STYLE,
+  SOCKET_FREE_FACES,
+  structureSocketOutline,
   structureSockets,
   rotateStructureSocket,
   structureSocketToWorld,

@@ -48,7 +48,7 @@ describe('canConnect picks the cable socket pair (0d slice 4)', () => {
       const solar = real('s', 'solar', 0, 0, rot);
       for (let k = 0; k < 16; k++) {
         const ang = (k / 16) * Math.PI * 2;
-        const con = real('c', 'connector', Math.cos(ang) * 620, Math.sin(ang) * 620);
+        const con = real('c', 'connector', Math.cos(ang) * 900, Math.sin(ang) * 900);
         pick.a = pick.b = -2;
         expect(canConnect(solar, con, NONE, map(solar, con), undefined, pick), `rot ${rot} dir ${k}`).toEqual({ ok: true });
         const sa = sock(solar, pick.a), sb = sock(con, pick.b);

@@ -52,6 +52,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
     'alien_gate', 'pocket_pad', 'aa_quad_40mm', 'dp_mount_5in', 'coastal_casemate_8in', 'coastal_turret_11in',
     'coastal_barbette_16in', 'coastal_lindemann', 'siege_gun_80cm', 'territory_lock', 'road',
   ],
+  // →25 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
+  25: ['solar'],
 });
 
 export interface StructureMigration<T> {
