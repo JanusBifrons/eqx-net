@@ -111,7 +111,6 @@ describe('deck link flow pulses ride the seam path (base platforms slice 13)', (
     for (const sourceIsLo of [true, false]) {
       it(`${name}: every comet point lies on the seam (source ${sourceIsLo ? 'first' : 'last'})`, () => {
         const cache = new LinkCableCache();
-        cache.deck = true;
         const c = cache.get(1, pose(a), CABLE_NO_SOCKET, pose(b), CABLE_NO_SOCKET);
         expect(c.n).toBe(CABLE_CURVE_SEGMENTS + 1);
         const seam = seamPixi(a, b);
@@ -134,7 +133,6 @@ describe('deck link flow pulses ride the seam path (base platforms slice 13)', (
 
     it(`${name}: comets move at the same world speed as on a straight cable`, () => {
       const cache = new LinkCableCache();
-      cache.deck = true;
       const c = cache.get(1, pose(a), CABLE_NO_SOCKET, pose(b), CABLE_NO_SOCKET);
       const straight = makeLinkCable();
       fillStraight(straight, a.x, -a.y, b.x, -b.y);
@@ -148,14 +146,4 @@ describe('deck link flow pulses ride the seam path (base platforms slice 13)', (
       expect(deckStep).toBeCloseTo(straightStep, 6);
     });
   }
-
-  it('the same link off a deck keeps its ordinary (non-seam) cable', () => {
-    const [, a, b] = LINKS[0]!;
-    const cache = new LinkCableCache();
-    const c = cache.get(1, pose(a), CABLE_NO_SOCKET, pose(b), CABLE_NO_SOCKET);
-    const seam = seamPixi(a, b);
-    let off = 0;
-    for (let i = 0; i < c.n; i++) off = Math.max(off, polyDist(c.poly[i * 2]!, c.poly[i * 2 + 1]!, seam.pts, seam.n));
-    expect(off).toBeGreaterThan(1);
-  });
 });

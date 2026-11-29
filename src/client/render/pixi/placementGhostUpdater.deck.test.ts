@@ -25,9 +25,9 @@ function harness(chosen: [number, number] | null) {
   const ctx = createPlacementGhostCtx({ isTouch: false, input, feedback });
   ctx.camera = { center: { x: 0, y: 0 }, toScreen: (x: number, y: number) => ({ x, y }) } as unknown as Camera;
   ctx.shipContainer = new Container();
-  const mirror = (kind: string, x: number, y: number, deck: boolean, angle = 0, mirrored = false): RenderMirror => ({
+  const mirror = (kind: string, x: number, y: number, angle = 0, mirrored = false): RenderMirror => ({
     swarm: new Map(), structures: new Map(),
-    pendingPlacementPreview: { kind, x, y, angle, deck, mirror: mirrored },
+    pendingPlacementPreview: { kind, x, y, angle, mirror: mirrored },
   }) as unknown as RenderMirror;
   return { ctx, feedback, input, mirror };
 }
@@ -38,7 +38,7 @@ describe('placement ghost on a deck room', () => {
   for (const [kind, x, y] of [['connector', 137, -412], ['reactor', -905, 333], ['teleporter_large', 2210, 1777]] as const) {
     it(`${kind}: the ghost and the chosen point sit on the deck slot`, () => {
       const { ctx, feedback, input, mirror } = harness([x, y]);
-      updatePlacementGhost(mirror(kind, 0, 0, true), ctx);
+      updatePlacementGhost(mirror(kind, 0, 0), ctx);
       const s = snapOf(kind, x, y);
       expect(feedback.placementChosenWorldX).toBe(s.x);
       expect(feedback.placementChosenWorldY).toBe(s.y);
@@ -51,13 +51,13 @@ describe('placement ghost on a deck room', () => {
   it('a small building ghost is drawn at the snap facing, live and pending (slice 18)', () => {
     const { ctx, mirror } = harness([137, -412]);
     // The player holds a 90° turn; the small slot overrides it.
-    updatePlacementGhost(mirror('cargo_bay', 0, 0, true, Math.PI / 2), ctx);
+    updatePlacementGhost(mirror('cargo_bay', 0, 0, Math.PI / 2), ctx);
     const s = snapPlacementToDeck('cargo_bay', 137, -412, { x: 0, y: 0, q: 0, r: 0, rhombus: -1, slot: 'small', rot: -1 }, 90);
     expect(s.slot).toBe('small');
     expect(s.rot).not.toBe(90);
     expect(ctx.placementGhost!.rotation).toBeCloseTo(-(s.rot * Math.PI) / 180, 9);
     // The sent (pending) ghost at the snapped point keeps the same facing.
-    const m = mirror('cargo_bay', s.x, s.y, true, Math.PI / 2);
+    const m = mirror('cargo_bay', s.x, s.y, Math.PI / 2);
     m.pendingPlacementPreview!.pending = true;
     updatePlacementGhost(m, ctx);
     expect(ctx.placementGhost!.rotation).toBeCloseTo(-(s.rot * Math.PI) / 180, 9);
@@ -67,7 +67,7 @@ describe('placement ghost on a deck room', () => {
     const c = deckHexCentreInto(2, 1, { x: 0, y: 0 });
     const nx = c.x + DECK_HEX_FLAT * Math.cos(Math.PI / 3), ny = c.y + DECK_HEX_FLAT * Math.sin(Math.PI / 3);
     const { ctx, mirror } = harness([c.x + 30, c.y - 20]);
-    const m = mirror('road', 0, 0, true, Math.PI); // the held turn is ignored
+    const m = mirror('road', 0, 0, Math.PI); // the held turn is ignored
     m.structures!.set(7, {} as never);
     m.swarm!.set(7, { shipKind: 'road', x: nx, y: ny } as never);
     updatePlacementGhost(m, ctx);
@@ -78,30 +78,23 @@ describe('placement ghost on a deck room', () => {
     expect(armCount(arms)).toBe(2);
     expect(ctx.placementGhost!.roadArmsMask).toBe(arms);
     // A lone road shows its straight; another kind shows no carriageway.
-    updatePlacementGhost(mirror('road', 0, 0, true), ctx);
+    updatePlacementGhost(mirror('road', 0, 0), ctx);
     expect(ctx.placementGhost!.roadArmsMask).toBe(ROAD_STRAIGHT_MASK);
-    updatePlacementGhost(mirror('reactor', 0, 0, true), ctx);
+    updatePlacementGhost(mirror('reactor', 0, 0), ctx);
     expect(ctx.placementGhost!.roadArmsMask).toBe(-1);
   });
 
   it('the ahead-of-ship pose (no chosen point) snaps too', () => {
     const { ctx, feedback, mirror } = harness(null);
-    updatePlacementGhost(mirror('reactor', 501, -77, true), ctx);
+    updatePlacementGhost(mirror('reactor', 501, -77), ctx);
     expect(feedback.placementChosenWorldX).toBe(snapOf('reactor', 501, -77).x);
   });
 
-  it('deck off: no snap, no outline', () => {
-    const { ctx, feedback, mirror } = harness([137, -412]);
-    updatePlacementGhost(mirror('connector', 0, 0, false), ctx);
-    expect(feedback.placementChosenWorldX).toBe(137);
-    const slot = ctx.placementGhost!.children.find((c) => c !== ctx.placementGhost!.ahead && c !== ctx.placementGhost!.line);
-    expect(slot === undefined || slot.visible === false).toBe(true);
-  });
 
   it('the slot outline stays square to the deck under a turn and a mirror', () => {
     for (const [angle, mirrored] of [[0, false], [Math.PI / 2, false], [Math.PI, true], [-Math.PI / 2, true]] as const) {
       const { ctx, mirror } = harness([137, -412]);
-      updatePlacementGhost(mirror('reactor', 0, 0, true, angle, mirrored), ctx);
+      updatePlacementGhost(mirror('reactor', 0, 0, angle, mirrored), ctx);
       const g = ctx.placementGhost!;
       const slot = g.children[0]!;
       expect(slot.visible).toBe(true);
@@ -118,7 +111,7 @@ describe('placement ghost on a deck room', () => {
     const ring = plateHexes(1, 0)[2]!, rp = deckHexCentreInto(ring.q, ring.r, { x: 0, y: 0 });
     const widthAt = (x: number, y: number): number => {
       const { ctx, mirror } = harness([x, y]);
-      updatePlacementGhost(mirror('connector', 0, 0, true), ctx);
+      updatePlacementGhost(mirror('connector', 0, 0), ctx);
       const slot = ctx.placementGhost!.children[0]!;
       expect(slot.visible).toBe(true);
       return slot.getLocalBounds().width;

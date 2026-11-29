@@ -229,7 +229,6 @@ interface GateEntry {
 export class DeckApproachLights {
   private readonly entries = new Map<number, GateEntry>();
   private stamp = 0;
-  private deck = false;
   private plateVersion = 0;
   private readonly pt = new Float64Array(2);
   private nowMs = 0;
@@ -272,10 +271,8 @@ export class DeckApproachLights {
   /** Free gates not noted since the last call, size and strobe the rest at
    *  effect time `nowMs` (on-screen only: `bounds`, pixi space) and the
    *  `view`'s camera scale, then start a frame. */
-  frame(deck: boolean, plateVersion: number, nowMs: number, bounds: Float64Array | undefined, view?: ApproachView): void {
-    this.deck = deck;
+  frame(plateVersion: number, nowMs: number, bounds: Float64Array | undefined, view?: ApproachView): void {
     this.plateVersion = plateVersion;
-    if (!deck) this.stamp++; // off the deck: everything goes now
     this.entries.forEach(this.sweepFn);
     this.nowMs = nowMs;
     this.bounds = bounds;
@@ -288,7 +285,6 @@ export class DeckApproachLights {
 
   /** Structure `id` of kind `kindId` stands at game pose (x, y, angle) this frame. */
   note(id: number, kindId: string | undefined, x: number, y: number, angle: number): void {
-    if (!this.deck) return;
     let e = this.entries.get(id);
     if (kindId !== DECK_FENCE_GATE_KIND) { if (e !== undefined) this.drop(id, e); return; } // recycled id
     if (e === undefined) e = this.build(id);
