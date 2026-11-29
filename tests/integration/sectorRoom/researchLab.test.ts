@@ -2,7 +2,7 @@
  * Economy v2 W3 (plan peppy-jumping-pinwheel) — the RESEARCH LAB through a real
  * SectorRoom and the real `lab_query` / `lab_start` / `lab_cancel` messages.
  *
- * A pre-built, powered base (Capital + relays + 2 Solars + a Research Lab)
+ * A pre-built, powered base (Capital + 2 Solars + a Research Lab, laid on the deck)
  * owned by the pilot; blueprints sit in the Capital's hold.
  *  1. the panel view lists the base's blueprints by name, powered + connected;
  *  2. research takes the original out of storage, charges the wallet, advances
@@ -19,7 +19,6 @@ import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { getLabBoard, getWallet } from '../../../src/server/db/PersistenceWorker.js';
-import { SCENARIO } from '../../../src/server/rooms/scenarioLayouts.js';
 import type { BlueprintItem } from '../../../src/shared-types/items.js';
 import type { LabState } from '../../../src/shared-types/messages/labMessages.js';
 import { COMBINE_FEE, COMBINE_PULSES, copyFee, copyPulses, researchFee, researchPulses } from '../../../src/shared-types/research.js';
@@ -41,22 +40,19 @@ function bp(uid: string, over: Partial<BlueprintItem> = {}): BlueprintItem {
   return { uid, product: 'hull:gunship', kind: 'bpo', runs: null, material: 2, output: 30, research: 0, ...over };
 }
 
-const LAB_POSE = { x: 0, y: -720 };
-
 describe('SectorRoom integration — Research Lab (economy v2 W3)', () => {
   let harness: SectorTestHarness;
   const pid = randomUUID();
   beforeEach(async () => {
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
       prebuiltStructuresOwner: pid,
+      // Laid on the hex deck (kind-only entries → `prebuiltPoses`).
       prebuiltStructures: [
-        { kind: 'capital', ...SCENARIO.capital },
-        { kind: 'connector', ...SCENARIO.connectorN },
-        { kind: 'connector', ...SCENARIO.connectorS },
-        { kind: 'solar', ...SCENARIO.solarNE },
-        { kind: 'solar', ...SCENARIO.solarNW },
-        { kind: 'research_lab', ...LAB_POSE },
+        { kind: 'capital' },
+        { kind: 'solar' },
+        { kind: 'solar' },
+        { kind: 'research_lab' },
       ],
     });
   }, 15_000);

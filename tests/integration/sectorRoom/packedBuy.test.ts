@@ -25,11 +25,19 @@ import { quotePacked } from '../../../src/core/economy/market.js';
 import { CONSTRUCTION_PULSE_AMOUNT } from '../../../src/core/structures/structureGridConstants.js';
 import { hullBillValue, packBillValue } from '../../../src/shared-types/recipes.js';
 import type { ShipKindId } from '../../../src/shared-types/shipKinds.js';
-import { getStructureKind, type StructureKindId } from '../../../src/shared-types/structureKinds.js';
+import { getStructureKind, structureHalfExtentsInto, type StructureKindId } from '../../../src/shared-types/structureKinds.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
 
 const SECTOR = 'trade-test';
+
+/** A spot due south of the seeded Capital where `kind` clears its footprint
+ *  (read from the kinds' boxes, not hand-picked: the Capital's is big). */
+function southOfCapital(capital: { x: number; y: number }, kind: string): { x: number; y: number } {
+  const cap = structureHalfExtentsInto('capital', 0, { hw: 0, hh: 0 }).hh;
+  const mine = structureHalfExtentsInto(kind, 0, { hw: 0, hh: 0 }).hh;
+  return { x: capital.x, y: capital.y - (cap + mine + 100) };
+}
 
 async function until(pred: () => boolean, ms: number, label: string): Promise<void> {
   const end = Date.now() + ms;
@@ -89,7 +97,7 @@ describe('SectorRoom integration — buying + placing packed structures (economy
     cr.onMessage('notice', (m: { text: string }) => notices.push(m.text));
     const count = (): number => [...internal.structureRegistry.all()].length;
     const before = count();
-    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: -1600 });
+    cr.send('place_structure', { type: 'place_structure', kind: 'capital', ...southOfCapital(capital, 'capital') });
     await until(() => notices.some((t) => t.includes('Packed')), 3000, 'refusal notice');
     expect(count()).toBe(before);
     expect(notices.join(' ')).not.toContain('structure:');
@@ -111,7 +119,7 @@ describe('SectorRoom integration — buying + placing packed structures (economy
 
     // 4. Placing it now consumes the packed item; the build is prepaid.
     const minerals = capital.minerals;
-    cr.send('place_structure', { type: 'place_structure', kind, x: 0, y: -1600 });
+    cr.send('place_structure', { type: 'place_structure', kind, ...southOfCapital(capital, kind) });
     await until(() => count() === before + 1, 3000, 'placed');
     const placed = [...internal.structureRegistry.all()].find((s) => s.kind === kind)!;
     expect(placed.prepaid).toBe(true);
