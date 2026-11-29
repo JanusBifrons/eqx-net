@@ -62,26 +62,31 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  array scaled to 0.8, two side panel wings, the inverter, the output gauge,
  *  the spine and two arms joining them), footprint 700×300 → 1000×880: an
  *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[25] = ['solar']`).
- *  →26 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
+ *  →26 (structure shapes A-shipyard): the SHIPYARD's corner wedges are pulled
+ *  in to the yard, so an old yard could overlap on restore
+ *  (`STRUCTURE_KIND_WIPES[26] = ['shipyard']`).
+ *  →27 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
  *  CONNECTOR take their option-B parts (scaled to their deck slot), so their
- *  footprints grow (`STRUCTURE_KIND_WIPES[26]`; the connector wipe drops every
+ *  footprints grow (`STRUCTURE_KIND_WIPES[27]`; the connector wipe drops every
  *  saved cable network).
- *  →27 (structure shapes A-heavy): MINER and RECLAIMER shrink to 0.89 (core
- *  and parts) to keep the 150 u deck margin. A smaller footprint cannot
- *  overlap on restore and cables re-derive, so nothing is wiped
- *  (`STRUCTURE_KIND_WIPES[27] = []`).
- *  →28 (structure shapes S6, turrets + defence): Bolt Turret, Missile
+ *  →28 (structure shapes A-heavy): MINER and RECLAIMER shrink to 0.89 (core
+ *  and parts) to keep the 150 u deck margin: a smaller footprint cannot
+ *  overlap on restore and cables re-derive, so they are not wiped. The
+ *  ASSEMBLY_PLANT and DEEP_CORE_RIG follow their fp11 designs at 0.96 and
+ *  grow wider, so an old one could overlap on restore
+ *  (`STRUCTURE_KIND_WIPES[28] = ['assembly_plant', 'deep_core_rig']`).
+ *  →29 (structure shapes S6, turrets + defence): Bolt Turret, Missile
  *  Turret, Autocannon, 5" DP Mount, Mine Layer, 16" Barbette and Territory
  *  Lock take their option-B parts and footprints (several times larger), so
- *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[28]`; first keyed
- *  22, moved to 28 in the structure-shapes rechain, so 22 wipes nothing).
- *  →29 (structure shapes A-freight): FREIGHT_DOCK loses its `keepClear` pad
+ *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[29]`; first keyed
+ *  22, moved to 29 in the structure-shapes rechain, so 22 wipes nothing).
+ *  →30 (structure shapes A-freight): FREIGHT_DOCK loses its `keepClear` pad
  *  and goes option B (island, tubs, two cranes, hex apron); its footprint is
  *  the parts' bbox. A saved dock (or a structure on its old pad) could
- *  overlap on restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[29]`;
- *  first keyed 25, moved to 29 in the structure-shapes rechain).
+ *  overlap on restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[30]`;
+ *  first keyed 25, moved to 30 in the structure-shapes rechain).
  *  18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 29;
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 30;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

@@ -114,14 +114,16 @@ export {
  *  is the ring fortress (its break-up input changed; algorithm unchanged).
  *  v16 (structure shapes A-solar): the Solar's outer hull follows its
  *  option-B parts, so its break-up input changed (algorithm unchanged).
- *  v17 (structure shapes A-power): the reactor, battery bank, battery and
+ *  v17 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
+ *  in to the yard, so its break-up input changed (algorithm unchanged).
+ *  v18 (structure shapes A-power): the reactor, battery bank, battery and
  *  connector outer hulls follow their option-B parts.
- *  v18 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
+ *  v19 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
  *  to 0.89 and the assembly plant and deep core rig grow, so their break-up
  *  input changed (algorithm unchanged).
- *  v19 (structure shapes S6): the turrets + defence kinds' outer hull follows
+ *  v20 (structure shapes S6): the turrets + defence kinds' outer hull follows
  *  their option-B parts, so their break-up input changed (algorithm unchanged).
- *  v20 (structure shapes A-freight): the freight dock's outer hull follows its
+ *  v21 (structure shapes A-freight): the freight dock's outer hull follows its
  *  option-B parts (island, tubs, crane bases), so its break-up input changed
  *  (algorithm unchanged).
  *  v22 (structure shapes A-teleporter): the teleporter's and transit pad's

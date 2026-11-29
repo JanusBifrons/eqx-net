@@ -74,12 +74,13 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  32→33 (structure shapes Capital): the Capital ring fortress is live and anchors the origin plate itself (no Connector under it, `isPlateAnchorKind`); it fills that plate; a fenced deck lays inside plates until it has 2 gates (`growDeckFence.ts`).
  *  33→34 (deck only 10): the row layout is gone; every base grows on the deck (no `deck` option), so a call without options now gives the deck base.
  *  34→35 (deck only 10b): a gun that fires through an arc tries the hex turn facing away from the Capital first (it faced in at rotation 0); a fence seam whose wall line a placed box or pad crosses widens the deck as a blocked corner does.
- *  35→36 (structure-shapes A-solar): the Solar takes its option-B parts (1040×916), so every base with a Solar lays out differently.
- *  36→37 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints.
- *  37→38 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin); the assembly plant and deep core rig grow wider.
- *  38→39 (structure shapes S6): the turrets + defence kinds take their option-B footprints, so every base with a gun lays out differently.
- *  39→40 (structure shapes A-freight): the freight dock takes its option-B parts (island, tubs, crane bases), so every base with a dock lays out differently.
- *  →42 (structure shapes A-teleporter): the teleporter's walls end at its corner towers, so its box shrinks to 1164×1038 and every base with a transit teleporter lays out differently. */
+ *  35→36 (structure shapes A-solar): the Solar takes its option-B parts (1000×880 spine, arms and glass wings), so every base with a Solar lays out differently.
+ *  36→37 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled in to the yard and its sockets sit on its parts' outer hull, so every deck base with a Shipyard lays out differently.
+ *  37→38 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints.
+ *  38→39 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin); the assembly plant and deep core rig grow wider.
+ *  39→40 (structure shapes S6): the turrets + defence kinds take their option-B footprints, so every base with a gun lays out differently.
+ *  40→41 (structure shapes A-freight): the freight dock takes its option-B parts (island, tubs, crane bases), so every base with a dock lays out differently.
+ *  41→42 (structure shapes A-teleporter): the teleporter's and transit pad's walls end at their corner towers (their parts change, their footprint box does not), so bases with one re-grow. */
 export const BASE_GROWTH_VERSION = 42;
 
 /**
