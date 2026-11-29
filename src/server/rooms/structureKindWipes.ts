@@ -15,6 +15,8 @@
  * The next snapshot stamps the live version, so a wipe happens once.
  */
 
+import { isNpcOwner } from '../../shared-types/relations.js';
+
 /** Catalogue version → the structure kind ids whose record changed at it. */
 export type StructureKindWipes = Readonly<Record<number, readonly string[]>>;
 
@@ -65,4 +67,17 @@ export function migrateStructureRows<T extends { kind: string }>(
   if (!perKind) return { kept: [], wiped: rows.length, wholeSet: true };
   const kept = rows.filter((r) => !wiped.has(r.kind));
   return { kept, wiped: rows.length - kept.length, wholeSet: false };
+}
+
+/**
+ * Cold sectors C5a — after a per-kind wipe, drop every kept row of an NPC
+ * base that lost any row: its seeder then grows it whole from the seed (and
+ * restores its saved holds over fresh stock) instead of re-placing a base
+ * with the wiped kinds missing for good. Player rows are untouched.
+ */
+export function keepWholeNpcBases<T extends { owner: string }>(kept: readonly T[], all: readonly T[]): T[] {
+  const keptSet = new Set(kept);
+  const holed = new Set<string>();
+  for (const r of all) if (!keptSet.has(r) && isNpcOwner(r.owner)) holed.add(r.owner);
+  return holed.size === 0 ? [...kept] : kept.filter((r) => !holed.has(r.owner));
 }

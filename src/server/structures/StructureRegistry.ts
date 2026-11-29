@@ -19,6 +19,7 @@ import type { SavedDoor } from '../../core/structures/gateLogic.js';
 import { noteBaseFall, orphanBaseOnCapitalLoss } from './ownerlessBase.js';
 import { isNpcOwner } from '../../shared-types/relations.js';
 import { PlateSet } from '../../core/hex/plateSet.js';
+import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 
 export interface StructureRecord {
   /** Swarm entity id (also the binary-wire id). */
@@ -299,6 +300,25 @@ export class StructureRegistry {
       const rec = this.byId.get(id);
       if (rec && this.plates.anchorOwner(id) !== rec.owner) this.plates.upsert(id, rec.owner, rec.kind, rec.x, rec.y);
     }
+  }
+
+  /** Cold sectors C5a — an NPC base's saved pieces, by owner, set aside at
+   *  hydrate for its seeder (`seedGalaxyBase` re-places them on the base's
+   *  own grown graph). Consumed once at boot seeding. */
+  readonly savedNpcRows = new Map<string, SectorSnapshotStructure[]>();
+
+  /** Hydrate: set an NPC-owned saved row aside for its base's seeder. */
+  stashSavedNpcRow(row: SectorSnapshotStructure): void {
+    const list = this.savedNpcRows.get(row.owner);
+    if (list) list.push(row);
+    else this.savedNpcRows.set(row.owner, [row]);
+  }
+
+  /** The saved rows of `owner`'s base (removed from the stash), or none. */
+  takeSavedNpcRows(owner: string): SectorSnapshotStructure[] {
+    const rows = this.savedNpcRows.get(owner) ?? [];
+    this.savedNpcRows.delete(owner);
+    return rows;
   }
 
   /** Hydrate: the saved `fallenBases` (unvalidated JSON; non-`npc:` dropped). */

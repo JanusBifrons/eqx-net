@@ -16,7 +16,9 @@
  *    fuel, munitions for ammo turrets, and inputs for its processors.
  *
  * Then the real systems run: power, batteries, fence, turrets, production.
- * NPC structures are not persisted (B2); a restart regenerates from the seed.
+ * Cold sectors C5a: a base's pieces are saved in the sector snapshot. A
+ * rebuild regrows the same layout and re-places only the saved survivors with
+ * their saved state (`savedBaseMatch`), so a rebuild never mints stock.
  * Each piece records its `originBase`; a base that fell (its pieces saved as
  * `none:` or captured) is never seeded again (capture 4E S6).
  */
@@ -39,7 +41,11 @@ import { fallenBaseOrigins } from '../structures/ownerlessBase.js';
 import type { GridObstacle, ObstacleBox } from '../../core/structures/Grid.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
 import type { Logger } from 'pino';
-import { chooseBaseSite, deckExtent, grownExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
+import type { StorageService } from '../cargo/StorageService.js';
+import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
+import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
+import { matchSavedBase } from './savedBaseMatch.js';
+import { baseSiteAt, chooseBaseSite, deckExtent, grownExtent, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import { galaxyBasePlan, type GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { pocketClearing, sectorSites } from '../../core/galaxy/sectorSites.js';
@@ -104,7 +110,11 @@ export interface NpcBaseHooks {
    *  rocks reaching `near` (macro terrain C5g). A generated edge whose line
    *  crosses one is rejected, as a player's link is. */
   getObstacles?(near: ObstacleBox): readonly GridObstacle[];
+  /** Saved holds and slots (cold sectors C5a). Absent ⇒ always fresh stock. */
+  storage?: SeedStorage;
 }
+
+type SeedStorage = Pick<StorageService, 'restore' | 'restorePad' | 'restoreSlot'>;
 
 export interface SeededNpcBase {
   owner: string;
@@ -146,8 +156,10 @@ export class NpcBaseSubsystem {
   }
 
   /** Place a base with its Capital (a deck base: its origin plate) at (spec.x, spec.y). `grown` may come from
-   *  `grow(spec)`; otherwise it is grown here. */
-  seed(spec: NpcBaseSpec, grownIn?: GrownBase): SeededNpcBase {
+   *  `grow(spec)`; otherwise it is grown here. `saved` (cold sectors C5a:
+   *  placement index → saved row) re-places only those pieces, with their
+   *  saved state and no fresh stock. */
+  seed(spec: NpcBaseSpec, grownIn?: GrownBase, saved?: ReadonlyMap<number, SectorSnapshotStructure>): SeededNpcBase {
     const profile = this.profileOf(spec);
     const grown = grownIn ?? this.grow(spec);
     const owner = npcOwner(profile.ownerFaction, spec.baseId);
@@ -159,7 +171,8 @@ export class NpcBaseSubsystem {
 
     const ids: Array<string | null> = [];
     let rejectedPlace = 0;
-    for (const p of grown.placements) {
+    for (const [i, p] of grown.placements.entries()) {
+      if (saved && !saved.has(i)) { ids.push(null); continue; } // destroyed: stays gone
       const id = this.h.place(owner, p.kind, at.x + p.x, at.y + p.y, p.rot ?? 0);
       ids.push(id);
       if (id === null) {
@@ -200,6 +213,11 @@ export class NpcBaseSubsystem {
         rec.tpRules = { ...DEFAULT_TELEPORT_RULES, shipBoards: true };
         rec.tpToll = { ...NPC_LINK_TOLL };
       }
+      const row = saved?.get(i);
+      if (row && this.h.storage) {
+        applySavedStructureFields(rec, row, this.h.storage);
+        this.h.setHealth(id, row.health);
+      }
     }
 
     const nodes = buildGridNodes(this.h.registry);
@@ -222,8 +240,20 @@ export class NpcBaseSubsystem {
       if (!ia || !ib || !connectExplicit(this.h.registry, ia, ib, nodes, obstacles)) rejectedEdge++;
     }
     this.h.registry.topologyDirty = true;
-    this.stock(ids.filter((i): i is string => i !== null).map((i) => this.h.registry.get(i)!));
-    return { owner, grown, placed: grown.placements.length - rejectedPlace, rejectedPlace, rejectedEdge };
+    const recs = ids.filter((i): i is string => i !== null).map((i) => this.h.registry.get(i)!);
+    // C5a — saved stock is the base's stock; a fresh seed whose pieces still
+    // have saved holds (a fallback path) restores them rather than minting.
+    if (!saved && !this.restoreHolds(recs)) this.stock(recs);
+    return { owner, grown, placed: ids.length - rejectedPlace - (saved ? grown.placements.length - saved.size : 0), rejectedPlace, rejectedEdge };
+  }
+
+  /** Restore every piece's saved hold and slot; true when any row existed. */
+  private restoreHolds(recs: readonly StructureRecord[]): boolean {
+    const st = this.h.storage;
+    if (!st) return false;
+    let any = false;
+    for (const r of recs) { if (st.restore(r)) any = true; st.restoreSlot(r); }
+    return any;
   }
 
   /** Fill the base's storage with what it needs to run from the start. */
@@ -279,6 +309,8 @@ export interface NpcBaseSeedHost {
   sabF32(): Float32Array;
   structurePlacement(): Pick<StructurePlacementSubsystem, 'place'>;
   swarmHealth(): Pick<Map<string, number>, 'set'>;
+  /** Saved holds and slots (cold sectors C5a). */
+  storage(): SeedStorage;
   sectorKey(): string | null;
   evictSwarmEntity(rec: SwarmEntityRecord, opts: { broadcast: boolean; emitDestroyed: boolean }): void;
   structureGridTick(): void;
@@ -289,9 +321,9 @@ export interface NpcBaseSeedHost {
  * site that fits: clear of saved player structures and parked hulls (they
  * always win the space), on the fewest asteroids (those under the footprint
  * are cleared: the builders cleared the rock), as far from the spawn at the
- * origin as it fits. Not persisted: a restart regrows it from the seed,
- * unless it fell (capture 4E S6: the sector's saved `fallenBases`, and its
- * saved pieces carry `originBase`).
+ * origin as it fits. A saved base (cold sectors C5a) is rebuilt where it
+ * stood from its saved pieces; a base that fell (capture 4E S6) is never
+ * regrown, though its surviving saved pieces are put back.
  */
 export function seedGalaxyBase(h: NpcBaseSeedHost, sectorKey: string): void {
   // A sector holds one to three NPC bases (galaxyBasePlan); base 0 is the
@@ -302,6 +334,7 @@ export function seedGalaxyBase(h: NpcBaseSeedHost, sectorKey: string): void {
     place: (owner, kind, x, y, rot) => h.structurePlacement().place(owner, kind, x, y, { skipAutoConnect: true, rot }),
     setHealth: (id, hp) => h.swarmHealth().set(id, hp),
     getObstacles: (near) => h.obstacles.rocks(near),
+    storage: h.storage(),
   });
   const seededBases: SiteBox[] = [];
   // Capture 4E (S6) — a fallen (or captured) base never regrows.
@@ -311,15 +344,91 @@ export function seedGalaxyBase(h: NpcBaseSeedHost, sectorKey: string): void {
   // at the sector's outer base pocket, out in the system, not at home.
   const outer = SOLAR_SECTORS && plans.length >= 2 ? sectorSites(sectorKey).find((s) => s.kind === 'base') ?? null : null;
   plans.forEach((plan, i) => {
+    const at = outer && i === plans.length - 1 ? { x: outer.x, y: outer.y } : null;
+    const saved = h.structureRegistry.takeSavedNpcRows(npcOwner(plan.profile.ownerFaction, plan.baseId));
+    if (saved.length > 0) {
+      const box = seedSavedGalaxyBase(h, sectorKey, sector.features, plan, sub, saved, at);
+      if (box !== null) { seededBases.push(box); return; }
+    }
     if (fallen.has(npcOwner(plan.profile.ownerFaction, plan.baseId))) {
       h.logger.info({ sectorKey, baseId: plan.baseId }, 'npc base: fallen, not regrown');
       return;
     }
-    const at = outer && i === plans.length - 1 ? { x: outer.x, y: outer.y } : null;
     const box = seedOneGalaxyBase(h, sectorKey, sector.features, plan, sub, seededBases, at);
     if (box !== null) seededBases.push(box);
   });
+  for (const owner of h.structureRegistry.savedNpcRows.keys()) h.logger.warn({ sectorKey, owner }, 'npc base: saved pieces with no plan; dropped');
+  h.structureRegistry.savedNpcRows.clear();
   h.structureGridTick();
+}
+
+/** C5a — rebuild a saved galaxy base where it stood: the same grown layout,
+ *  only its saved survivors, with their saved state. Null when the saved rows
+ *  fit no placement (the layout changed): the caller seeds it fresh, and the
+ *  fresh seed restores saved holds instead of stocking. */
+function seedSavedGalaxyBase(
+  h: NpcBaseSeedHost, sectorKey: string, features: readonly SectorFeature[], plan: GalaxyBasePlan,
+  sub: NpcBaseSubsystem, saved: readonly SectorSnapshotStructure[], at: { x: number; y: number } | null,
+): SiteBox | null {
+  const { spec, grown, ext } = galaxyBaseLayout(h, sectorKey, features, plan, sub, at);
+  const match = matchSavedBase(grown.placements, saved);
+  if (match === null) {
+    h.logger.warn({ sectorKey, baseId: plan.baseId, saved: saved.length }, 'npc base: saved pieces match no layout; seeding fresh');
+    return null;
+  }
+  if (match.unmatched > 0) h.logger.warn({ sectorKey, baseId: plan.baseId, unmatched: match.unmatched }, 'npc base: saved pieces off the layout; dropped');
+  const { rocks, soft } = rockSites(h);
+  for (const i of baseSiteAt(match.at, ext, soft, SITE_MARGIN).overlapped) h.evictSwarmEntity(rocks[i]!, { broadcast: false, emitDestroyed: false });
+  const r = sub.seed({ ...spec, x: match.at.x, y: match.at.y }, grown, match.rows);
+  const fallen = fallenBaseOrigins(h.structureRegistry).has(r.owner);
+  if (plan.profile.role === 'military' && !fallen) addGarrisonPatrol(h, `${sectorKey}-${plan.baseId}`, r.owner, plan.profile.ownerFaction, plan.profile.tier, match.at.x, match.at.y);
+  h.logger.info({ sectorKey, baseId: plan.baseId, owner: r.owner, placed: r.placed, rejectedPlace: r.rejectedPlace, rejectedEdge: r.rejectedEdge, fallen }, 'galaxy npc base restored');
+  return footprintBox(match.at, ext);
+}
+
+/** Margin of rock cleared round a base's footprint. */
+const SITE_MARGIN = 250;
+
+/** A galaxy base's spec, grown layout and extent (pure growth; nothing placed). */
+function galaxyBaseLayout(
+  h: NpcBaseSeedHost, sectorKey: string, features: readonly SectorFeature[], plan: GalaxyBasePlan,
+  sub: NpcBaseSubsystem, at: { x: number; y: number } | null,
+): { spec: NpcBaseSpec; grown: GrownBase; ext: BaseExtent; clearing: FieldClearing | null } {
+  const { seed, profile } = plan;
+  const spec: NpcBaseSpec = {
+    baseId: plan.baseId, role: profile.role, tier: profile.tier, seed, x: 0, y: 0,
+    side: profile.ownerFaction, features: [...features], profile,
+  };
+  const clearing = galaxyBaseClearing(sectorKey, at);
+  const grown = sub.grow(spec, clearing !== null);
+  // A deck base reserves its whole deck (empty plates' floor too) and sits
+  // on a plate centre (base platforms 24).
+  const ext = h.structureRegistry.deck ? deckExtent(grown.placements) : grownExtent(grown.placements);
+  return { spec, grown, ext, clearing };
+}
+
+/** The sector's rocks and their circles, in one order. */
+function rockSites(h: NpcBaseSeedHost): { rocks: SwarmEntityRecord[]; soft: SiteCircle[] } {
+  const rocks: SwarmEntityRecord[] = [];
+  const soft: SiteCircle[] = [];
+  for (const rec of h.swarmRegistry.all()) {
+    if (rec.kind !== 0) continue;
+    const b = slotBase(rec.slot);
+    rocks.push(rec);
+    soft.push({ x: h.sabF32()[b + SLOT_X_OFF]!, y: h.sabF32()[b + SLOT_Y_OFF]!, r: rec.radius });
+  }
+  return { rocks, soft };
+}
+
+/** A base's footprint box, inflated by the gap a later base keeps (room for
+ *  its bastions, its minefield and traffic between the two). */
+function footprintBox(at: { x: number; y: number }, ext: BaseExtent): SiteBox {
+  return {
+    x: at.x + (ext.x0 + ext.x1) / 2,
+    y: at.y + (ext.y0 + ext.y1) / 2,
+    hw: (ext.x1 - ext.x0) / 2 + NPC_BASE_GAP,
+    hh: (ext.y1 - ext.y0) / 2 + NPC_BASE_GAP,
+  };
 }
 
 /** The rock-free clearing a galaxy base's pocket (home, or `at`) sits in, or
@@ -344,31 +453,16 @@ function seedOneGalaxyBase(
   at: { x: number; y: number } | null = null,
 ): SiteBox | null {
   const { seed, profile } = plan;
-  const spec: NpcBaseSpec = {
-    baseId: plan.baseId, role: profile.role, tier: profile.tier, seed, x: 0, y: 0,
-    side: profile.ownerFaction, features: [...features], profile,
-  };
-  const clearing = galaxyBaseClearing(sectorKey, at);
-  const grown = sub.grow(spec, clearing !== null);
+  const { spec, grown, ext, clearing } = galaxyBaseLayout(h, sectorKey, features, plan, sub, at);
   const hard: SiteBox[] = [...seededBases];
   for (const r of h.structureRegistry.all()) hard.push({ x: r.x, y: r.y, hw: r.halfW ?? r.radius, hh: r.halfH ?? r.radius });
   for (const p of h.lingeringPoseCache.values()) hard.push({ x: p.x, y: p.y, hw: 150, hh: 150 });
-  const rocks: SwarmEntityRecord[] = [];
-  const soft: SiteCircle[] = [];
-  for (const rec of h.swarmRegistry.all()) {
-    if (rec.kind !== 0) continue;
-    const b = slotBase(rec.slot);
-    rocks.push(rec);
-    soft.push({ x: h.sabF32()[b + SLOT_X_OFF]!, y: h.sabF32()[b + SLOT_Y_OFF]!, r: rec.radius });
-  }
-  // A deck base reserves its whole deck (empty plates' floor too) and sits
-  // on a plate centre (base platforms 24).
+  const { rocks, soft } = rockSites(h);
   const deck = h.structureRegistry.deck;
-  const ext = deck ? deckExtent(grown.placements) : grownExtent(grown.placements);
   const site = chooseBaseSite(ext, hard, soft, {
     // The home pocket (today's whole sector; the same bound when solar-system
     // sectors are off).
-    halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed,
+    halfExtent: HOME_POCKET_HALF_EXTENT, margin: SITE_MARGIN, step: sectorSpace(250), seed,
     ...(at ? { centreX: at.x, centreY: at.y } : {}),
     ...(clearing ? { within: clearing } : {}),
     ...(deck ? { deck: true } : {}),
@@ -385,15 +479,7 @@ function seedOneGalaxyBase(
     sectorKey, baseId: plan.baseId, tier: profile.tier, role: profile.role, owner: r.owner, x: Math.round(site.x), y: Math.round(site.y),
     placed: r.placed, rejectedPlace: r.rejectedPlace, rejectedEdge: r.rejectedEdge, asteroidsCleared: site.overlapped.length,
   }, 'galaxy npc base seeded');
-  // Later bases keep this far from this one's footprint (room for its
-  // bastions, its minefield and traffic between the two).
-  const gap = NPC_BASE_GAP;
-  return {
-    x: site.x + (ext.x0 + ext.x1) / 2,
-    y: site.y + (ext.y0 + ext.y1) / 2,
-    hw: (ext.x1 - ext.x0) / 2 + gap,
-    hh: (ext.y1 - ext.y0) / 2 + gap,
-  };
+  return footprintBox(site, ext);
 }
 
 /** v4 M2 — give a seeded garrison its patrol: corners from the base's

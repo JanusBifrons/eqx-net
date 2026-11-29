@@ -115,7 +115,7 @@ How each subsystem works (and its history) is in the "Server notes" section of t
 
 ## NPC bases, convoys and transit links
 
-- **Order:** galaxy bases seed after `hydrateFromSnapshot`, alien gates after the bases. NPC structures are regenerated, not persisted. `ConvoyDirector` runs on its 1 s loop; trade quotes via `TradeDirector.quote`.
+- **Order:** galaxy bases seed after `hydrateFromSnapshot`, alien gates after the bases. NPC bases are saved; a rebuild never mints stock. `ConvoyDirector` runs on its 1 s loop; trade quotes via `TradeDirector.quote`.
 - **Link teleporters** pair through `findLinkTwin`, never by position.
 - Full text and locks: [procedural-bases.md](../../docs/architecture/procedural-bases.md#server-implementation-notes), [economy-and-trade.md](../../docs/architecture/economy-and-trade.md#server-implementation-notes), [transit-hubs.md](../../docs/features/transit-hubs.md#server-implementation-notes), [military-bases.md](../../docs/features/military-bases.md#server-implementation-notes).
 

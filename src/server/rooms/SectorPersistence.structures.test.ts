@@ -207,13 +207,13 @@ describe('SectorPersistence — structures survive a server restart', () => {
     expect(rec.prodQueueRepeat).toBe(true);
   });
 
-  it('persist() skips NPC-owned structures (B2: NPC bases regenerate from their seed)', () => {
+  it('persist() saves NPC-owned structures too (cold sectors C5a: a rebuild restores them)', () => {
     const mine = makeStructure();
     const npc = makeStructure({ entityId: 'pstruct-8', owner: 'npc:traders:t1' });
     const { deps, readStored } = makeDeps([mine, npc], () => undefined);
     new SectorPersistence(deps).persist();
     const payload = JSON.parse(readStored()!.snapshot) as SectorSnapshotPayload;
-    expect(payload.structures!.map((r) => r.owner)).toEqual(['player-alice']);
+    expect(payload.structures!.map((r) => r.owner)).toEqual(['player-alice', 'npc:traders:t1']);
   });
 
   it('hydrate() hands the persisted structures back to the restore callback', () => {
