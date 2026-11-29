@@ -208,6 +208,21 @@ stood, then the visit's one atomic `tradeTransfer` runs (no crane bay; a
 crane job in progress is cancelled). If the sector wakes mid-leg the hauler
 flies on from where it stood. Lock: `ConvoyDirector.test.ts`.
 
+**Off-screen fights (S6a, resolver only; wired in S6c).** `livingworld/offscreenFight.ts`
+resolves a clash in a sleeping sector in rounds, from the same tables as a
+real fight: each mount's catalogue weapon (damage per cooldown + charge, at
+60 ticks a second) with `weaponTargetFactor` per layer (shield, then hull);
+tracking from the mount size (`MOUNT_SIZE_TUNING.radius`) against the target
+radius, so big guns miss fighters; retreat from the real morale dice (a
+`MoraleTracker` per ship, `rollMorale` with the kind's role weights: fall back
+sits out a few rounds, flee leaves the fight). Each attacker picks a random
+enemy each round; damage lands after everyone fired. Seeded, so a fight
+replays exactly. Its own knobs (round length, dice spread, tracking size,
+fall-back rounds, minimum fight length, duration multiplier, wreck and scrap
+shares) are the one table `OffscreenFightOptions.ts`; S6b calibrates it
+against real battle rooms. Shields do not regen inside a fight.
+Lock: `offscreenFight.test.ts`.
+
 Known gaps: energy pools do not catch up (they refill in seconds), and a ship
 spawned straight into a sleeping room (not through a transit, which
 `inbound` wakes) sits frozen until something wakes the room.
