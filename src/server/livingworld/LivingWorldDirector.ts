@@ -9,9 +9,8 @@
  * Limbo / reserveSeatFor / onJoin path cannot carry them.
  *
  * It composes:
- *   - the PURE `population` math (distribution / migration / respawn-sector /
- *     edge-pose, deterministic via injected `Rng`), via
- *     `director/HunterBotDistribution.ts`;
+ *   - the PURE `population` math (respawn-sector / edge-pose / hop distance,
+ *     deterministic via injected `Rng`);
  *   - a per-bot `BotTransitController` (the pure `TransitStateMachine`),
  *     orchestrated via `director/HunterBotWarpController.ts`;
  *   - the bot-record lifecycle (state machine, idempotent respawn),
@@ -534,6 +533,11 @@ export class LivingWorldDirector {
   /** Phase-4 P0 — clear an inbound player (arrival / cancel / abort). */
   clearIncomingPlayer(playerId: string, destSectorKey: string): void {
     this.incoming.clearIncomingPlayer(playerId, destSectorKey);
+  }
+
+  /** Empty-sectors S2 — destinations of every live inbound entry (body in `IncomingBanners`). */
+  forEachInboundSector(visit: (destSectorKey: string) => void): void {
+    this.incoming.forEachInboundSector(visit);
   }
 
   /** Replay what is still inbound to `destSectorKey` to a pilot who just arrived. */

@@ -163,4 +163,11 @@ export class IncomingBanners {
   replayIncomingTo(destSectorKey: string, send: (msg: WarpWarningEvent) => void): void {
     this.incoming.forEachInbound(destSectorKey, send);
   }
+
+  /** Empty-sectors S2 — call `visit` with the destination of every live
+   *  inbound entry (squad hops and player transits; may repeat a sector).
+   *  Control-tick cadence; iterates the tiny registry, allocates nothing. */
+  forEachInboundSector(visit: (destSectorKey: string) => void): void {
+    for (const e of this.incoming.all()) visit(e.destSectorKey);
+  }
 }

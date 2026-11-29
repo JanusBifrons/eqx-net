@@ -134,6 +134,33 @@ cycling sol-prime↔neighbours on the rigid control cadence). Regression
 lock: `livingWorldDirector.test.ts` → "does NOT evacuate the pack when
 the player connection briefly flaps".
 
+The occupancy distribution itself has since been retired; the dead
+`HunterBotDistribution` module was removed and its `playerStickyMs` map
+now lives in `SectorAttention` (below), same window, no new knob.
+
+### Sector attention (empty-sectors plan, S2)
+
+`SectorAttention` ([SectorAttention.ts](../../src/server/livingworld/SectorAttention.ts))
+answers "does this sector need full attention?" per galaxy sector, built
+**only** from trackers the game already has, strongest reason first:
+
+1. `players`: `room.playerCount() > 0` (active, alive, non-lingering);
+2. `recent-players`: a player was seen within `playerStickyMs` (covers a
+   mobile reconnect flap);
+3. `inbound`: any director's `IncomingRegistry` has an entry heading
+   there (squad hops and player transits, which stay registered until the
+   arrival's join handshake);
+4. `combat`: `room.recentCombat()` (the galaxy map's "fighting here" window).
+
+No reason ⇒ the sector could sleep; an unknown sector is always awake.
+It ticks first on the drone director's ~1.5 s control loop (never the
+60 Hz loop), allocation-free after the first tick. It is named
+"attention" because `sectorIdleEvaluator` already owns "idle" (snapshot
+suppression). S2 only **logs**: a full-fidelity `sector_attention` event
+reports sleepers at boot, then each awake↔asleep change with the awake
+count. S3 acts on it behind a flag (default off). Lock:
+`SectorAttention.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live
