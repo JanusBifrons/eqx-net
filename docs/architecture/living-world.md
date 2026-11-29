@@ -324,10 +324,12 @@ timetable fire finds it. Locks: `coldTeleporters.test.ts`,
 `teleportTwins.test.ts`.
 
 **Director spawns.** Every director spawn site (squad respawns, elites,
-flagship fleets, world events) reads its room through `spawnRoom`
+flagship fleets, world events, and the far end of every squad hop) reads its room through `spawnRoom`
 ([spawnRoom.ts](../../src/server/livingworld/spawnRoom.ts)): a cold sector
 starts its build and the spawn retries on the next control tick, as it already
-did for a full room. A plain read of a missing room never warms it.
+did for a full room. A squad hop starts its far sector building when the
+spool begins, so the room is live at commit (`squadHopCold.test.ts`). A plain
+read of a missing room never warms it.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
