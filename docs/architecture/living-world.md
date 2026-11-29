@@ -405,6 +405,24 @@ stand-in's join may come in either order. The TradeDirector is unchanged:
 
 Locks: `coldTradeDeal.test.ts`.
 
+### AI hops through an unloaded sector (cold-sectors plan C10c)
+
+The hunter and robot directors hop through the same stand-ins. Their warp
+controller and squad traversal read `withColdRooms(live, stand-ins)` (built in
+`LivingWorldDirector`); everything else in the director still reads the live
+rooms only.
+
+- A hop INTO an unloaded sector lands as a parked ship (`spawnLivingWorldBot`
+  on the stand-in parks it with the hull it flew in with) and the bot record
+  is active there. Before, the arrival found no room and respawned the bot at
+  an entry sector.
+- A hop OUT of one starts its spool on the stand-in (a quiet bus: nothing can
+  shoot it) and departs from the park (`despawnLivingWorldBot` takes it).
+- No hop rebuilds a sector that has a stand-in. `spawnRoom` still starts a
+  build for a sector with neither a room nor a stand-in (never unloaded yet).
+
+Locks: `coldHop.test.ts`, `squadHopCold.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

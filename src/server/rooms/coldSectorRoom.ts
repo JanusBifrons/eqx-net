@@ -70,10 +70,14 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
     this.legs.set(botId, { x, y, at: this.now() });
   }
 
-  spawnLivingWorldBot(spec: { botId: string; kind: ShipKindId; x: number; y: number }): boolean {
+  /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
+   *  flew in with, parked until a player brings the room back. */
+  spawnLivingWorldBot(spec: {
+    botId: string; kind: ShipKindId; x: number; y: number; vx?: number; vy?: number; health?: number;
+  }): boolean {
     const carry: BotCarry = {
-      kind: spec.kind, health: getDroneMaxHealth(spec.kind) ?? 40,
-      x: spec.x, y: spec.y, vx: 0, vy: 0, angle: 0, angvel: 0,
+      kind: spec.kind, health: spec.health ?? getDroneMaxHealth(spec.kind) ?? 40,
+      x: spec.x, y: spec.y, vx: spec.vx ?? 0, vy: spec.vy ?? 0, angle: 0, angvel: 0,
     };
     parkBot(this.sectorKey, { botId: spec.botId, carry });
     return true;

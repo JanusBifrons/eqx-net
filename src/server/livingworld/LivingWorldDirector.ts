@@ -46,6 +46,8 @@ import { WaveDirector, type WaveStep } from './director/WaveDirector.js';
 import { GalaxyStatsView } from './director/GalaxyStatsView.js';
 import { IncomingBanners } from './director/IncomingBanners.js';
 import { SquadTraversal } from './director/SquadTraversal.js';
+import { getColdSectorSummary } from './director/coldSectorSummary.js';
+import { withColdRooms } from '../rooms/coldSectorRoom.js';
 import type { WarpWarningEvent } from '../../shared-types/messages.js';
 import {
   DIRECTOR_PERSIST_INTERVAL_MS,
@@ -169,8 +171,10 @@ export class LivingWorldDirector {
       nowMs: this.nowMs,
       botIdPrefix: this.opts.botIdPrefix,
     });
+    // Cold sectors C10c: hops reach an unloaded sector through its stand-in.
+    const hopRooms = withColdRooms(this.rooms, getColdSectorSummary().rooms());
     this.warp = new HunterBotWarpController({
-      rooms: this.rooms,
+      rooms: hopRooms,
       pool: this.pool,
       rng: this.rng,
       respawnDelayMs: this.opts.respawnDelayMs,
@@ -203,7 +207,7 @@ export class LivingWorldDirector {
     this.herding = new SquadHerding({ ...shared, advanceMembersTowardGoal: (sq) => this.advanceMembersTowardGoal(sq) });
     this.activities = [this.herding];
     this.incoming = new IncomingBanners({ rooms: this.rooms, pool: this.pool, squadPool: this.squadPool, herding: this.herding, opts: this.opts });
-    this.traversal = new SquadTraversal({ rooms: this.rooms, pool: this.pool, warp: this.warp, incoming: this.incoming, opts: this.opts, nowMs: this.nowMs });
+    this.traversal = new SquadTraversal({ rooms: hopRooms, pool: this.pool, warp: this.warp, incoming: this.incoming, opts: this.opts, nowMs: this.nowMs });
     this.galaxyStats = new GalaxyStatsView({ rooms: this.rooms, pool: this.pool, squadPool: this.squadPool, hooks: this.hooks });
     this.stateHost = { squadPool: this.squadPool, waveDirector: this.waveDirector, hooks: this.hooks };
   }
