@@ -30,7 +30,6 @@ describe('SectorRoom integration — testMode lockTimeCapS', () => {
   async function turretArm(lockTimeCapS: number | undefined) {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
       ...(lockTimeCapS !== undefined ? { lockTimeCapS } : {}),
     });

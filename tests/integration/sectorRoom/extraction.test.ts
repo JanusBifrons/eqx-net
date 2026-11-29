@@ -4,7 +4,7 @@
  * gets minerals (its buffer) plus crystal (storage). A Gas Collector gathers
  * gas only in a nebula sector.
  *
- * Layout: laid on the hex deck (`deck: true`, kind-only
+ * Layout: laid on the hex deck (kind-only
  * `prebuiltStructures` → `prebuiltPoses`): Capital, Solar, the extractor and
  * a Cargo Bay as the base's storage.
  */
@@ -25,7 +25,6 @@ describe('SectorRoom integration — extraction (P2c)', () => {
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
-      deck: true,
       asteroidConfig: [],
       sectorFeatures: features,
       prebuiltStructures: [

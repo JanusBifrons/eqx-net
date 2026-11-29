@@ -36,7 +36,7 @@ function plannedCount(key: string, i: number): number {
   const plan = galaxyBasePlan(key), b = plan[i]!;
   const outer = SOLAR_SECTORS && plan.length >= 2 && i === plan.length - 1 ? sectorSites(key).find((p) => p.kind === 'base') ?? null : null;
   const spec = { baseId: b.baseId, role: b.profile.role, tier: b.profile.tier, seed: b.seed, x: 0, y: 0, side: b.profile.ownerFaction, features: [...getSector(key)!.features], profile: b.profile };
-  return growNpcBase(spec, true, galaxyBaseClearing(key, outer ? { x: outer.x, y: outer.y } : null) !== null).placements.length;
+  return growNpcBase(spec, galaxyBaseClearing(key, outer ? { x: outer.x, y: outer.y } : null) !== null).placements.length;
 }
 
 async function boot(key = KEY): Promise<SectorTestHarness> {

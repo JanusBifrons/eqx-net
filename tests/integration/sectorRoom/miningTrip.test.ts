@@ -66,7 +66,6 @@ describe('SectorRoom integration — the mining trip', () => {
     harness = await bootSectorTestServer({
       ...SHOWCASE_BARGE_MINING_OPTS,
       asteroidConfig: [ROCK],
-      deck: true,
       prebuiltStructures: BASE,
       prebuiltStructuresOwner: pid,
       subcapWrecks: true,

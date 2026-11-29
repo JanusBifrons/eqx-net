@@ -167,8 +167,6 @@ export async function bootSectorTestServer(opts: {
   sectorKey?: string;
   droneCount?: number;
   testMode?: boolean;
-  /** Base-platforms prototype room flag (`state.deck`, testMode only). */
-  deck?: boolean;
   /** GEP P4 — deterministic structure placement (kind=2 swarm entities, seeded
    *  into swarmHealth so they're damageable). testMode-only; forwarded to the
    *  `structurePoses` room option. */
@@ -312,7 +310,6 @@ export async function bootSectorTestServer(opts: {
     sectorKey: opts.sectorKey,
     droneCount: opts.droneCount ?? 0,
     testMode: opts.testMode ?? true,
-    deck: opts.deck,
     structurePoses: opts.structurePoses,
     dronePoses: opts.dronePoses,
     prebuiltStructures: opts.prebuiltStructures,
@@ -574,8 +571,6 @@ export async function bootLivingWorldTestServer(opts: {
     /** Hand poses, or kinds laid on the deck (`prebuiltPoses`). */
     structures: ReadonlyArray<PrebuiltEntry>;
     owner: string;
-    /** Lay the sector as a deck room (`deck` room option), as a kind-only base needs. */
-    deck?: boolean;
   }>;
 }): Promise<LivingWorldTestHarness> {
   const sink = new CaptureSink();
@@ -617,7 +612,7 @@ export async function bootLivingWorldTestServer(opts: {
       // and leave the base un-ready. Mirrors structureScenario.test's
       // `asteroidConfig: []` for the same reason.
       ...(base
-        ? { prebuiltStructures: base.structures, prebuiltStructuresOwner: base.owner, asteroidConfig: [], ...(base.deck === true ? { deck: true } : {}) }
+        ? { prebuiltStructures: base.structures, prebuiltStructuresOwner: base.owner, asteroidConfig: [] }
         : {}),
     });
   }

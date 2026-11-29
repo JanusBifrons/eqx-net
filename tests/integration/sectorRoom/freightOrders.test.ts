@@ -50,7 +50,7 @@ describe('SectorRoom integration — Freight Dock standing orders (T4b)', () => 
   it('the owner sets orders; they show in cargo_state and join convoy planning; others cannot', { timeout: 40_000 }, async () => {
     const pid = randomUUID();
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: pid,
     });

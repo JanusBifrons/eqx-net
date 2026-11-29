@@ -31,7 +31,6 @@ describe('SectorRoom integration — station taxes (D3)', () => {
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: POSES,
       prebuiltStructuresOwner: OWNER,
       defaultSpawnX: 0,

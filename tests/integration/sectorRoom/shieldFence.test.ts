@@ -28,7 +28,6 @@ describe('SectorRoom integration — shield fence (shield-fence plan)', () => {
   async function bootFence() {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: GATE_TEST_PREBUILT.map((p) => ({ ...p })),
     });
     await harness.connectAs('player-1');

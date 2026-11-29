@@ -87,7 +87,7 @@ describe('SectorRoom integration — break-ins (C2)', () => {
     const owner = randomUUID();
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [], breakInMs: 600,
-      deck: true, prebuiltStructures: UNDEFENDED, prebuiltStructuresOwner: owner,
+      prebuiltStructures: UNDEFENDED, prebuiltStructuresOwner: owner,
     });
     expect(layoutGap(UNDEFENDED_POSES, THIEF_SPAWN.x, THIEF_SPAWN.y), 'the thief spawns on open floor').toBeGreaterThanOrEqual(SPAWN_CLEAR);
     const crOwner = await harness.connectActive(owner, { spawnX: 0, spawnY: -3000 });
@@ -130,7 +130,7 @@ describe('SectorRoom integration — break-ins (C2)', () => {
     const owner = randomUUID();
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [], breakInMs: 20_000,
-      deck: true, prebuiltStructures: DEFENDED, prebuiltStructuresOwner: owner,
+      prebuiltStructures: DEFENDED, prebuiltStructuresOwner: owner,
     });
     expect(DEFENDED_SPAWN.toGun, 'the thief spawns in the turret range').toBeLessThan(getStructureKind('turret').weaponRange! - 100);
     await harness.connectActive(owner, { spawnX: 0, spawnY: -3000 });

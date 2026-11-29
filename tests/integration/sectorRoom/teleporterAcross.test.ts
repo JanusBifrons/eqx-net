@@ -43,8 +43,8 @@ describe('SectorRoom integration — teleporters across sectors (v4 T3)', () => 
       botCount: 0,
       teleportCycleScale: 0.02,
       bases: [
-        { sector: A, structures: LAYOUT, owner: OWNER, deck: true },
-        { sector: B, structures: LAYOUT, owner: OWNER, deck: true },
+        { sector: A, structures: LAYOUT, owner: OWNER },
+        { sector: B, structures: LAYOUT, owner: OWNER },
       ],
     });
     const roomA = harness.getRoom(A) as SectorRoom;
@@ -144,8 +144,8 @@ describe('SectorRoom integration — pairing with another owner (v4 T4)', () => 
       sectors: [A, B],
       botCount: 0,
       bases: [
-        { sector: A, structures: LAYOUT, owner: OWNER, deck: true },
-        { sector: B, structures: LAYOUT, owner: OTHER, deck: true },
+        { sector: A, structures: LAYOUT, owner: OWNER },
+        { sector: B, structures: LAYOUT, owner: OTHER },
       ],
     });
     const ia = (harness.getRoom(A) as SectorRoom)._internals;
@@ -176,8 +176,8 @@ describe('SectorRoom integration — pairing with another owner (v4 T4)', () => 
       sectors: [A, B],
       botCount: 0,
       bases: [
-        { sector: A, structures: LAYOUT, owner: OWNER, deck: true },
-        { sector: B, structures: LAYOUT, owner: OTHER, deck: true },
+        { sector: A, structures: LAYOUT, owner: OWNER },
+        { sector: B, structures: LAYOUT, owner: OTHER },
       ],
     });
     const ia = (harness.getRoom(A) as SectorRoom)._internals;

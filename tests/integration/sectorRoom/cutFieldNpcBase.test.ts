@@ -97,7 +97,7 @@ describe('SectorRoom integration — NPC deck bases seeded in the cut field (C5f
     console.log(`[C5f] ${grown.placements.length} slots; dense (${dense!.x}, ${dense!.y}): ${dense!.slotsOnRock} on rocks, ${dense!.linksAcross} links across; clear (${clear!.x}, ${clear!.y}): ${clear!.rocksInBox} rocks in its box`);
 
     harness = await bootSectorTestServer({
-      sectorKey: null, deck: true, cutField: { seed: 'look' }, asteroidConfig: [], droneCount: 0, defaultSpawnX: 60_000, defaultSpawnY: 0,
+      sectorKey: null, cutField: { seed: 'look' }, asteroidConfig: [], droneCount: 0, defaultSpawnX: 60_000, defaultSpawnY: 0,
       npcBases: [
         { ...base, baseId: 'f1', features: [...(base.features ?? [])], x: dense!.x, y: dense!.y },
         { ...base, baseId: 'f2', features: [...(base.features ?? [])], x: clear!.x, y: clear!.y },

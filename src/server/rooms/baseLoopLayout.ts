@@ -23,7 +23,6 @@ export const BASE_LOOP_PREBUILT = [
 /** The laid base (what the room seeds). */
 export const BASE_LOOP_POSES = prebuiltPoses(BASE_LOOP_PREBUILT);
 export const BASE_LOOP_OPTS = {
-  deck: true,
   prebuiltStructures: BASE_LOOP_PREBUILT,
   prebuiltStructuresOwner: PREBUILT_ADOPT_OWNER,
   prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,

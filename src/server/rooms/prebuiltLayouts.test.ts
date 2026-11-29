@@ -10,7 +10,7 @@
  * entries, or any object with `prebuiltStructures`), so a new export is
  * covered without editing this file. A list is resolved as a room resolves
  * it (`prebuiltPoses`: kind-only entries are laid on the deck) and seeded in
- * a deck registry when it lays a deck or its room is a deck room.
+ * a deck registry (every room is a deck room).
  */
 import { describe, it, expect } from 'vitest';
 import * as scenarioLayouts from './scenarioLayouts.js';
@@ -25,8 +25,8 @@ import { StructurePlacementSubsystem } from '../structures/StructurePlacementSub
 import { placementRejection } from '../../core/structures/placementRules.js';
 
 interface Seed { kind: string; x: number; y: number; rot?: number }
-/** A collected list: its entries and whether its room is a deck room. */
-interface Layout { entries: readonly PrebuiltEntry[]; deck: boolean }
+/** A collected list: its entries. */
+interface Layout { entries: readonly PrebuiltEntry[] }
 
 function isSeedList(v: unknown): v is readonly PrebuiltEntry[] {
   return Array.isArray(v) && v.length > 0 && v.every((p) => p !== null && typeof p === 'object'
@@ -41,12 +41,12 @@ function collect(prefix: string, mod: Record<string, unknown>, out: Map<string, 
   for (const [name, v] of Object.entries(mod)) {
     if (seen.has(v)) continue;
     seen.add(v);
-    if (isSeedList(v)) out.set(`${prefix}.${name}`, { entries: v, deck: false });
+    if (isSeedList(v)) out.set(`${prefix}.${name}`, { entries: v });
     else if (v !== null && typeof v === 'object') {
       const pb = (v as { prebuiltStructures?: unknown }).prebuiltStructures;
       if (isSeedList(pb) && !seen.has(pb)) {
         seen.add(pb);
-        out.set(`${prefix}.${name}.prebuiltStructures`, { entries: pb, deck: (v as { deck?: unknown }).deck === true });
+        out.set(`${prefix}.${name}.prebuiltStructures`, { entries: pb });
       }
     }
   }
@@ -66,7 +66,7 @@ collect('SHOWCASE_ROOMS', showcaseRooms.SHOWCASE_ROOMS as Record<string, unknown
 function seedRejections(layout: Layout): string[] {
   const poses = prebuiltPoses(layout.entries);
   const registry = new StructureRegistry();
-  registry.deck = layout.deck || layout.entries.some((e) => !('x' in e));
+  registry.deck = true;
   let n = 0;
   const placement = new StructurePlacementSubsystem({
     spawnStructure: () => true,

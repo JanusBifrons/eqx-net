@@ -39,7 +39,6 @@ describe('SectorRoom integration — teleporters (v4 T1)', () => {
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: OWNER,
       prebuiltStorageGoods: { alloy: 50 },
@@ -135,7 +134,7 @@ describe('SectorRoom integration — ships ride the swap (v4 T2)', () => {
   it('a pilot on pad A and a drone on pad B trade places; the pilot’s epoch bumps', { timeout: 30_000 }, async () => {
     harness = await bootSectorTestServer({
       sectorKey: 'teleport-test', droneCount: 0, testMode: true, asteroidConfig: [],
-      deck: true, prebuiltStructures: LAYOUT, prebuiltStructuresOwner: OWNER, pairTeleporters: true,
+      prebuiltStructures: LAYOUT, prebuiltStructuresOwner: OWNER, pairTeleporters: true,
       teleportCycleScale: 0.01, peacefulDrones: true,
       scenarioDrones: [padPoint(PAD_B, 0, 100)],
       defaultSpawnX: SPAWN.x, defaultSpawnY: SPAWN.y,
@@ -173,7 +172,7 @@ describe('SectorRoom integration — teleporter tolls (v4 T4)', () => {
   async function bootToll(nonPayer: 'standing' | 'hostile' = 'standing') {
     harness = await bootSectorTestServer({
       sectorKey: 'teleport-test', droneCount: 0, testMode: true, asteroidConfig: [],
-      deck: true, prebuiltStructures: LAYOUT, prebuiltStructuresOwner: OWNER, pairTeleporters: true,
+      prebuiltStructures: LAYOUT, prebuiltStructuresOwner: OWNER, pairTeleporters: true,
       teleportCycleScale: 0.01, defaultSpawnX: SPAWN.x, defaultSpawnY: SPAWN.y,
     } as never);
     const owner = await harness.connectActive(OWNER, { shipKind: 'fighter', initialWallet: 0 });

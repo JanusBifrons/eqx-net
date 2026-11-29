@@ -21,7 +21,6 @@ describe('SectorRoom integration — fence hits reach the client', () => {
     // pylon and the pylon its active wall reaches give the wall.
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: GATE_TEST_PREBUILT.map((p) => ({ ...p })),
     });
     const client = await harness.connectAs('player-1');

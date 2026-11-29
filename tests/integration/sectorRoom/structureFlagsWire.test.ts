@@ -39,7 +39,6 @@ describe('SectorRoom integration — structure flag bits reach clients (all kind
     const owner = randomUUID();
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
-      deck: true,
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
     });

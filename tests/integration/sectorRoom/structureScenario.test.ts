@@ -20,7 +20,6 @@ describe('SectorRoom integration — structure scenario seeding (Phase 3-5)', ()
       // Item D threads asteroids into the LOS check). Only `scenarioAsteroids`
       // — placed clear of every connecting segment — should exist.
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT], // laid on the deck (scenarioLayouts.ts)
       scenarioAsteroids: [{ ...SCENARIO.asteroid }],
       scenarioDrones: [{ ...SCENARIO.drone }],
@@ -73,7 +72,6 @@ describe('SectorRoom integration — structure scenario seeding (Phase 3-5)', ()
   it('the articulation sandbox is wired and powered: its turret and dock show no unpowered marker', async () => {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: RIG_SANDBOX_PREBUILT.map((p) => ({ ...p })),
     });
     await harness.connectAs('player-1');

@@ -38,7 +38,6 @@ describe('SectorRoom integration — turret fire vs its own fence', () => {
       droneCount: 0,
       testMode: true,
       peacefulDrones: true,
-      deck: true,
       prebuiltStructures: [
         ...GATE_TEST_PREBUILT.map((p) => ({ ...p })),
         { kind: 'solar' },

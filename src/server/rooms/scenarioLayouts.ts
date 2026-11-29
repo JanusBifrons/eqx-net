@@ -513,7 +513,6 @@ export const BASE_FLOW_PREBUILT = [
 /** The laid base (what the room seeds). */
 export const BASE_FLOW_POSES = prebuiltPoses(BASE_FLOW_PREBUILT);
 export const BASE_FLOW_OPTS = {
-  deck: true,
   prebuiltStructures: BASE_FLOW_PREBUILT,
   prebuiltStructuresOwner: 'perf-base',
   scenarioAsteroids: BASE_FLOW_POSES.filter((p) => p.kind === 'miner').map((m) => {

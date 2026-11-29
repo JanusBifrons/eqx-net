@@ -19,7 +19,7 @@ import { DECK_BASES_DENSE_AT, DECK_BASES_DENSE_EXT, DECK_BASES_GAP, DECK_BASES_O
 
 function seedRoomBases() {
   const registry = new StructureRegistry();
-  registry.deck = DECK_BASES_OPTS.deck;
+  registry.deck = true;
   let n = 0;
   const placement = new StructurePlacementSubsystem({
     spawnStructure: () => true,

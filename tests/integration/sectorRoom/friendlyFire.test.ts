@@ -142,7 +142,6 @@ describe('SectorRoom integration — friendly fire', () => {
       droneCount: 0,
       testMode: true,
       peacefulDrones: true,
-      deck: true,
       prebuiltStructures: TURRET_BASE,
       // The owner's ship parks between the turret and the drone.
       defaultSpawnX: LINE.ship.x,

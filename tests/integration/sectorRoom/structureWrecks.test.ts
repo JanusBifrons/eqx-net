@@ -24,7 +24,7 @@ describe('SectorRoom integration — structure wrecks (structure break-up T6)', 
   async function boot(structureWrecks: boolean | undefined, owner: string): Promise<SectorRoom['_internals']> {
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, peacefulDrones: true, asteroidConfig: [],
-      deck: true, prebuiltStructures: LAYOUT,
+      prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
       ...(structureWrecks !== undefined ? { structureWrecks } : {}),
     });

@@ -24,7 +24,7 @@ describe('SectorRoom integration — NPC base convoys (T2)', () => {
 
   it('a seeded base reports itself, loads a convoy hold, and a killed convoy hauler spills it', { timeout: 40_000 }, async () => {
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       npcBases: [{ baseId: 'b1', role: 'refinery', tier: 'settlement', seed: 12, x: 0, y: 0, features: ['minerals'] }],
     });
     await harness.connectActive(randomUUID());
