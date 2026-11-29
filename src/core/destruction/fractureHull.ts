@@ -117,8 +117,11 @@ export {
  *  v17 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
  *  in to the yard, so its break-up input changed (algorithm unchanged).
  *  v18 (structure shapes A-power): the reactor, battery bank, battery and
- *  connector outer hulls follow their option-B parts. */
-export const FRACTURE_ALGO_VERSION = 18;
+ *  connector outer hulls follow their option-B parts.
+ *  v19 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
+ *  to 0.89 and the assembly plant and deep core rig grow, so their break-up
+ *  input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 19;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

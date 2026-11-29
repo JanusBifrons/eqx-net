@@ -17,7 +17,7 @@ import { isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
 import { styleArtFootprint, structureStyleDrawer } from './structureStyles.js';
-import { partsArtFootprint } from './structurePartsArt.js';
+import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
@@ -25,6 +25,9 @@ import {
 } from './structureVisualPaint.js';
 
 export { mixColor, type LightOp, type PolyOp, type RectOp };
+
+/** The approved designs' orange (the rig's bore, the ore complex's tan bars). */
+const DESIGN_ORANGE = 0xff8a3a;
 
 /**
  * Livery (structure restyle 1c, on by default, `?structLivery=0` = off): where the OWNER's emblem
@@ -429,7 +432,7 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
         slab(rects, lx + 10, ly + 10, leg - 20, leg - 20, STEEL, 10);
       }
       slab(rects, -200, -200, 400, 400, STEEL_DARK, 12);
-      slab(rects, -110, -110, 220, 220, mixColor(accent, STEEL, 0.4), 10);
+      slab(rects, -110, -110, 220, 220, mixColor(DESIGN_ORANGE, STEEL, 0.4), 10); // the design's orange bore, not the owner's
       box(rects, -40, -40, 80, 80, live ? 0xffa54a : 0x553322, 0.95);
       for (let k = 0; k < 4; k++) box(rects, -8, y0 + 40 + k * 70, 16, 40, STEEL_LIGHT);
       lit(0, 0, 30, accent);
@@ -449,7 +452,7 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       box(rects, x0 + 40, -10, W - 80, 20, STEEL_LIGHT);
       for (let k = 0; k < 4; k++) {
         const tx = x0 + 70 + k * ((W - 140) / 4);
-        slab(rects, tx, 40, 120, H / 2 - 80, mixColor(accent, STEEL, 0.5), 8);
+        slab(rects, tx, 40, 120, H / 2 - 80, mixColor(DESIGN_ORANGE, STEEL, 0.5), 8); // tan, as designed
       }
       lit(0, 0, 24, accent);
       lit(x0 + 24, y0 + 24, 10, RED);
@@ -655,5 +658,5 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       slab(rects, x0, y0, W, H, mixColor(STEEL, accent, 0.25), 6);
   }
   if (opts.built === false) for (const r of rects) r.alpha *= 0.45;
-  return livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp };
+  return withRectCoreParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp });
 }

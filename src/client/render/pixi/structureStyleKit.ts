@@ -265,6 +265,9 @@ export interface StyleCtx {
   /** Art frame override for `poly`'s fit check (absent = `artFramePx`); the
    *  road's lit bake sets the full deck hex, so its arms reach the seams. */
   frame?: Pts;
+  /** The rect plan's boxes, when a kind's rect plan is its core in the
+   *  parts seam (`withRectCoreParts`, structurePartsArt.ts); absent else. */
+  rects?: Array<{ x: number; y: number; w: number; h: number }>;
 }
 
 export type StyleDrawer = (c: StyleCtx) => void;

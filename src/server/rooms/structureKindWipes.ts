@@ -60,6 +60,12 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // →27 (structure shapes A-power): the power footprints follow their option-B
   // parts. Wiping the connector wipes every saved cable network (owner OK).
   27: ['reactor', 'battery_bank', 'battery', 'connector'],
+  // →28 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89
+  // (deck margin), nothing wiped for that; the assembly plant and deep core
+  // rig follow their fp11 designs at 0.96 and grow wider (450 -> 479, 472 ->
+  // 499 half width), so their saved rows could overlap and are wiped. The ore
+  // complex only shrinks.
+  28: ['assembly_plant', 'deep_core_rig'],
 });
 
 export interface StructureMigration<T> {

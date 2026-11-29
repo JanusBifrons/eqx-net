@@ -276,9 +276,8 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
 
 /** S2a, the power family. S4, heavy industry + mining: the miner and
  *  reclaimer are near-fits (`fp11.json`); the assembly plant, ore complex and
- *  deep core rig are the one-hex big-six designs (`span11.json`), each keeping
- *  today's core (coreScale 1, the rig's derrick 0.85). Their gauge boxes sit
- *  inside a wedge or house, so they are art, not parts. S5, the Shipyard
+ *  deep core rig are their `fp11.json` designs at 0.96 (their gauges are
+ *  parts, on stubs). S5, the Shipyard
  *  (above). Art, sockets and the hologram still follow the outline (later
  *  slices). A kind's parts become rules (hits, footprint) only once it is in
  *  `STRUCTURE_B_SHAPES_LIVE`. */
@@ -301,28 +300,34 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,
-  miner: { coreScale: 0.989, boxes: [[-261, -24, -119, 24], [-297, -47, -249, 47], [131, -24, 261, 24], [249, -47, 297, 47], [-59, -190, 59, -142]] },
-  reclaimer: { coreScale: 0.982, boxes: [[139, -64, 278, -21], [139, 21, 278, 64], [-278, -64, -139, -21], [-278, 21, -139, 64], [-54, -171, 54, -128]] },
-  // Intake racks (top wedge) solid; the output pad (bottom wedge) a zone.
+  // A-heavy: the miner and reclaimer are their S4 shapes scaled by 0.89 (core
+  // and boxes alike), so every part keeps 150 u inside its small slot
+  // (rhombus 1300 x 750: |x|/650 + |y|/375 <= 0.5385).
+  miner: { coreScale: 0.88, boxes: [[-232, -21, -106, 21], [-264, -42, -222, 42], [117, -21, 232, 21], [222, -42, 264, 42], [-53, -169, 53, -126]] },
+  reclaimer: { coreScale: 0.874, boxes: [[124, -57, 247, -19], [124, 19, 247, 57], [-247, -57, -124, -19], [-247, 19, -124, 57], [-48, -152, 48, -114]] },
+  // The big three are their fp11 designs scaled by 0.96 like the reactor
+  // (fp11 kept 130 u to the hex edge; 150 now), core and parts alike: the
+  // core is today's outline at fp11's size x 0.96. Stubs join a part to the
+  // core where the design draws one.
+  // Assembly plant: top tank on its stub, the level gauge on its stub (left);
+  // the dashed output bay (right) is a zone, not solid.
   assembly_plant: {
-    coreScale: 1, boxes: [],
-    polys: [[[-315, -343], [315, -343], [347, -375], [124, -504], [-124, -504], [-347, -375]]],
-    zones: [[[-315, 343], [315, 343], [347, 375], [124, 504], [-124, 504], [-347, 375]]],
+    coreScale: 0.622,
+    boxes: [[-200, -459, 200, -320], [-67, -324, 67, -195], [-459, -140, -359, 140], [-363, -67, -276, 67]],
+    zones: [[[280, -140], [455, -140], [479, -116], [479, 116], [455, 140], [280, 140]]],
   },
-  // Funnel hopper (top wedge) and the sorted-ore bins (bottom wedge).
+  // Ore complex: ribbed tank on its stub (top); below, the truss column to the
+  // lower tank, and the small gauge on its own stub.
   ore_processing_complex: {
-    coreScale: 1, boxes: [],
-    polys: [
-      [[-352, -322], [352, -322], [384, -354], [106, -515], [-106, -515], [-384, -354]],
-      [[-352, 322], [352, 322], [384, 354], [124, 504], [-124, 504], [-384, 354]],
-    ],
+    coreScale: 0.667,
+    boxes: [[-140, -459, 140, -320], [-66, -324, 66, -196], [-120, 196, -40, 363], [-200, 359, 60, 459], [116, 196, 174, 344], [100, 340, 200, 459]],
   },
-  // Derrick core; three feet, each on a braced leg (top leg a box, the two
-  // slanted legs 54 u wide quads); winch house, pump tank, ore bin.
+  // Deep core rig: a truss arm and capsule pod each side, the capsule sensor
+  // (top), the tank and gauge (bottom), each housing reaching the core.
   deep_core_rig: {
-    coreScale: 0.85,
-    boxes: [[-54, -525, 54, -418], [355, 182, 462, 289], [-462, 182, -355, 289], [343, -150, 472, 64], [-472, -107, -343, 21], [-107, 343, 107, 450], [-27, -429, 27, -322]],
-    polys: [[[313, 149], [388, 191], [362, 237], [287, 195]], [[-313, 149], [-388, 191], [-362, 237], [-287, 195]]],
+    coreScale: 0.735,
+    boxes: [[-440, -40, -275, 40], [-499, -120, -420, 120], [275, -40, 440, 40], [420, -120, 499, 120],
+      [-140, -459, 140, -275], [-180, 275, 40, 449], [60, 275, 180, 449]],
   },
   // S8a, the freight dock (`span11.json`): today's dock at half size is the
   // island (core), three tubs with their gauge rings, two crane bases. The
@@ -462,7 +467,7 @@ export function structureParts(kindId: string | null | undefined): readonly Stru
 type HalfBox = Readonly<{ hw: number; hh: number }>;
 
 /** A kind's unrotated footprint half extents: a LIVE B-shape kind's is the
- *  SYMMETRIC bbox of all its parts and zones (max |x|, max |y|); every other
+ *  SYMMETRIC bbox of all its parts, zones and outline (max |x|, max |y|); every other
  *  kind keeps its catalogue footprint box. */
 function footprintHalf(id: StructureKindId): HalfBox {
   const { w, h } = getStructureKind(id).footprint;
@@ -481,6 +486,13 @@ function footprintHalf(id: StructureKindId): HalfBox {
       hh = Math.max(hh, Math.abs(y));
     }
   }
+  // The house-look outline too: the wreck (and a non-part-face kind's
+  // sockets) still follow it, so it stays inside the box (the ore complex's
+  // parts are narrower than it).
+  for (const p of structureOutline(id, STRUCTURE_PARTS_STYLE)) {
+    hw = Math.max(hw, Math.abs(p.x));
+    hh = Math.max(hh, Math.abs(p.y));
+  }
   return Object.freeze({ hw, hh });
 }
 
@@ -489,8 +501,8 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated footprint half extents (frozen, shared): the box
- *  `structureHalfExtentsInto` turns. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the ONE source
+ *  `structureHalfExtentsInto` and `structureHullPoints` read. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];

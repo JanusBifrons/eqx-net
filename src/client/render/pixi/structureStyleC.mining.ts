@@ -10,6 +10,8 @@ import {
   type StyleDrawerTable,
 } from './structureStyleKit.js';
 import type { RigDrawHookTable } from './structureRigLook.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
@@ -103,7 +105,8 @@ function miner(c: StyleCtx): void {
 
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
-  miner,
+  // Its live B parts (twin outriggers, bin gauge) round the scaled core.
+  miner: withCoreParts('miner', miner, HEAVY_PARTS.miner!),
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,

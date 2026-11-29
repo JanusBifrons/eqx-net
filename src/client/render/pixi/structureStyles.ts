@@ -10,6 +10,7 @@ import type { StructureStyleDef, StyleDrawer } from './structureStyleKit.js';
 import { STYLE_A } from './structureStyleA.js';
 import { STYLE_B } from './structureStyleB.js';
 import { STYLE_C } from './structureStyleC.js';
+import { structurePartsArtVersion } from './structurePartsArt.js';
 import { CAPITAL_FORTRESS_FOOTPRINT, capitalFortressLive } from './structureStyleKit.js';
 
 export const STRUCTURE_STYLES = {
@@ -40,7 +41,8 @@ export function structureStyleDrawer(style: string | undefined, kindId: string):
 export function structureStyleVersion(style: string | undefined, kindId: string): string {
   if (!style || style === 'current') return '';
   const def = (STRUCTURE_STYLES as Record<string, StructureStyleDef | undefined>)[style];
-  return def?.kindVersions?.[kindId] ?? '';
+  // The kind's option-B parts art (structurePartsArt.ts) joins its version.
+  return (def?.kindVersions?.[kindId] ?? '') + structurePartsArtVersion(kindId);
 }
 
 /** The art footprint a style draws a kind in, when it is not the catalogue
