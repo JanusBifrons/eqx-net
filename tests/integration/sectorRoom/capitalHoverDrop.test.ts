@@ -17,7 +17,11 @@ import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import type { StructureRecord } from '../../../src/server/structures/StructureRegistry.js';
 import { getHoldStore } from '../../../src/server/db/PersistenceWorker.js';
 import { craneBayFor, rigForStructureKind } from '../../../src/core/articulation/rigCatalogue.js';
-import { DEPOSIT_RANGE, takesHoverDeposit } from '../../../src/server/cargo/storageReach.js';
+import { CAPITAL_DEPOSIT_RANGE, takesHoverDeposit } from '../../../src/server/cargo/storageReach.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
+
+/** The Capital anchors its owner's deck at plate (0, 0). */
+const CAP = deckSpot(0, 0);
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -47,7 +51,7 @@ describe('SectorRoom integration — Capital hover drop (structure-shapes S9)', 
     const shipId = shipIdOf(cr, pid);
     expect(aboard(shipId)).toEqual(CARGO.goods);
     const room = harness.getServerRoom()!;
-    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: 0, y: 0 });
+    cr.send('place_structure', { type: 'place_structure', kind: 'capital', x: CAP.x, y: CAP.y });
     expect(await until(() => [...room._internals.structureRegistry.all()].some((r) => r.owner === pid && r.kind === 'capital'), 5_000)).toBe(true);
     const cap = [...room._internals.structureRegistry.all()].find((r) => r.owner === pid && r.kind === 'capital')!;
     expect(cap.isConstructed, 'a Capital is pre-built').toBe(true);
@@ -84,11 +88,13 @@ describe('SectorRoom integration — Capital hover drop (structure-shapes S9)', 
     expect(cap.hold?.goods).toEqual(CARGO.goods);
   });
 
-  it('out of the 400 u circle nothing is banked', { timeout: 30_000 }, async () => {
+  it('out of its drop-off circle nothing is banked', { timeout: 30_000 }, async () => {
     const pid = randomUUID();
-    // 100 right of the old bay centre (0, 410): 422 u out.
-    const { cap, shipId } = await boot(pid, 100, 410);
-    expect(Math.hypot(100, 410)).toBeGreaterThan(DEPOSIT_RANGE);
+    // Its yard circle reaches CAPITAL_DEPOSIT_RANGE (the keep is solid to
+    // ~575 u): 100 right of the old bay line, 50 u past that circle.
+    const dx = 100, dy = Math.ceil(Math.sqrt((CAPITAL_DEPOSIT_RANGE + 50) ** 2 - dx * dx));
+    const { cap, shipId } = await boot(pid, CAP.x + dx, CAP.y + dy);
+    expect(Math.hypot(dx, dy)).toBeGreaterThan(CAPITAL_DEPOSIT_RANGE);
     await harness!.advance(3_000); // past the 2 s hover dwell
     expect(aboard(shipId)).toEqual(CARGO.goods);
     expect(cap.hold?.goods ?? {}).toEqual({});

@@ -75,6 +75,7 @@ describe('restyle=current is byte-identical to today', () => {
         jobs.push(job);
         return { key: bakeKey(job), job, rig: undefined as never, state: 'pending', ship: null, struct: null } as ArtHandle;
       },
+      prioritize: () => undefined,
     } as unknown as ArtService;
     const actx: ShipArtCtx = { art, handles: new Map(), sunAz: 0 };
     structHandleFor(actx, 'k', 'capital', 0);
@@ -134,7 +135,7 @@ describe('style C (shipyard brutalist, 1f)', () => {
   });
   it('bake key differs from today and from style A', () => {
     const job: BakeJob = { type: 'struct', id: 'capital', seed: 1, rot: 0 };
-    expect(bakeKey({ ...job, style: 'c' })).toBe('m:capital:1::Sc');
+    expect(bakeKey({ ...job, style: 'c' })).toBe('m:capital:1::Sc.f1'); // the live fortress's kind version
     expect(bakeKey({ ...job, style: 'c' })).not.toBe(bakeKey(job));
     expect(bakeKey({ ...job, style: 'c' })).not.toBe(bakeKey({ ...job, style: 'a' }));
   });

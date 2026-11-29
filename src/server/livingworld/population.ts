@@ -12,7 +12,7 @@
  */
 import { getNeighbours, getEntrySectors } from '../../core/galaxy/galaxy.js';
 import { gateFirstHop, gateHops } from '../../core/galaxy/gateHops.js';
-import { clampToSectorBounds, HOME_POCKET_HALF_EXTENT, SECTOR_SPACE_SCALE, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { clampToSectorBounds, SECTOR_BASE_HALF_EXTENT, SECTOR_SPACE_SCALE, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import { sectorSites, type SectorSite } from '../../core/galaxy/sectorSites.js';
 
 /** A source of randomness in `[0, 1)` — `Math.random` in production, a
@@ -32,6 +32,8 @@ export const MIN_PACK_PER_OCCUPIED = 2;
  *  in "from outside known space" — far enough to read as an arrival from
  *  the edge, inside the clamp so it never spawns out of bounds. */
 const RESPAWN_EDGE_FRACTION = 0.92;
+/** The classic sector edge (no solar pockets): not the wider deck-base pocket. */
+const CLASSIC_EDGE = SECTOR_BASE_HALF_EXTENT * SECTOR_SPACE_SCALE;
 
 /** Inbound cruise speed (u/s) a freshly-warped-in bot carries toward the
  *  sector centre. The drone AI takes over steering immediately; this is
@@ -392,7 +394,7 @@ export function sectorEdgePose(rng: Rng, sectorKey?: string): EdgePose {
   if (gates) return pocketRimPose(gates[Math.floor(rng() * gates.length) % gates.length]!, bearing, 0);
   // No solar pockets (switch off, or a test room with no galaxy sector): the
   // edge of a classic sector, never the ±200 km solar extent.
-  return edgePoseAtBearing(bearing, HOME_POCKET_HALF_EXTENT * RESPAWN_EDGE_FRACTION);
+  return edgePoseAtBearing(bearing, CLASSIC_EDGE * RESPAWN_EDGE_FRACTION);
 }
 
 /** Solar-system sectors (Phase 4): the gate pockets arrivals land in, or
@@ -485,7 +487,7 @@ export function squadEdgePose(
   // (picked by the shared anchor), on its rim.
   const gates = solarGatePockets(sectorKey);
   if (gates) return pocketRimPose(gates[hashStr(`${anchorKey}:gate`) % gates.length]!, base + aJit, rJit);
-  return edgePoseAtBearing(base + aJit, HOME_POCKET_HALF_EXTENT * RESPAWN_EDGE_FRACTION + rJit);
+  return edgePoseAtBearing(base + aJit, CLASSIC_EDGE * RESPAWN_EDGE_FRACTION + rJit);
 }
 
 /**

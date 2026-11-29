@@ -48,7 +48,7 @@ import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import { emptyHold } from '../../core/cargo/hold.js';
 import { matchConvoys, type BaseTradeView, type ConvoyPlan } from '../../core/economy/convoys.js';
 import type { Hold, GoodId } from '../../shared-types/goods.js';
-import { HOME_POCKET_HALF_EXTENT, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { SECTOR_BASE_HALF_EXTENT, SECTOR_SPACE_SCALE, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import type { ConvoyBay, ConvoyPayments, ConvoyRoom, CraneHaulJob, NpcBaseTrade } from './convoyRoom.js';
 import { convoyDockTarget, edgeNear, solarLanePoint } from './convoyDocking.js';
 
@@ -110,8 +110,9 @@ export const DEFAULT_CONVOY_OPTIONS: ConvoyDirectorOptions = {
   maxPerSector: 4,
   dockMargin: 250,
   arriveRadius: 300,
-  // The classic edge; solar-system sectors use the gate-pocket lanes instead.
-  edgeRadius: HOME_POCKET_HALF_EXTENT * 0.9,
+  // The classic edge (not the deck-base pocket); solar-system sectors use the
+  // gate-pocket lanes instead.
+  edgeRadius: SECTOR_BASE_HALF_EXTENT * SECTOR_SPACE_SCALE * 0.9,
 };
 
 type Phase = 'pickup' | 'outbound' | 'transit' | 'delivery' | 'leaving';

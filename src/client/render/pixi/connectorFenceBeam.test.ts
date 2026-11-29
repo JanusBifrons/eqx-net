@@ -36,10 +36,9 @@ const d = HEX_DIRS[2]!;
 const p = deckHexCentreInto(d.q, d.r, { x: 0, y: 0 });
 const solar = pose('solar', p.x, p.y);
 
-function cache(fenceBeams: boolean, deck = true): LinkCableCache {
+function cache(fenceBeams: boolean): LinkCableCache {
   const c = new LinkCableCache();
   c.fenceBeams = fenceBeams;
-  c.deck = deck;
   return c;
 }
 
@@ -73,11 +72,10 @@ describe('which links draw as a fence beam (new look, on a deck)', () => {
     expect(on.isFenceBeam(gate, postFar)).toBe(false);
   });
 
-  it('old look (the default) and off-deck rooms change nothing', () => {
+  it('the old look (not the default) changes nothing', () => {
     expect(new LinkCableCache().fenceBeams).toBe(false);
     expect(cache(false).isFenceBeam(postA, postB)).toBe(false);
     expect(cache(false).isFenceBeam(gate, postA)).toBe(false);
-    expect(cache(true, false).isFenceBeam(postA, postB)).toBe(false);
   });
 });
 

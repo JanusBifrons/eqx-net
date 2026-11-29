@@ -355,7 +355,6 @@ export class ConnectorRenderer {
     const g = this.gfx;
     g.clear();
     const cg = this.cableGfx.clear();
-    this.cables.deck = mirror.deckPlates?.deck === true; // base platforms: deck links draw their seam path
     const structures = mirror.structures;
     const swarm = mirror.swarm;
     // The preview can run even with zero PLACED structures (the ghost still
@@ -384,7 +383,7 @@ export class ConnectorRenderer {
     // The new fences take over the walls once ready (and cables replace the
     // thin lines): fold both into the signature so the static layer redraws.
     const vb = this.viewBounds;
-    this.staticLayer.refresh(structures, swarm, scale, vb, (this._fxWallsOn ? 0.5 : 0) + (this.socketCables ? 0.25 : 0) + (this.cables.deck ? 0.125 : 0));
+    this.staticLayer.refresh(structures, swarm, scale, vb, (this._fxWallsOn ? 0.5 : 0) + (this.socketCables ? 0.25 : 0));
     this.builtTurretRangeCount = this.staticLayer.ringCount;
     this.lastBuiltTurretRangeRadius = this.staticLayer.ringRadius;
     this.lastBuiltTurretRangeWidth = this.staticLayer.ringWidth;
@@ -566,7 +565,6 @@ export class ConnectorRenderer {
     const ghostX = this.ghostWorldX ?? preview.x;
     const ghostY = this.ghostWorldY ?? preview.y;
     const ghost = ghostToGridNode(preview, this._ghostNode, ghostX, ghostY); // keeps the ghost's angle
-    const deck = preview.deck === true; // base platforms: the room deck flag (server: `StructureRegistry.deck`)
 
     // Build the node map + adjacency + obstacle list (asteroids) for the
     // SAME canConnect the server uses, all into reused scratch.
@@ -574,7 +572,7 @@ export class ConnectorRenderer {
     // shared in core): the ghost plus every own partner in range, each padded
     // by its extent + the cable tail.
     const box = this._previewBox;
-    linkReachBoxStart(ghost, box); if (preview.deck === true) ghostPlateReachBoxAdd(preview.kind, ghostX, ghostY, box); // laying a plate: rocks over all of it
+    linkReachBoxStart(ghost, box); ghostPlateReachBoxAdd(preview.kind, ghostX, ghostY, box); // laying a plate: rocks over all of it
     const nodes = this._previewNodes;
     nodes.clear();
     const adjacency = this._previewAdjacency;
@@ -602,7 +600,7 @@ export class ConnectorRenderer {
         structureMirrorToGridNode(sid, st, entry, node);
         nodes.set(sid, node);
         this._nodeCandidate[poolIdx] = candidate;
-        if (candidate) linkReachBoxAdd(ghost, node, deck && deckLinkKind(ghost, node) !== DECK_LINK_NONE ? Infinity : CONNECTION_MAX_RANGE, box);
+        if (candidate) linkReachBoxAdd(ghost, node, deckLinkKind(ghost, node) !== DECK_LINK_NONE ? Infinity : CONNECTION_MAX_RANGE, box);
         // REAL adjacency: one pooled connection-like entry per `st.connTo` link,
         // carrying `aId`/`bId` so `shieldPylonRejection`'s `c.getOtherNode(...)`
         // resolves (a sparse length-only array threw on the `undefined` element —
@@ -703,7 +701,7 @@ export class ConnectorRenderer {
     for (let k = 0; k < poolIdx; k++) {
       if (this._nodeCandidate[k] !== true) continue;
       const node = this._nodePool[k]!;
-      const res = canConnect(ghost, node, adjacency, nodes, obstacles, pick, this._reseat, deck);
+      const res = canConnect(ghost, node, adjacency, nodes, obstacles, pick, this._reseat, true); // every room is a deck room
       let v = verdicts[vn];
       if (v === undefined) {
         v = { id: '', ok: false, reason: null, sockA: CABLE_NO_SOCKET, sockB: CABLE_NO_SOCKET };
@@ -780,7 +778,7 @@ export class ConnectorRenderer {
     lineKind: PreviewLineKind, scale: number,
   ): void {
     const c = this._previewCable;
-    fillPreviewCable(c, this.socketCables, this.cables.deck, ghost, sockA, node, sockB, ax, ay);
+    fillPreviewCable(c, this.socketCables, ghost, sockA, node, sockB, ax, ay);
     drawPreviewCable(this.gfx, c, previewLineVisualParams(lineKind, scale));
   }
 

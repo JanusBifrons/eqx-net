@@ -2,8 +2,8 @@
  * v4 T3 — teleporters across sectors, with two real galaxy rooms in one
  * process (the teleport broker reaches the other room's teleporters).
  *
- * Each sector has the same base: Capital (0,0) → Connector (-600,0) →
- * Teleporter (-1300,0), owned by one player.
+ * Each sector has the same base, a Capital and a Teleporter laid on the deck
+ * (deck only 7h), owned by one player.
  *  - The candidates reply lists the far teleporter by sector name.
  *  - `teleport_pair_remote` pairs them both ways.
  *  - The capacitor fills to the cross-sector charge (hops × hop distance).
@@ -18,16 +18,18 @@ import { hopDistance } from '../../../src/server/livingworld/population.js';
 import { getSector } from '../../../src/core/galaxy/galaxy.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { getPlayerShipStore } from '../../../src/server/db/PersistenceWorker.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+import { padPoint } from '../../../src/server/rooms/teleportTestLayout.js';
 
 const OWNER = 'face0000-0000-4000-8000-000000000002';
 const OTHER = 'face0000-0000-4000-8000-000000000003';
 const A = 'sol-prime';
 const B = 'vega-reach';
-const LAYOUT = [
-  { kind: 'capital', x: 0, y: 0 },
-  { kind: 'connector', x: -600, y: 0 },
-  { kind: 'teleporter', x: -1300, y: 0 },
-];
+const LAYOUT = [{ kind: 'capital' }, { kind: 'teleporter' }];
+/** The laid pad (the same in both sectors); points on it in its own frame (local +y is the door axis). */
+const PAD_POSE = prebuiltPoses(LAYOUT).find((p) => p.kind === 'teleporter')!;
+const PAD = { x: PAD_POSE.x, y: PAD_POSE.y, rot: PAD_POSE.rot ?? 0 };
+const onPad = (ly: number): { x: number; y: number } => padPoint(PAD, 0, ly);
 
 describe('SectorRoom integration — teleporters across sectors (v4 T3)', () => {
   let harness: LivingWorldTestHarness;
@@ -53,7 +55,7 @@ describe('SectorRoom integration — teleporters across sectors (v4 T3)', () => 
     const tpB = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
     const eid = ia.swarmRegistry.get(tpA.id)!.entityId;
 
-    const client = await harness.connectActive(OWNER, A, { shipKind: 'fighter', spawnX: -1300, spawnY: -50 });
+    const client = await harness.connectActive(OWNER, A, { shipKind: 'fighter', spawnX: onPad(-50).x, spawnY: onPad(-50).y });
     const replies: Array<{ items: Array<{ sectorKey: string; uid: string; label: string }> }> = [];
     client.onMessage('teleport_candidates', (m: { items: Array<{ sectorKey: string; uid: string; label: string }> }) => replies.push(m));
     const transits: Array<{ targetSectorKey?: string }> = [];
@@ -77,7 +79,7 @@ describe('SectorRoom integration — teleporters across sectors (v4 T3)', () => 
     expect(tpA.tpCharge).toBe(need);
 
     // A second pilot parks a hull on the FAR pad (disconnect ⇒ it lingers).
-    const parker = await harness.connectActive(OTHER, B, { shipKind: 'fighter', spawnX: -1300, spawnY: 60 });
+    const parker = await harness.connectActive(OTHER, B, { shipKind: 'fighter', spawnX: onPad(60).x, spawnY: onPad(60).y });
     await harness.disconnectClient(parker);
     await harness.advance(300);
     const parkedId = [...roomB.state.ships.values()].find((sh) => sh.playerId === OTHER)?.shipInstanceId ?? '';
@@ -86,12 +88,12 @@ describe('SectorRoom integration — teleporters across sectors (v4 T3)', () => 
     // patrol route in B. The route stays inside the chamber: the doors take their
     // full travel to shut (T2), and a hull that patrols out of the pad first
     // misses the ride, as it should.
-    const flownId = getPlayerShipStore().create({ playerId: OTHER, userId: null, kind: 'fighter', sectorKey: B, x: -1300, y: -60, health: 150 }).shipId;
+    const flownId = getPlayerShipStore().create({ playerId: OTHER, userId: null, kind: 'fighter', sectorKey: B, ...onPad(-60), health: 150 }).shipId;
     ib.restoreLingeringHulls([{
-      shipInstanceId: flownId, playerId: OTHER, kind: 'fighter', x: -1300, y: -60, vx: 0, vy: 0, angle: 0, angvel: 0, health: 150, shieldDown: false,
+      shipInstanceId: flownId, playerId: OTHER, kind: 'fighter', ...onPad(-60), vx: 0, vy: 0, angle: 0, angvel: 0, health: 150, shieldDown: false,
     }]);
     expect(ib.fleet.setStance(OTHER, [flownId], 'holdFire')).toEqual([flownId]);
-    expect(ib.fleet.setMode(OTHER, [flownId], 'patrol', { route: [[-1300, -60], [-1300, -160]] })).toEqual([flownId]);
+    expect(ib.fleet.setMode(OTHER, [flownId], 'patrol', { route: [[onPad(-60).x, onPad(-60).y], [onPad(-160).x, onPad(-160).y]] })).toEqual([flownId]);
 
     // Something on each pad's hold.
     tpA.padHold = { goods: { alloy: 5 }, blueprints: [] };

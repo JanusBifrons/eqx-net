@@ -18,10 +18,15 @@ import { weaponCutsRoomOpts } from './showcaseWeaponCutsRooms.js';
  */
 import { TIER_LEVEL_CAP, TIER_WEALTH, type BaseProfile } from '../../core/bases/baseProfile.js';
 import { growBase } from '../../core/bases/growBase.js';
-import { grownExtent } from '../../core/bases/baseSite.js';
+import { deckExtent } from '../../core/bases/baseSite.js';
+import { deckBaseOriginInto } from '../../core/bases/growDeck.js';
+import { TELEPORT_TEST, TELEPORT_TEST_PREBUILT, padPoint } from './teleportTestLayout.js';
+import {
+  COASTAL_AA_DRONES, COASTAL_AA_PREBUILT, COASTAL_AA_SPAWN, COASTAL_DRONES, COASTAL_DUEL_DRONES, COASTAL_DUEL_PREBUILT,
+  COASTAL_DUEL_SPAWN, COASTAL_LINE, COASTAL_PREBUILT, COASTAL_SPAWN, DEFENCE_DRONES, DEFENCE_PREBUILT, DEFENCE_SPAWN,
+} from './showcaseDefenceLayouts.js';
 import { linkId } from '../../core/bases/transitNetwork.js';
 import { HEART_SUPER_GUNS, heartSuperGunFunds } from '../../core/bases/galaxyBases.js';
-import { getStructureKind, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { SHOWCASE_BARGE_ROOMS } from './showcaseBargeRooms.js';
 import { SHOWCASE_LEVELUP_OPTS, SHOWCASE_LOOT_OPTS } from './showcaseLevelupRooms.js';
@@ -75,13 +80,16 @@ function capitalLineup(spread: 'beam' | 'turn' = 'beam'): Array<{ kind: string; 
 /** Clear of every hull in the line-up (ships sit at y = 0, so their sterns
  *  reach -radius): the pilot and the base must not spawn inside a 10x hull. */
 const CAPITAL_CLEAR_Y = -Math.max(...CAPITAL_IDS.map((id) => getShipKind(id).radius));
+/** The pilot's Capital (deck only s6: at a deck plate centre, its ±1.9 km
+ *  footprint well south of the line-up, the spawn and the fighter wing). */
+const CAPITALS_BASE_AT = deckBaseOriginInto(2000, CAPITAL_CLEAR_Y - 6000, { x: 0, y: 0 });
 export const SHOWCASE_CAPITALS_OPTS = {
   testMode: true,
   asteroidConfig: [],
   peacefulDrones: true,
   dronePoses: capitalLineup(),
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
-  prebuiltStructures: [{ kind: 'capital', x: 2000, y: Math.round(CAPITAL_CLEAR_Y - 2600) }],
+  prebuiltStructures: [{ kind: 'capital', x: CAPITALS_BASE_AT.x, y: CAPITALS_BASE_AT.y }],
   defaultSpawnX: 0,
   defaultSpawnY: Math.round(CAPITAL_CLEAR_Y - 1200),
   maxClients: 4,
@@ -205,51 +213,23 @@ export const SHOWCASE_FLEET_WARP_OPTS = {
 };
 
 /**
- * A powered base with a shield-pylon WALL, battery, bolt + missile turrets and
- * a drone pack beyond the wall (join with `startHostile=1`). The spawn sits
- * BEHIND the wall, so drone fire lands on the wall. Layout honours the grid
- * rules: the Capital links only to Connectors (300 u range, ≤ 4 links) and
- * leaves sit on distinct lines of sight.
+ * A powered fenced deck base (deck only s6): a shield-pylon WALL, battery,
+ * bolt + missile turrets on a bastion outside it and a drone pack beyond the
+ * bastion (join with `startHostile=1`). The spawn sits INSIDE the fence, so
+ * drone fire lands on the wall. Laid by the base generator
+ * (`showcaseDefenceLayouts.ts`).
  */
 export const SHOWCASE_DEFENCE_OPTS = {
   testMode: true,
   asteroidConfig: [],
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
-  prebuiltStructures: [
-    // Phase V footprints (Capital ±280): four relays round the Capital, a
-    // solar on each side relay + a solar and battery north, the two turrets on
-    // the south relay, and the shield wall across the southern approach (each
-    // pylon taps a side relay; the pair links across the gap). Every side is
-    // in use. The north relay hangs off the east relay with the solar and
-    // battery beside it (laid out round the Capital's old crane bay pad; the
-    // Capital has no pad since structure-shapes S9, the layout is kept).
-    { kind: 'capital', x: 0, y: 0 },
-    { kind: 'connector', x: 400, y: 0 },
-    { kind: 'connector', x: -400, y: 0 },
-    { kind: 'connector', x: 400, y: 600 },
-    { kind: 'connector', x: 0, y: -400 },
-    // Side solars stand on end (300 u wide) beside their relays.
-    { kind: 'solar', x: 650, y: 0, rot: 90 },
-    { kind: 'solar', x: -650, y: 0, rot: 90 },
-    { kind: 'solar', x: -400, y: 750 },
-    { kind: 'battery', x: 700, y: 650 },
-    { kind: 'shield_pylon', x: -300, y: -560 },
-    { kind: 'shield_pylon', x: 300, y: -560 },
-    { kind: 'laser_bolt_turret', x: -150, y: -400 },
-    { kind: 'missile_turret', x: 170, y: -400 },
-  ],
+  prebuiltStructures: DEFENCE_PREBUILT,
   // P2d — missile turrets spend munitions; stock the Capital.
   prebuiltStorageGoods: { munitions: 50 },
-  dronePoses: [
-    { kind: 'fighter', x: -350, y: -1000, angle: Math.PI },
-    { kind: 'gunship', x: 0, y: -1100, angle: Math.PI },
-    { kind: 'interceptor', x: 350, y: -1000, angle: Math.PI },
-    { kind: 'fighter', x: -150, y: -1250, angle: Math.PI },
-    { kind: 'scout', x: 150, y: -1250, angle: Math.PI },
-  ],
-  defaultSpawnX: 0,
-  defaultSpawnY: -490, // inside the wall, between the turrets
+  dronePoses: DEFENCE_DRONES,
+  defaultSpawnX: DEFENCE_SPAWN.x,
+  defaultSpawnY: DEFENCE_SPAWN.y,
   maxClients: 4,
 } as const;
 
@@ -265,14 +245,12 @@ export const SHOWCASE_BASE_OPTS = {
   peacefulDrones: true,
   structureGridPulseMs: 250,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
-  prebuiltStructures: [
-    // Phase V footprints — the shared scenario grid (scenarioLayouts.ts).
-    ...STRUCTURE_SCENARIO_PREBUILT,
-  ],
+  // The shared scenario base, laid on the deck (scenarioLayouts.ts).
+  prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
   scenarioAsteroids: [{ ...SCENARIO.asteroid }],
   scenarioDrones: [{ ...SCENARIO.drone }],
-  defaultSpawnX: 900,
-  defaultSpawnY: 900,
+  defaultSpawnX: SCENARIO.spawn.x,
+  defaultSpawnY: SCENARIO.spawn.y,
   maxClients: 4,
 } as const;
 
@@ -309,8 +287,9 @@ export const SHOWCASE_HOMESTEAD_OPTS = {
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
   prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
   scenarioAsteroids: [{ ...SCENARIO.asteroid }],
-  defaultSpawnX: -1150,
-  defaultSpawnY: -1450,
+  // Open floor south-west of the deck base, beyond the Miner and the Turret.
+  defaultSpawnX: -4000,
+  defaultSpawnY: -2500,
   maxClients: 4,
 } as const;
 
@@ -335,10 +314,13 @@ export const SHOWCASE_BOUNTY_OPTS = {
 } as const;
 
 /**
- * v4 T1/T2 — a paired teleporter pair that fires when a ship boards. The
- * pilot spawns south of the west pad, flies onto it, is warned, the doors
- * close, and the jump lands it on the east pad. Capacitors kept full.
+ * v4 T1/T2 — a paired teleporter pair that fires when a ship boards: the
+ * teleport-test base on the deck (teleportTestLayout.ts). The pilot spawns
+ * off the first pad's outer (+y) doorway, flies onto it, is warned, the doors
+ * close, and the jump lands it on the other pad. Capacitors kept full.
  */
+/** Off the first pad's outer doorway (local +y), on open floor. */
+export const SHOWCASE_TP_SPAWN = padPoint(TELEPORT_TEST.from, 0, 1100);
 export const SHOWCASE_TELEPORT_OPTS = {
   sectorKey: 'showcase-teleport',
   testMode: true,
@@ -347,64 +329,26 @@ export const SHOWCASE_TELEPORT_OPTS = {
   peacefulDrones: true,
   structureGridPulseMs: 100,
   teleportCycleScale: 0.6,
-  prebuiltStructures: [
-    { kind: 'capital', x: 0, y: 0 },
-    { kind: 'connector', x: -600, y: 0 },
-    { kind: 'connector', x: 600, y: 0 },
-    { kind: 'teleporter', x: -1300, y: 0 },
-    { kind: 'teleporter', x: 1300, y: 0 },
-  ],
+  prebuiltStructures: TELEPORT_TEST_PREBUILT,
   prebuiltStructuresOwner: 'scenario',
   pairTeleporters: true,
   teleportShipBoards: true,
   teleportFullCharge: true,
-  defaultSpawnX: -1300,
-  defaultSpawnY: -900,
+  defaultSpawnX: SHOWCASE_TP_SPAWN.x,
+  defaultSpawnY: SHOWCASE_TP_SPAWN.y,
   maxClients: 4,
 } as const;
 
 // ── Coastal defences (plan coastal-defences) ───────────────────────────────
-/** The power plant + magazine every coastal showcase battery runs on: the
- *  Capital with a Reactor on each flank (fuel and munitions stocked). */
-const COASTAL_PLANT: ReadonlyArray<{ kind: StructureKindId; x: number; y: number; rot?: number }> = [
-  { kind: 'capital', x: 0, y: -1400, rot: 180 }, // turned as when it had a crane bay pad (kept since S9)
-  { kind: 'connector', x: 700, y: -1400 },
-  { kind: 'connector', x: -700, y: -1400 },
-  { kind: 'reactor', x: 700, y: -2000 },
-  { kind: 'reactor', x: -700, y: -2000 },
-];
 const COASTAL_STOCK = { munitions: 400, fuel: 400 } as const;
-/** Relays along y = SPINE_Y every 600 u (inside the 600 u edge-to-edge link
- *  range), reached from the Capital's north side. */
-const SPINE_Y = -650;
-function spine(x0: number, x1: number): Array<{ kind: StructureKindId; x: number; y: number }> {
-  const out: Array<{ kind: StructureKindId; x: number; y: number }> = [];
-  for (let x = x0; x <= x1; x += 600) out.push({ kind: 'connector', x, y: SPINE_Y });
-  return out;
-}
-/** A gun facing north (+y), its south edge 150 u above the spine relay at x. */
-function gunAt(kind: StructureKindId, x: number): { kind: StructureKindId; x: number; y: number } {
-  return { kind, x, y: SPINE_Y + 32 + 150 + getStructureKind(kind).footprint.h / 2 };
-}
-
-/** The whole catalogue in one line, smallest to largest, west to east (each
- *  over a spine relay). */
-export const COASTAL_LINE: ReadonlyArray<{ kind: StructureKindId; x: number }> = [
-  { kind: 'aa_quad_40mm', x: -3300 },
-  { kind: 'dp_mount_5in', x: -2700 },
-  { kind: 'coastal_casemate_8in', x: -2100 },
-  { kind: 'coastal_turret_11in', x: -900 },
-  { kind: 'coastal_barbette_16in', x: 300 },
-  { kind: 'coastal_lindemann', x: 1500 },
-  { kind: 'siege_gun_80cm', x: 2700 },
-];
+export { COASTAL_LINE };
 
 /**
- * The gun catalogue on the range: every battery in a line facing north,
- * owned by the pilot, with parked targets at each gun's reach — fighters for
- * the AA, gunships for the 5", a destroyer for the coastal guns and a
- * battleship far out for the super-guns. Peaceful targets: the guns do the
- * shooting (a player's guns engage every combat drone).
+ * The gun catalogue on the range: every battery on the bastions of a fenced
+ * deck base (deck only s6), owned by the pilot, with parked targets at each
+ * gun's reach — fighters for the AA, gunships for the 5", a destroyer for the
+ * coastal guns and a battleship far out for the super-guns. Peaceful targets:
+ * the guns do the shooting (a player's guns engage every combat drone).
  */
 export const SHOWCASE_COASTAL_OPTS = {
   testMode: true,
@@ -412,74 +356,49 @@ export const SHOWCASE_COASTAL_OPTS = {
   peacefulDrones: true,
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
-  prebuiltStructures: [...COASTAL_PLANT, ...spine(-3300, 3300), ...COASTAL_LINE.map((g) => gunAt(g.kind, g.x))],
+  prebuiltStructures: COASTAL_PREBUILT,
   prebuiltStorageGoods: COASTAL_STOCK,
-  dronePoses: [
-    // Within the quad AA's ~1,070 u reach of (-3300, -393).
-    { kind: 'fighter', x: -3550, y: 420, angle: Math.PI / 2 },
-    { kind: 'fighter', x: -3300, y: 520, angle: -Math.PI / 2 },
-    { kind: 'fighter', x: -3050, y: 450, angle: Math.PI / 2 },
-    { kind: 'gunship', x: -2900, y: 1700, angle: Math.PI / 2 },
-    { kind: 'gunship', x: -2300, y: 1850, angle: -Math.PI / 2 },
-    { kind: 'destroyer', x: -1500, y: 3100, angle: Math.PI / 2 },
-    { kind: 'battleship', x: 1900, y: 5100, angle: -Math.PI / 2 },
-  ],
-  defaultSpawnX: 0,
-  defaultSpawnY: -2700,
+  dronePoses: COASTAL_DRONES,
+  defaultSpawnX: COASTAL_SPAWN.x,
+  defaultSpawnY: COASTAL_SPAWN.y,
   maxClients: 4,
 };
 
 /**
- * The AA screen: quad Bofors and 5" mounts round the pilot, and a fighter pack
- * with gunships that attacks (join with `startHostile=1`). The AA takes the
- * fighters, the 5" the gunships (calibre priority).
+ * The AA screen: quad Bofors and 5" mounts on the bastions, the pilot inside
+ * the fence, and a fighter pack with gunships that attacks (join with
+ * `startHostile=1`). The AA takes the fighters, the 5" the gunships (calibre
+ * priority).
  */
 export const SHOWCASE_COASTAL_AA_OPTS = {
   testMode: true,
   asteroidConfig: [],
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
-  prebuiltStructures: [
-    ...COASTAL_PLANT, ...spine(-1500, 1500),
-    gunAt('aa_quad_40mm', -1500), gunAt('dp_mount_5in', -900), gunAt('aa_quad_40mm', -300),
-    gunAt('aa_quad_40mm', 300), gunAt('dp_mount_5in', 900), gunAt('aa_quad_40mm', 1500),
-  ],
+  prebuiltStructures: COASTAL_AA_PREBUILT,
   prebuiltStorageGoods: COASTAL_STOCK,
-  dronePoses: [
-    { kind: 'fighter', x: -800, y: 1700, angle: Math.PI },
-    { kind: 'fighter', x: -400, y: 1900, angle: Math.PI },
-    { kind: 'fighter', x: 0, y: 1750, angle: Math.PI },
-    { kind: 'fighter', x: 400, y: 1900, angle: Math.PI },
-    { kind: 'fighter', x: 800, y: 1700, angle: Math.PI },
-    { kind: 'interceptor', x: -200, y: 2200, angle: Math.PI },
-    { kind: 'gunship', x: -1200, y: 2600, angle: Math.PI },
-    { kind: 'gunship', x: 1200, y: 2600, angle: Math.PI },
-  ],
-  defaultSpawnX: 0,
-  defaultSpawnY: 0,
+  dronePoses: COASTAL_AA_DRONES,
+  defaultSpawnX: COASTAL_AA_SPAWN.x,
+  defaultSpawnY: COASTAL_AA_SPAWN.y,
   maxClients: 4,
 };
 
 /**
  * The coastal duel: an 8" casemate, an 11" triple turret and a 16" barbette
- * against a battleship standing off to the north. The pilot (who can't die)
- * sits behind the battery; `test_aggro` turns the battleship on, and its
- * broadsides and the battery's salvos cross the gap.
+ * on the bastions against a battleship standing off 5 km out. The pilot (who
+ * can't die) sits inside the fence; `test_aggro` turns the battleship on, and
+ * its broadsides and the battery's salvos cross the gap.
  */
 export const SHOWCASE_COASTAL_DUEL_OPTS = {
   testMode: true,
   asteroidConfig: [],
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
-  prebuiltStructures: [
-    ...COASTAL_PLANT, ...spine(-1800, 1800),
-    gunAt('coastal_casemate_8in', -1800), gunAt('coastal_turret_11in', -600),
-    gunAt('coastal_barbette_16in', 600), gunAt('aa_quad_40mm', 1800),
-  ],
+  prebuiltStructures: COASTAL_DUEL_PREBUILT,
   prebuiltStorageGoods: COASTAL_STOCK,
-  dronePoses: [{ kind: 'battleship', x: 0, y: 5200, angle: Math.PI / 2 }],
-  defaultSpawnX: 0,
-  defaultSpawnY: -2700,
+  dronePoses: COASTAL_DUEL_DRONES,
+  defaultSpawnX: COASTAL_DUEL_SPAWN.x,
+  defaultSpawnY: COASTAL_DUEL_SPAWN.y,
   maxClients: 4,
 };
 
@@ -494,7 +413,8 @@ const GARRISON_PROFILE: BaseProfile = {
   fenced: true,
   superGuns: HEART_SUPER_GUNS,
 };
-export const GARRISON_EXTENT = grownExtent(growBase(GARRISON_PROFILE, 7, []).placements);
+/** Laid on the deck (the room is a deck room): its plates count too. */
+export const GARRISON_EXTENT = deckExtent(growBase(GARRISON_PROFILE, 7, []).placements);
 export const SHOWCASE_GARRISON_OPTS = {
   sectorKey: 'showcase-garrison',
   testMode: true,
@@ -502,8 +422,8 @@ export const SHOWCASE_GARRISON_OPTS = {
   asteroidConfig: [],
   npcBases: [{ baseId: 'mil', role: 'military', tier: 'stronghold', seed: 7, x: 0, y: 0, side: 'core', profile: GARRISON_PROFILE }],
   defaultSpawnX: 0,
-  // South of the patrol's corners (they fly 500 u outside the base), in bounds.
-  defaultSpawnY: Math.max(-4800, Math.round(GARRISON_EXTENT.y0 - 900)),
+  // South of the patrol's corners (they fly 500 u outside the base).
+  defaultSpawnY: Math.round(GARRISON_EXTENT.y0 - 900),
   maxClients: 4,
 };
 
@@ -522,16 +442,20 @@ const PORT_PROFILE: BaseProfile = {
 };
 const HUB_GROWN = growBase(HUB_PROFILE, 11, ['station']);
 const PORT_GROWN = growBase(PORT_PROFILE, 12, ['station']);
-const HUB_EXT = grownExtent(HUB_GROWN.placements);
-const PORT_EXT = grownExtent(PORT_GROWN.placements);
-/** Capital positions: the two bases side by side with a 700 u gap. */
-export const SHOWCASE_HUB_X = Math.round(-HUB_EXT.x1 - 350);
-export const SHOWCASE_PORT_X = Math.round(-PORT_EXT.x0 + 350);
+const HUB_EXT = deckExtent(HUB_GROWN.placements);
+const PORT_EXT = deckExtent(PORT_GROWN.placements);
+/** Capital positions: the two deck bases side by side, each on a plate
+ *  centre (where the room seeds a deck base), at least 700 u apart. */
+const HUB_AT = deckBaseOriginInto(-HUB_EXT.x1 - 350, 0, { x: 0, y: 0 });
+const PORT_AT = { x: 0, y: 0 };
+for (let x = HUB_AT.x + HUB_EXT.x1 - PORT_EXT.x0 + 700; deckBaseOriginInto(x, 0, PORT_AT).x + PORT_EXT.x0 < HUB_AT.x + HUB_EXT.x1 + 700; x += 500);
+export const SHOWCASE_HUB_X = HUB_AT.x;
+export const SHOWCASE_PORT_X = PORT_AT.x;
 const HUB_PAD = HUB_GROWN.placements.find((p) => p.link === HUB_LINK)!;
 const PORT_PAD = PORT_GROWN.placements.find((p) => p.link === HUB_LINK)!;
 /** Where the two link pads end up (the shot frames them). */
-export const SHOWCASE_HUB_PAD = { x: SHOWCASE_HUB_X + HUB_PAD.x, y: HUB_PAD.y };
-export const SHOWCASE_PORT_PAD = { x: SHOWCASE_PORT_X + PORT_PAD.x, y: PORT_PAD.y };
+export const SHOWCASE_HUB_PAD = { x: HUB_AT.x + HUB_PAD.x, y: HUB_AT.y + HUB_PAD.y };
+export const SHOWCASE_PORT_PAD = { x: PORT_AT.x + PORT_PAD.x, y: PORT_AT.y + PORT_PAD.y };
 export const SHOWCASE_HUB_OPTS = {
   sectorKey: 'showcase-hub',
   testMode: true,
@@ -542,8 +466,8 @@ export const SHOWCASE_HUB_OPTS = {
   teleportCycleScale: 0.6,
   teleportFullCharge: true,
   npcBases: [
-    { baseId: 'hub', role: 'transit', tier: 'settlement', seed: 11, x: SHOWCASE_HUB_X, y: 0, side: 'traders', features: ['station'], profile: HUB_PROFILE },
-    { baseId: 'port', role: 'trade', tier: 'outpost', seed: 12, x: SHOWCASE_PORT_X, y: 0, side: 'traders', features: ['station'], profile: PORT_PROFILE },
+    { baseId: 'hub', role: 'transit', tier: 'settlement', seed: 11, x: HUB_AT.x, y: HUB_AT.y, side: 'traders', features: ['station'], profile: HUB_PROFILE },
+    { baseId: 'port', role: 'trade', tier: 'outpost', seed: 12, x: PORT_AT.x, y: PORT_AT.y, side: 'traders', features: ['station'], profile: PORT_PROFILE },
   ],
   defaultSpawnX: SHOWCASE_HUB_PAD.x,
   defaultSpawnY: SHOWCASE_HUB_PAD.y,

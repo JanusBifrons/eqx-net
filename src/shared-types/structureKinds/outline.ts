@@ -3,6 +3,8 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
+import { CAPITAL_FORTRESS_PARTS, CAPITAL_FORTRESS_ZONES } from './capitalFortress.js';
+import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
 // A structure's FORM is an OUTLINE polygon inside its footprint box: never a
@@ -61,7 +63,7 @@ export const STRUCTURE_OUTLINE_FAMILY: Readonly<Record<StructureKindId, Structur
     teleporter: 'hex',
     teleporter_large: 'hex',
     alien_gate: 'cluster',
-    pocket_pad: 'chamfer',
+    pocket_pad: 'hex', // S7: the teleporter's one-hex chamber
     aa_quad_40mm: 'chamfer',
     dp_mount_5in: 'chamfer',
     coastal_casemate_8in: 'chamfer',
@@ -223,18 +225,25 @@ type BBox = readonly [number, number, number, number];
 
 /** One kind's option-B shape, from `diag/structure-shapes/src/fp11.json`
  *  (game units, kind frame). `coreScale`: the house outline scaled about the
- *  centre is the core part. `boxes`: the extra parts, each `[x0, y0, x1, y1]`
- *  with Y DOWN exactly as written there (the design board is SVG, and
- *  `gen8fp.cjs` flips y the same way for `off`), so the builder negates y
- *  into game space. `coreScale: null`: no outline core, the boxes ARE the
- *  core (the Shipyard: today's frame with its slipway open). `polys`: extra
- *  non-box parts, Y-down vertex lists as `span11.json` `wedges` writes them. */
+ *  centre is the core part; absent or `null`: no outline core (`null`: the
+ *  boxes ARE the core, the Shipyard: today's frame with its slipway open;
+ *  absent: e.g. the open chamber floor). `boxes`: the extra parts, each
+ *  `[x0, y0, x1, y1]` with Y DOWN exactly as written there (the design board
+ *  is SVG, and `gen8fp.cjs` flips y the same way for `off`), so the builder
+ *  negates y into game space. `polys`: extra non-box parts, Y-down vertex
+ *  lists as `span11.json` `wedges` writes them. `gamePolys`: extra parts as
+ *  polygons already in GAME space (Y-up, CCW), e.g. the hex chamber's slanted
+ *  walls and towers (`span11.json`, turned flat-top), and the Capital's ring
+ *  fortress (`capitalFortress.ts`). */
 interface StructureBShape {
-  readonly coreScale: number | null;
-  readonly boxes: readonly BBox[];
+  readonly coreScale?: number | null;
+  readonly boxes?: readonly BBox[];
   /** Extra solid parts that are not boxes (the `span11.json` wedges, a
    *  slanted leg): each a simple polygon of `[x, y]`, Y DOWN like `boxes`. */
   readonly polys?: readonly YDownPoly[];
+  /** Extra solid parts already in game space (Y-up, CCW), used as given:
+   *  the hex chamber (`HEX_CHAMBER_PARTS`, shared with the collider). */
+  readonly gamePolys?: ReadonlyArray<ReadonlyArray<Readonly<OutlinePoint>>>;
   /** Zones: part of the building's slot but NOT solid (the assembly output
    *  pad). Never in `structureParts`; the footprint box still covers them,
    *  so no other building can be placed on one. */
@@ -316,6 +325,15 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
     apronInradius: 520,
     cranes: [[-278.5, 0], [278.5, 0]],
   },
+  // S7 — the one-hex teleporter chamber and the transit pad (the same
+  // chamber): walls on the keep line, six towers, no core (the floor is open).
+  // THE one source is `HEX_CHAMBER_PARTS` (`teleportPadFloor.ts`), which the
+  // collider (`gateColliderParts`) also reads.
+  teleporter: { gamePolys: HEX_CHAMBER_PARTS },
+  pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
+  // SCAP, the Capital: the ring fortress (wall, three bastions, three gates,
+  // a hex keep) filling its whole deck plate, no outline core (`capitalFortress.ts`).
+  capital: { gamePolys: CAPITAL_FORTRESS_PARTS, zones: CAPITAL_FORTRESS_ZONES },
 });
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
@@ -343,13 +361,18 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them) and their footprint is the parts' bbox
- *  (`structureFootprintHalf`). The footprint slices flip each kind, with
+ *  (`structureFootprintHalf`), and their physics collider is the parts
+ *  (`structureColliderPolygons`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   // S4, heavy industry + mining.
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
   // S5, the Shipyard.
   'shipyard',
+  // S7, the hex chamber pads.
+  'teleporter', 'pocket_pad',
+  // SCAP, the Capital's ring fortress.
+  'capital',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
@@ -381,12 +404,13 @@ function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   const b = STRUCTURE_B_SHAPES[id];
   if (b === undefined) return null;
   const parts: StructurePart[] = [];
-  if (b.coreScale !== null) {
+  if (b.coreScale != null) {
     const s = b.coreScale;
     parts.push(freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE).map((p) => ({ x: p.x * s, y: p.y * s }))));
   }
-  for (const box of b.boxes) parts.push(freezePart(bBoxPart(box)));
+  for (const box of b.boxes ?? []) parts.push(freezePart(bBoxPart(box)));
   for (const poly of b.polys ?? []) parts.push(freezePart(bPolyPart(poly)));
+  for (const poly of b.gamePolys ?? []) parts.push(freezePart(poly));
   return Object.freeze(parts);
 }
 

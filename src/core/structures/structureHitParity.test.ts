@@ -28,6 +28,7 @@ import {
   PARITY_TARGETS,
   parityRays,
 } from './structureHitParity.cases.js';
+import { isHexPadKind } from '../../shared-types/teleport.js';
 import {
   STRUCTURE_HIT_GOLDEN as GOLDEN,
   STRUCTURE_HIT_GOLDEN_B as B_ROWS,
@@ -77,6 +78,9 @@ function expectCoversBox(got: number | null, box: number | null | undefined, tol
 
 describe('structure hits: polygon path = the old box path (S1a); plain kinds on the outline (S2b)', () => {
   for (const t of PARITY_TARGETS) {
+    // The hex chamber (S7) has no box path left to match: its walls and towers
+    // are polygons (`HEX_CHAMBER_PARTS`), pinned in gateLogic.test.ts.
+    if (isHexPadKind(t.kind)) continue;
     it(t.name, () => {
       const box = GOLDEN[t.name]!;
       const outline = t.kind === PLAIN_KIND ? OUTLINE[t.name] : undefined;

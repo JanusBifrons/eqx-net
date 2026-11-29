@@ -46,7 +46,7 @@ import { RECIPES } from '../../shared-types/recipes.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { tuningFor } from '../../shared-types/shipScale/lookup.js';
 import { SHIPYARD_BAY_COUNT, SHIPYARD_KEEL_X, SHIPYARD_SLIP_HALF_W, SHIPYARD_SLIP_X0, shipyardBayKeel } from '../articulation/rigs/heavyIndustry.js';
-import { PAD_SPECS, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
+import { PAD_SPECS, isHexPadKind, onHexFloor, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
 
 const TICK = 100;
 const R = 14; // a fighter-sized ship
@@ -398,7 +398,8 @@ describe('Shipyard collider (loop 3M, structure shapes S5): the slipway is open 
 });
 
 describe('teleporter chamber colliders (redesign T1)', () => {
-  const CHAMBERS = ['teleporter', 'teleporter_large', 'pocket_pad'] as const;
+  const CHAMBERS = ['teleporter_large'] as const; // square; the hex chambers below
+  const HEX_CHAMBERS = ['teleporter', 'pocket_pad'] as const;
   /** Is world-offset point (x, y) inside one of the flat world-axis boxes? */
   const hit = (boxes: Float32Array, x: number, y: number): boolean => {
     for (let i = 0; i < boxes.length; i += 4) {
@@ -436,6 +437,57 @@ describe('teleporter chamber colliders (redesign T1)', () => {
         }
         // A ship flies straight through along local y: nothing on the centre line.
         for (let t = -half - 50; t <= half + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
+      });
+    }
+  }
+
+  /** Is (x, y) inside a convex CCW part turned by (c, s)? */
+  const inPart = (part: ReadonlyArray<{ x: number; y: number }>, c: number, s: number, x: number, y: number): boolean => {
+    for (let i = 0; i < part.length; i++) {
+      const p = part[i]!, q = part[(i + 1) % part.length]!;
+      const px = p.x * c - p.y * s, py = p.x * s + p.y * c, qx = q.x * c - q.y * s, qy = q.x * s + q.y * c;
+      if ((qx - px) * (y - py) - (qy - py) * (x - px) < -1e-6) return false;
+    }
+    return true;
+  };
+
+  for (const kind of HEX_CHAMBERS) {
+    const r = PAD_SPECS[kind].padRadius, outer = padHalfExtent(kind), door = padDoorwayHalf(kind);
+    const band = (r + outer) / 2;
+    it(`${kind} (S7 hex): the collider IS the B shape (one source, both mirrors)`, () => {
+      expect(gateColliderParts(kind)).toBe(gateColliderParts(kind, true));
+      expect(structureParts(kind)).toEqual(gateColliderParts(kind));
+    });
+    it(`${kind} (S7 hex): inside the hull; walls and stubs off the floor (towers fill its corner tips)`, () => {
+      expect(isHexPadKind(kind)).toBe(true);
+      expect(gateColliderBoxes(kind)).toBeNull();
+      for (const part of gateColliderParts(kind)!) {
+        for (const p of part) {
+          expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual((2 * outer) / Math.sqrt(3) + 1e-6);
+          if (part.length === 4) expect(onHexFloor(r - 1e-6, p.x, p.y)).toBe(false);
+        }
+      }
+    });
+    for (const [deg, angle] of [[0, 0], [30, Math.PI / 6], [90, Math.PI / 2], [180, Math.PI]] as const) {
+      it(`${kind} at ${deg}°: the hex wall is solid all round but the two doorways`, () => {
+        const parts = gateColliderParts(kind)!, boxes = gateWorldAxisBoxes(kind, angle)!;
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const w = (lx: number, ly: number): [number, number] => [lx * c - ly * s, lx * s + ly * c];
+        const solid = (lx: number, ly: number): boolean => parts.some((p) => inPart(p, c, s, ...w(lx, ly)));
+        const cr = (2 * band) / Math.sqrt(3);
+        const vx = (i: number): [number, number] => [cr * Math.cos((i * Math.PI) / 3), cr * Math.sin((i * Math.PI) / 3)];
+        for (let i = 0; i < 6; i++) {
+          const [ax, ay] = vx(i), [bx, by] = vx(i + 1);
+          for (let t = 0.01; t < 1; t += 0.02) {
+            const lx = ax + (bx - ax) * t, ly = ay + (by - ay) * t;
+            const inDoor = (i === 1 || i === 4) && Math.abs(lx) < door - 0.5;
+            if ((i === 1 || i === 4) && Math.abs(Math.abs(lx) - door) <= 0.5) continue; // on the jamb
+            expect(solid(lx, ly), `side ${i} at ${lx.toFixed(0)},${ly.toFixed(0)}`).toBe(!inDoor);
+            // The axis-box view (a superset) leaves the doorway open too at quarter turns.
+            if (inDoor && deg % 90 === 0) expect(hit(boxes, ...w(lx, ly))).toBe(false);
+          }
+        }
+        if (deg % 90 === 0) for (let t = -outer - 50; t <= outer + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
       });
     }
   }
