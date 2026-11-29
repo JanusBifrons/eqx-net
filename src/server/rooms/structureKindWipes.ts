@@ -36,7 +36,7 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
   // 20→21 (structure shapes S5): the Shipyard's option-B parts grow its footprint.
   21: ['shipyard'],
-  // 21→22: number skipped (S6 moved to 28 in the structure-shapes rechain);
+  // 21→22: number skipped (S6 moved to 29 in the structure-shapes rechain);
   // empty so an older save still migrates per kind.
   22: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
@@ -55,17 +55,20 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   ],
   // →25 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
   25: ['solar'],
-  // →26 (structure shapes A-power): the power footprints follow their option-B
+  // →26 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
+  // in to the yard, so an old yard could overlap on restore.
+  26: ['shipyard'],
+  // →27 (structure shapes A-power): the power footprints follow their option-B
   // parts. Wiping the connector wipes every saved cable network (owner OK).
-  26: ['reactor', 'battery_bank', 'battery', 'connector'],
-  // →27 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89
+  27: ['reactor', 'battery_bank', 'battery', 'connector'],
+  // →28 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89
   // (deck margin), nothing wiped for that; the assembly plant and deep core
   // rig follow their fp11 designs at 0.96 and grow wider (450 -> 479, 472 ->
   // 499 half width), so their saved rows could overlap and are wiped. The ore
   // complex only shrinks.
-  27: ['assembly_plant', 'deep_core_rig'],
-  // →28 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
-  28: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
+  28: ['assembly_plant', 'deep_core_rig'],
+  // →29 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
+  29: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
 });
 
 export interface StructureMigration<T> {
