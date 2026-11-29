@@ -4,8 +4,9 @@
  * gets minerals (its buffer) plus crystal (storage). A Gas Collector gathers
  * gas only in a nebula sector.
  *
- * Layout: Capital (0,0) → Connector (0,-380) → Solar (700,-450) and the
- * extractor (0,-700); a Cargo Bay (-450,-350) is the base's storage.
+ * Layout: laid on the hex deck (`deck: true`, kind-only
+ * `prebuiltStructures` → `prebuiltPoses`): Capital, Solar, the extractor and
+ * a Cargo Bay as the base's storage.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -24,14 +25,14 @@ describe('SectorRoom integration — extraction (P2c)', () => {
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
+      deck: true,
       asteroidConfig: [],
       sectorFeatures: features,
       prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0 },
-        { kind: 'connector', x: 0, y: -380 },
-        { kind: 'solar', x: 700, y: -450 },
-        { kind: extractor, x: 0, y: -700 },
-        { kind: 'cargo_bay', x: -450, y: -350 },
+        { kind: 'capital' },
+        { kind: 'solar' },
+        { kind: extractor },
+        { kind: 'cargo_bay' },
       ],
       prebuiltStructuresOwner: OWNER,
       defaultSpawnX: 0,
@@ -49,12 +50,14 @@ describe('SectorRoom integration — extraction (P2c)', () => {
     const stored = (g: 'ice' | 'crystal' | 'gas') => (capital.hold?.goods[g] ?? 0) + (bay.hold?.goods[g] ?? 0);
     // Minerals are hauled from the drill to the Capital bank each pulse.
     const minerals = () => capital.minerals + ext.minerals;
-    return { internals, ext, stored, minerals };
+    // A rock in the extractor's reach: 500 u south of where the deck laid it.
+    const rockAt = { x: ext.x, y: ext.y - 500 };
+    return { internals, ext, stored, minerals, rockAt };
   }
 
   it('a Miner on an ice asteroid fills storage with ice, not minerals', async () => {
-    const { internals, stored, minerals } = await boot('miner');
-    expect(internals.spawnTestAsteroid('ice-rock', 0, -1250, 80, 'ice')).toBe(true);
+    const { internals, stored, minerals, rockAt } = await boot('miner');
+    expect(internals.spawnTestAsteroid('ice-rock', rockAt.x, rockAt.y, 80, 'ice')).toBe(true);
     const before = minerals();
     for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
     expect(stored('ice')).toBeGreaterThan(0);
@@ -64,14 +67,14 @@ describe('SectorRoom integration — extraction (P2c)', () => {
   it('a Miner never takes ice it has nowhere to put: full storage leaves the rock alone', async () => {
     // Follow-up found during D1/P2c: the drill drew from the asteroid's finite
     // pool, then the deposit into full storage failed and the ice was lost.
-    const { internals, stored } = await boot('miner');
+    const { internals, stored, rockAt } = await boot('miner');
     const all = [...internals.structureRegistry.all()];
     const capital = all.find((r) => r.kind === 'capital')!;
     const bay = all.find((r) => r.kind === 'cargo_bay')!;
     // Fill every hold to the brim with salvage (weight 1 a unit).
     capital.hold = { goods: { salvage: 5000 }, blueprints: [] };
     bay.hold = { goods: { salvage: 2000 }, blueprints: [] };
-    expect(internals.spawnTestAsteroid('ice-rock', 0, -1250, 80, 'ice')).toBe(true);
+    expect(internals.spawnTestAsteroid('ice-rock', rockAt.x, rockAt.y, 80, 'ice')).toBe(true);
     const rock = internals.swarmRegistry.get('ice-rock')!;
     const before = rock.resources;
     expect(before, 'the rock has a finite pool').toBeGreaterThan(0);
@@ -81,8 +84,8 @@ describe('SectorRoom integration — extraction (P2c)', () => {
   });
 
   it('a Miner on a crystal-veined asteroid gets minerals and some crystal', async () => {
-    const { internals, stored, minerals } = await boot('miner');
-    expect(internals.spawnTestAsteroid('crystal-rock', 0, -1250, 80, 'crystal')).toBe(true);
+    const { internals, stored, minerals, rockAt } = await boot('miner');
+    expect(internals.spawnTestAsteroid('crystal-rock', rockAt.x, rockAt.y, 80, 'crystal')).toBe(true);
     const before = minerals();
     for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
     expect(stored('crystal')).toBeGreaterThan(0);

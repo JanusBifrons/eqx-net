@@ -28,13 +28,11 @@ describe('SectorRoom integration — Shipyard builds from the starter skiff copy
   it('cycling the recipe to Mining Skiff and loading the starter copy builds a skiff per run; the copy never just vanishes', { timeout: 90_000 }, async () => {
     const owner = randomUUID();
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
       prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0 },
-        { kind: 'connector', x: 0, y: -380 },
-        { kind: 'connector', x: 450, y: -350 },
-        { kind: 'reactor', x: 650, y: 50 },
-        { kind: 'shipyard', x: 0, y: -1000 },
+        { kind: 'capital' },
+        { kind: 'reactor' },
+        { kind: 'shipyard' },
       ],
       prebuiltStructuresOwner: owner,
       defaultSpawnX: 0,
