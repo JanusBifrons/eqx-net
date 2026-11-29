@@ -140,7 +140,6 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     // disposed (EQX_SECTOR_COLD=0 is the kill switch; sectorCold.ts).
     const cold = isSectorColdEnabled()
       ? sectorColdOptions<SectorRoom>({
-        convoys: () => world.convoyDirector?.active() ?? [],
         deals: () => world.economyStore?.allDeals() ?? [],
         onCold: (sectorKey) => serverLogEvent('sector_cold', { sectorKey, live: sleepRooms.size }),
       })

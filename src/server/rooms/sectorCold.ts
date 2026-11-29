@@ -8,11 +8,11 @@
  * - it holds no ship at all: no pending-join hull, no lingering (parked or
  *   AI-flown) player hull. Those stay in their room, so their sector stays warm;
  * - no seat is reserved (a warp or reconnect on its way in);
- * - no convoy is leaving, heading to or inside it;
  * - no player trade deal there is still running or scheduled.
  *
- * Inbound director bots already keep a sector awake (`SectorAttention`), so an
- * asleep room never has any. Going cold is `room.disconnect()`, the same
+ * A convoy never keeps one: its legs and its dock trade run on the cold
+ * sector's stand-in (`ColdSectorRoom`, C10a). Inbound director bots already
+ * keep a sector awake (`SectorAttention`), so an asleep room never has any. Going cold is `room.disconnect()`, the same
  * dispose the dev reset uses; the save waits on its last write (C6) and the
  * directors keep their ships as records (C4).
  */
@@ -38,8 +38,6 @@ export interface ColdRoom {
 }
 
 export interface SectorColdDeps {
-  /** Live convoys (`ConvoyDirector.active()`). */
-  convoys?: () => ReadonlyArray<{ from: string; to: string; inSector: string | null }>;
   /** Every player trade deal (`EconomyStore.allDeals()`). */
   deals?: () => Iterable<TradeDeal>;
   afterMs?: number;
@@ -55,9 +53,6 @@ function reservedSeatCount(room: ColdRoom): number {
 
 /** Whether anything outside the room still needs `sectorKey`. */
 export function sectorIsNeeded(sectorKey: string, deps: SectorColdDeps): boolean {
-  for (const c of deps.convoys?.() ?? []) {
-    if (c.from === sectorKey || c.to === sectorKey || c.inSector === sectorKey) return true;
-  }
   for (const d of deps.deals?.() ?? []) {
     if (d.sectorKey === sectorKey && isActiveDeal(d)) return true;
   }

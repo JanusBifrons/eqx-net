@@ -16,15 +16,18 @@
  *    `flushDirty()` on the ~1 Hz grid pulse — a crash loses at most ~1 s of
  *    mining, it can never duplicate player value.
  */
-import { GOOD_DEFS, GOOD_IDS, type GoodId, type Hold } from '../../shared-types/goods.js';
+import { GOOD_DEFS, type GoodId, type Hold } from '../../shared-types/goods.js';
 import { fittedUid, isBlueprintUsedUp, moduleProduct } from '../../shared-types/blueprints.js';
 import type { BlueprintItem } from '../../shared-types/items.js';
 import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { depositRangeOf, nearStorage, takesHoverDeposit } from './storageReach.js';
-import { fittedModuleIds, holdCapacityOf, intakeRequest, isOperationalStorage, isStorage, releaseIntoNetwork, sig, stockOf, takeFromNetwork } from './storageHolds.js';
+import { fittedModuleIds, holdCapacityOf, intakeRequest, isOperationalStorage, isStorage, sig, stockOf } from './storageHolds.js';
 import { cloneHold, emptyHold, extractRequested, holdWeight, isHoldEmpty, mergeInto, transferInto, type CargoRequest } from '../../core/cargo/hold.js';
-import type { HolderType, HoldRecord, HoldStore } from './HoldStore.js';
+import type { HoldRecord, HoldStore } from './HoldStore.js';
+import { applyStoragePayload, storagePayload, tradeSnapshotOf, tradeTransferOver, type ColdTradeRecord, type TradeNetworkSnapshot, type TradeTransferResult, type TradeTransferSpec } from './tradeNetwork.js';
+import { isNpcOwner } from '../../shared-types/relations.js';
+import { isShieldEmitterKind } from '../../core/structures/gateGeometry.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
 
 /** Refine: 1 salvage → this many minerals (weight-neutral: 1 vs 10 × 0.1). */
@@ -41,33 +44,7 @@ export interface StorageServiceDeps {
   componentOf: (id: string) => readonly string[];
 }
 
-export interface TradeNetworkSnapshot {
-  goods: Partial<Record<GoodId, number>>;
-  freeCapacity: number;
-  /** Pose of the network's anchor storage (the hauler docks beside it). */
-  x: number;
-  y: number;
-}
-
-export interface TradeTransferSpec {
-  /** `intoOwner` overrides the receiving hold's owner (default: the network
-   *  owner — escrow). A robot raid passes null: stolen cargo is nobody's. */
-  take?: { want: Hold; intoUid: string; intoOwner?: string | null; intoType?: HolderType };
-  release?: readonly string[];
-  destroy?: readonly string[];
-  extraOps?: readonly PersistOp[];
-  /** T4b — ops that depend on what the take actually moved (a wallet credit
-   *  for exactly the goods taken); built after the take, before the commit,
-   *  so they land in the SAME atomic group. */
-  extraOpsFor?: (taken: Hold) => readonly PersistOp[];
-}
-
-export interface TradeTransferResult {
-  taken: Hold;
-  overflow: Hold;
-  x: number;
-  y: number;
-}
+export type { ColdTradeRecord, TradeNetworkSnapshot, TradeTransferSpec, TradeTransferResult } from './tradeNetwork.js';
 
 export class StorageService {
   /** uid → signature of the last persisted payload (dirty detection). */
@@ -82,11 +59,7 @@ export class StorageService {
   /** The full persisted payload of a structure: its goods hold PLUS (for a
    *  Capital) the construction bank as `minerals`. */
   payloadOf(rec: StructureRecord): Hold {
-    const h = cloneHold(rec.hold ?? emptyHold());
-    if (getStructureKind(rec.kind).storageCapacity > 0 && rec.minerals > 0) {
-      h.goods.minerals = (h.goods.minerals ?? 0) + rec.minerals;
-    }
-    return h;
+    return storagePayload(rec);
   }
 
   private recordFor(rec: StructureRecord): HoldRecord | null {
@@ -106,16 +79,7 @@ export class StorageService {
     if (rec.uid === undefined) return false;
     const row = this.d.holdStore.get(rec.uid);
     if (row === undefined) return false;
-    const h = cloneHold(row.hold);
-    const bankCap = getStructureKind(rec.kind).storageCapacity;
-    if (bankCap > 0) {
-      const m = h.goods.minerals ?? 0;
-      rec.minerals = Math.min(bankCap, m);
-      const rest = m - rec.minerals;
-      if (rest > 0) h.goods.minerals = rest;
-      else delete h.goods.minerals;
-    }
-    rec.hold = h;
+    applyStoragePayload(rec, row.hold);
     this.persistedSig.set(rec.uid, sig(this.payloadOf(rec)));
     return true;
   }
@@ -542,19 +506,7 @@ export class StorageService {
    *  owner's WALLET, never here. */
   tradeSnapshot(owner: string, networkUid: string): TradeNetworkSnapshot | null {
     const target = this.storageByUid(owner, networkUid);
-    if (target === null) return null;
-    const goods: Partial<Record<GoodId, number>> = {};
-    let free = 0;
-    for (const rec of this.network(target)) {
-      const h = rec.hold ?? emptyHold();
-      for (const g of GOOD_IDS) {
-        const n = h.goods[g] ?? 0;
-        if (n > 0) goods[g] = (goods[g] ?? 0) + n;
-      }
-      if (rec.minerals > 0) goods.minerals = (goods.minerals ?? 0) + rec.minerals;
-      free += Math.max(0, holdCapacityOf(rec) - holdWeight(h));
-    }
-    return { goods, freeCapacity: free, x: target.x, y: target.y };
+    return target === null ? null : tradeSnapshotOf(this.network(target));
   }
 
   /**
@@ -571,45 +523,29 @@ export class StorageService {
   tradeTransfer(owner: string, networkUid: string, spec: TradeTransferSpec): TradeTransferResult | null {
     const target = this.storageByUid(owner, networkUid);
     if (target === null) return null;
-    const net = this.network(target);
-    const touched = new Set<StructureRecord>();
-    const puts: HoldRecord[] = [];
-    const deletes: string[] = [];
-    const taken = emptyHold();
-    const overflow = emptyHold();
+    return tradeTransferOver(this.network(target), owner, spec, {
+      holdStore: this.d.holdStore, sectorKey: this.d.sectorKey(), persist: this.persist(),
+      rowOf: (rec) => {
+        const r = this.recordFor(rec);
+        if (r !== null) this.persistedSig.set(rec.uid!, sig(r.hold));
+        return r;
+      },
+    });
+  }
 
-    if (spec.take) {
-      takeFromNetwork(net, spec.take.want, taken, touched);
-      const existing = this.d.holdStore.get(spec.take.intoUid);
-      const into = existing ? cloneHold(existing.hold) : emptyHold();
-      transferInto(into, cloneHold(taken), Infinity);
-      puts.push({
-        holderUid: spec.take.intoUid, holderType: spec.take.intoType ?? 'hauler',
-        ownerId: spec.take.intoOwner === undefined ? owner : spec.take.intoOwner,
-        sectorKey: this.d.sectorKey(), x: null, y: null, hold: into, expiresAt: null,
-      });
+  /** Cold sectors C10a — what trade with this sector needs once its room is
+   *  gone (`ColdSectorRoom`): copies of the structures trade planning reads
+   *  and each storage network's members. Dispose-time (allocates). */
+  coldTrade(): ColdTradeRecord {
+    const structures: StructureRecord[] = [];
+    const nets = new Map<string, readonly string[]>();
+    for (const r of this.d.registry.all()) {
+      if (r.uid !== undefined && isOperationalStorage(r)) {
+        nets.set(r.uid, this.network(r).flatMap((m) => (m.uid === undefined ? [] : [m.uid])));
+      }
+      if (isStorage(r) || isNpcOwner(r.owner) || isShieldEmitterKind(r.kind) || r.kind === 'freight_dock') structures.push({ ...r });
     }
-
-    for (const uid of spec.release ?? []) {
-      const rec = this.d.holdStore.get(uid);
-      deletes.push(uid);
-      if (rec === undefined) continue;
-      const src = cloneHold(rec.hold);
-      releaseIntoNetwork(net, src, touched);
-      transferInto(overflow, src, Infinity);
-    }
-
-    for (const uid of spec.destroy ?? []) deletes.push(uid);
-
-    for (const rec of touched) {
-      const r = this.recordFor(rec);
-      if (r === null) continue;
-      this.persistedSig.set(rec.uid!, sig(r.hold));
-      puts.push(r);
-    }
-    const ops = spec.extraOpsFor ? [...(spec.extraOps ?? []), ...spec.extraOpsFor(taken)] : (spec.extraOps ?? []);
-    this.d.holdStore.commit(puts, deletes, this.persist(), ops);
-    return { taken, overflow, x: target.x, y: target.y };
+    return { structures, nets };
   }
 
   /** Living World P3c — the nearest OPERATIONAL storage (any player owner) to

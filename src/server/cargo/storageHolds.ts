@@ -51,7 +51,7 @@ export function holdHasIntake(h: Hold, intake: ReadonlySet<GoodId> | undefined):
   return false;
 }
 
-export function holdCapacityOf(rec: StructureRecord): number {
+export function holdCapacityOf(rec: Pick<StructureRecord, 'kind'>): number {
   return getStructureKind(rec.kind).holdCapacity ?? 0;
 }
 
@@ -68,7 +68,7 @@ export function isOperationalStorage(rec: StructureRecord): boolean {
 /** `tradeTransfer` take: move up to `want` (less what `taken` already has)
  *  out of network `net` into `taken`, goods holds first, then a bank's
  *  minerals. Every structure drawn on is added to `touched`. */
-export function takeFromNetwork(net: readonly StructureRecord[], want: Hold, taken: Hold, touched: Set<StructureRecord>): void {
+export function takeFromNetwork<R extends Pick<StructureRecord, 'hold' | 'minerals'>>(net: readonly R[], want: Hold, taken: Hold, touched: Set<R>): void {
   for (const rec of net) {
     const h = rec.hold;
     for (const g of GOOD_IDS) {
@@ -96,7 +96,7 @@ export function takeFromNetwork(net: readonly StructureRecord[], want: Hold, tak
 /** `tradeTransfer` release: move `src` into network `net` (minerals fill a
  *  Capital's bank first, then holds by capacity). Whatever doesn't fit stays
  *  in `src`. Every structure filled is added to `touched`. */
-export function releaseIntoNetwork(net: readonly StructureRecord[], src: Hold, touched: Set<StructureRecord>): void {
+export function releaseIntoNetwork<R extends Pick<StructureRecord, 'kind' | 'hold' | 'minerals'>>(net: readonly R[], src: Hold, touched: Set<R>): void {
   for (const s of net) {
     const bankCap = getStructureKind(s.kind).storageCapacity;
     const m = src.goods.minerals ?? 0;

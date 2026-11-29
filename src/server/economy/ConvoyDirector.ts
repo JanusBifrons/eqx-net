@@ -400,7 +400,7 @@ export class ConvoyDirector {
       return;
     }
     const room = c.inSector !== null ? this.rooms.get(c.inSector) : undefined;
-    if (!room) { this.finish(c, false); return; }
+    if (!room) { if (now - c.phaseAtMs >= c.phaseBudgetMs) this.finish(c, false); return; } // C10a: mid-rebuild, wait
     const pose = room.getBotPose(c.haulerId);
     if (pose === null) return; // destroyed — the bus handler finishes it
     // Empty-sectors S5: a sleeping sector does not fly its haulers. Each leg

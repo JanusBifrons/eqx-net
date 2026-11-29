@@ -106,13 +106,6 @@ describe('cold sectors C8: what keeps a sector warm', () => {
     expect(roomCanGoCold('test-room-x', room(), {})).toBe(false);
   });
 
-  it('a convoy from, to or in the sector keeps it', () => {
-    for (const c of [{ from: KEY, to: 'x', inSector: null }, { from: 'x', to: KEY, inSector: null }, { from: 'x', to: 'y', inSector: KEY }]) {
-      expect(roomCanGoCold(KEY, room(), { convoys: () => [c] })).toBe(false);
-    }
-    expect(roomCanGoCold(KEY, room(), { convoys: () => [{ from: 'x', to: 'y', inSector: 'y' }] })).toBe(true);
-  });
-
   it('a running or scheduled deal there keeps it; a finished one does not', () => {
     expect(roomCanGoCold(KEY, room(), { deals: () => [deal('scheduled')] })).toBe(false);
     expect(roomCanGoCold(KEY, room(), { deals: () => [deal('inbound')] })).toBe(false);

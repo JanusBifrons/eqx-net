@@ -285,8 +285,7 @@ with the same ids (`unparkBots`) before it joins the room list, so the
 directors find their ships where they left them.
 
 - Base patrols (`patrol-`) are not parked: their base re-spawns them.
-- Convoy haulers (`hauler-convoy-`) are not parked: the convoy director drops
-  a convoy whose room is gone, and C8 keeps convoy sectors warm.
+- Convoy haulers are parked like any other director ship (C10a, below).
 - testMode rooms do not park. The park is in memory only: a server restart
   re-spawns ships the way it always has. Angle is not kept.
 - A ship that cannot re-spawn logs `cold_bot_lost`.
@@ -349,7 +348,8 @@ unloaded as soon as it is empty, with the warp's loading time covering the
 rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
 key, never sealed; no ship in the room at all (pending-join or lingering
 player hulls stay in their room, so their sector stays warm); no reserved
-seat; no convoy from, to or in it; no running or scheduled trade deal there.
+seat; no running or scheduled trade deal there. Convoys no longer keep a
+sector loaded (C10a, below).
 Inbound director bots already keep a sector awake, and so does each end of
 a bot hop in flight (`IncomingBanners.forEachInboundSector`): the spooling
 bot sits in its source room until commit, and the registry's one entry per
@@ -358,6 +358,31 @@ until it leaves the list, and a rebuilt one under the same key starts afresh.
 The directors follow the list's add and remove events (`roomChanged`). Kill
 switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
 Locks: `sectorCold.test.ts`.
+
+### Convoys in an unloaded sector (cold-sectors plan C10a)
+
+Only a player keeps a sector loaded, so a convoy runs on while its sector
+is unloaded. At unload the cold summary records the sector's trade view
+(`StorageService.coldTrade`: copies of its storage, NPC base, fence and Freight
+Dock records, and each storage network's member uids) and keeps a stand-in
+over it ([coldSectorRoom.ts](../../src/server/rooms/coldSectorRoom.ts)). The
+convoy director reads live rooms first, then the stand-ins
+(`withColdRooms`), so it needs no cold branch:
+
+- The stand-in is always asleep, so each leg takes its flying time (S5).
+- Its hauler is a parked record (`coldBotPark`): a spawn parks, a despawn takes
+  it out, the pose is the parked one. A rebuild brings it back with the rest.
+- A dock trade is the same one-group function the live room runs
+  (`tradeTransferOver` in [tradeNetwork.ts](../../src/server/cargo/tradeNetwork.ts)),
+  over records rebuilt from the HoldStore rows. The rows stay the authority.
+- An overflow drop is a pod row in the sector; the rebuilt room spawns it
+  (`LootSubsystem.restore`).
+- The stand-in retires when a rebuild starts (`sectorBuildStarting`), before the
+  new room reads the rows, so a cold trade is never overwritten. A convoy whose
+  sector is mid-rebuild waits out its leg budget.
+
+Known gap: a hauler's parked pose does not move between legs. Locks:
+`coldSectorRoom.test.ts`.
 
 ## Instrumentation & observability
 
