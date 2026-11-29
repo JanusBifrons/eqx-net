@@ -182,8 +182,21 @@ the way down, because the tick-counted save does not run while asleep.
 A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
 with the asleep count.
 
-Known gaps until S4: production and other game-time work do not catch up
-on wake (time passes on the clock, the work does not happen), and a ship
+**Catch-up on wake (S4a).** The room records the game time when it falls
+asleep; on wake it owes `slept / pulseMs` grid pulses
+([pulseCatchUp.ts](../../src/server/rooms/pulseCatchUp.ts)), with the
+remainder carried to the next sleep. Every grid-pulse sub-step counts per
+pulse (fuel timers, production cycles, mining and research amounts,
+teleporter unloads), so running the missed pulses is exact: no formula of
+its own. The grid tick runs up to 30 owed pulses before each normal pulse
+(`StructuresSliceSync.simulatePulse`: grid, production, teleporters, labs;
+no slice rebuild or broadcast per owed pulse), so a long debt spreads over
+a few game minutes instead of one hitch. At most 1 h of game time is owed;
+a longer sleep loses the rest. A sector with no structures owes nothing.
+Locks: `pulseCatchUp.test.ts`, `structuresSlice.catchUp.test.ts`.
+
+Known gaps: shield regen is counted in server ticks, so shields do not
+catch up yet (S4b), and a ship
 spawned straight into a sleeping room (not through a transit, which
 `inbound` wakes) sits frozen until something wakes the room.
 Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of
