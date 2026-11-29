@@ -5,6 +5,9 @@
  * brain (`followSquadLeader` -> `squadFollowSlot`), and the leader-wait
  * (`formUpGap`) measures the followers against THAT shape's slots. Keep
  * shape makes no temporary squad: each ship flies its own slot Move.
+ * All capitals here (a light cruiser leading two destroyers), so the shape
+ * holds for every ship; a mixed group rings its sub-caps instead
+ * (`FleetCommandSubsystem.formUpEscorts.test.ts`).
  */
 import { describe, it, expect } from 'vitest';
 import { FleetCommandSubsystem, type FleetCommandHooks, type FleetPose } from './FleetCommandSubsystem.js';
@@ -19,8 +22,8 @@ import type { ShipKind } from '../../shared-types/shipKinds/types.js';
 import { shipBodyMass, shipTuning } from '../../shared-types/shipScale/tuning.js';
 import type { FleetOrder } from '../../shared-types/messages/fleetStatusMessages.js';
 
-const FIGHTER = getShipKind('fighter');
-const DESTROYER = getShipKind('destroyer');
+const WING = getShipKind('destroyer');
+const LEAD = getShipKind('light-cruiser');
 const IDS = ['f1', 'd', 'f2'];
 
 function harness() {
@@ -44,9 +47,9 @@ function harness() {
     poses.set(id, { x, y, vx: 0, vy: 0, angle: -Math.PI / 2, angvel: 0 });
     sys.attach(id, 'alice', { kind }, { x, y });
   };
-  add('f1', FIGHTER, -30000, -30000);
-  add('d', DESTROYER, -2000, 3000);
-  add('f2', FIGHTER, -30000, 36000);
+  add('f1', WING, -30000, -30000);
+  add('d', LEAD, -2000, 3000);
+  add('f2', WING, -30000, 36000);
   const move = (shape: FleetFormationShape): void => {
     sys.applyOrder('alice', IDS, { kind: 'move', x: 40000, y: 0, shape });
   };
@@ -85,8 +88,8 @@ describe('FleetCommandSubsystem — the picked shape on the form-up squad (forma
     expect(sq.shape).toBe('lineAbreast');
     // The room's follow hand-off gives each follower its line-abreast slot:
     // level with the leader (along 0), out to the side, one rank each way,
-    // each a fighter-beside-destroyer step out (the mean of the two sizes).
-    const spacing = (shipTuning(FIGHTER).flockSeparation + shipTuning(DESTROYER).flockSeparation) / 2;
+    // each a destroyer-beside-cruiser step out (the mean of the two sizes).
+    const spacing = (shipTuning(WING).flockSeparation + shipTuning(LEAD).flockSeparation) / 2;
     const slots: FlockSlotOffset[] = [];
     const brain = { setFlockFollow: (_l: string, _m: readonly string[], o?: FlockSlotOffset) => { slots.push({ ...o! }); } };
     for (const id of ['f1', 'f2']) followSquadLeader(brain as unknown as IAiBehaviour, sq.leaderId, sq.memberIds, id, h.ships, sq.shape, sq.heading);
