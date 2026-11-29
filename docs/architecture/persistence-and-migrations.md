@@ -100,9 +100,14 @@ the sink in Phase 7 but never called. Sub-phase A activates it:
   and direct the nearest roaming groups). Not "ignored" — a different persistence
   owner.
 - **Hydration on `onCreate`**: query the most recent row for this
-  `sectorKey`, run it through `parseSnapshot`. If schema mismatches or
-  the row is older than 24 h (`SNAPSHOT_STALENESS_MS`), discard and
-  fresh-spawn from config. Otherwise restore asteroid swarm health (and a mined
+  `sectorKey`, run it through `parseSnapshot`. If the schema mismatches,
+  discard and fresh-spawn from config. A row never expires (cold sectors C6:
+  the old 24 h discard would wipe a sector left cold for a day). Before it
+  reads anything, a room awaits `sectorSaveLanded(key)`: the previous room of
+  that key handed its dispose save (`persistFinal` via
+  `enqueueCriticalAwaitable`, which flushes queued CRITICAL ops first, so it
+  lands after that room's wreck-lineage, terrain and hold writes) to
+  `trackSectorSave`. Otherwise restore asteroid swarm health (and a mined
   roster rock's ore left, `resources`) for entities whose IDs are still in the
   registry. Cold sectors C5b: a save stamped `rosterRocksComplete` lists every
   roster rock (seeded, not a cut-field rock) alive at save time, so hydrate

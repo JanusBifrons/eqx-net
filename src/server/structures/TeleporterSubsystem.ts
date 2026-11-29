@@ -252,6 +252,7 @@ export class TeleporterSubsystem {
   /** Fire now (Manual, or a rule). Needs a present, idle partner, power and charge. */
   fire(rec: StructureRecord, nowMs: number): boolean {
     const l = this.link(rec);
+    if (l === null && rec.tpPartner !== undefined && rec.tpPartner.sectorKey !== this.here()) getTeleportBroker().warm(rec.tpPartner.sectorKey); // cold sectors C7: build a cold far side on use (warm skips sealed/live keys)
     if (l === null || this.busy(rec) || l.sys.busy(l.rec)) return false;
     const free = isFreeTeleporterKind(rec.kind); // alien gates + transit pads: no grid, no charge
     if (!rec.isConstructed || (!free && (!this.h.isPowered(rec) || !this.isCharged(rec)))) return false;
