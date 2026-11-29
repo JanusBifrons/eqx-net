@@ -33,6 +33,7 @@
  * `flagships`) so a restart resumes each fleet where it was.
  */
 import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
+import { spawnRoom } from './spawnRoom.js';
 import { z } from 'zod';
 import { regionHeart, sectorController } from '../../core/galaxy/control.js';
 import { GALAXY_FACTIONS, getFaction } from '../../core/galaxy/galaxy.js';
@@ -358,7 +359,7 @@ export class FlagshipDirector {
   /** Spawn the flagship on `site`'s rim and the escorts round it. False when
    *  the room is full (the fleet retries next tick). */
   private spawnFleetAt(f: Fleet, sectorKey: string, site: SectorSite, kind: ShipKindId, name: string): boolean {
-    const room = this.rooms.get(sectorKey);
+    const room = spawnRoom(this.rooms, sectorKey);
     if (!room || !room.hasFreeSlot()) return false;
     const a = this.rng() * Math.PI * 2;
     // On the rim, moved clear of structures by the fleet's footprint (#18).

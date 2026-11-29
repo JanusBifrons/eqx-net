@@ -20,6 +20,7 @@
  * Not persisted: a restart simply starts a fresh lull.
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { spawnRoom } from './spawnRoom.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
 import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
@@ -143,7 +144,7 @@ export class EventDirector {
    *  Returns false if an event is already running or the room can't host it. */
   startEvent(kind: WorldEventKind, sectorKey: string, nowMs = this.now()): boolean {
     if (this.active !== null) return false;
-    const room = this.rooms.get(sectorKey);
+    const room = spawnRoom(this.rooms, sectorKey);
     if (!room) return false;
     const a = this.rng() * Math.PI * 2;
     // Solar-system sectors: world events play out at the combat pocket.

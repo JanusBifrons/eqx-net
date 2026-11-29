@@ -17,6 +17,7 @@
  * notices are accelerators only (#16).
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { spawnRoom } from './spawnRoom.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
 import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
@@ -151,7 +152,7 @@ export class EliteDirector {
   private spawn(slot: EliteSlot, nowMs: number): void {
     const sectorKey = this.pickSector(slot);
     if (sectorKey === null) return;
-    const room = this.rooms.get(sectorKey);
+    const room = spawnRoom(this.rooms, sectorKey);
     if (!room || !room.hasFreeSlot()) return;
     const kind = this.opts.kind ?? ELITE_KINDS[Math.floor(this.rng() * ELITE_KINDS.length)]!;
     const id = `${ELITE_ID_PREFIX}${this.generation++}`;
