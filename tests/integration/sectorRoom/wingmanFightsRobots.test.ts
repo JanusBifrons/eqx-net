@@ -96,7 +96,18 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
 
     const robotsLeft = (): number => robots.filter((id) => internals.swarmHealth.has(id)).length;
     // A runtime ceiling (80 s), not a kill-time gate (slice 6 measured 32–49 s).
-    for (let i = 0; i < 160 && robotsLeft() > 0; i++) await harness.advance(500);
+    // TEMP CI probe (#1415): CI-only loss; dump the fight every 5 s.
+    const dump = (i: number): void => {
+      const w = ids.map((id) => {
+        const p = poses.get(id); const b = internals.aiBrainOf(id) as unknown as Record<string, () => unknown> | null;
+        const call = (k: string): unknown => (b !== null && typeof b[k] === "function" ? b[k]!() : "-");
+        return `${id.slice(-1)}:${state.ships.get(id)?.alive === true ? "A" : "D"}@${Math.round(p?.x ?? NaN)},${Math.round(p?.y ?? NaN)} st=${String(call("getState"))} mv=${String(call("getManoeuvre"))} tg=${String(call("getTargetId"))} hunt=${String(call("isHunting"))} fl=${String(call("getFlockLeaderId"))} tr=${String(call("getTravelState"))} ord=${internals.fleet.ordersOf(id)?.order?.kind ?? "none"} lk=${JSON.stringify(internals.locksOf(id) ?? null)}`;
+      }).join(" | ");
+      const rb = robots.map((id) => { const q = internals.swarmPose(id); return `${id}:${internals.swarmHealth.get(id) ?? "dead"}@${Math.round(q?.x ?? NaN)},${Math.round(q?.y ?? NaN)}`; }).join(" ");
+      console.log(`WFR t=${i / 2}s hits=${wingOnRobot}/${wingOnWing} ${rb} || ${w}`);
+    };
+    for (let i = 0; i < 160 && robotsLeft() > 0; i++) { if (i % 10 === 0) dump(i); await harness.advance(500); }
+    dump(-2);
 
     const alive = ids.filter((id) => state.ships.get(id)?.alive === true).length;
     expect(bolts).toBeGreaterThan(0);
