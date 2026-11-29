@@ -13,6 +13,9 @@
  * the box hit), and `STRUCTURE_HIT_GOLDEN_OUTLINE` pins the outline answers.
  * S5: the Shipyard is hit as its option-B parts (`STRUCTURE_HIT_GOLDEN_B`):
  * its frame is unchanged, so every old box hit still hits, no farther.
+ * S6: the turrets + defence kinds are hit as their option-B parts; they have
+ * no box row (their parts reach far past the old box), so their B rows alone
+ * pin them, on rays sized to the parts' box (`fp`).
  * A-solar: the Solar is hit as its option-B parts too; its core shrank, so it
  * has no box row and its B rows alone pin it.
  */
@@ -90,8 +93,8 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
     // are polygons (`HEX_CHAMBER_PARTS`), pinned in gateLogic.test.ts.
     if (isHexPadKind(t.kind)) continue;
     it(t.name, () => {
-      // No box row for a kind that went live with a smaller core (the Solar):
-      // its B rows are its only pin.
+      // No box row for a kind whose parts reach past its old box (S6) or that
+      // went live with a smaller core (the Solar): its B rows are its only pin.
       const box = GOLDEN[t.name];
       const outline = t.kind === PLAIN_KIND ? OUTLINE[t.name] : undefined;
       if (t.kind === PLAIN_KIND) expect(outline, 'outline golden row').toBeDefined();
@@ -100,7 +103,7 @@ describe('structure hits: polygon path = the old box path (S1a); plain kinds on 
       const want = outline ?? bRow ?? box;
       expect(want, 'golden row').toBeDefined();
       if (want === undefined) return;
-      const { w, h } = getStructureKind(t.kind).footprint;
+      const [w, h] = t.fp ?? [getStructureKind(t.kind).footprint.w, getStructureKind(t.kind).footprint.h];
       // As SwarmSpawner + GateController: kind-frame parts, leaves posed.
       const parts = structureHitParts(t.kind, t.mirror);
       const rest = doorRestPos(t.kind);

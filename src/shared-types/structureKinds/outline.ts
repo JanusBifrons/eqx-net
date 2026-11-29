@@ -348,6 +348,27 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // collider (`gateColliderParts`) also reads.
   teleporter: { gamePolys: HEX_CHAMBER_PARTS },
   pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
+  // S6, turrets + defence (`fp11.json`; turret, the gates, the other coastal
+  // guns, aa_quad_40mm and siege_gun_80cm keep their outline as one part).
+  // Every box after a kind's fp11 boxes is a NECK: the design's mount plates
+  // join each pod to the core (or the next pod), so the building is one solid
+  // piece, not pods floating on bare deck. A neck spans the gap with a little
+  // overlap, half as tall as the smaller part it joins. The small kinds fit
+  // their rhombus with 130 u room as designed; the two hex kinds are fp11
+  // scaled uniformly so their parts reach 500 u (150 inside the hex inradius).
+  shield_pylon: { coreScale: 1.955, boxes: [[141, -53, 246, 53], [258, -35, 328, 35], [-270, -18, -129, 18]] },
+  laser_bolt_turret: { coreScale: 1.61, boxes: [[133, -60, 241, 60], [253, -36, 326, 36], [-229, -48, -133, 48], [117, -30, 137, 30], [237, -18, 257, 18], [-137, -24, -117, 24]] },
+  // Core: the flat-top hex (vertex at x = ±114, the necks meet its slanted sides).
+  missile_turret: { coreScale: 1.199, boxes: [[-262, -51, -137, 51], [137, -51, 262, 51], [273, -34, 330, 34], [-141, -25, -96, 25], [96, -25, 141, 25], [258, -17, 277, 17]] },
+  autocannon_turret: { coreScale: 1.475, boxes: [[-248, -47, -153, 47], [-270, -69, -132, 69], [153, -47, 248, 47], [132, -69, 270, 69], [-136, -35, -114, 35], [114, -35, 136, 35]] },
+  dp_mount_5in: { coreScale: 1.173, boxes: [[129, -59, 258, 59], [270, -35, 328, 35], [-211, -41, -129, 41], [113, -30, 133, 30], [254, -18, 274, 18], [-133, -20, -113, 20]] },
+  mine_layer: { coreScale: 1.066, boxes: [[129, -59, 258, 59], [270, -35, 328, 35], [-270, -23, -129, 23], [113, -30, 133, 30], [254, -18, 274, 18], [-133, -12, -113, 12]] },
+  // fp11 × 0.8402 (footprint 1022×1044 → 858×876): beacon pod on a long neck, two
+  // emitter pods on the core's lower corners.
+  territory_lock: { coreScale: 1.28, boxes: [[-73, -438, 73, -310], [-429, 127, -283, 256], [283, 127, 429, 256], [-39, -314, 39, -188], [-286, 131, -252, 173], [252, 131, 286, 173]] },
+  // fp11 × 0.9257 (footprint 1040×956 → 962×884): magazines left and right, the
+  // director above, the ammo gauge below.
+  coastal_barbette_16in: { coreScale: 1.037, boxes: [[-481, -135, -327, 135], [327, -135, 481, 135], [-76, -442, 76, -308], [-135, 308, 135, 394], [-331, -37, -265, 37], [265, -37, 331, 37], [-37, -311, 37, -265], [-37, 265, 37, 311]] },
   // SCAP, the Capital: the ring fortress (wall, three bastions, three gates,
   // a hex keep) filling its whole deck plate, no outline core (`capitalFortress.ts`).
   capital: { gamePolys: CAPITAL_FORTRESS_PARTS, zones: CAPITAL_FORTRESS_ZONES },
@@ -390,6 +411,10 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'teleporter', 'pocket_pad',
   // S2c / A-power, the power family; A-solar, the Solar.
   'reactor', 'battery_bank', 'battery', 'solar',
+  // S6, turrets + defence. shield_pylon has B data but is NOT live: it is the
+  // deck fence post, and its 656 u arms would block the gates and roads at
+  // the plate corners.
+  'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock',
   // SCAP, the Capital's ring fortress.
   'capital',
 ]);

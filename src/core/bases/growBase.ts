@@ -77,8 +77,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  35→36 (structure shapes A-solar): the Solar takes its option-B parts (1000×880 spine, arms and glass wings), so every base with a Solar lays out differently.
  *  36→37 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled in to the yard and its sockets sit on its parts' outer hull, so every deck base with a Shipyard lays out differently.
  *  37→38 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints.
- *  38→39 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin); the assembly plant and deep core rig grow wider. */
-export const BASE_GROWTH_VERSION = 39;
+ *  38→39 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin); the assembly plant and deep core rig grow wider.
+ *  39→40 (structure shapes S6): the turrets + defence kinds take their option-B footprints, so every base with a gun lays out differently. */
+export const BASE_GROWTH_VERSION = 40;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured

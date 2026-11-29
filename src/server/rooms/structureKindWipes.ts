@@ -36,7 +36,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
   // 20→21 (structure shapes S5): the Shipyard's option-B parts grow its footprint.
   21: ['shipyard'],
-  // 21→22: number skipped (no catalogue change shipped at 22).
+  // 21→22: number skipped (S6 moved to 29 in the structure-shapes rechain);
+  // empty so an older save still migrates per kind.
   22: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
@@ -66,6 +67,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // 499 half width), so their saved rows could overlap and are wiped. The ore
   // complex only shrinks.
   28: ['assembly_plant', 'deep_core_rig'],
+  // →29 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
+  29: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
 });
 
 export interface StructureMigration<T> {

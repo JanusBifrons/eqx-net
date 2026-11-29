@@ -62,7 +62,9 @@ describe('roads and connectors never share a hex', () => {
 
   it('other buildings keep the footprint rule (no hex rule for them)', () => {
     const p = nearCorner(30);
-    expect(placementRejection('missile_turret', p.x, p.y, [foot('road', road.x, road.y, 30)], null, 0)).toBeNull();
+    // A small kind that keeps its outline box (the beam turret): the option-B
+    // kinds (battery, missile turret) now reach past the road box here.
+    expect(placementRejection('turret', p.x, p.y, [foot('road', road.x, road.y, 30)], null, 0)).toBeNull();
   });
 
   it('connectorOnRoadHex: a box poking over the seam counts', () => {

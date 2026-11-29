@@ -15,10 +15,8 @@ import {
   structureFootprintHalf,
   structureParts,
 } from '../../src/shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../src/shared-types/structureKinds/outline.js';
 import { getWeapon } from '../../src/core/combat/WeaponCatalogue.js';
-
-/** The power kinds whose live option-B parts set their footprint (A-power). */
-const POWER_B: ReadonlySet<string> = new Set(['reactor', 'battery_bank', 'battery']);
 
 describe('structureKinds catalogue', () => {
   it('ships the planned kinds with stable, append-only ids', () => {
@@ -178,10 +176,10 @@ describe('structureKinds catalogue', () => {
     expect(STRUCTURE_KINDS.capital.footprint).toEqual({ w: 560, h: 560 });
     for (const k of STRUCTURE_KINDS_LIST) {
       if (k.id === 'capital') continue;
-      // A-power (and A-heavy's deep core rig): the kind's radius is the
-      // bounding circle of its live option-B parts' box
-      // (`structureFootprintHalf`), so the broad circle never misses a part.
-      if (POWER_B.has(k.id) || k.id === 'deep_core_rig') {
+      // A-power: a power kind's radius is the bounding circle of its live
+      // option-B parts' box (`structureFootprintHalf`), so the broad circle
+      // never misses a part.
+      if (STRUCTURE_B_SHAPES_LIVE.has(k.id)) {
         const { hw, hh } = structureFootprintHalf(k.id);
         expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(hw, hh)));
       } else expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(k.footprint.w, k.footprint.h) / 2));

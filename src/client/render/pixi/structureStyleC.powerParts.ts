@@ -25,11 +25,12 @@ import { partBoxesPx, type PartBox } from './structurePartsArt.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 
 /** Gauge colours (the design's: reactor output orange, bank charge green,
- *  coolant cyan) and the unlit segment slot. */
+ *  coolant cyan, the defence magazines' ammo amber) and the unlit segment slot. */
 export const GAUGE_ORANGE = 0xff8a5c;
 export const GAUGE_GREEN = 0x7fe0a4;
+export const GAUGE_AMBER = 0xffb547;
 export const RING_CYAN = 0x6fd3ff;
-const GAUGE_SLOT = 0x262a30;
+export const GAUGE_SLOT = 0x262a30;
 const COOLANT = 0x34506e;
 
 /** Each part's index in `structureParts` (0 is the core). */
@@ -85,9 +86,9 @@ export function kindGauges(kind: StructureKindId): readonly GaugeLayout[] {
 
 // ── Machined part vocabulary ────────────────────────────────────────────────
 
-const ptsOf = (b: PartBox, c: number): Pts => chamferBox(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, c);
-const inset = (b: PartBox, d: number): PartBox => ({ x0: b.x0 + d, y0: b.y0 + d, x1: b.x1 - d, y1: b.y1 - d });
-const mid = (b: PartBox): Pt => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+export const ptsOf = (b: PartBox, c: number): Pts => chamferBox(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, c);
+export const inset = (b: PartBox, d: number): PartBox => ({ x0: b.x0 + d, y0: b.y0 + d, x1: b.x1 - d, y1: b.y1 - d });
+export const mid = (b: PartBox): Pt => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
 
 /** The deck lip every part stands on (the core's deck plate, lift 4): its
  *  raised art steps in by `LIP`, so a cable stud on the part's outer face
@@ -101,7 +102,7 @@ function deckLip(c: StyleCtx, b: PartBox): PartBox {
 
 /** A raised slab on the whole part box (the core's `core` slab), with an
  *  optional stepped roof tier `up` in from its edge. Returns the slab. */
-function slab(c: StyleCtx, part: PartBox, color = SLAB, lift = 16, up?: { d: number; color: number }): Pts {
+export function slab(c: StyleCtx, part: PartBox, color = SLAB, lift = 16, up?: { d: number; color: number }): Pts {
   const b = deckLip(c, part);
   const m = Math.min(b.x1 - b.x0, b.y1 - b.y0);
   const out = core(c, ptsOf(b, m * 0.12), color, lift, (b.y1 - b.y0) > (b.x1 - b.x0) ? Math.PI / 2 : 0);
@@ -110,7 +111,7 @@ function slab(c: StyleCtx, part: PartBox, color = SLAB, lift = 16, up?: { d: num
 }
 
 /** Soot slats across a box: horizontal (`along` x) or vertical. */
-function slats(c: StyleCtx, b: PartBox, pitch: number, horizontal: boolean): void {
+export function slats(c: StyleCtx, b: PartBox, pitch: number, horizontal: boolean): void {
   const L = horizontal ? b.y1 - b.y0 : b.x1 - b.x0, n = Math.max(2, Math.round(L / pitch));
   for (let j = 1; j < n; j++) {
     const t = j / n;
@@ -121,19 +122,19 @@ function slats(c: StyleCtx, b: PartBox, pitch: number, horizontal: boolean): voi
 
 /** A small hard work lamp (the core's `lamp`; parts lie outside the outline
  *  `lamp` checks, so they place their own, always on the part). */
-function partLamp(c: StyleCtx, x: number, y: number, r: number, color = LAMP_AMBER): void {
+export function partLamp(c: StyleCtx, x: number, y: number, r: number, color = LAMP_AMBER): void {
   c.lit(x, y, r, color);
 }
 
 /** A coolant pipe (or conduit) from `a` to `b`: a dark sleeve, a steel run. */
-function pipe(c: StyleCtx, a: Pt, b: Pt, w: number): void {
+export function pipe(c: StyleCtx, a: Pt, b: Pt, w: number): void {
   poly(c, strip(a, b, w + 6), SLAB_DARK, 'metal', 5, 1);
   poly(c, strip(a, b, w), SLAB_LIGHT, 'metal', 7, w * 0.3);
 }
 
 /** A segmented level gauge in its box: housing, dark well, segments; the
  *  first `lit` segments glow `color` (the rest are dark slots). */
-function gauge(c: StyleCtx, g: GaugeLayout, lit: number, color: number): void {
+export function gauge(c: StyleCtx, g: GaugeLayout, lit: number, color: number): void {
   const b = deckLip(c, g.box), m = Math.min(b.x1 - b.x0, b.y1 - b.y0);
   core(c, ptsOf(b, m * 0.25), SLAB_DARK, 10, 0);
   poly(c, ptsOf(inset(b, m * 0.14), m * 0.15), SOOT, 'metal', -2, 2);
@@ -147,7 +148,7 @@ function gauge(c: StyleCtx, g: GaugeLayout, lit: number, color: number): void {
 
 /** An octagonal tank filling box `b` (flat sides on the box edges): a slab
  *  shell, a lighter collar, a coolant cap. */
-function tank(c: StyleCtx, part: PartBox): void {
+export function tank(c: StyleCtx, part: PartBox): void {
   const b = deckLip(c, part);
   const [cx, cy] = mid(b), r = (b.x1 - b.x0) / 2, R = r / Math.cos(Math.PI / 8);
   core(c, ngon(cx, cy, R, 8, Math.PI / 8), SLAB, 20, 0);
@@ -158,19 +159,29 @@ function tank(c: StyleCtx, part: PartBox): void {
 
 /** A ring gauge filling box `b`: a dark plinth disc, its rim cut into 36
  *  segments from the top, clockwise; the first `frac` glow `color`. */
-function ringGauge(c: StyleCtx, b: PartBox, frac: number, color: number): void {
-  const [cx, cy] = mid(b), ro = (b.x1 - b.x0) / 2, ri = ro * 0.82, n = 36;
-  poly(c, ngon(cx, cy, ro, n, -Math.PI / 2), SLAB_DARK, 'metal', 6, 2);
-  const lit = c.live ? Math.round(frac * n) : 0, da = (2 * Math.PI) / n, gap = da * 0.12;
-  for (let j = 0; j < n; j++) {
-    const a0 = -Math.PI / 2 + j * da + gap, a1 = a0 + da - 2 * gap, r0 = ri + 3, r1 = ro - 4;
-    const p: Pts = [
-      [cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0)], [cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0)],
-      [cx + r1 * Math.cos(a1), cy + r1 * Math.sin(a1)], [cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1)],
-    ];
+export function ringGauge(c: StyleCtx, b: PartBox, frac: number, color: number): void {
+  const [cx, cy] = mid(b), ro = (b.x1 - b.x0) / 2;
+  poly(c, ngon(cx, cy, ro, RING_SEGS, -Math.PI / 2), SLAB_DARK, 'metal', 6, 2);
+  const lit = c.live ? Math.round(frac * RING_SEGS) : 0;
+  for (let j = 0; j < RING_SEGS; j++) {
+    const p = ringSegment(b, j);
     if (j < lit) glow(c, p, color, 0.85);
     else poly(c, p, GAUGE_SLOT, 'metal', 0.5, 0.5);
   }
+}
+
+/** A ring gauge's segment count (`ringGauge`). */
+export const RING_SEGS = 36;
+
+/** Segment `j` of the ring gauge in box `b` (from the top, clockwise): the
+ *  bake and a live overlay light the same quads. */
+export function ringSegment(b: PartBox, j: number): Pts {
+  const [cx, cy] = mid(b), ro = (b.x1 - b.x0) / 2, ri = ro * 0.82, da = (2 * Math.PI) / RING_SEGS, gap = da * 0.12;
+  const a0 = -Math.PI / 2 + j * da + gap, a1 = a0 + da - 2 * gap, r0 = ri + 3, r1 = ro - 4;
+  return [
+    [cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0)], [cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0)],
+    [cx + r1 * Math.cos(a1), cy + r1 * Math.sin(a1)], [cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1)],
+  ];
 }
 
 /** A cooling fan filling box `b`: an octagonal housing, a dark well, six

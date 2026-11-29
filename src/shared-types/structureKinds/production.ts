@@ -32,7 +32,7 @@ export const RECLAIMER: StructureKind = {
   id: 'reclaimer',
   displayName: 'Reclaimer',
   description: 'Breaks salvage down into minerals, with some alloy. A leaf node.',
-  radius: 157, // bounding circle of the 240×200 footprint
+  radius: 291, // bounding circle of the option-B parts (494×304; `structureFootprintHalf`)
   footprint: { w: 240, h: 200 },
   deckSlot: 'small',
   maxHealth: 1200,
@@ -173,7 +173,7 @@ export const DEEP_CORE_RIG: StructureKind = {
   id: 'deep_core_rig',
   displayName: 'Deep Core Rig',
   description: 'A huge mining platform: drills a large asteroid for minerals and crystal. A hub (4 links); rare.',
-  radius: 678, // bounding circle of its live option-B parts' box (998×918, structureFootprintHalf; A-heavy)
+  radius: 678, // bounding circle of the option-B parts (998×918; `structureFootprintHalf`)
   footprint: { w: 760, h: 760 },
   deckSlot: 'hex',
   maxHealth: 8000,
@@ -204,7 +204,7 @@ export const ORE_PROCESSING_COMPLEX: StructureKind = {
   id: 'ore_processing_complex',
   displayName: 'Ore Processing Complex',
   description: 'A huge refinery: smelts alloy and grows silicon in bulk, with better yields. A hub (4 links); rare.',
-  radius: 517, // bounding circle of the 840×600 footprint
+  radius: 623, // bounding circle of the option-B parts (`structureFootprintHalf`)
   footprint: { w: 840, h: 600 },
   deckSlot: 'hex',
   maxHealth: 9000,
@@ -221,7 +221,7 @@ export const ASSEMBLY_PLANT: StructureKind = {
   id: 'assembly_plant',
   displayName: 'Assembly Plant',
   description: 'A huge plant that assembles machinery or consumer goods (needs a blueprint). A hub (4 links); rare.',
-  radius: 553, // bounding circle of the 900×640 footprint
+  radius: 664, // bounding circle of the option-B parts (958×918; `structureFootprintHalf`)
   footprint: { w: 900, h: 640 },
   deckSlot: 'hex',
   maxHealth: 10000,
@@ -257,7 +257,7 @@ export const AUTOCANNON_TURRET: StructureKind = {
   id: 'autocannon_turret',
   displayName: 'Autocannon Turret',
   description: 'Fires kinetic shells at hostiles in range. Uses munitions from base storage. A leaf node.',
-  radius: 114, // bounding circle of the 160×160 footprint
+  radius: 295, // bounding circle of the option-B parts (540×236; `structureFootprintHalf`)
   footprint: { w: 160, h: 160 },
   deckSlot: 'small',
   maxHealth: 1400,

@@ -5,6 +5,7 @@
  * nothing is drawn over, and the family's bake key moved on.
  */
 import { describe, expect, it } from 'vitest';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { structureStyleDrawer, structureStyleVersion } from './structureStyles.js';
 import { SOOT, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
@@ -38,6 +39,9 @@ describe('turrets S2: style C gun bases', () => {
 
   it('art stays inside the footprint outline, lit, with livery', () => {
     for (const id of GUNS) {
+      // A live B-shape kind's parts reach past the catalogue outline: its art
+      // is pinned in structureStyleC.defenceParts.test.ts.
+      if (STRUCTURE_B_SHAPES_LIVE.has(id)) continue;
       for (const live of [true, false]) {
         const v = buildStructureVisual(id, { accent: 0x66ccaa, style: 'c', livery: true, powered: live });
         expect(v.polys!.length, id).toBeGreaterThan(20);

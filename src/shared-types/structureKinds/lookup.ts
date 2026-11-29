@@ -74,8 +74,14 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  overlap on restore and cables re-derive, so they are not wiped. The
  *  ASSEMBLY_PLANT and DEEP_CORE_RIG follow their fp11 designs at 0.96 and
  *  grow wider, so an old one could overlap on restore
- *  (`STRUCTURE_KIND_WIPES[28] = ['assembly_plant', 'deep_core_rig']`). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 28;
+ *  (`STRUCTURE_KIND_WIPES[28] = ['assembly_plant', 'deep_core_rig']`).
+ *  →29 (structure shapes S6, turrets + defence): Bolt Turret, Missile
+ *  Turret, Autocannon, 5" DP Mount, Mine Layer, 16" Barbette and Territory
+ *  Lock take their option-B parts and footprints (several times larger), so
+ *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[29]`; first keyed
+ *  22, moved to 29 in the structure-shapes rechain, so 22 wipes nothing).
+ *  18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 29;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved
