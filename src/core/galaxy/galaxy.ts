@@ -382,9 +382,12 @@ export const ENTRY_SECTOR_KEYS: ReadonlySet<string> = withCopyKeys(new Set([
 
 export const DEFAULT_SECTOR_KEY = 'sol-prime';
 
-/** Look up a sector by key; undefined if not in the graph. */
+const SECTOR_BY_KEY: ReadonlyMap<string, GalaxySector> = new Map(GALAXY_SECTORS.map((s) => [s.key, s]));
+
+/** Look up a sector by key; undefined if not in the graph. A map lookup, so
+ *  per-sector loops stay linear in a large (test) galaxy. */
 export function getSector(key: string): GalaxySector | undefined {
-  return GALAXY_SECTORS.find((s) => s.key === key);
+  return SECTOR_BY_KEY.get(key);
 }
 
 /** Look up a faction/region by id; undefined if unknown. */
