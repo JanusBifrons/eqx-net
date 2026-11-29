@@ -7,7 +7,7 @@ import ApartmentIcon from '@mui/icons-material/Apartment';
 import TripOriginIcon from '@mui/icons-material/TripOrigin';
 import CrisisAlertIcon from '@mui/icons-material/CrisisAlert';
 import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
-import { COASTAL_DEFENCE_KINDS, isDeckOnlyStructureKind, type StructureKindId } from '@shared-types/structureKinds';
+import { COASTAL_DEFENCE_KINDS, type StructureKindId } from '@shared-types/structureKinds';
 
 /**
  * Build menu categories (WS-13 / R2.6): the Build sidebar's rail.
@@ -18,7 +18,7 @@ import { COASTAL_DEFENCE_KINDS, isDeckOnlyStructureKind, type StructureKindId } 
  * on the wire catalogue (`structureKinds.ts`), so it needs no
  * `STRUCTURE_KIND_CATALOGUE_VERSION` bump and never rides a snapshot (no netgate).
  *
- * Grouping by FUNCTION: Core (the grid backbone), Economy (power + resources),
+ * Grouping by FUNCTION: Deck (plates, fences, roads), Core (the base heart), Economy (power + resources),
  * Industry (processors), Defence, Gun Batteries, Habitation, Transport.
  *
  * The union of every category's `kinds` must equal `STRUCTURE_KINDS_LIST` exactly
@@ -34,7 +34,11 @@ export interface BuildCategory {
 }
 
 export const BUILD_CATEGORIES: readonly BuildCategory[] = [
-  { id: 'core', label: 'Core', kinds: ['capital', 'connector', 'territory_lock'] },
+  // Every base is a deck base: everything that lives on or shapes the deck in
+  // one hexagon tab, first: the plate-laying Connector (named "Deck plate",
+  // `buildKindText`), the shield fences and gates, and the road tile.
+  { id: 'deck', label: 'Deck', kinds: ['connector', 'shield_pylon', 'shield_gate', 'shield_airlock', 'road'] },
+  { id: 'core', label: 'Core', kinds: ['capital', 'territory_lock'] },
   {
     id: 'economy',
     label: 'Economy',
@@ -58,46 +62,19 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
       'shipyard',
     ],
   },
-  {
-    id: 'defence',
-    label: 'Defence',
-    kinds: ['turret', 'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'mine_layer', 'shield_pylon', 'shield_gate', 'shield_airlock'],
-  },
+  { id: 'defence', label: 'Defence', kinds: ['turret', 'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'mine_layer'] },
   // Coastal defences: the naval gun catalogue, light AA up to the siege gun.
   { id: 'batteries', label: 'Gun Batteries', kinds: COASTAL_DEFENCE_KINDS },
   // D3 — habitation: station residents use provisions and consumer goods and pay taxes.
   { id: 'habitation', label: 'Habitation', kinds: ['habitat_module', 'tower_module'] },
-  // v4 T1 — teleporters: paired pads that swap ships and cargo. Base
-  // platforms: the road deck tile (deck rooms only, `buildableKinds`).
-  { id: 'transport', label: 'Transport', kinds: ['teleporter', 'teleporter_large', 'road'] },
+  // v4 T1 — teleporters: paired pads that swap ships and cargo.
+  { id: 'transport', label: 'Transport', kinds: ['teleporter', 'teleporter_large'] },
 ];
 
-/**
- * The Deck category (deck rooms only): everything that lives on or shapes the
- * deck in one hexagon tab: the plate-laying Connector (named "Deck plate"
- * there), the shield fences and gates, and the road tile. On a deck room it
- * comes first and its kinds leave their usual categories; elsewhere it is
- * hidden and the taxonomy above is unchanged (so the exhaustiveness lock holds).
- */
-export const DECK_CATEGORY: BuildCategory = {
-  id: 'deck', label: 'Deck', kinds: ['connector', 'shield_pylon', 'shield_gate', 'shield_airlock', 'road'],
-};
-
-/** The categories the Build rail shows in this room (see {@link DECK_CATEGORY}). */
-export function categoriesFor(deck: boolean): readonly BuildCategory[] {
-  return deck ? DECK_ROOM_CATEGORIES : BUILD_CATEGORIES;
-}
-const DECK_ROOM_CATEGORIES: readonly BuildCategory[] = [
-  DECK_CATEGORY,
-  ...BUILD_CATEGORIES
-    .map((c) => ({ ...c, kinds: c.kinds.filter((k) => !DECK_CATEGORY.kinds.includes(k)) }))
-    .filter((c) => c.kinds.length > 0),
-];
-
-/** A kind's name and blurb as the Build menu shows them in this room: on a
- *  deck room the Connector is the "Deck plate" (what it does there). */
-export function buildKindText(kindId: StructureKindId, deck: boolean): { name: string; description: string } | null {
-  if (deck && kindId === 'connector') {
+/** A kind's name and blurb as the Build menu shows them: the Connector is the
+ *  "Deck plate" (what it does: every base is a deck base). */
+export function buildKindText(kindId: StructureKindId): { name: string; description: string } | null {
+  if (kindId === 'connector') {
     return { name: 'Deck plate', description: 'Lays a new deck plate. Place it anywhere clear: in open space it starts a new deck, next to yours it grows it.' };
   }
   return null;
@@ -115,16 +92,10 @@ export const CATEGORY_ICON: Record<BuildCategoryId, ReactNode> = {
   transport: <TripOriginIcon />,
 };
 
-/** The kinds a category offers in this room: a deck-only kind (the road tile)
- *  shows only on a deck room (the server refuses it elsewhere too). */
-export function buildableKinds(cat: BuildCategory, deck: boolean): readonly StructureKindId[] {
-  return deck ? cat.kinds : cat.kinds.filter((k) => !isDeckOnlyStructureKind(k));
-}
-
 /** Resolve a category record by id (every id is present — exhaustiveness-locked). */
-export function categoryById(id: BuildCategoryId, deck = false): BuildCategory {
-  const cat = categoriesFor(deck).find((c) => c.id === id) ?? (id === 'deck' ? DECK_CATEGORY : undefined);
-  // Unreachable: BUILD_CATEGORIES + DECK_CATEGORY cover every BuildCategoryId.
+export function categoryById(id: BuildCategoryId): BuildCategory {
+  const cat = BUILD_CATEGORIES.find((c) => c.id === id);
+  // Unreachable: BUILD_CATEGORIES covers every BuildCategoryId.
   if (cat === undefined) throw new Error(`unknown build category: ${id}`);
   return cat;
 }

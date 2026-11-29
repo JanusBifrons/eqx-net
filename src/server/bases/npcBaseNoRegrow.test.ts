@@ -27,6 +27,7 @@ import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
 import { keepWholeNpcBases } from '../rooms/structureKindWipes.js';
 import { seedGalaxyBase, type NpcBaseSeedHost } from './NpcBaseSubsystem.js';
+import { fallenBaseOrigins } from '../structures/ownerlessBase.js';
 
 // The restore module reaches the roster and accounts (node:sqlite) and the ship
 // schema (decorators) for hulls; structures touch none of them.
@@ -34,10 +35,10 @@ vi.mock('../db/PersistenceWorker.js', () => ({ getPlayerShipStore: () => ({ get:
 vi.mock('../auth/AuthService.js', () => ({ getUser: () => null }));
 vi.mock('../rooms/schema/SectorState.js', () => ({ ShipState: class {} }));
 
-const SECTOR = GALAXY_SECTORS.find((s) => galaxyBasePlan(s.key).length >= 2)?.key
-  ?? GALAXY_SECTORS.find((s) => galaxyBasePlan(s.key).length >= 1)!.key;
-
 const quiet = { info: () => undefined, warn: () => undefined, error: () => undefined } as unknown as Logger;
+/** What the seeder logs, when a test listens (null: nobody does). */
+let hear: ((o: { baseId?: string }, m: string) => void) | null = null;
+const seederLog = { info: (o: { baseId?: string }, m: string) => hear?.(o, m), warn: (o: { baseId?: string }, m: string) => hear?.(o, m) } as unknown as Logger;
 
 type Holds = Map<string, NonNullable<StructureRecord['hold']>>;
 
@@ -54,9 +55,11 @@ const storageOf = (holds: Holds) => ({
   restoreSlot: () => undefined,
 });
 
-/** One "room": a registry, the real placement seam and the seeder's host. */
-function room(holds: Holds = new Map()) {
+/** One "room": a deck room's registry (bases grow on the deck), the real
+ *  placement seam and the seeder's host. */
+function room(holds: Holds = new Map(), sector = SECTOR) {
   const registry = new StructureRegistry();
+  registry.deck = true;
   const health = new Map<string, number>();
   let n = 0;
   const placement = new StructurePlacementSubsystem({
@@ -74,12 +77,12 @@ function room(holds: Holds = new Map()) {
     lingeringPoseCache: new Map(),
     patrols: { addBase: () => undefined, watchBaseFalls: () => undefined },
     obstacles: { rocks: () => [] },
-    logger: quiet,
+    logger: seederLog,
     sabF32: () => new Float32Array(0),
     structurePlacement: () => placement,
     swarmHealth: () => health,
     storage: () => storageOf(holds),
-    sectorKey: () => SECTOR,
+    sectorKey: () => sector,
     evictSwarmEntity: () => undefined,
     structureGridTick: () => undefined,
   };
@@ -130,6 +133,23 @@ const npcOwners = (reg: StructureRegistry): Set<string> => {
   for (const r of reg.all()) if (isNpcOwner(r.owner)) s.add(r.owner);
   return s;
 };
+
+/** The test sector: one whose planned bases find room on the deck (a deck
+ *  base reserves its whole plate extent, so not every home pocket fits one);
+ *  the most seeded bases first, so a fall leaves others growing. */
+function deckSector(): string {
+  let best: { key: string; n: number } | null = null;
+  for (const s of GALAXY_SECTORS) {
+    if (galaxyBasePlan(s.key).length === 0) continue;
+    const r = room(new Map(), s.key);
+    seedGalaxyBase(r.host, s.key);
+    const n = npcOwners(r.registry).size;
+    if (n > (best?.n ?? 0)) best = { key: s.key, n };
+  }
+  if (best === null) throw new Error('no galaxy sector fits a deck base');
+  return best.key;
+}
+const SECTOR = deckSector();
 
 /** Seed the sector, kill base 0's Capital; returns the fallen base's owner. */
 function fallenSector() {
@@ -195,8 +215,16 @@ describe('a fallen NPC base never regrows (capture plan 4E S6)', () => {
     const { next } = restart(r, (rows, payload) => { for (const row of rows) delete row.originBase; delete payload.fallenBases; });
     expect(next.registry.size).toBeGreaterThan(0);
     for (const s of next.registry.all()) expect(s.originBase).toBeUndefined();
-    seedGalaxyBase(next.host, SECTOR);
-    expect(npcOwners(next.registry).has(fallenOwner)).toBe(true);
+    expect(fallenBaseOrigins(next.registry).has(fallenOwner), 'not taken as fallen').toBe(false);
+    // The seeder tries the base again (no "fallen" skip). On the deck its old
+    // pieces still cover its whole plate extent, so it finds no site this
+    // boot: the try is the evidence, not a regrown base.
+    const baseId = fallenOwner.slice(fallenOwner.lastIndexOf(':') + 1);
+    const said: string[] = [];
+    hear = (o, m) => { if (o.baseId === baseId) said.push(m); };
+    try { seedGalaxyBase(next.host, SECTOR); } finally { hear = null; }
+    expect(said, 'the seeder did not skip it as fallen').not.toContain('npc base: fallen, not regrown');
+    expect(said.some((m) => m === 'galaxy npc base seeded' || m === 'npc base: no site fits; base skipped'), 'the seeder tried it').toBe(true);
   });
 });
 

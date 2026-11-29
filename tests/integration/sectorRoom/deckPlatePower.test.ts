@@ -1,6 +1,6 @@
 /**
- * Base platforms slice 10: on the deck room, a Solar placed on an outer hex
- * of the (0,0) plate (~1300 u from its connector, past `CONNECTION_MAX_RANGE`)
+ * Base platforms slice 10: on a deck room, a Solar placed on an outer hex of
+ * the (-1, 0) plate (~1300 u from its connector, past `CONNECTION_MAX_RANGE`)
  * cables to the plate's connector, fills in from the Capital through it and
  * powers up (`canConnect`'s deck rule, fed `StructureRegistry.deck`).
  */
@@ -10,22 +10,11 @@ import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { DECK_TEST_OPTS } from '../../../src/server/rooms/testRooms/engineeringRooms.js';
-import { HEX_DIRS } from '../../../src/core/hex/hex.js';
-import { deckHexCentreInto } from '../../../src/core/hex/plates.js';
 import { CONNECTION_MAX_RANGE } from '../../../src/core/structures/structureGridConstants.js';
+import { deckSpot, freeOuterHex } from '../../../src/server/structures/deckScene.testutil.js';
 
 function roomOf(roomId: string): SectorRoom {
   return matchMaker.getLocalRoomById(roomId) as unknown as SectorRoom;
-}
-
-/** The (0,0) plate's outer hex furthest north (clear of the Capital). */
-function northHex(): { x: number; y: number } {
-  let best = { x: 0, y: -Infinity };
-  for (const d of HEX_DIRS) {
-    const p = deckHexCentreInto(d.q, d.r, { x: 0, y: 0 });
-    if (p.y > best.y) best = p;
-  }
-  return best;
 }
 
 describe('deck plate power', () => {
@@ -40,12 +29,13 @@ describe('deck plate power', () => {
     const cr = await harness.connectActive(pilot);
     const internals = roomOf(cr.roomId)._internals;
     const reg = internals.structureRegistry;
-    const conn = [...reg.all()].find((s) => s.owner === pilot && s.kind === 'connector' && s.x === 0 && s.y === 0)!;
+    const anchor = deckSpot(-1, 0);
+    const conn = [...reg.all()].find((s) => s.owner === pilot && s.kind === 'connector' && Math.hypot(s.x - anchor.x, s.y - anchor.y) < 1)!;
     const cap = [...reg.all()].find((s) => s.owner === pilot && s.kind === 'capital')!;
     expect(conn && cap).toBeTruthy();
     const before = new Set([...reg.all()].map((s) => s.id));
-    const at = northHex();
-    expect(Math.hypot(at.x, at.y)).toBeGreaterThan(CONNECTION_MAX_RANGE * 2);
+    const at = freeOuterHex(reg, -1, 0);
+    expect(Math.hypot(at.x - conn.x, at.y - conn.y), 'past cable reach of the connector').toBeGreaterThan(CONNECTION_MAX_RANGE);
     cr.send('place_structure', { type: 'place_structure', kind: 'solar', x: at.x, y: at.y });
     let id: string | undefined;
     for (let i = 0; i < 75 && id === undefined; i++) {

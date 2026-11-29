@@ -36,7 +36,7 @@ import { buildEntry } from '@shared-types/packedStock';
 import { HUD } from '../hud/tokens';
 import { useUIStore } from '../state/store';
 import { usePackedStock } from '../structures/usePackedStock';
-import { CATEGORY_ICON, buildKindText, buildableKinds, categoriesFor, type BuildCategoryId } from '../components/buildCategories';
+import { BUILD_CATEGORIES, CATEGORY_ICON, buildKindText, type BuildCategoryId } from '../components/buildCategories';
 import { BuildKindDetails, BuildKindTile } from '../components/BuildKindTile';
 import { BUILD_PANEL_SIZE, SidePanel } from '../components/SidePanel';
 import { WINDOW_ROOT_SX } from '../components/GameWindow';
@@ -61,19 +61,18 @@ export interface BuildPanelProps {
 }
 
 export function BuildPanel({ open, onClose, onPick }: BuildPanelProps): JSX.Element {
-  // null = the room's first category (Deck on a deck room, else Core).
+  // null = the first category (Deck).
   const [picked, setCategory] = useState<BuildCategoryId | null>(null);
   // Stock keeps polling while placing: the keep-placing rule reads it (placementCancel.ts).
   const placing = useUIStore((s) => s.placementKind !== null);
   const packedStock = usePackedStock(open || placing);
   const inSector = useUIStore((s) => s.currentSectorKey !== null && !s.freeBuilds); // no sector or a free-build room = no crate rule
   const [shown, setShown] = useState<StructureKindId | null>(null);
-  const deck = useUIStore((s) => s.deck); // a deck room adds the Deck tab (buildCategories.tsx)
-  const cats = categoriesFor(deck);
+  const cats = BUILD_CATEGORIES;
   const cat = cats.find((c) => c.id === picked) ?? cats[0]!;
   const category = cat.id;
   const categoryIds = useMemo(() => cats.map((c) => c.id), [cats]);
-  const kinds = useMemo(() => buildableKinds(cat, deck), [cat, deck]);
+  const kinds = cat.kinds;
   const shownKind = shown !== null && kinds.includes(shown) ? shown : null;
   // 1–9 / Q / E while open (see the header): the old hotbar's number-key path.
   useEffect(() => {
@@ -116,12 +115,12 @@ export function BuildPanel({ open, onClose, onPick }: BuildPanelProps): JSX.Elem
                 <Box sx={CAT_LABEL_SX}>{cat.label}</Box>
                 <Box sx={GRID_SX}>
                   {kinds.map((k) => (
-                    <BuildKindTile key={k} kindId={k} text={buildKindText(k, deck)} entry={buildEntry(k, packedStock, inSector)} onPick={onPick}
+                    <BuildKindTile key={k} kindId={k} text={buildKindText(k)} entry={buildEntry(k, packedStock, inSector)} onPick={onPick}
                       onShow={setShown} selected={k === shownKind} />
                   ))}
                 </Box>
               </Box>
-              <BuildKindDetails kindId={shownKind} text={shownKind === null ? null : buildKindText(shownKind, deck)} entry={shownKind === null ? null : buildEntry(shownKind, packedStock, inSector)} />
+              <BuildKindDetails kindId={shownKind} text={shownKind === null ? null : buildKindText(shownKind)} entry={shownKind === null ? null : buildEntry(shownKind, packedStock, inSector)} />
             </Box>
           </Box>
         </Box>

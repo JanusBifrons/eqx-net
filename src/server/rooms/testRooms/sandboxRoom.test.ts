@@ -35,9 +35,9 @@ describe('sandbox room', () => {
     return r;
   }
 
-  it('is sealed, free-build, unsaved, a deck room, empty and NOT testMode', () => {
+  it('is sealed, free-build, unsaved, empty and NOT testMode', () => {
     expect(isSealedSectorKey(SANDBOX_OPTS.sectorKey)).toBe(true);
-    expect(SANDBOX_OPTS).toMatchObject({ sealed: true, freeBuilds: true, persistSector: false, deck: true, droneCount: 0, asteroidConfig: [] });
+    expect(SANDBOX_OPTS).toMatchObject({ sealed: true, freeBuilds: true, persistSector: false, droneCount: 0, asteroidConfig: [] });
     expect('testMode' in SANDBOX_OPTS).toBe(false);
   });
 

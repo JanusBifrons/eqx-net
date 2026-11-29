@@ -87,10 +87,19 @@ export function structHandleFor(actx: ShipArtCtx, key: string, kindId: string, r
     h = lv
       ? actx.art.struct(kindId, 1, rot, lv.team, true, rings, { team: lv.team, sigil: lv.sigil }, actx.structStyle, arms)
       : actx.art.struct(kindId, 1, rot, undefined, true, rings, undefined, actx.structStyle, arms);
+    // A base's Capital never goes bare, like the pilot's own ship: past the
+    // page budget it gets textures of its own. In a big base (sol-prime's
+    // 154-structure military base) on-screen art fills a phone's pages and
+    // the Capital, one of the last and biggest frames, failed "over the
+    // texture memory budget" and drew the stand-in for good.
+    if (kindId === CAPITAL_STRUCTURE_KIND) actx.art.prioritize(h);
     actx.handles.set(key, h);
   }
   return h;
 }
+
+/** The base's heart (`structureKinds`): its art is never left bare. */
+const CAPITAL_STRUCTURE_KIND = 'capital';
 
 /** A scrap piece's handle (parent ship kind + component). */
 export function scrapHandleFor(actx: ShipArtCtx, key: string, parentKind: string, component: number): ArtHandle | null {

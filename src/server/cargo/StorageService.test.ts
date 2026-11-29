@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StorageService, SALVAGE_TO_MINERALS } from './StorageService.js';
 import { structureUid } from './storageHolds.js';
-import { depositRangeOf, nearStorage, takesHoverDeposit, DEPOSIT_RANGE } from './storageReach.js';
+import { depositRangeOf, nearStorage, takesHoverDeposit, DEPOSIT_RANGE, CAPITAL_DEPOSIT_RANGE } from './storageReach.js';
 import { DOCK_BAY_CX, DOCK_BAY_CY, DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_BAY_INSET } from '../../core/articulation/rigCatalogue.js';
 import { HoldStore } from './HoldStore.js';
 import { StructureRegistry, dockIntakeGoods, type StructureRecord } from '../structures/StructureRegistry.js';
@@ -124,7 +124,8 @@ describe('StorageService (P1a-2)', () => {
 
   it('a freight dock deposit range covers its whole loading pad; other storage keeps DEPOSIT_RANGE', () => {
     expect(depositRangeOf('cargo_bay')).toBe(DEPOSIT_RANGE);
-    expect(depositRangeOf('capital')).toBe(DEPOSIT_RANGE);
+    // The Capital's yard: its keep is solid to ~575 u, so ships drop off inside the ring.
+    expect(depositRangeOf('capital')).toBe(CAPITAL_DEPOSIT_RANGE);
     const far = Math.hypot(Math.abs(DOCK_BAY_CX) + DOCK_BAY_HALF_W, DOCK_BAY_CY + DOCK_BAY_HALF_H);
     expect(depositRangeOf('freight_dock')).toBeGreaterThanOrEqual(far);
     const t = setup();
@@ -146,18 +147,18 @@ describe('StorageService (P1a-2)', () => {
     t.registry.add(rec('c', 'capital', 0, 0));
     expect(t.svc.nearestHoverDropOff('p1', 350, 0)?.id, 'the Capital is a hover drop-off').toBe('c');
     expect(t.svc.nearestOwnStorage('p1', 350, 0)?.id, 'and your storage (install, repair)').toBe('c');
-    expect(t.svc.nearestHoverDropOff('p1', DEPOSIT_RANGE + 1, 0), 'out of the 400 u circle').toBeNull();
+    expect(t.svc.nearestHoverDropOff('p1', CAPITAL_DEPOSIT_RANGE + 1, 0), 'out of its yard circle').toBeNull();
     // A freight dock nearer still is skipped for the hover deposit.
     t.registry.add(rec('d', 'freight_dock', 0, -600));
     expect(t.svc.nearestHoverDropOff('p1', 0, -350)?.id).toBe('c');
   });
 
   it('nearStorage: the deposit circle OR its own crane bay (install, repair, cargo reach)', () => {
-    // The Capital (no bay since S9): the plain 400 u circle, at any turn.
+    // The Capital (no bay since S9): its plain yard circle, at any turn.
     const cap = rec('c', 'capital', 1000, -200);
-    expect(nearStorage(cap, 1000, -200 + DEPOSIT_RANGE)).toBe(true);
-    expect(nearStorage(cap, 1000, -200 + DEPOSIT_RANGE + 10), 'where its old bay was: no longer').toBe(false);
-    expect(nearStorage(rec('r', 'capital', 0, 0, { rot: 90 }), -(DEPOSIT_RANGE + 10), 0)).toBe(false);
+    expect(nearStorage(cap, 1000, -200 + CAPITAL_DEPOSIT_RANGE)).toBe(true);
+    expect(nearStorage(cap, 1000, -200 + CAPITAL_DEPOSIT_RANGE + 10), 'past its yard: no').toBe(false);
+    expect(nearStorage(rec('r', 'capital', 0, 0, { rot: 90 }), -(CAPITAL_DEPOSIT_RANGE + 10), 0)).toBe(false);
     // A freight dock: its circle covers its whole pad, turned with the hull.
     const dock = rec('d', 'freight_dock', 0, 0, { rot: 90 });
     expect(nearStorage(dock, -(DOCK_BAY_CY + DOCK_BAY_HALF_H - DOCK_BAY_INSET), DOCK_BAY_HALF_W - DOCK_BAY_INSET)).toBe(true);

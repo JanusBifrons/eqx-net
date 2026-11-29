@@ -16,7 +16,7 @@
  */
 import { NPC_STRUCTURES_PER_SECTOR_MAX } from '../../shared-types/structureBudgets.js';
 import { TIER_LEVEL_CAP, TIER_WEALTH, baseProfileFor, contextForSector, hashString, seededRandom, type BaseProfile } from './baseProfile.js';
-import { TRANSIT_HUB_BASE_ID, buildTransitNetwork, routeHops, type TransitNetwork } from './transitNetwork.js';
+import { TRANSIT_HUB_BASE_ID, buildTransitNetwork, routeHops, transitHubs, type TransitNetwork } from './transitNetwork.js';
 import { TIER_MAX_STRUCTURES, expectedDraw, generatedCost } from './growBase.js';
 import { powerShareCost } from './powerShareCost.js';
 import { type StructureKindId } from '../../shared-types/structureKinds.js';
@@ -157,7 +157,7 @@ export function militarySites(): ReadonlyMap<string, 'heart' | 'edge'> {
   if (MILITARY !== null) return MILITARY;
   const out = new Map<string, 'heart' | 'edge'>();
   const regions = [...new Set(GALAXY_SECTORS.map((s) => s.region))].sort();
-  const hubs = transitNetwork().hubs;
+  const hubs = transitHubs();
   for (const region of regions) {
     out.set(regionHeart(region), 'heart');
     const edge = GALAXY_SECTORS.filter((s) => s.region === region && isEntrySector(s.key) && sectorController(s.key) === null && hubs.get(region) !== s.key)
@@ -269,12 +269,28 @@ function sectorBasePlan(sectorKey: string): GalaxyBasePlan[] {
  *  2c++), so it drops its trade outpost b1 (no transit links). */
 const EXTRA_BASES_MAX: Readonly<Record<string, number>> = { 'cygnus-arm': 0 };
 
-/** Up to two more outposts or settlements beside base 0 (in place). */
+/** Most bases a sector holds: one per pocket a base grows in (deck only 8).
+ *  A deck base fills its pocket (`HOME_POCKET_HALF_EXTENT`), so the home
+ *  pocket holds one and the outer base pocket the other; owner 2026-11-29:
+ *  a sector of three drops to two. */
+export const SECTOR_BASES_MAX = 2;
+
+/** Bases this sector adds after the transit pass: its transit hub (v4 H) and
+ *  its military base (v4 M). Asked only beside a small base 0 (a stronghold
+ *  or citadel holds its sector alone). */
+function laterBases(sectorKey: string): number {
+  const region = getSector(sectorKey)?.region ?? '';
+  return (transitHubs().get(region) === sectorKey ? 1 : 0) + (militarySites().has(sectorKey) ? 1 : 0);
+}
+
+/** Up to two more outposts or settlements beside base 0, within the
+ *  sector's pockets once its hub and garrison join (in place). */
 function addExtraBases(sectorKey: string, ctx: ReturnType<typeof contextForSector>, seed0: number, out: GalaxyBasePlan[]): void {
   let used = TIER_MAX_STRUCTURES[out[0]!.profile.tier];
   const rnd = seededRandom(seed0 ^ 0x2c1b3c6d);
   // About half the sectors get a second base, about a fifth a third.
-  const extra = Math.min((rnd() < 0.5 ? 1 : 0) + (rnd() < 0.2 ? 1 : 0), EXTRA_BASES_MAX[sectorKey] ?? 2);
+  const room = Math.max(0, SECTOR_BASES_MAX - 1 - laterBases(sectorKey));
+  const extra = Math.min((rnd() < 0.5 ? 1 : 0) + (rnd() < 0.2 ? 1 : 0), EXTRA_BASES_MAX[sectorKey] ?? 2, room);
   for (let i = 1, tries = 0; out.length <= extra && tries < 6; tries++, i++) {
     const seed = hashString(`${sectorKey}#b${i}`);
     const profile = baseProfileFor(ctx, seed);

@@ -75,7 +75,10 @@ test('wave attack: a ready base draws an 8 × Legionnaires squad that warps in a
     }
   }, WAVE_OWNER_ID);
   const page = await ctx.newPage();
-  await page.goto(`${BASE_URL}?room=galaxy-wave-test&worker=0&spawnX=0&spawnY=900`, {
+  // `startMode=fly`: a galaxy-* join lands in Command view (src/client/app/
+  // startMode.ts), which parks the hull; a parked owner is not present, so the
+  // room's `waveNeedsOwner` gate never releases the wave.
+  await page.goto(`${BASE_URL}?room=galaxy-wave-test&worker=0&startMode=fly`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });

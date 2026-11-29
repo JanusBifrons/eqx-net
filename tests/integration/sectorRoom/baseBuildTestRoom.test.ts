@@ -9,7 +9,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
-import { BASE_BUILD_TEST_OPTS } from '../../../src/server/rooms/testRooms/engineeringRooms.js';
+import { BASE_BUILD, BASE_BUILD_TEST_OPTS } from '../../../src/server/rooms/testRooms/engineeringRooms.js';
+import { BASE_BUILD_PREBUILT } from '../../../src/server/rooms/scenarioLayouts.js';
 import { randomUUID } from 'node:crypto';
 import { getPlayerShipStore, getWallet } from '../../../src/server/db/PersistenceWorker.js';
 import { STARTER_JUNK_RECIPES } from '../../../src/server/economy/starterGrant.js';
@@ -53,7 +54,7 @@ describe('base-build-test room', () => {
     expect(internals.playerPose(PILOT), 'pilot is live').toBeDefined();
     const before = new Set([...internals.structureRegistry.all()].map((s) => s.id));
     // North of the base, in reach of the Connector at (0, 350).
-    cr.send('place_structure', { type: 'place_structure', kind: 'solar', x: 0, y: 850 });
+    cr.send('place_structure', { type: 'place_structure', kind: 'solar', x: BASE_BUILD.freeSolar.x, y: BASE_BUILD.freeSolar.y });
     let id: string | undefined;
     for (let i = 0; i < 75 && id === undefined; i++) {
       await harness.advance(40);
@@ -100,14 +101,9 @@ describe('base-build-test room — the roster loop', () => {
   });
 
   it('a finished Shipyard build launches a roster ship (no packed crate), and a packed hull unpacks', { timeout: 60_000 }, async () => {
-    const opts = structuredClone(BASE_BUILD_TEST_OPTS) as Record<string, unknown> & { prebuiltStructures: Array<{ kind: string; x: number; y: number }> };
-    // A Shipyard south-west of the base (its option-B frame is too tall for the gap above the rock at y -1500), powered by a Reactor (both cabled through Connectors).
-    opts.prebuiltStructures.push(
-      { kind: 'connector', x: 0, y: -350 },
-      { kind: 'connector', x: 450, y: -350 },
-      { kind: 'reactor', x: 900, y: -350 },
-      { kind: 'shipyard', x: -600, y: -900 },
-    );
+    const opts = structuredClone(BASE_BUILD_TEST_OPTS) as Record<string, unknown>;
+    // A Shipyard on the deck, powered by a Reactor (both laid with the base).
+    opts['prebuiltStructures'] = [...BASE_BUILD_PREBUILT, { kind: 'reactor' }, { kind: 'shipyard' }];
     harness = await bootSectorTestServer(opts);
     const pilot = randomUUID();
     const cr = await harness.connectActive(pilot);

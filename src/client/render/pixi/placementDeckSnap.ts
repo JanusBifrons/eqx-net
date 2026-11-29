@@ -1,6 +1,6 @@
 /**
  * Base platforms — the placement ghost's deck snap (client side of the
- * two-sided snap, invariant 15). On a deck room (`preview.deck`) the live
+ * two-sided snap, invariant 15). Every room is a deck room: the live
  * ghost's point snaps through the same core `snapPlacementToDeck` the
  * server's `place_structure` handler runs, so the ghost sits exactly where
  * the structure will be placed. The pending (sent) ghost already sits on a
@@ -62,35 +62,36 @@ export function lastGhostRoadJoins(): number {
   return lastJoins;
 }
 
-/** The deck slot the live ghost at (x, y) snaps to, or null when the room has
- *  no deck (or this is the pending ghost). `world`: the structures a road
+/** The deck slot the live ghost at (x, y) snaps to, or null for the pending
+ *  ghost (already snapped). `world`: the structures a road
  *  lines up with (none = a lone road). Allocation-free; the returned object is
  *  shared scratch. */
 export function snapGhostToDeck(preview: Preview | null | undefined, x: number, y: number, world?: GhostWorld): DeckSnap | null {
-  if (!preview || preview.deck !== true || preview.pending === true) return null;
+  if (!preview || preview.pending === true) return null;
   return snapWith(preview, x, y, world);
 }
 
-/** The turn (radians) a ghost is drawn at: on a deck room the snap's turn
- *  (slice 18), for the pending (sent) ghost too, since the player's held turn
- *  is not what a small building is placed at; otherwise `preview.angle`.
+/** The turn (radians) a ghost is drawn at: the snap's turn (slice 18), for
+ *  the pending (sent) ghost too, since the player's held turn is not what a
+ *  small building is placed at.
  *  The pending ghost's point is already snapped, so this re-snap moves
  *  nothing. Allocation-free. */
 export function ghostDeckAngle(preview: Preview, world?: GhostWorld): number {
-  if (preview.deck !== true) return preview.angle;
   return snapWith(preview, preview.x, preview.y, world).rot / RAD_TO_DEG;
 }
 
 const plateList = new OwnerPlateList();
+const NO_PLATES: readonly number[] = [];
 const deckCtx: PlacementDeck = { plates: plateList, owner: '' };
 
 /** The ghost's `off-deck` context (the server's `placementRejection` deck
- *  arg) from the preview's plate copy, or null when the room has no deck.
+ *  arg) from the preview's plate copy. Every room is a deck room: with no
+ *  plates known yet (`writePreviewDeck`) the deck is empty, never absent.
  *  Allocation-free; the returned object is shared scratch. */
-export function ghostDeckContext(preview: Preview | null | undefined): PlacementDeck | null {
-  if (!preview || preview.deck !== true || preview.deckOwner === undefined) return null;
-  plateList.set(preview.deckOwner, preview.deckPlates ?? []);
-  deckCtx.owner = preview.deckOwner;
+export function ghostDeckContext(preview: Preview | null | undefined): PlacementDeck {
+  const owner = preview?.deckOwner ?? '';
+  plateList.set(owner, preview?.deckPlates ?? NO_PLATES);
+  deckCtx.owner = owner;
   return deckCtx;
 }
 
@@ -105,9 +106,9 @@ export function ghostPlateReachBoxAdd(kind: string, x: number, y: number, box: {
 /** The road ghost's LOCAL arm mask (`roadLocalArms`): the carriageway the
  *  road will be laid with at turn `angle` (radians), joining the roads and
  *  gates the last snap found (as the placed road's `roadJoins` will); -1
- *  when the ghost is not a road on a deck. Allocation-free. */
+ *  when the ghost is not a road. Allocation-free. */
 export function ghostRoadArms(preview: Preview, angle: number): number {
-  if (preview.deck !== true || preview.kind !== DECK_ROAD_KIND) return -1;
+  if (preview.kind !== DECK_ROAD_KIND) return -1;
   const world = roadJoinEdges(lastJoins);
   return roadLocalArms(world, angle * RAD_TO_DEG, preview.mirror === true);
 }
