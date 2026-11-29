@@ -6,20 +6,26 @@
  *  - a player's own turret is unchanged (drones yes, other pilots no);
  *  - an NPC base is never a wave target.
  *
- * Layout: Capital (0,0) → Connector (0,-380) → Turret (0,-650). The Capital's
- * 50 power covers the turret's 15. Pilots spawn at (0,-1000), 350 u from the
- * turret (range 600).
+ * Layout: a Capital and a Turret laid on the hex deck (`prebuiltPoses`: the
+ * turret stands on the next plate). The Capital's power covers the turret's.
+ * Pilots spawn 350 u out from the turret (range 600), drones 250 u out.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+import { laidPose } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
 
 const PLAYER_OWNER = '6a7e0000-0000-4000-8000-0000000000a1';
-const LAYOUT = [
-  { kind: 'capital', x: 0, y: 0 },
-  { kind: 'connector', x: 0, y: -380 },
-  { kind: 'turret', x: 0, y: -650 },
-];
+const LAYOUT = [{ kind: 'capital' }, { kind: 'turret' }];
+const TURRET = laidPose(prebuiltPoses(LAYOUT), 'turret');
+const OUT = Math.hypot(TURRET.x, TURRET.y);
+/** A point `out` u beyond the turret (away from the base), `side` u across. */
+const fromTurret = (out: number, side = 0) => ({
+  x: Math.round(TURRET.x + (TURRET.x * out - TURRET.y * side) / OUT),
+  y: Math.round(TURRET.y + (TURRET.y * out + TURRET.x * side) / OUT),
+});
+const SPAWN = fromTurret(350);
 
 describe('SectorRoom integration — NPC-owned structures (B2)', () => {
   let harness: SectorTestHarness;
@@ -33,10 +39,11 @@ describe('SectorRoom integration — NPC-owned structures (B2)', () => {
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
+      deck: true,
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
-      defaultSpawnX: 0,
-      defaultSpawnY: -1000,
+      defaultSpawnX: SPAWN.x,
+      defaultSpawnY: SPAWN.y,
     });
     // The room exists once a client joins; a pending hull is never a target.
     await harness.connectAs(randomUUID());
@@ -84,11 +91,11 @@ describe('SectorRoom integration — NPC-owned structures (B2)', () => {
 
   it('a robot base shoots drones but never robots', async () => {
     const { internals, aim } = await boot('npc:robots:r1');
-    expect(internals.spawnTestDrone('robot-1', 0, -900, 'robot-square')).toBe(true);
+    expect(internals.spawnTestDrone('robot-1', fromTurret(250).x, fromTurret(250).y, 'robot-square')).toBe(true);
     await harness.advance(100);
     expect(aim().entity, 'its own side is never a target').toBeUndefined();
 
-    expect(internals.spawnTestDrone('drone-1', 200, -900, 'fighter')).toBe(true);
+    expect(internals.spawnTestDrone('drone-1', fromTurret(250, 200).x, fromTurret(250, 200).y, 'fighter')).toBe(true);
     await harness.advance(100);
     expect(aim().entity).toBe(internals.swarmRegistry.get('drone-1')!.entityId);
   });
@@ -99,7 +106,7 @@ describe('SectorRoom integration — NPC-owned structures (B2)', () => {
     await harness.advance(300);
     expect(aim().player).toBeUndefined();
 
-    expect(internals.spawnTestDrone('drone-1', 0, -900, 'fighter')).toBe(true);
+    expect(internals.spawnTestDrone('drone-1', fromTurret(250).x, fromTurret(250).y, 'fighter')).toBe(true);
     await harness.advance(100);
     const target = aim();
     expect(target.player).toBeUndefined();
