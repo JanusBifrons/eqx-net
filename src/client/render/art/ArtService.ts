@@ -432,8 +432,8 @@ export class ArtService {
 
   /** Handles something on screen asked for (vs warm-up only). */
   private readonly urgentKeys = new Set<string>();
-  /** The pilot's own ship: always textured, even past the budget (its own
-   *  texture outside the pages; one small ship). */
+  /** Art that never goes bare (`prioritize`): the pilot's own ship and each
+   *  base's Capital; past the budget it gets textures outside the pages. */
   private readonly ownKeys = new Set<string>();
 
   private async start(h: ArtHandle, urgent: boolean): Promise<void> {
@@ -607,7 +607,8 @@ export class ArtService {
     };
   }
 
-  /** Move a still-queued bake to the front of the queue (the pilot's own ship). */
+  /** Move a still-queued bake to the front of the queue, and never leave it
+   *  bare for space (the pilot's own ship, a base's Capital). */
   prioritize(h: ArtHandle): void {
     if (h.state !== 'pending') return;
     this.ownKeys.add(h.key);
