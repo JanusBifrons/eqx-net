@@ -36,9 +36,6 @@ import type { FleetSavedModeData, FleetSavedShip, FleetSavedSquad } from '../fle
 // are validated where they are read.
 export const CURRENT_SCHEMA_VERSION = 7;
 
-/** Maximum age of a hydrated snapshot before it's discarded (24 h). */
-export const SNAPSHOT_STALENESS_MS = 24 * 60 * 60 * 1000;
-
 export interface SectorSnapshotEntity {
   entityId: string;
   /** 0 = asteroid, 1 = drone, 2 = structure — matches `SwarmKind`. */

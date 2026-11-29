@@ -75,6 +75,7 @@ describe('restyle=current is byte-identical to today', () => {
         jobs.push(job);
         return { key: bakeKey(job), job, rig: undefined as never, state: 'pending', ship: null, struct: null } as ArtHandle;
       },
+      prioritize: () => undefined,
     } as unknown as ArtService;
     const actx: ShipArtCtx = { art, handles: new Map(), sunAz: 0 };
     structHandleFor(actx, 'k', 'capital', 0);

@@ -78,8 +78,21 @@ describe('SectorRoom integration — turret fire vs its own fence', () => {
     expect(best, 'a gun and a wall were laid').toBeDefined();
     const { turret, wall, at, d } = best!;
     expect(wall.active, 'the wall is up').toBe(true);
-    // The drone: across the wall from the gun, 175 u inside it, in range.
-    const reach = d + 175;
+    // The drone: across the wall from the gun, up to 175 u inside it, in
+    // range, and clear of every other structure: a gun holds fire on a line
+    // through its own side, and a big kind (the option-B Solar) can stand
+    // right behind the wall, so step in only as far as the line stays clear.
+    const others = all.filter((r) => r.kind !== 'shield_pylon' && r.kind !== kind);
+    const clearAt = (m: number): boolean => {
+      for (const r of others) {
+        const px = turret.x + ((at.x - turret.x) / d) * (d + m), py = turret.y + ((at.y - turret.y) / d) * (d + m);
+        if (Math.abs(px - r.x) < (r.halfW ?? r.radius) + 40 && Math.abs(py - r.y) < (r.halfH ?? r.radius) + 40) return false;
+      }
+      return true;
+    };
+    const inside = [175, 150, 125, 100, 80, 60].find(clearAt);
+    expect(inside, 'room for the drone between the wall and the base').toBeDefined();
+    const reach = d + inside!;
     expect(reach, 'the drone is in the gun range').toBeLessThan(getStructureKind(kind).weaponRange!);
     const ux = (at.x - turret.x) / d, uy = (at.y - turret.y) / d;
     expect(internals.spawnTestDrone('raider', turret.x + ux * reach, turret.y + uy * reach)).toBe(true);
