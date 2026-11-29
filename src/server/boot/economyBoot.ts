@@ -14,6 +14,7 @@ import { getSector } from '../../core/galaxy/galaxy.js';
 import { db } from '../db/Database.js';
 import type { WorldHandles } from './worldHandles.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { followSectorRooms } from '../economy/tradeRoomFollow.js';
 
 /**
  * Boot step 6 — the economy: market, trade director, NPC-base convoys and the
@@ -41,13 +42,11 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
     world.convoyDirector = new ConvoyDirector(convoyRooms, getHoldStore(), undefined, undefined, { wallet: getWallet(), sink: getTradeSink });
     world.convoyDirector.start();
   }
-  // Cold-sectors C1b — a galaxy room re-created under its key (the dev
-  // reset) replaces the disposed one in trade and gets its bus subscriptions.
-  getSectorRooms().onAdd((key) => {
-    const room = galaxyRooms.get(key);
-    if (room) world.tradeDirector?.registerRoom(key, room);
-    world.convoyDirector?.roomJoined(key);
-  });
+  // Cold-sectors C1b — a galaxy room re-created under its key replaces the
+  // disposed one in trade and gets its bus subscriptions; a room that leaves
+  // (goes cold) leaves trade too (tradeRoomFollow.ts).
+  followSectorRooms(getSectorRooms(), () => world.tradeDirector, (key) => galaxyRooms.get(key));
+  getSectorRooms().onAdd((key) => { world.convoyDirector?.roomJoined(key); });
   const store = world.economyStore;
   const director = world.tradeDirector;
   setEconomyRouteProvider({
