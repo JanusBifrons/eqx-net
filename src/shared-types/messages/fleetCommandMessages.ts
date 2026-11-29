@@ -86,11 +86,13 @@ export const SetStanceSchema = z
   })
   .strict();
 
-/** Client → server: group 2..24 owned ships into a squad. Strict. */
+/** Client → server: group 2..24 owned ships into a squad (first id leads),
+ *  flying `shape` (the picker's formation; absent = the default). Strict. */
 export const FormSquadSchema = z
   .object({
     type: z.literal('form_squad'),
     shipIds: z.array(FleetShipIdSchema).min(2).max(24),
+    shape: FleetFormationShapeSchema.optional(),
   })
   .strict();
 

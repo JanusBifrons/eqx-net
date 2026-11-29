@@ -295,10 +295,19 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     on the squad (`FleetSquad.shape`), the followers' slots come from it
     (`followSquadLeader` → `squadFollowSlot`, `wingmanPilots.ts`) and so
     does the leader-wait's gap (`formUpGap`). `keepShape` makes no
-    temporary squad (no fixed slots): each ship flies its own slot Move. Not
-    yet: a standing squad (`form_squad`) has no shape of its own (a Move to
-    it goes to its leader; its members keep Wedge slots), and no shape is
-    saved. Lock:
+    temporary squad (no fixed slots): each ship flies its own slot Move.
+    A STANDING squad (F2b) has its own shape: `form_squad` carries the
+    picker's `formationShape` (`sendFormSquad`) into `sq.shape`, and a Move
+    with a shape to the WHOLE squad re-shapes it (dirty, roles re-apply). Its
+    followers are kept in slot order so no two cross to reach their slots:
+    on forming and on every whole-squad Move, `uncrossSquadOrder`
+    (`fleetFormUp.ts`) runs the same `spreadMoveSlots` + `layOutTempSquad`
+    as a temporary squad, with the leader forced (the first id stays the
+    leader) and the frame the leader's facing (forming) or the Move goal;
+    `keepShape`, or a member the owner is flying, keeps the order. The shape
+    is saved with the squad (`FleetSavedSquad.shape`; absent or an unknown
+    old value loads as the default). Lock:
+    `FleetCommandSubsystem.squadShape.test.ts`; also:
     `FleetCommandSubsystem.shape.test.ts` (schema = shared list, every shape
     reaches `spreadMoveSlots`, absent = Wedge, a bad shape is dropped as
     malformed), `shipActionsClient.fleet.test.ts` (every shape passes the

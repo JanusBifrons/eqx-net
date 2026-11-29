@@ -22,7 +22,7 @@ import { fillSquadSlotKinds, fillSquadSlotSizes } from './squadFollowSlot.js';
  *  `FleetCommandSubsystem.ts`; importing it here would be a cycle). */
 const FLEET_SQUAD_SLOTS_MAX = 64;
 import {
-  DEFAULT_GROUP_MOVE_SHAPE, groupSlotOffset,
+  DEFAULT_GROUP_MOVE_SHAPE, groupSlotOffset, spreadMoveSlots,
   type EscortRingOut, type FleetFormationShape, type FleetSpreadScratch, type FormationSlotOffset,
 } from './fleetSpreadMove.js';
 
@@ -65,10 +65,15 @@ export function formUpFits(
  * crossed behind it to reach their wedge slots), give it the lead slot (slot 0, the goal) by
  * swapping with the mover that had it, and write the squad order into
  * `memberIds`: the leader, then the others by slot. Returns the leader's index.
+ * `forcedLead` (a standing squad, `uncrossSquadOrder`): that mover leads,
+ * whatever its size.
  */
-export function layOutTempSquad(movers: readonly (FleetEntry | null)[], n: number, s: FleetSpreadScratch, memberIds: string[]): number {
+export function layOutTempSquad(
+  movers: readonly (FleetEntry | null)[], n: number, s: FleetSpreadScratch, memberIds: string[], forcedLead = -1,
+): number {
   let lead = 0;
   for (let i = 1; i < n; i++) if (movers[i]!.spacing > movers[lead]!.spacing) lead = i;
+  if (forcedLead >= 0) lead = forcedLead;
   const used = s.used, bySlot = s.order;
   for (let k = 0; k < n; k++) used[k] = 0;
   for (let i = 0; i < n; i++) {
@@ -79,7 +84,7 @@ export function layOutTempSquad(movers: readonly (FleetEntry | null)[], n: numbe
     }
   }
   const had = bySlot[0]!;
-  if (movers[had]!.spacing === movers[lead]!.spacing) lead = had;
+  if (forcedLead < 0 && movers[had]!.spacing === movers[lead]!.spacing) lead = had;
   if (had !== lead) {
     let k = 1;
     while (bySlot[k] !== lead) k++;
@@ -90,6 +95,39 @@ export function layOutTempSquad(movers: readonly (FleetEntry | null)[], n: numbe
   memberIds.length = 0;
   for (let k = 0; k < n; k++) memberIds.push(movers[bySlot[k]!]!.id);
   return lead;
+}
+
+/**
+ * A STANDING squad's member order (formations F2b): `members` are its `n`
+ * attached members (the caller's scratch), `lead` the leader's index. The
+ * followers take the slots of `shape` the ONE group-Move generator gives
+ * them (`spreadMoveSlots`: nearest slot + uncross pass, so no two paths
+ * cross) and `memberIds` is rewritten leader first, then by slot (the order
+ * `squadFollowSlot` reads). Frame: the group centre to the goal (gx, gy) for
+ * a Move; NaN = the leader's facing (`formSquad`; the match is translation-
+ * invariant, so a goal one leader spacing ahead of the centre does).
+ * Unchanged (false) for `keepShape` or when a pose cannot be read.
+ */
+export function uncrossSquadOrder(
+  members: readonly (FleetEntry | null)[], n: number, lead: number, s: FleetSpreadScratch, shape: FleetFormationShape,
+  readPose: (id: string, out: Pose) => boolean, pose: Pose, memberIds: string[], gx: number, gy: number,
+): boolean {
+  if (shape === 'keepShape' || n < 2) return false;
+  let cx = 0, cy = 0, angle = 0;
+  for (let i = 0; i < n; i++) {
+    const e = members[i]!;
+    if (!readPose(e.id, pose)) return false;
+    s.size[i] = e.spacing; s.kind[i] = e.kindId; s.offX[i] = pose.x; s.offY[i] = pose.y;
+    cx += pose.x; cy += pose.y;
+    if (i === lead) angle = pose.angle;
+  }
+  if (Number.isNaN(gx) || Number.isNaN(gy)) {
+    const step = members[lead]!.spacing; // forward = (-sin, cos) of the ship angle (`facingOf`)
+    gx = cx / n - Math.sin(angle) * step; gy = cy / n + Math.cos(angle) * step;
+  }
+  spreadMoveSlots(n, gx, gy, s, shape);
+  layOutTempSquad(members, n, s, memberIds, lead);
+  return true;
 }
 
 /** The group's travel heading for a temporary squad (formations F3): from
