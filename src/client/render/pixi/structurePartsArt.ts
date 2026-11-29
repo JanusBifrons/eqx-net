@@ -22,8 +22,9 @@ import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
 /** Bump with any change to the polygon parts art (`HEAVY_PARTS`): it joins
  *  the bake key of every kind drawn by it (`structureStyleVersion`). b2: the
  *  core art is scaled by `coreScale` through the seam. b3: the miner and
- *  reclaimer at 0.89. */
-export const PARTS_ART_VERSION = 'b3';
+ *  reclaimer at 0.89. b4: redrawn to the fp11 designs (the big three at
+ *  0.96, their stubs, gauges and output bay). */
+export const PARTS_ART_VERSION = 'b4';
 
 /** True when `kindId` is a live B kind with polygon parts art. */
 export function hasPartsArt(kindId: string): kindId is StructureKindId {

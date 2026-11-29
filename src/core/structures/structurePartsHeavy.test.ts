@@ -1,8 +1,8 @@
 /**
  * Structure shapes S4: the heavy industry + mining family's option-B parts
- * (miner and reclaimer from fp11.json; assembly plant, ore complex and deep
- * core rig from the span11.json one-hex designs), live, so their footprint
- * box is the symmetric bbox of the parts (and the assembly output pad zone).
+ * (all from fp11.json; the assembly plant, ore complex and deep core rig at
+ * 0.96), live, so their footprint box is the symmetric bbox of the parts,
+ * the assembly output bay zone and the house-look outline.
  */
 import { describe, it, expect } from 'vitest';
 import { STRUCTURE_PARTS_STYLE, structureHalfExtents, structureOutline, structureParts } from '../../shared-types/structureKinds.js';
@@ -16,9 +16,9 @@ type P = { readonly x: number; readonly y: number };
 const HALF: Record<string, { hw: number; hh: number }> = {
   miner: { hw: 264, hh: 169 },
   reclaimer: { hw: 247, hh: 152 },
-  assembly_plant: { hw: 450, hh: 504 },
-  ore_processing_complex: { hw: 420, hh: 515 },
-  deep_core_rig: { hw: 472, hh: 525 },
+  assembly_plant: { hw: 479, hh: 459 },
+  ore_processing_complex: { hw: 420, hh: 459 },
+  deep_core_rig: { hw: 499, hh: 459 },
 };
 const FAMILY = Object.keys(HALF);
 
@@ -50,8 +50,8 @@ describe('structure shapes S4: heavy industry + mining parts', () => {
     }
   });
 
-  it("the big six keep today's core; the rig's derrick is today's rig at 0.85", () => {
-    for (const [kind, s] of [['assembly_plant', 1], ['ore_processing_complex', 1], ['deep_core_rig', 0.85]] as const) {
+  it("the big three's core is today's outline at its fp11 size x 0.96", () => {
+    for (const [kind, s] of [['assembly_plant', 0.622], ['ore_processing_complex', 0.667], ['deep_core_rig', 0.735]] as const) {
       const outline = structureOutline(kind, STRUCTURE_PARTS_STYLE);
       const core = structureParts(kind)[0]!;
       expect(core.length, kind).toBe(outline.length);
@@ -72,12 +72,13 @@ describe('structure shapes S4: heavy industry + mining parts', () => {
     }
   });
 
-  it('the assembly output pad is a zone: not solid (no part reaches below the core), but inside the footprint', () => {
+  it('the assembly output bay is a zone: not solid (no part reaches right of the core), but inside the footprint', () => {
     const parts = structureParts('assembly_plant');
-    const lowest = Math.min(...parts.flat().map((p) => p.y));
-    expect(lowest).toBe(-320); // the hall's bottom edge (game Y up); the pad lies below it
+    const rightmost = Math.max(...parts.flat().map((p) => p.x));
+    expect(rightmost).toBeCloseTo(450 * 0.622, 6); // the hall's right edge; the bay lies right of it
     const pad = STRUCTURE_B_SHAPES.assembly_plant!.zones![0]!;
     for (const [x, y] of pad) {
+      expect(x).toBeGreaterThanOrEqual(rightmost - 1e-6);
       expect(Math.abs(x)).toBeLessThanOrEqual(HALF.assembly_plant!.hw);
       expect(Math.abs(y)).toBeLessThanOrEqual(HALF.assembly_plant!.hh);
     }
