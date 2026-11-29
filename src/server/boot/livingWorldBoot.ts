@@ -20,6 +20,7 @@ import type { WorldHandles } from './worldHandles.js';
 import { isSealedSectorKey } from '../rooms/sealedSectors.js';
 import { SectorAttention } from '../livingworld/SectorAttention.js';
 import { SectorSleepDriver, isSectorSleepEnabled } from '../rooms/SectorSleep.js';
+import { isSectorColdEnabled, sectorColdOptions } from '../rooms/sectorCold.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
@@ -135,11 +136,20 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
     // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
     const sleepRooms = getSectorRooms().view((k) => galaxyRooms.has(k) || sealedRooms.has(k)) as unknown as ReadonlyMap<string, SectorRoom>;
+    // Cold sectors C8: an empty sleeping galaxy sector nothing needs is
+    // disposed (EQX_SECTOR_COLD=0 is the kill switch; sectorCold.ts).
+    const cold = isSectorColdEnabled()
+      ? sectorColdOptions<SectorRoom>({
+        convoys: () => world.convoyDirector?.active() ?? [],
+        deals: () => world.economyStore?.allDeals() ?? [],
+        onCold: (sectorKey) => serverLogEvent('sector_cold', { sectorKey, live: sleepRooms.size }),
+      })
+      : undefined;
     const sleepDriver = isSectorSleepEnabled()
-      ? new SectorSleepDriver(sleepRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: sleepRooms.size }))
+      ? new SectorSleepDriver(sleepRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: sleepRooms.size }), cold)
       : null;
     const sectorIsAwake = (k: string): boolean => !sealedRooms.has(k) && (world.sectorAttention?.isAwake(k) ?? true);
-    if (sleepDriver) logger.info('sector sleep ON (EQX_SECTOR_SLEEP)');
+    if (sleepDriver) logger.info(`sector sleep ON (EQX_SECTOR_SLEEP), cold ${cold ? 'ON' : 'OFF'} (EQX_SECTOR_COLD)`);
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,
@@ -154,7 +164,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
         // marked on the galaxy map.
         onTick: (now) => {
           world.sectorAttention?.tick(now);
-          sleepDriver?.apply(sectorIsAwake);
+          sleepDriver?.apply(sectorIsAwake, now);
           world.eliteDirector?.tick(now);
           world.flagshipDirector?.tick(now);
           world.eventDirector?.tick(now);
@@ -225,15 +235,18 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     // director's control-tick cache (null when the Living World is disabled).
     setGalaxyStatsProvider(world.livingWorldDirector);
     // Cold-sectors C1b — a galaxy room re-created under its key (the dev
-    // reset) gets every squad director's bus subscription back.
-    getSectorRooms().onAdd((key) => {
-      world.livingWorldDirector?.roomJoined(key);
-      world.robotDirector?.roomJoined(key);
-      world.robotTerritory?.roomJoined(key);
-      world.flagshipDirector?.roomJoined(key);
-      world.eliteDirector?.roomJoined(key);
-      world.eventDirector?.roomJoined(key);
-    });
+    // reset, a cold sector warming) gets every squad director's bus
+    // subscription back; a room that leaves (goes cold) drops it (C9).
+    const roomChanged = (key: string): void => {
+      world.livingWorldDirector?.roomChanged(key);
+      world.robotDirector?.roomChanged(key);
+      world.robotTerritory?.roomChanged(key);
+      world.flagshipDirector?.roomChanged(key);
+      world.eliteDirector?.roomChanged(key);
+      world.eventDirector?.roomChanged(key);
+    };
+    getSectorRooms().onAdd(roomChanged);
+    getSectorRooms().onRemove(roomChanged);
     logger.info(
       {
         sectors: galaxyRooms.size,

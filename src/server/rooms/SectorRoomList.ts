@@ -57,6 +57,7 @@ class SectorRoomView<R> implements ReadonlyMap<string, R> {
 export class SectorRoomList<R> {
   private readonly rooms = new Map<string, R>();
   private readonly addListeners = new Set<(key: string, room: R) => void>();
+  private readonly removeListeners = new Set<(key: string, room: R) => void>();
 
   /** A room joins (onCreate). Replaces any earlier room with the same key. */
   add(key: string, room: R): void {
@@ -66,7 +67,9 @@ export class SectorRoomList<R> {
 
   /** A room leaves (onDispose). A no-op when a newer room already holds the key. */
   remove(key: string, room: R): void {
-    if (this.rooms.get(key) === room) this.rooms.delete(key);
+    if (this.rooms.get(key) !== room) return;
+    this.rooms.delete(key);
+    for (const fn of this.removeListeners) fn(key, room);
   }
 
   get(key: string): R | undefined {
@@ -77,6 +80,14 @@ export class SectorRoomList<R> {
   onAdd(fn: (key: string, room: R) => void): () => void {
     this.addListeners.add(fn);
     return () => this.addListeners.delete(fn);
+  }
+
+  /** Called when a room really leaves (never for a late dispose whose key a
+   *  newer room already holds). The room is still whole: readers may take a
+   *  last look at it (cold sectors C7). */
+  onRemove(fn: (key: string, room: R) => void): () => void {
+    this.removeListeners.add(fn);
+    return () => this.removeListeners.delete(fn);
   }
 
   /** A live read-only window holding only the keys `keep` admits. */
@@ -94,5 +105,6 @@ export class SectorRoomList<R> {
   clear(): void {
     this.rooms.clear();
     this.addListeners.clear();
+    this.removeListeners.clear();
   }
 }

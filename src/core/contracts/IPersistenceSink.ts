@@ -5,7 +5,9 @@
  *   - VOLATILE: telemetry, may be dropped under memory pressure.
  *
  * `enqueueCriticalAwaitable` exists for the rare caller that must observe the
- * row landing before responding (auth `register` returning a userId).
+ * row landing before responding (auth `register` returning a userId). It
+ * lands after every op enqueued before it (a sector's dispose save waits on
+ * this: cold sectors C6).
  *
  * Pure types only — no runtime imports — so `src/core` keeps the boundary
  * invariant against `node:sqlite` and any persistence concretion.

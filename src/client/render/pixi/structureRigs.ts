@@ -52,7 +52,7 @@ import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js'
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { BEAMS_OVER_HULL_Z } from './beamsOverHulls.js';
 import { RIG_LOOK_C, rigArmCable, rigPartContext, createRigClockMemo, type RigArmCable, type RigClockFrame, type RigClockMemo,
-  type RigDrawHook, type RigRowClipMemo } from './structureRigLook.js';
+  type RigDrawHook, type RigRowClipMemo, followHost } from './structureRigLook.js';
 import { RIG_DRAW_HOOKS } from './structureStyleC.js';
 import { structureArtCoreScale } from './structurePartsArt.js';
 import { structureLocalToWorld } from '../../../shared-types/structureKinds/geometry.js';
@@ -588,13 +588,4 @@ export class StructureRigs {
     }
     this.entries.delete(key);
   }
-}
-
-/** A `shipContainer`-level rig group follows its host sprite (alloc-free). */
-function followHost(g: Container, sprite: Container, k: number): void {
-  g.position.copyFrom(sprite.position);
-  g.rotation = sprite.rotation;
-  g.scale.x = sprite.scale.x < 0 ? -k : k; // build mirror (4C): flip with the host
-  g.visible = sprite.visible;
-  g.alpha = sprite.alpha;
 }

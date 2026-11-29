@@ -17,6 +17,7 @@
  * notices are accelerators only (#16).
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { spawnRoom } from './spawnRoom.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
 import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
@@ -108,11 +109,12 @@ export class EliteDirector {
     this.busSubs.stop();
   }
 
-  /** A room joined the sector room list under `sectorKey` (the dev reset
-   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
-  roomJoined(sectorKey: string): void {
+  /** The sector room list changed under `sectorKey`: move the bus
+   *  subscription onto the room there, or drop it when the room left (a
+   *  cold sector), so a disposed room is not held alive (cold-sectors C9). */
+  roomChanged(sectorKey: string): void {
     const room = this.rooms.get(sectorKey);
-    if (room) this.busSubs.add(sectorKey, room);
+    if (room) this.busSubs.add(sectorKey, room); else this.busSubs.remove(sectorKey);
   }
 
   /** Control-tick step: spawn due elites, then nudge the living ones. */
@@ -151,7 +153,7 @@ export class EliteDirector {
   private spawn(slot: EliteSlot, nowMs: number): void {
     const sectorKey = this.pickSector(slot);
     if (sectorKey === null) return;
-    const room = this.rooms.get(sectorKey);
+    const room = spawnRoom(this.rooms, sectorKey);
     if (!room || !room.hasFreeSlot()) return;
     const kind = this.opts.kind ?? ELITE_KINDS[Math.floor(this.rng() * ELITE_KINDS.length)]!;
     const id = `${ELITE_ID_PREFIX}${this.generation++}`;
