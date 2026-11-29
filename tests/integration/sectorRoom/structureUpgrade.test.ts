@@ -14,7 +14,6 @@
  * Plus the owner gate: a foreign / capped / unknown request is a silent no-op.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { SCENARIO } from '../../../src/server/rooms/scenarioLayouts.js';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { getStructureKind } from '../../../src/shared-types/structureKinds.js';
 import {
@@ -38,14 +37,12 @@ describe('SectorRoom integration — structure leveling / Upgrade (WS-B4)', () =
   it('Upgrade charges resources, runs a build phase, increments level, raises HP', async () => {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      // A minimal owned grid: a Capital (the mineral bank) + a Connector relay +
-      // a Turret leaf. Owned by the joining player (a valid UUID — see OWNER_UUID)
-      // so the Upgrade owner-gate matches.
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0, rot: 180 }, // crane bay pad south, clear of the +y relay
-        { kind: 'connector', ...SCENARIO.connectorN },
-        { kind: 'turret', x: 170, y: 420 }, // beside the N relay (phase V footprints)
-      ],
+      // A minimal owned grid laid on the deck: a Capital (the mineral bank) on
+      // the origin plate + a Turret leaf on the next plate (its Connector anchor
+      // is laid with it). Owned by the joining player (a valid UUID — see
+      // OWNER_UUID) so the Upgrade owner-gate matches.
+      deck: true,
+      prebuiltStructures: [{ kind: 'capital' }, { kind: 'turret' }],
       prebuiltStructuresOwner: OWNER_UUID,
     });
     const room = await harness.connectAs(OWNER_UUID);
