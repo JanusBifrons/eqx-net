@@ -74,8 +74,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  32→33 (structure shapes Capital): the Capital ring fortress is live and anchors the origin plate itself (no Connector under it, `isPlateAnchorKind`); it fills that plate; a fenced deck lays inside plates until it has 2 gates (`growDeckFence.ts`).
  *  33→34 (deck only 10): the row layout is gone; every base grows on the deck (no `deck` option), so a call without options now gives the deck base.
  *  34→35 (deck only 10b): a gun that fires through an arc tries the hex turn facing away from the Capital first (it faced in at rotation 0); a fence seam whose wall line a placed box or pad crosses widens the deck as a blocked corner does.
- *  35→36 (structure shapes A-solar + A-shipyard): the Solar takes its option-B parts (1000×880) and the Shipyard its pulled-in corner wedges, so every deck base with either lays out differently. */
-export const BASE_GROWTH_VERSION = 36;
+ *  35→36 (structure shapes A-solar): the Solar takes its option-B parts (1000×880 spine, arms and glass wings), so every base with a Solar lays out differently.
+ *  36→37 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled in to the yard and its sockets sit on its parts' outer hull, so every deck base with a Shipyard lays out differently. */
+export const BASE_GROWTH_VERSION = 37;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured

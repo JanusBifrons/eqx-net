@@ -274,13 +274,13 @@ export const PERF_SCENES: readonly PerfScene[] = [
       droneCount: 0, asteroidConfig: [], sectorFeatures: [],
       sceneScript: [
         { atMs: 0, action: 'fleet', tag: 'skiff', kind: 'mining-skiff', count: 1, x: -1500, y: -2250, stance: 'holdFire' },
-        { atMs: 0, action: 'fleet', tag: 'wing', kind: 'interceptor', count: 2, x: -50, y: -3500, spread: 150, stance: 'holdFire' },
+        { atMs: 0, action: 'fleet', tag: 'wing', kind: 'interceptor', count: 2, x: -100, y: -3500, spread: 150, stance: 'holdFire' },
         { atMs: 30_000, action: 'end' },
       ],
     },
     prebuiltLayout: 'base-loop',
     galaxyField: 'sol-prime',
-    spawn: { x: -1050, y: -2550 }, // open floor past the 1000×880 Solars (structure shapes A-solar)
+    spawn: { x: -1100, y: -2550 }, // open floor past the 1000×880 Solars (structure shapes A-solar)
     camera: { x: -3000, y: -1600, zoom: 0.125 },
     durationMs: 30_000,
     minSwarm: 14,

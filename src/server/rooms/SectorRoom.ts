@@ -1926,7 +1926,7 @@ export class SectorRoom extends Room<SectorState> {
       // structures came back in the next run's room (persistSector: false).
       sectorKey: () => (this.persistSector ? this.sectorKey : null),
       sabF32: this.sabF32,
-      swarmRegistry: this.swarmRegistry,
+      swarmRegistry: this.swarmRegistry, evictRock: (id) => { const r = this.swarmRegistry.get(id); if (r) this.evictSwarmEntity(r, { broadcast: false, emitDestroyed: false }); }, // C5b
       swarmHealth: this.shieldHullRouter.swarmHealth,
       structures: () => this.structureRegistry.all(), gateDoorOf: (id) => this.gates.savedDoor(id),
       restoreStructures: (rows) => this.snapshotRestore.restoreStructures(rows),

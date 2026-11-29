@@ -52,9 +52,11 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
     'alien_gate', 'pocket_pad', 'aa_quad_40mm', 'dp_mount_5in', 'coastal_casemate_8in', 'coastal_turret_11in',
     'coastal_barbette_16in', 'coastal_lindemann', 'siege_gun_80cm', 'territory_lock', 'road',
   ],
-  // →25 (structure shapes A-solar + A-shipyard): the Solar's option-B parts
-  // grow its footprint; the Shipyard's corner wedges are pulled in to the yard.
-  25: ['solar', 'shipyard'],
+  // →25 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
+  25: ['solar'],
+  // →26 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
+  // in to the yard, so an old yard could overlap on restore.
+  26: ['shipyard'],
 });
 
 export interface StructureMigration<T> {

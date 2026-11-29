@@ -29,9 +29,10 @@
  *      chamfered outline (every non-hex family in the house look) the short
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
- *   4b. A kind in `SOCKET_ON_PARTS_HULL` (live option-B parts that fill
- *      their hull: the Shipyard, the Solar): the edges are those of the parts' outer hull (the shape the
- *      player sees: a socket on the old core box would face into a part),
+ *   4b. A live option-B kind whose style art is drawn on its parts
+ *      (`SOCKET_HULL_KINDS`: the Shipyard and the Solar): the edges are
+ *      those of the parts' outer hull (the shape the player sees: a socket
+ *      on the old core box would face into a part),
  *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
  *      bow, where hulls leave the slipway) gets none on that face.
  *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
@@ -198,18 +199,18 @@ export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: n
   shipyard: { nx: 1, ny: 0 },
 };
 
-/** Kinds whose sockets sit on the outer hull of their live option-B parts
- *  (rule 4b). Only kinds whose parts fill that hull opt in: on a concave
- *  layout (the S4 Miner's arms) the hull bridges empty space and a stud
- *  there would float, so those keep the house-look outline of their core.
- *  The Solar (A-solar) opts in: its wings, inverter and gauge reach past the
- *  old core box, so a core-outline stud would sit under a wing. */
-export const SOCKET_ON_PARTS_HULL: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'solar']);
+/** Live option-B kinds whose sockets sit on their parts' outer hull (rule
+ *  4b): their style art covers the parts, so the hull is the drawn edge. The
+ *  other live B kinds (the mining and heavy industry kinds, the hex pads, the
+ *  Capital's fortress, which links over the deck) keep their house-look
+ *  outline, where their art meets it (the stud audit,
+ *  `structureSocketArtEdge.test.ts`). */
+export const SOCKET_HULL_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'solar']);
 
 /** The edge loop sockets sit on (CCW, game space): the house-look outline, or
- *  for a `SOCKET_ON_PARTS_HULL` kind the outer hull of its parts (rule 4b). */
+ *  for a live `SOCKET_HULL_KINDS` kind the outer hull of its parts (rule 4b). */
 export function structureSocketOutline(id: StructureKindId): readonly P[] {
-  if (!SOCKET_ON_PARTS_HULL.has(id) || !STRUCTURE_B_SHAPES_LIVE.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
+  if (!STRUCTURE_B_SHAPES_LIVE.has(id) || !SOCKET_HULL_KINDS.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
   const pts: [number, number][] = [];
   for (const part of structureParts(id)) for (const p of part) pts.push([p.x, p.y]);
   return convexHull(pts).map(([x, y]) => ({ x, y }));

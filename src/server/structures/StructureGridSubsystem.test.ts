@@ -492,42 +492,37 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
   it('a leaf stranded by a hub AT CAPACITY connects once a slot frees', () => {
     // WS-5: leaves attach to Connectors, not the Capital. The capacity-limited
     // hub here is a Connector (maxConnections 6): six leaves fill it, so a 7th
-    // leaf in range is stranded until a slot frees. On a deck a plate anchor's
+    // leaf (a Solar) in range is stranded until a slot frees. On a deck a plate anchor's
     // deck links never fill its cap, so the hub is a plain connector (not at a
     // plate centre) on a plate no anchor holds: its links are ordinary cables
-    // (range + line of sight + one per socket). Its south link is a Turret
-    // where the Capital used to sit, as the Capital cannot cable to it there.
+    // (range + line of sight + one per socket).
     const X = deckSpot(-3, 0, 0);
     const con = h.placeRaw(OWNER, 'connector', X.x, X.y)!;
     const conRec = h.registry.get(con)!;
     conRec.isConstructed = true;
     conRec.constructionProgress = conRec.constructionCost;
     h.health.set(con, getStructureKind('connector').maxHealth);
-    const at = (kind: string, dx: number, dy: number, rot?: number): string =>
-      h.placeRaw(OWNER, kind, X.x + dx, X.y + dy, rot === undefined ? undefined : { rot })!;
-    // Fan the leaves at DISTINCT angles around the relay, one per hex face (a
-    // connector holds one cable per socket). Radial sightlines from one hub
-    // never cross, so no leaf blocks another's line-of-sight to the relay.
-    // Since the Solar went 1000×880 (structure shapes A-solar) only four fit in
-    // range round one relay, so a Turret and a Battery take the last two faces.
-    const fillers = [
-      at('turret', 0, -400), // south (a small leaf)
-      at('solar', 900, 350), // north-east
-      at('solar', -100, 750, 90), // north
-      at('solar', -1060, 340), // north-west
-      at('solar', 800, -650), // south-east
-      at('battery', -400, -250), // west (a small leaf)
-    ];
-    expect(h.registry.connectionCount(con)).toBe(6); // 4 solars + turret + battery = full (all six sockets)
-    const stranded = at('solar', -220, -950); // south, past the Turret
+    const at = (dx: number, dy: number, rot?: number): string =>
+      h.placeRaw(OWNER, 'solar', X.x + dx, X.y + dy, rot === undefined ? undefined : { rot })!;
+    // Fill each of the relay's six hex faces (one cable per socket) with a
+    // Battery leaf 400 out along it: radial sightlines from one hub never
+    // cross. The 1000×880 Solar (structure shapes A-solar) is too big to fan
+    // six round one relay in range, so the fillers are Batteries.
+    const leaf = (deg: number): string => {
+      const r = (deg * Math.PI) / 180;
+      return h.placeRaw(OWNER, 'battery', X.x + Math.round(400 * Math.cos(r)), X.y + Math.round(400 * Math.sin(r)))!;
+    };
+    const fillers = [leaf(90), leaf(150), leaf(30), leaf(210), leaf(270), leaf(330)];
+    expect(h.registry.connectionCount(con)).toBe(6); // 6 batteries = full (all six sockets)
+    // East, between the 30° and 330° faces, its socket on the line to the hub.
+    const stranded = at(1000, 0, 90);
     h.pulse();
     expect(stranded).toBeTruthy(); // placed (clear of every filler)
     expect(h.registry.connectionCount(stranded)).toBe(0); // hub at capacity
 
-    // Remove one filler (the south Turret, on the face the stranded leaf
-    // looks at) → a socket frees → the next pulse
+    // Remove one filler (the 30° one, beside it) → a slot frees → the next pulse
     // reconnects the stranded leaf.
-    h.placement.remove(OWNER, fillers[0]!);
+    h.placement.remove(OWNER, fillers[2]!);
     h.pulse();
     expect(h.registry.hasConnection(stranded, con)).toBe(true);
   });

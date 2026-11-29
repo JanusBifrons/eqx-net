@@ -112,10 +112,11 @@ export {
  *  option-B parts (S7: the one-hex chamber), so their break-up input changed
  *  (algorithm unchanged). v15 (structure shapes SCAP): the Capital structure
  *  is the ring fortress (its break-up input changed; algorithm unchanged).
- *  v16 (structure shapes A-solar + A-shipyard): the Solar's outer hull follows its
- *  option-B parts and the Shipyard's corner wedges are pulled in to the yard,
- *  so their break-up input changed (algorithm unchanged). */
-export const FRACTURE_ALGO_VERSION = 16;
+ *  v16 (structure shapes A-solar): the Solar's outer hull follows its
+ *  option-B parts, so its break-up input changed (algorithm unchanged).
+ *  v17 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
+ *  in to the yard, so its break-up input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 17;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

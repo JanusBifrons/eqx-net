@@ -100,6 +100,7 @@ const CAPITAL_FORTRESS_FRAME: Pt[] = (() => {
   const hw = CAPITAL_FORTRESS_FOOTPRINT.w / 2 + 1, hh = CAPITAL_FORTRESS_FOOTPRINT.h / 2 + 1;
   return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
 })();
+
 /** A kind's solid parts (`structureParts`) in pixi space when it has more
  *  than one (a live option-B shape: the Shipyard's frame and corner wedges),
  *  else none (its one part is the outline). Built once per kind. The Capital
@@ -127,7 +128,7 @@ export function artFramesPx(kindId: string, styleId: string): Pts[] {
 /** A style plan's footprint: the parts' bbox when the kind has several parts
  *  (`structureFootprintHalf`, so the bake holds the wedges), else `fp`. */
 export function styleFootprint(kindId: string, fp: { w: number; h: number }): { w: number; h: number } {
-  if (partsPx(kindId).length === 0) return fp;
+  if (kindId === 'capital' || partsPx(kindId).length === 0) return fp; // the Capital: `styleArtFootprint`
   const { hw, hh } = structureFootprintHalf(kindId);
   return { w: 2 * hw, h: 2 * hh };
 }

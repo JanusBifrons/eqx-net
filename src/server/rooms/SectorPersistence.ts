@@ -96,9 +96,15 @@ export interface SectorPersistenceDeps {
   sectorKey: () => string | null;
   sabF32: Float32Array;
   swarmRegistry: {
-    all(): Iterable<{ id: string; slot: number; kind: number; fieldRock?: boolean }>;
+    all(): Iterable<{ id: string; slot: number; kind: number; fieldRock?: boolean; resources?: number; resourcesMax?: number }>;
     has(entityId: string): boolean;
+    /** A roster rock's ore pool to restore (cold sectors C5b). Optional: absent ⇒ not restored. */
+    get?(entityId: string): { resources?: number } | null;
   };
+  /** Cold sectors C5b — drop a roster rock the save does not list (it broke
+   *  before the save: its pieces restore as a wreck lineage). Quiet: no
+   *  broadcast, no destroyed event. Optional: absent ⇒ broken rocks respawn. */
+  evictRock?: (entityId: string) => void;
   /** Per-entity hull pool — drones/structures are killable; asteroids absent. */
   swarmHealth: Map<string, number>;
   /** Placed structures to persist (the server `StructureRegistry`). */
@@ -219,6 +225,8 @@ export class SectorPersistence {
         x: d.sabF32[b + SLOT_X_OFF]!,
         y: d.sabF32[b + SLOT_Y_OFF]!,
         health,
+        // C5b — a mined rock's ore left (an untouched one is the seed's).
+        ...(rec.resources !== undefined && rec.resources !== rec.resourcesMax ? { resources: rec.resources } : {}),
       });
     }
     const structures: SectorSnapshotStructure[] = [];
@@ -279,6 +287,7 @@ export class SectorPersistence {
       sectorKey,
       savedAtMs: Date.now(),
       swarm,
+      rosterRocksComplete: true,
       ...(structures.length > 0 ? { structures } : {}),
       ...(scrap.length > 0 ? { scrap } : {}),
       ...(lingeringHulls.length > 0 ? { lingeringHulls } : {}),
@@ -290,6 +299,22 @@ export class SectorPersistence {
     } catch (err) {
       d.logger.warn({ err, sectorKey }, 'sector snapshot enqueue failed');
     }
+  }
+
+  /** C5b — the save lists every roster rock alive at save time, so a seeded
+   *  one it lacks broke (or was cleared) before the save; it leaves quietly,
+   *  or its ore would come back twice (the rock and its saved pieces). */
+  private evictBrokenRocks(saved: readonly { entityId: string; kind: number }[]): number {
+    const evict = this.deps.evictRock;
+    if (evict === undefined) return 0;
+    const keep = new Set<string>();
+    for (const e of saved) if (e.kind === 0) keep.add(e.entityId);
+    const gone: string[] = [];
+    for (const rec of this.deps.swarmRegistry.all()) {
+      if (rec.kind === 0 && rec.fieldRock !== true && !keep.has(rec.id)) gone.push(rec.id);
+    }
+    for (const id of gone) evict(id);
+    return gone.length;
   }
 
   /**
@@ -332,9 +357,12 @@ export class SectorPersistence {
       if (e.kind !== 0) continue;
       if (d.swarmRegistry.has(e.entityId)) {
         d.swarmHealth.set(e.entityId, e.health);
+        const rec = e.resources !== undefined ? d.swarmRegistry.get?.(e.entityId) : null;
+        if (rec) rec.resources = e.resources;
         restored += 1;
       }
     }
+    const rocksGone = payload.rosterRocksComplete === true ? this.evictBrokenRocks(payload.swarm) : 0;
     // Campaign 6.2 (C-core 4): the catalogue-version gate. Structure rows
     // couple to catalogue stats (maxHealth, constructionCost) beyond the
     // append-only `kind` id, so rows minted under a different catalogue are
@@ -427,6 +455,7 @@ export class SectorPersistence {
         sectorKey,
         ageMs,
         restored,
+        rocksGone,
         structures: structures.length,
         scrap: scrap.length,
         lingeringHulls: lingeringHulls.length,
