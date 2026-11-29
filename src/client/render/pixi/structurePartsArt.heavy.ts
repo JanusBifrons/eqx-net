@@ -44,9 +44,21 @@ function frameOf(f: Pts): { b: ReturnType<typeof polyBounds>; cx: number; cy: nu
   return { b, cx: b.x + b.w / 2, cy: b.y + b.h / 2 };
 }
 
+/** The deck lip a housing stands on (lift 4, under the stud audit's raised
+ *  line, like the power family's): its raised art steps in by `LIP`, so a
+ *  cable stud on the part's outer face sits on the lip, never under a slab.
+ *  Returns the part's box stepped in by `LIP` (the housing's frame). */
+const LIP = 7;
+function deckLip(c: PartsCtx, f: Pts): Pts {
+  const { b } = frameOf(f);
+  c.put(f, f, SLAB_DARK, 'metal', 4, 2);
+  return chamferBox(b.x + LIP, b.y + LIP, b.w - 2 * LIP, b.h - 2 * LIP, 1);
+}
+
 /** A gauge housing filling part `f`: slab, rivets, a level window (along the
  *  part's long axis: cells left to right, or bottom up when tall). */
-function gaugeHouse(c: PartsCtx, f: Pts, salt: number): void {
+function gaugeHouse(c: PartsCtx, part: Pts, salt: number): void {
+  const f = deckLip(c, part);
   const { b } = frameOf(f);
   const tall = b.h > b.w;
   slabPart(c, f, SLAB, 16, tall ? 0 : Math.PI / 2);
@@ -61,7 +73,8 @@ function gaugeHouse(c: PartsCtx, f: Pts, salt: number): void {
  *  chamfered shell (along the part's long axis) with a lit top edge; `slot`:
  *  a dark slot down its middle; `ribs`: that many dark bands across it.
  *  Returns the shell's box. */
-function capsule(c: PartsCtx, f: Pts, body: number, lift: number, salt: number, slot: boolean, ribs = 0): { x: number; y: number; w: number; h: number } {
+function capsule(c: PartsCtx, part: Pts, body: number, lift: number, salt: number, slot: boolean, ribs = 0): { x: number; y: number; w: number; h: number } {
+  const f = deckLip(c, part);
   const { b, cx, cy } = frameOf(f);
   const m = Math.min(b.w, b.h), along = b.w >= b.h;
   slabPart(c, f, SLAB, lift - 6, along ? Math.PI / 2 : 0);
@@ -113,7 +126,8 @@ function latticeArm(c: PartsCtx, f: Pts): void {
 }
 
 /** A plain stub joining a part to the core: a slab with a conduit down it. */
-function stubPlate(c: PartsCtx, f: Pts): void {
+function stubPlate(c: PartsCtx, part: Pts): void {
+  const f = deckLip(c, part);
   const { b, cx, cy } = frameOf(f);
   const along = b.w >= b.h, m = Math.min(b.w, b.h);
   slabPart(c, f, SLAB_DARK, 8, along ? Math.PI / 2 : 0);
@@ -124,7 +138,8 @@ function stubPlate(c: PartsCtx, f: Pts): void {
 
 /** A flat wing pod (the reclaimer): a housing slab, a pale chamfered plate
  *  with a lit top edge, a hazard band at the outer end. */
-function wingPod(c: PartsCtx, f: Pts): void {
+function wingPod(c: PartsCtx, part: Pts): void {
+  const f = deckLip(c, part);
   const { b, cx } = frameOf(f);
   const m = b.h, out = sgn(cx);
   slabPart(c, f, SLAB, 12, Math.PI / 2);
@@ -189,7 +204,8 @@ function assemblyPlant(c: PartsCtx): void {
 
 /** The lattice column under the core: a plain stub above, an X-braced
  *  girder box (across) at its foot where it meets the lower tank. */
-function latticeColumn(c: PartsCtx, f: Pts): void {
+function latticeColumn(c: PartsCtx, part: Pts): void {
+  const f = deckLip(c, part);
   const { b } = frameOf(f);
   slabPart(c, f, SLAB_DARK, 8, 0);
   const y0 = b.y + b.h * 0.56, h = b.h * 0.34;

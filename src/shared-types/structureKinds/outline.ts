@@ -480,8 +480,9 @@ function footprintHalf(id: StructureKindId): HalfBox {
       hh = Math.max(hh, Math.abs(y));
     }
   }
-  // The house-look outline too: sockets and the wreck still follow it, so it
-  // stays inside the box (the ore complex's parts are narrower than it).
+  // The house-look outline too: the wreck (and a non-part-face kind's
+  // sockets) still follow it, so it stays inside the box (the ore complex's
+  // parts are narrower than it).
   for (const p of structureOutline(id, STRUCTURE_PARTS_STYLE)) {
     hw = Math.max(hw, Math.abs(p.x));
     hh = Math.max(hh, Math.abs(p.y));
