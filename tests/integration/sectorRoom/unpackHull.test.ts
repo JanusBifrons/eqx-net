@@ -19,9 +19,17 @@ import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { qualityHullFactor } from '../../../src/shared-types/blueprints.js';
 import type { BlueprintResult } from '../../../src/shared-types/blueprints.js';
 import { NEW_HULL_PARK_OFFSET } from '../../../src/server/rooms/features/hullHandOff.js';
+import { structureColliderPolygons } from '../../../src/core/structures/structureHitParts.js';
 
 function room(id: string): SectorRoom {
   return matchMaker.getLocalRoomById(id) as unknown as SectorRoom;
+}
+
+/** The Capital's farthest collider vertex from its centre (its ring fortress). */
+function capitalReach(): number {
+  let m = 0;
+  for (const p of structureColliderPolygons('capital') ?? []) for (const v of p) m = Math.max(m, Math.hypot(v.x, v.y));
+  return m;
 }
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
@@ -77,10 +85,12 @@ describe('SectorRoom integration — unpacking hulls (economy v2 W5a)', () => {
     expect(ship.health).toBe(Math.round(getShipKind('gunship').maxHealth * qualityHullFactor(50)));
     expect(ship.isActive).toBe(false);
     expect(ship.lastSectorKey).toBe('sol-prime');
-    // Parked near the Capital: the park offset, then nudged clear of its hull (#995).
+    // Parked near the Capital: the park offset, then nudged clear of its hull
+    // (#995) — at most the Capital's own reach (its farthest collider vertex)
+    // plus the old 800 u margin.
     const parkedAt = Math.hypot(ship.lastX - cap.x, ship.lastY - cap.y);
     expect(parkedAt).toBeGreaterThanOrEqual(NEW_HULL_PARK_OFFSET - 1);
-    expect(parkedAt).toBeLessThan(NEW_HULL_PARK_OFFSET + 800);
+    expect(parkedAt).toBeLessThan(NEW_HULL_PARK_OFFSET + capitalReach() + 800);
     expect(cap.hold.packed).toEqual([{ product: 'structure:smelter', quality: 30 }]);
 
     // A full roster refuses and leaves the crate where it is.

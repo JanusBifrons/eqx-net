@@ -98,38 +98,36 @@ describe('SectorRoom integration — structure grid (Phase 3)', () => {
     expect(solEntry.buildPct).toBeUndefined();
   }, 20_000);
 
-  it('a leaf with no hub in range is unconnected + unpowered (leaf↔leaf rejected)', async () => {
+  it('a Solar placed off every deck is refused ("off your deck")', async () => {
     harness = await bootSectorTestServer({ asteroidConfig: [] });
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
+    const notices: string[] = [];
+    room.onMessage('notice', (m: { text: string }) => notices.push(m.text));
 
-    await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    // Two solars far from the capital but near each other.
-    const s1 = await placeAndWait(harness, room, 'solar', 3000, 0);
-    const s2 = await placeAndWait(harness, room, 'solar', 3800, 0); // 700 wide: the next free spot
-    const [s1E, s2E] = [eid(harness, s1), eid(harness, s2)];
-    for (let i = 0; i < 5; i++) internals.pulseStructureGrid();
+    // A hub-less leaf can't exist any more: a building stands on its owner's
+    // plates. With only the Capital's plate (0, 0) laid, a Solar on a hex of a
+    // plate nobody anchored is refused and nothing lands.
+    await placeAndWait(harness, room, 'capital', CAPITAL.x, CAPITAL.y, 180);
+    const far = deckSpot(4, 0, 0);
+    room.send('place_structure', { type: 'place_structure', kind: 'solar', x: far.x, y: far.y });
+    for (let i = 0; i < 20 && notices.length === 0; i++) await harness.advance(40);
 
-    const slice = internals.getStructuresSlice();
-    expect(sliceEntry(slice, s1E)?.connTo).toBeUndefined();
-    expect(sliceEntry(slice, s2E)?.connTo).toBeUndefined();
-    expect(sliceEntry(slice, s1E)?.powered).toBe(false);
-    expect(sliceEntry(slice, s2E)?.powered).toBe(false);
+    expect(notices).toContain("Can't build here: off your deck");
+    expect([...internals.structureRegistry.all()].map((r) => r.kind)).toEqual(['capital']);
   }, 20_000);
 
-  it('destroying the connector severs a SOLE-PATH solar (it reports unpowered)', async () => {
+  it('destroying the plate anchor strands a SOLE-PATH solar on the rebuilt anchor blueprint (unpowered)', async () => {
     harness = await bootSectorTestServer({ asteroidConfig: [] });
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    const con = await placeAndWait(harness, room, 'connector', 400, 0);
-    // Solar at 900 (700×300, edge 550): in range of the connector, and the
-    // Capital links only Connectors (WS-5), so the connector is its SOLE path to
-    // a hub — destroying it genuinely strands the solar, and the 1 Hz reconnect
-    // sweep (Issue 2) CANNOT heal it (no other hub). A second in-range relay is
-    // the grid-healing case (the Phase 5 test below).
-    const sol = await placeAndWait(harness, room, 'solar', 900, 0);
+    const cap = await placeAndWait(harness, room, 'capital', CAPITAL.x, CAPITAL.y, 180);
+    const con = await placeAndWait(harness, room, 'connector', ANCHOR.x, ANCHOR.y);
+    // The site plate's anchor is the Solar's SOLE path to a hub: the Capital
+    // links only Connectors (WS-5), and the neighbouring plates' anchors are
+    // out of cable reach of a hex on this plate.
+    const sol = await placeAndWait(harness, room, 'solar', HEX[0]!.x, HEX[0]!.y);
     // Capture entityIds BEFORE the connector is destroyed (its swarm record
     // is gone afterwards).
     const [capE, conE, solE] = [eid(harness, cap), eid(harness, con), eid(harness, sol)];
@@ -139,13 +137,22 @@ describe('SectorRoom integration — structure grid (Phase 3)', () => {
     // Destroy the connector via the same damage entry every weapon uses.
     internals.applyDamage(con, 'player-1', 99999);
     expect(internals.structureRegistry.has(con)).toBe(false);
+    // A destroyed plate anchor goes back as a blueprint on the same spot
+    // (`plateAnchorRebuild.ts`), so the plate stays.
+    const rebuilt = [...internals.structureRegistry.all()].find(
+      (r) => r.kind === 'connector' && r.x === ANCHOR.x && r.y === ANCHOR.y,
+    );
+    expect(rebuilt, 'the anchor is put back as a blueprint').toBeDefined();
+    const rebuiltE = eid(harness, rebuilt!.id);
     // Pulse a few times so the reconnect sweep gets every chance to (fail to) heal.
     for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
 
     const slice = internals.getStructuresSlice();
-    // Connector gone; solar severed (no connTo) and unpowered — no alternative hub.
     expect(sliceEntry(slice, conE)).toBeUndefined();
-    expect(sliceEntry(slice, solE)?.connTo).toBeUndefined();
+    expect(sliceEntry(slice, rebuiltE)?.built).toBe(false);
+    // The Solar's one link is to the unbuilt blueprint (a grid dead end), so
+    // it is unpowered until the anchor is rebuilt.
+    expect(sliceEntry(slice, solE)?.connTo).toEqual([rebuiltE]);
     expect(sliceEntry(slice, solE)?.powered).toBe(false);
     // Capital still present + powered (its own component).
     expect(sliceEntry(slice, capE)?.powered).toBe(true);
@@ -177,39 +184,9 @@ describe('SectorRoom integration — structure grid (Phase 3)', () => {
     expect(entry.storedPower!).toBeGreaterThan(0); // charged from surplus
   }, 25_000);
 
-  it('Phase 5 — destroying a relay ORPHANS a downstream leaf; it heals only on a MANUAL reconnect', async () => {
-    harness = await bootSectorTestServer({ asteroidConfig: [] });
-    const room = await harness.connectAs('player-1');
-    const internals = harness.getServerRoom()!._internals;
-
-    await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    // con1 is the solar's nearest hub at placement; con2 (also Capital-connected,
-    // so it survives con1's death) is the in-range backup the player CAN reconnect
-    // onto — but only deliberately, never via the auto-sweep (Phase 5).
-    const con1 = await placeAndWait(harness, room, 'connector', 400, 0); // phase V footprints
-    const con2 = await placeAndWait(harness, room, 'connector', 0, 400);
-    const sol = await placeAndWait(harness, room, 'solar', 700, 420); // nearer con1 (edge gap 238) than con2 (318)
-    const [con2E, solE] = [eid(harness, con2), eid(harness, sol)];
-    buildAll(harness);
-    expect(sliceEntry(internals.getStructuresSlice(), solE)?.powered).toBe(true);
-
-    // Destroy the solar's hub. Phase 5: "if the connector a structure is connected
-    // to is destroyed then it's just orphaned, the player must notice and manually
-    // click reconnect" — the auto-sweep must NOT silently re-wire it (the old
-    // behaviour, reversed here; the sweep now only links NEVER-connected nodes).
-    internals.applyDamage(con1, 'player-1', 99999);
-    expect(internals.structureRegistry.has(con1)).toBe(false);
-    for (let i = 0; i < 5; i++) internals.pulseStructureGrid();
-
-    let slice = internals.getStructuresSlice();
-    expect(sliceEntry(slice, solE)?.connTo ?? []).not.toContain(con2E); // NOT auto-healed
-    expect(sliceEntry(slice, solE)?.powered).toBe(false); // orphaned ⇒ unpowered
-
-    // The player MANUALLY reconnects → it heals onto the surviving Connector.
-    expect(internals.reconnectStructure(sol)).toBe(true);
-    for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
-    slice = internals.getStructuresSlice();
-    expect(sliceEntry(slice, solE)?.connTo).toContain(con2E);
-    expect(sliceEntry(slice, solE)?.powered).toBe(true);
-  }, 20_000);
+  // "Phase 5 — destroying a relay ORPHANS a downstream leaf" is gone: on
+  // plates a leaf's only hub is its own plate's anchor (connectors stand only
+  // on plate centres, a neighbouring plate's anchor is out of cable reach), so
+  // there is no backup relay to not auto-heal onto; what is left is the
+  // sole-path case, "destroying the plate anchor strands a SOLE-PATH solar…" above.
 });
