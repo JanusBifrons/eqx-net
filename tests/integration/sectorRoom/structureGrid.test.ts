@@ -9,6 +9,15 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SnapshotMessage } from '../../../src/shared-types/messages.js';
 import { getStructureKind } from '../../../src/shared-types/structureKinds.js';
+import { deckSpot, siteAnchor, siteHex } from '../../../src/server/structures/deckScene.testutil.js';
+
+/** Every room is a deck room (`deckScene.testutil.ts`): the Capital fills
+ *  plate (0, 0), a connector at the centre of the site plate beside it
+ *  anchors that plate (a deck link to the Capital), and buildings stand on
+ *  the site plate's free hexes, cabled to the anchor. */
+const CAPITAL = deckSpot(0, 0);
+const ANCHOR = siteAnchor();
+const HEX = [0, 1, 2, 3, 4].map(siteHex);
 
 type StructuresSlice = NonNullable<SnapshotMessage['structures']>;
 
@@ -67,9 +76,9 @@ describe('SectorRoom integration — structure grid (Phase 3)', () => {
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    const con = await placeAndWait(harness, room, 'connector', 400, 0);
-    const sol = await placeAndWait(harness, room, 'solar', 900, 0); // 700×300: clear of the relay at 400
+    const cap = await placeAndWait(harness, room, 'capital', CAPITAL.x, CAPITAL.y, 180);
+    const con = await placeAndWait(harness, room, 'connector', ANCHOR.x, ANCHOR.y);
+    const sol = await placeAndWait(harness, room, 'solar', HEX[0]!.x, HEX[0]!.y);
     const [capE, conE, solE] = [eid(harness, cap), eid(harness, con), eid(harness, sol)];
 
     // The web forms on placement (connTo present immediately), even as blueprints.
@@ -147,9 +156,9 @@ describe('SectorRoom integration — structure grid (Phase 3)', () => {
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    await placeAndWait(harness, room, 'connector', 0, 380); // WS-5: battery routes via a relay // phase V footprints
-    const bat = await placeAndWait(harness, room, 'battery', 200, 420);
+    await placeAndWait(harness, room, 'capital', CAPITAL.x, CAPITAL.y, 180);
+    await placeAndWait(harness, room, 'connector', ANCHOR.x, ANCHOR.y); // WS-5: battery routes via a relay
+    const bat = await placeAndWait(harness, room, 'battery', HEX[0]!.x, HEX[0]!.y);
     const batE = eid(harness, bat);
 
     // Blueprint first: the field is present (battery kind) but empty.
