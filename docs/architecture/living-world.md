@@ -305,6 +305,20 @@ warp into a cold sector no longer fails with `destination_unavailable`. A
 player joining from the client needs none of this: `joinOrCreate` builds the
 room. Locks: `sectorWarmup.test.ts`.
 
+**Teleporters.** A pair outlives a cold far side: the partner is stored on
+the record, and the pad just stands down while the far room is gone (its
+per-pulse `link()` never builds anything). When a room leaves
+(`SectorRoomList.onRemove`), `TeleportBroker` keeps a small record of its
+teleporters (uid, kind, owner, built), so the owner's pairing list still shows
+them and a pair request can name one. Pressing Fire or a rule firing on a pad
+whose partner is cold calls `TeleportBroker.warm`, which builds the far room in
+the background (never for a sealed, non-galaxy or live key); the next fire
+finds it. Accepting a pair, or pairing with a cold pad, warms through
+`findOrWarm` first. Gap: alien and NPC link twins (`findAlienTwin`,
+`findLinkTwin`) still need the far room live to find their partner, so a gate
+whose twin is cold waits until something warms it (C8). Locks:
+`coldTeleporters.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live
