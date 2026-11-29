@@ -571,8 +571,11 @@ export async function bootLivingWorldTestServer(opts: {
   galaxyBases?: boolean;
   bases?: ReadonlyArray<{
     sector: string;
-    structures: ReadonlyArray<{ kind: string; x: number; y: number }>;
+    /** Hand poses, or kinds laid on the deck (`prebuiltPoses`). */
+    structures: ReadonlyArray<PrebuiltEntry>;
     owner: string;
+    /** Lay the sector as a deck room (`deck` room option), as a kind-only base needs. */
+    deck?: boolean;
   }>;
 }): Promise<LivingWorldTestHarness> {
   const sink = new CaptureSink();
@@ -614,7 +617,7 @@ export async function bootLivingWorldTestServer(opts: {
       // and leave the base un-ready. Mirrors structureScenario.test's
       // `asteroidConfig: []` for the same reason.
       ...(base
-        ? { prebuiltStructures: base.structures, prebuiltStructuresOwner: base.owner, asteroidConfig: [] }
+        ? { prebuiltStructures: base.structures, prebuiltStructuresOwner: base.owner, asteroidConfig: [], ...(base.deck === true ? { deck: true } : {}) }
         : {}),
     });
   }
