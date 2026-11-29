@@ -3,63 +3,23 @@
  * the REAL rules (placementRejection + canConnect, the server's own), fully
  * connected, powered, inside its tier's budget, and runs only part of the
  * production chain (no base runs all four stages).
+ * Deck only 10: every base is a deck base, so the checks are the player's
+ * deck rules (`deckChecks.testutil.ts`); row-only tests are gone.
  */
 import { describe, expect, it } from 'vitest';
-import { getStructureKind, isConnectorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
-import { canConnect, type GridNode } from '../structures/Grid.js';
-import { Connection } from '../structures/Connection.js';
-import { makeCableSocketPick } from '../structures/cableCurve.js';
-import { keepClearBox, placementRejection } from '../structures/placementRules.js';
-import { isShieldEmitterKind } from '../structures/gateGeometry.js';
+import { getStructureKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
+import { keepClearBox } from '../structures/placementRules.js';
 import { GALAXY_SECTORS } from '../galaxy/galaxy.js';
 import { BASE_ROLES, baseProfileFor, contextForSector, type BaseProfile, type BaseRole, type BaseTier } from './baseProfile.js';
 import { TIER_MAX_STRUCTURES, TURRET_KINDS, growBase, type GrownBase } from './growBase.js';
 import { galaxyBasePlan } from './galaxyBases.js';
+import { deckFencePieces } from './growDeck.js';
+import { verifyDeck } from './deckChecks.testutil.js';
 
-function node(id: string, kind: string, x: number, y: number, rot = 0): GridNode {
-  const k = getStructureKind(kind);
-  const { hw, hh } = structureHalfExtents(kind, rot);
-  return {
-    id, kind, x, y, rot: (rot * Math.PI) / 180, radius: k.radius, halfW: hw, halfH: hh, isHub: k.isHub,
-    isCapital: kind === 'capital', isConnector: isConnectorKind(kind), isShieldPylon: isShieldEmitterKind(kind),
-    maxConnections: k.maxConnections, connectionRange: k.connectionRange,
-    powerOutput: k.powerOutput, powerConsumption: k.powerConsumption, isConstructed: true,
-  };
-}
-
-const verifyPick = makeCableSocketPick();
-
-/** Re-check a generated base against the real rules, independently. */
-function verify(b: GrownBase): { reached: number } {
-  const nodes = new Map<string, GridNode>();
-  const placed: Array<{ x: number; y: number; radius: number; halfW: number; halfH: number; kind: string; rot: number }> = [];
-  b.placements.forEach((p, i) => {
-    expect(placementRejection(p.kind, p.x, p.y, placed, null, p.rot ?? 0), `placement ${i} ${p.kind}`).toBeNull();
-    const nd = node('s' + i, p.kind, p.x, p.y, p.rot ?? 0);
-    placed.push({ x: p.x, y: p.y, radius: nd.radius, halfW: nd.halfW!, halfH: nd.halfH!, kind: p.kind, rot: p.rot ?? 0 });
-    nodes.set(nd.id, nd);
-  });
-  const adj = new Map<string, Connection[]>();
-  let cid = 0;
-  for (const [a, c] of b.edges) {
-    const na = nodes.get('s' + a)!, nc = nodes.get('s' + c)!;
-    // The picked sockets are stored, so a connector's held sockets count
-    // (one cable per socket, at most six).
-    expect(canConnect(na, nc, adj, nodes, undefined, verifyPick), `edge ${a}-${c}`).toEqual({ ok: true });
-    const con = new Connection(cid++, na.id, nc.id, 1, verifyPick.a, verifyPick.b);
-    (adj.get(na.id) ?? adj.set(na.id, []).get(na.id)!).push(con);
-    (adj.get(nc.id) ?? adj.set(nc.id, []).get(nc.id)!).push(con);
-  }
-  const seen = new Set(['s0']);
-  const q = ['s0'];
-  while (q.length) {
-    const id = q.pop()!;
-    for (const c of adj.get(id) ?? []) {
-      const o = c.getOtherNode(id)!;
-      if (!seen.has(o)) { seen.add(o); q.push(o); }
-    }
-  }
-  return { reached: seen.size };
+/** Re-check under the deck rules; `reached` is out of the structures that
+ *  take a cable (a road is on the deck, not the grid: base platforms 34). */
+function verify(b: GrownBase): { reached: number; wired: number } {
+  return { reached: verifyDeck(b).reached, wired: b.placements.filter((p) => p.kind !== 'road').length };
 }
 
 function profile(tier: BaseTier, role: BaseRole, fenced = true): BaseProfile {
@@ -73,10 +33,11 @@ describe('growBase — valid under the real building rules', () => {
       if (role === 'assembly' && (tier === 'outpost' || tier === 'settlement')) continue;
       it(`${tier} ${role}: legal, connected, powered, within budget, part of the chain`, () => {
         const b = growBase(profile(tier, role), 1234, ['asteroid', 'nebula', 'minerals']);
-        const { reached } = verify(b);
-        expect(reached, 'every structure reachable from the Capital').toBe(b.placements.length);
+        const { reached, wired } = verify(b);
+        expect(reached, 'every structure reachable from the Capital').toBe(wired);
         expect(b.netPower).toBeGreaterThanOrEqual(0);
-        expect(b.placements.length).toBeLessThanOrEqual(TIER_MAX_STRUCTURES[tier]);
+        // (The tier cap leaves the deck fence and its roads out.)
+        expect(b.placements.length - deckFencePieces(b.placements)).toBeLessThanOrEqual(TIER_MAX_STRUCTURES[tier]);
         expect(b.stages.length).toBeLessThan(4);
         if (tier === 'outpost') expect(b.stages.length).toBeLessThanOrEqual(2);
         expect(b.placements.filter((p) => ['deep_core_rig', 'ore_processing_complex', 'assembly_plant'].includes(p.kind)).length).toBeLessThanOrEqual(1);
@@ -85,13 +46,6 @@ describe('growBase — valid under the real building rules', () => {
       });
     }
   }
-
-  it('fenced bases get a closed ring with a gate on each side', () => {
-    const b = growBase(profile('settlement', 'refinery'), 7, ['minerals']);
-    expect(b.fenceGates).toBe(4);
-    expect(b.fencePylons).toBeGreaterThan(8);
-    expect(verify(b).reached).toBe(b.placements.length);
-  });
 
   it('is deterministic per seed, and different seeds differ', () => {
     const p = profile('settlement', 'workshop');
@@ -113,26 +67,6 @@ describe('growBase — valid under the real building rules', () => {
     const count = (b: GrownBase, kinds: string[]) => b.placements.filter((p) => kinds.includes(p.kind)).length;
     expect(count(mine, ['miner', 'gas_collector'])).toBeGreaterThan(count(mine, ['smelter', 'fabricator', 'cargo_bay']));
     expect(count(trade, ['cargo_bay', 'freight_dock'])).toBeGreaterThan(5);
-  });
-
-  it("a fenced base's turrets stand OUTSIDE its fence (a fence blocks its owner's own fire), still on the grid", () => {
-    const TURRETS = [...TURRET_KINDS] as string[];
-    for (const tier of ['outpost', 'settlement', 'stronghold', 'citadel'] as const) {
-      for (const seed of [1, 7, 42, 99]) {
-        const b = growBase(profile(tier, 'refinery', true), seed, ['minerals']);
-        const fence = b.placements.filter((p) => p.kind === 'shield_pylon' || p.kind === 'shield_gate');
-        expect(fence.length, `${tier}/${seed} fenced`).toBeGreaterThan(0);
-        const fx = Math.max(...fence.map((p) => Math.abs(p.x)));
-        const fy = Math.max(...fence.map((p) => Math.abs(p.y)));
-        const turrets = b.placements.filter((p) => TURRETS.includes(p.kind));
-        expect(turrets.length, `${tier}/${seed} keeps its defence`).toBeGreaterThan(0);
-        for (const t of turrets) {
-          expect(Math.abs(t.x) > fx || Math.abs(t.y) > fy, `${tier}/${seed} turret at (${t.x}, ${t.y}) is inside the fence`).toBe(true);
-        }
-        // Every structure (the bastions included) still connects to the Capital.
-        expect(verify(b).reached).toBe(b.placements.length);
-      }
-    }
   });
 
   it('strongholds and citadels mine their approaches; small bases do not', () => {
@@ -189,7 +123,8 @@ describe('growBase — valid under the real building rules', () => {
       for (let seed = 1; seed <= 3; seed++) {
         const p = baseProfileFor(ctx, seed * 31 + 7);
         const b = growBase(p, seed, s.features);
-        expect(verify(b).reached, `${s.key} seed ${seed}`).toBe(b.placements.length);
+        const v = verify(b);
+        expect(v.reached, `${s.key} seed ${seed}`).toBe(v.wired);
         expect(b.netPower, `${s.key} seed ${seed} power`).toBeGreaterThanOrEqual(0);
       }
     }
@@ -237,13 +172,13 @@ describe('growBase — coastal defences (plan coastal-defences)', () => {
 
 describe('growBase — minimum cable length (owner: keep buildings apart)', () => {
   it('every galaxy base links every building, and a fenced one keeps its reserve batteries', () => {
-    // A leaf stands linkGap (>= MIN_CABLE_LENGTH, box edge to edge) off its connector; a row
-    // whose spine relay lands on the row line moves out instead of failing
-    // (it once dropped two batteries from three military bases).
+    // (The row layout once dropped two batteries from three military bases;
+    // deck only 10 re-checks it on the deck.)
     for (const s of GALAXY_SECTORS) {
       for (const p of galaxyBasePlan(s.key)) {
         const b = growBase(p.profile, p.seed, s.features);
-        expect(verify(b).reached, `${s.key}/${p.baseId}`).toBe(b.placements.length);
+        const v = verify(b);
+        expect(v.reached, `${s.key}/${p.baseId}`).toBe(v.wired);
         if (!p.profile.fenced) continue;
         const bank = b.placements.some((q) => q.kind === 'battery_bank');
         const bats = b.placements.filter((q) => q.kind === 'battery').length;
@@ -252,26 +187,5 @@ describe('growBase — minimum cable length (owner: keep buildings apart)', () =
         expect(bank || bats >= want, `${s.key}/${p.baseId} batteries ${bats}`).toBe(true);
       }
     }
-  });
-});
-
-// S4 (structure shapes): a live option-B kind's footprint is its parts box
-// (`structureHalfExtents`), bigger than the catalogue box. The rows layout
-// spaced leaves by the catalogue box, so a Miner overlapped its connector in
-// every slot and the 64-try loop ran for ~20 s on the server's main thread
-// (thornfield/b1 at boot) before giving up.
-describe('row bases leave room for the real footprint', () => {
-  it('every galaxy mining base grows as many Miners in rows as on the deck', () => {
-    const miners = (g: GrownBase): number => g.placements.filter((q) => q.kind === 'miner').length;
-    let any = 0;
-    for (const s of GALAXY_SECTORS) {
-      for (const p of galaxyBasePlan(s.key)) {
-        if (p.profile.role !== 'mining') continue;
-        const want = miners(growBase(p.profile, p.seed, s.features ?? [], { deck: true }));
-        expect(miners(growBase(p.profile, p.seed, s.features ?? [])), `${s.key}/${p.baseId}`).toBe(want);
-        any += want;
-      }
-    }
-    expect(any).toBeGreaterThan(0);
   });
 });

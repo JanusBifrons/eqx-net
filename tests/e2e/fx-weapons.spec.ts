@@ -14,8 +14,10 @@ import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser } from '@playwright/test';
 import { DEFAULT_BASE_URL } from './helpers/ports';
 import { MAIN_THREAD_RENDER_CONTEXT } from './helpers/softwareGl';
+import { GATE_TEST, gateApproach } from '../../src/server/rooms/gateTestLayout';
 
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
+const GATE_SPAWN = gateApproach(GATE_TEST.openGate, 400);
 type Stats = { fxBeam?: boolean; fxProjectiles?: number; fxReady?: number; failed?: number; lastFailure?: string };
 
 // Infrastructure cost only: a cold join plus the first-visit bake of the
@@ -105,11 +107,11 @@ test('a destroyed drone goes up in the new explosion with ?fx=new (B4)', async (
 });
 
 test('shields and fences use the new look with ?fx=new (B5)', async ({ browser }) => {
-  // gate-test: two powered shield gates, so there are fences to draw; the
-  // local ship spawns with its shield up.
+  // gate-test: a fenced deck base, so there are fences to draw; the local
+  // ship spawns outside its open gate with its shield up.
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...MAIN_THREAD_RENDER_CONTEXT });
   const page = await ctx.newPage();
-  const params = new URLSearchParams({ room: 'gate-test', spawnX: '-400', spawnY: '-1300', testId: randomUUID(), worker: '0', art: 'machined', fx: 'new', zoom: '0.6' });
+  const params = new URLSearchParams({ room: 'gate-test', spawnX: String(GATE_SPAWN.x), spawnY: String(GATE_SPAWN.y), testId: randomUUID(), worker: '0', art: 'machined', fx: 'new', zoom: '0.6' });
   await page.goto(`${BASE_URL}?${params}`);
   type S = { fxShields?: number; fxFences?: number };
   await page.waitForFunction(() => {

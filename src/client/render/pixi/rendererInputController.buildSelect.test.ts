@@ -9,6 +9,7 @@ import { RendererInputController } from './rendererInputController.js';
 import type { Camera } from '../worker/Camera';
 import type { RendererFeedback } from '@core/contracts/IRenderer';
 import type { RenderMirror } from '@core/contracts/render/RenderMirror';
+import { snapGhostToDeck } from './placementDeckSnap.js';
 
 function setup() {
   const camera = {
@@ -101,8 +102,10 @@ describe('Build: a tap on something that is not mine (tap rule T4)', () => {
     ctl._placementChosenY = -600;
     tapBuilding(ctl);
     expect(ctl._focusId).toBeNull();
-    expect(ctl._placementChosenX).toBe(100);
-    expect(ctl._placementChosenY).toBe(-100);
+    // On the deck slot under the tap (every room is a deck room).
+    const s = snapGhostToDeck({ kind: 'solar', x: 600, y: -600, angle: 0 }, 100, -100)!;
+    expect(ctl._placementChosenX).toBe(s.x);
+    expect(ctl._placementChosenY).toBe(s.y);
     expect(feedback.orderSeq).toBe(0);
   });
 });

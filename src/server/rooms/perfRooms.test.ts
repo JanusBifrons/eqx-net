@@ -52,21 +52,16 @@ describe('perfRoomOptions', () => {
       for (const h of field.hulls) expect(Math.hypot(h.x - scene.spawn.x, h.y - scene.spawn.y), `${id}: spawn clear of ${h.kindId}`).toBeGreaterThan(h.footprint);
     }
   });
-  it('deck-bases / deck-bases-rows: the deck-bases room pair, deck flag on vs off, same camera', () => {
-    const deck = perfSceneById('deck-bases')!, rows = perfSceneById('deck-bases-rows')!;
+  it('deck-bases: the deck-bases room pair; the row arm is gone (every room is a deck room)', () => {
+    const deck = perfSceneById('deck-bases')!;
     expect(deck).toBeDefined();
-    expect(rows).toBeDefined();
-    const on = perfRoomOptions(deck, {}), off = perfRoomOptions(rows, {});
-    expect(on['deck']).toBe(true);
-    expect(off['deck']).not.toBe(true);
-    // The deck flag is honoured only in testMode (SectorRoom), which perf rooms set.
+    expect(perfSceneById('deck-bases-rows')).toBeUndefined();
+    const on = perfRoomOptions(deck, {});
+    expect('deck' in on).toBe(false);
     expect(on['testMode']).toBe(true);
     expect(on['npcBases']).toEqual(DECK_BASES_SPECS);
-    expect(off['npcBases']).toEqual(DECK_BASES_SPECS);
     expect(on['persistSector']).toBe(false);
-    expect(rows.camera).toEqual(deck.camera);
-    expect(rows.durationMs).toBe(deck.durationMs);
-    for (const s of [deck, rows]) expect(s.spawn).toEqual({ x: DECK_BASES_OPTS.defaultSpawnX, y: DECK_BASES_OPTS.defaultSpawnY });
+    expect(deck.spawn).toEqual({ x: DECK_BASES_OPTS.defaultSpawnX, y: DECK_BASES_OPTS.defaultSpawnY });
   });
 
   it('base-flow: the room gets the working base and its rocks from scenarioLayouts', () => {

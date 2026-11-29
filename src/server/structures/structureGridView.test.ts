@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { StructureRegistry, type StructureRecord } from './StructureRegistry.js';
 import { autoConnectStructure, buildGridNodes, connectExplicit, linkReachBox, reconnectRefusalNotice, structureToGridNode } from './structureGridView.js';
-import { getStructureKind, structureSockets, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { getStructureKind, structureHalfExtents, structureSockets, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { canConnect } from '../../core/structures/Grid.js';
 import { CABLE_NO_SOCKET, CABLE_TAIL_MAX, makeCableSocketPick } from '../../core/structures/cableCurve.js';
 
@@ -30,9 +30,11 @@ function record(id: string, kind: StructureKindId, x: number, y: number, built =
     x,
     y,
     radius: k.radius,
-    // Phase V — the footprint box every rule reads (as the placement path sets it).
-    halfW: k.footprint.w / 2,
-    halfH: k.footprint.h / 2,
+    // Phase V — the footprint box every rule reads (as the placement path sets
+    // it): a live B kind's real box (the Solar's 1000×880); the Capital keeps
+    // its catalogue box here (its fortress anchors a deck plate, not tested here).
+    halfW: kind === 'capital' ? k.footprint.w / 2 : structureHalfExtents(kind, 0).hw,
+    halfH: kind === 'capital' ? k.footprint.h / 2 : structureHalfExtents(kind, 0).hh,
     isConstructed: built,
     constructionProgress: built ? k.constructionCost : 0,
     constructionCost: k.constructionCost,
@@ -99,11 +101,11 @@ describe('autoConnectStructure — WS-5 (R2.17) multi-connect', () => {
     const registry = new StructureRegistry();
     // 3 connectors at distinct angles + distances from the origin (all in range,
     // no mutual LOS blocking). The solar (cap 1) must pick ONLY the nearest.
-    // (The Solar is a 700×300 box, the connectors 64×64; every gap is over
+    // (The Solar is a 1000×880 box, the connectors 64×64; every gap is over
     // MIN_CABLE_LENGTH, box edge to box edge.)
-    registry.add(record('hub-near', 'connector', 0, 250)); // edge dist 68
-    registry.add(record('hub-c', 'connector', -480, 0)); // edge dist 98
-    registry.add(record('hub-b', 'connector', 0, -300)); // edge dist 118
+    registry.add(record('hub-near', 'connector', 0, 558)); // edge dist 68
+    registry.add(record('hub-c', 'connector', -650, 0)); // edge dist 98
+    registry.add(record('hub-b', 'connector', 0, -608)); // edge dist 118
     const placedId = 'solar';
     registry.add(record(placedId, 'solar', 0, 0));
 
@@ -181,7 +183,7 @@ describe('links store the cable sockets canConnect picked (0d slice 5)', () => {
 
   it('auto-connect stores the new structure socket as socketA, the hub socket as socketB', () => {
     const registry = new StructureRegistry();
-    registry.add(record('hub', 'connector', 500, 40));
+    registry.add(record('hub', 'connector', 700, 40));
     registry.add(record('sol', 'solar', 0, 0));
     const want = pickFor(registry, 'sol', 'hub');
     expect(want.a).toBeGreaterThanOrEqual(0);
@@ -197,7 +199,7 @@ describe('links store the cable sockets canConnect picked (0d slice 5)', () => {
   it('connectExplicit maps the pick to nodeA / nodeB in either argument order', () => {
     const make = (): StructureRegistry => {
       const r = new StructureRegistry();
-      r.add(record('hub', 'connector', 500, 40));
+      r.add(record('hub', 'connector', 700, 40));
       r.add(record('sol', 'solar', 0, 0));
       return r;
     };
@@ -228,21 +230,23 @@ describe('links store the cable sockets canConnect picked (0d slice 5)', () => {
   });
 });
 
-describe('one cable per socket: capital, solar and turret share one connector', () => {
-  // The breakIn layout: capital west of a connector, solar east, turret below
+describe('one cable per socket: a battery, solar and turret share one connector', () => {
+  // The breakIn layout: a battery west of a connector (the Capital stood here
+  // until its ring fortress went live: it now fills a whole deck plate and
+  // links by deck only), solar east, turret below
   // (a cable length clear, box edge to box edge). Each cable takes its own
   // connector face. (With the turret 140 below, the old stud-to-stud minimum
   // made the straight-down face too short and a held face had to move; the
   // edge-to-edge rule refuses that whole link instead.)
-  it('capital, solar and a turret 180 below all link to one connector', () => {
+  it('battery, solar and a turret 180 below all link to one connector', () => {
     const registry = new StructureRegistry();
     for (const [id, kind, x, y] of [
-      ['cap', 'capital', 0, 0], ['con', 'connector', 400, 0], ['sol', 'solar', 900, 0], ['tur', 'turret', 400, 180],
+      ['bat', 'battery', 0, 0], ['con', 'connector', 400, 0], ['sol', 'solar', 1050, 0], ['tur', 'turret', 400, 180],
     ] as const) {
       registry.add(record(id, kind, x, y));
       autoConnectStructure(registry, id);
     }
-    for (const id of ['cap', 'sol', 'tur']) expect(registry.hasConnection('con', id), id).toBe(true);
+    for (const id of ['bat', 'sol', 'tur']) expect(registry.hasConnection('con', id), id).toBe(true);
     // Still one cable per connector socket.
     expect(new Set(registry.connectionsOf('con').map((c) => c.socketAt('con'))).size).toBe(3);
     // Every stored cable is a legal pick on its own two sockets (all others held).

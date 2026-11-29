@@ -16,7 +16,7 @@ const notePendingPlacement = vi.fn();
 const structures = new Map<number, { mirror?: boolean }>();
 const swarm = new Map<number, { x: number; y: number; angle: number; shipKind: string }>();
 const preview: PlacementPreview = {
-  kind: 'shield_pylon', x: 0, y: 0, angle: 0, deck: true, deckOwner: 'me', deckPlates: [0, 0], run: [],
+  kind: 'shield_pylon', x: 0, y: 0, angle: 0, deckOwner: 'me', deckPlates: [0, 0], run: [],
 };
 const mirror = { localPlayerId: 'me', ships: new Map(), structures, swarm, pendingPlacementPreview: preview };
 vi.mock('../net/clientSingleton.js', () => ({
@@ -69,7 +69,7 @@ describe('the fence run hover preview', () => {
     preview.run = []; preview.runHover = undefined; preview.runHoverMark = undefined; preview.held = false;
     preview.deckPlates = [0, 0];
     resetPlacementChosen(); resetFenceRunHover(); clearPlacementPlan();
-    useUIStore.setState({ deck: true, placementKind: 'shield_pylon', packedStock: null });
+    useUIStore.setState({ placementKind: 'shield_pylon', packedStock: null });
     endFenceRun();
   });
 
@@ -117,7 +117,7 @@ describe('the fence run hover preview', () => {
     expect(preview.runHoverMark).toEqual([0, 0, 1]);
     preview.deckPlates = [0, 0, 1, 0];
     expect(hover(corner(2))).toBe(true); // plates changed
-    addPlannedPlacement('connector', 9999, 9999, 0, false, false);
+    addPlannedPlacement('connector', 9999, 9999, 0, false);
     expect(hover(corner(2))).toBe(true); // the plan changed
   });
 

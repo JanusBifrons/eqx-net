@@ -5,7 +5,9 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
-import { SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { GALAXY_WAVE_TEST_OPTIONS } from './waveTestRoom.js';
+import { RADAR_SANDBOX_PREBUILT } from '../radarSandboxLayout.js';
+import { buildStructureLattice, latticeExtent } from '../../../core/structures/structureLattice.js';
 
 /** Registers this group's rooms. Called from `index.ts` inside the
  *  `shouldRegisterTestRooms()` gate; `define` order is the order here. */
@@ -37,10 +39,8 @@ export function defineScenarioRooms(gameServer: Server): void {
       { kind: 'fighter' as const, ...rs(-2200, 1100), path: { toX: RADAR_S.x + 2200, toY: RADAR_S.y + 1100, speed: 320 }, hostile: true }, // 9 tangential north
       { kind: 'fighter' as const, ...rs(500, -500), path: { toX: RADAR_S.x + 2500, toY: RADAR_S.y - 2500, speed: 200 } },          // 10 corner crossing SE
     ],
-    prebuiltStructures: [
-      { kind: 'capital' as const, ...rs(-1200, 1400) },
-      { kind: 'solar' as const, ...rs(1600, -1200) },
-    ],
+    // Deck only s5c: laid on the deck round the origin (radarSandboxLayout.ts).
+    prebuiltStructures: RADAR_SANDBOX_PREBUILT,
     scenarioAsteroids: [{ ...rs(-700, -1500), radius: 40 }],
   };
   gameServer
@@ -57,18 +57,19 @@ export function defineScenarioRooms(gameServer: Server): void {
     })
     .filterBy(['testId']);
   // Structure SCALE (plan soft-leaping-truffle v2, A0): a citadel-size, rule-valid
-  // structure lattice (448 structures incl. a 48-pylon fence, all built +
-  // powered, owner 'scenario'). For scale measurement, perf arms and showcases.
-  // Spawn sits south of the fence (fence half-extent 2300).
+  // fenced deck base (270 buildings: 442 structures with its plate anchors and
+  // fence, all built + powered, owner 'scenario'). For scale measurement, perf
+  // arms and showcases. Spawn sits south of the laid deck.
+  const SCALE_GRID = { n: 270, seed: 7, fence: true };
   gameServer
     .define('structure-scale-test', SectorRoom, {
       testMode: true,
       droneCount: 0,
       asteroidConfig: [],
       peacefulDrones: true,
-      scaleGrid: { n: 400, seed: 7, fence: true },
+      scaleGrid: SCALE_GRID,
       defaultSpawnX: 0,
-      defaultSpawnY: -2900,
+      defaultSpawnY: latticeExtent(buildStructureLattice(SCALE_GRID)).y0 - 800,
       maxClients: 8,
     })
     .filterBy(['testId']);
@@ -142,47 +143,11 @@ export function defineScenarioRooms(gameServer: Server): void {
       maxClients: 8,
     })
     .filterBy(['testId']);
-  // Wave-system E2E (tests/e2e/wave-attack.spec.ts) — a DIRECTOR-MANAGED galaxy
-  // room (real sectorKey) seeded with a PRE-BUILT, player-owned READY base
-  // (Capital + Miner + Solar + Turret, owner `wave-tester`). Single eager
-  // instance (NO filterBy) so the LivingWorldDirector can hold a reference (it's
-  // added to the director's room map at boot when `EQX_E2E_WAVE=1`). The base is
-  // ready at boot; `waveNeedsOwner` holds the wave until the test client joins
-  // AS the owner, so the spec draws its wave whenever it runs. Asteroids + a
-  // parked drone give the seeded turret + miner something to do. droneCount 0 so
-  // the only drones that appear are the incoming wave squad.
-  gameServer.define('galaxy-wave-test', SectorRoom, {
-    sectorKey: 'galaxy-wave-test',
-    testMode: true,
-    droneCount: 0,
-    asteroidConfig: [],
-    // NOT peacefulDrones: the room has no ambient drones, and the option gave
-    // the WAVE's own bots the passive brain (spawnDrone uses the room's drone
-    // behaviour), so the squad never fired at the base; the spec passed only
-    // when a drone happened to ram a structure (2026-11-08).
-    structureGridPulseMs: 100,
-    // Phase V footprints — the shared powered scenario grid (see scenarioLayouts.ts).
-    prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
-    // Fixed sentinel UUID (the server rejects non-UUID playerIds). The wave spec
-    // joins AS this id so the seeded base is owned by the present player and the
-    // owner-presence gate releases the wave. Kept in sync with
-    // tests/e2e/wave-attack.spec.ts WAVE_OWNER_ID.
-    prebuiltStructuresOwner: 'face0000-0000-4000-8000-000000000001',
-    scenarioAsteroids: [{ ...SCENARIO.asteroid }],
-    defaultSpawnX: 0,
-    defaultSpawnY: 900,
-    maxClients: 4,
-    // Every run must start from the seeded READY base: a saved snapshot brought
-    // back the last run's razed base and parked hull (2026-11-08).
-    persistSector: false,
-    // The wave lands within bolt reach of the Solar NW (-250, 400) and outside
-    // the Turret's 600 u (it sits at 150, -400), so the attack lands in the
-    // spec's window instead of after a flight from anywhere in the sector.
-    testWaveArrival: { x: -900, y: 700 },
-    // Waves ignore owner presence in play, so without this a wave fired at
-    // server boot and landed before a spec that ran later joined (2026-11-09).
-    waveNeedsOwner: true,
-  });
+  // Wave-system E2E (tests/e2e/wave-attack.spec.ts): the options live in
+  // waveTestRoom.ts. Single eager instance (NO filterBy) so the
+  // LivingWorldDirector can hold a reference (added to the director's room map
+  // at boot when `EQX_E2E_WAVE=1`).
+  gameServer.define('galaxy-wave-test', SectorRoom, GALAXY_WAVE_TEST_OPTIONS);
   // 2026-05-28 — POSITIVE control for hull-collision-test. Two crossguards
   // at exactly the same world position (0, 0), hull-exposed. The polygons
   // MUST interpenetrate → Rapier MUST emit contact events → server MUST

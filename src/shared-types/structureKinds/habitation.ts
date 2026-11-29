@@ -66,7 +66,9 @@ export const MINE_LAYER: StructureKind = {
 };
 
 /**
- * Teleporter (plan soft-leaping-truffle v4, T1): a pad ringed by four posts.
+ * Teleporter (plan soft-leaping-truffle v4, T1): a walled chamber. Structure
+ * shapes S7: the one-hex chamber (`teleportPadFloor.ts`), a flat-top hex
+ * on the 519 keep line, so the footprint is that hex's box (1199 × 1038).
  * It pairs with one partner, and a jump swaps whatever sits on each pad. Its
  * capacitor fills from the grid's spare power. Pad sizes and the jump cycle
  * live in `shared-types/teleport.ts`.
@@ -76,8 +78,8 @@ export const TELEPORTER: StructureKind = {
   displayName: 'Teleporter',
   description:
     'A pad paired with one partner. A jump swaps whatever sits on both pads (ships and cargo). Charges from spare power; the charge depends on distance.',
-  radius: 566, // bounding circle of the 800×800 footprint
-  footprint: { w: 800, h: 800 },
+  radius: 793, // bounding circle of the 1199×1038 footprint
+  footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
   maxHealth: 2500,
   maxConnections: 1,
@@ -147,8 +149,8 @@ export const POCKET_PAD: StructureKind = {
   displayName: 'Transit Pad',
   description:
     'A free pad linked to another pocket of this system. Fly onto it and it jumps you across, instantly and safely.',
-  radius: 566, // bounding circle of the 800×800 footprint
-  footprint: { w: 800, h: 800 },
+  radius: 793, // bounding circle of the 1199×1038 footprint (S7: the teleporter's hex chamber)
+  footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
   maxHealth: 1_000_000,
   maxConnections: 0,

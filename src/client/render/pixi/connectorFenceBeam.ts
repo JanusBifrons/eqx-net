@@ -43,7 +43,7 @@ const EA = { kind: '', x: 0, y: 0 };
 const EB = { kind: '', x: 0, y: 0 };
 
 /** Is the link a–b (game space) a deck fence link: two posts on one seam, or
- *  a gate and a post on its seam's end? Callers gate on the room's deck flag.
+ *  a gate and a post on its seam's end?
  *  Anchor links, anchor–post taps and building cables never are. */
 export function isDeckFenceLink(a: SwarmRenderState, b: SwarmRenderState): boolean {
   if (!isFenceKind(a.shipKind) || !isFenceKind(b.shipKind)) return false;
