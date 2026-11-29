@@ -15,6 +15,8 @@ import { TRIM_DEAD } from './structureStyleC.turrets.pad.js';
 import * as turrets from './structureStyleC.turrets.js';
 import { structureTurrets } from '../art/turretLayout.js';
 import { structureTurretRadius } from '../../../core/combat/muzzle.js';
+import { structureArtCoreScale } from './structurePartsArt.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
 
 const HEAVY = ['missile_turret', 'mine_layer'] as const;
 
@@ -36,6 +38,9 @@ describe('turrets S3: style C heavy defence bases', () => {
 
   it('art stays inside the footprint outline, powered and unpowered, with livery', () => {
     for (const id of HEAVY) {
+      // A live B-shape kind's parts reach past the catalogue outline: its art
+      // is pinned in structureStyleC.defenceParts.test.ts.
+      if (STRUCTURE_B_SHAPES_LIVE.has(id)) continue;
       for (const live of [true, false]) {
         const v = buildStructureVisual(id, { accent: 0x66ccaa, style: 'c', livery: true, powered: live });
         expect(v.polys!.length, id).toBeGreaterThan(30);
@@ -51,7 +56,8 @@ describe('turrets S3: style C heavy defence bases', () => {
 
   it('missile: the launcher ring sits in a dark well that no later art covers', () => {
     const id = 'missile_turret';
-    const R = structureTurretRadius(id);
+    // The well (and launcher) scale with the live B shape's core (structurePartsArt.ts).
+    const R = structureTurretRadius(id) * structureArtCoreScale(id);
     const ring = structureTurrets(id)[0]!.ring;
     expect(ring).toBeLessThan(MISSILE_WELL * R);
     const polys = buildStructureVisual(id, { accent: 0x66ccaa, style: 'c' }).polys!;
@@ -72,7 +78,8 @@ describe('turrets S3: style C heavy defence bases', () => {
   it('mine layer: no mount, a dark tube mouth in the middle and six mine racks round it', () => {
     const id = 'mine_layer';
     expect(structureTurrets(id)).toEqual([]);
-    const R = structureTurretRadius(id);
+    // The core art is scaled by the live B shape's coreScale (structurePartsArt.ts).
+    const R = structureTurretRadius(id) * structureArtCoreScale(id);
     const polys = buildStructureVisual(id, { accent: 0xff8a3d, style: 'c' }).polys!;
     expect(polys.some((p) => p.color === SOOT && p.mat === 'metal' && insidePoly(p.pts, 0, 0))).toBe(true);
     const racks = polys.filter((p) => p.color === SLAB_LIGHT && Math.abs(Math.hypot(...centroid(p.pts)) - RACK_R * R) < 0.03 * R);
@@ -88,7 +95,8 @@ describe('turrets S3: style C heavy defence bases', () => {
         expect(v.polys!.some((p) => p.mat === 'glow' && p.color === TRIM_DEAD && near(p)), `socket ${k} ${live}`).toBe(true);
         expect(Math.hypot(sx, sy)).toBeGreaterThan(RACK_R);
       }
-      expect(v.lights, `${live}`).toHaveLength(live ? 4 : 0);
+      // Four core work lamps, plus the live B shape's boom lamp (defenceParts).
+      expect(v.lights, `${live}`).toHaveLength(live ? 4 + (STRUCTURE_B_SHAPES_LIVE.has(id) ? 1 : 0) : 0);
     }
   });
 });

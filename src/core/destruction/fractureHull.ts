@@ -107,10 +107,23 @@ export {
  *  the kill point as given). Each is byte-identical without a cut (v12:
  *  without `extraCuts`; v13: without a wide slice); detail and history in
  *  capital-destruction.md "Kill cuts", "Burned gap" and its version trail.
- *  v14 (structure shapes S4 + S5): the heavy industry + mining kinds' and
- *  the Shipyard's outer hull follows their option-B parts, so their break-up
- *  input changed. */
-export const FRACTURE_ALGO_VERSION = 14;
+ *  v14 (structure shapes S4 + S5 + S7): the heavy industry + mining kinds',
+ *  the Shipyard's and the teleporter / transit pad's outer hull follows their
+ *  option-B parts (S7: the one-hex chamber), so their break-up input changed
+ *  (algorithm unchanged). v15 (structure shapes SCAP): the Capital structure
+ *  is the ring fortress (its break-up input changed; algorithm unchanged).
+ *  v16 (structure shapes A-solar): the Solar's outer hull follows its
+ *  option-B parts, so its break-up input changed (algorithm unchanged).
+ *  v17 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
+ *  in to the yard, so its break-up input changed (algorithm unchanged).
+ *  v18 (structure shapes A-power): the reactor, battery bank, battery and
+ *  connector outer hulls follow their option-B parts.
+ *  v19 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
+ *  to 0.89 and the assembly plant and deep core rig grow, so their break-up
+ *  input changed (algorithm unchanged).
+ *  v20 (structure shapes S6): the turrets + defence kinds' outer hull follows
+ *  their option-B parts, so their break-up input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 20;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

@@ -15,7 +15,7 @@ import type { NavRouteReply, NavRouteRequest } from '../../shared-types/messages
 import type { GridObstacle } from '../../core/structures/Grid.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { structureHullPoints } from '../../shared-types/structureKinds.js';
-import { gateColliderPolygons } from '../../core/structures/gateGeometry.js';
+import { structureColliderPolygons } from '../../core/structures/structureHitParts.js';
 import { convexHullCCW } from '../../core/swarm/asteroidShape.js';
 import { RestingObstacles, type RestingSources } from './RestingObstacles.js';
 import { isStructureBodySolid } from '../../core/structures/structureBody.js';
@@ -40,7 +40,7 @@ export interface RoomNavDeps {
  *  else the footprint hull), at its quarter-turn angle; the circle encloses
  *  every part. */
 export function structureNavObstacle(rec: StructureRecord): GridObstacle {
-  const parts = gateColliderPolygons(rec.kind, rec.mirror) ?? [convexHullCCW(structureHullPoints(rec.kind, rec.radius))];
+  const parts = structureColliderPolygons(rec.kind, rec.mirror) ?? [convexHullCCW(structureHullPoints(rec.kind, rec.radius))];
   let r = 0;
   for (const part of parts) for (const p of part) r = Math.max(r, Math.hypot(p.x, p.y));
   return { x: rec.x, y: rec.y, radius: r, angle: ((rec.rot ?? 0) * Math.PI) / 180, parts };

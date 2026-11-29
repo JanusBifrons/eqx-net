@@ -33,6 +33,7 @@ function stubArt(): { svc: ArtService; asked: string[]; handle: ArtHandle } {
     lightRig: {},
     ship: (id: string) => { asked.push(`ship:${id}`); return handle; },
     struct: (id: string) => { asked.push(`struct:${id}`); return handle; },
+    prioritize: () => undefined,
   } as unknown as ArtService;
   return { svc, asked, handle };
 }

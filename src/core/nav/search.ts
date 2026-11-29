@@ -42,7 +42,9 @@ export class NodeGoal implements SearchGoal {
 
 /** Adjacency lists as a {@link SearchGraph} with unit costs (gate graphs). */
 export class UnitGraph implements SearchGraph {
-  constructor(private readonly adj: ReadonlyArray<ReadonlyArray<number>>) {}
+  private readonly adj: ReadonlyArray<ReadonlyArray<number>>;
+  /** A plain field, not a parameter property (Node type stripping, as Connection). */
+  constructor(adj: ReadonlyArray<ReadonlyArray<number>>) { this.adj = adj; }
   get nodeCount(): number { return this.adj.length; }
   edgeCount(i: number): number { return this.adj[i]!.length; }
   edgeTo(i: number, k: number): number { return this.adj[i]![k]!; }

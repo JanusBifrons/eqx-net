@@ -14,8 +14,8 @@ export const REACTOR: StructureKind = {
   id: 'reactor',
   displayName: 'Reactor',
   description: 'Burns fuel from base storage for about eight Solars of power. No fuel, no power. A leaf node.',
-  radius: 425, // bounding circle of the 600×600 footprint
-  footprint: { w: 600, h: 600 },
+  radius: 647, // bounding circle of the option-B parts (996×826; `structureFootprintHalf`)
+  footprint: { w: 600, h: 600 }, // the outline box the parts are scaled from
   deckSlot: 'hex',
   maxHealth: 3000,
   maxConnections: 1,
@@ -33,8 +33,8 @@ export const BATTERY_BANK: StructureKind = {
   id: 'battery_bank',
   displayName: 'Battery Bank',
   description: 'Stores as much power as ten Batteries. A leaf node.',
-  radius: 425, // bounding circle of the 600×600 footprint
-  footprint: { w: 600, h: 600 },
+  radius: 676, // bounding circle of the option-B parts (956×956; `structureFootprintHalf`)
+  footprint: { w: 600, h: 600 }, // the outline box the parts are scaled from
   deckSlot: 'hex',
   maxHealth: 2500,
   maxConnections: 1,
@@ -72,7 +72,7 @@ export const SHIPYARD: StructureKind = {
   id: 'shipyard',
   displayName: 'Shipyard',
   description: 'A huge yard that builds packed ships from a ship blueprint and goods (needs power). A hub (4 links); rare.',
-  radius: 567, // bounding circle of the 960×600 footprint
+  radius: 696, // bounding circle of the option-B parts (960×1008; `structureFootprintHalf`)
   footprint: { w: 960, h: 600 },
   deckSlot: 'hex',
   maxHealth: 9000,

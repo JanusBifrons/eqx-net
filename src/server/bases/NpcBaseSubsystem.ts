@@ -45,7 +45,7 @@ import type { StorageService } from '../cargo/StorageService.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
 import { matchSavedBase } from './savedBaseMatch.js';
-import { baseSiteAt, chooseBaseSite, deckExtent, grownExtent, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
+import { baseSiteAt, chooseBaseSite, deckExtent, deckSiteOnRock, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import { galaxyBasePlan, type GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { pocketClearing, sectorSites } from '../../core/galaxy/sectorSites.js';
@@ -94,11 +94,10 @@ export function npcBaseProfile(spec: NpcBaseSpec): BaseProfile {
   };
 }
 
-/** Grow the base a spec describes, on plates when `deck` (pure; nothing
- *  placed). `dense` (default `spec.dense`) packs every plate. */
-export function growNpcBase(spec: NpcBaseSpec, deck: boolean, dense = spec.dense ?? false): GrownBase {
-  const opts = deck ? (dense ? { deck: true, dense: true } : { deck: true }) : {};
-  return growBase(npcBaseProfile(spec), spec.seed, spec.features ?? [], opts);
+/** Grow the base a spec describes on its plates (pure; nothing placed).
+ *  `dense` (default `spec.dense`) packs every plate. */
+export function growNpcBase(spec: NpcBaseSpec, dense = spec.dense ?? false): GrownBase {
+  return growBase(npcBaseProfile(spec), spec.seed, spec.features ?? [], { dense });
 }
 
 export interface NpcBaseHooks {
@@ -147,12 +146,11 @@ export class NpcBaseSubsystem {
   }
 
   /** Grow the base a spec describes (pure; nothing placed). Lets a caller
-   *  pick a site from its extent before seeding (T1). On a deck room
-   *  (`registry.deck`, base platforms) the base is grown on plates; `dense`
-   *  (a base in an asteroid-field clearing, slice 25; default `spec.dense`)
-   *  packs every plate. */
+   *  pick a site from its extent before seeding (T1). The base is grown on
+   *  plates; `dense` (a base in an asteroid-field clearing, slice 25; default
+   *  `spec.dense`) packs every plate. */
   grow(spec: NpcBaseSpec, dense = spec.dense ?? false): GrownBase {
-    return growNpcBase(spec, this.h.registry.deck, dense);
+    return growNpcBase(spec, dense);
   }
 
   /** Place a base with its Capital (a deck base: its origin plate) at (spec.x, spec.y). `grown` may come from
@@ -167,7 +165,7 @@ export class NpcBaseSubsystem {
     // plate centre, so its plates sit on the world's deck lattice. A galaxy
     // site is already a plate centre (`chooseBaseSite` with `deck`): this
     // returns it unchanged; it only moves a hand-placed spec (test rooms).
-    const at = this.h.registry.deck ? deckBaseOriginInto(spec.x, spec.y, { x: 0, y: 0 }) : spec;
+    const at = deckBaseOriginInto(spec.x, spec.y, { x: 0, y: 0 });
 
     const ids: Array<string | null> = [];
     let rejectedPlace = 0;
@@ -403,7 +401,7 @@ function galaxyBaseLayout(
   const grown = sub.grow(spec, clearing !== null);
   // A deck base reserves its whole deck (empty plates' floor too) and sits
   // on a plate centre (base platforms 24).
-  const ext = h.structureRegistry.deck ? deckExtent(grown.placements) : grownExtent(grown.placements);
+  const ext = deckExtent(grown.placements);
   return { spec, grown, ext, clearing };
 }
 
@@ -458,14 +456,13 @@ function seedOneGalaxyBase(
   for (const r of h.structureRegistry.all()) hard.push({ x: r.x, y: r.y, hw: r.halfW ?? r.radius, hh: r.halfH ?? r.radius });
   for (const p of h.lingeringPoseCache.values()) hard.push({ x: p.x, y: p.y, hw: 150, hh: 150 });
   const { rocks, soft } = rockSites(h);
-  const deck = h.structureRegistry.deck;
   const site = chooseBaseSite(ext, hard, soft, {
     // The home pocket (today's whole sector; the same bound when solar-system
     // sectors are off).
     halfExtent: HOME_POCKET_HALF_EXTENT, margin: SITE_MARGIN, step: sectorSpace(250), seed,
     ...(at ? { centreX: at.x, centreY: at.y } : {}),
     ...(clearing ? { within: clearing } : {}),
-    ...(deck ? { deck: true } : {}),
+    deck: true,
   });
   if (site === null) {
     h.logger.warn({ sectorKey, baseId: plan.baseId, tier: profile.tier, role: profile.role }, 'npc base: no site fits; base skipped');
@@ -511,7 +508,14 @@ export function seedNpcBases(h: NpcBaseSeedHost, specs: readonly NpcBaseSpec[]):
   const fallen = fallenBaseOrigins(h.structureRegistry); // 4E S6
   for (const spec of specs.slice(0, 8)) {
     if (fallen.has(npcOwner(sub.profileOf(spec).ownerFaction, spec.baseId))) continue;
-    const r = sub.seed(spec);
+    // A deck base cannot sit on rocks: its spot is fixed here, so a deck that
+    // would touch a field rock is skipped (fewer bases is fine), never carved.
+    const grown = sub.grow(spec);
+    if (deckOnRock(h, spec, grown)) {
+      h.logger.warn({ baseId: spec.baseId, role: spec.role, tier: spec.tier, x: Math.round(spec.x), y: Math.round(spec.y) }, 'npc base: no site fits; base skipped');
+      continue;
+    }
+    const r = sub.seed(spec, grown);
     // v4 M2 — a garrison flies its patrol here too (showcase / test rooms).
     if (spec.role === 'military') {
       addGarrisonPatrol(h, `${h.sectorKey() ?? 'room'}-${spec.baseId}`, r.owner, spec.profile?.ownerFaction ?? spec.side ?? 'traders', spec.tier, spec.x, spec.y);
@@ -521,3 +525,12 @@ export function seedNpcBases(h: NpcBaseSeedHost, specs: readonly NpcBaseSpec[]):
   h.structureGridTick();
 }
 
+/** Would a deck base seeded from `spec` (origin plate snapped as `seed` does)
+ *  touch a field rock (`deckSiteOnRock`, live and dormant rocks over its
+ *  whole deck)? */
+function deckOnRock(h: NpcBaseSeedHost, spec: NpcBaseSpec, grown: GrownBase): boolean {
+  const at = deckBaseOriginInto(spec.x, spec.y, { x: 0, y: 0 });
+  const e = deckExtent(grown.placements);
+  const rocks = h.obstacles.rocks({ x0: at.x + e.x0, y0: at.y + e.y0, x1: at.x + e.x1, y1: at.y + e.y1 });
+  return deckSiteOnRock(grown.placements, at.x, at.y, rocks);
+}
