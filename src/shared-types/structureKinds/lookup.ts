@@ -62,11 +62,14 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  array scaled to 0.8, two side panel wings, the inverter, the output gauge,
  *  the spine and two arms joining them), footprint 700×300 → 1000×880: an
  *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[25] = ['solar']`).
- *  →26 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
+ *  →26 (structure shapes A-shipyard): the SHIPYARD's corner wedges are pulled
+ *  in to the yard, so an old yard could overlap on restore
+ *  (`STRUCTURE_KIND_WIPES[26] = ['shipyard']`).
+ *  →27 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
  *  CONNECTOR take their option-B parts (scaled to their deck slot), so their
- *  footprints grow (`STRUCTURE_KIND_WIPES[26]`; the connector wipe drops every
+ *  footprints grow (`STRUCTURE_KIND_WIPES[27]`; the connector wipe drops every
  *  saved cable network). */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 26;
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 27;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

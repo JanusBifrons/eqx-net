@@ -50,6 +50,8 @@ export interface SectorSnapshotEntity {
   y: number;
   /** The actually-persisted state: how much HP this entity has left. */
   health: number;
+  /** A mined roster rock's ore left (cold sectors C5b). Absent ⇒ the seed's. */
+  resources?: number;
 }
 
 /**
@@ -215,6 +217,10 @@ export interface SectorSnapshotPayload {
    *  them. Optional, additive (no version bump); re-validated on hydrate.
    *  Absent when none (and on an old save). */
   fallenBases?: string[];
+  /** Cold sectors C5b — `swarm` lists EVERY roster rock alive at save time,
+   *  so hydrate evicts a seeded one it lacks (it broke). Absent on an old
+   *  save: missing rocks respawn as before. */
+  rosterRocksComplete?: true;
 }
 
 /**
