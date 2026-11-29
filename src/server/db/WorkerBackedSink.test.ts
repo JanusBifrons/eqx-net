@@ -122,6 +122,13 @@ describe('WorkerBackedSink', () => {
     await expect(promise).resolves.toEqual({ rowId: 42 });
   });
 
+  it('enqueueCriticalAwaitable lands after every CRITICAL op queued before it (cold sectors C6)', async () => {
+    await attachReady(sink, worker);
+    sink.enqueueCritical({ ...KILL_OP, ts: 1 }); // still in the batch buffer
+    void sink.enqueueCriticalAwaitable({ type: 'SNAPSHOT', sectorId: 's', payloadJson: '{}', ts: 2 }).catch(() => undefined);
+    expect(worker.posted.map((m) => m.type)).toEqual(['BATCH', 'AWAITABLE']);
+  });
+
   it('enqueueCriticalAwaitable rejects after 2 s with no ack', async () => {
     await attachReady(sink, worker);
     const promise = sink.enqueueCriticalAwaitable({

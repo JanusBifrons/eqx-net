@@ -273,6 +273,52 @@ rooms":
 A new director that listens to room buses uses `RoomBusSubs` and joins the
 boot's `onAdd` hook. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
 
+### AI ships in a cold sector (cold-sectors plan C4)
+
+A dispose emits no death, so every director keeps its records for the ships
+of a disposed room. The room parks those ships as data
+([coldBotPark.ts](../../src/server/rooms/coldBotPark.ts)): in `onDispose`,
+`LivingWorldBotHooks.parkBots` saves each director ship's id, kind, pose,
+hull, elite tag and patrol faction. The next room of that key re-spawns them
+with the same ids (`unparkBots`) before it joins the room list, so the
+directors find their ships where they left them.
+
+- Base patrols (`patrol-`) are not parked: their base re-spawns them.
+- Convoy haulers (`hauler-convoy-`) are not parked: the convoy director drops
+  a convoy whose room is gone, and C8 keeps convoy sectors warm.
+- testMode rooms do not park. The park is in memory only: a server restart
+  re-spawns ships the way it always has. Angle is not kept.
+- A ship that cannot re-spawn logs `cold_bot_lost`.
+
+Locks: `coldBotPark.test.ts`.
+
+### Getting into a cold sector (cold-sectors plan C7)
+
+A cold sector has no room. Server code that needs one (a warp now; teleports
+and director spawns later) calls `liveRoomListing(roomName)`
+([sectorWarmup.ts](../../src/server/rooms/sectorWarmup.ts)): it returns the
+live room, or builds it with `matchMaker.createRoom`, which resolves once
+`onCreate` has hydrated the sector. Calls for one room while it builds share
+that build, so two arrivals never make two rooms. A failed build is not
+remembered. `TransitOrchestrator` reserves its seat on that listing, so a
+warp into a cold sector no longer fails with `destination_unavailable`. A
+player joining from the client needs none of this: `joinOrCreate` builds the
+room. Locks: `sectorWarmup.test.ts`.
+
+**Teleporters.** A pair outlives a cold far side: the partner is stored on
+the record, and the pad just stands down while the far room is gone (its
+per-pulse `link()` never builds anything). When a room leaves
+(`SectorRoomList.onRemove`), `TeleportBroker` keeps a small record of its
+teleporters (uid, kind, owner, built), so the owner's pairing list still shows
+them and a pair request can name one. Pressing Fire or a rule firing on a pad
+whose partner is cold calls `TeleportBroker.warm`, which builds the far room in
+the background (never for a sealed, non-galaxy or live key); the next fire
+finds it. Accepting a pair, or pairing with a cold pad, warms through
+`findOrWarm` first. Gap: alien and NPC link twins (`findAlienTwin`,
+`findLinkTwin`) still need the far room live to find their partner, so a gate
+whose twin is cold waits until something warms it (C8). Locks:
+`coldTeleporters.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

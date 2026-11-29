@@ -65,6 +65,7 @@ function ctx(structLivery: boolean): { actx: ShipArtCtx; calls: unknown[][] } {
       const job: BakeJob = { type: 'struct', id, seed, rot, ...(accent !== undefined ? { accent } : {}), ...(livery ? { livery } : {}) };
       return { key: bakeKey(job), job, rig: undefined as never, state: 'pending', ship: null, struct: null };
     },
+    prioritize: () => undefined,
   } as unknown as ArtService;
   return { actx: { art, handles: new Map(), sunAz: 0, ...(structLivery ? { structLivery: true } : {}) }, calls };
 }

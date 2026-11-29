@@ -115,10 +115,10 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
       const km = (Math.hypot(r.x - rec.x, r.y - rec.y) / 1000).toFixed(1);
       items.push({ sectorKey: here, uid: r.uid, label: `${getStructureKind(r.kind).displayName} · ${km} km` });
     }
-    for (const { sectorKey, rec: r } of getTeleportBroker().ownTeleporters(me)) {
-      if (sectorKey === here || r.uid === undefined || crossesSeal(here, sectorKey)) continue;
+    for (const { sectorKey, uid, kind } of getTeleportBroker().ownTeleporters(me)) {
+      if (sectorKey === here || crossesSeal(here, sectorKey)) continue;
       const where = getSector(sectorKey)?.name ?? 'another sector';
-      items.push({ sectorKey, uid: r.uid, label: `${getStructureKind(r.kind).displayName} · ${where}` });
+      items.push({ sectorKey, uid, label: `${getStructureKind(kind).displayName} · ${where}` });
     }
     client.send('teleport_candidates', { type: 'teleport_candidates', entityId: msg.entityId, items: items.slice(0, 200) });
   });
@@ -146,7 +146,7 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
     if (crossesSeal(here, msg.sectorKey)) return; // sandbox: no pairing across the seal
     const mine = msg.sectorKey === here
       ? h.teleporters().byUid(msg.uid)
-      : getTeleportBroker().find(msg.sectorKey, msg.uid)?.rec ?? null;
+      : getTeleportBroker().find(msg.sectorKey, msg.uid)?.rec ?? getTeleportBroker().coldTeleporter(msg.sectorKey, msg.uid);
     if (!mine || mine.owner !== pid || !mine.isConstructed) return;
     const id = randomUUID();
     getTeleportBroker().addRequest({
@@ -163,10 +163,11 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
     const broker = getTeleportBroker();
     const req = broker.takeRequest(msg.requestId, h.now());
     if (!pid || !req || req.toOwner !== pid || !msg.accept) return;
-    const target = broker.find(req.targetSector, req.targetUid);
-    const from = broker.find(req.fromSector, req.fromUid);
-    if (!target || !from || target.rec.owner !== pid || from.rec.owner !== req.fromOwner) return;
-    target.room.teleporters.pair(target.rec, from.rec, from.room.teleporters, true);
+    // Cold sectors C7: either end may be in a cold sector; it is built first.
+    void Promise.all([broker.findOrWarm(req.targetSector, req.targetUid), broker.findOrWarm(req.fromSector, req.fromUid)]).then(([target, from]) => {
+      if (!target || !from || target.rec.owner !== pid || from.rec.owner !== req.fromOwner) return;
+      target.room.teleporters.pair(target.rec, from.rec, from.room.teleporters, true);
+    });
   });
 
   tpMessage('teleport_pair_remote', TeleportPairRemoteSchema, (rec, msg) => {
@@ -175,8 +176,11 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
       if (other && other.isConstructed) h.teleporters().pair(rec, other);
       return;
     }
-    const f = crossesSeal(h.sectorKey(), msg.sectorKey) ? null : getTeleportBroker().find(msg.sectorKey, msg.uid);
-    if (f && f.rec.owner === rec.owner) h.teleporters().pair(rec, f.rec, f.room.teleporters);
+    if (crossesSeal(h.sectorKey(), msg.sectorKey)) return;
+    // Cold sectors C7: a partner in a cold sector is built first.
+    void getTeleportBroker().findOrWarm(msg.sectorKey, msg.uid).then((f) => {
+      if (f && f.rec.owner === rec.owner && h.structureRegistry.get(rec.id) === rec) h.teleporters().pair(rec, f.rec, f.room.teleporters);
+    });
   });
   tpMessage('teleport_unpair', TeleportUnpairSchema, (rec) => h.teleporters().unpair(rec));
   tpMessage('teleport_fire', TeleportFireSchema, (rec) => { h.teleporters().fire(rec, h.now()); });

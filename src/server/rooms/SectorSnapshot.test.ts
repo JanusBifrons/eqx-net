@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   CURRENT_SCHEMA_VERSION,
-  SNAPSHOT_STALENESS_MS,
   parseSnapshot,
   migrateSnapshot,
   type SectorSnapshotPayload,
@@ -45,10 +44,6 @@ describe('SectorSnapshot', () => {
     it('throws by default — Phase 8 strategy is tear-down-on-change', () => {
       expect(() => migrateSnapshot({}, 0, 1)).toThrow(/No migration from sector-snapshot schema v0 to v1/);
     });
-  });
-
-  it('SNAPSHOT_STALENESS_MS is 24 h', () => {
-    expect(SNAPSHOT_STALENESS_MS).toBe(24 * 60 * 60 * 1000);
   });
 
   it('CURRENT_SCHEMA_VERSION is a positive integer', () => {
