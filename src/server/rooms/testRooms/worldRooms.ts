@@ -7,6 +7,7 @@ import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
 import { TELEPORT_TEST, TELEPORT_TEST_PREBUILT } from '../teleportTestLayout.js';
 import { TRADE_TEST_SPAWN } from '../scenarioLayouts.js';
+import { structureHalfExtents } from '../../../shared-types/structureKinds.js';
 
 /** v4 T1 — the owner the teleport-test room's base belongs to (the E2E joins
  *  as this id). Kept in sync with tests/e2e/teleporter.spec.ts. */
@@ -112,7 +113,10 @@ export function defineWorldRooms(gameServer: Server): void {
   // C2/C3 break-in E2Es: a Capital owned by 'scenario' (a neutral owner, so its
   // cargo is locked to a visiting pilot) holding 7 alloy, a peaceful NPC fighter
   // beside the spawn, and breakInMs so a break-in resolves in under a second.
-  // A real sectorKey: cargo access needs the ship's roster row.
+  // A real sectorKey: cargo access needs the ship's roster row. The default
+  // spawn and the fighter sit 650 u south of the Capital's footprint: a default
+  // spawn inside it is nudged clear, out of cargo reach of a fighter left inside.
+  const breakInY = -(structureHalfExtents('capital', 0).hh + 650);
   gameServer
     .define('break-in-test', SectorRoom, {
       sectorKey: 'break-in-test',
@@ -123,9 +127,9 @@ export function defineWorldRooms(gameServer: Server): void {
       breakInMs: 800,
       prebuiltStructures: [{ kind: 'capital' }], // laid on the origin plate
       prebuiltStorageGoods: { alloy: 7 },
-      dronePoses: [{ kind: 'fighter', x: 260, y: -650, angle: 0 }],
+      dronePoses: [{ kind: 'fighter', x: 260, y: breakInY, angle: 0 }],
       defaultSpawnX: 0,
-      defaultSpawnY: -650,
+      defaultSpawnY: breakInY,
       maxClients: 4,
     })
     .filterBy(['testId']);
