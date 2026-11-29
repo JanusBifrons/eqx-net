@@ -319,6 +319,14 @@ finds it. Accepting a pair, or pairing with a cold pad, warms through
 whose twin is cold waits until something warms it (C8). Locks:
 `coldTeleporters.test.ts`.
 
+**Galaxy map and "my structures".** A galaxy room that leaves leaves a
+summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
+its structure count and how many each owner has. `GalaxyStatsView` adds every
+cold sector to `/galaxy/snapshot` (no players, no recent combat, its parked
+ships as drones, split by wave as usual) and to `/galaxy/presence`. A live room
+wins over a stale record; the record goes when the room comes back. Locks:
+`coldSectorSummary.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

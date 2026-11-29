@@ -33,6 +33,11 @@ export function parkBots(sectorKey: string, bots: ParkedBot[]): void {
   else parked.set(sectorKey, bots);
 }
 
+/** How many ships a cold sector has parked (the galaxy map's drone count). */
+export function parkedBotCount(sectorKey: string): number {
+  return parked.get(sectorKey)?.length ?? 0;
+}
+
 /** The rebuilt room takes its ships back (once; the park is then empty). */
 export function takeParkedBots(sectorKey: string): ParkedBot[] {
   const bots = parked.get(sectorKey) ?? [];
