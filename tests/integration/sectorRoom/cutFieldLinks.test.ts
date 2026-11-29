@@ -1,110 +1,164 @@
 /**
- * Macro terrain C5g: a power link never runs through a cut-field rock whose
- * chunk is NOT loaded (no ship near, so no body in the registry). Real
- * `place_structure` path: auto-connect on placement and the 1 Hz reconnect
- * sweep ask the room's `getObstacles(near)` with a box over the links they
- * may make, so the dormant rocks in it block like live ones
- * (`CutFieldSubsystem.dormantObstacles`). Control: a clear line still links.
+ * Macro terrain C5g on the deck (deck only 9c): a power link never runs
+ * through a cut-field rock whose chunk is NOT loaded (no ship near, so no
+ * body in the registry).
  *
- * Cables run socket to socket on a curve, and `canConnect` takes the first
- * plug pair whose curve misses every rock, so the pair is chosen where the
- * core picker refuses EVERY plug pair against the rock (asserted here), and
- * every stored link's real cable (`flattenLinkCable`) is checked clear.
+ * Every room is a deck room, so a free connector lays a whole plate and links
+ * by the deck rules: an anchor links to what stands on its plate and to the
+ * anchors of neighbouring plates along the seam (`deckSeamVerdict`: no
+ * obstacle check, deck cables run on the plates). What keeps those cables off
+ * the rocks is that a plate must be clear of rock to be laid (`plate-blocked`,
+ * dormant rocks included over the plate's reach).
+ *
+ * The old C5g case (two free connectors either side of a dormant rock, in
+ * link range, refused because every plug pair's cable crosses it) no longer
+ * exists on a deck: two connectors lay two plates, non-neighbouring plates are
+ * at least a hex (1300 u) apart, past `CONNECTION_MAX_RANGE`, and neighbouring
+ * plates share a seam on clear deck. So this guards the deck form instead: a
+ * base laid on clear plates in the far field (the generator's layout,
+ * `prebuiltPoses`, moved onto a lattice site by `deckBaseOriginInto`) with
+ * dormant rocks round its deck; the player extends it by a plate the rock
+ * touches (refused `plate-blocked`, so no link can reach across it) and by a
+ * clear neighbouring plate (laid and seam-linked to the base); every stored
+ * link's real cable (`flattenLinkCable`, deck seam path) misses every rock.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+import { deckBaseOriginInto } from '../../../src/core/bases/growDeck.js';
 import { cutFieldOpts, fieldRockBody, fieldRockId, fieldRocksInBox } from '../../../src/core/terrain/chunkStreamer.js';
-import { rocksInChunk } from '../../../src/core/terrain/fieldLayout.js';
+import { CHUNK_SIZE } from '../../../src/core/terrain/fieldLayout.js';
 import { structureHalfExtents } from '../../../src/shared-types/structureKinds.js';
 import { clampToSectorBounds } from '../../../src/shared-types/sectorBounds.js';
 import { placementRejection } from '../../../src/core/structures/placementRules.js';
+import { plateOverlapsObstacle } from '../../../src/core/structures/plateClearance.js';
+import { isPlateAnchor, plateCentreAtWorldInto } from '../../../src/core/hex/plateSet.js';
+import { PLATE_DIRS, PLATE_REACH, plateCentreWorldInto, type PlateIndex } from '../../../src/core/hex/plates.js';
 import { rockObstacleParts, segmentHitsObstacle, type GridObstacle } from '../../../src/core/structures/Grid.js';
-import { CONNECTION_MAX_RANGE } from '../../../src/core/structures/structureGridConstants.js';
-import { linkReachBox, structureToGridNode } from '../../../src/server/structures/structureGridView.js';
-import { canConnect, type GridNode } from '../../../src/core/structures/Grid.js';
 import { CABLE_CURVE_FLOATS, CABLE_CURVE_SEGMENTS, flattenLinkCable, makeCableBox } from '../../../src/core/structures/cableCurve.js';
-import type { StructureRecord } from '../../../src/server/structures/StructureRegistry.js';
+import { linkReachBox, structureToGridNode } from '../../../src/server/structures/structureGridView.js';
+import { CONNECTION_MAX_RANGE } from '../../../src/core/structures/structureGridConstants.js';
+import type { HexPoint } from '../../../src/core/hex/hex.js';
 
 let harness: SectorTestHarness | undefined;
 afterEach(async () => { await harness?.cleanup(); harness = undefined; });
 
-describe('SectorRoom integration — links past an unloaded cut-field rock (C5g)', () => {
-  it('two connectors either side of a dormant rock do not link; a clear pair does', { timeout: 60_000 }, async () => {
-    const o = cutFieldOpts('look'), { hw, hh } = structureHalfExtents('connector', 0);
-    const shaped = (x0: number, y0: number, x1: number, y1: number): GridObstacle[] =>
-      fieldRocksInBox(o, x0, y0, x1, y1).map((n) => { const b = fieldRockBody(n); return { x: n.x, y: n.y, radius: n.radius, parts: rockObstacleParts(b.verts, b.parts, true) }; });
-    const clearAt = (x: number, y: number): boolean =>
-      !clampToSectorBounds(x, y).clamped && placementRejection('connector', x, y, [], shaped(x - hw, y - hh, x + hw, y + hh)) === null;
-    const connectorAt = (id: string, x: number, y: number): GridNode =>
-      structureToGridNode({ id, kind: 'connector', owner: 'scenario', x, y, rot: 0, radius: Math.hypot(hw, hh), halfW: hw, halfH: hh, isConstructed: true, level: 1 } as unknown as StructureRecord);
-    // A rock of the far chunk with two clear connector spots on opposite
-    // sides, in link range, where the core picker finds a plug pair in open
-    // space but every plug pair's cable is blocked by the field rocks.
-    let pair: { ax: number; ay: number; bx: number; by: number; key: number } | null = null;
-    for (const r of [-8, -9, -7].flatMap((ci) => [6, 5, 7].flatMap((cj) => rocksInChunk(o, ci, cj)))) {
-      const b = fieldRockBody(r);
-      for (let k = 0; k < 24 && pair === null; k++) {
-        const ux = Math.cos((k / 24) * Math.PI), uy = Math.sin((k / 24) * Math.PI), d = b.radius + Math.hypot(hw, hh) + 10;
-        const ax = b.x - ux * d, ay = b.y - uy * d, bx = b.x + ux * d, by = b.y + uy * d;
-        if (Math.max(Math.abs(bx - ax) - 2 * hw, 0) ** 2 + Math.max(Math.abs(by - ay) - 2 * hh, 0) ** 2 > (CONNECTION_MAX_RANGE * 0.9) ** 2) continue;
-        if (!clearAt(ax, ay) || !clearAt(bx, by)) continue;
-        const na = connectorAt('a', ax, ay), nb = connectorAt('b', bx, by), nodes = new Map([['a', na], ['b', nb]]);
-        if (!canConnect(na, nb, new Map(), nodes, []).ok) continue;
-        const near = shaped(Math.min(ax, bx) - CONNECTION_MAX_RANGE, Math.min(ay, by) - CONNECTION_MAX_RANGE, Math.max(ax, bx) + CONNECTION_MAX_RANGE, Math.max(ay, by) + CONNECTION_MAX_RANGE);
-        const v = canConnect(na, nb, new Map(), nodes, near);
-        if (!v.ok && v.reason === 'blocked') pair = { ax, ay, bx, by, key: r.key };
-      }
-      if (pair) break;
-    }
-    expect(pair, 'two clear spots either side of a rock, in link range, every plug pair blocked').not.toBeNull();
-    // Control: open space at the field core, a clear line between the two.
-    expect(shaped(-10, -10, 410, 10), 'the control line is clear of field rocks').toHaveLength(0);
+/** The scenario base's kinds, laid on the deck by the base generator. */
+const BASE = [{ kind: 'capital' }, { kind: 'solar' }, { kind: 'solar' }, { kind: 'miner' }, { kind: 'turret' }];
 
-    harness = await bootSectorTestServer({ sectorKey: null, cutField: { seed: 'look' }, asteroidConfig: [], defaultSpawnX: 60_000, defaultSpawnY: 0 });
-    const client = await harness.connectActive(randomUUID());
+describe('SectorRoom integration — links by unloaded cut-field rocks (C5g, deck)', () => {
+  it('a base on clear plates by dormant rocks links without crossing them; a plate the rock touches is refused, a clear one links', { timeout: 120_000 }, async () => {
+    const o = cutFieldOpts('look');
+    const shaped = (x0: number, y0: number, x1: number, y1: number): Array<GridObstacle & { key: number }> =>
+      fieldRocksInBox(o, x0, y0, x1, y1).map((n) => { const b = fieldRockBody(n); return { key: n.key, x: n.x, y: n.y, radius: n.radius, angle: 0, parts: rockObstacleParts(b.verts, b.parts, true) }; });
+    const rocksOnPlate = (p: PlateIndex): Array<GridObstacle & { key: number }> => {
+      const c: HexPoint = { x: 0, y: 0 };
+      plateCentreWorldInto(p.i, p.j, c);
+      return shaped(c.x - PLATE_REACH, c.y - PLATE_REACH, c.x + PLATE_REACH, c.y + PLATE_REACH).filter((r) => plateOverlapsObstacle(p.i, p.j, r));
+    };
+    const poses = prebuiltPoses(BASE);
+    const plateOf = (x: number, y: number): PlateIndex | null => { const p = { i: 0, j: 0 }; return plateCentreAtWorldInto(x, y, p) ? p : null; };
+    const key = (p: PlateIndex): string => `${p.i},${p.j}`;
+
+    // Every lattice site of the far field (chunks -10..-6, 4..8: dormant, the
+    // player spawns at +60 km): the base's structures and plates all clear of
+    // rock, one neighbouring plate a rock touches (its centre clear, so the
+    // refusal is the plate's) and one clear neighbouring plate to grow onto.
+    type Site = { x: number; y: number; blocked: { x: number; y: number; rocks: number[] }; clear: { x: number; y: number; anchor: { x: number; y: number } } };
+    const at = { x: 0, y: 0 }, c: HexPoint = { x: 0, y: 0 };
+    let site: Site | null = null;
+    for (let gx = -10 * CHUNK_SIZE; gx <= -6 * CHUNK_SIZE && site === null; gx += CHUNK_SIZE / 2) {
+      for (let gy = 4 * CHUNK_SIZE; gy <= 8 * CHUNK_SIZE && site === null; gy += CHUNK_SIZE / 2) {
+        deckBaseOriginInto(gx, gy, at);
+        const ox = at.x, oy = at.y;
+        const moved = poses.map((p) => ({ ...p, x: p.x + ox, y: p.y + oy }));
+        if (moved.some((p) => clampToSectorBounds(p.x - PLATE_REACH, p.y - PLATE_REACH).clamped || clampToSectorBounds(p.x + PLATE_REACH, p.y + PLATE_REACH).clamped)) continue;
+        const onRock = moved.some((p) => {
+          const { hw, hh } = structureHalfExtents(p.kind, p.rot ?? 0);
+          return placementRejection(p.kind, p.x, p.y, [], shaped(p.x - hw, p.y - hh, p.x + hw, p.y + hh), p.rot ?? 0) !== null;
+        });
+        if (onRock) continue;
+        const anchors = moved.filter((p) => isPlateAnchor(p.kind, p.x, p.y)).map((p) => ({ p, plate: plateOf(p.x, p.y)! }));
+        if (anchors.some((a) => rocksOnPlate(a.plate).length > 0)) continue;
+        const laid = new Set(anchors.map((a) => key(a.plate)));
+        let blocked: Site['blocked'] | null = null, clear: Site['clear'] | null = null;
+        for (const a of anchors) {
+          for (const d of PLATE_DIRS) {
+            const n = { i: a.plate.i + d.i, j: a.plate.j + d.j };
+            if (laid.has(key(n))) continue;
+            plateCentreWorldInto(n.i, n.j, c);
+            const rocks = rocksOnPlate(n);
+            const centreClear = placementRejection('connector', c.x, c.y, [], shaped(c.x - 50, c.y - 50, c.x + 50, c.y + 50)) === null;
+            if (!centreClear) continue;
+            if (rocks.length > 0) blocked ??= { x: c.x, y: c.y, rocks: rocks.map((r) => r.key) };
+            else clear ??= { x: c.x, y: c.y, anchor: { x: a.p.x, y: a.p.y } };
+          }
+        }
+        if (blocked && clear) site = { x: ox, y: oy, blocked, clear };
+      }
+    }
+    expect(site, 'a clear base site in the far field with a rock-touched and a clear neighbouring plate').not.toBeNull();
+    console.log(`[C5g deck] base at (${site!.x.toFixed(0)}, ${site!.y.toFixed(0)}), ${poses.length} structures; blocked plate (${site!.blocked.x.toFixed(0)}, ${site!.blocked.y.toFixed(0)}) by ${site!.blocked.rocks.length} rock(s)`);
+
+    const owner = randomUUID();
+    harness = await bootSectorTestServer({
+      sectorKey: null, deck: true, cutField: { seed: 'look' }, asteroidConfig: [], defaultSpawnX: 60_000, defaultSpawnY: 0,
+      prebuiltStructures: poses.map((p) => ({ ...p, x: p.x + site!.x, y: p.y + site!.y })), prebuiltStructuresOwner: owner,
+    });
+    const client = await harness.connectActive(owner);
     const int = (harness.getServerRoom() as unknown as SectorRoom)._internals;
-    expect(int.swarmRegistry.get(fieldRockId(pair!.key)), 'the rock has no body (dormant)').toBeNull();
+    expect([...int.structureRegistry.all()].filter((s) => s.owner === owner), 'the whole base is seeded').toHaveLength(poses.length);
+    for (const k of site!.blocked.rocks) expect(int.swarmRegistry.get(fieldRockId(k)), 'the rock by the base has no body (dormant)').toBeNull();
 
-    async function place(x: number, y: number): Promise<string> {
-      const before = new Set([...int.structureRegistry.all()].map((s) => s.id));
-      client.send('place_structure', { type: 'place_structure', kind: 'connector', x, y });
-      for (let i = 0; i < 20; i++) {
-        await harness!.advance(25);
-        const added = [...int.structureRegistry.all()].find((s) => !before.has(s.id));
-        if (added) return added.id;
-      }
-      throw new Error(`connector at (${x}, ${y}) was not placed`);
+    const replies = new Map<number, string | null>();
+    client.onMessage('place_structures_placed', (m: { batchId: number }) => { replies.set(m.batchId, null); });
+    client.onMessage('place_structures_refused', (m: { batchId: number; refused: Array<{ code: string }> }) => { replies.set(m.batchId, m.refused[0]?.code ?? 'refused'); });
+    let batchId = 0;
+    /** Lay a plate (a connector on a plate centre): the new id, or the refusal code. */
+    async function build(x: number, y: number): Promise<{ id: string | null; code: string | null }> {
+      const id = ++batchId, before = new Set([...int.structureRegistry.all()].map((s) => s.id));
+      client.send('place_structures', { type: 'place_structures', batchId: id, items: [{ kind: 'connector', x, y }] });
+      for (let k = 0; k < 40 && !replies.has(id); k++) await harness!.advance(25);
+      expect(replies.has(id), `a reply to the build at (${x.toFixed(0)}, ${y.toFixed(0)})`).toBe(true);
+      const added = [...int.structureRegistry.all()].filter((s) => !before.has(s.id));
+      return { id: added[0]?.id ?? null, code: replies.get(id)! };
     }
 
-    const a = await place(pair!.ax, pair!.ay);
-    const b = await place(pair!.bx, pair!.by);
-    const c = await place(0, 0);
-    const d = await place(400, 0);
+    const refused = await build(site!.blocked.x, site!.blocked.y);
+    expect(refused.code, 'a plate touching the dormant rock is not laid').toBe('plate-blocked');
+    expect(refused.id).toBeNull();
+    const grown = await build(site!.clear.x, site!.clear.y);
+    expect(grown.code, 'a clear neighbouring plate is laid').toBeNull();
+    expect(grown.id).not.toBeNull();
     await harness.advance(2_500); // past a reconnect-sweep pulse (1 Hz)
-    expect(int.swarmRegistry.get(fieldRockId(pair!.key)), 'still dormant').toBeNull();
-    expect(int.structureRegistry.connectionCount(a), 'no link through the dormant rock').toBe(0);
-    expect(int.structureRegistry.connectionCount(b)).toBe(0);
-    expect(int.structureRegistry.connectionCount(c), 'a clear line links').toBe(1);
-    expect(int.structureRegistry.connectionCount(d)).toBe(1);
-    // Every stored link's real cable is clear of the field rocks.
+    for (const k of site!.blocked.rocks) expect(int.swarmRegistry.get(fieldRockId(k)), 'still dormant').toBeNull();
+    const anchor = [...int.structureRegistry.all()].find((s) => s.x === site!.clear.anchor.x && s.y === site!.clear.anchor.y)!;
+    expect(anchor, 'the base anchor beside the new plate').toBeDefined();
+    expect([...int.structureRegistry.allConnections()].some((cn) => (cn.aId === grown.id && cn.bId === anchor.id) || (cn.bId === grown.id && cn.aId === anchor.id)),
+      'the new plate seam-links to the base').toBe(true);
+
+    // Every stored link's real cable (deck links: the seam path) is clear of the field rocks.
     const poly = new Float64Array(CABLE_CURVE_FLOATS), cbox = makeCableBox();
+    let links = 0;
     for (const conn of int.structureRegistry.allConnections()) {
       const ra = int.structureRegistry.get(conn.aId)!, rb = int.structureRegistry.get(conn.bId)!;
-      flattenLinkCable(structureToGridNode(ra), conn.socketA, structureToGridNode(rb), conn.socketB, poly, cbox);
+      links++;
+      flattenLinkCable(structureToGridNode(ra), conn.socketA, structureToGridNode(rb), conn.socketB, poly, cbox, true);
       const rocks = shaped(cbox.x0, cbox.y0, cbox.x1, cbox.y1);
       for (let sgi = 0; sgi < CABLE_CURVE_SEGMENTS; sgi++) {
         const j = sgi * 2;
-        expect(rocks.some((rk) => segmentHitsObstacle(poly[j]!, poly[j + 1]!, poly[j + 2]!, poly[j + 3]!, rk)), `cable ${conn.aId}-${conn.bId} crosses a rock`).toBe(false);
+        expect(rocks.some((rk) => segmentHitsObstacle(poly[j]!, poly[j + 1]!, poly[j + 2]!, poly[j + 3]!, rk)), `cable ${ra.kind}-${rb.kind} crosses a rock`).toBe(false);
       }
     }
+    expect(links, 'the base is linked').toBeGreaterThan(poses.length - 1);
 
     // Cost (printed, never asserted): one dormant query over a link-range box,
     // as auto-connect and each reconnect-sweep attempt make one.
     const box = { x0: 0, y0: 0, x1: 0, y1: 0 };
-    expect(linkReachBox(int.structureRegistry, a, box), 'b is in range of a').toBe(true);
-    const wide = { x0: pair!.ax - CONNECTION_MAX_RANGE, y0: pair!.ay - CONNECTION_MAX_RANGE, x1: pair!.ax + CONNECTION_MAX_RANGE, y1: pair!.ay + CONNECTION_MAX_RANGE };
+    linkReachBox(int.structureRegistry, grown.id!, box);
+    const wide = { x0: site!.blocked.x - CONNECTION_MAX_RANGE, y0: site!.blocked.y - CONNECTION_MAX_RANGE, x1: site!.blocked.x + CONNECTION_MAX_RANGE, y1: site!.blocked.y + CONNECTION_MAX_RANGE };
     for (const [name, bx] of [['link box', box], ['± link range', wide]] as const) {
       const out: GridObstacle[] = [];
       const t0 = performance.now();

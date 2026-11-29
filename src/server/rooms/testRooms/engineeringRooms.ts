@@ -5,24 +5,38 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
-import { BASE_BUILD_PREBUILT, GATE_TEST_PREBUILT, PREBUILT_ADOPT_OWNER, RIG_SANDBOX_E2E_SCENE, RIG_SANDBOX_PREBUILT, RIG_HOME, RIG_UNLOAD, rigSandboxScene, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { BASE_BUILD_PREBUILT, GATE_TEST, GATE_TEST_PREBUILT, gateApproach, PREBUILT_ADOPT_OWNER, RIG_SANDBOX, RIG_SANDBOX_E2E_SCENE, RIG_SANDBOX_PREBUILT, RIG_HOME, RIG_UNLOAD, rigSandboxScene, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
 import { SHOWCASE_PILOT_ID } from '../showcaseRooms.js';
-import { DECK_HEX_SIZE, deckHexCentreInto, plateCentreWorldInto } from '../../../core/hex/plates.js';
-import { hexCornerInto } from '../../../core/hex/hex.js';
-import { snapPlacementToDeck } from '../../../core/structures/deckPlacement.js';
+import { structureHalfExtents } from '../../../shared-types/structureKinds.js';
+import { prebuiltPoses } from '../prebuiltPoses.js';
 import { DECK_BASES_OPTS } from './deckBasesRoom.js';
+
+/** Where `base-build-test`'s base was laid, and the points read off it. */
+const BASE_BUILD_POSES = prebuiltPoses(BASE_BUILD_PREBUILT);
+export const BASE_BUILD = (() => {
+  const solar = BASE_BUILD_POSES.find((p) => p.kind === 'solar')!;
+  const capital = BASE_BUILD_POSES.find((p) => p.kind === 'capital')!;
+  return {
+    /** Open deck floor beside the Capital, south of the first Solar. */
+    spawn: { x: solar.x + 350, y: solar.y - 900 },
+    /** The next Solar slot on the laid plates (the generator's own pick). */
+    freeSolar: prebuiltPoses([...BASE_BUILD_PREBUILT, { kind: 'solar' }]).filter((p) => p.kind === 'solar')[2]!,
+    /** One rock 1500 u south of the Capital's ring, for a red-ghost shot. */
+    rock: { x: capital.x, y: capital.y - structureHalfExtents('capital', 0).hh - 1500, radius: 80 },
+  };
+})();
 
 /**
  * `?room=base-build-test` (Sunday base loop): stills and films of building.
- * The FIRST pilot to join owns a small powered base (Capital + Connector + 2
- * Solar) — any id, logged in or not (`PREBUILT_ADOPT_OWNER`); its bank holds
- * 50k minerals and every joiner's wallet 20k credits. Blueprints cable to the
- * Connector at (0, 350): place within its 600 u reach. No rocks or NPCs nearby; ONE
- * rock 1500 u south of the Capital for a red-ghost shot. The 100 ms grid pulse
- * fills a placed Solar (480 minerals, 5 per pulse) in about 10 s. The Capital
- * holds the starter junk blueprint copies (`starterJunkCopies`), and the test
- * sectorKey gives the room a roster (a built hull launches, a crate unpacks);
- * the adopting joiner gets no second starter grant.
+ * The FIRST pilot to join owns a small powered deck base (Capital, the next
+ * plate's Connector and 2 Solars, `BASE_BUILD_PREBUILT`) — any id, logged in
+ * or not (`PREBUILT_ADOPT_OWNER`); its bank holds 50k minerals and every
+ * joiner's wallet 20k credits. Blueprints placed on its plates cable in; no
+ * NPCs nearby; ONE rock south of the Capital for a red-ghost shot. The 100 ms
+ * grid pulse fills a placed Solar (480 minerals, 5 per pulse) in about 10 s.
+ * The Capital holds the starter junk blueprint copies (`starterJunkCopies`),
+ * and the test sectorKey gives the room a roster (a built hull launches, a
+ * crate unpacks); the adopting joiner gets no second starter grant.
  */
 export const BASE_BUILD_TEST_OPTS = {
   // A test sectorKey so the roster works: a finished Shipyard hull launches
@@ -39,76 +53,33 @@ export const BASE_BUILD_TEST_OPTS = {
   prebuiltCapitalMinerals: 50_000,
   prebuiltStarterBlueprints: true,
   seedStorageHold: { goods: {}, credits: 20_000 },
-  scenarioAsteroids: [{ x: 0, y: -1500, radius: 80 }],
-  // West of the base.
-  defaultSpawnX: -1000,
-  defaultSpawnY: 150,
+  scenarioAsteroids: [{ ...BASE_BUILD.rock }],
+  defaultSpawnX: BASE_BUILD.spawn.x,
+  defaultSpawnY: BASE_BUILD.spawn.y,
   maxClients: 4,
 };
 
-/**
- * `?room=deck` (base-platforms prototype): `base-build-test`'s setup with the
- * `deck` flag on (`state.deck`). The first pilot to join adopts ONE Connector
- * at the world origin (the first plate's anchor) and a Capital centred in the
- * plate's lower-right outer hex (axial (1,-1), 1300 u away), sitting in its
- * hex slot; the plate-connector deck link rule cables and powers it.
- */
-const DECK_CAPITAL_AT = deckHexCentreInto(1, -1, { x: 0, y: 0 });
-
+/** `?room=deck` (base-platforms prototype): `base-build-test`'s deck base
+ *  with no rock (its own sectorKey). */
 export const DECK_TEST_OPTS = {
   ...BASE_BUILD_TEST_OPTS,
   sectorKey: 'deck',
-  deck: true,
-  prebuiltStructures: [
-    { kind: 'capital' as const, x: DECK_CAPITAL_AT.x, y: DECK_CAPITAL_AT.y, rot: SCENARIO.capital.rot },
-    { kind: 'connector' as const, x: 0, y: 0 },
-  ],
   scenarioAsteroids: [],
-  defaultSpawnX: -1000,
-  defaultSpawnY: 150 - SCENARIO.connectorN.y,
 };
 
-/** Base-platforms stills: the deck room plus a fuller staged plate (buildings on
- *  outer hexes, one at 30°) and a neighbouring plate, to show seam cables. */
-const hexAt = (q: number, r: number, ox = 0, oy = 0): { x: number; y: number } => {
-  const p = deckHexCentreInto(q, r, { x: 0, y: 0 });
-  return { x: p.x + ox, y: p.y + oy };
-};
-const DECK_SHOW_P2 = plateCentreWorldInto(1, 0, { x: 0, y: 0 });
-/** Plate 3 (slice 22): anchored by a Large Teleporter, not a connector. */
-const DECK_SHOW_P3 = plateCentreWorldInto(-1, 0, { x: 0, y: 0 });
-/** A fence ring round plate 2's middle hex: a shield pylon on each corner, and a
- *  gate on the east seam where a road tile (on the east hex) meets it. Positions
- *  and the gate's turn come from the player's deck snap, so they sit exactly
- *  where a player would put them. */
-const DECK_SHOW_FENCE = ((): Array<{ kind: 'shield_pylon' | 'shield_gate' | 'road'; x: number; y: number; rot?: number }> => {
-  const out: Array<{ kind: 'shield_pylon' | 'shield_gate' | 'road'; x: number; y: number; rot?: number }> = [];
-  const c = { x: 0, y: 0 };
-  for (let i = 0; i < 6; i++) {
-    hexCornerInto(DECK_SHOW_P2.x, DECK_SHOW_P2.y, DECK_HEX_SIZE, i, c);
-    out.push({ kind: 'shield_pylon', x: c.x, y: c.y });
-  }
-  const road = hexAt(1, 0, DECK_SHOW_P2.x, DECK_SHOW_P2.y);
-  const gate = snapPlacementToDeck('shield_gate', (DECK_SHOW_P2.x + road.x) / 2, (DECK_SHOW_P2.y + road.y) / 2, { x: 0, y: 0, q: 0, r: 0, rhombus: -1, rot: -1, slot: 'edge' });
-  out.push({ kind: 'road', ...road, rot: 30 });
-  out.push({ kind: 'shield_gate', x: gate.x, y: gate.y, rot: gate.rot });
-  return out;
-})();
+/** Base-platforms stills: a fuller FENCED deck base laid by the generator —
+ *  buildings on outer hexes over several plates (seam cables), the fence
+ *  ringing the deck with its gates and the roads joining them. */
 export const DECK_SHOW_OPTS = {
   ...DECK_TEST_OPTS,
   prebuiltStructures: [
-    ...DECK_TEST_OPTS.prebuiltStructures,
-    { kind: 'solar' as const, ...hexAt(-1, 0) },
-    { kind: 'solar' as const, ...hexAt(0, 1) },
-    { kind: 'smelter' as const, ...hexAt(-1, 1), rot: 30 },
-    { kind: 'refinery' as const, ...hexAt(0, -1) },
-    { kind: 'connector' as const, x: DECK_SHOW_P2.x, y: DECK_SHOW_P2.y },
-    { kind: 'solar' as const, ...hexAt(0, 1, DECK_SHOW_P2.x, DECK_SHOW_P2.y) },
-    ...DECK_SHOW_FENCE,
-    // Slice 22: a plate building. The Large Teleporter on plate (-1,0)'s
-    // centre IS that plate's connector (it anchors the plate, west of the
-    // spawn, and seam-links to plate (0,0)).
-    { kind: 'teleporter_large' as const, x: DECK_SHOW_P3.x, y: DECK_SHOW_P3.y },
+    { kind: 'capital' as const },
+    { kind: 'solar' as const },
+    { kind: 'solar' as const },
+    { kind: 'solar' as const },
+    { kind: 'smelter' as const },
+    { kind: 'refinery' as const },
+    { kind: 'shield_gate' as const },
   ],
 };
 
@@ -458,9 +429,10 @@ export function defineEngineeringRooms(gameServer: Server): void {
     testMode: true, cutField: { seed: 'look' }, wreckField: { seed: 'look', x: 60_000, y: 0, sides: ['ashen-league', 'vel-concord'], fresh: true },
     asteroidConfig: [], droneCount: 0, defaultSpawnX: 60_000, defaultSpawnY: 0, maxClients: 4,
   }).filterBy(['testId']);
-  // Gates (plan soft-leaping-truffle v2, phase V) — two powered Shield Gates:
-  // west opens for anyone not hostile, east is owner-only (owner `scenario`).
-  // Spawn south of a gate with ?spawnX=±400&spawnY=-1300 and fly north.
+  // Gates (plan soft-leaping-truffle v2, phase V) — a fenced deck base: its
+  // first gate opens for anyone not hostile, its second is owner-only (owner
+  // `scenario`). Spawn outside a gate (`gateApproach`) and fly in.
+  const GATE_SPAWN = gateApproach(GATE_TEST.openGate, 400);
   gameServer
     .define('gate-test', SectorRoom, {
       testMode: true,
@@ -468,8 +440,8 @@ export function defineEngineeringRooms(gameServer: Server): void {
       peacefulDrones: true,
       structureGridPulseMs: 100,
       prebuiltStructures: GATE_TEST_PREBUILT.map((p) => ({ ...p })),
-      defaultSpawnX: -400,
-      defaultSpawnY: -1300,
+      defaultSpawnX: GATE_SPAWN.x,
+      defaultSpawnY: GATE_SPAWN.y,
       maxClients: 4,
     })
     .filterBy(['testId']);
@@ -493,8 +465,8 @@ export function defineEngineeringRooms(gameServer: Server): void {
       structureGridPulseMs: 100,
       prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
       prebuiltStructures: RIG_SANDBOX_PREBUILT.map((p) => ({ ...p })),
-      defaultSpawnX: -1800,
-      defaultSpawnY: -900,
+      defaultSpawnX: RIG_SANDBOX.spawn.x,
+      defaultSpawnY: RIG_SANDBOX.spawn.y,
       maxClients: 4,
       ...extra,
     }).filterBy(['testId']);
@@ -511,12 +483,12 @@ export function defineEngineeringRooms(gameServer: Server): void {
       asteroidConfig: [],
       peacefulDrones: true,
       structureGridPulseMs: 100,
-      // Phase V footprints — the shared powered scenario grid (see scenarioLayouts.ts).
+      // The shared powered scenario base, laid on the deck (scenarioLayouts.ts).
       prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
       scenarioAsteroids: [{ ...SCENARIO.asteroid }],
       scenarioDrones: [{ ...SCENARIO.drone }],
-      defaultSpawnX: 900,
-      defaultSpawnY: 900,
+      defaultSpawnX: SCENARIO.spawn.x,
+      defaultSpawnY: SCENARIO.spawn.y,
       maxClients: 4,
     })
     .filterBy(['testId']);

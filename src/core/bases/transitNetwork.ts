@@ -92,23 +92,40 @@ export function linkEnds(id: string): [LinkEnd, LinkEnd] | null {
   return [ends[0]!, ends[1]!];
 }
 
-/**
- * Build the network from each sector's plan (without links). `plans` is the
- * per-sector base plan function, injected so this module stays free of a
- * circular import.
- */
-export function buildTransitNetwork(plans: (sectorKey: string) => GalaxyBasePlan[]): TransitNetwork {
+/** Each region's sectors (galaxy order). */
+function regionSectors(): Map<string, string[]> {
   const regions = new Map<string, string[]>();
   for (const s of GALAXY_SECTORS) {
     const list = regions.get(s.region) ?? [];
     list.push(s.key);
     regions.set(s.region, list);
   }
+  return regions;
+}
+
+let HUBS: ReadonlyMap<string, string> | null = null;
+/** Each region's transit hub sector: its first chokepoint by key, else its
+ *  first sector by key. Pure (no base plans), so a sector's plan may ask
+ *  whether it gets the hub (deck only 8: one base per pocket). */
+export function transitHubs(): ReadonlyMap<string, string> {
+  if (HUBS !== null) return HUBS;
   const hubs = new Map<string, string>();
-  for (const [region, keys] of [...regions].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+  for (const [region, keys] of [...regionSectors()].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
     const choke = keys.filter(isChokepoint).sort();
     hubs.set(region, choke[0] ?? [...keys].sort()[0]!);
   }
+  HUBS = hubs;
+  return hubs;
+}
+
+/**
+ * Build the network from each sector's plan (without links). `plans` is the
+ * per-sector base plan function, injected so this module stays free of a
+ * circular import.
+ */
+export function buildTransitNetwork(plans: (sectorKey: string) => GalaxyBasePlan[]): TransitNetwork {
+  const regions = regionSectors();
+  const hubs = new Map(transitHubs());
   const core = GALAXY_SECTORS.find((s) => s.region === 'core')?.region ?? null;
   const links: TransitLink[] = [];
   const add = (a: LinkEnd, b: LinkEnd): void => {

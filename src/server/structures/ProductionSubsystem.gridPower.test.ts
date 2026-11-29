@@ -18,10 +18,14 @@ import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { PROD_STATE } from '../../shared-types/production.js';
 import { RECIPES } from '../../shared-types/recipes.js';
 import type { BlueprintItem } from '../../shared-types/items.js';
+import { layDeckBase, siteHex } from './deckScene.testutil.js';
 
 const OWNER = 'player-1';
 
-function starterBase(extra: Array<[string, number, number]> = []) {
+/** A deck starter base (`deckScene.testutil.ts`): the Capital, the anchor
+ *  connector of the plate beside it and the Shipyard on that plate, all built;
+ *  `extra` kinds stand on the plate's other free hexes (cabled to the anchor). */
+function starterBase(extra: string[] = []) {
   const registry = new StructureRegistry();
   const health = new Map<string, number>();
   let counter = 0;
@@ -51,10 +55,14 @@ function starterBase(extra: Array<[string, number, number]> = []) {
     health.set(id!, getStructureKind(r.kind).maxHealth);
     return id!;
   };
-  const capital = placement.place(OWNER, 'capital', 0, 0)!;
-  build(placement.place(OWNER, 'connector', 0, -380));
-  const yardId = build(placement.place(OWNER, 'shipyard', 0, -994));
-  for (const [kind, x, y] of extra) build(placement.place(OWNER, kind, x, y));
+  const { capital, anchors: [anchor] } = layDeckBase(registry, placement.place.bind(placement), OWNER) as { capital: string; anchors: [string] };
+  build(anchor);
+  const yardAt = siteHex(0);
+  const yardId = build(placement.place(OWNER, 'shipyard', yardAt.x, yardAt.y));
+  /** The next free hex of the site plate (the yard holds the first). */
+  let nextHex = 1;
+  const placeOnDeck = (kind: string): string | null => { const p = siteHex(nextHex++); return placement.place(OWNER, kind, p.x, p.y); };
+  for (const kind of extra) build(placeOnDeck(kind));
   registry.topologyDirty = true;
   // The yard's bill (many hulls' worth) in the Capital bank, a BPO in its slot.
   const bill = RECIPES.build_interceptor.inputs;
@@ -79,7 +87,7 @@ function starterBase(extra: Array<[string, number, number]> = []) {
     prodState: yard.prodState,
     powered: structureReadsPowered(yard, grid.powerSummaryFor(yard.id).powered),
   });
-  return { grid, yard, pulse, readout, registry, capital, build: (kind: string, x: number, y: number) => build(placement.place(OWNER, kind, x, y)) };
+  return { grid, yard, pulse, readout, registry, capital, build: (kind: string) => build(placeOnDeck(kind)) };
 }
 
 describe('a processor on a grid that cannot carry its full draw', () => {
@@ -112,7 +120,7 @@ describe('a processor on a grid that cannot carry its full draw', () => {
   });
 
   it('with Solars enough for its full draw, it runs steadily', () => {
-    const b = starterBase([['connector', 450, -350], ['solar', 1100, -350], ['connector', -450, -350], ['solar', -1100, -350]]);
+    const b = starterBase(['solar', 'solar']);
     b.pulse();
     for (let i = 0; i < 10; i++) {
       b.pulse();
@@ -125,8 +133,7 @@ describe('a Refinery on a starter base (base-loop take F7: the card read UNPOWER
   it('holds a steady "No power" its PWR line agrees with, never swinging the grid', () => {
     const b = starterBase();
     b.yard.recipe = undefined; // just the Refinery working
-    b.build('connector', 450, -350);
-    const refinery = b.registry.get(b.build('refinery', 1080, -350))!;
+    const refinery = b.registry.get(b.build('refinery'))!;
     b.registry.topologyDirty = true;
     refinery.recipe = 'refine_ice_fuel';
     b.registry.get(b.capital)!.hold = { goods: { ice: 200 }, blueprints: [] };

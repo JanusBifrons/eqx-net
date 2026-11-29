@@ -363,3 +363,6 @@ stays under 0.6 ms p99.
   (3 595 u) everywhere, so lanes built ~560 u wider than that disc read as too narrow at their bends and
   capitals went round the outside. Now: beam on straights, length at turns (`navHull`, the beam and 45°
   passes, `turnsFit`), turn spacing in the heading graph, and an 8-cell outer margin.
+  2026-11-28: legs steer round ships too (owner: a fighter flew into a battleship): a context-steering
+  detour (`ai/pilot/hullDetour.ts`, see ai-pilots "Context steering") plans round any hull or debris
+  disc on the leg; HullAvoid stays the last-moment guard.

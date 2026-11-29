@@ -41,12 +41,14 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
           sector: 'emerald-span',
           owner: OFFLINE_OWNER,
           // A READY base (isBaseReady: Capital + ≥1 Miner + ≥1 Solar + ≥1
-          // Turret), seeded PRE-BUILT (isConstructed) + non-overlapping.
+          // Turret), seeded PRE-BUILT (isConstructed). Kinds only: the deck
+          // lays them (`prebuiltPoses`); the Capital fills the origin plate,
+          // so a hand pose beside it lands off the deck and is refused.
           structures: [
-            { kind: 'capital', x: 0, y: 0 },
-            { kind: 'solar', x: 700, y: 0 },
-            { kind: 'miner', x: -700, y: 0 },
-            { kind: 'turret', x: 0, y: 700 },
+            { kind: 'capital' },
+            { kind: 'solar' },
+            { kind: 'miner' },
+            { kind: 'turret' },
           ],
         },
       ],
@@ -83,10 +85,10 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
           sector: 'emerald-span',
           owner: OFFLINE_OWNER,
           structures: [
-            { kind: 'capital', x: 0, y: 0 },
-            { kind: 'solar', x: 700, y: 0 },
-            { kind: 'miner', x: -700, y: 0 },
-            { kind: 'turret', x: 0, y: 700 },
+            { kind: 'capital' },
+            { kind: 'solar' },
+            { kind: 'miner' },
+            { kind: 'turret' },
           ],
         },
       ],
@@ -158,10 +160,10 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
           sector: 'emerald-span',
           owner: OFFLINE_OWNER,
           structures: [
-            { kind: 'capital', x: 0, y: 0 },
-            { kind: 'solar', x: 700, y: 0 },
-            { kind: 'miner', x: -700, y: 0 }, // miner ALIVE the whole test ⇒ de-escalation can't fire
-            { kind: 'turret', x: 0, y: 700 },
+            { kind: 'capital' },
+            { kind: 'solar' },
+            { kind: 'miner' }, // miner ALIVE the whole test ⇒ de-escalation can't fire
+            { kind: 'turret' },
           ],
         },
       ],

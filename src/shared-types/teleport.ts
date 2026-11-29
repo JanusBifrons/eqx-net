@@ -15,7 +15,7 @@ import {
   FLOWER_CHAMBER_DOOR_HALF, FLOWER_CHAMBER_FLOOR, FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS,
   FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS,
   HEX_TOWER_SIDE, onFlowerFloor, onHexFloor, type PadFloor,
-  FLOWER_DOOR_LINE, HEX_DOOR_LINE, chamberDoorSectionCentre, chamberDoorSectionLen, flowerTowerReach, hexTowerReach,
+  FLOWER_DOOR_LINE, HEX_DOOR_LINE, chamberDoorSectionCentre, chamberDoorSectionLen,
 } from './teleportPadFloor.js';
 
 // The pad floors, the hex and plate chambers, the closing push and the arrival
@@ -23,9 +23,9 @@ import {
 export {
   FLOWER_CHAMBER_DOOR_HALF, FLOWER_CHAMBER_FLOOR, FLOWER_CHAMBER_FLOOR_POLY, FLOWER_CHAMBER_KEEP, FLOWER_CHAMBER_OUTLINE,
   FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE,
-  flowerFloorHalfWidth, onFlowerFloor, flowerTowerReach, FLOWER_DOOR_LINE,
+  flowerFloorHalfWidth, onFlowerFloor, FLOWER_DOOR_LINE,
   HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
-  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, hexTowerReach, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
+  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
   type PadFloor,
 } from './teleportPadFloor.js';
 
@@ -117,14 +117,6 @@ export function padChamberParts(kind: string | null | undefined): ReadonlyArray<
   if (!isTeleporterKind(kind)) return null;
   const f = PAD_SPECS[kind].floor;
   return f === 'hex' ? HEX_CHAMBER_PARTS : f === 'flower' ? FLOWER_CHAMBER_PARTS : null;
-}
-
-/** How far a tower's cable socket sits from its centre along the unit (nx,
- *  ny): where the ray leaves the tower hull (`hexTowerReach`,
- *  `flowerTowerReach`); half the post on a square chamber. */
-export function padTowerReach(kind: TeleporterKind, nx: number, ny: number): number {
-  const f = PAD_SPECS[kind].floor;
-  return f === 'hex' ? hexTowerReach(nx, ny) : f === 'flower' ? flowerTowerReach(nx, ny) : PAD_SPECS[kind].post / 2;
 }
 
 /** A polygon chamber's door-section length (`chamberDoorSectionLen`). */

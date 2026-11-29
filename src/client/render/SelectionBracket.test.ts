@@ -172,9 +172,9 @@ describe('SelectionBracket', () => {
     });
 
     it('a non-live kind keeps its catalogue footprint box', () => {
-      expect(STRUCTURE_B_SHAPES_LIVE.has('capital')).toBe(false);
-      const { w, h } = getStructureKind('capital').footprint;
-      resolveSelectable(at('capital', 0), 'swarm-3', out);
+      expect(STRUCTURE_B_SHAPES_LIVE.has('shield_pylon')).toBe(false);
+      const { w, h } = getStructureKind('shield_pylon').footprint;
+      resolveSelectable(at('shield_pylon', 0), 'swarm-3', out);
       expect([out.hw, out.hh]).toEqual([w / 2, h / 2]);
     });
   });

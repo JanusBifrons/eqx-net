@@ -1,8 +1,8 @@
 /**
  * Base platforms slice 5 — the DERIVED plate set (plan
  * `.resume/base-platforms-plan.md`). A plate is not an entity and rides no
- * wire field: owner O has plate (i, j) while O owns a connector-kind
- * structure ({@link isConnectorKind}), built OR blueprint, sitting on the
+ * wire field: owner O has plate (i, j) while O owns a plate-anchor kind
+ * structure ({@link isPlateAnchorKind}: a connector kind or the Capital), built OR blueprint, sitting on the
  * world centre of that plate's middle hex (within {@link PLATE_CENTRE_TOLERANCE}).
  *
  * One class, both sides (invariant 15): the server's `StructureRegistry`
@@ -11,7 +11,7 @@
  * structure, never rebuilt per query; queries allocate nothing (invariant 14).
  * `K` is the structure key (server string id, client entityId).
  */
-import { isConnectorKind } from '../../shared-types/structureKinds.js';
+import { isPlateAnchorKind } from '../../shared-types/structureKinds.js';
 import { pixelToAxialInto, type AxialHex, type HexPoint } from './hex.js';
 import { DECK_HEX_SIZE, deckHexCentreInto, plateOfHexInto, type PlateIndex } from './plates.js';
 
@@ -83,7 +83,7 @@ export class PlateSet<K = string> {
    * or kind, and on a re-decode; idempotent.
    */
   upsert(id: K, owner: string, kind: string | null | undefined, x: number, y: number): void {
-    const key = isConnectorKind(kind) && plateCentreAtWorldInto(x, y, PLATE) ? packPlate(PLATE.i, PLATE.j) : -1;
+    const key = isPlateAnchorKind(kind) && plateCentreAtWorldInto(x, y, PLATE) ? packPlate(PLATE.i, PLATE.j) : -1;
     const prev = this.anchors.get(id);
     if (prev && prev.owner === owner && prev.key === key) return;
     if (prev) {
@@ -206,12 +206,12 @@ export class PlateSet<K = string> {
 const ANCHOR_PLATE: PlateIndex = { i: 0, j: 0 };
 
 /**
- * Does a structure of `kind` at world (x, y) anchor a plate (a connector-kind
- * on a plate centre; slice 9)? The same rule {@link PlateSet.upsert} keys on.
+ * Does a structure of `kind` at world (x, y) anchor a plate (a plate-anchor
+ * kind, `isPlateAnchorKind`, on a plate centre; slice 9)? The same rule {@link PlateSet.upsert} keys on.
  * Allocation-free.
  */
 export function isPlateAnchor(kind: string | null | undefined, x: number, y: number): boolean {
-  return isConnectorKind(kind) && plateCentreAtWorldInto(x, y, ANCHOR_PLATE);
+  return isPlateAnchorKind(kind) && plateCentreAtWorldInto(x, y, ANCHOR_PLATE);
 }
 
 /**

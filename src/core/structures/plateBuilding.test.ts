@@ -15,9 +15,9 @@ import { DECK_LINK_NEIGHBOUR, DECK_LINK_ON_PLATE, deckCapLinkCount, deckLinkKind
 import { CONNECTION_MAX_RANGE } from './structureGridConstants.js';
 import { PlateSet, isPlateAnchor } from '../hex/plateSet.js';
 import type { DeckSnap } from '../hex/deckSnap.js';
-import { DECK_HEX_SIZE, deckHexCentreInto, plateCentreWorldInto, plateHexes } from '../hex/plates.js';
+import { DECK_HEX_FLAT, deckHexCentreInto, plateCentreWorldInto, plateHexes } from '../hex/plates.js';
 import { getStructureKind, isConnectorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
-import { PAD_SPECS } from '../../shared-types/teleport.js';
+import { FLOWER_CHAMBER_FLOOR_POLY, FLOWER_CHAMBER_PARTS } from '../../shared-types/teleport.js';
 
 const TP = 'teleporter_large';
 const centre = (i: number, j: number): { x: number; y: number } => plateCentreWorldInto(i, j, { x: 0, y: 0 });
@@ -123,14 +123,26 @@ describe('plate buildings: the Large Teleporter builds the connector in (slice 2
     });
   });
 
-  it('footprint and pad fit the 7-hex plate (plan: "pad radius 900 vs a plate yard")', () => {
-    // The plate's nearest boundary points are its 6 inner notches, two hex
-    // circumradii from the centre (≈ 1501 u at 1300 flat).
-    const inscribed = 2 * DECK_HEX_SIZE;
-    const { w, h } = getStructureKind(TP).footprint;
-    expect(PAD_SPECS[TP].padRadius).toBeLessThan(inscribed - 130); // pad: ~601 u room
-    // The 2120 box's corners (≈ 1499 u out) sit between the notches; the
-    // deckSlot fit test measures 240 u room to the leaf edge.
-    expect(Math.hypot(w / 2, h / 2)).toBeLessThan(inscribed);
+  it('the plate chamber (S7b) fills the 7-hex plate, its walls the 130 u keep gap in from the plate edge', () => {
+    // The plate: its 7 pointy-top deck hexes (inradius half the 1300 flat).
+    // A point is `d` inside it when a ring of samples `d` round it all land
+    // in some hex (seams between hexes are inside the plate).
+    const hexes = plateHexes(0, 0).map((hx) => deckHexCentreInto(hx.q, hx.r, { x: 0, y: 0 }));
+    const c0 = hexes.reduce((m, p) => (Math.hypot(p.x, p.y) < Math.hypot(m.x, m.y) ? p : m));
+    const normals = hexes.filter((p) => p !== c0).map((p) => { const l = Math.hypot(p.x - c0.x, p.y - c0.y); return [(p.x - c0.x) / l, (p.y - c0.y) / l] as const; });
+    const inPlate = (x: number, y: number): boolean => hexes.some((hc) => normals.every(([nx, ny]) => Math.abs((x - hc.x) * nx + (y - hc.y) * ny) <= DECK_HEX_FLAT / 2 + 1e-6));
+    const inside = (x: number, y: number, d: number): boolean => {
+      for (let i = 0; i < 48; i++) { const a = (i / 48) * 2 * Math.PI; if (!inPlate(x + d * Math.cos(a), y + d * Math.sin(a))) return false; }
+      return inPlate(x, y);
+    };
+    // The kind frame lays its petals (30° + 60°·k) on the plate's ring hexes.
+    const [r0] = normals, t = Math.atan2(r0![1], r0![0]) - Math.PI / 6, c = Math.cos(t), sn = Math.sin(t);
+    for (const part of FLOWER_CHAMBER_PARTS) {
+      for (const p of part) expect(inside(p.x * c - p.y * sn, p.x * sn + p.y * c, 129), `part pt ${p.x},${p.y}`).toBe(true);
+    }
+    for (const p of FLOWER_CHAMBER_FLOOR_POLY) expect(inside(p.x * c - p.y * sn, p.x * sn + p.y * c, 209)).toBe(true); // keep + wall band
+    // And it reaches the plate: the door walls' outer faces sit at the keep line.
+    const { h } = getStructureKind(TP).footprint;
+    expect(h / 2).toBeGreaterThan(1.5 * DECK_HEX_FLAT - 135);
   });
 });

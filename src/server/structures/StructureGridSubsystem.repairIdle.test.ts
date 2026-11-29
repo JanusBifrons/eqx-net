@@ -20,6 +20,7 @@ import { StructureRegistry } from './StructureRegistry.js';
 import { StructurePlacementSubsystem } from './StructurePlacementSubsystem.js';
 import { StructureGridSubsystem } from './StructureGridSubsystem.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { layDeckBase } from './deckScene.testutil.js';
 
 const OWNER = 'player-1';
 /** See the placement wrapper in makeHarness. */
@@ -52,13 +53,13 @@ function makeHarness() {
   });
   let now = 0;
   const pulse = () => { now += 1000; return grid.pulse(now); };
-  return { registry, health, placement, grid, pulse };
+  return { registry, health, placement, placeRaw: origPlace, grid, pulse };
 }
 
-/** Build + power a capital→connector web, returning the connector id. */
+/** Build + power a capital→connector web on the deck (the connector anchors
+ *  the plate beside the Capital's, `deckScene.testutil.ts`), returning both ids. */
 function builtConnector(h: ReturnType<typeof makeHarness>): { cap: string; con: string } {
-  const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-  const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+  const { capital: cap, anchors: [con] } = layDeckBase(h.registry, h.placeRaw, OWNER) as { capital: string; anchors: [string] };
   const pulses = Math.ceil(getStructureKind('connector').constructionCost / 5) + 5;
   for (let i = 0; i < pulses; i++) h.pulse();
   return { cap, con };
@@ -167,8 +168,7 @@ describe('StructureGridSubsystem — repair returns to idle + material tagging (
   it('a construction route is TAGGED "construction", a transfer route "minerals"', () => {
     // Construction: a fresh blueprint reachable from the capital flashes
     // 'construction' while building.
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!; // blueprint
+    const { capital: cap, anchors: [con] } = layDeckBase(h.registry, h.placeRaw, OWNER) as { capital: string; anchors: [string] }; // the anchor is a blueprint
     const buildPulse = h.pulse();
     const buildEdge = edgeIn(buildPulse.flashed, cap, con);
     expect(buildEdge, 'construction route flashed').not.toBeNull();

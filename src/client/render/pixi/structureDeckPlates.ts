@@ -172,10 +172,10 @@ export class StructureDeckPlates {
   /** Bring the floor in line with `plates` (absent ⇒ none). Only a new
    *  version touches the display tree; `view` (the swarm ctx) drives the lit plates each frame. */
   sync(plates: DeckPlatesMirror | undefined, fxNowMs = 0, viewBounds?: Float64Array, view?: DeckLitView): void {
-    this.zones?.frame(plates?.deck === true); // last frame's gone structures lose their paint
+    this.zones?.frame(); // last frame's gone structures lose their paint
     this.syncPlates(plates);
     // After the plates: a gate's outside side reads the current set.
-    this.approach?.frame(plates?.deck === true, this.version, fxNowMs, viewBounds, view); // view: camera scale (lamp size cap) + art glow
+    this.approach?.frame(this.version, fxNowMs, viewBounds, view); // view: camera scale (lamp size cap) + art glow
     if (this.lit !== undefined && view !== undefined) this.lit.frame(view);
   }
 

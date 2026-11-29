@@ -2,10 +2,10 @@
  * The left strip's placing tools (UI language plan A5 / U3-7): while a
  * building is being placed (`placementKind` set) the strip shows, as icons
  * only: the building (its portrait), ✓ Place, Rotate, Mirror, then ✕ Cancel.
- * A fence post or gate on a deck adds Gate (edge feel P3): it switches
+ * A fence post or gate adds Gate (edge feel P3): it switches
  * `placementKind` between the two and the fence run stays open (`fenceRun.ts`).
  * A road has no Rotate or Mirror: it lines itself up with the roads and gates
- * beside it (`roadAutoTurnDeg`, core). Nor does a fence run on a deck: its
+ * beside it (`roadAutoTurnDeg`, core). Nor does a fence run: its
  * posts sit on deck corners and its gates on seams (`fenceRun.ts`).
  * It replaces the old bottom-middle placing bar and the Build panel's folded
  * picked-building strip; desktop and touch alike (the desktop R / F keys and
@@ -56,7 +56,6 @@ export function usePlacingStripItems(): StripAction[] {
   const kind = useUIStore((s) => s.placementKind);
   const setRightPanel = useUIStore((s) => s.setRightPanel);
   const setPlacementKind = useUIStore((s) => s.setPlacementKind);
-  const deck = useUIStore((s) => s.deck);
   // The mirror choice is module state; this only re-renders the pressed look.
   const [, bumpMirror] = useState(0);
   // Blocked ghost (the server's own placement rule) or held on the spot just sent: no Place.
@@ -80,13 +79,13 @@ export function usePlacingStripItems(): StripAction[] {
       disabled: (rejected && !onPlanned) || held, onPress: () => { commitPlacement(kind); }, testId: 'placement-confirm' },
     // A road lines itself up (core `roadAutoTurnDeg`) and its straight is symmetric; a fence
     // run snaps posts to corners and gates to seams: no Rotate / Mirror for either.
-    ...(kind === DECK_ROAD_KIND || isFenceRunKind(kind, deck) ? [] : [
+    ...(kind === DECK_ROAD_KIND || isFenceRunKind(kind) ? [] : [
       { kind: 'button', key: 'rotate', icon: 'rotate', tooltip: 'Rotate',
         onPress: () => { cyclePlacementRotation(); }, testId: 'placement-rotate' } satisfies StripAction,
       { kind: 'button', key: 'mirror', icon: 'mirror', tooltip: 'Mirror', active: mirrored,
         onPress: () => { togglePlacementMirror(); bumpMirror((n) => n + 1); }, testId: 'placement-mirror' } satisfies StripAction,
     ]),
-    ...(isFenceRunKind(kind, deck) ? [
+    ...(isFenceRunKind(kind) ? [
       { kind: 'button', key: 'gate', icon: 'gate', tooltip: 'Gate', active: kind === DECK_FENCE_GATE_KIND,
         onPress: () => { setPlacementKind(kind === DECK_FENCE_GATE_KIND ? DECK_FENCE_POST_KIND : DECK_FENCE_GATE_KIND); },
         testId: 'placement-gate' } satisfies StripAction,

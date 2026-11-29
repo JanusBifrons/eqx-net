@@ -13,6 +13,7 @@ import {
   structureKindFromIndex,
   structureKindToIndex,
   structureFootprintHalf,
+  structureParts,
 } from '../../src/shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES_LIVE } from '../../src/shared-types/structureKinds/outline.js';
 import { getWeapon } from '../../src/core/combat/WeaponCatalogue.js';
@@ -174,14 +175,20 @@ describe('structureKinds catalogue', () => {
     expect(STRUCTURE_KINDS.shield_pylon.footprint).toEqual({ w: 120, h: 120 });
     expect(STRUCTURE_KINDS.capital.footprint).toEqual({ w: 560, h: 560 });
     for (const k of STRUCTURE_KINDS_LIST) {
-      // A live option-B kind's radius is the bounding circle of its
-      // parts' box (`structureFootprintHalf`), so the broad circle
+      if (k.id === 'capital') continue;
+      // A-power: a power kind's radius is the bounding circle of its live
+      // option-B parts' box (`structureFootprintHalf`), so the broad circle
       // never misses a part.
       if (STRUCTURE_B_SHAPES_LIVE.has(k.id)) {
         const { hw, hh } = structureFootprintHalf(k.id);
         expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(hw, hh)));
       } else expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(k.footprint.w, k.footprint.h) / 2));
     }
+    // Structure shapes Capital: the ring fortress is live, so its radius is
+    // its parts' bounding circle (a bastion corner), not the 560 art box's.
+    let reach = 0;
+    for (const p of structureParts('capital')) for (const v of p) reach = Math.max(reach, Math.hypot(v.x, v.y));
+    expect(STRUCTURE_KINDS.capital.radius).toBe(Math.ceil(reach));
   });
 
   it('WS-8 (R2.15) added the two defence turrets, each binding the right weapon', () => {

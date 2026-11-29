@@ -249,7 +249,7 @@ export class SwarmSpawner {
     // matching convexHull collider + hit-resolver vertices.
     const structureVertices = structureHullPoints(s.shipKind, s.radius);
     // Gates: posts (and airlock walls) as separate parts, so the gap is open;
-    // a live B kind (S8b freight dock): its parts, the apron open.
+    // a live option-B kind (the Capital's ring fortress, the S8b freight dock): its parts, the dock's apron open.
     const parts = structureColliderPolygons(s.shipKind, s.mirror) ?? undefined;
     const spec: AsteroidSpec = {
       id: s.id, x: s.x, y: s.y, vx: 0, vy: 0, radius: s.radius, mass: s.mass ?? STRUCTURE_DEFAULT_MASS,

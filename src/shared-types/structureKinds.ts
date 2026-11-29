@@ -66,6 +66,7 @@ export {
   UNBUILDABLE_STRUCTURE_KINDS,
   isBuildableStructureKind,
   isConnectorKind,
+  isPlateAnchorKind,
   FLAT_DECK_STRUCTURE_KINDS,
   isFlatDeckKind,
   DECK_ONLY_STRUCTURE_KINDS,
@@ -75,7 +76,7 @@ export {
   structureKindToIndex,
   structureKindFromIndex,
 } from './structureKinds/lookup.js';
-export { STRUCTURE_B_SHAPES, STRUCTURE_OUTLINE_FAMILY, STRUCTURE_PARTS_STYLE, isBShapeLive, structureFootprintHalf, structureOutline, structureParts } from './structureKinds/outline.js';
+export { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, STRUCTURE_PARTS_STYLE, isBShapeLive, structureFootprintHalf, structureOutline, structureParts } from './structureKinds/outline.js';
 export type { StructureOutlineFamily } from './structureKinds/outline.js';
 export {
   STRUCTURE_SOCKET_SPACING,
@@ -100,6 +101,7 @@ export {
   snapRotationToStep,
   QUARTER_TURN_STEP,
   FREE_TURN_STEP,
+  PLATE_TURN_STEP,
   HEX_CHAMBER_TURN_STEP,
   snapPlayerStructureRotation,
   structureTurnedBoxInto,

@@ -18,7 +18,7 @@ const structures = new Map<number, { mirror?: boolean }>();
 const swarm = new Map<number, { x: number; y: number; angle: number; shipKind: string }>();
 const mirror = {
   localPlayerId: 'me', ships: new Map(), structures, swarm,
-  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deck: true, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
+  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
 };
 vi.mock('../net/clientSingleton.js', () => ({
   getGameClient: () => ({ mirror, getRoom: () => ({ send }), notePendingPlacement }),
@@ -93,7 +93,7 @@ describe('fence run: Place on a deck plans one post per missing corner', () => {
     structures.clear();
     swarm.clear();
     resetPlacementChosen();
-    useUIStore.setState({ deck: true, placementKind: 'shield_pylon', packedStock: null });
+    useUIStore.setState({ placementKind: 'shield_pylon', packedStock: null });
     endFenceRun();
   });
 
@@ -133,16 +133,6 @@ describe('fence run: Place on a deck plans one post per missing corner', () => {
     expect(fenceRunAnchor().active).toBe(false);
   });
 
-  it('off a deck room a post is a plain place (no run): planned, not sent', () => {
-    useUIStore.setState({ deck: false });
-    clearPlacementPlan();
-    click(corner(0));
-    click(corner(2));
-    expect(send).not.toHaveBeenCalled();
-    expect(getPlacementPlanCount()).toBe(2);
-    clearPlacementPlan();
-    expect(fenceRunAnchor().active).toBe(false);
-  });
 });
 
 describe('fence run: the pending preview holds the run', () => {

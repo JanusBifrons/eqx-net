@@ -125,9 +125,10 @@ describe('planned ghosts (plan then Build)', () => {
 
   it('addPlanFootprints: the live ghost verdict reads the plan as placed', () => {
     const f = frame({});
-    addPlanFootprints(f.verdict, plan(1));
+    const none: PlacementDeck = { plates: new PlateSet<string>(), owner: 'me' };
+    addPlanFootprints(f.verdict, plan(1), none);
     expect(f.verdict.check({ kind: 'solar', x: 10, y: 0, angle: 0 }, new Map(), new Map(), null)).toBe('overlap-structure');
-    addPlanFootprints(f.verdict, undefined);
+    addPlanFootprints(f.verdict, undefined, none);
     expect(f.verdict.check({ kind: 'solar', x: 10, y: 0, angle: 0 }, new Map(), new Map(), null)).toBeNull();
   });
 
@@ -153,7 +154,5 @@ describe('planned ghosts (plan then Build)', () => {
     const idx: number[] = [], code: PlacementRejection[] = [];
     batchPlacementRejections(new BatchPlacementChecker(), items, [], deck, idx, code);
     expect(idx).toEqual([]);
-    // No deck room: stays null (no deck rule at all).
-    expect(addPlanFootprints(f.verdict, p, null)).toBeNull();
   });
 });

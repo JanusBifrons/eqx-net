@@ -51,14 +51,13 @@ Zones `src/core/`, `src/server/`, `src/client/` (each with its CLAUDE.md); `src/
 
 ## Keep context small (token budget)
 
-Every call re-reads the whole context, so its size sets the bill.
+Every call re-reads the whole context; its size sets the bill.
 - **Compact, don't relaunch.** Keep the stream's handoff (`.resume/<slug>.md`) current at every milestone. Sessions compact in place at ~250k and keep their window and name, so the owner can find every stream; never move a stream to a fresh session. Setup: [agent-workflow](docs/ops/agent-workflow.md#compact-dont-relaunch).
 - **Keep subagents in one zone.** Tell each subagent which zone it works in and to stay there: every zone it touches loads that zone's CLAUDE.md for the rest of its life.
-- **Search narrow, read by range.** Use the Grep tool or `git grep` scoped to `src/ docs/ tests/ scripts/`, never the repo root. Read files over 600 lines by range after `grep -n`. Cap shell output (`| head -40`). Don't re-read CLAUDE.md files through the shell; they are already in context.
+- **Search narrow, read by range.** Use the Grep tool or `git grep` scoped to `src/ docs/ tests/ scripts/`, never the repo root. Read files over 600 lines by range after `grep -n`; cap shell output (`| head -40`). Don't re-read CLAUDE.md files via the shell (already in context).
 
 ## Standing user directives
 
-Full text and commands: [agent-workflow](docs/ops/agent-workflow.md).
 - **Commit cadence.** Commit each coherent unit once the inner loop (`pnpm typecheck && pnpm lint && pnpm test`) is green, imperative subject with the plan reference; group only related changes. Never commit yellow code; `--no-verify` is forbidden. End a session with `git status` clean or the pending work noted.
 - **Clean up at every stage** (plan step, commit, test/netgate/showcase run, session end). Stop the processes this session started (never the user's Chrome). Scratch lives in the scratchpad and is deleted when its stage ends; remove a merged, clean worktree (keep `netgate-baseline` / `netgate-head`); never delete committed evidence or a dirty worktree without asking. Keep `MEMORY.md` under 24 KB, one short line per note, pruned.
 - **Lean on CI; the queue is for films.** Inner loop green → push → PR with auto-merge; CI's required checks run integration, e2e-smoke and netgate, so never pre-run them locally. Films and `perf:scenes` go via `pnpm heavy run --kind … -- <cmd>` in the background ([guide](docs/ops/agent-workflow.md#heavy-job-queue)).
@@ -68,7 +67,7 @@ Full text and commands: [agent-workflow](docs/ops/agent-workflow.md).
 - **End every message with a status line:** **Continuing:**, **Done:** or **Waiting on you:**. Never end a turn to wait for "continue": execute ALL of an approved plan (commit, push, PR with auto-merge, next piece); stop only when done, for a genuine user decision or a hard blocker; a phase boundary, an in-flight PR or the size of what is left is not a reason. Pending CI is no reason to stop: start the next independent item. Decisions go through AskUserQuestion, never prose questions.
 - **Push and open PRs.** Never leave finished, green work unpushed. Branch from fresh `origin/main`; merge `origin/main` once before the first push, then only on a conflict (`DIRTY`) or for needed code, with `git merge`, never rebase. Enable auto-merge (`gh pr merge <n> --auto --merge`) the instant the PR exists and report "auto-merge on".
 - **Rules live in the repo.** Auto-memory is per machine (the user has two): only machine-specific facts go there; rules, conventions and gotchas go in the repo.
-- **Work in a worktree** (`.claude/worktrees/<name>`, own branch), never the main checkout. Check a port's owner right before using it; stop only processes this session started (worktree path in the command line); another session's server is never yours: use an offset lane (`EQX_E2E_PORT_OFFSET`, `EQX_SHOWCASE_PORT_OFFSET`, `NETGATE_PORT_OFFSET`).
+- **Work in a worktree** (`.claude/worktrees/<name>`, own branch), never the main checkout; never `pnpm install` or delete one yourself: ask the conductor ([why](docs/ops/agent-workflow.md#conductor-installs)). Check a port's owner right before using it; stop only processes this session started (worktree path in the command line); another session's server is never yours: use an offset lane (`EQX_E2E_PORT_OFFSET`, `EQX_SHOWCASE_PORT_OFFSET`, `NETGATE_PORT_OFFSET`).
 - **Phone link:** any session may replace the `pnpm phone` lane, which runs until `pnpm phone down` ([phone-link](docs/ops/phone-link.md)).
 - **Verify server changes.** `timeout 8 pnpm dev:server` must print `EQX Peri server started` and exit 143; anything else broke the runtime even if typecheck passes.
 

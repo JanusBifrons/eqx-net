@@ -18,7 +18,6 @@
  * round-trip is unit-testable without the real sqlite worker.
  */
 
-import { isNpcOwner } from '../../shared-types/relations.js';
 import type { Logger } from 'pino';
 import {
   SLOT_X_OFF,
@@ -39,7 +38,9 @@ import {
 import type { FleetSavedSquad } from '../fleet/fleetPersistence.js';
 import type { PackedItem } from '../../shared-types/items.js';
 import type { SavedDoor } from '../../core/structures/gateLogic.js';
-import { migrateStructureRows, type StructureKindWipes } from './structureKindWipes.js';
+import { keepWholeNpcBases, migrateStructureRows, wipeRefund, type StructureKindWipes } from './structureKindWipes.js';
+import type { Wallet } from '../economy/Wallet.js';
+import { walletOwnerOf } from '../../shared-types/relations.js';
 
 /** The minimal structure shape `persist()` reads (a subset of `StructureRecord`). */
 export interface PersistableStructure {
@@ -95,9 +96,15 @@ export interface SectorPersistenceDeps {
   sectorKey: () => string | null;
   sabF32: Float32Array;
   swarmRegistry: {
-    all(): Iterable<{ id: string; slot: number; kind: number; fieldRock?: boolean }>;
+    all(): Iterable<{ id: string; slot: number; kind: number; fieldRock?: boolean; resources?: number; resourcesMax?: number }>;
     has(entityId: string): boolean;
+    /** A roster rock's ore pool to restore (cold sectors C5b). Optional: absent ⇒ not restored. */
+    get?(entityId: string): { resources?: number } | null;
   };
+  /** Cold sectors C5b — drop a roster rock the save does not list (it broke
+   *  before the save: its pieces restore as a wreck lineage). Quiet: no
+   *  broadcast, no destroyed event. Optional: absent ⇒ broken rocks respawn. */
+  evictRock?: (entityId: string) => void;
   /** Per-entity hull pool — drones/structures are killable; asteroids absent. */
   swarmHealth: Map<string, number>;
   /** Placed structures to persist (the server `StructureRegistry`). */
@@ -141,6 +148,9 @@ export interface SectorPersistenceDeps {
   logger: Logger;
   /** Job 4H — per-kind wipe table (tests inject one). Absent ⇒ `STRUCTURE_KIND_WIPES`. */
   structureKindWipes?: StructureKindWipes;
+  /** Deck only P — the wallet a wiped structure's cost goes back to
+   *  (`wipeRefund`). Absent or null (a sealed sandbox) ⇒ no refund. */
+  refundWallet?: () => Pick<Wallet, 'credit'> | null;
 }
 
 /** Campaign 6.3 — coalesce window for event-driven persists (`persistSoon`).
@@ -215,12 +225,12 @@ export class SectorPersistence {
         x: d.sabF32[b + SLOT_X_OFF]!,
         y: d.sabF32[b + SLOT_Y_OFF]!,
         health,
+        // C5b — a mined rock's ore left (an untouched one is the seed's).
+        ...(rec.resources !== undefined && rec.resources !== rec.resourcesMax ? { resources: rec.resources } : {}),
       });
     }
     const structures: SectorSnapshotStructure[] = [];
     for (const s of d.structures()) {
-      // B2 — NPC bases regenerate from their seed in v1; they are not saved.
-      if (isNpcOwner(s.owner)) continue;
       structures.push({
         entityId: s.id,
         owner: s.owner,
@@ -277,6 +287,7 @@ export class SectorPersistence {
       sectorKey,
       savedAtMs: Date.now(),
       swarm,
+      rosterRocksComplete: true,
       ...(structures.length > 0 ? { structures } : {}),
       ...(scrap.length > 0 ? { scrap } : {}),
       ...(lingeringHulls.length > 0 ? { lingeringHulls } : {}),
@@ -288,6 +299,22 @@ export class SectorPersistence {
     } catch (err) {
       d.logger.warn({ err, sectorKey }, 'sector snapshot enqueue failed');
     }
+  }
+
+  /** C5b — the save lists every roster rock alive at save time, so a seeded
+   *  one it lacks broke (or was cleared) before the save; it leaves quietly,
+   *  or its ore would come back twice (the rock and its saved pieces). */
+  private evictBrokenRocks(saved: readonly { entityId: string; kind: number }[]): number {
+    const evict = this.deps.evictRock;
+    if (evict === undefined) return 0;
+    const keep = new Set<string>();
+    for (const e of saved) if (e.kind === 0) keep.add(e.entityId);
+    const gone: string[] = [];
+    for (const rec of this.deps.swarmRegistry.all()) {
+      if (rec.kind === 0 && rec.fieldRock !== true && !keep.has(rec.id)) gone.push(rec.id);
+    }
+    for (const id of gone) evict(id);
+    return gone.length;
   }
 
   /**
@@ -330,9 +357,12 @@ export class SectorPersistence {
       if (e.kind !== 0) continue;
       if (d.swarmRegistry.has(e.entityId)) {
         d.swarmHealth.set(e.entityId, e.health);
+        const rec = e.resources !== undefined ? d.swarmRegistry.get?.(e.entityId) : null;
+        if (rec) rec.resources = e.resources;
         restored += 1;
       }
     }
+    const rocksGone = payload.rosterRocksComplete === true ? this.evictBrokenRocks(payload.swarm) : 0;
     // Campaign 6.2 (C-core 4): the catalogue-version gate. Structure rows
     // couple to catalogue stats (maxHealth, constructionCost) beyond the
     // append-only `kind` id, so rows minted under a different catalogue are
@@ -346,7 +376,9 @@ export class SectorPersistence {
       STRUCTURE_KIND_CATALOGUE_VERSION,
       d.structureKindWipes,
     );
-    const structures = migration.kept;
+    // Cold sectors C5a — a base that lost rows to a kind wipe reseeds whole
+    // (its seeder restores saved holds over fresh stock), never with holes.
+    const structures = migration.wiped > 0 ? keepWholeNpcBases(migration.kept, payload.structures ?? []) : migration.kept;
     if (migration.wiped > 0) {
       d.logger.warn(
         {
@@ -360,6 +392,18 @@ export class SectorPersistence {
           ? 'structure catalogue version mismatch — structures fresh-spawn'
           : 'structure catalogue version bump — flagged kinds wiped',
       );
+    }
+    // Deck only P ("refund and clear"): each wiped building's cost goes back
+    // to its owner's wallet — paid at the end of the hydrate, AFTER the
+    // live-stamped snapshot is written (see below), so a restart never pays twice.
+    const wallet = d.refundWallet?.() ?? null;
+    const refunds: Array<{ to: string; n: number }> = [];
+    if (wallet !== null) {
+      for (const r of migration.dropped) {
+        const to = walletOwnerOf(r.owner);
+        const n = wipeRefund(r);
+        if (to !== null && n > 0) refunds.push({ to, n });
+      }
     }
     if (structures.length > 0) {
       try {
@@ -397,11 +441,21 @@ export class SectorPersistence {
         d.logger.warn({ err, sectorKey }, 'wingman squad restore failed — partial hydrate');
       }
     }
+    if (refunds.length > 0) {
+      // Once only: the save that stamps the live version goes first (queued
+      // ahead of the wallet ops on the one DB writer), then the credits. A crash
+      // between them loses the refund; it never mints a second one.
+      this.persist();
+      let refunded = 0;
+      for (const r of refunds) { wallet!.credit(r.to, r.n, 'structure_wipe_refund'); refunded += r.n; }
+      d.logger.info({ sectorKey, refunded }, 'wiped structures refunded to their owners');
+    }
     d.logger.info(
       {
         sectorKey,
         ageMs,
         restored,
+        rocksGone,
         structures: structures.length,
         scrap: scrap.length,
         lingeringHulls: lingeringHulls.length,

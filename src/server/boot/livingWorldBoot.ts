@@ -18,6 +18,11 @@ import { db } from '../db/Database.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import type { WorldHandles } from './worldHandles.js';
 import { isSealedSectorKey } from '../rooms/sealedSectors.js';
+import { SectorAttention } from '../livingworld/SectorAttention.js';
+import { SectorSleepDriver, isSectorSleepEnabled } from '../rooms/SectorSleep.js';
+import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
+import { serverLogEvent } from '../debug/ServerEventLog.js';
+import { getSectorRooms } from '../rooms/sectorRooms.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -26,7 +31,7 @@ const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
  * flagship fleets, elites, world events and the Contracts board. Fills the
  * director fields of `world`; leaves them null when a kill switch is set.
  */
-export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string, SectorRoom>; world: WorldHandles }): void {
+export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMap<string, SectorRoom>; sealedRooms?: ReadonlyMap<string, SectorRoom>; world: WorldHandles }): void {
   const { logger, galaxyRooms, world } = deps;
   if (isLivingWorldDisabled()) {
     logger.warn(
@@ -112,6 +117,29 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
       world.robotTerritory = territory;
       logger.info({ bots: ROBOT_BOT_COUNT, nexus: territory.nexusState() }, 'robot director started');
     }
+    // Empty-sectors S2 — which sectors need full attention (presence, the
+    // sticky window, inbound squads/players, recent fights). S3: with
+    // sector sleep on (default; EQX_SECTOR_SLEEP=0 is the kill switch), sectors nothing needs go to sleep (SectorSleep.ts).
+    world.sectorAttention = new SectorAttention({
+      rooms: galaxyRooms,
+      forEachInboundSector: (visit) => {
+        world.livingWorldDirector?.forEachInboundSector(visit);
+        world.robotDirector?.forEachInboundSector(visit);
+      },
+      playerStickyMs: directorOpts.playerStickyMs ?? DEFAULT_LIVING_WORLD_OPTIONS.playerStickyMs,
+      onChange: (c) => serverLogEvent('sector_attention', { ...c }),
+    });
+    // Sealed rooms (the sandbox) sleep too: nothing off-screen needs them, so
+    // they are asleep whenever empty (a join wakes the room; `canSleep`
+    // refuses while a client is connected).
+    const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
+    // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
+    const sleepRooms = getSectorRooms().view((k) => galaxyRooms.has(k) || sealedRooms.has(k)) as unknown as ReadonlyMap<string, SectorRoom>;
+    const sleepDriver = isSectorSleepEnabled()
+      ? new SectorSleepDriver(sleepRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: sleepRooms.size }))
+      : null;
+    const sectorIsAwake = (k: string): boolean => !sealedRooms.has(k) && (world.sectorAttention?.isAwake(k) ?? true);
+    if (sleepDriver) logger.info('sector sleep ON (EQX_SECTOR_SLEEP)');
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,
@@ -125,6 +153,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
         // P4a — named elites: ticked on the drone director's control loop and
         // marked on the galaxy map.
         onTick: (now) => {
+          world.sectorAttention?.tick(now);
+          sleepDriver?.apply(sectorIsAwake);
           world.eliteDirector?.tick(now);
           world.flagshipDirector?.tick(now);
           world.eventDirector?.tick(now);
@@ -194,6 +224,16 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
     // Phase-3 — serve live per-sector counts at GET /galaxy/snapshot from the
     // director's control-tick cache (null when the Living World is disabled).
     setGalaxyStatsProvider(world.livingWorldDirector);
+    // Cold-sectors C1b — a galaxy room re-created under its key (the dev
+    // reset) gets every squad director's bus subscription back.
+    getSectorRooms().onAdd((key) => {
+      world.livingWorldDirector?.roomJoined(key);
+      world.robotDirector?.roomJoined(key);
+      world.robotTerritory?.roomJoined(key);
+      world.flagshipDirector?.roomJoined(key);
+      world.eliteDirector?.roomJoined(key);
+      world.eventDirector?.roomJoined(key);
+    });
     logger.info(
       {
         sectors: galaxyRooms.size,

@@ -109,9 +109,9 @@ describe('coastal: style C gun bases on the shared pad', () => {
     const before: Record<string, readonly [string, string]> = {
       turret: ['deede322ba48c4c861bf64f0989307d47a9f1c51', 'eb388ab718c44d98ae66b419e8022282a2c881f1'],
       laser_bolt_turret: ['97c05dc45e543e40bdf94ee37bbf01187dc1600a', '7c2b4735805ae984ef15ae4be287039e860840c2'],
-      autocannon_turret: ['24c9331ea829963d345a94e7fd6e16514aac1c27', '90b07858b31ca0032ed13060173675bca586fc7c'],
-      missile_turret: ['a7fa2d304d3c801b05183ab5ccd0399015a79949', '695c467ae0a6c5bbcf5c1e9944e495492093966b'],
-      mine_layer: ['87296a47b5b01753fe3002feecadf0e0c5e1c945', '680dcdec346c6573d663cde71081114361273314'],
+      autocannon_turret: ['8a1eede0f70313d76d814f904d661e713c3e17aa', '2a0e028795e2dae27a461e66c8ca2461a478f332'],
+      missile_turret: ['6c3f304a829f5279d4f6c50584d5d948a828b093', '90288de7cdf9fb2497a187739d9ace81f7d73568'],
+      mine_layer: ['481de74431769b2dc681b8434ae73ff56955bf9a', '8da43df96010ab8f02eab7ccfc2cceffec78647b'],
     };
     for (const [id, [on, off]] of Object.entries(before)) {
       expect(sha(id, true), `${id} powered`).toBe(on);

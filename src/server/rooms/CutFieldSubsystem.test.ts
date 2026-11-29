@@ -391,3 +391,23 @@ describe('CutFieldSubsystem streaming round a parked (LINGERING) hull', () => {
     expect(stream('parked')).toBe(pilot);
   });
 });
+
+describe('CutFieldSubsystem.armStep (a sleeping sector stops the streamer step)', () => {
+  it('re-arming cancels the running step timer, so there is only ever one', () => {
+    let live = 0;
+    const clock = { now: () => 0, every: () => { live++; let on = true; return { cancel: () => { if (on) { on = false; live--; } } }; } } as unknown as GameClock;
+    const registry = { get: () => null, all: () => [] } as unknown as SwarmEntityRegistry;
+    const sub = new CutFieldSubsystem(null, clock, registry, {} as SwarmSpawner, {
+      shipSlots: () => [], sab: () => new Float32Array(0), post: () => {}, evict: () => {}, broadcast: () => {},
+    }, undefined, [{ step: () => 0 }]);
+    expect(live).toBe(1);
+    const t = sub.armStep();
+    expect(live).toBe(1);
+    t.cancel();
+    expect(live).toBe(0);
+    sub.armStep();
+    expect(live).toBe(1);
+    sub.dispose();
+    expect(live).toBe(0);
+  });
+});

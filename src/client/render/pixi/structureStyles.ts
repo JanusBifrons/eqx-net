@@ -11,6 +11,7 @@ import { STYLE_A } from './structureStyleA.js';
 import { STYLE_B } from './structureStyleB.js';
 import { STYLE_C } from './structureStyleC.js';
 import { structurePartsArtVersion } from './structurePartsArt.js';
+import { CAPITAL_FORTRESS_FOOTPRINT, capitalFortressLive } from './structureStyleKit.js';
 
 export const STRUCTURE_STYLES = {
   a: STYLE_A,
@@ -42,4 +43,11 @@ export function structureStyleVersion(style: string | undefined, kindId: string)
   const def = (STRUCTURE_STYLES as Record<string, StructureStyleDef | undefined>)[style];
   // The kind's option-B parts art (structurePartsArt.ts) joins its version.
   return (def?.kindVersions?.[kindId] ?? '') + structurePartsArtVersion(kindId);
+}
+
+/** The art footprint a style draws a kind in, when it is not the catalogue
+ *  box: style C's Capital once its ring fortress is live (the parts' bbox,
+ *  filling the deck plate). Undefined = the catalogue footprint. */
+export function styleArtFootprint(style: string | undefined, kindId: string): Readonly<{ w: number; h: number }> | undefined {
+  return style === 'c' && kindId === 'capital' && capitalFortressLive() ? CAPITAL_FORTRESS_FOOTPRINT : undefined;
 }
