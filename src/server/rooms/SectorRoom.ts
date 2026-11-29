@@ -2595,7 +2595,7 @@ export class SectorRoom extends Room<SectorState> {
     const ticks = createRoomTickSource(guardedUpdate, () => tickPeriodMs(this.gameClock.scale));
     // Ticks + the 1 Hz grid pulse and the faster turret timer, paused while the sector sleeps (SectorSleep.ts).
     this.sectorSleep = new SectorSleep({
-      startTicks: () => addRoomTicks(ticks), stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
+      startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
       armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick()))],
       canSleep: () => this.sectorKey !== null && this.clients.length === 0,
     });
