@@ -75,7 +75,7 @@ describe('SectorRoom integration — wingmen ordered together stop and settle (R
     };
   }
 
-  it('Stop: two wingmen flying hull to hull stop promptly, keep their spacing and stay stopped', async () => {
+  it('Stop: two wingmen flying side by side stop promptly, keep their spacing and stay stopped', async () => {
     const pid = randomUUID();
     const ids = await parkFleet(pid, [[0, 0], [0, 100]]);
     const fleet = harness.getServerRoom()!._internals.fleet;
@@ -83,7 +83,9 @@ describe('SectorRoom integration — wingmen ordered together stop and settle (R
 
     // Both at one far point (a shared waypoint): their paths converge until
     // the hulls touch.
-    expect(fleet.applyOrder(pid, ids, { kind: 'move', x: 8000, y: 50 })).toHaveLength(2);
+    // One Move per ship, not one group Move: a multi-ship Move forms up
+    // (formations F3) and spreads them onto formation slots.
+    for (const id of ids) expect(fleet.applyOrder(pid, [id], { kind: 'move', x: 8000, y: 50 })).toHaveLength(1);
     // Arcade handling (on main) reaches cruise in well under a second: 2 s of
     // flight is enough, and keeps them near each other before the group-move
     // spots (`spreadMove`) pull them apart.
@@ -92,7 +94,10 @@ describe('SectorRoom integration — wingmen ordered together stop and settle (R
     const v0 = Math.max(Math.hypot(a0.vx, a0.vy), Math.hypot(b0.vx, b0.vy));
     const gap0 = Math.hypot(a0.x - b0.x, a0.y - b0.y);
     expect(v0, 'precondition: flying').toBeGreaterThan(200);
-    expect(gap0, 'precondition: close together').toBeLessThan(150);
+    // Side by side, not hull to hull: on a Move, wingmates closing on each
+    // other dodge (steering S2), so the pair converge to ~2 spawn gaps apart.
+    // The Stop checks below are about keeping that spacing and staying still.
+    expect(gap0, 'precondition: side by side').toBeLessThan(300);
 
     expect(fleet.applyOrder(pid, ids, { kind: 'stop' })).toHaveLength(2);
     const kind = getShipKind('fighter');

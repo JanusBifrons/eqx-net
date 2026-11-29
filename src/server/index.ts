@@ -222,14 +222,15 @@ async function main(): Promise<void> {
   await startPersistenceWorker({ logger });
   await listenHttp({ logger, httpServer, port: PORT });
   hydratePlayerStores({ logger });
-  const galaxyRooms = await createGalaxyRooms({ logger });
+  const sealedRooms = new Map<string, SectorRoom>();
+  const galaxyRooms = await createGalaxyRooms({ logger, sealedRooms });
   // Living World — start the population director over the live galaxy
   // rooms (production timings). Single process-global owner of the 25
   // hunter bots; unref'd control loop so it never keeps Node alive on
   // its own. Stopped in `shutdown()`. The EQX_DISABLE_LIVING_WORLD
   // kill-switch (ops/playtest) skips it entirely so building gameplay is
   // peaceful — ambient sector drones stay neutral. Re-arm by unsetting it.
-  startLivingWorld({ logger, galaxyRooms, world });
+  startLivingWorld({ logger, galaxyRooms, sealedRooms, world });
   startEconomy({ logger, galaxyRooms, world });
 
   // All boot work is done — joining a galaxy room will now succeed.

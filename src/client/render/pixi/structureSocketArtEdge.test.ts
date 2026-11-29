@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { STRUCTURE_KINDS_LIST, SOCKET_OUTLINE_STYLE } from '../../../shared-types/structureKinds.js';
 import { DEFAULT_STRUCT_STYLE } from '../art/artMode.js';
 import { socketArtEdges } from './structureSocketArtEdge.js';
+import { postSocketKind as postKind } from './structureSocketNubs.js';
 
-const postKind = (k: string): boolean => k === 'shield_gate' || k === 'shield_airlock';
 
 describe('socket studs vs the drawn style C edge', () => {
   it('prints the per-kind table', () => {

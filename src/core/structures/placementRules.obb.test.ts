@@ -34,10 +34,11 @@ describe('placementRejection — oriented box at a 30° step', () => {
   it('an EXISTING turned structure is tested as its turned box (its record carries rot)', () => {
     // The record keeps the nearest-quarter box in halfW/halfH, plus its rot.
     const solar30 = { x: 0, y: 800, radius: getStructureKind('solar').radius, halfW: SOLAR.hw, halfH: SOLAR.hh, kind: 'solar', rot: 30 };
-    expect(placementRejection('capital', 0, 0, [solar30], null, 0)).toBe('overlap-structure');
+    // Placed as a box kind (half 260: the Capital now places by its parts).
+    expect(placementRejection('coastal_barbette_16in', 0, 0, [solar30], null, 0)).toBe('overlap-structure');
     // The 60° case mirrored below the Capital: 120°.
     const solar120 = { x: 600, y: -740, radius: getStructureKind('solar').radius, halfW: SOLAR.hh, halfH: SOLAR.hw, kind: 'solar', rot: 120 };
-    expect(placementRejection('capital', 0, 0, [solar120], null, 0)).toBeNull();
+    expect(placementRejection('coastal_barbette_16in', 0, 0, [solar120], null, 0)).toBeNull();
   });
 
   it('obstacles: a rock at the axis box corner is clear of the turned box; one by its long face is not', () => {

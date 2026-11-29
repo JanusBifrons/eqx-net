@@ -2,7 +2,7 @@
  * Base platforms slice 33 — zone markings painted on the deck floor. Locks:
  * which kinds get which marking (no industry stripes: dropped 2026-11-26),
  * gun paint turns with its building, the gun ring and the Capital's hex
- * border (never turned), deck rooms only, paint goes with its building, and
+ * border (never turned), paint goes with its building, and
  * an unchanged frame builds nothing (counted, not timed).
  */
 import { describe, expect, it } from 'vitest';
@@ -19,8 +19,8 @@ import {
   deckZoneContext, deckZoneOf, readZonesFlag,
 } from './structureDeckZones.js';
 
-function plates(version: number, deck: boolean): DeckPlatesMirror {
-  return { version, count: 0, ij: new Int32Array(2), deck };
+function plates(version: number): DeckPlatesMirror {
+  return { version, count: 0, ij: new Int32Array(2) };
 }
 
 function zoneGraphics(c: Container): Graphics[] {
@@ -53,7 +53,7 @@ describe('deck zone markings — the paint', () => {
     expect(b.maxX).toBeCloseTo(getStructureKind('missile_turret').radius + GUN_MARGIN + GUN_RING_WIDTH / 2, 0);
     const ship = new Container();
     const deck = new StructureDeckPlates(ship, 'plain');
-    deck.sync(plates(1, true));
+    deck.sync(plates(1));
     deck.zones!.note(7, 'missile_turret', 100, 200, Math.PI / 2);
     const g = deck.zones!.graphicsOf(7)!;
     expect(g.context).toBe(deckZoneContext('missile_turret'));
@@ -70,7 +70,7 @@ describe('deck zone markings — the paint', () => {
     expect(cb.maxY).toBeLessThan(DECK_HEX_SIZE * CAPITAL_OUTER + CAPITAL_LINE);
     const ship = new Container();
     const deck = new StructureDeckPlates(ship, 'plain');
-    deck.sync(plates(1, true));
+    deck.sync(plates(1));
     deck.zones!.note(1, 'capital', 0, 0, Math.PI / 2);
     deck.zones!.note(2, 'turret', 500, 0, 1);
     deck.zones!.note(3, 'solar', 900, 0, 0);
@@ -87,24 +87,10 @@ describe('deck zone markings — the paint', () => {
 });
 
 describe('deck zone markings — lifetime', () => {
-  it('off-deck draws nothing; leaving the deck clears the paint', () => {
-    const ship = new Container();
-    const deck = new StructureDeckPlates(ship, 'plain');
-    deck.sync(plates(1, false));
-    deck.zones!.note(1, 'missile_turret', 0, 0, 0);
-    expect(deck.zones!.size).toBe(0);
-    deck.sync(plates(2, true));
-    deck.zones!.note(1, 'missile_turret', 0, 0, 0);
-    expect(deck.zones!.size).toBe(1);
-    deck.sync(plates(3, false));
-    expect(deck.zones!.size).toBe(0);
-    expect(zoneGraphics(ship).length).toBe(0);
-  });
-
   it('a building gone from the frame loses its paint; a steady frame builds nothing', () => {
     const ship = new Container();
     const deck = new StructureDeckPlates(ship, 'plain');
-    const pm = plates(1, true);
+    const pm = plates(1);
     deck.sync(pm);
     deck.zones!.note(1, 'missile_turret', 0, 0, 0);
     deck.zones!.note(2, 'turret', 500, 0, 0);
@@ -124,7 +110,7 @@ describe('deck zone markings — lifetime', () => {
   it('a gun under construction gets no danger zone; once built, it does', () => {
     const ship = new Container();
     const deck = new StructureDeckPlates(ship, 'plain');
-    const pm = plates(1, true);
+    const pm = plates(1);
     const st = { built: false } as StructureRenderState;
     deck.sync(pm);
     deck.note(1, 'turret', 0, 0, 0, isUnderConstruction(st)); // the hologram's predicate

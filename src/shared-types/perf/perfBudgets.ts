@@ -57,9 +57,14 @@ export const COUNT_BUDGETS: Record<string, CountBudget> = {
     work: { bodiesPerTick: 97, aiAgentsPerTick: 75, swarmRecordsPerTick: 95, swarmBytesPerTick: 3405, entitiesPerSnapshot: 86 },
   },
   // 2026-11-06, laptop, two runs: 67.8 / 67.8 KB/s (174 entities: citadel + raid).
+  // 2026-11-29, deck only: the scene room is a deck room, so the citadel is
+  // laid whole on its hex deck (off the deck only 25 pieces placed: swarm 65,
+  // under minSwarm). The SCENE grew (swarm 205), not the per-entity cost.
+  // Desktop 4 runs: rx 85.3 / 85.2 / 84.4 / 85.2 KB/s, swarm 205. Budget = max
+  // + 25 % (85.3 x 1.25 = 106.6), rounded up. Work stayed under budget.
   'teleport-raid': {
-    rxKBps: 85, minSwarm: 100,
-    measured: 'rx 67.8 KB/s laptop 2026-11-06. Work, desktop 4 runs 2026-11-08: bodies 157.1–157.2, ai 22.2–22.4, swarm recs 26.2–26.7, bytes 894–911, ents/snap 0; CI (ubuntu, PR #356): 157.2 / 22.3 / 26.5 / 906 / 0, rx 67.8',
+    rxKBps: 107, minSwarm: 100,
+    measured: 'Deck citadel, desktop 4 runs 2026-11-29 (feat/deck-only-7i): rx 84.4–85.3 KB/s, swarm 205; work bodies 50.1–50.8, ai 22.2–22.3, swarm recs 26.5–27.5, bytes 957–994, ents/snap 0. Before (row citadel): rx 67.8 KB/s laptop 2026-11-06. Work, desktop 4 runs 2026-11-08: bodies 157.1–157.2, ai 22.2–22.4, swarm recs 26.2–26.7, bytes 894–911, ents/snap 0; CI (ubuntu, PR #356): 157.2 / 22.3 / 26.5 / 906 / 0, rx 67.8',
     work: { bodiesPerTick: 197, aiAgentsPerTick: 28, swarmRecordsPerTick: 34, swarmBytesPerTick: 1139, entitiesPerSnapshot: 1 },
   },
   // 2026-11-09: 16.9–17.1 KB/s. It rose to ~21 by 2026-11-12 (fire-control

@@ -123,6 +123,19 @@ export class TickBudgetTelemetry {
   /** Bumps each time a lateness window closes (the load controller's cue). */
   windowSeq = 0;
 
+  /** The room's ticks resume after a pause (sector sleep): the gap is not
+   *  lateness or a stall, so both windows re-anchor at the next tick, and
+   *  the next `tick_budget` window is a full one (a short one reads a single
+   *  late tick as several % lateness and slows the sector). */
+  resume(): void {
+    this.windowStartMs = Number.NaN;
+    for (const k of Object.keys(this.tickBudgetSums)) this.tickBudgetSums[k] = 0;
+    this.tickBudgetSampleCount = 0;
+    this.tickBudgetMaxTotalMs = 0;
+    this.tickBudgetOverBudgetCount = 0;
+    this.health?.resume();
+  }
+
   /** Call at the very top of update(). */
   beginTick(tStart: number): void {
     this.tickStart = tStart;

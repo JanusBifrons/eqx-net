@@ -13,6 +13,7 @@ import {
   MINING_BEAM_CADENCE_MS,
   TRANSFER_PULSE_MS,
 } from '../../core/structures/structureGridConstants.js';
+import { deckSpot, layDeckBase, siteAnchor, siteHex } from './deckScene.testutil.js';
 
 /** Shared harness: a real registry + health map, with placement + grid wired
  *  over the same state (the way SectorRoom wires them). */
@@ -23,6 +24,7 @@ function makeHarness(
   pulseMs?: number,
 ) {
   const registry = new StructureRegistry();
+  registry.deck = true; // every room is a deck room
   const health = new Map<string, number>();
   const despawned: string[] = [];
   const damage: Array<{ targetId: string; shooterId: string; amount: number }> = [];
@@ -105,22 +107,22 @@ const OWNER = 'player-1';
 const LAYOUT_SCALE = 3.5;
 
 /**
- * WS-5 (R2.10) — under capital-only-connectors a leaf can no longer attach
- * DIRECTLY to the Capital; it must route through a Connector relay. This places
- * + force-builds a Connector OFFSET from the Capital (default (0,140), just
- * above it) so the test's leaves auto-connect to IT. The offset is the trick:
- * a connector beside the Capital clears the Capital's line-of-sight, so ONE
- * relay can serve leaves on several sides (their sightlines pass around the
- * Capital, not through it). Call it AFTER placing the Capital and BEFORE the
- * leaves. The relay adds 0 net power, so it never perturbs a test's power math.
- * Use the (x,y) override when leaves sit on the +y/−y axis (offset on X then).
+ * A deck base (`deckScene.testutil.ts`): the Capital on plate (0, 0) and a
+ * connector anchoring the site plate beside it. Buildings stand on the site
+ * plate's free hexes (`HEX`) and cable to the anchor (a deck link: any
+ * range, no line of sight, never filling the anchor's cap). Returns the
+ * Capital and the anchor, the anchor still a blueprint.
  */
-function relayConnector(
-  h: ReturnType<typeof makeHarness>,
-  x = 0,
-  y = 140,
-): string {
-  const c = h.placement.place(OWNER, 'connector', x, y)!;
+function deckBase(h: ReturnType<typeof makeHarness>): { cap: string; con: string } {
+  const { capital, anchors } = layDeckBase(h.registry, h.placeRaw, OWNER);
+  return { cap: capital, con: anchors[0]! };
+}
+
+/** WS-5 (R2.10): a leaf never links to the Capital directly; it routes
+ *  through a Connector. `deckBase` with the anchor force-built: the relay
+ *  adds 0 net power, so it never perturbs a test's power math. */
+function relayConnector(h: ReturnType<typeof makeHarness>): string {
+  const { con: c } = deckBase(h);
   const rec = h.registry.get(c)!;
   rec.isConstructed = true;
   rec.constructionProgress = rec.constructionCost;
@@ -129,17 +131,15 @@ function relayConnector(
   return c;
 }
 
-/** Phase V — the relay connector at an UNSCALED position (footprint units),
- *  force-built. */
-function relayConnectorRaw(h: ReturnType<typeof makeHarness>, x: number, y: number): string {
-  const c = h.placeRaw(OWNER, 'connector', x, y)!;
-  const rec = h.registry.get(c)!;
-  rec.isConstructed = true;
-  rec.constructionProgress = rec.constructionCost;
-  h.health.set(c, getStructureKind('connector').maxHealth);
-  h.registry.topologyDirty = true;
-  return c;
-}
+/** The site plate's anchor spot and free hexes. */
+const ANCHOR = siteAnchor();
+const HEX = [0, 1, 2, 3, 4].map(siteHex);
+/** A rock in a miner's reach: the miner on HEX[1], the rock just past it. */
+const MINER_AT = HEX[1]!;
+const ROCK = { x: MINER_AT.x - 80, y: MINER_AT.y + 180 };
+/** A drone in a turret's reach, straight out from the turret on HEX[0]. */
+const TURRET_AT = HEX[0]!;
+const DRONE_AT = { x: TURRET_AT.x, y: TURRET_AT.y + 480 };
 
 describe('StructureGridSubsystem — estimateBuildEtaMs (Phase-1 issue 1/2)', () => {
   let h: ReturnType<typeof makeHarness>;
@@ -151,8 +151,7 @@ describe('StructureGridSubsystem — estimateBuildEtaMs (Phase-1 issue 1/2)', ()
   // meaningful AFTER the first pulse — exactly the production order (the slice
   // is rebuilt after pulse()).
   it('estimates remaining ms at the steady delivery rate', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!; // pre-built bank, plenty of minerals
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!; // blueprint, routes to capital
+    const { con: conn } = deckBase(h); // pre-built bank, plenty of minerals; blueprint anchor routes to it
     h.pulse(); // build topology + deliver one pulse
     const rec = h.registry.get(conn)!;
     expect(rec.constructionProgress).toBeGreaterThan(0);
@@ -163,8 +162,7 @@ describe('StructureGridSubsystem — estimateBuildEtaMs (Phase-1 issue 1/2)', ()
   });
 
   it('shrinks as construction progresses', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { con: conn } = deckBase(h);
     const rec = h.registry.get(conn)!;
     h.pulse(); // topology + first delivery
     const before = h.grid.estimateBuildEtaMs(rec)!;
@@ -174,8 +172,7 @@ describe('StructureGridSubsystem — estimateBuildEtaMs (Phase-1 issue 1/2)', ()
   });
 
   it('is null once built', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { con: conn } = deckBase(h);
     const rec = h.registry.get(conn)!;
     rec.isConstructed = true;
     rec.constructionProgress = rec.constructionCost;
@@ -183,8 +180,7 @@ describe('StructureGridSubsystem — estimateBuildEtaMs (Phase-1 issue 1/2)', ()
   });
 
   it('is null (stalled) when no Capital with minerals can route to it', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { cap, con: conn } = deckBase(h);
     h.pulse(); // build topology
     h.registry.get(cap)!.minerals = 0; // bank dry → build stalled
     expect(h.grid.estimateBuildEtaMs(h.registry.get(conn)!)).toBeNull();
@@ -197,8 +193,7 @@ describe('StructureGridSubsystem — estimateBuildEtaMs (Phase-1 issue 1/2)', ()
   for (const pulseMs of [1000, 250, 100]) {
     it(`agrees with the real build time at a ${pulseMs} ms pulse`, () => {
       const hp = makeHarness(undefined, undefined, pulseMs);
-      hp.placement.place(OWNER, 'capital', 0, 0)!;
-      const conn = hp.placement.place(OWNER, 'connector', 0, 140)!;
+      const { con: conn } = deckBase(hp);
       const rec = hp.registry.get(conn)!;
       hp.pulse(); // topology + first delivery
       const eta = hp.grid.estimateBuildEtaMs(rec)!;
@@ -232,8 +227,7 @@ describe('StructureGridSubsystem — buildStallReason (stall reason)', () => {
   beforeEach(() => { h = makeHarness(); });
 
   it('reports the minerals still owed when the bank is dry', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { cap, con: conn } = deckBase(h);
     h.pulse(); // topology + a first delivery
     h.registry.get(cap)!.minerals = 0; // bank dry
     h.pulse(); // no progress this pulse
@@ -243,8 +237,7 @@ describe('StructureGridSubsystem — buildStallReason (stall reason)', () => {
   });
 
   it('is null while the bank can still pay', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { con: conn } = deckBase(h);
     h.pulse();
     expect(h.grid.buildStallReason(h.registry.get(conn)!)).toBeNull();
   });
@@ -258,8 +251,7 @@ describe('StructureGridSubsystem — buildStallReason (stall reason)', () => {
   });
 
   it('a Capital route that is dry is a minerals stall, not a missing connection', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { cap, con: conn } = deckBase(h);
     h.pulse();
     h.registry.get(cap)!.minerals = 0;
     expect(h.grid.buildStallReason(h.registry.get(conn)!)).not.toBe(BUILD_STALL_NOT_CONNECTED);
@@ -271,16 +263,14 @@ describe('StructureGridSubsystem — action helpers (Phase-1 issue 6)', () => {
   beforeEach(() => { h = makeHarness(); });
 
   it('clearConnections severs every connection touching a structure', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!; // auto-connects to capital
+    const { con: conn } = deckBase(h); // the anchor auto-connects to the capital
     expect(h.registry.connectionCount(conn)).toBeGreaterThan(0);
     expect(h.grid.clearConnections(conn)).toBe(true);
     expect(h.registry.connectionCount(conn)).toBe(0);
   });
 
   it('reconnect re-links a stranded structure to the nearest hub', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!;
+    const { con: conn } = deckBase(h);
     h.grid.clearConnections(conn);
     expect(h.registry.connectionCount(conn)).toBe(0);
     expect(h.grid.reconnect(conn)).toBe(true);
@@ -298,8 +288,7 @@ describe('StructureGridSubsystem — action helpers (Phase-1 issue 6)', () => {
   // re-linked. A structure that has EVER connected must stay orphaned until the
   // player manually reconnects.
   it('a CLEARED structure stays orphaned across pulses — the sweep must NOT auto-reconnect it', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!; // auto-connects to capital on place
+    const { con: conn } = deckBase(h); // the anchor auto-connects to the capital on place
     expect(h.registry.connectionCount(conn)).toBeGreaterThan(0);
 
     h.grid.clearConnections(conn);
@@ -319,10 +308,10 @@ describe('StructureGridSubsystem — action helpers (Phase-1 issue 6)', () => {
   // connected is still eligible for the auto-connect sweep — the cleared-skip
   // keys off `hasEverConnected`, which is false until the first link is made.
   it('tracks hasEverConnected — false until the first link, true after, surviving a clear', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!;
+    layDeckBase(h.registry, h.placeRaw, OWNER, []); // the Capital alone
     const sol = h.placement.place(OWNER, 'solar', 0, 5000)!; // far away → strands at placement
     expect(h.registry.hasEverConnected(sol)).toBe(false); // never connected ⇒ sweep-eligible
-    const conn = h.placement.place(OWNER, 'connector', 0, 140)!; // connects to capital on place
+    const conn = h.placeRaw(OWNER, 'connector', ANCHOR.x, ANCHOR.y)!; // anchors the site plate, connects to capital on place
     expect(h.registry.hasEverConnected(conn)).toBe(true);
     h.grid.clearConnections(conn);
     expect(h.registry.hasEverConnected(conn)).toBe(true); // clear does NOT reset it ⇒ sweep skips it
@@ -344,9 +333,8 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
   };
 
   it('charges from a powered grid surplus and caps at capacity', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!; // pre-built, +50 surplus
-    relayConnectorRaw(h, 0, 380); // WS-5: battery routes to the Capital via a Connector
-    const bat = h.placeRaw(OWNER, 'battery', 200, 420)!;
+    relayConnector(h); // Capital pre-built, +50 surplus; WS-5: battery routes to it via a Connector
+    const bat = h.placeRaw(OWNER, 'battery', HEX[0]!.x, HEX[0]!.y)!;
     build(bat, 'battery');
     expect(h.registry.get(bat)!.storedPower).toBe(0);
 
@@ -359,11 +347,10 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
 
   it('discharges to keep a deficit grid powered, then browns out when empty', () => {
     // An asteroid in range: the miner DRILLS (active power, full 60 draw).
-    h = makeHarness({ entityId: 9, x: -500, y: 700 });
-    h.placement.place(OWNER, 'capital', 0, 0)!; // +50
-    relayConnectorRaw(h, 0, 380); // WS-5: battery + miner route via this Connector, beside each other above the Capital
-    const bat = h.placeRaw(OWNER, 'battery', 200, 420)!;
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!; // -60 once built
+    h = makeHarness({ entityId: 9, ...ROCK });
+    relayConnector(h); // Capital +50; WS-5: battery + miner route via this Connector
+    const bat = h.placeRaw(OWNER, 'battery', HEX[0]!.x, HEX[0]!.y)!;
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!; // -60 once built
     build(bat, 'battery');
     // Charge while the miner is still a blueprint (contributes 0): +50/pulse.
     for (let i = 0; i < 6; i++) h.pulse();
@@ -405,9 +392,8 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
   // Bug fix — every battery function keyed on kind === 'battery', so a Battery
   // Bank (powerStorageCapacity 3000) never charged, discharged or backed a fence.
   it('a Battery Bank charges past a single battery cap, using its own capacity', () => {
-    h.placement.place(OWNER, 'capital', 0, 0)!; // +50 surplus
-    relayConnectorRaw(h, 0, 380);
-    const bank = h.placeRaw(OWNER, 'battery_bank', 450, 750)!;
+    relayConnector(h); // Capital +50 surplus
+    const bank = h.placeRaw(OWNER, 'battery_bank', HEX[2]!.x, HEX[2]!.y)!;
     expect(bank).toBeTruthy();
     build(bank, 'battery_bank');
     for (let i = 0; i < 8; i++) h.pulse(); // +50/pulse → 400 (> a battery's 300)
@@ -418,11 +404,10 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
   });
 
   it('a Battery Bank covers a deficit and backs the fence buffer', () => {
-    h = makeHarness({ entityId: 9, x: -500, y: 700 });
-    h.placement.place(OWNER, 'capital', 0, 0)!; // +50
-    relayConnectorRaw(h, 0, 380);
-    const bank = h.placeRaw(OWNER, 'battery_bank', 450, 750)!;
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!; // -60 once drilling
+    h = makeHarness({ entityId: 9, ...ROCK });
+    relayConnector(h); // Capital +50
+    const bank = h.placeRaw(OWNER, 'battery_bank', HEX[2]!.x, HEX[2]!.y)!;
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!; // -60 once drilling
     build(bank, 'battery_bank');
     h.pulse();
     h.registry.get(bank)!.storedPower = 1000;
@@ -444,8 +429,7 @@ describe('StructureGridSubsystem — auto-connect on place', () => {
   beforeEach(() => { h = makeHarness(); });
 
   it('a connector placed in range of the capital auto-links to it', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+    const { cap, con } = deckBase(h); // the anchor on the plate beside the Capital's
     expect(h.registry.hasConnection(cap, con)).toBe(true);
     expect(h.registry.connectionCount(con)).toBe(1);
   });
@@ -461,8 +445,9 @@ describe('StructureGridSubsystem — auto-connect on place', () => {
   });
 
   it('does not connect structures owned by different players', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place('player-2', 'connector', 200, 0)!;
+    const { capital: cap } = layDeckBase(h.registry, h.placeRaw, OWNER, []);
+    const con = h.placeRaw('player-2', 'connector', ANCHOR.x, ANCHOR.y)!;
+    expect(con).toBeTruthy();
     expect(h.registry.hasConnection(cap, con)).toBe(false);
   });
 });
@@ -473,23 +458,22 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
 
   it('a Connector placed near pre-existing leaves multi-connects to ALL of them at placement (WS-5 R2.17)', () => {
     // Three solars placed first, no hub yet → all auto-connect-on-place to nothing.
-    const s1 = h.placeRaw(OWNER, 'solar', 1060, 380)!;
-    const s2 = h.placeRaw(OWNER, 'solar', 0, 1000)!;
-    const s3 = h.placeRaw(OWNER, 'solar', -1060, 380)!;
+    const s1 = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
+    const s2 = h.placeRaw(OWNER, 'solar', HEX[2]!.x, HEX[2]!.y)!;
+    const s3 = h.placeRaw(OWNER, 'solar', HEX[4]!.x, HEX[4]!.y)!;
     expect(h.registry.connectionCount(s1)).toBe(0);
     expect(h.registry.connectionCount(s2)).toBe(0);
     expect(h.registry.connectionCount(s3)).toBe(0);
 
-    // Place the Capital, then a Connector hub (offset above the Capital so it
-    // sees the Capital AND all 3 solars). WS-5 R2.17 multi-connect: the
+    // Place the Capital, then a Connector hub anchoring the solars' plate (its
+    // deck links reach the Capital AND all 3 solars). WS-5 R2.17 multi-connect: the
     // Connector's placement-connect grabs EVERY in-range legal partner at once —
     // the Capital (Connector↔Capital is legal) plus all 3 solars (Connector↔leaf)
     // — up to its cap of 6. (Pre-R2.17 nearest-only grabbed JUST the Capital and
     // the solars waited for the 1 Hz reconnect sweep; multi-connect wires them
     // immediately, which is the more direct fix for the 2026-06-10 Issue-2
     // "I placed a relay near my panels but they don't light up" complaint.)
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placeRaw(OWNER, 'connector', 0, 380)!;
+    const { cap, con } = deckBase(h);
     expect(h.registry.hasConnection(con, cap), 'connector links to the capital').toBe(true);
     expect(h.registry.hasConnection(s1, con)).toBe(true);
     expect(h.registry.hasConnection(s2, con)).toBe(true);
@@ -507,32 +491,43 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
 
   it('a leaf stranded by a hub AT CAPACITY connects once a slot frees', () => {
     // WS-5: leaves attach to Connectors, not the Capital. The capacity-limited
-    // hub here is a Connector (maxConnections 6); it spends one slot on the
-    // Capital, leaving 5 for leaves, so a 6th leaf in range is stranded until a
-    // slot frees. The solars sit in an arc ABOVE the Capital so each has clear
-    // line-of-sight to the relay.
-    h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = relayConnectorRaw(h, 0, 850); // links to the capital (1 slot used)
+    // hub here is a Connector (maxConnections 6): six leaves fill it, so a 7th
+    // leaf in range is stranded until a slot frees. On a deck a plate anchor's
+    // deck links never fill its cap, so the hub is a plain connector (not at a
+    // plate centre) on a plate no anchor holds: its links are ordinary cables
+    // (range + line of sight + one per socket). Its south link is a Turret
+    // where the Capital used to sit, as the Capital cannot cable to it there.
+    const X = deckSpot(-3, 0, 0);
+    const con = h.placeRaw(OWNER, 'connector', X.x, X.y)!;
+    const conRec = h.registry.get(con)!;
+    conRec.isConstructed = true;
+    conRec.constructionProgress = conRec.constructionCost;
+    h.health.set(con, getStructureKind('connector').maxHealth);
+    const at = (kind: string, dx: number, dy: number, rot?: number): string =>
+      h.placeRaw(OWNER, kind, X.x + dx, X.y + dy, rot === undefined ? undefined : { rot })!;
     // Fan the leaves at DISTINCT angles around the relay, one per hex face (a
     // connector holds one cable per socket). Radial sightlines from one hub
     // never cross, so no leaf blocks another's line-of-sight to the relay.
-    // Since the Solar went 1000×880 (structure shapes A-solar) only five fit in
-    // range round one relay, so a second relay connector takes the sixth slot.
+    // Since the Solar went 1000×880 (structure shapes A-solar) only four fit in
+    // range round one relay, so a Turret and a Battery take the last two faces.
     const fillers = [
-      h.placeRaw(OWNER, 'solar', 900, 1200)!, // north-east
-      h.placeRaw(OWNER, 'solar', -100, 1600, { rot: 90 })!, // north
-      h.placeRaw(OWNER, 'solar', -1060, 1190)!, // north-west
-      h.placeRaw(OWNER, 'solar', 800, 200)!, // south-east, past the Capital's corner
-      h.placeRaw(OWNER, 'connector', -550, 700)!, // a second relay, west
+      at('turret', 0, -400), // south (a small leaf)
+      at('solar', 900, 350), // north-east
+      at('solar', -100, 750, 90), // north
+      at('solar', -1060, 340), // north-west
+      at('solar', 800, -650), // south-east
+      at('battery', -400, -250), // west (a small leaf)
     ];
-    expect(h.registry.connectionCount(con)).toBe(6); // capital + 4 solars + relay = full
-    const stranded = h.placeRaw(OWNER, 'solar', -800, 200)!; // south-west
+    expect(h.registry.connectionCount(con)).toBe(6); // 4 solars + turret + battery = full (all six sockets)
+    const stranded = at('solar', -220, -950); // south, past the Turret
     h.pulse();
+    expect(stranded).toBeTruthy(); // placed (clear of every filler)
     expect(h.registry.connectionCount(stranded)).toBe(0); // hub at capacity
 
-    // Remove one filler (the north-west one) → a slot frees → the next pulse
+    // Remove one filler (the south Turret, on the face the stranded leaf
+    // looks at) → a socket frees → the next pulse
     // reconnects the stranded leaf.
-    h.placement.remove(OWNER, fillers[2]!);
+    h.placement.remove(OWNER, fillers[0]!);
     h.pulse();
     expect(h.registry.hasConnection(stranded, con)).toBe(true);
   });
@@ -551,8 +546,7 @@ describe('StructureGridSubsystem — construction flow economy', () => {
   beforeEach(() => { h = makeHarness(); });
 
   it('a connector blueprint builds up pulse-by-pulse, debiting the capital', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+    const { cap, con } = deckBase(h);
     const cost = getStructureKind('connector').constructionCost;
     const capRec = h.registry.get(cap)!;
     const conRec = h.registry.get(con)!;
@@ -573,8 +567,7 @@ describe('StructureGridSubsystem — construction flow economy', () => {
   });
 
   it('construction PAUSES when the capital runs dry and RESUMES on refill', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+    const { cap, con } = deckBase(h);
     const capRec = h.registry.get(cap)!;
     const conRec = h.registry.get(con)!;
 
@@ -596,12 +589,11 @@ describe('StructureGridSubsystem — construction flow economy', () => {
   });
 
   it('dead-end: a leaf behind an UNBUILT connector receives nothing until it completes', () => {
-    h.placement.place(OWNER, 'capital', 0, 0);
-    const con = h.placeRaw(OWNER, 'connector', 400, 0)!;
-    const sol = h.placeRaw(OWNER, 'solar', 1050, 0)!;
+    const { con } = deckBase(h);
+    const sol = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
     const conRec = h.registry.get(con)!;
     const solRec = h.registry.get(sol)!;
-    // Solar should hang off the connector (nearest hub), not the capital.
+    // Solar should hang off its plate's anchor connector, not the capital.
     expect(h.registry.hasConnection(sol, con)).toBe(true);
 
     // While the connector is a blueprint, the solar gets zero (can't relay
@@ -626,8 +618,7 @@ describe('StructureGridSubsystem — repair + deconstruction', () => {
   beforeEach(() => { h = makeHarness(); });
 
   it('a damaged BUILT structure repairs over pulses, debiting minerals', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+    const { cap, con } = deckBase(h);
     const conRec = h.registry.get(con)!;
     const capRec = h.registry.get(cap)!;
     // Fast-build the connector.
@@ -645,8 +636,7 @@ describe('StructureGridSubsystem — repair + deconstruction', () => {
   });
 
   it('deconstruction drains progress, returns minerals, and removes the structure', () => {
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+    const { cap, con } = deckBase(h);
     const conRec = h.registry.get(con)!;
     const capRec = h.registry.get(cap)!;
     const pulses = Math.ceil(getStructureKind('connector').constructionCost / CONSTRUCTION_PULSE_AMOUNT);
@@ -665,8 +655,7 @@ describe('StructureGridSubsystem — repair + deconstruction', () => {
     // minerals leave the structure being taken down and go back to the Capital,
     // so each flashed edge's first id (the client's flow source) must be the
     // structure's end, and a construction pulse the Capital's end.
-    const cap = h.placement.place(OWNER, 'capital', 0, 0)!;
-    const con = h.placement.place(OWNER, 'connector', 200, 0)!;
+    const { cap, con } = deckBase(h);
     const pulses = Math.ceil(getStructureKind('connector').constructionCost / CONSTRUCTION_PULSE_AMOUNT);
     let buildEdge: [string, string, string] | undefined;
     for (let i = 0; i < pulses; i++) {
@@ -684,13 +673,12 @@ describe('StructureGridSubsystem — repair + deconstruction', () => {
 
 describe('StructureGridSubsystem — mining (Phase 4)', () => {
   it('a built + powered miner extracts minerals and hauls them to the capital', async () => {
-    // Asteroid at (250,0), within the miner's miningRange.
-    const h = makeHarness({ entityId: 7, x: -500, y: 700 });
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
+    // Asteroid just past the miner, within its miningRange.
+    const h = makeHarness({ entityId: 7, ...ROCK });
+    relayConnector(h); // WS-5: solar + miner route to the Capital via a Connector
     // Solar to offset the miner's power draw (miner consumes 60; cap 50 + solar 120 = 170).
-    const sol = h.placeRaw(OWNER, 'solar', 850, 380)!;
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
+    const sol = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!;
     const capRec = [...h.registry.all()].find((r) => r.kind === 'capital')!;
 
     // Build solar + miner.
@@ -707,10 +695,9 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
 
   it('active power: a miner that overdraws the grid browns out (it drills only on alternate pulses)', () => {
     // Asteroid in range, but no solar → miner draws the grid negative.
-    const h = makeHarness({ entityId: 9, x: -500, y: 700 });
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380); // WS-5: miner routes to the Capital via a Connector (still draws the grid negative → unpowered)
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
+    const h = makeHarness({ entityId: 9, ...ROCK });
+    relayConnector(h); // WS-5: miner routes to the Capital via a Connector (still draws the grid negative → unpowered)
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!;
     // Build the miner (construction itself isn't power-gated).
     for (let i = 0; i < 400; i++) h.pulse();
     const minerRec = h.registry.get(miner)!;
@@ -728,11 +715,10 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     expect(RATE).toBeGreaterThan(0);
     const POOL = 2 * RATE; // exactly two pulses' worth of ore
     // Asteroid in range with a finite pool; capital(+50)+solar(+120)−miner(60) = +110 → powered.
-    const h = makeHarness({ entityId: 7, x: -500, y: 700, resources: POOL });
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
-    const sol = h.placeRaw(OWNER, 'solar', 850, 380)!;
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
+    const h = makeHarness({ entityId: 7, ...ROCK, resources: POOL });
+    relayConnector(h); // WS-5: solar + miner route to the Capital via a Connector
+    const sol = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!;
     // Force solar + miner BUILT (skip the slow construction pulses) so mining
     // starts on a known pulse — otherwise the build-loop tail would mine the
     // small pool before we can observe the draw-down.
@@ -761,11 +747,10 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
   });
 
   it('WS-4/R2.27 Phase 2: a built+powered miner broadcasts a mining beam (mountId drill) on the cadence; targetless does NOT', () => {
-    const h = makeHarness({ entityId: 7, x: -500, y: 700, resources: 1_000_000 }); // plenty of ore
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
-    const sol = h.placeRaw(OWNER, 'solar', 850, 380)!;
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
+    const h = makeHarness({ entityId: 7, ...ROCK, resources: 1_000_000 }); // plenty of ore
+    relayConnector(h); // WS-5: solar + miner route to the Capital via a Connector
+    const sol = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!;
     // Force solar + miner built (capital+50 + solar+120 − miner 60 = +110 → powered).
     for (const [id, kind] of [[sol, 'solar'], [miner, 'miner']] as const) {
       const r = h.registry.get(id)!;
@@ -805,11 +790,10 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
   });
 
   it('WS-4/R2.27 Phase 2: the mining-beam endpoint is the CACHED rock pose — it does NOT re-scan the live asteroid (beam stays pinned as rocks drift)', () => {
-    const h = makeHarness({ entityId: 7, x: -500, y: 700, resources: 1_000_000 });
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380); // WS-5: solar + miner route to the Capital via a Connector
-    const sol = h.placeRaw(OWNER, 'solar', 850, 380)!;
-    const miner = h.placeRaw(OWNER, 'miner', -420, 520)!;
+    const h = makeHarness({ entityId: 7, ...ROCK, resources: 1_000_000 });
+    relayConnector(h); // WS-5: solar + miner route to the Capital via a Connector
+    const sol = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
+    const miner = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!;
     for (const [id, kind] of [[sol, 'solar'], [miner, 'miner']] as const) {
       const r = h.registry.get(id)!;
       r.isConstructed = true;
@@ -818,26 +802,26 @@ describe('StructureGridSubsystem — mining (Phase 4)', () => {
     }
     h.registry.topologyDirty = true;
 
-    // A grid pulse caches the rock's pose (-500, 700) onto the miner.
+    // A grid pulse caches the rock's pose (ROCK) onto the miner.
     h.pulse();
     h.grid.tickMiners(10_000);
     expect(h.beams.length).toBe(1);
-    expect(h.beams[0]!.toX).toBe(-500);
-    expect(h.beams[0]!.toY).toBe(700);
+    expect(h.beams[0]!.toX).toBe(ROCK.x);
+    expect(h.beams[0]!.toY).toBe(ROCK.y);
     expect(h.beams[0]!.targetId).toBe('swarm-7');
 
     // The asteroid's LIVE pose moves, but NO new grid pulse refreshes the cache.
-    // tickMiners must keep broadcasting the CACHED endpoint (-500, 700) — it must
+    // tickMiners must keep broadcasting the CACHED endpoint (ROCK) — it must
     // NOT re-scan the live asteroid. A live re-lookup would make the beam jitter
     // as rocks drift (and here would even find the rock out of range). This is
     // the regression lock for the cached-pose design (guards a future switch
     // from the cached fields back to a per-tick findNearestAsteroid).
-    h.asteroid!.x = 999;
-    h.asteroid!.y = 999;
+    h.asteroid!.x = ROCK.x + 999;
+    h.asteroid!.y = ROCK.y + 999;
     h.grid.tickMiners(10_000 + MINING_BEAM_CADENCE_MS + 1);
     expect(h.beams.length).toBe(2);
-    expect(h.beams[1]!.toX).toBe(-500); // still the cached pose, NOT 999
-    expect(h.beams[1]!.toY).toBe(700);
+    expect(h.beams[1]!.toX).toBe(ROCK.x); // still the cached pose, NOT the moved one
+    expect(h.beams[1]!.toY).toBe(ROCK.y);
     expect(h.beams[1]!.targetId).toBe('swarm-7'); // cached wire id, not rebuilt
   });
 });
@@ -861,14 +845,11 @@ describe('resolveTurretBeam — continuous beam model (playtest 2026-06-10 Issue
 
 describe('StructureGridSubsystem — turrets (Phase 5)', () => {
   it('a built + powered turret fires the beam model — a stream of small hits, not one 600 ms pulse', () => {
-    const drone = { id: 'swarm-3', entityId: 3, x: -130, y: 900 };
+    const drone = { id: 'swarm-3', entityId: 3, x: DRONE_AT.x + 40, y: DRONE_AT.y };
     const h = makeHarness(undefined, drone);
-    h.placement.place(OWNER, 'capital', 0, 0);
-    // Diagonal offset (120,120) so the relay clears the Capital's LOS to BOTH
-    // the close +x solar (150,0) and the +y turret (0,200).
-    relayConnectorRaw(h, 0, 380);
-    const sol = h.placeRaw(OWNER, 'solar', 850, 380)!; // offsets turret draw (15)
-    const turret = h.placeRaw(OWNER, 'turret', -170, 420)!;
+    relayConnector(h);
+    const sol = h.placeRaw(OWNER, 'solar', HEX[2]!.x, HEX[2]!.y)!; // offsets turret draw (15)
+    const turret = h.placeRaw(OWNER, 'turret', TURRET_AT.x, TURRET_AT.y)!;
     for (let i = 0; i < 120; i++) h.pulse();
     expect(h.registry.get(sol)!.isConstructed).toBe(true);
     expect(h.registry.get(turret)!.isConstructed).toBe(true);
@@ -900,12 +881,11 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
   });
 
   it('restyle 2h: a stowed pop-up turret holds fire; deployed or never clipped, it fires', () => {
-    const drone = { id: 'swarm-5', entityId: 5, x: -130, y: 900 };
+    const drone = { id: 'swarm-5', entityId: 5, x: DRONE_AT.x + 40, y: DRONE_AT.y };
     const h = makeHarness(undefined, drone);
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380);
-    h.placeRaw(OWNER, 'solar', 850, 380);
-    const turret = h.placeRaw(OWNER, 'turret', -170, 420)!;
+    relayConnector(h);
+    h.placeRaw(OWNER, 'solar', HEX[2]!.x, HEX[2]!.y);
+    const turret = h.placeRaw(OWNER, 'turret', TURRET_AT.x, TURRET_AT.y)!;
     for (let i = 0; i < 120; i++) h.pulse();
     const rec = h.registry.get(turret)!;
     expect(rec.isConstructed).toBe(true);
@@ -950,16 +930,14 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
   });
 
   it('an UNPOWERED turret does not fire', () => {
-    const drone = { id: 'swarm-4', entityId: 4, x: -130, y: 900 };
+    const drone = { id: 'swarm-4', entityId: 4, x: DRONE_AT.x + 40, y: DRONE_AT.y };
     const h = makeHarness(undefined, drone);
-    h.placement.place(OWNER, 'capital', 0, 0);
-    // WS-5: turret + miner route via a Connector offset on +x (so it clears the
-    // Capital's LOS to both the +y turret and the −y miner).
-    relayConnectorRaw(h, 0, 380);
-    const turret = h.placeRaw(OWNER, 'turret', -170, 420)!;
+    // WS-5: turret + miner route via the site plate's anchor Connector.
+    relayConnector(h);
+    const turret = h.placeRaw(OWNER, 'turret', TURRET_AT.x, TURRET_AT.y)!;
     // No solar: but turret only draws 15; capital 50 − 15 = 35 ≥ 0 → powered.
     // Add a heavy consumer to push the grid negative.
-    const m1 = h.placeRaw(OWNER, 'miner', 420, 520)!; // consumes 60
+    const m1 = h.placeRaw(OWNER, 'miner', MINER_AT.x, MINER_AT.y)!; // consumes 60
     for (let i = 0; i < 400; i++) h.pulse();
     expect(h.registry.get(turret)!.isConstructed).toBe(true);
     expect(h.registry.get(m1)!.isConstructed).toBe(true);
@@ -973,9 +951,8 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
 
   it('a turret with no drone in range fires nothing', () => {
     const h = makeHarness(); // no drone
-    h.placement.place(OWNER, 'capital', 0, 0);
     relayConnector(h); // WS-5: turret routes to the Capital via a Connector
-    const turret = h.placeRaw(OWNER, 'turret', -170, 420)!;
+    const turret = h.placeRaw(OWNER, 'turret', TURRET_AT.x, TURRET_AT.y)!;
     for (let i = 0; i < 120; i++) h.pulse();
     expect(h.registry.get(turret)!.isConstructed).toBe(true);
     h.grid.tickTurrets(10_000);
@@ -984,12 +961,11 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
 
   it('a Bolt Turret fires a dodgeable PROJECTILE on its fireRateMs cadence — no stutter (WS-8 §C)', () => {
     // Drone straight +y of the turret so the bolt velocity is a clean (0, +speed).
-    const drone = { id: 'swarm-7', entityId: 7, x: -210, y: 900 };
+    const drone = { id: 'swarm-7', entityId: 7, ...DRONE_AT };
     const h = makeHarness(undefined, drone);
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 0, 380);
-    h.placeRaw(OWNER, 'solar', 850, 380); // power the grid
-    const bolt = h.placeRaw(OWNER, 'laser_bolt_turret', -210, 420)!;
+    relayConnector(h);
+    h.placeRaw(OWNER, 'solar', HEX[2]!.x, HEX[2]!.y); // power the grid
+    const bolt = h.placeRaw(OWNER, 'laser_bolt_turret', TURRET_AT.x, TURRET_AT.y)!;
     for (let i = 0; i < 120; i++) h.pulse();
     expect(h.registry.get(bolt)!.isConstructed).toBe(true);
 
@@ -1011,7 +987,7 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
     // Aimed at the drone (+y) at the weapon's speed; spawned ahead of the barrel.
     expect(p.vx).toBeCloseTo(0, 3);
     expect(p.vy).toBeCloseTo(speed, 0);
-    expect(p.y).toBeGreaterThan(400); // emerged ahead of the turret toward the drone
+    expect(p.y).toBeGreaterThan(TURRET_AT.y); // emerged ahead of the turret toward the drone
     expect(h.registry.get(bolt)!.turretTargetEntityId).toBe(7);
 
     // After fireRateMs elapses it fires the NEXT bolt (steady cadence, no skipped window).
@@ -1020,12 +996,11 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
   });
 
   it('a Missile Turret launches a homing MISSILE on its slow fireRateMs cadence (WS-8)', () => {
-    const drone = { id: 'swarm-8', entityId: 8, x: 0, y: 800 }; // straight +y, in range (1200)
+    const drone = { id: 'swarm-8', entityId: 8, ...DRONE_AT }; // straight +y, in range (1200)
     const h = makeHarness(undefined, drone);
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnector(h, 120, 120);
-    h.placement.place(OWNER, 'solar', 300, 0); // power the grid (missile turret draws 30)
-    const mt = h.placement.place(OWNER, 'missile_turret', 0, 200)!;
+    relayConnector(h);
+    h.placeRaw(OWNER, 'solar', HEX[2]!.x, HEX[2]!.y); // power the grid (missile turret draws 30)
+    const mt = h.placeRaw(OWNER, 'missile_turret', TURRET_AT.x, TURRET_AT.y)!;
     // Force-build (the FIRE path is under test, not the slow 600-cost construction).
     const rec = h.registry.get(mt)!;
     rec.isConstructed = true;
@@ -1053,12 +1028,11 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
   });
 
   it('P2d: an ammo turret loads a magazine per munition and stops (flagged) when storage runs dry', () => {
-    const drone = { id: 'swarm-8', entityId: 8, x: 0, y: 800 };
+    const drone = { id: 'swarm-8', entityId: 8, ...DRONE_AT };
     const h = makeHarness(undefined, drone);
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnector(h, 120, 120);
-    h.placement.place(OWNER, 'solar', 300, 0);
-    const mt = h.placement.place(OWNER, 'missile_turret', 0, 200)!;
+    relayConnector(h);
+    h.placeRaw(OWNER, 'solar', HEX[2]!.x, HEX[2]!.y);
+    const mt = h.placeRaw(OWNER, 'missile_turret', TURRET_AT.x, TURRET_AT.y)!;
     const rec = h.registry.get(mt)!;
     rec.isConstructed = true;
     rec.constructionProgress = rec.constructionCost;
@@ -1086,9 +1060,8 @@ describe('StructureGridSubsystem — turrets (Phase 5)', () => {
 describe('StructureGridSubsystem — power summary', () => {
   it('a built capital→connector→solar web reports powered + summed netPower', () => {
     const h = makeHarness();
-    h.placement.place(OWNER, 'capital', 0, 0);
-    const con = h.placeRaw(OWNER, 'connector', 400, 0)!;
-    const sol = h.placeRaw(OWNER, 'solar', 1050, 0)!;
+    const { con } = deckBase(h);
+    const sol = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
     // Build connector then solar (drive enough pulses for both).
     for (let i = 0; i < 130; i++) h.pulse(); // connector 80 + solar 480 at 5 a pulse
     expect(h.registry.get(con)!.isConstructed).toBe(true);
@@ -1104,9 +1077,8 @@ describe('StructureGridSubsystem — power summary', () => {
 describe('StructureGridSubsystem — P2e upgrade goods bill', () => {
   function builtSolar() {
     const h = makeHarness();
-    h.placement.place(OWNER, 'capital', 0, 0);
-    relayConnectorRaw(h, 400, 0);
-    const id = h.placeRaw(OWNER, 'solar', 1050, 0)!;
+    relayConnector(h);
+    const id = h.placeRaw(OWNER, 'solar', HEX[0]!.x, HEX[0]!.y)!;
     const rec = h.registry.get(id)!;
     rec.isConstructed = true;
     rec.constructionProgress = rec.constructionCost;

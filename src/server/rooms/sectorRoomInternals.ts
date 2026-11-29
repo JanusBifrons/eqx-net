@@ -27,6 +27,8 @@ export interface SectorRoomInternals {
   /** Room update() calls so far (the AI-pilot cadence; serverTick is the
    *  physics worker's step count and can drift a step or two from it). */
   roomUpdates: number;
+  /** The physics worker's own tick (SAB), live; frozen while the sector sleeps. */
+  workerTick: number;
   /** Ticks the physics worker's catch-up cap dropped (a starved host). */
   droppedTicks: number;
   /** The shield-wall beam block the player/AI fire resolvers call. */

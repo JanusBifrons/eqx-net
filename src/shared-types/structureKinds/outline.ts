@@ -3,6 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
+import { CAPITAL_FORTRESS_PARTS, CAPITAL_FORTRESS_ZONES } from './capitalFortress.js';
 import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
@@ -232,7 +233,8 @@ type BBox = readonly [number, number, number, number];
  *  negates y into game space. `polys`: extra non-box parts, Y-down vertex
  *  lists as `span11.json` `wedges` writes them. `gamePolys`: extra parts as
  *  polygons already in GAME space (Y-up, CCW), e.g. the hex chamber's slanted
- *  walls and towers (`span11.json`, turned flat-top). */
+ *  walls and towers (`span11.json`, turned flat-top), and the Capital's ring
+ *  fortress (`capitalFortress.ts`). */
 interface StructureBShape {
   readonly coreScale?: number | null;
   readonly boxes?: readonly BBox[];
@@ -337,6 +339,9 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // collider (`gateColliderParts`) also reads.
   teleporter: { gamePolys: HEX_CHAMBER_PARTS },
   pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
+  // SCAP, the Capital: the ring fortress (wall, three bastions, three gates,
+  // a hex keep) filling its whole deck plate, no outline core (`capitalFortress.ts`).
+  capital: { gamePolys: CAPITAL_FORTRESS_PARTS, zones: CAPITAL_FORTRESS_ZONES },
 });
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
@@ -364,7 +369,8 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them) and their footprint is the parts' bbox
- *  (`structureFootprintHalf`). The footprint slices flip each kind, with
+ *  (`structureFootprintHalf`), and their physics collider is the parts
+ *  (`structureColliderPolygons`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   // S4, heavy industry + mining.
@@ -373,6 +379,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
+  // SCAP, the Capital's ring fortress.
+  'capital',
   // A-solar, the Solar.
   'solar',
 ]);

@@ -16,7 +16,7 @@
 import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, padPostCenters } from '../../../shared-types/teleport.js';
 import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
-import { structureStyleDrawer } from './structureStyles.js';
+import { styleArtFootprint, structureStyleDrawer } from './structureStyles.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
@@ -86,7 +86,7 @@ export interface StructureVisualOpts {
 
 export function buildStructureVisual(kindId: string, opts: StructureVisualOpts): StructureVisual {
   // Catalogue kinds use the catalogue footprint (the collider's source).
-  const fp = opts.size
+  const fp = opts.size ?? styleArtFootprint(opts.style, kindId)
     ?? (isStructureKindId(kindId) ? getStructureKind(kindId).footprint : { w: 80, h: 80 });
   const rects: RectOp[] = [];
   const lights: LightOp[] = [];

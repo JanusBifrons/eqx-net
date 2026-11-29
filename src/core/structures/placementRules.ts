@@ -15,6 +15,7 @@
 import {
   getStructureKind,
   isConnectorKind,
+  isPlateAnchorKind,
   isStructureKindId,
   isStructureQuarterTurn,
   normaliseStructureQuarterTurn,
@@ -33,6 +34,7 @@ import { plateOverlapsObstacle } from './plateClearance.js';
 import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND } from './deckLinks.js';
 import { isOnDeckCorner, isOnDeckEdgeMid } from '../hex/deckCorners.js';
 import { connectorOnRoadHex, DECK_ROAD_KIND } from './deckGateRoad.js';
+import { structurePlacementParts } from './structureHitParts.js';
 
 /** A circular footprint to test against (a placed structure or the ghost). */
 export interface PlacementFootprint {
@@ -230,7 +232,49 @@ function orientedBoxOverlapsObstacle(bx: number, by: number, hw: number, hh: num
   return false;
 }
 
+/** Does the oriented box (bx, by, ±hw, ±hh turned by `bcos`, `bsin`) overlap
+ *  any convex part placed at (px, py) turned by `pcos`, `psin`? The parts
+ *  are taken into the box's frame, as {@link orientedBoxOverlapsObstacle}
+ *  does. Allocation-free. */
+function orientedBoxHitsParts(
+  bx: number, by: number, hw: number, hh: number, bcos: number, bsin: number,
+  parts: ReadonlyArray<ReadonlyArray<{ readonly x: number; readonly y: number }>>, px: number, py: number, pcos: number, psin: number,
+): boolean {
+  const ox = px - bx, oy = py - by;
+  const lx = ox * bcos + oy * bsin, ly = -ox * bsin + oy * bcos;
+  const cos = pcos * bcos + psin * bsin, sin = psin * bcos - pcos * bsin;
+  for (let p = 0; p < parts.length; p++) {
+    if (boxOverlapsPolygon(0, 0, hw, hh, parts[p]!, lx, ly, cos, sin)) return true;
+  }
+  return false;
+}
+
+/** Narrow phase after two footprint boxes overlap: a kind that places by its
+ *  parts (`structurePlacementParts`: the Capital's ring fortress with its
+ *  yard and gate mouths) overlaps only where the other's box meets one of
+ *  those parts. Both by parts ⇒ both tests must hit (never less strict than
+ *  parts against parts).
+ *  `m*`/`t*` are the two boxes in local half extents + turn. */
+function partsStillOverlap(
+  kindId: string, x: number, y: number, rotDeg: number, mirror: boolean | undefined,
+  mhw: number, mhh: number, mcos: number, msin: number,
+  s: PlacementFootprint, thw: number, thh: number, tcos: number, tsin: number,
+): boolean {
+  const theirs = structurePlacementParts(s.kind, s.mirror);
+  if (theirs !== null) {
+    structureRotationCosSinInto(s.rot, partTurn);
+    if (!orientedBoxHitsParts(x, y, mhw, mhh, mcos, msin, theirs, s.x, s.y, partTurn.cos, partTurn.sin)) return false;
+  }
+  const mine = structurePlacementParts(kindId, mirror);
+  if (mine !== null) {
+    structureRotationCosSinInto(rotDeg, partTurn);
+    if (!orientedBoxHitsParts(s.x, s.y, thw, thh, tcos, tsin, mine, x, y, partTurn.cos, partTurn.sin)) return false;
+  }
+  return true;
+}
+
 const DECK_PLATE: PlateIndex = { i: 0, j: 0 };
+const partTurn = { cos: 1, sin: 0 };
 /** Scratch for {@link placementRejection} (alloc-free, #14). */
 const myExt = { hw: 0, hh: 0 };
 const myLocal = { hw: 0, hh: 0 };
@@ -243,12 +287,13 @@ const DECK_OF: PlateIndex = { i: 0, j: 0 };
 const ON_DECK = 0, NEW_PLATE = 1, OFF_DECK = 2;
 
 /** Where a `kindId` centre at (x, y) stands against `deck.owner`'s deck:
- *  ON_DECK, NEW_PLATE (a connector exactly on the centre of a plate that is
+ *  ON_DECK, NEW_PLATE (a plate-anchor kind, `isPlateAnchorKind`: a connector
+ *  or the Capital, exactly on the centre of a plate that is
  *  not theirs, anywhere: a Deck plate may start a deck in open space; that
  *  plate is left in DECK_PLATE) or OFF_DECK. */
 function deckStanding(kindId: string, x: number, y: number, deck: PlacementDeck): number {
   if (deck.plates.plateAtWorld(deck.owner, x, y) || fenceTouchesDeck(kindId, x, y, deck)) return ON_DECK;
-  if (!isConnectorKind(kindId) || !plateCentreAtWorldInto(x, y, DECK_PLATE)) return OFF_DECK;
+  if (!isPlateAnchorKind(kindId) || !plateCentreAtWorldInto(x, y, DECK_PLATE)) return OFF_DECK;
   return NEW_PLATE;
 }
 
@@ -349,9 +394,10 @@ export function placementRejection(
       tcos = theirTurn.cos; tsin = theirTurn.sin;
     }
     if (roadMeetsConnector(kindId, x, y, hw, hh, s, shw, shh)) return 'overlap-structure';
-    if (turned || theirTurned) {
-      if (orientedBoxesOverlap(s.x, s.y, thw, thh, tcos, tsin, x, y, mhw, mhh, mcos, msin)) return 'overlap-structure';
-    } else if (boxesOverlap(s.x, s.y, shw, shh, x, y, hw, hh)) return 'overlap-structure';
+    const boxHit = turned || theirTurned
+      ? orientedBoxesOverlap(s.x, s.y, thw, thh, tcos, tsin, x, y, mhw, mhh, mcos, msin)
+      : boxesOverlap(s.x, s.y, shw, shh, x, y, hw, hh);
+    if (boxHit && partsStillOverlap(kindId, x, y, rotDeg, mirror, mhw, mhh, mcos, msin, s, thw, thh, tcos, tsin)) return 'overlap-structure';
     const theirs = keepClearBox(s.kind, s.x, s.y, s.rot, s.mirror);
     if (theirs !== null) {
       if (turned || theirs.sin !== 0) {

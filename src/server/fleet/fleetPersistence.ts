@@ -5,8 +5,8 @@
  * Persisted (in the sector snapshot, beside each lingering hull): the standing
  * MODE with its data (guard post / patrol route / escort id / retreat point),
  * the STANCE, and SQUAD membership (`squads[]`: id, owner, leader, members,
- * squad mode). Squads fly as a loose pack (RTS Part B slice 10): a squad
- * saved before then carries a formation `shape`, which hydrate ignores. Direct orders (move / attack) are NOT persisted: an
+ * squad mode, formation `shape`: formations F2b; absent or unknown = the
+ * default, so an older save loads as a wedge). Direct orders (move / attack) are NOT persisted: an
  * order is a one-off the owner gave at a moment that has passed.
  *
  * Every field is OPTIONAL in the snapshot (additive, no schema-version bump):
@@ -15,8 +15,11 @@
  * then re-checks ownership and escort targets like a live `set_mode`.
  */
 import { z } from 'zod';
-import { FleetModeSchema, FleetStanceSchema } from '../../shared-types/messages/clientMessages.js';
-import { FLEET_ROUTE_MAX, type FleetMode, type FleetStance } from '../../shared-types/messages/fleetStatusMessages.js';
+import { FleetFormationShapeSchema, FleetModeSchema, FleetStanceSchema } from '../../shared-types/messages/clientMessages.js';
+import {
+  FLEET_ROUTE_MAX, type FleetFormationShape, type FleetMode, type FleetStance,
+} from '../../shared-types/messages/fleetStatusMessages.js';
+import type { FleetModeData } from './fleetShipOrders.js';
 
 /** Saved mode parameters (the `set_mode` fields that describe a standing job). */
 export interface FleetSavedModeData {
@@ -44,6 +47,8 @@ export interface FleetSavedSquad {
   /** The squad-wide standing mode, when one was given. */
   mode?: FleetMode;
   modeData?: FleetSavedModeData;
+  /** The formation its followers hold (formations F2b); absent = the default. */
+  shape?: FleetFormationShape;
 }
 
 const Finite = z.number().refine(Number.isFinite);
@@ -61,7 +66,8 @@ const SquadSchema = z.object({
   ownerId: Id,
   leaderId: Id,
   memberIds: z.array(Id).max(64),
-  // An old save's formation `shape` (wedge / line / column) is stripped.
+  // An unknown shape (a value older saves used, e.g. 'line') loads as the default.
+  shape: FleetFormationShapeSchema.optional().catch(undefined),
   mode: FleetModeSchema.optional(),
   modeData: ModeDataSchema.optional(),
 });
@@ -86,4 +92,13 @@ export function parseSavedStance(raw: unknown): FleetStance | null {
 export function parseSavedSquad(raw: unknown): FleetSavedSquad | null {
   const s = SquadSchema.safeParse(raw);
   return s.success ? (s.data as FleetSavedSquad) : null;
+}
+
+/** A JSON-safe copy of squad mode data, or null when empty. */
+export function copyModeData(md: FleetModeData): FleetSavedModeData | null {
+  const out: FleetSavedModeData = {};
+  if (md.x !== undefined && md.y !== undefined) { out.x = md.x; out.y = md.y; }
+  if (md.route !== undefined) out.route = md.route.map((p) => [p[0], p[1]] as [number, number]);
+  if (md.escortId !== undefined) out.escortId = md.escortId;
+  return Object.keys(out).length > 0 ? out : null;
 }

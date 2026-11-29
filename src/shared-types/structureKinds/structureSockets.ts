@@ -30,7 +30,7 @@
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
  *   4b. A kind in `SOCKET_ON_PARTS_HULL` (live option-B parts that fill
- *      their hull: the Shipyard): the edges are those of the parts' outer hull (the shape the
+ *      their hull: the Shipyard, the Solar): the edges are those of the parts' outer hull (the shape the
  *      player sees: a socket on the old core box would face into a part),
  *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
  *      bow, where hulls leave the slipway) gets none on that face.
@@ -201,8 +201,10 @@ export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: n
 /** Kinds whose sockets sit on the outer hull of their live option-B parts
  *  (rule 4b). Only kinds whose parts fill that hull opt in: on a concave
  *  layout (the S4 Miner's arms) the hull bridges empty space and a stud
- *  there would float, so those keep the house-look outline of their core. */
-export const SOCKET_ON_PARTS_HULL: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard']);
+ *  there would float, so those keep the house-look outline of their core.
+ *  The Solar (A-solar) opts in: its wings, inverter and gauge reach past the
+ *  old core box, so a core-outline stud would sit under a wing. */
+export const SOCKET_ON_PARTS_HULL: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'solar']);
 
 /** The edge loop sockets sit on (CCW, game space): the house-look outline, or
  *  for a `SOCKET_ON_PARTS_HULL` kind the outer hull of its parts (rule 4b). */

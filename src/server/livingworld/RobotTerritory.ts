@@ -27,7 +27,7 @@ import { sectorSpace } from '../../shared-types/sectorBounds.js';
 import type { SectorControl, SectorHistorySample, SectorOwner } from '../../shared-types/galaxySnapshot.js';
 import { cargoCapacityForMaxHealth, type GoodId } from '../../shared-types/goods.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
-import type { Bus } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import {
   CONTROL_MAX,
   challengerOf,
@@ -142,7 +142,14 @@ export class RobotTerritory {
   private readonly nexusRespawnMs: number;
   private nexus: { sectorKey: string; x: number; y: number; alive: boolean; respawnAtMs: number } | null = null;
   private lastTickMs: number;
-  private readonly subs: Array<{ bus: Bus; fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      if (e.entityId === NEXUS_ID) this.onNexusDestroyed();
+      else if (e.entityId.startsWith(HARVESTER_ID_PREFIX)) this.onHarvesterDestroyed(e.entityId);
+    };
+    bus.on('ENTITY_DESTROYED', fn);
+    return () => { bus.off('ENTITY_DESTROYED', fn); };
+  });
   /** One sector's presence (reused; the meter reads it synchronously). */
   private readonly presence = new Map<string, SidePresence>();
   private readonly presencePool: SidePresence[] = [];
@@ -155,6 +162,11 @@ export class RobotTerritory {
   private readonly flippedAtMs = new Map<string, number>();
   /** Galaxy feed — an hour of control per sector, one sample a minute. */
   private readonly controlHistory: SectorControlHistory;
+  /** The robots per sector, read once per control tick (cold-sectors C2): the
+   *  count walks every robot, so reading it per sector made the tick and the
+   *  galaxy feed O(sectors x robots). Callers between ticks see the last
+   *  tick's counts (at most one control tick old). */
+  private robotCountsNow: ReadonlyMap<string, number> | null = null;
 
   constructor(
     private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
@@ -174,23 +186,21 @@ export class RobotTerritory {
   }
 
   start(): void {
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        if (e.entityId === NEXUS_ID) this.onNexusDestroyed();
-        else if (e.entityId.startsWith(HARVESTER_ID_PREFIX)) this.onHarvesterDestroyed(e.entityId);
-      };
-      bus.on('ENTITY_DESTROYED', fn);
-      this.subs.push({ bus, fn });
-    }
+    this.busSubs.start(this.rooms);
     this.placeNexus(this.opts.nexusSector ?? this.pickNexusSector(null));
     setActiveTerritory(this);
   }
 
   stop(): void {
-    for (const s of this.subs) s.bus.off('ENTITY_DESTROYED', s.fn);
-    this.subs.length = 0;
+    this.busSubs.stop();
     if (activeTerritory === this) setActiveTerritory(null);
+  }
+
+  /** A room joined the sector room list under `sectorKey` (the dev reset
+   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
+  roomJoined(sectorKey: string): void {
+    const room = this.rooms.get(sectorKey);
+    if (room) this.busSubs.add(sectorKey, room);
   }
 
   // ── Hooks ───────────────────────────────────────────────────────────────
@@ -251,6 +261,7 @@ export class RobotTerritory {
       this.placeNexus(n.sectorKey);
     }
     this.harvesterStep(nowMs);
+    this.robotCountsNow = this.robotCounts();
     const dt = nowMs - this.lastTickMs;
     this.lastTickMs = nowMs;
     for (const key of this.rooms.keys()) {
@@ -347,7 +358,7 @@ export class RobotTerritory {
   }
 
   private presenceOf(sectorKey: string, counts: SectorLiveCounts | undefined): ReadonlyMap<string, SidePresence> {
-    const robots = this.robotCounts().get(sectorKey) ?? 0;
+    const robots = (this.robotCountsNow ??= this.robotCounts()).get(sectorKey) ?? 0;
     const nexus = this.nexus !== null && this.nexus.alive && this.nexus.sectorKey === sectorKey;
     fillSectorPresence(this.presence, this.presencePool, counts?.byFaction, robots, nexus);
     return this.presence;

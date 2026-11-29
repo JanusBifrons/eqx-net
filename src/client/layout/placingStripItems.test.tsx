@@ -121,7 +121,7 @@ describe('placing tools as do-hexes', () => {
     act(() => { useUIStore.setState({ placementKind: 'solar' }); });
     mount();
     expect(screen.queryByTestId('placement-build')).toBeNull();
-    act(() => { addPlannedPlacement('solar', 0, 0, 0, false, false); addPlannedPlacement('solar', 5000, 0, 0, false, false); });
+    act(() => { addPlannedPlacement('solar', 0, 0, 0, false); addPlannedPlacement('solar', 5000, 0, 0, false); });
     // Owner 2026-11-27: Build is a hex too (the left strip draws nothing), with a count badge.
     expect(hexIds()).toEqual(['placement-confirm', 'placement-rotate', 'placement-kind', 'placement-mirror', 'placement-build', 'placement-cancel']);
     expect(screen.queryByTestId('left-strip')).toBeNull();
@@ -137,7 +137,7 @@ describe('placing tools as do-hexes', () => {
   });
 
   it('a place-once kind ends placing with its building planned: Build and ✕ stay', () => {
-    act(() => { useUIStore.setState({ placementKind: null }); addPlannedPlacement('capital', 0, 0, 0, false, false); });
+    act(() => { useUIStore.setState({ placementKind: null }); addPlannedPlacement('capital', 0, 0, 0, false); });
     mount();
     expect(hexIds()).toEqual(['placement-build', 'placement-cancel']);
     expect(screen.queryByTestId('left-strip')).toBeNull();
@@ -192,13 +192,13 @@ describe('placing tools as do-hexes', () => {
     expect(tool('placement-confirm').disabled).toBe(false);
   });
 
-  it('Rotate turns a quarter turn; Mirror flips and shows pressed; neither places', () => {
+  it('Rotate turns one step (30° for a solar); Mirror flips and shows pressed; neither places', () => {
     setPlacementRotationDeg(0);
     setPlacementMirror(false);
     act(() => { useUIStore.setState({ placementKind: 'solar' }); });
     mount();
     fireEvent.click(tool('placement-rotate'));
-    expect(getPlacementRotationDeg()).toBe(90);
+    expect(getPlacementRotationDeg()).toBe(30);
     expect(tool('placement-mirror').dataset.lit).toBe('false');
     fireEvent.click(tool('placement-mirror'));
     expect(getPlacementMirror()).toBe(true);
@@ -240,12 +240,12 @@ describe('placing tools as do-hexes', () => {
     expect(screen.getByTestId('build-kinds')).toHaveAttribute('data-category', 'economy');
   });
 
-  it('a fence post on a deck adds Gate, which switches post <-> gate (edge feel P3); no Rotate / Mirror (the run lines itself up)', () => {
-    act(() => { useUIStore.setState({ placementKind: 'shield_pylon', deck: true }); });
+  it('a fence post adds Gate, which switches post <-> gate (edge feel P3); no Rotate / Mirror (the run lines itself up)', () => {
+    act(() => { useUIStore.setState({ placementKind: 'shield_pylon' }); });
     mount();
     expect(hexIds()).toEqual(['placement-confirm', 'placement-kind', 'placement-gate', 'placement-cancel']);
     expect(tool('placement-gate').getAttribute('aria-label')).toBe('Gate');
-    act(() => { addPlannedPlacement('shield_pylon', 0, 0, 0, false, true); });
+    act(() => { addPlannedPlacement('shield_pylon', 0, 0, 0, false); });
     expect(hexIds()).toEqual(['placement-confirm', 'placement-kind', 'placement-gate', 'placement-build', 'placement-cancel']);
     expect(cellOf('placement-cancel')).toBe('4');
     // Build sits in the bottom row here: its badge must draw over the hex above it, so its cell paints last.
@@ -260,16 +260,14 @@ describe('placing tools as do-hexes', () => {
   });
 
   it('a road has no Rotate or Mirror: it lines itself up', () => {
-    act(() => { useUIStore.setState({ placementKind: 'road', deck: true }); });
+    act(() => { useUIStore.setState({ placementKind: 'road' }); });
     mount();
     expect(hexIds()).toEqual(['placement-confirm', 'placement-kind', 'placement-cancel']);
   });
 
-  it('no Gate off a deck room or for other kinds', () => {
-    act(() => { useUIStore.setState({ placementKind: 'shield_pylon', deck: false }); });
+  it('no Gate for other kinds', () => {
+    act(() => { useUIStore.setState({ placementKind: 'solar' }); });
     mount();
-    expect(screen.queryByTestId('placement-gate')).toBeNull();
-    act(() => { useUIStore.setState({ placementKind: 'solar', deck: true }); });
     expect(screen.queryByTestId('placement-gate')).toBeNull();
   });
 });

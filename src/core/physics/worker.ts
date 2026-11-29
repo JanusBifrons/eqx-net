@@ -33,6 +33,7 @@ import { decodeAiInputBits } from '../contracts/IAiBehaviour.js';
 import { tickInputQueue, type QueuedInput } from './inputQueue.js';
 import { drainContacts } from './contactDrain.js';
 import { advanceSchedule, tickPeriodMs, type CatchUpResult } from './catchUp.js';
+import { createTickPump } from './tickPump.js';
 import { WakeCensus, WAKE_CENSUS_EVERY_TICKS } from './wakeCensus.js';
 import { rigById } from '../articulation/rigCatalogue.js';
 import { SLEEP_HYSTERESIS_TICKS, spawnAsleep } from './sleepHysteresis.js';
@@ -81,8 +82,9 @@ const CONTACT_FORCE_FLOOR = 200;
 interface WorldHandle {
   handle(cmd: WorkerCommand): void;
   /** Step once if this world's next tick is due at `now` (wall ms), on its own
-   *  schedule (60 × its game speed per wall second). Returns whether it stepped. */
-  pump(now: number): boolean;
+   *  schedule (60 × its game speed per wall second). */
+  /** Step if due; return the wall ms the next step is due (shared tick pump). */
+  pump(now: number): number;
   dispose(): void;
   /** The WORLD_FAILED report for this world after a throw (worldFailure.ts). */
   failure(worldId: number, phase: 'step' | 'command', err: unknown): WorldFailedMsg;
@@ -100,7 +102,7 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
   // This world's tick schedule (time scale stream): 60 × its game speed per
   // wall second, set by SET_TIME_SCALE. Pumped by the worker loop.
   let tickMs = tickPeriodMs(1);
-  let nextTickAt = performance.now();
+  let nextTickAt = performance.now(), paused = false;
   const schedule: CatchUpResult = { nextTickAt, dropped: 0 };
 
   const physics = await PhysicsWorld.create();
@@ -294,6 +296,7 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
         }
         break;
       }
+      case 'SET_PAUSED': paused = cmd.paused; if (!paused) nextTickAt = performance.now(); break;
       case 'SET_TIME_SCALE': {
         tickMs = tickPeriodMs(cmd.scale);
         break;
@@ -641,8 +644,9 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
 
   return {
     handle,
-    pump: (now: number): boolean => {
-      if (now < nextTickAt) return false;
+    pump: (now: number): number => {
+      if (paused) return Number.POSITIVE_INFINITY;
+      if (now < nextTickAt) return nextTickAt;
       step();
       // Catch-up cap: more than 5 ticks behind (a GC pause, a starved host) jumps
       // to "now" instead of replaying a backlog; the skipped ticks are counted.
@@ -651,7 +655,7 @@ async function createWorld(sab: SharedArrayBuffer, post: (msg: { type: string; [
       if (schedule.dropped > 0) {
         u32[WORKER_DROPPED_TICKS_IDX] = ((u32[WORKER_DROPPED_TICKS_IDX] ?? 0) + schedule.dropped) >>> 0;
       }
-      return true;
+      return nextTickAt;
     },
     dispose: () => {
       eventQueue.free();
@@ -716,27 +720,22 @@ async function main(): Promise<void> {
   }
 
   // Hi-res tick loop: `setInterval(16.67)` quantises to ~31 ms on Windows.
-  // `setImmediate` on tick-due frames drains a backlog in one turn; otherwise
-  // `setTimeout(loop, 1)` yields (libuv runs the timer at 1 ms resolution).
+  // The shared tick pump (tickPump.ts) runs again at once while a step is
+  // due (drains a backlog in one turn), else sleeps on a 1 ms timer: the old
+  // unconditional `setImmediate` busy-poll burned ~100 % of a core per worker.
+  // Infinite late tolerance = always sleep when nothing is due (as before).
   // Each world steps on its OWN schedule (60 x its sector game speed).
-  let now = 0, stepped = false;
-  const pumpOne = (w: WorldHandle, id: number): void => { try { if (w.pump(now)) stepped = true; } catch (err) { drop(id, w, 'step', err); } };
-  const loop = (): void => {
-    now = performance.now();
-    stepped = false;
-    worlds.forEach(pumpOne);
-    if (stepped) {
-      // After stepping, drain any further backlog in the same event-loop
-      // turn before yielding.
-      setImmediate(loop);
-    } else {
-      // Nothing due — yield the CPU. Replaces the unconditional
-      // `setImmediate(loop)` busy-poll that was burning ~100 % of one core
-      // per worker (×7 sectors = ~700 % parent-process CPU at idle).
-      setTimeout(loop, 1);
-    }
+  let now = 0, earliest = Number.POSITIVE_INFINITY;
+  const pumpOne = (w: WorldHandle, id: number): void => {
+    try { const due = w.pump(now); if (due < earliest) earliest = due; } catch (err) { drop(id, w, 'step', err); }
   };
-  loop();
+  const tickPump = createTickPump({
+    now: () => performance.now(),
+    sleep: (cb, ms) => { setTimeout(cb, ms); },
+    yieldTurn: (cb) => { setImmediate(cb); },
+  }, { lateToleranceMs: Number.POSITIVE_INFINITY });
+  tickPump.add({ pump: (t) => { now = t; earliest = Number.POSITIVE_INFINITY; worlds.forEach(pumpOne); return earliest; } });
+  tickPump.start();
 }
 
 main().catch((err: unknown) => {

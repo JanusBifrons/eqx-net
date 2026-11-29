@@ -15,7 +15,7 @@ import type { HunterBotPool } from './HunterBotPool.js';
 import type { SquadPool } from './SquadPool.js';
 
 export interface GalaxyStatsViewDeps {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   pool: HunterBotPool;
   squadPool: SquadPool;
   /** The director's hooks object (mutated in place by `setHooks`, so read live). */
@@ -29,7 +29,7 @@ export interface GalaxyStatsViewDeps {
 }
 
 export class GalaxyStatsView {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly pool: HunterBotPool;
   private readonly squadPool: SquadPool;
   private readonly hooks: GalaxyStatsViewDeps['hooks'];

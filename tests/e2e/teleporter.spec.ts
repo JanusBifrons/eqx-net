@@ -1,10 +1,10 @@
 /**
  * v4 T1 — teleporters through the real UI. The `teleport-test` room seeds a
- * powered Capital (50 alloy) with a teleporter on each side, already paired,
+ * powered Capital (50 alloy) and two teleporters on the deck, already paired,
  * owned by a fixed id this test joins as. Cycles run 10× fast and the grid
  * pulses every 100 ms (bespoke triggers), so the whole flow takes seconds.
  *
- * Select the west teleporter → its panel shows it paired → wait for the
+ * Select the `from` teleporter → its panel shows it paired → wait for the
  * capacitor → load 10 alloy onto the pad → Fire → the cycle runs and the pad
  * empties (its hold swapped to the partner, which unloads into storage).
  * The teleporters are chambers (redesign T1–T3): CLOSING lasts until both
@@ -14,9 +14,13 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_BASE_URL } from './helpers/ports';
+import { TELEPORT_TEST } from '../../src/server/rooms/teleportTestLayout';
 
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
 const OWNER = 'face0000-0000-4000-8000-000000000002';
+const { from: FROM, to: TO, rider: RIDER, fromSelect: SELECT, ownerSpawn: OWNER_AT } = TELEPORT_TEST;
+/** Ships this close to a pad's centre are on it (its floor is ~590 u across). */
+const ON_PAD = 600;
 
 type EqxWindow = { __eqxSelectAtWorld?: (x: number, y: number) => string | null };
 
@@ -27,14 +31,14 @@ test('pair, charge, load and fire a teleporter from the inspector', async ({ bro
     try { localStorage.setItem('eqxPlayerId', pid as string); } catch { /* ignore */ }
   }, OWNER);
   const page = await ctx.newPage();
-  await page.goto(`${BASE_URL}?room=teleport-test&testId=${randomUUID()}&worker=0&spawnX=0&spawnY=900`);
+  await page.goto(`${BASE_URL}?room=teleport-test&testId=${randomUUID()}&worker=0&spawnX=${OWNER_AT.x}&spawnY=${OWNER_AT.y}`);
   await page.waitForFunction(
     () => (document.querySelector('[data-testid="game-surface"]')?.getAttribute('data-local-player-id') ?? '') !== '', undefined,
     { timeout: 90_000 },
   );
 
-  // Select the west teleporter; its panel is in the Details panel.
-  await expect.poll(() => page.evaluate(() => (window as unknown as EqxWindow).__eqxSelectAtWorld?.(-1300, 0) ?? null), { timeout: 10_000 }).not.toBeNull();
+  // Select the `from` teleporter; its panel is in the Details panel.
+  await expect.poll(() => page.evaluate((p) => (window as unknown as EqxWindow).__eqxSelectAtWorld?.(p.x, p.y) ?? null, FROM), { timeout: 10_000 }).not.toBeNull();
   await page.getByTestId('left-strip-details').click(); // its section is in the Details panel (strip Details)
   const panel = page.getByTestId('tp-panel');
   await expect(panel).toBeVisible({ timeout: 10_000 });
@@ -60,8 +64,8 @@ test('pair, charge, load and fire a teleporter from the inspector', async ({ bro
 });
 
 /**
- * v4 T2 — the pilot rides. Spawn ON the west pad, fire it: the doors-closing
- * warning shows, the ship arrives on the east pad (x ≈ +1300), and it stays
+ * v4 T2 — the pilot rides. Spawn ON the `from` pad, fire it: the doors-closing
+ * warning shows, the ship arrives on the `to` pad, and it stays
  * there (the client re-seeds its prediction at the new pose; no snap back).
  * Redesign T3: the pad is a walled chamber whose blast doors rest open and
  * shut (at door speed, not the cycle's scale) before the jump; the client
@@ -74,37 +78,39 @@ test('a pilot on the pad is warned, rides the jump, and stays on the far pad', a
     try { localStorage.setItem('eqxPlayerId', pid as string); } catch { /* ignore */ }
   }, OWNER);
   const page = await ctx.newPage();
-  await page.goto(`${BASE_URL}?room=teleport-test&testId=${randomUUID()}&worker=0&spawnX=-1300&spawnY=-60`);
+  await page.goto(`${BASE_URL}?room=teleport-test&testId=${randomUUID()}&worker=0&spawnX=${RIDER.x}&spawnY=${RIDER.y}`);
   await page.waitForFunction(
     () => (document.querySelector('[data-testid="game-surface"]')?.getAttribute('data-local-player-id') ?? '') !== '', undefined,
     { timeout: 90_000 },
   );
-  const shipX = (): Promise<number> => page.evaluate(() => {
-    const m = (window as unknown as { __eqxClient?: { mirror?: { localPlayerId?: string; ships: Map<string, { x: number }> } } }).__eqxClient?.mirror;
-    return m?.localPlayerId ? (m.ships.get(m.localPlayerId)?.x ?? NaN) : NaN;
-  });
-  await expect.poll(shipX, { timeout: 10_000 }).toBeLessThan(-900);
-  // Redesign T3 — the west pad's blast doors as the client decoded them from
+  /** The local ship's distance from pad `p`'s centre. */
+  const padGap = (p: { x: number; y: number }): Promise<number> => page.evaluate((c) => {
+    const m = (window as unknown as { __eqxClient?: { mirror?: { localPlayerId?: string; ships: Map<string, { x: number; y: number }> } } }).__eqxClient?.mirror;
+    const s = m?.localPlayerId ? m.ships.get(m.localPlayerId) : undefined;
+    return s ? Math.hypot(s.x - c.x, s.y - c.y) : NaN;
+  }, { x: p.x, y: p.y });
+  await expect.poll(() => padGap(FROM), { timeout: 10_000 }).toBeLessThan(ON_PAD);
+  // Redesign T3 — the `from` pad's blast doors as the client decoded them from
   // its room row ('open' / 'closing' / 'opening'; '' = no door decoded).
-  const westDoors = (): Promise<string> => page.evaluate(() => {
+  const fromDoors = (): Promise<string> => page.evaluate((c) => {
     type Seg = { dir: number; level: number };
     const m = (window as unknown as { __eqxClient?: { mirror?: {
-      structures?: Map<number, { doorA?: Seg }>; swarm?: Map<number, { x: number; shipKind?: string }>;
+      structures?: Map<number, { doorA?: Seg }>; swarm?: Map<number, { x: number; y: number; shipKind?: string }>;
     } } }).__eqxClient?.mirror;
     if (!m?.structures || !m.swarm) return '';
     for (const [id, e] of m.swarm) {
-      if (e.shipKind !== 'teleporter' || e.x > 0) continue;
+      if (e.shipKind !== 'teleporter' || Math.hypot(e.x - c.x, e.y - c.y) > 50) continue;
       const d = m.structures.get(id)?.doorA;
       if (d === undefined) return '';
       if (d.dir < 0) return 'closing';
       return d.level > 0 ? 'opening' : 'open';
     }
     return '';
-  });
+  }, { x: FROM.x, y: FROM.y });
   // At rest the chamber stands open (the ship spawned inside it).
-  await expect.poll(westDoors, { timeout: 10_000 }).toBe('open');
+  await expect.poll(fromDoors, { timeout: 10_000 }).toBe('open');
 
-  await expect.poll(() => page.evaluate(() => (window as unknown as EqxWindow).__eqxSelectAtWorld?.(-1300, 250) ?? null), { timeout: 10_000 }).not.toBeNull();
+  await expect.poll(() => page.evaluate((p) => (window as unknown as EqxWindow).__eqxSelectAtWorld?.(p.x, p.y) ?? null, SELECT), { timeout: 10_000 }).not.toBeNull();
   await page.getByTestId('left-strip-details').click(); // its section is in the Details panel (strip Details)
   const panel = page.getByTestId('tp-panel');
   await expect(panel).toHaveAttribute('data-charge-pct', '100', { timeout: 30_000 });
@@ -112,18 +118,18 @@ test('a pilot on the pad is warned, rides the jump, and stays on the far pad', a
 
   await expect(page.getByTestId('teleport-warning')).toBeVisible({ timeout: 5_000 });
   // The doors shut on the pilot (real door travel: CLOSING waits for them).
-  await expect.poll(westDoors, { timeout: 5_000 }).toBe('closing');
-  await expect.poll(shipX, { timeout: 10_000 }).toBeGreaterThan(900);
-  // It stays: sample for a second, never back on the west side.
+  await expect.poll(fromDoors, { timeout: 5_000 }).toBe('closing');
+  await expect.poll(() => padGap(TO), { timeout: 10_000 }).toBeLessThan(ON_PAD);
+  // It stays: sample for a second, never back on the `from` pad.
   for (let i = 0; i < 10; i++) {
-    expect(await shipX()).toBeGreaterThan(900);
+    expect(await padGap(TO)).toBeLessThan(ON_PAD);
     await page.waitForTimeout(100);
   }
   await ctx.close();
 });
 
 /**
- * v4 T4 — tolls. The owner sets a toll on the west pad from the inspector; a
+ * v4 T4 — tolls. The owner sets a toll on the `from` pad from the inspector; a
  * rider (another pilot, with credits) on that pad is offered it when the pad
  * arms, pays, and their wallet goes down.
  *
@@ -140,19 +146,19 @@ test('a rider is offered the owner’s toll and pays it', async ({ browser }) =>
     try { localStorage.setItem('eqxPlayerId', pid as string); } catch { /* ignore */ }
   }, OWNER);
   const owner = await ownerCtx.newPage();
-  await owner.goto(`${BASE_URL}?room=teleport-toll-test&testId=${testId}&worker=0&spawnX=0&spawnY=650`);
+  await owner.goto(`${BASE_URL}?room=teleport-toll-test&testId=${testId}&worker=0&spawnX=${OWNER_AT.x}&spawnY=${OWNER_AT.y}`);
   await owner.waitForFunction(
     () => (document.querySelector('[data-testid="game-surface"]')?.getAttribute('data-local-player-id') ?? '') !== '', undefined,
     { timeout: 90_000 },
   );
-  await expect.poll(() => owner.evaluate(() => (window as unknown as EqxWindow).__eqxSelectAtWorld?.(-1300, 250) ?? null), { timeout: 10_000 }).not.toBeNull();
+  await expect.poll(() => owner.evaluate((p) => (window as unknown as EqxWindow).__eqxSelectAtWorld?.(p.x, p.y) ?? null, SELECT), { timeout: 10_000 }).not.toBeNull();
   await owner.getByTestId('left-strip-details').click(); // its section is in the Details panel (strip Details)
   await expect(owner.getByTestId('tp-panel')).toBeVisible({ timeout: 10_000 });
   await owner.getByTestId('tp-toll').selectOption('50');
 
   const riderCtx = await browser.newContext();
   const rider = await riderCtx.newPage();
-  await rider.goto(`${BASE_URL}?room=teleport-toll-test&testId=${testId}&spawnX=-1300&spawnY=-60&initialWallet=1000`);
+  await rider.goto(`${BASE_URL}?room=teleport-toll-test&testId=${testId}&spawnX=${RIDER.x}&spawnY=${RIDER.y}&initialWallet=1000`);
   await rider.waitForFunction(
     () => (document.querySelector('[data-testid="game-surface"]')?.getAttribute('data-local-player-id') ?? '') !== '', undefined,
     { timeout: 90_000 },

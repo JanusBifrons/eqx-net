@@ -132,6 +132,9 @@ function phoneGate(): Plugin {
 
 export default defineConfig({
   root: 'src/client',
+  // Dep cache per worktree, not in node_modules: a seeded worktree's node_modules
+  // is a junction shared with others (docs/ops/agent-workflow.md#conductor-installs).
+  cacheDir: path.resolve(__dirname, '.vite'),
   publicDir: path.resolve(__dirname, 'public'),
   resolve: {
     alias: {

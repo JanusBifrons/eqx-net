@@ -10,6 +10,9 @@ import type { GridObstacle } from './Grid.js';
 const CAP = getStructureKind('capital').footprint; // 560×560
 const SOLAR = structureFootprintHalf('solar'); // half 500×440
 const capitalAt = (x: number, y: number) => ({ x, y, radius: getStructureKind('capital').radius, halfW: CAP.w / 2, halfH: CAP.h / 2 });
+// A square box kind PLACED by its box (structure shapes SCAP: the Capital now
+// places by its ring-fortress parts, so it no longer serves): half 260.
+const SQUARE = 'coastal_barbette_16in';
 
 describe('placementRules — canPlaceStructureAt / placementRejection (rotated footprint boxes)', () => {
   it('is legal on empty ground (no structures, no obstacles)', () => {
@@ -37,18 +40,18 @@ describe('placementRules — canPlaceStructureAt / placementRejection (rotated f
 
   it('rejects overlapping an ASTEROID obstacle (box vs circle)', () => {
     const obstacles: GridObstacle[] = [{ x: 0, y: 0, radius: 120 }];
-    expect(placementRejection('capital', 0, 0, [], obstacles)).toBe('overlap-obstacle');
-    expect(canPlaceStructureAt('capital', 0, 0, [], obstacles)).toBe(false);
-    // Capital edge at 400 − 280 = 120 from the rock centre → just touching → legal.
-    expect(placementRejection('capital', 400, 0, [], obstacles)).toBeNull();
-    expect(placementRejection('capital', 399, 0, [], obstacles)).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 0, 0, [], obstacles)).toBe('overlap-obstacle');
+    expect(canPlaceStructureAt(SQUARE, 0, 0, [], obstacles)).toBe(false);
+    // Box edge at 380 − 260 = 120 from the rock centre → just touching → legal.
+    expect(placementRejection(SQUARE, 380, 0, [], obstacles)).toBeNull();
+    expect(placementRejection(SQUARE, 379, 0, [], obstacles)).toBe('overlap-obstacle');
   });
 
   it("a rock in the box's corner gap is legal (box, not bounding circle)", () => {
-    // Rock radius 40 at (330, 330): the Capital box corner is (280, 280),
-    // ~70.7 u away — clear. The bounding circle (radius 396) would have said overlap.
-    const obstacles: GridObstacle[] = [{ x: 330, y: 330, radius: 40 }];
-    expect(placementRejection('capital', 0, 0, [], obstacles)).toBeNull();
+    // Rock radius 50 at (300, 300): the box corner is (260, 260), ~56.6 u
+    // away — clear, though the rock sits inside the box's corner diagonal.
+    const obstacles: GridObstacle[] = [{ x: 300, y: 300, radius: 50 }];
+    expect(placementRejection(SQUARE, 0, 0, [], obstacles)).toBeNull();
   });
 
   it('reports the STRUCTURE overlap first when both overlap (deterministic order)', () => {
@@ -72,48 +75,48 @@ describe('placementRules — obstacle convex parts (narrow phase, C5b)', () => {
   const barRock = (angle = 0): GridObstacle => ({ x: 0, y: 0, radius: Math.hypot(5000, 100), parts: [bar], angle });
 
   it('accepts a footprint inside the bounding circle but clear of the outline', () => {
-    // Capital half 280: at y = 1000 its box is 720 u above the bar, ~4 km inside the circle.
-    expect(placementRejection('capital', 0, 1000, [], [{ x: 0, y: 0, radius: barRock().radius }])).toBe('overlap-obstacle');
-    expect(placementRejection('capital', 0, 1000, [], [barRock()])).toBeNull();
+    // Box half 260: at y = 1000 it is 640 u above the bar, ~4 km inside the circle.
+    expect(placementRejection(SQUARE, 0, 1000, [], [{ x: 0, y: 0, radius: barRock().radius }])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 0, 1000, [], [barRock()])).toBeNull();
   });
 
   it('refuses a footprint that overlaps a part; touching is legal', () => {
-    expect(placementRejection('capital', 0, 300, [], [barRock()])).toBe('overlap-obstacle');
-    expect(placementRejection('capital', 0, 380, [], [barRock()])).toBeNull();
-    expect(placementRejection('capital', 0, 379, [], [barRock()])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 0, 300, [], [barRock()])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 0, 360, [], [barRock()])).toBeNull();
+    expect(placementRejection(SQUARE, 0, 359, [], [barRock()])).toBe('overlap-obstacle');
   });
 
   it('uses the pose angle: the bar turned a quarter blocks the column, not the row', () => {
-    expect(placementRejection('capital', 0, 1000, [], [barRock(Math.PI / 2)])).toBe('overlap-obstacle');
-    expect(placementRejection('capital', 1000, 0, [], [barRock(Math.PI / 2)])).toBeNull();
+    expect(placementRejection(SQUARE, 0, 1000, [], [barRock(Math.PI / 2)])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 1000, 0, [], [barRock(Math.PI / 2)])).toBeNull();
   });
 
   it('tests a slanted edge, not only the parts\' bounding box', () => {
     // Triangle with hypotenuse x + y = 2000: the box near (1300, 1300) is
     // inside the triangle's bounding box but beyond its slanted edge.
     const tri: GridObstacle = { x: 0, y: 0, radius: 2000, parts: [[{ x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 0, y: 2000 }]] };
-    expect(placementRejection('capital', 1300, 1300, [], [tri])).toBeNull();
-    expect(placementRejection('capital', 1200, 1200, [], [tri])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 1300, 1300, [], [tri])).toBeNull();
+    expect(placementRejection(SQUARE, 1200, 1200, [], [tri])).toBe('overlap-obstacle');
   });
 
   it('a footprint over any one of several parts is refused; between them is clear', () => {
     const left = [{ x: -3000, y: -200 }, { x: -2000, y: -200 }, { x: -2000, y: 200 }, { x: -3000, y: 200 }];
     const right = [{ x: 2000, y: -200 }, { x: 3000, y: -200 }, { x: 3000, y: 200 }, { x: 2000, y: 200 }];
     const rock: GridObstacle = { x: 0, y: 0, radius: 3100, parts: [left, right] };
-    expect(placementRejection('capital', 0, 0, [], [rock])).toBeNull();
-    expect(placementRejection('capital', 2400, 0, [], [rock])).toBe('overlap-obstacle');
-    expect(placementRejection('capital', -2400, 0, [], [rock])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 0, 0, [], [rock])).toBeNull();
+    expect(placementRejection(SQUARE, 2400, 0, [], [rock])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, -2400, 0, [], [rock])).toBe('overlap-obstacle');
   });
 
   it('the circle stays the broad phase: nothing outside it is refused', () => {
     // Parts that (wrongly) poke past the radius are cut off by the circle.
-    expect(placementRejection('capital', 4000, 0, [], [{ ...barRock(), radius: 1000 }])).toBeNull();
+    expect(placementRejection(SQUARE, 4000, 0, [], [{ ...barRock(), radius: 1000 }])).toBeNull();
   });
 
   it('an obstacle offset from the origin places its parts relative to its centre', () => {
     const rock: GridObstacle = { x: 10_000, y: -4000, radius: barRock().radius, parts: [bar] };
-    expect(placementRejection('capital', 10_000, -3000, [], [rock])).toBeNull();
-    expect(placementRejection('capital', 10_000, -3700, [], [rock])).toBe('overlap-obstacle');
+    expect(placementRejection(SQUARE, 10_000, -3000, [], [rock])).toBeNull();
+    expect(placementRejection(SQUARE, 10_000, -3700, [], [rock])).toBe('overlap-obstacle');
   });
 });
 

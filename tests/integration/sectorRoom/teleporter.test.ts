@@ -1,6 +1,6 @@
 /**
  * v4 T1 — teleporters in a real room (the teleport-test layout): a powered
- * Capital with a teleporter on each side, paired at seed.
+ * Capital and two teleporters laid on the deck (deck only s5b), paired at seed.
  *
  *  - Spare power fills each capacitor up to the jump's charge (it depends on
  *    distance only), and no further.
@@ -19,15 +19,13 @@ import { EconomyStore } from '../../../src/server/economy/EconomyStore.js';
 import { TradeDirector, type TradeRoom } from '../../../src/server/economy/TradeDirector.js';
 import { setTradeSink } from '../../../src/server/economy/tradeSink.js';
 import { getHoldStore, getPersistence, getWallet } from '../../../src/server/db/PersistenceWorker.js';
+import { TELEPORT_TEST, TELEPORT_TEST_PREBUILT, padPoint } from '../../../src/server/rooms/teleportTestLayout.js';
 
 const OWNER = 'face0000-0000-4000-8000-000000000002';
-const LAYOUT = [
-  { kind: 'capital', x: 0, y: 0 },
-  { kind: 'connector', x: -600, y: 0 },
-  { kind: 'connector', x: 600, y: 0 },
-  { kind: 'teleporter', x: -1300, y: 0 },
-  { kind: 'teleporter', x: 1300, y: 0 },
-];
+const LAYOUT = TELEPORT_TEST_PREBUILT;
+const { from: PAD_A, to: PAD_B, rider: ON_A, spawn: SPAWN } = TELEPORT_TEST;
+/** Distance from a pose to a pad's centre. */
+const gapTo = (p: { x: number; y: number }, pad: { x: number; y: number }): number => Math.hypot(p.x - pad.x, p.y - pad.y);
 
 describe('SectorRoom integration — teleporters (v4 T1)', () => {
   let harness: SectorTestHarness;
@@ -46,8 +44,8 @@ describe('SectorRoom integration — teleporters (v4 T1)', () => {
       prebuiltStorageGoods: { alloy: 50 },
       pairTeleporters: true,
       teleportCycleScale: 0.01,
-      defaultSpawnX: 0,
-      defaultSpawnY: 900,
+      defaultSpawnX: SPAWN.x,
+      defaultSpawnY: SPAWN.y,
     } as never);
     const client = await harness.connectActive(OWNER);
     const internals = harness.getServerRoom()!._internals;
@@ -138,17 +136,17 @@ describe('SectorRoom integration — ships ride the swap (v4 T2)', () => {
       sectorKey: 'teleport-test', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: LAYOUT, prebuiltStructuresOwner: OWNER, pairTeleporters: true,
       teleportCycleScale: 0.01, peacefulDrones: true,
-      scenarioDrones: [{ x: 1300, y: 100 }],
-      defaultSpawnX: 0, defaultSpawnY: 900,
+      scenarioDrones: [padPoint(PAD_B, 0, 100)],
+      defaultSpawnX: SPAWN.x, defaultSpawnY: SPAWN.y,
     } as never);
-    const client = await harness.connectActive(OWNER, { shipKind: 'fighter', spawnX: -1300, spawnY: -50 });
+    const client = await harness.connectActive(OWNER, { shipKind: 'fighter', spawnX: ON_A.x, spawnY: ON_A.y });
     const internals = harness.getServerRoom()!._internals;
     const [a] = [...internals.structureRegistry.all()].filter((r) => r.kind === 'teleporter');
     const drone = [...internals.swarmRegistry.all()].find((r) => r.kind === 1)!;
     for (let i = 0; i < 400; i++) internals.pulseStructureGrid();
     await harness.advance(50);
     const before = internals.playerPose(OWNER)!;
-    expect(Math.abs(before.x - -1300)).toBeLessThan(300); // on pad A
+    expect(gapTo(before, PAD_A)).toBeLessThan(300); // on pad A
     expect(before.poseEpoch).toBe(0);
 
     client.send('teleport_fire', { type: 'teleport_fire', entityId: internals.swarmRegistry.get(a!.id)!.entityId });
@@ -158,9 +156,9 @@ describe('SectorRoom integration — ships ride the swap (v4 T2)', () => {
     }
     const after = internals.playerPose(OWNER)!;
     expect(after.poseEpoch).toBe(1);
-    expect(after.x).toBeGreaterThan(900); // now on pad B (x 1300)
+    expect(gapTo(after, PAD_B)).toBeLessThan(300); // now on pad B
     const dronePose = internals.swarmPose(drone.id)!;
-    expect(dronePose.x).toBeLessThan(-900); // the drone came the other way
+    expect(gapTo(dronePose, PAD_A)).toBeLessThan(300); // the drone came the other way
   });
 });
 
@@ -175,7 +173,7 @@ describe('SectorRoom integration — teleporter tolls (v4 T4)', () => {
     harness = await bootSectorTestServer({
       sectorKey: 'teleport-test', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: LAYOUT, prebuiltStructuresOwner: OWNER, pairTeleporters: true,
-      teleportCycleScale: 0.01, defaultSpawnX: 0, defaultSpawnY: 900,
+      teleportCycleScale: 0.01, defaultSpawnX: SPAWN.x, defaultSpawnY: SPAWN.y,
     } as never);
     const owner = await harness.connectActive(OWNER, { shipKind: 'fighter', initialWallet: 0 });
     const internals = harness.getServerRoom()!._internals;
@@ -190,7 +188,7 @@ describe('SectorRoom integration — teleporter tolls (v4 T4)', () => {
     for (let i = 0; i < 400; i++) internals.pulseStructureGrid();
     await harness.advance(100);
     expect(a!.tpToll).toEqual({ per1000: 100, nonPayer });
-    const credits = tollFor(jumpCharge(2600), 100);
+    const credits = tollFor(jumpCharge(gapTo(PAD_A, PAD_B)), 100); // the laid pads' gap
     return { owner, internals, a: a!, eid, store, credits };
   }
 
@@ -206,7 +204,7 @@ describe('SectorRoom integration — teleporter tolls (v4 T4)', () => {
   it('a rider is offered the toll, pays it, and the owner is paid', { timeout: 30_000 }, async () => {
     const { owner, internals, a, eid, credits } = await bootToll();
     const RIDER = randomUUID();
-    const rider = await harness.connectActive(RIDER, { shipKind: 'fighter', spawnX: -1300, spawnY: -50, initialWallet: 1000 });
+    const rider = await harness.connectActive(RIDER, { shipKind: 'fighter', spawnX: ON_A.x, spawnY: ON_A.y, initialWallet: 1000 });
     const prompts: Array<{ padId: number; credits: number }> = [];
     rider.onMessage('teleport_toll', (m: { padId: number; credits: number }) => {
       prompts.push(m);
@@ -222,20 +220,20 @@ describe('SectorRoom integration — teleporter tolls (v4 T4)', () => {
   it('a rider who declines still rides and loses the owner’s standing', { timeout: 30_000 }, async () => {
     const { owner, internals, a, eid, store } = await bootToll();
     const RIDER = randomUUID();
-    const rider = await harness.connectActive(RIDER, { shipKind: 'fighter', spawnX: -1300, spawnY: -50, initialWallet: 1000 });
+    const rider = await harness.connectActive(RIDER, { shipKind: 'fighter', spawnX: ON_A.x, spawnY: ON_A.y, initialWallet: 1000 });
     rider.onMessage('teleport_toll', (m: { padId: number }) => {
       rider.send('teleport_toll_answer', { type: 'teleport_toll_answer', padId: m.padId, answer: 'decline' });
     });
     await runJump(owner, internals, a, eid);
     expect(getWallet().balance(RIDER)).toBe(1000);
     expect(store.standing(OWNER, RIDER)).toBe(TOLL_DODGE_STANDING);
-    expect(internals.playerPose(RIDER)!.x).toBeGreaterThan(900); // rode anyway
+    expect(gapTo(internals.playerPose(RIDER)!, PAD_B)).toBeLessThan(300); // rode anyway
   });
 
   it('“Always pay” is remembered: the next jump pays without asking', { timeout: 40_000 }, async () => {
     const { owner, internals, a, eid, credits } = await bootToll();
     const RIDER = randomUUID();
-    const rider = await harness.connectActive(RIDER, { shipKind: 'fighter', spawnX: -1300, spawnY: -50, initialWallet: 1000 });
+    const rider = await harness.connectActive(RIDER, { shipKind: 'fighter', spawnX: ON_A.x, spawnY: ON_A.y, initialWallet: 1000 });
     let prompts = 0;
     rider.onMessage('teleport_toll', (m: { padId: number }) => {
       prompts++;
