@@ -162,6 +162,11 @@ export class RobotTerritory {
   private readonly flippedAtMs = new Map<string, number>();
   /** Galaxy feed — an hour of control per sector, one sample a minute. */
   private readonly controlHistory: SectorControlHistory;
+  /** The robots per sector, read once per control tick (cold-sectors C2): the
+   *  count walks every robot, so reading it per sector made the tick and the
+   *  galaxy feed O(sectors x robots). Callers between ticks see the last
+   *  tick's counts (at most one control tick old). */
+  private robotCountsNow: ReadonlyMap<string, number> | null = null;
 
   constructor(
     private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
@@ -256,6 +261,7 @@ export class RobotTerritory {
       this.placeNexus(n.sectorKey);
     }
     this.harvesterStep(nowMs);
+    this.robotCountsNow = this.robotCounts();
     const dt = nowMs - this.lastTickMs;
     this.lastTickMs = nowMs;
     for (const key of this.rooms.keys()) {
@@ -352,7 +358,7 @@ export class RobotTerritory {
   }
 
   private presenceOf(sectorKey: string, counts: SectorLiveCounts | undefined): ReadonlyMap<string, SidePresence> {
-    const robots = this.robotCounts().get(sectorKey) ?? 0;
+    const robots = (this.robotCountsNow ??= this.robotCounts()).get(sectorKey) ?? 0;
     const nexus = this.nexus !== null && this.nexus.alive && this.nexus.sectorKey === sectorKey;
     fillSectorPresence(this.presence, this.presencePool, counts?.byFaction, robots, nexus);
     return this.presence;
