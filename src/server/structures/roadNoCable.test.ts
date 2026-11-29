@@ -49,15 +49,20 @@ function outerHex(i: number, j: number, k: number): { x: number; y: number } {
   return deckHexCentreInto(c.q + d.q, c.r + d.r, { x: 0, y: 0 });
 }
 
-/** A deck base: plate (0, 0)'s anchor and a Capital on its outer hex 0. */
+/** The plate the roads stand on: a connector anchors it, next to the Capital's. */
+const PI = 1, PJ = 0;
+
+/** A deck base: the Capital anchors plate (0, 0) (its ring fortress fills it,
+ *  structure shapes SCAP) and a connector anchors the neighbouring plate
+ *  (PI, PJ), deck-linked to it. */
 function base() {
   const h = makeHarness();
-  const at = plateCentreWorldInto(0, 0, { x: 0, y: 0 });
+  const o = plateCentreWorldInto(0, 0, { x: 0, y: 0 });
+  const capital = h.placement.place('p1', 'capital', o.x, o.y)!;
+  const at = plateCentreWorldInto(PI, PJ, { x: 0, y: 0 });
   const anchor = h.placement.place('p1', 'connector', at.x, at.y)!;
-  const cap = outerHex(0, 0, 0);
-  const capital = h.placement.place('p1', 'capital', cap.x, cap.y)!;
-  expect(anchor, 'anchor placed').toBeTruthy();
   expect(capital, 'capital placed').toBeTruthy();
+  expect(anchor, 'anchor placed').toBeTruthy();
   expect(h.registry.connectionCount(capital), 'capital on the anchor').toBe(1);
   return { ...h, anchor, capital };
 }
@@ -69,7 +74,7 @@ const pulseUntil = (grid: StructureGridSubsystem, done: () => boolean, max = 600
 describe('roads take no cable (base platforms 34)', () => {
   it('a placed road links to nothing, and builds from the Capital via its plate anchor', () => {
     const h = base();
-    const p = outerHex(0, 0, 3);
+    const p = outerHex(PI, PJ, 0);
     const road = h.placement.place('p1', 'road', p.x, p.y, { rot: 30 })!;
     expect(road).toBeTruthy();
     expect(h.registry.connectionCount(road), 'no cable on placement').toBe(0);
@@ -85,7 +90,7 @@ describe('roads take no cable (base platforms 34)', () => {
 
   it('no cable at any time: auto-connect and a manual reconnect both refuse', () => {
     const h = base();
-    const p = outerHex(0, 0, 3);
+    const p = outerHex(PI, PJ, 0);
     const road = h.placement.place('p1', 'road', p.x, p.y, { rot: 30 })!;
     expect(autoConnectStructure(h.registry, road)).toBeNull();
     h.grid.reconnect(road);
@@ -94,8 +99,8 @@ describe('roads take no cable (base platforms 34)', () => {
 
   it('a road with no anchor of its owner on its plate is paused: not connected', () => {
     const h = base();
-    // Plate (0, 0) is p1's; a p2 road there has no anchor of its own.
-    const p = outerHex(0, 0, 3);
+    // Plate (PI, PJ) is p1's; a p2 road there has no anchor of its own.
+    const p = outerHex(PI, PJ, 0);
     const road = h.placement.place('p2', 'road', p.x, p.y, { rot: 30 })!;
     expect(road).toBeTruthy();
     expect(deckTileFundingTarget(h.registry, road)).toBe(road);
@@ -109,7 +114,7 @@ describe('roads take no cable (base platforms 34)', () => {
     // Links are never saved: `restoreStructures` re-places every row through
     // `place` (auto-connect). Re-placing the road beside a live anchor is that path.
     const h = base();
-    const p = outerHex(0, 0, 3);
+    const p = outerHex(PI, PJ, 0);
     const road = h.placement.place('p1', 'road', p.x, p.y, { rot: 90 })!;
     h.grid.pulse(1000);
     expect(h.registry.connectionCount(road)).toBe(0);
@@ -117,7 +122,7 @@ describe('roads take no cable (base platforms 34)', () => {
 
   it('a building other than a road still links to its anchor', () => {
     const h = base();
-    const p = outerHex(0, 0, 3);
+    const p = outerHex(PI, PJ, 0);
     const solar = h.placement.place('p1', 'solar', p.x, p.y)!;
     expect(solar).toBeTruthy();
     expect(h.registry.connectionCount(solar)).toBe(1);

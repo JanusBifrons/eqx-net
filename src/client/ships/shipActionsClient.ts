@@ -8,7 +8,8 @@
  */
 import { getGameClient } from '../net/clientSingleton.js';
 import type { FleetCommandMessage } from '../net/ColyseusClient.js';
-import type { FleetMode, FleetOrder, FleetStance } from '@shared-types/messages/fleetStatusMessages';
+import type { FleetFormationShape, FleetMode, FleetOrder, FleetStance } from '@shared-types/messages/fleetStatusMessages';
+import { useUIStore } from '../state/store.js';
 
 /**
  * Pilot the OWNED in-sector ship with shipInstanceId `shipId` — a same-sector
@@ -47,12 +48,14 @@ function dispatchFleet(msg: FleetCommandMessage): boolean {
 }
 
 /** One-off order: `move` to (x, y) (at the Command `speed`, a fraction of
- *  each ship's top speed; absent = full), `attack` targetId, or `stop`. */
+ *  each ship's top speed; absent = full) in formation `shape` (absent =
+ *  Wedge), `attack` targetId, or `stop`. */
 export function sendFleetOrder(shipIds: string[], order: FleetOrder): boolean {
   if (order.kind === 'move') {
     return dispatchFleet({
       type: 'fleet_order', shipIds, kind: 'move', x: order.x, y: order.y,
       ...(order.speed !== undefined ? { speed: order.speed } : {}),
+      ...(order.shape !== undefined ? { shape: order.shape } : {}),
     });
   }
   if (order.kind === 'attack') {
@@ -98,9 +101,10 @@ export function sendSetStance(shipIds: string[], stance: FleetStance): boolean {
   return dispatchFleet({ type: 'set_stance', shipIds, stance });
 }
 
-/** Group 2..24 owned ships into a squad. */
-export function sendFormSquad(shipIds: string[]): boolean {
-  return dispatchFleet({ type: 'form_squad', shipIds });
+/** Group 2..24 owned ships into a squad, flying the picked formation
+ *  (`formationShape`, as a group Move sends it: `fleetOrderSends.ts`). */
+export function sendFormSquad(shipIds: string[], shape: FleetFormationShape = useUIStore.getState().formationShape): boolean {
+  return dispatchFleet({ type: 'form_squad', shipIds, shape });
 }
 
 /** Break up a squad. */

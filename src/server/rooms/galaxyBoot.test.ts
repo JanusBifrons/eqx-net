@@ -13,4 +13,7 @@ describe('galaxySectorsToBoot (EQX_GALAXY_SECTORS)', () => {
   it('boots a listed subset, in galaxy order, ignoring unknown keys', () => {
     expect(galaxySectorsToBoot(all, { EQX_GALAXY_SECTORS: 'lyra-fringe, sol-prime,nope' })).toEqual(['sol-prime', 'lyra-fringe']);
   });
+  it('boots every sector of an N-copy test galaxy (xN)', () => {
+    expect(galaxySectorsToBoot(all, { EQX_GALAXY_SECTORS: 'x5' })).toEqual(all);
+  });
 });

@@ -70,6 +70,8 @@ describe('fleet command schemas', () => {
     expect(FormSquadSchema.safeParse({ type: 'form_squad', shipIds: ['a'] }).success).toBe(false);
     expect(FormSquadSchema.safeParse({ type: 'form_squad', shipIds: ids(2) }).success).toBe(true);
     expect(FormSquadSchema.safeParse({ type: 'form_squad', shipIds: ids(25) }).success).toBe(false);
+    expect(FormSquadSchema.safeParse({ type: 'form_squad', shipIds: ids(2), shape: 'column' }).success).toBe(true); // F2b
+    expect(FormSquadSchema.safeParse({ type: 'form_squad', shipIds: ids(2), shape: 'blob' }).success).toBe(false);
     expect(DisbandSquadSchema.safeParse({ type: 'disband_squad', squadId: 'q' }).success).toBe(true);
     expect(DisbandSquadSchema.safeParse({ type: 'disband_squad', squadId: '' }).success).toBe(false);
     expect(CommandSchema.safeParse({ type: 'command' }).success).toBe(true);

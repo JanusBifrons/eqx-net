@@ -23,9 +23,9 @@ describe('place_structures sender matches the server schema', () => {
   afterEach(() => { sent.length = 0; clearPlacementPlan(); });
 
   it('a mixed plan (open space and deck, turned, mirrored)', () => {
-    addPlannedPlacement('solar', 100, -50, 90, false, false);
-    addPlannedPlacement('battery', 3000, 0, 0, true, false);
-    addPlannedPlacement('connector', 40.5, 12.25, 30, false, true);
+    addPlannedPlacement('solar', 100, -50, 90, false);
+    addPlannedPlacement('battery', 3000, 0, 0, true);
+    addPlannedPlacement('connector', 40.5, 12.25, 30, false);
     expect(sendPlaceStructures(plannedPlacements(), 41)).toBe(true);
     expect(sent.length).toBe(1);
     expect(sent[0]!.type).toBe('place_structures');
@@ -36,8 +36,8 @@ describe('place_structures sender matches the server schema', () => {
   });
 
   it('a full plan (PLACE_STRUCTURES_MAX) still passes; the plan takes no more', () => {
-    for (let i = 0; i < PLACE_STRUCTURES_MAX; i++) expect(addPlannedPlacement('solar', i * 1000, 0, 0, false, false)).toBe(true);
-    expect(addPlannedPlacement('solar', -1000, 0, 0, false, false)).toBe(false);
+    for (let i = 0; i < PLACE_STRUCTURES_MAX; i++) expect(addPlannedPlacement('solar', i * 1300, 0, 0, false)).toBe(true);
+    expect(addPlannedPlacement('solar', -1300, 0, 0, false)).toBe(false);
     sendPlaceStructures(plannedPlacements(), 41);
     expect(PlaceStructuresSchema.safeParse(sent[0]!.payload).success).toBe(true);
   });
@@ -64,7 +64,7 @@ describe('place_structures sender matches the server schema', () => {
   });
 
   it('every batchId the client counter makes passes; the server drops one past the range', () => {
-    addPlannedPlacement('solar', 0, 0, 0, false, false);
+    addPlannedPlacement('solar', 0, 0, 0, false);
     sendPlaceStructures(plannedPlacements(), 0);
     sendPlaceStructures(plannedPlacements(), PLACE_STRUCTURES_BATCH_ID_MAX);
     expect(sent.map((x) => PlaceStructuresSchema.safeParse(x.payload).success)).toEqual([true, true]);

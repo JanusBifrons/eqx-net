@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  leaderDetour,
   makeFlockAccumulator,
   makeFlockOutput,
   resetFlock,
@@ -121,5 +122,34 @@ describe('flocking — resolveFlock', () => {
     expect(out.dirY).toBeGreaterThan(0);
     expect(out.dirX).toBeLessThan(0);
     expect(out.thrustScale).toBeGreaterThan(0);
+  });
+});
+
+describe('leaderDetour: round a big leader to a slot on its far side', () => {
+  const out = { x: 0, y: 0 };
+  const R = 3000, AIM = 1.15;
+
+  it('a clear line flies straight at the slot', () => {
+    expect(leaderDetour(5000, 5000, 5000, -5000, 0, 0, R, AIM, out)).toBe(false);
+  });
+
+  it('a line through the hull aims beside it on the near side, outside the keep-out', () => {
+    // From the east to a slot due west: the line runs through the centre; a
+    // little north of it, it goes round the north side.
+    expect(leaderDetour(6000, 100, -3300, 0, 0, 0, R, AIM, out)).toBe(true);
+    expect(Math.hypot(out.x, out.y)).toBeCloseTo(R * AIM, 6);
+    expect(out.y).toBeGreaterThan(0);
+  });
+
+  it('dead centre: round the left; inside the keep-out: straight out', () => {
+    expect(leaderDetour(6000, 0, -6000, 0, 0, 0, R, AIM, out)).toBe(true);
+    expect(Math.hypot(out.x, out.y)).toBeCloseTo(R * AIM, 6);
+    expect(leaderDetour(1000, 0, -3300, 0, 0, 0, R, AIM, out)).toBe(true);
+    expect(out.x).toBeCloseTo(R * AIM, 6);
+    expect(out.y).toBeCloseTo(0, 6);
+  });
+
+  it('a slot inside the keep-out: no detour', () => {
+    expect(leaderDetour(6000, 0, -2000, 0, 0, 0, R, AIM, out)).toBe(false);
   });
 });

@@ -3,6 +3,7 @@
  */
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
+import { CAPITAL_FORTRESS_PARTS, CAPITAL_FORTRESS_ZONES } from './capitalFortress.js';
 import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
@@ -232,7 +233,8 @@ type BBox = readonly [number, number, number, number];
  *  negates y into game space. `polys`: extra non-box parts, Y-down vertex
  *  lists as `span11.json` `wedges` writes them. `gamePolys`: extra parts as
  *  polygons already in GAME space (Y-up, CCW), e.g. the hex chamber's slanted
- *  walls and towers (`span11.json`, turned flat-top). */
+ *  walls and towers (`span11.json`, turned flat-top), and the Capital's ring
+ *  fortress (`capitalFortress.ts`). */
 interface StructureBShape {
   readonly coreScale?: number | null;
   readonly boxes?: readonly BBox[];
@@ -367,6 +369,9 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // fp11 × 0.9257 (footprint 1040×956 → 962×884): magazines left and right, the
   // director above, the ammo gauge below.
   coastal_barbette_16in: { coreScale: 1.037, boxes: [[-481, -135, -327, 135], [327, -135, 481, 135], [-76, -442, 76, -308], [-135, 308, 135, 394], [-331, -37, -265, 37], [265, -37, 331, 37], [-37, -311, 37, -265], [-37, 265, 37, 311]] },
+  // SCAP, the Capital: the ring fortress (wall, three bastions, three gates,
+  // a hex keep) filling its whole deck plate, no outline core (`capitalFortress.ts`).
+  capital: { gamePolys: CAPITAL_FORTRESS_PARTS, zones: CAPITAL_FORTRESS_ZONES },
 });
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
@@ -394,7 +399,8 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them) and their footprint is the parts' bbox
- *  (`structureFootprintHalf`). The footprint slices flip each kind, with
+ *  (`structureFootprintHalf`), and their physics collider is the parts
+ *  (`structureColliderPolygons`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   // S2c, power.
@@ -411,6 +417,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   // deck fence post, and its 656 u arms would block the gates and roads at
   // the plate corners.
   'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock',
+  // SCAP, the Capital's ring fortress.
+  'capital',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];

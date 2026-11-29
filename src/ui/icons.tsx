@@ -27,6 +27,11 @@ export const EQX_ICON_NAMES = [
   'holdFire',
   // a mixed selection
   'mixed',
+  // Group Move formations (travel = up the icon)
+  'formationWedge',
+  'formationLine',
+  'formationColumn',
+  'formationKeep',
   // Quick actions
   'move',
   'stop',
@@ -119,6 +124,46 @@ export const EQX_ICONS = {
       <circle cx="6" cy="12" r="1.2" />
       <circle cx="12" cy="12" r="1.2" />
       <circle cx="18" cy="12" r="1.2" />
+    </>
+  ),
+  // new: formations, ships as small rings, travel up the icon. Wedge: a
+  // tip and two arms swept back.
+  formationWedge: (
+    <>
+      <circle cx="12" cy="5" r="1.8" />
+      <circle cx="7.5" cy="11" r="1.8" />
+      <circle cx="16.5" cy="11" r="1.8" />
+      <circle cx="3.5" cy="17" r="1.8" />
+      <circle cx="20.5" cy="17" r="1.8" />
+    </>
+  ),
+  // new: line abreast, side by side, a heading tick ahead of the centre
+  formationLine: (
+    <>
+      <circle cx="3.5" cy="15" r="1.8" />
+      <circle cx="9.2" cy="15" r="1.8" />
+      <circle cx="14.8" cy="15" r="1.8" />
+      <circle cx="20.5" cy="15" r="1.8" />
+      <path d="M9 8l3-3 3 3" />
+    </>
+  ),
+  // new: column, one behind another, a heading tick ahead of the head
+  formationColumn: (
+    <>
+      <circle cx="12" cy="9" r="1.8" />
+      <circle cx="12" cy="14.5" r="1.8" />
+      <circle cx="12" cy="20" r="1.8" />
+      <path d="M9 5l3-3 3 3" />
+    </>
+  ),
+  // new: keep shape, a loose group held as it is inside a dashed ring
+  formationKeep: (
+    <>
+      <circle cx="12" cy="12" r="9.5" strokeDasharray="2.5 2.5" />
+      <circle cx="8.5" cy="9" r="1.6" />
+      <circle cx="15" cy="8.5" r="1.6" />
+      <circle cx="10.5" cy="15.5" r="1.6" />
+      <circle cx="16" cy="14" r="1.6" />
     </>
   ),
   // new: the in-world move-order mark (render/FleetOverlay.ts): the ring that

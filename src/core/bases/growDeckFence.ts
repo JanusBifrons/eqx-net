@@ -6,14 +6,18 @@
  *  1. The ring is every seam on the OUTER boundary of the laid plates (a deck
  *     hex on one side, no plate on the other). A boundary corner no post can
  *     stand on (a dock's landing pad reaching its hex's corner) widens the
- *     deck: the plate beyond it is laid and the ring runs round that too.
+ *     deck: the plate beyond it is laid and the ring runs round that too. So
+ *     does a seam whose wall line a placed box or landing pad crosses (a
+ *     teleporter pad over its hex edge): the posts would stand, the wall not.
  *  2. Gates: for each of four bearings from the Capital (0°, 90°, 180°, 270°,
  *     the row base's mid-side gates), the boundary seam nearest it (within
  *     45°) whose inside hex is open floor gets a `road` tile on that hex
  *     (turned along the road network, `growDeckRoads.ts`) and a `shield_gate` on the seam
- *     (a gate needs no road; generated bases lay one anyway). A deck with no open
- *     boundary hex (a dense base packs every one) lays one fresh plate first:
- *     the newest plate is on the outside, all of it open floor.
+ *     (a gate needs no road; generated bases lay one anyway). A deck with
+ *     fewer than two open boundary hexes near a bearing (a dense base packs
+ *     every one; the Capital's plate is all fortress) lays fresh plates first,
+ *     up to three, until it has two: the newest plate is on the outside, all
+ *     of it open floor.
  *  3. A `shield_pylon` on every boundary corner; the two posts of each seam
  *     link (`DECK_LINK_SEAM_FENCE`, a wall) except on a gate's seam, where the
  *     gate links to both (`DECK_LINK_SEAM_GATE`), as a player's gate cuts it.
@@ -36,10 +40,9 @@ import { HEX_DIRS, hexCornerInto, type HexPoint } from '../hex/hex.js';
 import { DECK_HEX_SIZE, deckHexCentreInto, plateHexes, plateOfHexInto, type PlateIndex } from '../hex/plates.js';
 import type { DeckSnap } from '../hex/deckSnap.js';
 import { snapPlacementToDeck } from '../structures/deckPlacement.js';
-import { segmentHitsGridNodeBox, segmentIntersectsOrientedBox } from '../structures/gridNodeBox.js';
-import { gridNodePadBox } from '../structures/cableCurve.js';
 import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND, DECK_LINK_ON_PLATE, deckLinkKind } from '../structures/deckLinks.js';
 import { DECK_ROAD_KIND } from '../structures/deckGateRoad.js';
+import { isConnectionLineBlocked, type GridNode } from '../structures/Grid.js';
 import type { GrownPlacement } from './growBuilder.js';
 import type { DeckLayout } from './growDeck.js';
 import { joinableEnds, layDeckRoadNetwork, planDeckRoads, plannedTurn, type RoadEnd } from './growDeckRoads.js';
@@ -123,6 +126,11 @@ function placeSnapped(L: DeckLayout, kind: string, x: number, y: number): number
   return L.B.tryPlace(p);
 }
 
+/** Fewest gates a ring wants (a road runs between two), and the most fresh
+ *  plates laid to find them when the deck packs every boundary hex. */
+const MIN_GATES = 2;
+const MIN_GATE_PLATES = 3;
+
 /** Most plates laid to move the ring off blocked corners. */
 const MAX_WIDEN = 12;
 
@@ -133,7 +141,7 @@ const MAX_WIDEN = 12;
 function clearBoundary(L: DeckLayout): Seam[] {
   for (let n = 0; n < MAX_WIDEN; n++) {
     const seams = boundarySeams(L);
-    const blocked = seams.find((s) => !postFits(L, s.a) || !postFits(L, s.b) || !wallFits(L, s));
+    const blocked = seams.find((s) => !postFits(L, s.a) || !postFits(L, s.b) || wallBlocked(L, s));
     if (blocked === undefined) return seams;
     plateOfHexInto(blocked.oq, blocked.or, plate);
     if (!L.layPlate(plate.i, plate.j)) return seams;
@@ -141,23 +149,19 @@ function clearBoundary(L: DeckLayout): Seam[] {
   return boundarySeams(L);
 }
 
-/** Is seam `s`'s wall line clear of every placed box and landing pad (the
- *  fence link's line-of-sight test)? A building wider than its hex (any
- *  kind whose footprint pokes past a hex edge) blocks the seam it crosses. */
-function wallFits(L: DeckLayout, s: Seam): boolean {
-  for (const n of L.B.nodes.values()) {
-    if (segmentHitsGridNodeBox(s.a.x, s.a.y, s.b.x, s.b.y, n)) return false;
-    const pad = gridNodePadBox(n);
-    if (pad !== null && segmentIntersectsOrientedBox(s.a.x, s.a.y, s.b.x, s.b.y, pad.x, pad.y, pad.lhw, pad.lhh, pad.cos, pad.sin)) return false;
-  }
-  return true;
-}
-
 /** Would a post stand on corner `p` (placed and taken back)? */
 function postFits(L: DeckLayout, p: HexPoint): boolean {
   if (placeSnapped(L, DECK_FENCE_POST_KIND, p.x, p.y) < 0) return false;
   L.B.undoLast();
   return true;
+}
+
+/** Would a placed box or pad cut seam `s`'s wall (the fence link's own
+ *  line-of-sight rule, before the posts are laid)? */
+const endA = { id: 'fence-end-a', x: 0, y: 0 } as GridNode, endB = { id: 'fence-end-b', x: 0, y: 0 } as GridNode;
+function wallBlocked(L: DeckLayout, s: Seam): boolean {
+  endA.x = s.a.x; endA.y = s.a.y; endB.x = s.b.x; endB.y = s.b.y;
+  return isConnectionLineBlocked(endA, endB, L.B.nodes);
 }
 
 /** Fence options: `preferGates` (hex keys "q,r") an earlier pass's gate
@@ -173,7 +177,7 @@ export function layDeckFence(L: DeckLayout, opts: DeckFenceOptions = {}): DeckFe
   const prefer = opts.preferGates ?? new Set<string>();
   let seams = clearBoundary(L);
   let gates = chooseGates(L, seams, prefer);
-  if (gates.length === 0 && L.layNext()) {
+  for (let n = 0; n < MIN_GATE_PLATES && gates.length < MIN_GATES && L.layNext(); n++) {
     seams = clearBoundary(L);
     gates = chooseGates(L, seams, prefer);
   }

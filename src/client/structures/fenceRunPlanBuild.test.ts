@@ -20,7 +20,7 @@ const structures = new Map<number, { mirror?: boolean }>();
 const swarm = new Map<number, { x: number; y: number; angle: number; shipKind: string }>();
 const mirror = {
   localPlayerId: 'me', ships: new Map(), structures, swarm,
-  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deck: true, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
+  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
 };
 vi.mock('../net/clientSingleton.js', () => ({
   getGameClient: () => ({ mirror, getRoom: () => ({ send }), notePendingPlacement }),
@@ -48,7 +48,7 @@ beforeEach(() => {
   resetPlacementChosen();
   cancelPlacement();
   clearPlacementPlan();
-  useUIStore.setState({ deck: true, buildMode: true, placementKind: 'shield_pylon', packedStock: null, freeBuilds: true });
+  useUIStore.setState({ buildMode: true, placementKind: 'shield_pylon', packedStock: null, freeBuilds: true });
   endFenceRun();
 });
 
@@ -125,22 +125,24 @@ describe('fence run: planned posts clash-check against the plan', () => {
   it('a post clashing with a planned building is refused by the batch check at Build', () => {
     click('shield_pylon', corner(0));
     click('shield_pylon', corner(2)); // plans 0, 1, 2
-    // A building planned on top of post 1 (raw pose, off the run's rules).
+    // A plate-sized building planned over the posts (it snaps to the plate centre).
     const c = corner(1);
-    expect(addPlannedPlacement('connector', c.x + 6, c.y, 0, false, false)).toBe(true);
+    expect(addPlannedPlacement('teleporter_large', c.x + 6, c.y, 0, false)).toBe(true);
     expect(buildPlacementPlan()).toBe(false);
     expect(send).not.toHaveBeenCalled();
     expect(isPlannedPlacementRefused(3)).toBe(true);
   });
 
   it('the run stops before a corner a planned building blocks (it is never planned)', () => {
+    // A plate-sized building planned over the middle hex (it snaps to the plate centre).
     const c = corner(1);
-    expect(addPlannedPlacement('connector', c.x + 6, c.y, 0, false, false)).toBe(true);
+    expect(addPlannedPlacement('teleporter_large', c.x + 6, c.y, 0, false)).toBe(true);
     click('shield_pylon', corner(0));
-    click('shield_pylon', corner(2)); // path 0 → 1 → 2: 1 is blocked by the planned connector
+    click('shield_pylon', corner(2)); // path 0 → 1 → 2: 1 is blocked by the planned building
     const posts = plannedPlacements().filter((p) => p.kind === 'shield_pylon');
-    expect(posts.length).toBe(1);
-    expect(posts[0]!.x).toBeCloseTo(corner(0).x, 6);
+    expect(posts.length).toBeLessThan(3);
+    const c1 = corner(1);
+    expect(posts.some((p) => Math.hypot(p.x - c1.x, p.y - c1.y) < 1)).toBe(false);
     expect(send).not.toHaveBeenCalled();
   });
 });

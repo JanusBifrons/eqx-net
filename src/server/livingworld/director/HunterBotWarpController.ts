@@ -33,7 +33,7 @@ import type { HunterBotPool, BotRecord } from './HunterBotPool.js';
 import { gameSetTimeout, gameClearTimer, type GameTimer } from '../../time/gameTime.js';
 
 export interface HunterBotWarpControllerOptions {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   pool: HunterBotPool;
   rng: Rng;
   respawnDelayMs: number;
@@ -66,7 +66,7 @@ export interface HunterBotWarpControllerOptions {
 }
 
 export class HunterBotWarpController {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly pool: HunterBotPool;
   private readonly rng: Rng;
   private readonly respawnDelayMs: number;

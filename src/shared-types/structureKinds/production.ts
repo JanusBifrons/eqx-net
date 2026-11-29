@@ -173,7 +173,7 @@ export const DEEP_CORE_RIG: StructureKind = {
   id: 'deep_core_rig',
   displayName: 'Deep Core Rig',
   description: 'A huge mining platform: drills a large asteroid for minerals and crystal. A hub (4 links); rare.',
-  radius: 706, // bounding circle of the option-B parts (944×1050; `structureFootprintHalf`)
+  radius: 678, // bounding circle of the option-B parts (998×918; `structureFootprintHalf`)
   footprint: { w: 760, h: 760 },
   deckSlot: 'hex',
   maxHealth: 8000,
@@ -204,7 +204,7 @@ export const ORE_PROCESSING_COMPLEX: StructureKind = {
   id: 'ore_processing_complex',
   displayName: 'Ore Processing Complex',
   description: 'A huge refinery: smelts alloy and grows silicon in bulk, with better yields. A hub (4 links); rare.',
-  radius: 665, // bounding circle of the option-B parts (840×1030; `structureFootprintHalf`)
+  radius: 623, // bounding circle of the option-B parts (`structureFootprintHalf`)
   footprint: { w: 840, h: 600 },
   deckSlot: 'hex',
   maxHealth: 9000,
@@ -221,7 +221,7 @@ export const ASSEMBLY_PLANT: StructureKind = {
   id: 'assembly_plant',
   displayName: 'Assembly Plant',
   description: 'A huge plant that assembles machinery or consumer goods (needs a blueprint). A hub (4 links); rare.',
-  radius: 676, // bounding circle of the option-B parts (900×1008; `structureFootprintHalf`)
+  radius: 664, // bounding circle of the option-B parts (958×918; `structureFootprintHalf`)
   footprint: { w: 900, h: 640 },
   deckSlot: 'hex',
   maxHealth: 10000,

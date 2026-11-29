@@ -9,8 +9,11 @@
  *  - The ops kill switch leaves the sector without a base.
  *
  * bloomgate's base is a citadel (the largest; it holds its sector alone), and
- * deepcurrent holds THREE bases (galaxyBasePlan), each its own owner and kept
- * apart.
+ * deepcurrent holds TWO bases (galaxyBasePlan: one per pocket, home and outer
+ * base pocket), each its own owner and kept apart.
+ *
+ * Deck only 9: every room is a deck room, so each base grows on plates (dense
+ * in a field clearing), as `seedOneGalaxyBase` grows it.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -18,11 +21,23 @@ import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { resolveSectorConfig } from '../../../src/server/galaxy/GalaxyRegistry.js';
 import { MILITARY_BASE_ID, galaxyBasePlan } from '../../../src/core/bases/galaxyBases.js';
 import { gateAccessFromIndex } from '../../../src/shared-types/gateAccess.js';
-import { TURRET_KINDS, growBase } from '../../../src/core/bases/growBase.js';
+import { TURRET_KINDS } from '../../../src/core/bases/growBase.js';
 import { getSector } from '../../../src/core/galaxy/galaxy.js';
-import { SECTOR_PLAYABLE_HALF_EXTENT } from '../../../src/shared-types/sectorBounds.js';
+import { sectorSites } from '../../../src/core/galaxy/sectorSites.js';
+import { SECTOR_PLAYABLE_HALF_EXTENT, SOLAR_SECTORS } from '../../../src/shared-types/sectorBounds.js';
+import { galaxyBaseClearing, growNpcBase } from '../../../src/server/bases/NpcBaseSubsystem.js';
 
 const KEY = 'bloomgate';
+
+/** How many structures the seeder grows for plan `i` of a sector: on the
+ *  deck, dense when its pocket has a clearing (the last of two or more bases
+ *  grows round the outer base pocket). */
+function plannedCount(key: string, i: number): number {
+  const plan = galaxyBasePlan(key), b = plan[i]!;
+  const outer = SOLAR_SECTORS && plan.length >= 2 && i === plan.length - 1 ? sectorSites(key).find((p) => p.kind === 'base') ?? null : null;
+  const spec = { baseId: b.baseId, role: b.profile.role, tier: b.profile.tier, seed: b.seed, x: 0, y: 0, side: b.profile.ownerFaction, features: [...getSector(key)!.features], profile: b.profile };
+  return growNpcBase(spec, galaxyBaseClearing(key, outer ? { x: outer.x, y: outer.y } : null) !== null).placements.length;
+}
 
 async function boot(key = KEY): Promise<SectorTestHarness> {
   const cfg = resolveSectorConfig(key);
@@ -40,7 +55,7 @@ describe('SectorRoom integration — galaxy NPC bases (T1)', () => {
     harness = undefined;
   });
 
-  for (const [KEY, bases] of [['bloomgate', 1], ['deepcurrent', 3]] as const) it(`${KEY}: grows its ${bases} planned base(s) in full, each its own owner, inside the sector, apart; spawns are nudged clear`, { timeout: 40_000 }, async () => {
+  for (const [KEY, bases] of [['bloomgate', 1], ['deepcurrent', 2]] as const) it(`${KEY}: grows its ${bases} planned base(s) in full, each its own owner, inside the sector, apart; spawns are nudged clear`, { timeout: 40_000 }, async () => {
     harness = await boot(KEY);
     const plan = galaxyBasePlan(KEY);
     expect(plan.length).toBe(bases);
@@ -54,8 +69,8 @@ describe('SectorRoom integration — galaxy NPC bases (T1)', () => {
     const gates = all.filter((r) => r.kind === 'alien_gate');
     expect(gates.map((g) => g.alienNeighbour).sort()).toEqual([...getSector(KEY)!.neighbours].sort());
     const boxes: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
-    for (const b of plan) {
-      const expected = growBase(b.profile, b.seed, getSector(KEY)!.features).placements.length;
+    for (const [i, b] of plan.entries()) {
+      const expected = plannedCount(KEY, i);
       const mine = npc.filter((r) => r.owner === `npc:${b.profile.ownerFaction}:${b.baseId}`);
       expect(mine.length, `every structure of ${b.baseId} (${b.profile.tier} ${b.profile.role}) is placed`).toBe(expected);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -65,7 +80,7 @@ describe('SectorRoom integration — galaxy NPC bases (T1)', () => {
       }
       boxes.push({ x0, x1, y0, y1 });
     }
-    expect(npc.length, 'nothing but the planned bases').toBe(plan.reduce((n, b) => n + growBase(b.profile, b.seed, getSector(KEY)!.features).placements.length, 0));
+    expect(npc.length, 'nothing but the planned bases').toBe(plan.reduce((n, _b, i) => n + plannedCount(KEY, i), 0));
     // Bases keep clear of each other (room for bastions, mines and traffic).
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
@@ -104,13 +119,14 @@ describe('SectorRoom integration — galaxy NPC bases (T1)', () => {
 
   it('v4 M: the region power\u2019s garrison grows in full: fenced, guns outside, gates for owner + allies', { timeout: 40_000 }, async () => {
     const key = 'sol-prime';
-    const mil = galaxyBasePlan(key).find((b) => b.baseId === MILITARY_BASE_ID)!;
+    const milAt = galaxyBasePlan(key).findIndex((b) => b.baseId === MILITARY_BASE_ID);
+    const mil = galaxyBasePlan(key)[milAt]!;
     expect(mil.profile.role).toBe('military');
     harness = await boot(key);
     await harness.connectActive(randomUUID());
     const internal = harness.getServerRoom()!._internals;
     const mine = [...internal.structureRegistry.all()].filter((r) => r.owner === `npc:${mil.profile.ownerFaction}:${MILITARY_BASE_ID}`);
-    const expected = growBase(mil.profile, mil.seed, getSector(key)!.features).placements.length;
+    const expected = plannedCount(key, milAt);
     expect(mine.length, 'every structure of the garrison is placed').toBe(expected);
     // Every gun kind counts (coastal defences: AA, 5" mounts, coastal guns).
     expect(mine.filter((r) => TURRET_KINDS.has(r.kind)).length).toBeGreaterThanOrEqual(4);

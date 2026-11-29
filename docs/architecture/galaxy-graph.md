@@ -174,6 +174,17 @@ Do **not** hand-edit the generated literals in `galaxy.ts`; the types + helper
 functions (`getSector`, `getNeighbours`, `getFaction`, `axialToPixel`, …) are
 hand-maintained and safe to edit.
 
+### N copies for scale tests (`EQX_GALAXY_SECTORS=xN`)
+
+A perf run can boot N copies of the baked galaxy (`core/galaxy/galaxyCopies.ts`,
+cold-sectors plan C3): `EQX_GALAXY_SECTORS=x5` gives 105 sectors. Copy i of
+`sol-prime` is `sol-prime-x<i>`; each copy is a closed island (its neighbours
+point into the same copy), shifted 10 hex columns along the map, with its own
+entry sectors and NPC bases. Only the server reads the env, so the client map
+still shows the baked galaxy: it is for measuring, not playing. The generated
+file builds `GALAXY_SECTORS` from the baked list through this helper, so an
+unset env is exactly the baked galaxy.
+
 ## Runtime APIs
 
 - `GET /galaxy/sectors` — public route, the static graph.

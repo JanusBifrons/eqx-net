@@ -16,9 +16,9 @@
  *  - `cpuMsPerTick`: `process.cpuUsage()` deltas over batches of
  *    `CPU_BATCH_TICKS` ticks (one small object a second, never per tick). It
  *    is PROCESS CPU: the main thread, the physics workers and anything else in
- *    the process. The room's tick loop is a `setImmediate` spin (SectorRoom
- *    "Hi-res tick loop"), so the main thread reads ~100 % busy whatever the
- *    work; this number tracks the workers + spin, not the tick's work.
+ *    the process. The shared room tick pump (roomTickPump.ts) spins when a
+ *    timer sleep would land late, so the main thread can read ~100 % busy
+ *    whatever the work; this number tracks the workers + spin, not the tick.
  *  - `updateCpuMsPerTick`: the main thread's CPU inside `update()`, from
  *    `process.threadCpuUsage()` around 1 tick in `UPDATE_SAMPLE_EVERY`
  *    (two small objects per sampled tick). Null where the runtime lacks it
