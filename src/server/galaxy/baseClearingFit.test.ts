@@ -27,9 +27,9 @@ import { GALAXY_SECTORS, getSector } from '../../core/galaxy/galaxy.js';
 import { pocketClearing, sectorCutField, sectorSites } from '../../core/galaxy/sectorSites.js';
 import { galaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { growBase, type GrownPlacement } from '../../core/bases/growBase.js';
-import { chooseBaseSite, grownExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
+import { chooseBaseSite, deckExtent, grownExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import { keepClearBox } from '../../core/structures/placementRules.js';
-import { structureHalfExtents } from '../../shared-types/structureKinds.js';
+import { isPlateAnchorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
 import { HOME_POCKET_HALF_EXTENT, SOLAR_SECTORS, sectorSpace } from '../../shared-types/sectorBounds.js';
 import { resolveSectorConfig } from './GalaxyRegistry.js';
 
@@ -45,6 +45,10 @@ interface Fit {
   over: number;
   /** What reaches farthest. */
   what: string;
+  out: string[];
+  /** Plates laid (deck) and the reserved extent (km). */
+  plates: number;
+  km: string;
 }
 
 /** Farthest distance of an AABB from a point (one of its corners). */
@@ -52,7 +56,9 @@ function farCorner(cx: number, cy: number, x: number, y: number, hw: number, hh:
   return Math.hypot(Math.abs(x - cx) + hw, Math.abs(y - cy) + hh);
 }
 
-function measure(): Fit[] {
+/** Replay the seeding; `deck` grows every base on plates (dense in a
+ *  clearing) and sites it by its plate extent, as a deck room does. */
+function measure(deck = false): Fit[] {
   const out: Fit[] = [];
   for (const s of GALAXY_SECTORS) {
     const field = sectorCutField(s.key, SOLAR_SECTORS);
@@ -64,13 +70,14 @@ function measure(): Fit[] {
     const hard: SiteBox[] = [];
     plans.forEach((plan, i) => {
       const at = outer && i === plans.length - 1 ? { x: outer.x, y: outer.y } : null;
-      const grown = growBase(plan.profile, plan.seed, features);
-      const ext = grownExtent(grown.placements);
       const within = pocketClearing(s.key, SOLAR_SECTORS, at?.x ?? 0, at?.y ?? 0);
+      const grown = growBase(plan.profile, plan.seed, features, deck ? { deck: true, ...(within ? { dense: true } : {}) } : {});
+      const ext = deck ? deckExtent(grown.placements) : grownExtent(grown.placements);
       const site = chooseBaseSite(ext, hard, soft, {
         halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed: plan.seed,
         ...(at ? { centreX: at.x, centreY: at.y } : {}),
         ...(within ? { within } : {}),
+        ...(deck ? { deck: true } : {}),
       });
       expect(site, `${s.key}/${plan.baseId} finds a site`).not.toBeNull();
       const cx = at?.x ?? 0, cy = at?.y ?? 0;
@@ -95,6 +102,8 @@ function measure(): Fit[] {
         out.push({
           sector: s.key, baseId: plan.baseId, tier: plan.profile.tier,
           pocket: at ? 'outer base pocket' : 'home', over: Math.round(worst - clearing.r), what, out: outs,
+          plates: grown.placements.filter((p) => isPlateAnchorKind(p.kind)).length,
+          km: `${((ext.x1 - ext.x0) / 1000).toFixed(1)}x${((ext.y1 - ext.y0) / 1000).toFixed(1)}`,
         });
       }
       for (const p of grown.placements) {
@@ -125,6 +134,17 @@ describe.runIf(SOLAR_SECTORS)('galaxy bases fit their cut-field clearings', () =
   // kepler-spur/hub's dock pad).
   it('every base footprint (structures and dock pads) lies inside its clearing', () => {
     const fits = measure();
+    expect(fits.length).toBeGreaterThan(0);
+    expect(fits.filter((f) => f.over > 0).map(line)).toEqual([]);
+  });
+
+  // Deck only 8: bases go deck-only. Every base, grown on plates (dense in a
+  // clearing) and sited by its whole deck, finds a site in its widened pocket
+  // (`measure` expects one) and stays inside the clearing.
+  it('deck: every base finds a site and lies inside its clearing', () => {
+    const t0 = performance.now();
+    const fits = measure(true);
+    console.log(`deck dry run: ${fits.length} bases in clearings, ${Math.round(performance.now() - t0)} ms\n${fits.map((f) => `${line(f)} ${f.plates} plates ${f.km} km`).join('\n')}`);
     expect(fits.length).toBeGreaterThan(0);
     expect(fits.filter((f) => f.over > 0).map(line)).toEqual([]);
   });
