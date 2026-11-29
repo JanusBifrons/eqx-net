@@ -17,7 +17,7 @@ const structures = new Map<number, { mirror?: boolean }>();
 const swarm = new Map<number, Record<string, unknown>>();
 const mirror = {
   localPlayerId: 'me', ships: new Map(), structures, swarm,
-  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deck: true, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
+  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
 };
 vi.mock('../net/clientSingleton.js', () => ({
   getGameClient: () => ({ mirror, getRoom: () => ({ send }), notePendingPlacement }),
@@ -43,7 +43,7 @@ describe('fence run: rocks in the plan', () => {
     swarm.clear();
     resetPlacementChosen();
     clearPlacementPlan();
-    useUIStore.setState({ deck: true, placementKind: 'shield_pylon', packedStock: null });
+    useUIStore.setState({ placementKind: 'shield_pylon', packedStock: null });
     endFenceRun();
   });
 

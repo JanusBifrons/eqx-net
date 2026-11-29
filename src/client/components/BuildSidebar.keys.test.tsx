@@ -54,10 +54,10 @@ describe('BuildSidebar keys', () => {
 
   it('1–9 pick the Nth tile of the open category, the same as a click', () => {
     const { onPick } = renderSidebar();
-    const core = BUILD_CATEGORIES[0]!;
+    const first = BUILD_CATEGORIES[0]!;
     press('2');
-    expect(onPick).toHaveBeenCalledWith(core.kinds[1]);
-    expect(screen.getByTestId('build-details')).toHaveAttribute('data-kind', core.kinds[1]);
+    expect(onPick).toHaveBeenCalledWith(first.kinds[1]);
+    expect(screen.getByTestId('build-details')).toHaveAttribute('data-kind', first.kinds[1]);
     press('9'); // past the last tile: nothing
     expect(onPick).toHaveBeenCalledTimes(1);
   });
@@ -65,6 +65,7 @@ describe('BuildSidebar keys', () => {
   it('a locked tile is shown, not picked (like a click)', () => {
     useUIStore.setState({ packedStock: {} }); // no packed Capital: it locks
     const { onPick } = renderSidebar();
+    press('e'); // Deck → Core (the Capital leads it)
     press('1');
     expect(onPick).not.toHaveBeenCalled();
     expect(screen.getByTestId('build-details')).toHaveAttribute('data-kind', 'capital');

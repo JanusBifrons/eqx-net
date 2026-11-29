@@ -16,6 +16,14 @@ import type { Room } from 'colyseus.js';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { CargoState } from '../../../src/shared-types/messages/cargoMessages.js';
 import { TARGET_MINUTES } from '../../../src/core/economy/convoys.js';
+import { prebuiltPoses, type PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
+import { FREIGHT_DOCK_BAY, craneBayWorldCentre } from '../../../src/core/articulation/rigCatalogue.js';
+
+/** The player's base, laid on the deck: a Capital and a Freight Dock. */
+const LAYOUT: PrebuiltEntry[] = [{ kind: 'capital' }, { kind: 'freight_dock' }];
+/** The dock's crane bay (where the pilots sit, at the dock), read from the laid deck. */
+const DOCK = prebuiltPoses(LAYOUT).find((p) => p.kind === 'freight_dock')!;
+const BAY = craneBayWorldCentre(FREIGHT_DOCK_BAY, DOCK.x, DOCK.y, DOCK.rot ?? 0);
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -43,10 +51,10 @@ describe('SectorRoom integration — Freight Dock standing orders (T4b)', () => 
     const pid = randomUUID();
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
-      prebuiltStructures: [{ kind: 'capital', x: 0, y: 0, rot: 180 }, { kind: 'freight_dock', x: 0, y: 700 }],
+      prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: pid,
     });
-    const cr = await harness.connectActive(pid, { spawnX: 0, spawnY: 960 });
+    const cr = await harness.connectActive(pid, { spawnX: BAY.x, spawnY: BAY.y });
     const replies: CargoState[] = [];
     cr.onMessage('cargo_state', (m: CargoState) => replies.push(m));
     const room = harness.getServerRoom()!;
@@ -68,7 +76,7 @@ describe('SectorRoom integration — Freight Dock standing orders (T4b)', () => 
     expect(Object.keys(mine!.view.stock).sort()).toEqual(['alloy', 'fuel']);
 
     // A stranger can't set orders on it.
-    const other = await harness.connectActive(randomUUID(), { spawnX: 0, spawnY: 1000 });
+    const other = await harness.connectActive(randomUUID(), { spawnX: BAY.x, spawnY: BAY.y + 40 });
     other.send('set_freight_orders', { type: 'set_freight_orders', entityId, orders: [] });
     await harness.advance(300);
     expect(dock.freightOrders).toHaveLength(2);

@@ -31,6 +31,11 @@ import { randomUUID } from 'node:crypto';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../../../src/server/livingworld/LivingWorldDirector.js';
 import type { BotAggroEvent } from '../../../src/shared-types/messages.js';
+import type { PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
+
+/** A READY base laid on the owner's deck (the Capital on plate (0, 0), the
+ *  rest on the plates the layout lays): hand spots by the Capital are refused. */
+const READY_BASE: PrebuiltEntry[] = [{ kind: 'capital' }, { kind: 'solar' }, { kind: 'miner' }, { kind: 'turret' }];
 
 describe('SectorRoom integration — a wave engages the PRESENT base owner (Phase-2 issue 3)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -52,12 +57,7 @@ describe('SectorRoom integration — a wave engages the PRESENT base owner (Phas
         {
           sector: 'emerald-span',
           owner: OWNER, // the wave targets the OWNER's faction
-          structures: [
-            { kind: 'capital', x: 0, y: 0 },
-            { kind: 'solar', x: 700, y: 0 }, // phase V footprints
-            { kind: 'miner', x: -700, y: 0 },
-            { kind: 'turret', x: 0, y: 700 },
-          ],
+          structures: READY_BASE,
         },
       ],
       // Immediate dispatch, fast control tick — BUT use the PRODUCTION default
@@ -118,12 +118,7 @@ describe('SectorRoom integration — a wave engages the PRESENT base owner (Phas
         {
           sector: 'bloomgate', // 2 hops from the only entry (greenfall), via verdance
           owner: OWNER,
-          structures: [
-            { kind: 'capital', x: 0, y: 0 },
-            { kind: 'solar', x: 700, y: 0 }, // phase V footprints
-            { kind: 'miner', x: -700, y: 0 },
-            { kind: 'turret', x: 0, y: 700 },
-          ],
+          structures: READY_BASE,
         },
       ],
       // Fast spool (harness default) — the bug under test is the warp-advance

@@ -16,9 +16,14 @@ export const CAPITAL: StructureKind = {
   id: 'capital',
   displayName: 'Capital',
   description: 'The Core. Pre-built root hub: baseline power output and the main mineral bank.',
-  radius: 396, // bounding circle of the 560×560 footprint
+  // Bounding circle of the ring fortress parts (structure shapes SCAP,
+  // `capitalFortress.ts`): a bastion corner, 1884.5 u out. The 560 box below
+  // is the art's outline only; placement and hits read the parts' bbox
+  // (`structureHalfExtentsInto`, 3753 × 3425 u).
+  radius: 1885,
   footprint: { w: 560, h: 560 },
-  deckSlot: 'hex',
+  // The ring fortress fills the whole 7-hex plate: it sits on the plate centre.
+  deckSlot: 'plate',
   // structure-shapes S9: no crane bay and no landing pad (`keepClear`); the
   // Capital takes cargo by hover drop like a Cargo Bay. The freight dock is
   // the only crane building.
@@ -174,7 +179,7 @@ export const BATTERY: StructureKind = {
   displayName: 'Battery',
   description:
     'Stores surplus power and discharges to keep the grid running through a deficit. A leaf node.',
-  radius: 135, // bounding circle of the 190×190 footprint
+  radius: 346, // bounding circle of the option-B parts (634×276; the catalogue box stays 190×190)
   footprint: { w: 190, h: 190 },
   deckSlot: 'small',
   maxHealth: 800,

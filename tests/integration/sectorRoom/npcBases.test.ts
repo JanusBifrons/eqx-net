@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { PROD_STATE } from '../../../src/shared-types/production.js';
 import { GATE_ACCESS_IDS } from '../../../src/shared-types/gateAccess.js';
-import { getStructureKind } from '../../../src/shared-types/structureKinds.js';
+import { getStructureKind, isFlatDeckKind } from '../../../src/shared-types/structureKinds.js';
 
 describe('SectorRoom integration — NPC bases from the generator (D2)', () => {
   let harness: SectorTestHarness;
@@ -34,7 +34,9 @@ describe('SectorRoom integration — NPC bases from the generator (D2)', () => {
     expect(recs.every((r) => r.owner === 'npc:traders:b1')).toBe(true);
     expect(recs.every((r) => r.isConstructed)).toBe(true);
     // Every structure is reachable from the Capital through the live grid
-    // (each generated edge was applied with the real canConnect).
+    // (each generated edge was applied with the real canConnect). A flat
+    // deck tile (a road) takes no cable: it belongs to the deck it sits on.
+    const gridRecs = recs.filter((r) => !isFlatDeckKind(r.kind));
     const capital = recs.find((r) => r.kind === 'capital')!;
     const seen = new Set([capital.id]);
     const queue = [capital.id];
@@ -45,7 +47,7 @@ describe('SectorRoom integration — NPC bases from the generator (D2)', () => {
         if (!seen.has(other)) { seen.add(other); queue.push(other); }
       }
     }
-    expect(seen.size).toBe(recs.length);
+    expect(seen.size).toBe(gridRecs.length);
 
     for (let i = 0; i < 12; i++) internals.pulseStructureGrid();
     const reactors = recs.filter((r) => r.kind === 'reactor');

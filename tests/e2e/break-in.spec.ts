@@ -2,8 +2,9 @@
  * C2 + C3 (plan soft-leaping-truffle v3) — break-ins through the real UI.
  *
  * `break-in-test` room: a Capital at (0,0) owned by `scenario` (neutral to the
- * pilot, so its cargo is locked) holding 7 alloy; a peaceful NPC fighter at
- * (260,−650) beside the spawn (0,−650); `breakInMs: 800`.
+ * pilot, so its cargo is locked) holding 7 alloy; a peaceful NPC fighter
+ * 260 u beside the default spawn, both south of the Capital's footprint;
+ * `breakInMs: 800`.
  *
  *  1. Structure: select the Capital → Open cargo → locked with a Break-in
  *     action → break in → progress → the cargo opens → take the alloy aboard.

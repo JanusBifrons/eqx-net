@@ -94,7 +94,7 @@ export function updatePlacementGhost(mirror: RenderMirror, ctx: PlacementGhostCt
   // never steady-state. (Phase-A3: the create/rebuild/hide branching could
   // move to a pure spriteUpdateDecisions helper if a 3rd preview type lands.)
   const preview = mirror.pendingPlacementPreview;
-  // Show where the picked kind can go (deck rooms; `?buildSlots=off` hides): recomputed on change only.
+  // Show where the picked kind can go (`?buildSlots=off` hides): recomputed on change only.
   ctx.slotOutlines?.update(preview, mirror);
   // A "pending" preview is the dim post-Confirm ghost (playtest 2026-06-10
   // Issue 7): placement is DONE, so it must NOT capture pointers (the camera
@@ -137,7 +137,7 @@ export function updatePlacementGhost(mirror: RenderMirror, ctx: PlacementGhostCt
     // else the ahead-of-ship preview pose. Pending ghost: the SENT point.
     let gx = pendingGhost ? preview.x : (ctx.input._placementChosenX ?? preview.x);
     let gy = pendingGhost ? preview.y : (ctx.input._placementChosenY ?? preview.y);
-    // Base platforms: on a deck room the live ghost sits on its kind's deck
+    // Base platforms: the live ghost sits on its kind's deck
     // slot (the server snaps the same way); a chosen point snaps in place too,
     // so the centre seed and the ahead-of-ship pose land on a slot.
     // The snap's turn too (a small building faces its rhombus, slice 18).
@@ -158,7 +158,7 @@ export function updatePlacementGhost(mirror: RenderMirror, ctx: PlacementGhostCt
     ctx.placementGhost.setDeckSlot(snap ? snap.slot : null, snap ? snap.rhombus : -1);
     ctx.placementGhost.setRoadArms(ghostRoadArms(preview, angle)); // a road shows its carriageway as laid
     // Red / green before the click: the server's own overlap rule at the drawn
-    // pose (structures, landing pads, rocks; off-deck on a deck room). The pending ghost is already sent.
+    // pose (structures, landing pads, rocks, off-deck). The pending ghost is already sent.
     // Plan then Build: the planned buildings count as placed (the batch check's rule).
     // Planned plates are deck too (the batch's plate rule).
     const deck = addPlanFootprints(ctx.verdict, preview.plan, ghostDeckContext(preview));

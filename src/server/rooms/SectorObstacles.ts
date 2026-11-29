@@ -23,6 +23,7 @@ import { SLOT_ANGLE_OFF, SLOT_X_OFF, SLOT_Y_OFF, slotBase } from '../../shared-t
 import { isTeleporterKind } from '../../shared-types/teleport.js';
 import { gateWorldAxisBoxes } from '../../core/structures/gateGeometry.js';
 import { SWARM_KIND_WRECK } from '../../shared-types/swarmWireFormat.js';
+import { STRUCTURE_PLACE_BY_PARTS, structureColliderPolygons } from '../../core/structures/structureHitParts.js';
 
 /** Receives each pilot hull (active ship or parked hull). */
 export interface HullSink {
@@ -78,17 +79,41 @@ export function rockParts(rec: SwarmEntityRecord): GridObstacle['parts'] {
   return p;
 }
 
-/** A teleporter's world-axis collider boxes per kind, by quarter turn (+4 when
- *  mirrored): built once each, so `structureBoxes` allocates nothing after. */
+/** A teleporter's world-axis collider boxes per kind, by 30° turn (+12 when
+ *  mirrored; S7: the hex chamber turns 30° + 60°·k on a deck): built once
+ *  each, so `structureBoxes` allocates nothing after. */
 const padBoxCache = new Map<string, Float32Array[]>();
 const NO_BOXES = new Float32Array(0);
 
 function padBoxes(r: StructureRecord): Float32Array {
-  const rad = ((r.rot ?? 0) * Math.PI) / 180;
-  const q = (((Math.round(rad / (Math.PI / 2)) % 4) + 4) % 4) + (r.mirror === true ? 4 : 0);
+  const q = (((Math.round((r.rot ?? 0) / 30) % 12) + 12) % 12) + (r.mirror === true ? 12 : 0);
   let byTurn = padBoxCache.get(r.kind);
   if (byTurn === undefined) { byTurn = []; padBoxCache.set(r.kind, byTurn); }
-  return byTurn[q] ??= gateWorldAxisBoxes(r.kind, (q % 4) * (Math.PI / 2), q >= 4) ?? NO_BOXES;
+  return byTurn[q] ??= gateWorldAxisBoxes(r.kind, ((q % 12) * 30 * Math.PI) / 180, q >= 12) ?? NO_BOXES;
+}
+
+/** A parts-placed kind's (the Capital's) solid collider parts as world-axis
+ *  boxes (x, y offsets, half w, h; 4 per part), turned `rot` degrees.
+ *  Cached per kind, turn and mirror (discrete landings only). */
+const solidPartBoxCache = new Map<string, Float32Array>();
+
+function solidPartBoxes(r: StructureRecord): Float32Array {
+  const rot = r.rot ?? 0, key = r.kind + '|' + rot + '|' + (r.mirror === true ? 1 : 0);
+  let out = solidPartBoxCache.get(key);
+  if (out !== undefined) return out;
+  const parts = structureColliderPolygons(r.kind, r.mirror) ?? [];
+  const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const boxes = new Float32Array(parts.length * 4);
+  parts.forEach((p, i) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const v of p) {
+      const wx = v.x * c - v.y * s, wy = v.x * s + v.y * c;
+      x0 = Math.min(x0, wx); x1 = Math.max(x1, wx); y0 = Math.min(y0, wy); y1 = Math.max(y1, wy);
+    }
+    boxes[i * 4] = (x0 + x1) / 2; boxes[i * 4 + 1] = (y0 + y1) / 2; boxes[i * 4 + 2] = (x1 - x0) / 2; boxes[i * 4 + 3] = (y1 - y0) / 2;
+  });
+  solidPartBoxCache.set(key, boxes);
+  return boxes;
 }
 
 export class SectorObstacles implements HullSink, WallSink {
@@ -108,6 +133,9 @@ export class SectorObstacles implements HullSink, WallSink {
   private readonly dormant: GridObstacle[] = [];
   private readonly filter: HullFilter = { mode: 'landing', playerId: '', skipOwn: true, onlySkipShipId: undefined, x: 0, y: 0, near: Infinity };
   private readonly nearBox: ObstacleBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  /** Structure ids `structureBoxes(true)` gave as solid parts (their swarm
+   *  circle is skipped by `landing`). */
+  private readonly byPartsIds = new Set<string>();
 
   constructor(private readonly src: SectorObstacleSources) {}
 
@@ -135,12 +163,19 @@ export class SectorObstacles implements HullSink, WallSink {
 
   /** Solid structure boxes (a teleporter's pad is open: only its collider
    *  parts, `gateWorldAxisBoxes`: the gate's posts, a chamber's walls turned
-   *  with the pad). */
-  structureBoxes(): SiteBox[] {
+   *  with the pad). `solidParts`: a kind placed by its parts
+   *  (`STRUCTURE_PLACE_BY_PARTS`, the Capital's ring fortress) gives its solid
+   *  collider parts too, not its whole plate: what a ship really hits. */
+  structureBoxes(solidParts = false): SiteBox[] {
     const out = this.boxes;
+    this.byPartsIds.clear();
     let n = 0;
     for (const r of this.src.structures.all()) {
-      if (isTeleporterKind(r.kind)) {
+      if (solidParts && STRUCTURE_PLACE_BY_PARTS.has(r.kind)) {
+        const b = solidPartBoxes(r);
+        for (let i = 0; i + 3 < b.length; i += 4) n = this.pushBox(n, r.x + b[i]!, r.y + b[i + 1]!, b[i + 2]!, b[i + 3]!);
+        this.byPartsIds.add(r.id);
+      } else if (isTeleporterKind(r.kind)) {
         const b = padBoxes(r);
         for (let i = 0; i + 3 < b.length; i += 4) n = this.pushBox(n, r.x + b[i]!, r.y + b[i + 1]!, b[i + 2]!, b[i + 3]!);
       } else {
@@ -157,12 +192,16 @@ export class SectorObstacles implements HullSink, WallSink {
    *  footprint, wreck fields 14: a warp drop is computed while the ship is
    *  still far off, before the hulls round the drop load), other pilots' ships and parked hulls (the
    *  pilot's own are skipped; with `onlySkipShipId` only that ship is), and
-   *  blocking walls. Fills `boxes`, `circles`, `walls`. */
-  landing(playerId: string, x: number, y: number, near: number, onlySkipShipId?: string): void {
-    this.structureBoxes();
+   *  blocking walls. Fills `boxes`, `circles`, `walls`. `solidParts`: a
+   *  parts-placed structure is its solid parts only (`structureBoxes`), its
+   *  whole-plate swarm circle skipped (a Shipyard's new hull parks in the open
+   *  water between its bow and a Capital, `launchNewHull`). */
+  landing(playerId: string, x: number, y: number, near: number, onlySkipShipId?: string, solidParts = false): void {
+    this.structureBoxes(solidParts);
     const f = this.src.sab(), circles = this.circles;
     let n = 0;
     for (const rec of this.src.swarm.all()) {
+      if (rec.kind === 2 && this.byPartsIds.has(rec.id)) continue;
       const b = slotBase(rec.slot);
       const ex = f[b + SLOT_X_OFF]!, ey = f[b + SLOT_Y_OFF]!;
       if (Math.abs(ex - x) > near || Math.abs(ey - y) > near) continue;

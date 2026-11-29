@@ -10,6 +10,14 @@ import { RendererInputController } from './rendererInputController.js';
 import type { Camera } from '../worker/Camera';
 import type { RendererFeedback } from '@core/contracts/IRenderer';
 import type { RenderMirror } from '@core/contracts/render/RenderMirror';
+import { snapGhostToDeck } from './placementDeckSnap.js';
+
+/** Every room is a deck room: the ghost parks on the deck slot under the point. */
+function expectGhostAt(ctl: RendererInputController, x: number, y: number): void {
+  const s = snapGhostToDeck({ kind: 'solar', x: 0, y: 0, angle: 0 }, x, y)!;
+  expect(ctl._placementChosenX).toBe(s.x);
+  expect(ctl._placementChosenY).toBe(s.y);
+}
 
 function setup() {
   const camera = {
@@ -50,9 +58,8 @@ describe('RendererInputController: build-mode touch', () => {
     ctl.forwardPointerEvent(ev('pointermove', 180, 140, 16));
     ctl.forwardPointerEvent(ev('pointermove', 260, 200, 32));
     ctl.forwardPointerEvent(ev('pointerup', 260, 200, 48));
-    // Game space is Y-up: the ghost parks where the finger lifted.
-    expect(ctl._placementChosenX).toBe(260);
-    expect(ctl._placementChosenY).toBe(-200);
+    // Game space is Y-up: the ghost parks where the finger lifted (on its deck slot).
+    expectGhostAt(ctl, 260, -200);
     expect(feedback.helmCourseSeq).toBe(0);
     expect(feedback.orderSeq).toBe(0);
     // Touch never commits on lift: Confirm is the banner's job.
@@ -82,8 +89,7 @@ describe('RendererInputController: build-mode touch', () => {
     const { ctl, camera, feedback } = setup();
     ctl.forwardPointerEvent(ev('pointerdown', 40, 260, 0));
     ctl.forwardPointerEvent(ev('pointerup', 40, 260, 30));
-    expect(ctl._placementChosenX).toBe(40);
-    expect(ctl._placementChosenY).toBe(-260);
+    expectGhostAt(ctl, 40, -260);
     expect(camera.onPointerDown).not.toHaveBeenCalled();
     expect(feedback.helmCourseSeq).toBe(0);
     expect(feedback.orderSeq).toBe(0);
@@ -105,7 +111,7 @@ describe('RendererInputController: build-mode touch', () => {
     ctl.forwardPointerEvent(ev('pointermove', 500, 400, 0, 'mouse'));
     ctl.forwardPointerEvent(ev('pointerdown', 500, 400, 10, 'mouse'));
     ctl.forwardPointerEvent(ev('pointerup', 500, 400, 20, 'mouse'));
-    expect(ctl._placementChosenX).toBe(500);
+    expectGhostAt(ctl, 500, -400);
     expect(feedback.placementConfirmSeq).toBe(1);
     expect(camera.onPointerDown).not.toHaveBeenCalled();
   });

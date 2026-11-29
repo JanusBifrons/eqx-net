@@ -17,7 +17,7 @@
 import { ClientEntityLeafBase } from '../ClientEntityLeafBase.js';
 import type { ClientSpawnCtx, ClientSyncCtx } from '../IClientEntityLeaf.js';
 import { structureHullPoints } from '../../../../shared-types/structureKinds.js';
-import { gateColliderPolygons } from '../../../../core/structures/gateGeometry.js';
+import { structureColliderPolygons } from '../../../../core/structures/structureHitParts.js';
 import { rigForStructureKind } from '../../../../core/articulation/rigCatalogue.js';
 import { isStructureBodySolid } from '../../../../core/structures/structureBody.js';
 import { BLUEPRINT_COLLISION_GROUPS, DEFAULT_COLLISION_GROUPS } from '../../../../core/physics/collisionGroups.js';
@@ -63,8 +63,9 @@ export class StructureClientLeaf extends ClientEntityLeafBase {
     // Gates: the posts (and airlock walls) as separate parts, matching the
     // server body, so the local ship can fly through the gap (#15). Flipped
     // with the build mirror exactly as `SwarmSpawner.spawnStructure` does
-    // (the Shipyard's parts are lopsided).
-    const parts = gateColliderPolygons(ctx.entry.shipKind, mirror) ?? undefined;
+    // (the Shipyard's parts are lopsided). A live option-B kind (the
+    // Capital's ring fortress) is its parts, open at its gates.
+    const parts = structureColliderPolygons(ctx.entry.shipKind, mirror) ?? undefined;
     ctx.predWorld.spawnObstacle(
       ctx.key,
       ctx.entry.x,
