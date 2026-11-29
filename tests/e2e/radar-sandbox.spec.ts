@@ -47,6 +47,8 @@ const STATIC_CONTACTS = [
 interface Icon {
   key: string; cat: string; wx: number; wy: number; x: number; y: number;
   size: number; alpha: number; grouped: boolean;
+  /** The contact's radius (swarm mirror; 0 when unknown). */
+  radius: number;
 }
 
 async function boot(page: Page, extra = ''): Promise<void> {
@@ -59,7 +61,17 @@ async function boot(page: Page, extra = ''): Promise<void> {
 }
 
 async function icons(page: Page): Promise<Icon[]> {
-  return page.evaluate(() => ((window as unknown as { __eqxHaloDebug?: () => Icon[] }).__eqxHaloDebug?.() ?? []));
+  return page.evaluate(() => {
+    const w = window as unknown as {
+      __eqxHaloDebug?: () => Omit<Icon, 'radius'>[];
+      __eqxClient?: { mirror: { swarm?: Map<number, { radius?: number }> } };
+    };
+    const swarm = w.__eqxClient?.mirror.swarm;
+    return (w.__eqxHaloDebug?.() ?? []).map((ic) => {
+      const id = ic.key.startsWith('swarm:') ? Number(ic.key.slice(6)) : NaN;
+      return { ...ic, radius: swarm?.get(id)?.radius ?? 0 };
+    });
+  });
 }
 
 async function settledIcons(page: Page): Promise<Icon[]> {
@@ -77,10 +89,14 @@ async function settledIcons(page: Page): Promise<Icon[]> {
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, r: number): boolean =>
   Math.hypot(a.x - b.x, a.y - b.y) < r;
 
-function dOffWorld(c: { x: number; y: number }, cx: number, cy: number, halfW: number, halfH: number): number {
+/** How far the contact's EDGE is off screen: point-to-viewport distance minus
+ *  its radius, the radar's own `d_off` (docs/architecture/off-screen-indicators.md
+ *  "Distance → size + opacity"). A big hull (the Capital) reads nearer than its
+ *  centre. */
+function dOffWorld(c: { x: number; y: number; radius?: number }, cx: number, cy: number, halfW: number, halfH: number): number {
   const dx = Math.max(0, Math.abs(c.x - cx) - halfW);
   const dy = Math.max(0, Math.abs(c.y - cy) - halfH);
-  return Math.hypot(dx, dy);
+  return Math.max(0, Math.hypot(dx, dy) - (c.radius ?? 0));
 }
 
 test.describe('radar sandbox — desktop (?worker=0 geometry)', () => {
@@ -117,8 +133,8 @@ test.describe('radar sandbox — desktop (?worker=0 geometry)', () => {
     const byCat = new Map<string, Icon[]>();
     for (const ic of statics) byCat.set(ic.cat, [...(byCat.get(ic.cat) ?? []), ic]);
     for (const [, group] of byCat) {
-      group.sort((a, b) => dOffWorld({ x: a.wx, y: a.wy }, cam.x, cam.y, halfW, halfH)
-        - dOffWorld({ x: b.wx, y: b.wy }, cam.x, cam.y, halfW, halfH));
+      group.sort((a, b) => dOffWorld({ x: a.wx, y: a.wy, radius: a.radius }, cam.x, cam.y, halfW, halfH)
+        - dOffWorld({ x: b.wx, y: b.wy, radius: b.radius }, cam.x, cam.y, halfW, halfH));
       for (let i = 1; i < group.length; i++) {
         expect(group[i]!.size).toBeLessThanOrEqual(group[i - 1]!.size + 0.01);
         expect(group[i]!.alpha).toBeLessThanOrEqual(group[i - 1]!.alpha + 0.01);
