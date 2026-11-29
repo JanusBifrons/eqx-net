@@ -2591,7 +2591,7 @@ export class SectorRoom extends Room<SectorState> {
     // Ticks, grid pulse, turret timer, rock-field step, state patches and the inspector/fleet-panel refresh (real time): all paused while the sector sleeps (SectorSleep.ts, sleepTimers.ts).
     const armPatches = pausablePatches(this);
     this.sectorSleep = new SectorSleep({
-      startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
+      startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(), everyRealMs: realTimeEvery,
       armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick())),
         armPatches(), realTimeEvery(SELECTION_STATS_INTERVAL_MS, guarded('selection-stats-tick', () => { this.selectionStats.tick(); this.fleetHooks.fleetStatus.tick(); })), ...(this.cutField ? [this.cutField.armStep()] : [])],
       canSleep: () => this.sectorKey !== null && this.clients.length === 0,
