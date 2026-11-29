@@ -26,6 +26,7 @@ import { longGuns } from './shots/longGuns.js';
 import { fleetMelee } from './shots/fleetMelee.js';
 import { npcDogfight } from './shots/npcDogfight.js';
 import { formationPicker } from './shots/formationPicker.js';
+import { formationTurn } from './shots/formationTurn.js';
 import { timeScaleDial, timeScaleCapitals4x, capitalBreakupSlowmo, capitalBreakupFast } from './shots/timeScaleDial.js';
 import { wreckResplit } from './shots/wreckResplit.js';
 import { scrap } from './shots/scrap.js';
@@ -107,6 +108,7 @@ export const SHOTS: readonly Shot[] = [
   fleetMelee,
   npcDogfight,
   formationPicker,
+  formationTurn,
   timeScaleDial,
   timeScaleCapitals4x,
   capitalBreakupSlowmo,
