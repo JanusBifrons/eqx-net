@@ -62,8 +62,8 @@ describe('cold sectors C8: a squad hop into a cold sector', () => {
   });
 });
 
-describe('cold sectors C8: every hop in flight keeps its far end warm', () => {
-  it('two members of one squad hopping to different sectors both count as inbound', () => {
+describe('cold sectors C8: every hop in flight keeps both ends warm', () => {
+  it('two members of one squad hopping to different sectors: both far ends and both near ends count', () => {
     const a: BotRecord = { botId: 'a', kind: 'fighter', sectorKey: 'x', state: 'active', respawnAtMs: 0, arrivedAtMs: 0, controller: null };
     const b: BotRecord = { ...a, botId: 'b', sectorKey: 'y' };
     const squad = { squadId: 'sq', kind: 'fighter', botIds: ['a', 'b'], sectorKey: 'goal', targetFactionId: null };
@@ -82,11 +82,11 @@ describe('cold sectors C8: every hop in flight keeps its far end warm', () => {
     }
     const seen = new Set<string>();
     banners.forEachInboundSector((k) => seen.add(k));
-    expect([...seen].sort()).toEqual(['p', 'q']);
+    expect([...seen].sort()).toEqual(['p', 'q', 'x', 'y']);
     a.state = 'active';
     b.state = 'active';
     seen.clear();
     banners.forEachInboundSector((k) => seen.add(k));
-    expect(seen.has('p')).toBe(false); // landed: only the registry's entry is left
+    expect(seen.has('p') || seen.has('x') || seen.has('y')).toBe(false); // landed: only the registry's entry is left
   });
 });
