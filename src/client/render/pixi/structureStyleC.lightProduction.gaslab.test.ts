@@ -17,7 +17,7 @@ import { structureStyleDrawer } from './structureStyles.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { LAMP_AMBER, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
 import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
-import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import { PROD_STATE } from '../../../shared-types/production.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 

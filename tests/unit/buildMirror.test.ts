@@ -13,7 +13,7 @@ import {
   structureSocketToWorld,
   type MutStructureSocket,
 } from '../../src/shared-types/structureKinds.js';
-import { keepClearBox, placementRejection } from '../../src/core/structures/placementRules.js';
+import { placementRejection } from '../../src/core/structures/placementRules.js';
 import { STRUCTURE_FLAG_BUILT, STRUCTURE_FLAG_MIRROR } from '../../src/shared-types/structureStateWire.js';
 import { decodeStructureState, emptyStructureRow } from '../../src/client/net/structureStateDecode.js';
 import { PlaceStructureSchema } from '../../src/shared-types/messages.js';
@@ -60,23 +60,6 @@ describe('build mirror — the shared local→world transform (4A)', () => {
       structureSocketToWorld(s, CX, CY, Math.PI / 2, b, true);
       expect(b.x).toBeCloseTo(a.x, 6);
       expect(b.y).toBeCloseTo(2 * CY - a.y, 6);
-    }
-  });
-
-  it('keep-clear pads go through the same transform (the freight dock apron; mirror flips the pad offset)', () => {
-    for (const rot of [0, 90, 180, 270]) {
-      const plain = { ...keepClearBox('freight_dock', CX, CY, rot)! };
-      const flipped = { ...keepClearBox('freight_dock', CX, CY, rot, true)! };
-      expect(flipped.hw).toBe(plain.hw);
-      expect(flipped.hh).toBe(plain.hh);
-      // The pad's local offset (cx, cy) maps through structureLocalToWorld.
-      if (rot % 180 === 0) {
-        expect(flipped.x).toBeCloseTo(2 * CX - plain.x, 6);
-        expect(flipped.y).toBeCloseTo(plain.y, 6);
-      } else {
-        expect(flipped.x).toBeCloseTo(plain.x, 6);
-        expect(flipped.y).toBeCloseTo(2 * CY - plain.y, 6);
-      }
     }
   });
 

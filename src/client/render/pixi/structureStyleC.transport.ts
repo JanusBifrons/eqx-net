@@ -20,11 +20,13 @@ import { doorLeafContext } from './structureStyleC.fences.gate.js';
 import { chamber, chamberStatus } from './structureStyleC.transport.chamber.js';
 import { ASTROLABE_RIG_HOOK, alienGate } from './structureStyleC.transport.astrolabe.js';
 import { road, roadStatus } from './structureStyleC.transport.road.js';
+import { dockOver, dockUnder } from './structureStyleC.transport.dockB.js';
+import { footprintFramePx, withCoreParts } from './structurePartsArt.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 't5d';
+export const version = 't5g';
 
 /** Medium dock (`freight_dock`, 1000 × 400): the loading pad is OUTSIDE the
  *  building (the rig's `lip` apron, past the open -y edge, pixi), so the
@@ -111,7 +113,8 @@ function dock(c: StyleCtx): void {
 
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
-  freight_dock: dock,
+  // Structure shapes A-freight: the option-B dock once its parts are live.
+  freight_dock: withCoreParts('freight_dock', dock, dockOver, (c, b) => dockUnder({ ...c, frame: footprintFramePx('freight_dock') }, b)),
   road,
   // Teleporter redesign T4: the chamber (structureStyleC.transport.chamber.ts).
   teleporter: chamber,

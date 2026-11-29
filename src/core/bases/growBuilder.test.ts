@@ -12,7 +12,7 @@ describe('Builder links (0d slice 5)', () => {
   it('stores the socket pair canConnect picked, on the edge and on the Connection', () => {
     const B = new Builder();
     const hub = B.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    const sol = B.tryPlace({ kind: 'solar', x: 200, y: 590 }); // its 1040×916 box 100 u above the hub
+    const sol = B.tryPlace({ kind: 'solar', x: 200, y: 700 });
     const pick = makeCableSocketPick();
     expect(canConnect(B.nodes.get(`s${sol}`)!, B.nodes.get(`s${hub}`)!, B.adj, B.nodes, undefined, pick).ok).toBe(true);
     expect(B.tryLink(sol, hub)).toBe(true);

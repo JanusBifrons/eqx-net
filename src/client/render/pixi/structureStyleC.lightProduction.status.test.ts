@@ -13,7 +13,7 @@ import {
 import { NO_SUPPLY_RED } from './structureStyleC.power.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { LAMP_AMBER } from './structureStyleKit.js';
-import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import { PROD_STATE } from '../../../shared-types/production.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 

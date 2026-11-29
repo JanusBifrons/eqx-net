@@ -14,8 +14,8 @@ type P = { readonly x: number; readonly y: number };
 
 /** The family's footprint half extents (game units). */
 const HALF: Record<string, { hw: number; hh: number }> = {
-  miner: { hw: 297, hh: 190 },
-  reclaimer: { hw: 278, hh: 171 },
+  miner: { hw: 264, hh: 169 },
+  reclaimer: { hw: 247, hh: 152 },
   assembly_plant: { hw: 450, hh: 504 },
   ore_processing_complex: { hw: 420, hh: 515 },
   deep_core_rig: { hw: 472, hh: 525 },
@@ -80,6 +80,29 @@ describe('structure shapes S4: heavy industry + mining parts', () => {
     for (const [x, y] of pad) {
       expect(Math.abs(x)).toBeLessThanOrEqual(HALF.assembly_plant!.hw);
       expect(Math.abs(y)).toBeLessThanOrEqual(HALF.assembly_plant!.hh);
+    }
+  });
+
+  it('the miner and reclaimer are their S4 shapes at 0.89: core and parts alike', () => {
+    for (const [kind, s] of [['miner', 0.88], ['reclaimer', 0.874]] as const) {
+      expect(STRUCTURE_B_SHAPES[kind]!.coreScale, kind).toBe(s);
+      const outline = structureOutline(kind, STRUCTURE_PARTS_STYLE);
+      const core = structureParts(kind)[0]!;
+      for (let i = 0; i < core.length; i++) expect(core[i]!.x, kind).toBeCloseTo(outline[i]!.x * s, 6);
+    }
+  });
+
+  it('every part keeps the 150 u deck margin: hex kinds 500 from each hex edge, small kinds inside their slot rhombus', () => {
+    // Pointy-top deck hex, inradius 650, edges at 0 and +-60 degrees.
+    const hexReach = (p: P): number => Math.max(Math.abs(p.x), Math.abs(p.x) / 2 + Math.abs(p.y) * Math.sqrt(3) / 2);
+    // A small slot: the rhombus with diagonals 1300 (local x) x 750; edge distance.
+    const slotEdge = (p: P): number => (1 - Math.abs(p.x) / 650 - Math.abs(p.y) / 375) * 325;
+    for (const kind of ['assembly_plant', 'ore_processing_complex', 'deep_core_rig']) {
+      const pts = [...structureParts(kind).flat(), ...(STRUCTURE_B_SHAPES[kind as 'assembly_plant']!.zones ?? []).flat().map(([x, y]) => ({ x, y }))];
+      for (const p of pts) expect(hexReach(p), `${kind} ${p.x},${p.y}`).toBeLessThanOrEqual(500 + 1e-6);
+    }
+    for (const kind of ['miner', 'reclaimer']) {
+      for (const p of structureParts(kind).flat()) expect(slotEdge(p), `${kind} ${p.x},${p.y}`).toBeGreaterThanOrEqual(150);
     }
   });
 });

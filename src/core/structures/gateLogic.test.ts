@@ -46,7 +46,10 @@ import { RECIPES } from '../../shared-types/recipes.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { tuningFor } from '../../shared-types/shipScale/lookup.js';
 import { SHIPYARD_BAY_COUNT, SHIPYARD_KEEL_X, SHIPYARD_SLIP_HALF_W, SHIPYARD_SLIP_X0, shipyardBayKeel } from '../articulation/rigs/heavyIndustry.js';
-import { PAD_SPECS, isHexPadKind, onHexFloor, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
+import {
+  FLOWER_CHAMBER_FLOOR_POLY, FLOWER_CHAMBER_OUTLINE, FLOWER_CHAMBER_PARTS, FLOWER_TOWER_CENTERS, FLOWER_TOWER_SIDE, PAD_SPECS, isHexPadKind, isPolyPadKind,
+  onHexFloor, padDoorwayHalf, padHalfExtent,
+} from '../../shared-types/teleport.js';
 
 const TICK = 100;
 const R = 14; // a fighter-sized ship
@@ -398,7 +401,6 @@ describe('Shipyard collider (loop 3M, structure shapes S5): the slipway is open 
 });
 
 describe('teleporter chamber colliders (redesign T1)', () => {
-  const CHAMBERS = ['teleporter_large'] as const; // square; the hex chambers below
   const HEX_CHAMBERS = ['teleporter', 'pocket_pad'] as const;
   /** Is world-offset point (x, y) inside one of the flat world-axis boxes? */
   const hit = (boxes: Float32Array, x: number, y: number): boolean => {
@@ -407,39 +409,6 @@ describe('teleporter chamber colliders (redesign T1)', () => {
     }
     return false;
   };
-
-  for (const kind of CHAMBERS) {
-    const half = padHalfExtent(kind), r = PAD_SPECS[kind].padRadius, door = padDoorwayHalf(kind);
-    const band = (r + half) / 2; // mid-thickness of the wall ring
-
-    it(`${kind}: every part inside the footprint, none on the pad floor`, () => {
-      for (const b of gateColliderBoxes(kind)!) {
-        expect(Math.abs(b.cx) + b.hw).toBeLessThanOrEqual(half + 1e-9);
-        expect(Math.abs(b.cy) + b.hh).toBeLessThanOrEqual(half + 1e-9);
-        expect(Math.max(Math.abs(b.cx) - b.hw, Math.abs(b.cy) - b.hh)).toBeGreaterThanOrEqual(r - 1e-9);
-      }
-    });
-
-    for (const [deg, angle] of [[0, 0], [90, Math.PI / 2], [180, Math.PI]] as const) {
-      it(`${kind} at ${deg}°: walls are solid all round; both doorways are open`, () => {
-        const boxes = gateWorldAxisBoxes(kind, angle)!;
-        const c = Math.cos(angle), s = Math.sin(angle);
-        const w = (lx: number, ly: number): [number, number] => [lx * c - ly * s, lx * s + ly * c];
-        for (let t = -half + 1; t <= half - 1; t += 7) {
-          // Side walls (local ±x): solid the whole way.
-          expect(hit(boxes, ...w(band, t)), `+x wall at ${t}`).toBe(true);
-          expect(hit(boxes, ...w(-band, t)), `-x wall at ${t}`).toBe(true);
-          // Doorway ends (local ±y): open across the doorway, solid outside it.
-          if (Math.abs(Math.abs(t) - door) < 0.5) continue; // exactly on the jamb
-          const inDoor = Math.abs(t) < door;
-          expect(hit(boxes, ...w(t, band)), `+y end at ${t}`).toBe(!inDoor);
-          expect(hit(boxes, ...w(t, -band)), `-y end at ${t}`).toBe(!inDoor);
-        }
-        // A ship flies straight through along local y: nothing on the centre line.
-        for (let t = -half - 50; t <= half + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
-      });
-    }
-  }
 
   /** Is (x, y) inside a convex CCW part turned by (c, s)? */
   const inPart = (part: ReadonlyArray<{ x: number; y: number }>, c: number, s: number, x: number, y: number): boolean => {
@@ -490,6 +459,46 @@ describe('teleporter chamber colliders (redesign T1)', () => {
         if (deg % 90 === 0) for (let t = -outer - 50; t <= outer + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
       });
     }
+  }
+
+  // P10: the Large Teleporter's plate chamber, the same checks along the
+  // flower's wall band (the mid line between keep line and floor).
+  const kind = 'teleporter_large';
+  it(`${kind} (P10 plate): the collider IS the B shape (one source, both mirrors)`, () => {
+    expect(isPolyPadKind(kind)).toBe(true);
+    expect(gateColliderBoxes(kind)).toBeNull();
+    expect(gateColliderParts(kind)).toBe(FLOWER_CHAMBER_PARTS);
+    expect(gateColliderParts(kind)).toBe(gateColliderParts(kind, true));
+    expect(structureParts(kind)).toEqual(gateColliderParts(kind));
+  });
+  for (const [deg, angle] of [[0, 0], [30, Math.PI / 6], [90, Math.PI / 2], [180, Math.PI]] as const) {
+    it(`${kind} at ${deg}°: the flower wall is solid all round but the two doorways`, () => {
+      const parts = gateColliderParts(kind)!, boxes = gateWorldAxisBoxes(kind, angle)!;
+      const door = padDoorwayHalf(kind), keep = padHalfExtent(kind);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const w = (lx: number, ly: number): [number, number] => [lx * c - ly * s, lx * s + ly * c];
+      const solid = (lx: number, ly: number): boolean => parts.some((p) => inPart(p, c, s, ...w(lx, ly)));
+      const mid = FLOWER_CHAMBER_OUTLINE.map((o, i) => ({ x: (o.x + FLOWER_CHAMBER_FLOOR_POLY[i]!.x) / 2, y: (o.y + FLOWER_CHAMBER_FLOOR_POLY[i]!.y) / 2 }));
+      const top = Math.max(...mid.map((p) => Math.abs(p.y)));
+      let doorSamples = 0;
+      for (let i = 0; i < mid.length; i++) {
+        const p = mid[i]!, q = mid[(i + 1) % mid.length]!;
+        const doorEdge = Math.abs(Math.abs(p.y) - top) < 1e-6 && Math.abs(Math.abs(q.y) - top) < 1e-6;
+        for (let t = 0.01; t < 1; t += 0.02) {
+          const lx = p.x + (q.x - p.x) * t, ly = p.y + (q.y - p.y) * t;
+          if (doorEdge && Math.abs(Math.abs(lx) - door) <= 0.5) continue; // on the jamb
+          // S7b: the walls end at the tower faces, so the band's mid line
+          // leaves the hull at a petal tip; the tower closes it there.
+          if (FLOWER_TOWER_CENTERS.some(([tx, ty]) => Math.hypot(lx - tx, ly - ty) < FLOWER_TOWER_SIDE)) continue;
+          const inDoor = doorEdge && Math.abs(lx) < door;
+          if (inDoor) doorSamples++;
+          expect(solid(lx, ly), `edge ${i} at ${lx.toFixed(0)},${ly.toFixed(0)}`).toBe(!inDoor);
+          if (inDoor && deg % 90 === 0) expect(hit(boxes, ...w(lx, ly))).toBe(false);
+        }
+      }
+      expect(doorSamples).toBeGreaterThan(20); // both doorway edges were walked
+      if (deg % 90 === 0) for (let t = -keep - 50; t <= keep + 50; t += 5) expect(hit(boxes, ...w(0, t))).toBe(false);
+    });
   }
 
   it("the Ancients' gate has no solid part at all (redesign A3: no posts, no walls)", () => {

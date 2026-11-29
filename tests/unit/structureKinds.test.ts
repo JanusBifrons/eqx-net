@@ -14,14 +14,8 @@ import {
   structureKindToIndex,
   structureFootprintHalf,
 } from '../../src/shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../src/shared-types/structureKinds/outline.js';
 import { getWeapon } from '../../src/core/combat/WeaponCatalogue.js';
-
-/** The kinds whose radius follows their live option-B parts' box (A-power, S3). */
-const POWER_B: ReadonlySet<string> = new Set([
-  'reactor', 'battery_bank', 'battery',
-  'storage_vault', 'cargo_bay', 'habitat_module', 'tower_module',
-  'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
-]);
 
 describe('structureKinds catalogue', () => {
   it('ships the planned kinds with stable, append-only ids', () => {
@@ -180,10 +174,10 @@ describe('structureKinds catalogue', () => {
     expect(STRUCTURE_KINDS.shield_pylon.footprint).toEqual({ w: 120, h: 120 });
     expect(STRUCTURE_KINDS.capital.footprint).toEqual({ w: 560, h: 560 });
     for (const k of STRUCTURE_KINDS_LIST) {
-      // A-power, S3: a power, storage or light production kind's radius is the bounding circle of its live
-      // option-B parts' box (`structureFootprintHalf`), so the broad circle
+      // A live option-B kind's radius is the bounding circle of its
+      // parts' box (`structureFootprintHalf`), so the broad circle
       // never misses a part.
-      if (POWER_B.has(k.id)) {
+      if (STRUCTURE_B_SHAPES_LIVE.has(k.id)) {
         const { hw, hh } = structureFootprintHalf(k.id);
         expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(hw, hh)));
       } else expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(k.footprint.w, k.footprint.h) / 2));
@@ -227,10 +221,10 @@ describe('structureKinds catalogue', () => {
   });
 
   it('structureHalfExtents swaps width and height on a quarter turn', () => {
-    expect(structureHalfExtents('solar', 0)).toEqual({ hw: 350, hh: 150 });
-    expect(structureHalfExtents('solar', 90)).toEqual({ hw: 150, hh: 350 });
-    expect(structureHalfExtents('solar', 180)).toEqual({ hw: 350, hh: 150 });
-    expect(structureHalfExtents('solar', 270)).toEqual({ hw: 150, hh: 350 });
+    expect(structureHalfExtents('solar', 0)).toEqual({ hw: 500, hh: 440 });
+    expect(structureHalfExtents('solar', 90)).toEqual({ hw: 440, hh: 500 });
+    expect(structureHalfExtents('solar', 180)).toEqual({ hw: 500, hh: 440 });
+    expect(structureHalfExtents('solar', 270)).toEqual({ hw: 440, hh: 500 });
     expect(normaliseStructureRotation(-90)).toBe(270);
     // Base platforms: 30° steps (the quarter turns keep their values).
     expect(normaliseStructureRotation(14)).toBe(0);

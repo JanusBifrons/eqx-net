@@ -34,8 +34,9 @@ import {
 import type { PartBox } from './structurePartsArt.js';
 import {
   boxChamfer, boxMid, boxShort, bridgeToCore, gaugeLayout, insetBox, partFan, partGauge, partLamp, partSlab, partTier, pipe,
-  ringGauge, slats, type PartGaugeSpec,
+  ringGauge, slats,
 } from './structurePartsKit.js';
+import type { PartGaugeSpec } from './structurePartsGauges.js';
 import { SLIT_DEAD } from './structureStyleC.lightProduction.work.js';
 
 /** Panel colours from the design boards, toned into the gunmetal palette. */

@@ -17,7 +17,11 @@ import { AIRLOCK_DOOR_OPEN_TRAVEL, DOOR_LEAF_THICKNESS } from './rigs/fences.js'
 import { DOOR_POS_MAX, gateColliderParts } from '../structures/gateGeometry.js';
 import { doorLeafCount, doorRestPos, gateHitParts, writeDoorLeafParts } from '../structures/doorLeafBoxes.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
-import { PAD_SPECS, isHexPadKind, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
+import { PAD_SPECS, isHexPadKind, isPolyPadKind, padDoorSectionLen, padDoorwayHalf, padHalfExtent, padPostCenters } from '../../shared-types/teleport.js';
+import {
+  HEX_DOOR_POCKET_GAP, HEX_DOOR_SECTIONS, HEX_DOOR_SECTION_THICKNESS, HEX_TOWER_CENTERS, HEX_TOWER_SIDE,
+} from '../../shared-types/teleportPadFloor.js';
+import { doorClipTime } from '../structures/doorMotion.js';
 
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
@@ -235,14 +239,18 @@ describe('door leaves stay inside the building (every door rig)', () => {
 });
 
 // Teleporter redesign T1: the chamber's blast doors, one leaf pair per
-// doorway (local ±y ends), BOTH on one clip, resting OPEN.
+// doorway (local ±y ends), BOTH on one clip, resting OPEN. Structure shapes
+// D1: on the polygon chambers each leaf is three telescoping sections.
 describe('tp-doors (teleporter chamber)', () => {
   const CASES = [
     { kind: 'teleporter', rigId: 'tp-doors' },
     { kind: 'pocket_pad', rigId: 'tp-doors' },
     { kind: 'teleporter_large', rigId: 'tp-doors-large' },
   ] as const;
-  const IDS = ['leaf-a-left', 'leaf-a-right', 'leaf-b-left', 'leaf-b-right'] as const;
+  const LEAVES = ['leaf-a-left', 'leaf-a-right', 'leaf-b-left', 'leaf-b-right'] as const;
+  /** Part ids of one leaf: itself on the square chamber, its sections on a polygon chamber. */
+  const sectionsOf = (kind: string, leafId: string): string[] =>
+    isPolyPadKind(kind) ? Array.from({ length: HEX_DOOR_SECTIONS }, (_, i) => `${leafId}-${i}`) : [leafId];
 
   it('the transit pad is the small teleporter\'s size, so it shares tp-doors', () => {
     expect(PAD_SPECS.pocket_pad.padRadius).toBe(PAD_SPECS.teleporter.padRadius);
@@ -256,15 +264,17 @@ describe('tp-doors (teleporter chamber)', () => {
     const r = PAD_SPECS[kind].padRadius, half = padHalfExtent(kind), post = PAD_SPECS[kind].post;
     const lineY = half - post / 2;
     const walls = gateColliderBoxes(kind);
+    const hex = isHexPadKind(kind), poly = isPolyPadKind(kind);
+    const ids = LEAVES.flatMap((l) => sectionsOf(kind, l));
 
-    it(`${kind}: four physical slide leaves on ONE clip 'door', idling on it (rest open)`, () => {
+    it(`${kind}: ${poly ? 'twelve telescoping sections' : 'four leaves'}, physical slides on ONE clip 'door', idling on it (rest open)`, () => {
       expect(rig).toBe(rigById(rigId));
-      expect([...rig.partIds]).toEqual([...IDS]);
+      expect([...rig.partIds]).toEqual(ids);
       for (const p of rig.parts) {
         expect(p.kind).toBe('physical');
         expect(p.joint.type).toBe('slide');
         const ys = p.outline!.filter((_, k) => k % 2 === 1);
-        expect(Math.max(...ys) - Math.min(...ys)).toBe(DOOR_LEAF_THICKNESS);
+        expect(Math.max(...ys) - Math.min(...ys)).toBe(poly ? HEX_DOOR_SECTION_THICKNESS : DOOR_LEAF_THICKNESS);
       }
       expect(rig.clips.map((c) => c.id)).toEqual(['door']);
       expect(rig.clips[0]!.endTick).toBe(DOOR_TRAVEL_TICKS);
@@ -272,36 +282,137 @@ describe('tp-doors (teleporter chamber)', () => {
       expect(rig.idleClip).toBe(0);
     });
 
-    // The hex chamber (S7) keeps today's leaves until the telescoping doors
-    // (D1); its door stubs are polygons, so the stub check is the square's only.
-    it.skipIf(isHexPadKind(kind))(`${kind}: no clip = OPEN: both doorways fully clear, each leaf inside its wall stub`, () => {
-      at(rig, pose, null, 0);
-      for (const id of IDS) {
-        const b = boxOf(rig, pose, id);
-        expect(Math.min(Math.abs(b.x0), Math.abs(b.x1)), id).toBeCloseTo(door, 9);
-        expect(Math.max(Math.abs(b.x0), Math.abs(b.x1)), id).toBeLessThanOrEqual(r + 1e-9);
-        const midX = (b.x0 + b.x1) / 2, midY = (b.y0 + b.y1) / 2;
-        const stub = walls!.find((w) => Math.abs(w.cx - midX) < 1e-9 && Math.abs(w.cy - midY) < 1e-9);
-        expect(stub, `${id} in a stub`).toBeDefined();
-        expectInside(b, { x0: stub!.cx - stub!.hw, x1: stub!.cx + stub!.hw, y0: stub!.cy - stub!.hh, y1: stub!.cy + stub!.hh });
-      }
-      // The clip's end pose is the same open pose.
-      at(rig, pose, 'door', DOOR_TRAVEL_TICKS);
-      expect(boxOf(rig, pose, 'leaf-b-right').x0).toBeCloseTo(door, 9);
-    });
+    if (!poly) {
+      it(`${kind}: no clip = OPEN: both doorways fully clear, each leaf inside its wall stub`, () => {
+        at(rig, pose, null, 0);
+        for (const id of ids) {
+          const b = boxOf(rig, pose, id);
+          expect(Math.min(Math.abs(b.x0), Math.abs(b.x1)), id).toBeCloseTo(door, 9);
+          expect(Math.max(Math.abs(b.x0), Math.abs(b.x1)), id).toBeLessThanOrEqual(r + 1e-9);
+          const midX = (b.x0 + b.x1) / 2, midY = (b.y0 + b.y1) / 2;
+          const stub = walls!.find((w) => Math.abs(w.cx - midX) < 1e-9 && Math.abs(w.cy - midY) < 1e-9);
+          expect(stub, `${id} in a stub`).toBeDefined();
+          expectInside(b, { x0: stub!.cx - stub!.hw, x1: stub!.cx + stub!.hw, y0: stub!.cy - stub!.hh, y1: stub!.cy + stub!.hh });
+        }
+        // The clip's end pose is the same open pose.
+        at(rig, pose, 'door', DOOR_TRAVEL_TICKS);
+        expect(boxOf(rig, pose, 'leaf-b-right').x0).toBeCloseTo(door, 9);
+      });
+    } else {
+      // D1: the stubs and towers are polygons (`HEX_CHAMBER_PARTS`; S7b the
+      // plate chamber, `FLOWER_CHAMBER_PARTS`).
+      const parts = gateColliderParts(kind)!;
+      // A stub lies wholly in a ±y door wall, between the floor edge and the
+      // keep line (on the hex its corner end is cut at the tower: 5 vertices).
+      const inSide = (v: Vec2): boolean => Math.abs(v.y) >= r - 1e-9 && Math.abs(v.y) <= half + 1e-9;
+      const stubs = parts.filter((p) => p.length < 8 && p.every(inSide) && p.some((v) => Math.abs(Math.abs(v.x) - door) < 1e-9));
+      const towers = parts.filter((p) => p.length === 8);
+      const solid = parts.filter((p) => p.length !== 8);
+      /** Box `b` lies inside convex CCW polygon `poly`. */
+      const boxIn = (b: Box, poly: ReadonlyArray<Vec2>): boolean => {
+        for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as const) {
+          for (let i = 0; i < poly.length; i++) {
+            const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+            if ((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x) < -1e-9) return false;
+          }
+        }
+        return true;
+      };
+      /** Box `b` lies inside the union of the walls (a 9 × 9 sample grid;
+       *  the plate chamber's open stack runs from its stub into the next wall). */
+      const boxInWalls = (b: Box): boolean => {
+        for (let u = 0; u <= 8; u++) for (let w = 0; w <= 8; w++) {
+          const pt = { x0: b.x0 + ((b.x1 - b.x0) * u) / 8, y0: b.y0 + ((b.y1 - b.y0) * w) / 8 };
+          const dot: Box = { x0: pt.x0, x1: pt.x0, y0: pt.y0, y1: pt.y0 };
+          if (!solid.some((p) => boxIn(dot, p))) return false;
+        }
+        return true;
+      };
+      /** Box `b` overlaps the bounds of polygon `poly` (the towers are near-square). */
+      const overlaps = (b: Box, poly: ReadonlyArray<Vec2>): boolean => {
+        const xs = poly.map((v) => v.x), ys = poly.map((v) => v.y);
+        return b.x1 > Math.min(...xs) && b.x0 < Math.max(...xs) && b.y1 > Math.min(...ys) && b.y0 < Math.max(...ys);
+      };
+
+      it(`${kind}: four door stubs and a tower per post to fit into`, () => {
+        expect(stubs.length).toBe(4);
+        expect(towers.length).toBe(padPostCenters(kind).length);
+      });
+
+      it(`${kind}: no clip = OPEN: both doorways fully clear, each leaf stacked inside its wall ${hex ? 'stub' : 'corner'}`, () => {
+        for (const [clip, t] of [[null, 0], ['door', DOOR_TRAVEL_TICKS], ['door', DOOR_TRAVEL_TICKS + 500]] as const) {
+          at(rig, pose, clip, t);
+          for (const leafId of LEAVES) {
+            const boxes = sectionsOf(kind, leafId).map((id) => boxOf(rig, pose, id));
+            // The hex: all in one stub. The plate chamber: in the flat-side
+            // corner, its stub and the wall it turns into.
+            const stub = stubs.find((s) => boxIn(boxes[0]!, s));
+            if (hex) expect(stub, `${leafId} in a stub`).toBeDefined();
+            for (const b of boxes) {
+              if (hex) expect(boxIn(b, stub!), `${leafId} section in the same stub`).toBe(true);
+              else expect(boxInWalls(b), `${leafId} section in the walls`).toBe(true);
+              expect(Math.min(Math.abs(b.x0), Math.abs(b.x1))).toBeGreaterThan(door); // doorway clear
+            }
+            // Stacked three deep: the same x span, one row each.
+            for (let i = 1; i < boxes.length; i++) {
+              expect(boxes[i]!.x0).toBeCloseTo(boxes[0]!.x0, 9);
+              expect(Math.abs(boxes[i]!.y0 - boxes[i - 1]!.y0)).toBeCloseTo(HEX_DOOR_SECTION_THICKNESS, 9);
+            }
+          }
+        }
+      });
+
+      it(`${kind}: at EVERY open fraction no section touches a tower or leaves the wall band, and the shut part has no gap`, () => {
+        for (let t = 0; t <= DOOR_TRAVEL_TICKS; t++) {
+          at(rig, pose, 'door', t);
+          for (const leafId of LEAVES) {
+            const boxes = sectionsOf(kind, leafId).map((id) => boxOf(rig, pose, id));
+            for (const b of boxes) {
+              for (const tw of towers) expect(overlaps(b, tw), `${leafId} at t ${t} hits a tower`).toBe(false);
+              expect(Math.min(Math.abs(b.y0), Math.abs(b.y1))).toBeGreaterThanOrEqual(r - 1e-9);
+              expect(Math.max(Math.abs(b.y0), Math.abs(b.y1))).toBeLessThanOrEqual(half + 1e-9);
+            }
+            // Telescoping: from the jamb in, the sections cover one unbroken span.
+            const spans = boxes.map((b) => [Math.min(Math.abs(b.x0), Math.abs(b.x1)), Math.max(Math.abs(b.x0), Math.abs(b.x1))] as const);
+            spans.sort((p, q) => q[1] - p[1]);
+            for (let i = 1; i < spans.length; i++) expect(spans[i]![1], `${leafId} gap at t ${t}`).toBeGreaterThanOrEqual(spans[i - 1]![0] - 1e-9);
+            expect(spans[0]![1]).toBeGreaterThanOrEqual(door - 1e-9);
+          }
+        }
+      });
+
+      it(`${kind}: the shut sections overlap at the seams and step across the wall (the board's pick)`, () => {
+        at(rig, pose, 'door', 0);
+        const boxes = sectionsOf(kind, 'leaf-a-right').map((id) => boxOf(rig, pose, id));
+        for (const b of boxes) expect(b.x1 - b.x0).toBeCloseTo(padDoorSectionLen(kind), 9);
+        for (let i = 1; i < boxes.length; i++) {
+          expect(boxes[i - 1]!.x1 - boxes[i]!.x0).toBeGreaterThan(0); // seam overlap
+          expect(boxes[i]!.y0).toBeLessThan(boxes[i - 1]!.y0); // the inner section sits outward
+        }
+        // Open, the stack sits in the pocket beside the doorway: on the hex the
+        // 71 u to the tower; the plate chamber has no tower at that corner.
+        at(rig, pose, null, 0);
+        const open = boxOf(rig, pose, 'leaf-a-right-0');
+        expect(open.x0).toBeCloseTo(door + HEX_DOOR_POCKET_GAP, 9);
+        if (hex) expect(open.x1).toBeLessThan(HEX_TOWER_CENTERS[1]![0] - HEX_TOWER_SIDE / 2);
+      });
+    }
 
     it(`${kind}: clip time 0 = shut: BOTH doorways covered edge to edge on the wall line`, () => {
       at(rig, pose, 'door', 0);
-      for (const [l, rr, sy] of [['leaf-a-left', 'leaf-a-right', 1], ['leaf-b-left', 'leaf-b-right', -1]] as const) {
-        const a = boxOf(rig, pose, l), b = boxOf(rig, pose, rr);
-        expect(a.x0).toBeCloseTo(-door, 9);
-        expect(a.x1).toBeCloseTo(0, 9);
-        expect(b.x0).toBeCloseTo(0, 9);
-        expect(b.x1).toBeCloseTo(door, 9);
-        for (const q of [a, b]) {
-          expect((q.y0 + q.y1) / 2).toBeCloseTo(sy * lineY, 9);
+      for (const sy of [1, -1] as const) {
+        const end = sy > 0 ? 'a' : 'b';
+        const boxes = [...sectionsOf(kind, `leaf-${end}-left`), ...sectionsOf(kind, `leaf-${end}-right`)].map((id) => boxOf(rig, pose, id));
+        boxes.sort((p, q) => p.x0 - q.x0);
+        expect(boxes[0]!.x0).toBeCloseTo(-door, 9);
+        let reach = -door;
+        for (const q of boxes) {
+          expect(q.x0).toBeLessThanOrEqual(reach + 1e-9);
+          reach = Math.max(reach, q.x1);
+          expect(Math.abs((q.y0 + q.y1) / 2 - sy * lineY)).toBeLessThanOrEqual(poly ? 4 + 1e-9 : 1e-9);
           expect(Math.min(Math.abs(q.y0), Math.abs(q.y1))).toBeGreaterThanOrEqual(r); // off the pad floor
         }
+        expect(reach).toBeCloseTo(door, 9);
       }
     });
 
@@ -310,7 +421,7 @@ describe('tp-doors (teleporter chamber)', () => {
       // Kind frame: the hit test applies the pad's turn.
       const parts = gateHitParts(kind)!;
       const n = doorLeafCount(kind);
-      expect(n).toBe(4);
+      expect(n).toBe(ids.length);
       const fixed = gateColliderParts(kind)!;
       const copy = (p: Vec2[][]): Vec2[][] => p.map((q) => q.map((v) => ({ x: v.x, y: v.y })));
       const open = copy(parts);
@@ -332,6 +443,23 @@ describe('tp-doors (teleporter chamber)', () => {
       const shut = copy(parts);
       writeDoorLeafParts(kind, 0, 0, shut);
       expect(clear(shut)).toBe(false);
+    });
+
+    it(`${kind}: the hit parts ARE the rig's posed leaves at every door position (one shared pose)`, () => {
+      const parts = gateHitParts(kind)!;
+      const n = doorLeafCount(kind);
+      for (let p = 0; p <= DOOR_POS_MAX; p++) {
+        writeDoorLeafParts(kind, p, p, parts);
+        at(rig, pose, 'door', doorClipTime(p));
+        ids.forEach((id, j) => {
+          const b = boxOf(rig, pose, id), q = parts[parts.length - n + j]!;
+          const xs = q.map((v) => v.x), ys = q.map((v) => v.y);
+          expect(Math.min(...xs)).toBeCloseTo(b.x0, 9);
+          expect(Math.max(...xs)).toBeCloseTo(b.x1, 9);
+          expect(Math.min(...ys)).toBeCloseTo(b.y0, 9);
+          expect(Math.max(...ys)).toBeCloseTo(b.y1, 9);
+        });
+      }
     });
   }
 

@@ -24,8 +24,8 @@ import {
 import type { PartBox } from './structurePartsArt.js';
 import {
   boxChamfer, boxMid, boxShort, bridgeToCore, gaugeLayout, insetBox, PART_LIP, partDeckLip, partGauge, partLamp, partSlab, partTier, pipe, ringGauge, slats,
-  type PartGaugeSpec,
 } from './structurePartsKit.js';
+import type { PartGaugeSpec } from './structurePartsGauges.js';
 
 /** Panel colours (the design's teal hatches, slate-blue and orange
  *  containers), toned into the gunmetal palette. */

@@ -8,7 +8,7 @@ import { GraphicsContext } from 'pixi.js';
 import { bodyStatusCode, hasBodyStatus } from './structureSocketNubs.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { BAY_CONTAINERS, VAULT_SILOS, status } from './structureStyleC.storage.js';
-import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import { isBShapeLive } from '../../../shared-types/structureKinds/outline.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 

@@ -26,14 +26,20 @@ import {
   GAUGE_SLOT, PART_LIP, boxChamfer, boxMid, boxShort, gaugeLayout, insetBox, partDeckLip, partFan, partGauge, partLamp, partSlab, pipe, ringGauge, slats,
   type GaugeLayout,
 } from './structurePartsKit.js';
-// The gauge layout moved to the shared parts kit; re-exported for old importers.
-export { gaugeLayout, type GaugeLayout } from './structurePartsKit.js';
+// The shared pieces moved to the parts kit; re-exported for old importers
+// (the defence parts: structureStyleC.defenceParts.ts).
+export {
+  GAUGE_SLOT, RING_SEGS, boxChamfer as ptsOf, boxMid as mid, gaugeLayout, insetBox as inset, partGauge as gauge, partLamp, pipe, ringGauge,
+  ringSegment, slats, type GaugeLayout,
+} from './structurePartsKit.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 
 /** Gauge colours (the design's: reactor output orange, bank charge green,
- *  coolant cyan). */
+ *  coolant cyan, the defence magazines' ammo amber); the unlit segment slot
+ *  is the parts kit's `GAUGE_SLOT`. */
 export const GAUGE_ORANGE = 0xff8a5c;
 export const GAUGE_GREEN = 0x7fe0a4;
+export const GAUGE_AMBER = 0xffb547;
 export const RING_CYAN = 0x6fd3ff;
 const COOLANT = 0x34506e;
 
@@ -74,7 +80,7 @@ export function kindGauges(kind: StructureKindId): readonly GaugeLayout[] {
 
 /** A raised slab on the whole part box (`partSlab`, on its deck lip), with
  *  an optional stepped roof tier `up` in from its edge. Returns the slab. */
-function slab(c: StyleCtx, b: PartBox, color = SLAB, lift = 16, up?: { d: number; color: number }): Pts {
+export function slab(c: StyleCtx, b: PartBox, color = SLAB, lift = 16, up?: { d: number; color: number }): Pts {
   const out = partSlab(c, b, color, lift);
   if (up) { const t = insetBox(insetBox(b, PART_LIP), up.d); core(c, boxChamfer(t, boxShort(insetBox(b, PART_LIP)) * 0.1), up.color, lift * 0.5, 0); }
   return out;
@@ -82,7 +88,7 @@ function slab(c: StyleCtx, b: PartBox, color = SLAB, lift = 16, up?: { d: number
 
 /** An octagonal tank filling box `b` (flat sides on the box edges): a slab
  *  shell, a lighter collar, a coolant cap. */
-function tank(c: StyleCtx, part: PartBox): void {
+export function tank(c: StyleCtx, part: PartBox): void {
   const b = partDeckLip(c, part);
   const [cx, cy] = boxMid(b), r = (b.x1 - b.x0) / 2, R = r / Math.cos(Math.PI / 8);
   core(c, ngon(cx, cy, R, 8, Math.PI / 8), SLAB, 20, 0);

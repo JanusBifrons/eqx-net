@@ -17,7 +17,7 @@ import * as smelt from './structureStyleC.lightProduction.smelt.js';
 import { WORK_DARK, WORK_ON, WORK_STARVED, bakeSlits, workGlowStatus, type WorkMark, type WorkSlit } from './structureStyleC.lightProduction.work.js';
 import * as muni from './structureStyleC.lightProduction.muni.js';
 import { withCoreParts } from './structurePartsArt.js';
-import { coreScaledStatus, withPartGauges } from './structurePartsKit.js';
+import { coreScaledStatus, withPartGauges } from './structurePartsGauges.js';
 import {
   FAB_GAUGES, HYDRO_GAUGES, LAB_GAUGES, REFINERY_GAUGES, fabricatorParts, gasCollectorParts, hydroponicsParts, refineryParts,
   researchLabParts, siliconWorksParts, smelterParts,
@@ -87,7 +87,7 @@ export const status: BodyStatusHookTable = {
   ...gaslab.status,
   ...hydro.status,
   ...smelt.status,
-  // Live option-B shapes: the overlay follows the core art's scale (structurePartsKit.ts).
+  // Live option-B shapes: the overlay follows the core art's scale (structurePartsGauges.ts).
   // Their part gauges light with the row's real progress (`withPartGauges`).
   refinery: withPartGauges('refinery', coreScaledStatus('refinery', workGlowStatus(REFINERY_SLITS, REFINERY_MARK)), prodFrac, REFINERY_GAUGES),
   hydroponics: withPartGauges('hydroponics', coreScaledStatus('hydroponics', hydro.status.hydroponics!), prodFrac, HYDRO_GAUGES),

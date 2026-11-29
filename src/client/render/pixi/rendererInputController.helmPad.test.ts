@@ -8,7 +8,8 @@
  * Capital's body still opens its card.
  *
  * structure-shapes S9: the Capital lost its crane bay (hover drop); the
- * freight dock is the only pad kind, so the cases run on a dock.
+ * freight dock is the only pad kind, so the cases run on a dock. S8b: the
+ * pad is the apron hex round the whole dock, less its solid parts.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { RendererInputController } from './rendererInputController.js';
@@ -36,8 +37,9 @@ function setup(mirror: RenderMirror) {
   return { ctl, feedback };
 }
 
-/** A freight dock at (0, 0) turned 90°, its pad west, centre (-460, 0),
- *  spanning x -710..-210 (body x -200..200, a 10 u gap); I fly a Mining Skiff 285 u
+/** A freight dock at (0, 0) turned 90°: its apron (inradius 520) rings the
+ *  island (host 500 × 200, world x -100..100 at this turn), the park point
+ *  (-460, 0); I fly a Mining Skiff 285 u
  *  short of it. */
 function mirror(extraShips: Array<[string, { kind: string; x: number; y: number }]> = []): RenderMirror {
   return {
@@ -64,9 +66,10 @@ describe('Fly mode: a tap on a crane bay pad sets the helm course', () => {
     expect(ctl._focusId).toBeNull();
   });
 
-  it("the pad's strip beside the dock is a course, not the dock", () => {
+  it("the apron just off the island's edge is a course, not the dock", () => {
     const { ctl, feedback } = setup(mirror());
-    tap(ctl, -215, 40);
+    // Host (200, -115): 15 u past the island, clear of the tubs.
+    tap(ctl, 115, 200);
     expect(feedback.helmCourseSeq).toBe(1);
     expect(ctl._focusId).toBeNull();
   });
@@ -79,7 +82,7 @@ describe('Fly mode: a tap on a crane bay pad sets the helm course', () => {
 
   it("a tap on the dock's body still opens its card (no course)", () => {
     const { ctl, feedback } = setup(mirror());
-    tap(ctl, -100, 0);
+    tap(ctl, -50, 0);
     expect(feedback.helmCourseSeq).toBe(0);
     expect(ctl._focusId).toBe('swarm-1');
   });

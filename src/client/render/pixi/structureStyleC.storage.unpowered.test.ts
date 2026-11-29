@@ -9,7 +9,7 @@ import { GraphicsContext } from 'pixi.js';
 import { bodyStatusCode, hasBodyStatus } from './structureSocketNubs.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { habitatWindows, spireWindows, status } from './structureStyleC.storage.js';
-import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 
 /** The live crew modules pack their gauge bar's level under the dark code

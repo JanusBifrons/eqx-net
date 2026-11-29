@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   STRUCTURE_KINDS_LIST,
   getStructureKind,
-  structureOutline,
+  structureParts,
   STRUCTURE_OUTLINE_FAMILY,
   STRUCTURE_SOCKET_OVERRIDES,
-  SOCKET_OUTLINE_STYLE,
+  SOCKET_FREE_FACES,
+  structureSocketOutline,
   structureSockets,
   rotateStructureSocket,
   structureSocketToWorld,
@@ -13,9 +14,12 @@ import {
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
-import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
+import {
+  FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, TELEPORTER_KINDS, flowerTowerReach, hexTowerReach, isHexPadKind,
+  padHalfExtent, padPostCenters,
+} from '../../shared-types/teleport.js';
 import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
-import { STRUCTURE_B_SHAPES_LIVE, structureParts } from '../../shared-types/structureKinds/outline.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 type P = { x: number; y: number };
 
@@ -92,10 +96,10 @@ describe('structureSockets', () => {
     console.log(`[structureSockets] top-level cap clamped to sockets: ${clamped.join(', ')}`);
   });
 
-  it('every outline socket lies on the house-look outline with a unit outward normal', () => {
+  it('every outline socket lies on the socket outline (house look, or the parts hull of a live B kind) with a unit outward normal', () => {
     for (const kind of STRUCTURE_KINDS_LIST) {
       if (isGate(kind.id) || offOutline(kind.id)) continue;
-      const poly = structureOutline(kind.id, SOCKET_OUTLINE_STYLE);
+      const poly = structureSocketOutline(kind.id);
       for (const s of structureSockets(kind.id)) {
         expect(distToOutline(s, poly), kind.id).toBeLessThan(1e-6);
         expect(Math.hypot(s.nx, s.ny), kind.id).toBeCloseTo(1, 9);
@@ -121,26 +125,27 @@ describe('structureSockets', () => {
         const side = sockets.filter((s) => Math.abs(s.nx - nx) < 1e-9 && Math.abs(s.ny - ny) < 1e-9).length;
         // A landing-pad kind's open (+y) edge faces its pad: no studs.
         if (kind.keepClear !== undefined && ny === 1) { expect(side, `${kind.id} pad side`).toBe(0); continue; }
+        // A launch face (the Shipyard's bow) takes none either (rule 4b).
+        const free = SOCKET_FREE_FACES[kind.id];
+        if (free !== undefined && free.nx === nx && free.ny === ny) { expect(side, `${kind.id} launch face`).toBe(0); continue; }
         expect(side, `${kind.id} side ${nx},${ny}`).toBeGreaterThan(0);
       }
     }
   });
 
-  it('every landing-pad kind (keepClear): no socket on, facing or pointing into its pad', () => {
-    const padKinds = STRUCTURE_KINDS_LIST.filter((k) => k.keepClear !== undefined).map((k) => k.id);
-    // structure-shapes S9: the Capital lost its crane bay (hover drop).
-    expect(padKinds).toEqual(['freight_dock']);
-    for (const id of padKinds) {
-      const pad = getStructureKind(id).keepClear!;
-      const sockets = structureSockets(id);
-      expect(sockets.length, id).toBeGreaterThan(0);
-      for (const s of sockets) {
-        // The pad lies past the +y edge: no stud faces +y at all, and none
-        // sits within the pad's x span on the pad side.
-        expect(s.ny, `${id} stud faces the pad`).toBeLessThan(0.5);
-        expect(Math.abs(s.x - pad.cx) <= pad.w / 2 && Math.abs(s.y - pad.cy) <= pad.h / 2, `${id} stud on pad`).toBe(false);
-      }
+  it('the Shipyard: studs on the parts hull (wedge tips and stern), none on the bow, none facing into a part', () => {
+    const sockets = structureSockets('shipyard');
+    expect(sockets.length).toBe(4);
+    const parts = structureParts('shipyard');
+    for (const s of sockets) {
+      expect(s.nx, 'bow stud').toBeLessThan(0.5);
+      const probe = { x: s.x + s.nx * 20, y: s.y + s.ny * 20 };
+      for (const part of parts) expect(inside(probe, part), `stud at ${s.x},${s.y} faces into a part`).toBe(false);
     }
+  });
+
+  it('no kind has a keepClear pad since S8b (the freight dock\'s apron is a deck zone)', () => {
+    expect(STRUCTURE_KINDS_LIST.filter((k) => k.keepClear !== undefined).map((k) => k.id)).toEqual([]);
   });
 
   it('connector: six faces, one per hex edge', () => {
@@ -201,16 +206,18 @@ describe('teleporter chamber sockets (redesign T1)', () => {
     expect(s.ny).toBeCloseTo(e[3]!, 9);
   };
 
-  it('large teleporter: one stud per tower outer face, none on a doorway', () => {
-    const w = 980 / 3;
-    const want = [
-      [-980, -1060, 0, -1], [1060, -980, 1, 0], [1060, -w, 1, 0], [1060, w, 1, 0],
-      [980, 1060, 0, 1], [-1060, 980, -1, 0], [-1060, w, -1, 0], [-1060, -w, -1, 0],
-    ];
+  it('large teleporter (S7b plate chamber): one socket per tower, on its hull along the petal tip, none on a doorway', () => {
     const got = structureSockets('teleporter_large');
-    expect(got.length).toBe(want.length);
-    got.forEach((s, i) => near(s, want[i]!));
-    for (const s of got) if (s.ny !== 0) expect(Math.abs(s.x)).toBeGreaterThanOrEqual(450);
+    expect(got.length).toBe(FLOWER_TOWER_CENTERS.length);
+    got.forEach((s, i) => {
+      const [tx, ty] = FLOWER_TOWER_CENTERS[i]!, [nx, ny] = FLOWER_TOWER_NORMALS[i]!;
+      const k = flowerTowerReach(nx, ny);
+      near(s, [tx + nx * k, ty + ny * k, nx, ny]);
+      // The ±x towers face straight out (their flat face, 66.5); the slanted
+      // ones past the chamfer.
+      expect(k).toBeCloseTo(Math.abs(ny) < 1e-9 ? FLOWER_TOWER_SIDE / 2 : 76.79, 2);
+      expect(Math.abs(s.y)).toBeLessThan(padHalfExtent('teleporter_large') - 600); // far from the doorway ends
+    });
   });
 
   it('small teleporter and transit pad (S7 hex chamber): one socket on each corner tower, facing out', () => {
@@ -221,7 +228,11 @@ describe('teleporter chamber sockets (redesign T1)', () => {
         const a = (i * Math.PI) / 3;
         expect(Math.hypot(s.nx, s.ny)).toBeCloseTo(1);
         expect(Math.atan2(s.ny, s.nx)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 2);
-        expect(Math.hypot(s.x, s.y)).toBeCloseTo(582, 0); // tower ring 542 + half the 80 tower
+        // Where the radius leaves the tower: its outer face (582) at the ±x
+        // towers, the flat ±y face of the square tower at the slanted ones.
+        const [tx, ty] = padPostCenters(k as 'teleporter')[i]!;
+        expect(Math.hypot(s.x - tx, s.y - ty)).toBeCloseTo(hexTowerReach(s.nx, s.ny), 6);
+        expect(Math.hypot(s.x, s.y)).toBeCloseTo(i % 3 === 0 ? 582 : 588, 0);
       });
     }
   });

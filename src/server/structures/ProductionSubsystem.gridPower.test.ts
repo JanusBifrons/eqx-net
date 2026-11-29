@@ -112,7 +112,7 @@ describe('a processor on a grid that cannot carry its full draw', () => {
   });
 
   it('with Solars enough for its full draw, it runs steadily', () => {
-    const b = starterBase([['connector', 350, -350], ['solar', 1050, 0], ['connector', -350, -350], ['solar', -1050, 0]]);
+    const b = starterBase([['connector', 450, -350], ['solar', 1100, -350], ['connector', -450, -350], ['solar', -1100, -350]]);
     b.pulse();
     for (let i = 0; i < 10; i++) {
       b.pulse();

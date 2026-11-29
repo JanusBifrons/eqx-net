@@ -20,8 +20,8 @@
  *    its chunk's `rocksInChunk` entry, the outline it collides and draws
  *    with), so the room's field options (`cutFieldOpts` of the welcome's
  *    seed and clearings) must ride with it (`WreckRockSource.field`).
- *  - A structure source is its kind's socket outline (`structureOutline(k,
- *    SOCKET_OUTLINE_STYLE)`, the edge players see, inside the footprint box
+ *  - A structure source is its kind's socket outline (`structureSocketOutline`:
+ *    the house outline, or a live option-B kind's parts hull; the edge players see, inside the footprint box
  *    it collides with), y flipped into the Pixi-up frame exactly as
  *    `structureRenderVerts` draws it, at scale 1: what you see is what
  *    breaks. Its quarter-turn is the body's angle (the death pose), so the
@@ -45,7 +45,7 @@ import {
 } from '../../shared-types/messages/wreckDescriptor.js';
 import { rocksInChunk, unpackRockKey, type ChunkOpts } from '../terrain/fieldLayout.js';
 import { fieldRockBody } from '../terrain/chunkStreamer.js';
-import { getStructureKind, SOCKET_OUTLINE_STYLE, structureFootprintHalf, structureOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { getStructureKind, structureFootprintHalf, structureSocketOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { destructionProfile } from '../../shared-types/shipScale/destructionProfile.js';
 import { structurePartScale } from './structureParting.js';
 
@@ -203,7 +203,7 @@ const structureCache = new Map<StructureKindId, WreckSource>();
 type XY = { x: number; y: number };
 
 /** Keeps the side of `poly` where `s · (axis) <= lim` (one box edge). */
-function clipHalf(poly: XY[], axis: 'x' | 'y', s: 1 | -1, lim: number): XY[] {
+function clipHalf(poly: readonly XY[], axis: 'x' | 'y', s: 1 | -1, lim: number): XY[] {
   const out: XY[] = [];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
@@ -217,11 +217,12 @@ function clipHalf(poly: XY[], axis: 'x' | 'y', s: 1 | -1, lim: number): XY[] {
   return out;
 }
 
-/** A kind's wreck outline (game Y-up): its socket outline, clipped to the
- *  footprint box it collides with (a no-op while the outline fits). */
+/** A kind's wreck outline (game Y-up): its socket outline
+ *  (`structureSocketOutline`), clipped to the footprint box it collides
+ *  with (a no-op while the outline fits). */
 function structureWreckVerts(id: StructureKindId): XY[] {
   const { hw, hh } = structureFootprintHalf(id);
-  let p: XY[] = structureOutline(id, SOCKET_OUTLINE_STYLE);
+  let p: readonly XY[] = structureSocketOutline(id);
   p = clipHalf(p, 'x', 1, hw);
   p = clipHalf(p, 'x', -1, hw);
   p = clipHalf(p, 'y', 1, hh);

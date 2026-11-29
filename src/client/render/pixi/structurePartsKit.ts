@@ -1,20 +1,186 @@
 /**
- * Machined part vocabulary for option-B parts (structure shapes): the small
- * shared pieces a family's parts drawer (`PartsDrawer`, structurePartsArt.ts)
- * builds a part from inside its own box (`partBoxesPx`). Gunmetal slabs with
- * a stepped roof tier, soot slats, conduits to the core, lamps that sit on the
- * part, and the status-overlay wrapper that keeps a kind's live overlay on its
- * scaled core art. Build time only (bake / module load); nothing per frame.
+ * Structure shapes parts art: the drawer context and the shared vocabulary
+ * a kind's polygon parts drawer draws with (`polyParts` plugs it into the
+ * one parts seam, `withCoreParts` in structurePartsArt.ts; the drawers are
+ * structurePartsArt.<family>.ts). Every helper takes the frame polygon `f`
+ * (one part, pixi space) its plates must fit in.
+ *
+ * Below it, the machined box-part vocabulary for option-B box parts: the
+ * small shared pieces a family's box parts drawer (`PartsDrawer`,
+ * structurePartsArt.ts) builds a part from inside its own box
+ * (`partBoxesPx`). Gunmetal slabs with a stepped roof tier, soot slats,
+ * conduits to the core, lamps that sit on the part, gauges that show real
+ * data (their live overlay and the core-scaled status wrapper are in
+ * structurePartsGauges.ts). Build time only (bake / module load); nothing
+ * per frame.
  */
-import type { GraphicsContext } from 'pixi.js';
 import {
-  SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, LAMP_AMBER, chamferBox, core, glow, ngon, poly, strip, type Pt, type Pts, type StyleCtx,
+  HAZARD, LAMP_AMBER, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, centroid, chamferBox, clipHalf, core, fits, glow, mixColor, ngon, poly,
+  polyBounds, polyEdgeDist, rivetPolys, rng, strip, stripe, trussPolys, type PolyMat, type PolyOp, type Pt, type Pts, type StyleBand, type StyleCtx,
 } from './structureStyleKit.js';
-import { partBoxesPx, structureArtCoreScale, type PartBox } from './structurePartsArt.js';
-import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
-import type { BodyStatusHook } from './structureSocketNubs.js';
-import type { StructureKindId } from '../../../shared-types/structureKinds.js';
+import { structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
+import { STRUCTURE_B_SHAPES } from '../../../shared-types/structureKinds/outline.js';
+// Type only: structurePartsArt.ts loads this kit (via its heavy drawers), so a
+// runtime import back would be a cycle.
+import type { PartBox } from './structurePartsArt.js';
+
+/** What a kind's parts drawer gets: the parts and zones in pixi space (y
+ *  down; `parts[0]` is the core), and sinks that only accept geometry that
+ *  fits the frame polygon it is drawn into. */
+export interface PartsCtx {
+  kindId: StructureKindId;
+  accent: number;
+  seed: number;
+  live: boolean;
+  livery: boolean;
+  /** `structureParts(kind)` in pixi space; [0] = the core. */
+  parts: readonly Pts[];
+  /** The kind's zones (not solid; the assembly output pad), pixi space. */
+  zones: readonly Pts[];
+  /** A plate inside frame `f` (dropped if any point falls outside it). */
+  put(f: Pts, pts: Pts, color: number, mat: PolyMat, lift: number, bevel: number, extra?: Partial<PolyOp>): boolean;
+  /** A hard work lamp at (x, y), only where it lands inside `f`. */
+  lamp(f: Pts, x: number, y: number, r: number, color: number): void;
+  /** An owner sigil slot, only where its disc sits inside `f`. */
+  sigil(f: Pts, x: number, y: number, r: number): void;
+  /** A worn accent stripe across `f` (direction `ang`, offset `off`, `w`
+   *  wide), broken into seeded segments; the owner's band follows it. */
+  worn(f: Pts, ang: number, off: number, w: number, salt: number): void;
+  /** Where a gauge window's glass landed (x, y, w, h, px): only the gauge
+   *  collector (structurePartsGauges.ts) listens; the bake ignores it. */
+  gauge?(x: number, y: number, w: number, h: number): void;
+}
+
+/** Draws one kind's polygon parts (a `PartsCtx`); `polyParts` turns it into
+ *  a parts drawer for the one parts seam (`withCoreParts`). */
+export type PolyPartsDrawer = (c: PartsCtx) => void;
+
+type XY = Readonly<{ x: number; y: number }>;
+const toPx = (part: readonly XY[]): Pt[] => part.map((p) => [p.x, -p.y] as const);
+
+/**
+ * A polygon-parts drawer as a parts drawer for `withCoreParts`
+ * (structurePartsArt.ts): it gets the kind's real part polygons and zones
+ * (`structureParts`, `STRUCTURE_B_SHAPES.zones`, y flipped), and its plates
+ * go UNDER the core art (spliced in at the plan's start), so where an arm
+ * meets the core it tucks under it. Lamps go through `c.lit` (dropped when
+ * unpowered), sigils and worn bands into the plan's livery lists.
+ */
+export function polyParts(kindId: StructureKindId, draw: PolyPartsDrawer): (c: StyleCtx) => void {
+  return (s) => {
+    const under: PolyOp[] = [];
+    draw(partsCtx(kindId, s, under));
+    s.polys.unshift(...under);
+  };
+}
+
+/** The `PartsCtx` over style context `s`: plates into `under`; lamps,
+ *  sigils and bands into `s`; gauge windows to `gauge`, when given. */
+export function partsCtx(kindId: StructureKindId, s: StyleCtx, under: PolyOp[], gauge?: PartsCtx['gauge']): PartsCtx {
+  const c: PartsCtx = {
+    kindId, accent: s.accent, seed: s.seed, live: s.live, livery: s.livery,
+    parts: structureParts(kindId).map(toPx),
+    zones: (STRUCTURE_B_SHAPES[kindId]?.zones ?? []).map((z) => z.map(([x, y]) => [x, y] as const)),
+    put: (f, pts, color, mat, lift, bevel, extra) => {
+      if (pts.length < 3 || !fits(f, pts, 0)) return false;
+      under.push({ pts, color, mat, lift, bevel, ...extra });
+      return true;
+    },
+    lamp: (f, x, y, r, color) => { if (polyEdgeDist(f, x, y) > r * 0.5) s.lit(x, y, r, color); },
+    sigil: (f, x, y, r) => { if (s.livery && polyEdgeDist(f, x, y) > r) s.sigils.push({ x, y, r }); },
+    worn: (f, ang, off, w, salt) => wornIn(c, s.bands, f, ang, off, w, salt),
+    ...(gauge !== undefined ? { gauge } : {}),
+  };
+  return c;
+}
+
+/** `wornStripe` for a part: the band of `f`, cut into seeded segments of
+ *  worn accent paint, each also an owner band when livery is on. */
+function wornIn(c: PartsCtx, bands: StyleBand[], f: Pts, ang: number, off: number, w: number, salt: number): void {
+  const band = stripe(f, ang, off, w);
+  if (band.length < 3) return;
+  const tx = -Math.sin(ang), ty = Math.cos(ang);
+  let lo = Infinity, hi = -Infinity;
+  for (const [x, y] of band) { const s = x * tx + y * ty; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+  const r = rng(c.seed * 104729 + salt);
+  let s = lo;
+  while (s < hi - 2) {
+    const len = Math.min(hi - s, 14 + r() * 30);
+    const seg = clipHalf(clipHalf(band, tx, ty, s + len), -tx, -ty, -s);
+    if (seg.length >= 3 && fits(f, seg, 0)) {
+      c.put(f, seg, mixColor(c.accent, SLAB_DARK, 0.7), 'paint', 0.8, 0.8);
+      if (c.livery) bands.push({ ...polyBounds(seg), pts: seg });
+    }
+    s += len + 3 + r() * 7;
+  }
+}
+
+// ── Shared part vocabulary (each fitted to the part `f` it is drawn in) ────
+
+/** Scale `pts` about their centroid by `k` (a convex part's inset). */
+export function shrink(pts: Pts, k: number): Pt[] {
+  const [cx, cy] = centroid(pts);
+  return pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k] as const);
+}
+
+/** Inset a polygon by a fixed distance `d` (via centroid scale, sized on the
+ *  part's short side, so a thin part keeps its proportions). */
+export function inset(pts: Pts, d: number): Pt[] {
+  const b = polyBounds(pts);
+  return shrink(pts, Math.max(0.1, 1 - (2 * d) / Math.max(1, Math.min(b.w, b.h))));
+}
+
+/** The part itself as a solid slab: thick bevel, faceted roof, seams. */
+export function slabPart(c: PartsCtx, f: Pts, color: number, lift: number, seamAngle = 0): void {
+  const b = polyBounds(f);
+  const run = Math.min(b.w, b.h) * 0.1;
+  c.put(f, f, color, 'metal', lift, Math.max(3, run * 0.5), { roof: [3, run], seams: Math.max(16, Math.min(b.w, b.h) * 0.2), seamAngle });
+}
+
+/** A lattice girder from `a` to `b`, `w` deep, inside `f`. */
+export function trussIn(c: PartsCtx, f: Pts, a: Pt, b: Pt, w: number, color: number, lift: number): void {
+  trussPolys((pts, col, mat, l, bv) => c.put(f, pts, col, mat, l, bv), a, b, w, color, lift);
+}
+
+/** A row of rivet heads from `a` to `b`, inside `f`. */
+export function rivetsIn(c: PartsCtx, f: Pts, a: Pt, b: Pt, step = 12, r = 2.2): void {
+  rivetPolys((pts, col, mat, l, bv) => c.put(f, pts, col, mat, l, bv), a, b, step, r, RIVET);
+}
+
+/** A bolted pin hub at (x, y): collar, plate, bright pin. */
+export function hubIn(c: PartsCtx, f: Pts, x: number, y: number, r: number, color: number, lift: number): void {
+  c.put(f, ngon(x, y, r, 8, Math.PI / 8), color, 'metal', lift, Math.max(1, r * 0.2));
+  c.put(f, ngon(x, y, r * 0.45, 8, Math.PI / 8), RIVET, 'metal', lift + 2, 0.6);
+}
+
+/** Hazard bars across the box (x, y, w, h), as broken dashes along x. */
+export function hazardDashes(c: PartsCtx, f: Pts, x: number, y: number, w: number, h: number, lift: number): void {
+  const n = Math.max(2, Math.round(w / (h * 4)));
+  const step = w / n;
+  for (let i = 0; i < n; i++) c.put(f, chamferBox(x + i * step + step * 0.12, y, step * 0.76, h, h * 0.25), HAZARD, 'hazard', lift, 0.6);
+}
+
+/** A gauge housing over the box (x, y, w, h): a slab with a dark sunken
+ *  window and graduation ticks. The window glass is baked dead (`dead`);
+ *  the level it shows is live state (structurePartsGauges.ts lights it). */
+export function gaugeIn(c: PartsCtx, f: Pts, x: number, y: number, w: number, h: number, house: number, dead: number, lift: number): void {
+  const m = Math.min(w, h);
+  c.put(f, chamferBox(x, y, w, h, m * 0.18), house, 'metal', lift, Math.max(1.5, m * 0.08), { roof: [2, m * 0.12] });
+  const ix = x + m * 0.16, iy = y + m * 0.16, iw = w - m * 0.32, ih = h - m * 0.32;
+  c.put(f, chamferBox(ix, iy, iw, ih, m * 0.08), SLAB_DARK, 'metal', -2, 1);
+  if (c.put(f, chamferBox(ix + 2, iy + 2, iw - 4, ih - 4, m * 0.06), dead, 'glow', -0.8, 1, { alpha: 0.85 })) c.gauge?.(ix + 2, iy + 2, iw - 4, ih - 4);
+  const along = iw >= ih;
+  const n = 4;
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const tick: Pt[] = along
+      ? chamferBox(ix + iw * t - 0.8, iy + ih * 0.6, 1.6, ih * 0.4, 0.3)
+      : chamferBox(ix + iw * 0.6, iy + ih * t - 0.8, iw * 0.4, 1.6, 0.3);
+    c.put(f, tick, RIVET, 'mark', 0.3, 0.3);
+  }
+}
+
+// ── Box parts vocabulary (each drawn inside its own part box) ──────────────
 
 /** A part box as a chamfered polygon. */
 export const boxChamfer = (b: PartBox, c: number): Pts => chamferBox(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, c);
@@ -94,22 +260,6 @@ export function partLamp(c: StyleCtx, x: number, y: number, r: number, color = L
   c.lit(x, y, r, color);
 }
 
-/** A kind's live body-status overlay drawn on its core art: scaled by the
- *  kind's core scale (`structureArtCoreScale`) about the centre, the same
- *  scale `withCoreParts` gives the baked core. Built once at module load. */
-export function coreScaledStatus(kind: StructureKindId, hook: BodyStatusHook): BodyStatusHook {
-  const s = structureArtCoreScale(kind);
-  if (s === 1) return hook;
-  return {
-    code: hook.code,
-    draw: (g: GraphicsContext, code: number, k: StructureKindId) => {
-      g.save().scale(s, s);
-      hook.draw(g, code, k);
-      g.restore();
-    },
-  };
-}
-
 // ── Gauges (plan v4 #7: they show real data) ────────────────────────────────
 
 /** An unlit gauge segment slot. */
@@ -147,16 +297,25 @@ export function partGauge(c: StyleCtx, g: GaugeLayout, lit: number, color: numbe
   }
 }
 
-/** The ring gauge segments of a ring in box `b` (36, from the top,
- *  clockwise): each a quad, flat x,y pairs. Built once per ring. */
+/** A ring gauge's segment count (`ringGauge`). */
+export const RING_SEGS = 36;
+
+/** Segment `j` of the ring gauge in box `b` (from the top, clockwise): the
+ *  bake and a live overlay light the same quads. */
+export function ringSegment(b: PartBox, j: number): Pts {
+  const [cx, cy] = boxMid(b), ro = (b.x1 - b.x0) / 2, ri = ro * 0.82, da = (2 * Math.PI) / RING_SEGS, gap = da * 0.12;
+  const a0 = -Math.PI / 2 + j * da + gap, a1 = a0 + da - 2 * gap, r0 = ri + 3, r1 = ro - 4;
+  return [
+    [cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0)], [cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0)],
+    [cx + r1 * Math.cos(a1), cy + r1 * Math.sin(a1)], [cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1)],
+  ];
+}
+
+/** The ring gauge segments of a ring in box `b` (`RING_SEGS`, from the top,
+ *  clockwise): each a quad, flat x,y pairs (`ringSegment`). Built once per ring. */
 export function ringSegs(b: PartBox): readonly number[][] {
-  const [cx, cy] = boxMid(b), ro = (b.x1 - b.x0) / 2, ri = ro * 0.82, n = 36, da = (2 * Math.PI) / n, gap = da * 0.12;
   const out: number[][] = [];
-  for (let j = 0; j < n; j++) {
-    const a0 = -Math.PI / 2 + j * da + gap, a1 = a0 + da - 2 * gap, r0 = ri + 3, r1 = ro - 4;
-    out.push([cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0), cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0),
-      cx + r1 * Math.cos(a1), cy + r1 * Math.sin(a1), cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1)]);
-  }
+  for (let j = 0; j < RING_SEGS; j++) out.push(ringSegment(b, j).flat());
   return out;
 }
 
@@ -191,62 +350,4 @@ export function partFan(c: StyleCtx, part: PartBox): void {
     poly(c, blade, SLAB_LIGHT, 'metal', 2, 1);
   }
   poly(c, ngon(cx, cy, r * 0.22, 8), SLAB, 'metal', 4, 1.5);
-}
-
-// ── Live part gauges (the socket-nub status layer) ─────────────────────────
-
-/** How many steps a live part gauge shows (the status code's resolution). */
-export const PART_GAUGE_LEVELS = 8;
-
-/** A gauge on part `part` that the live overlay lights: a segmented bar
- *  (`gaugeLayout`), a ring (`ringSegs`) or a dial needle. */
-export interface PartGaugeSpec { readonly part: number; readonly shape: 'bar' | 'ring' | 'dial'; readonly color: number }
-
-const _gfill = { color: 0, alpha: 0 };
-
-function litPartGauge(g: GraphicsContext, b: PartBox, spec: PartGaugeSpec, f: number): void {
-  _gfill.color = spec.color; _gfill.alpha = 0.9;
-  if (spec.shape === 'bar') {
-    const L = gaugeLayout(b), lit = f > 0 ? Math.max(1, Math.round(f * L.n)) : 0;
-    for (let j = 0; j < lit; j++) { g.rect(L.segs[4 * j]!, L.segs[4 * j + 1]!, L.segs[4 * j + 2]!, L.segs[4 * j + 3]!); g.fill(_gfill); }
-  } else if (spec.shape === 'ring') {
-    const segs = ringSegs(b), lit = f > 0 ? Math.max(1, Math.round(f * segs.length)) : 0;
-    for (let j = 0; j < lit; j++) { g.poly(segs[j] as number[]); g.fill(_gfill); }
-  } else {
-    // The dial's needle sweeps 270° clockwise from lower left.
-    const [cx, cy] = boxMid(b), r = boxShort(b) * 0.36, a = (3 * Math.PI) / 4 + f * 1.5 * Math.PI;
-    const ux = Math.cos(a), uy = Math.sin(a), w = 3;
-    g.poly([cx - uy * w, cy + ux * w, cx + ux * r - uy * w, cy + uy * r + ux * w, cx + ux * r + uy * w, cy + uy * r - ux * w, cx + uy * w, cy - ux * w]);
-    g.fill(_gfill);
-  }
-}
-
-/**
- * A kind's live status with its part gauges: the base hook (if any, e.g. a
- * work glow from `coreScaledStatus`) plus gauges on its parts lit from the
- * row by `read` (0..1, real data: plan v4 #7) in `PART_GAUGE_LEVELS` steps.
- * Code = base code × (levels + 1) + level; the gauges sit on the parts, so
- * they draw unscaled. While the kind's B parts are not live: the base hook.
- * Built once at module load; `code` allocates nothing.
- */
-export function withPartGauges(
-  kind: StructureKindId, base: BodyStatusHook | undefined,
-  read: (st: StructureRenderState) => number, specs: readonly PartGaugeSpec[],
-): BodyStatusHook | undefined {
-  if (!STRUCTURE_B_SHAPES_LIVE.has(kind)) return base;
-  const Q = PART_GAUGE_LEVELS;
-  return {
-    code: (k, st, tick, id) => {
-      const b = base === undefined ? 0 : base.code(k, st, tick, id);
-      const v = st === undefined || !st.built ? 0 : read(st);
-      return b * (Q + 1) + (v > 0 ? Math.min(Q, Math.max(1, Math.round(v * Q))) : 0);
-    },
-    draw: (g, code, k) => {
-      const b = Math.floor(code / (Q + 1)), level = code % (Q + 1);
-      if (b !== 0 && base !== undefined) base.draw(g, b, k);
-      if (level === 0) return;
-      const boxes = partBoxesPx(kind);
-      for (const s of specs) if (boxes[s.part] !== undefined) litPartGauge(g, boxes[s.part]!, s, level / Q);
-    },
-  };
 }

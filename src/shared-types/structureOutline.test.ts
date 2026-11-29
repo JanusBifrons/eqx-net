@@ -3,7 +3,6 @@ import {
   STRUCTURE_KINDS_LIST,
   STRUCTURE_OUTLINE_FAMILY,
   getStructureKind,
-  structureFootprintHalf,
   structureHullPoints,
   structureOutline,
 } from './structureKinds.js';
@@ -123,13 +122,12 @@ describe('structureOutline', () => {
   });
 
   it('structureHullPoints still returns the footprint box (Stage 3 flips it)', () => {
-    // Solar is a live option-B kind: the box is its parts' bbox (structure shapes S2c).
-    const { hw, hh } = structureFootprintHalf('solar');
+    const { w, h } = getStructureKind('solar').footprint;
     expect(structureHullPoints('solar')).toEqual([
-      { x: -hw, y: -hh },
-      { x: hw, y: -hh },
-      { x: hw, y: hh },
-      { x: -hw, y: hh },
+      { x: -w / 2, y: -h / 2 },
+      { x: w / 2, y: -h / 2 },
+      { x: w / 2, y: h / 2 },
+      { x: -w / 2, y: h / 2 },
     ]);
   });
 
@@ -171,6 +169,7 @@ describe('structureOutline', () => {
     // gate 416×72, airlock 392×260, pylon 120×120. Re-pinned in S7 (v23): the
     // teleporter + transit pad 1199×1038 (the one-hex chamber); the transit
     // pad's outline family is now 'hex' too (its style C hull was a chamfer).
-    expect(hh.toString(16)).toBe('f8d1c8aa');
+    // Re-pinned in S7b (v30): the Large Teleporter 3347×3638 (the plate chamber).
+    expect(hh.toString(16)).toBe('725eb854');
   });
 });

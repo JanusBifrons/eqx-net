@@ -6,8 +6,9 @@
  */
 import { GraphicsContext } from 'pixi.js';
 import {
-  SOLAR_PANEL_HALF_DEEP, SOLAR_PANEL_HALF_LONG, SOLAR_PANEL_XS, SOLAR_PANEL_YS, reactorFanLayout,
+  SOLAR_ARRAY_SCALE, SOLAR_PANEL_HALF_DEEP, SOLAR_PANEL_HALF_LONG, SOLAR_PANEL_XS, SOLAR_PANEL_YS, reactorFanLayout,
 } from '../../../core/articulation/rigs/power.js';
+import { drawSolarLinks, drawSolarParts } from './structureStyleC.solarParts.js';
 import {
   LAMP_AMBER, LAMP_WHITE, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, chamferBox, core, deck, frame, glow, grime,
   lamp, ngon, poly, rivets, scaffold, scalePts, stencil, stripe, strut, walkway, wornStripe, type StyleCtx,
@@ -23,7 +24,7 @@ import { batteryBankParts, batteryParts, drawReactorGaugeDark, drawStoreGauges, 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'f1cb-b2';
+export const version = 'f1cc-b2';
 
 /** Power station (`reactor`, drawn for 600 × 600 and scaled by the short
  *  side, §9 Family 1): an octagonal containment keep with a deep pit and a
@@ -332,8 +333,15 @@ export const status: BodyStatusHookTable = {
  *  along the long edges. The panels are the rig's aiming parts
  *  (`solar-tracker`, `solarPanelContext`): they turn to face the sun. The
  *  pedestals sit on the rig's anchors (the layout is symmetric in y, so the
- *  Pixi flip changes nothing). */
-function solarArray(c: StyleCtx): void {
+ *  Pixi flip changes nothing). Structure shapes A-solar: the array is the
+ *  option-B core part: the spine and arms go down first (the array covers
+ *  their overlap), then the array is drawn as before and scaled by
+ *  `SOLAR_ARRAY_SCALE` (as the rig's anchors and panels are), then the
+ *  wings, inverter and gauge are drawn on their parts
+ *  (`structureStyleC.solarParts.ts`), all through the one parts seam
+ *  `withCoreParts` (links under, core scaled, parts over). This is the
+ *  700 × 300 array as drawn (before the scale). */
+function solarCore(c: StyleCtx): void {
   deck(c);
   const hw = c.W / 2, hh = c.H / 2;
   grime(c, -hw + 20, -hh + 20, c.W - 40, c.H - 40, 12, 5);
@@ -378,7 +386,7 @@ let panelCtx: GraphicsContext | null = null;
 /** The shared art of every solar panel (built on first use). */
 export function solarPanelContext(): GraphicsContext {
   if (panelCtx !== null) return panelCtx;
-  const d = SOLAR_PANEL_HALF_DEEP, l = SOLAR_PANEL_HALF_LONG;
+  const d = SOLAR_PANEL_HALF_DEEP * SOLAR_ARRAY_SCALE, l = SOLAR_PANEL_HALF_LONG * SOLAR_ARRAY_SCALE;
   const g = new GraphicsContext();
   g.roundRect(-d, -l, 2 * d, 2 * l, 3).fill({ color: PANEL_FRAME }).stroke({ color: PANEL_EDGE, width: 2 });
   const cols = 2, rows = 6, m = 4, gap = 2;
@@ -443,7 +451,7 @@ export const kinds: StyleDrawerTable = {
   battery: withCoreParts('battery', powerStore, batteryParts),
   battery_bank: withCoreParts('battery_bank', batteryBank, batteryBankParts),
   reactor: withCoreParts('reactor', powerStation, reactorParts),
-  solar: solarArray,
+  solar: withCoreParts('solar', solarCore, drawSolarParts, drawSolarLinks),
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,

@@ -48,10 +48,10 @@ describe('canConnect picks the cable socket pair (0d slice 4)', () => {
       const solar = real('s', 'solar', 0, 0, rot);
       for (let k = 0; k < 16; k++) {
         const ang = (k / 16) * Math.PI * 2;
-        // Just clear of the Solar's 1040×916 box (in its turned frame), so the
+        // Just clear of the Solar's option-B box (in its turned frame), so the
         // cable from its outline sockets stays in reach.
-        const la = ang - rot, cx = Math.abs(Math.cos(la)), cy = Math.abs(Math.sin(la));
-        const r = Math.min(cx > 1e-9 ? 652 / cx : Infinity, cy > 1e-9 ? 590 / cy : Infinity);
+        const e = structureHalfExtents('solar', 0), la = ang - rot, cx = Math.abs(Math.cos(la)), cy = Math.abs(Math.sin(la));
+        const r = Math.min(cx > 1e-9 ? (e.hw + 132) / cx : Infinity, cy > 1e-9 ? (e.hh + 132) / cy : Infinity);
         const con = real('c', 'connector', Math.cos(ang) * r, Math.sin(ang) * r);
         pick.a = pick.b = -2;
         expect(canConnect(solar, con, NONE, map(solar, con), undefined, pick), `rot ${rot} dir ${k}`).toEqual({ ok: true });

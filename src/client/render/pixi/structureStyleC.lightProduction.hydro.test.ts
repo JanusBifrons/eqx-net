@@ -14,7 +14,7 @@ import { NO_SUPPLY_RED } from './structureStyleC.power.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import * as family from './structureStyleC.lightProduction.js';
 import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
-import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import {
   FABRICATOR_MARK, FABRICATOR_SLITS, HYDROPONICS_MARK, HYDROPONICS_SLITS, kinds, status,
 } from './structureStyleC.lightProduction.hydro.js';

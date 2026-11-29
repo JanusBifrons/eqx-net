@@ -153,20 +153,4 @@ describe('isCablePolylineBlocked', () => {
     expect(CABLE_BLOCK_STATS.narrow).toBe(1);
   });
 
-  it('a landing pad (keepClear) is solid: another node\'s pad and an end\'s own pad block, straight line too', () => {
-    flattenCableCurve(sa, false, sb, false, poly, box);
-    // A freight dock far below whose pad (local +y, rotated 180°: -y) is clear...
-    const dockClear: GridNode = { ...node('d', 200, 2000, 500), kind: 'freight_dock', halfH: 200, rot: 0 };
-    expect(isCablePolylineBlocked(A, B, poly, box, nodes(A, B, dockClear))).toBe(false);
-    // ...and turned 180° so its pad (900 × 500, 210..710 past the open edge)
-    // reaches up over the cable's bend: the body is clear, the pad is not.
-    const dockUp: GridNode = { ...node('d', 200, 600, 500), kind: 'freight_dock', halfH: 200, rot: Math.PI };
-    expect(isCablePolylineBlocked(A, B, poly, box, nodes(A, B, dockUp))).toBe(true);
-    expect(isConnectionLineBlocked(node('p', -2000, 0), node('q', 2000, 0), nodes(dockUp))).toBe(true);
-    // An end's own pad blocks too (A as a freight dock whose pad lies under
-    // the cable: pad y 210..710 past +y, here shifted so it covers the bend).
-    // structure-shapes S9: the dock is the only pad kind (the Capital has none).
-    const dockA: GridNode = { ...A, kind: 'freight_dock', halfW: 500, halfH: 200, y: -300 };
-    expect(isCablePolylineBlocked(dockA, B, poly, box, nodes(dockA, B))).toBe(true);
-  });
 });

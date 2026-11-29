@@ -54,7 +54,7 @@ import { BEAMS_OVER_HULL_Z } from './beamsOverHulls.js';
 import { RIG_LOOK_C, rigArmCable, rigPartContext, createRigClockMemo, type RigArmCable, type RigClockFrame, type RigClockMemo,
   type RigDrawHook, type RigRowClipMemo } from './structureRigLook.js';
 import { RIG_DRAW_HOOKS } from './structureStyleC.js';
-import { structureArtCoreScale } from './structurePartsArt.js';
+import { structureRigScale } from './structurePartsArt.js';
 import { structureLocalToWorld } from '../../../shared-types/structureKinds/geometry.js';
 
 /** Draw structure rig parts: on by default (owner, structure restyle);
@@ -498,7 +498,7 @@ export class StructureRigs {
     if (e === undefined) {
       const rig = kindId !== undefined ? rigForStructureKind(kindId) : null;
       if (rig === null) return null;
-      const view = new StructureRigView(rig, structureArtCoreScale(kindId));
+      const view = new StructureRigView(rig, structureRigScale(kindId));
       this.shipContainer.sortableChildren = true;
       this.shipContainer.addChild(view.under, view.over);
       e = { view, host: null, stamp: 0, memo: { start: Number.NaN, seen: Number.NaN }, clock: createRigClockMemo() };

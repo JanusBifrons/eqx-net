@@ -52,7 +52,7 @@ export const MINE_LAYER: StructureKind = {
   id: 'mine_layer',
   displayName: 'Mine Layer',
   description: 'Lays proximity mines around itself from munitions in base storage. Mines go off on ships hostile to you. A leaf node.',
-  radius: 156, // bounding circle of the 220×220 footprint
+  radius: 349, // bounding circle of the option-B parts (656×235; `structureFootprintHalf`)
   footprint: { w: 220, h: 220 },
   deckSlot: 'small',
   maxHealth: 1400,
@@ -78,7 +78,7 @@ export const TELEPORTER: StructureKind = {
   displayName: 'Teleporter',
   description:
     'A pad paired with one partner. A jump swaps whatever sits on both pads (ships and cargo). Charges from spare power; the charge depends on distance.',
-  radius: 793, // bounding circle of the 1199×1038 footprint
+  radius: 780, // bounding circle of the 582×519 parts half-box (1164×1038; walls end at the towers)
   footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
   maxHealth: 2500,
@@ -91,14 +91,16 @@ export const TELEPORTER: StructureKind = {
   color: 0x9b7bff,
 };
 
-/** Large Teleporter: the same, sized for capital ships to come. */
+/** Large Teleporter: the same, sized for capital ships to come. P10: a plate
+ *  chamber filling one seven-hex deck plate (`FLOWER_CHAMBER_PARTS`); the
+ *  footprint is the parts' box (walls on the plate's keep line). */
 export const TELEPORTER_LARGE: StructureKind = {
   id: 'teleporter_large',
   displayName: 'Large Teleporter',
   description:
     'A massive pad paired with one partner, sized for the largest hulls. A jump swaps whatever sits on both pads. Charges from spare power.',
-  radius: 1500, // bounding circle of the 2120×2120 footprint
-  footprint: { w: 2120, h: 2120 },
+  radius: 2472, // bounding circle of the 3347×3638 footprint
+  footprint: { w: 3347, h: 3638 },
   deckSlot: 'plate',
   maxHealth: 8000,
   maxConnections: 1,
@@ -149,7 +151,7 @@ export const POCKET_PAD: StructureKind = {
   displayName: 'Transit Pad',
   description:
     'A free pad linked to another pocket of this system. Fly onto it and it jumps you across, instantly and safely.',
-  radius: 793, // bounding circle of the 1199×1038 footprint (S7: the teleporter's hex chamber)
+  radius: 780, // bounding circle of the 582×519 parts half-box (1164×1038; S7: the teleporter's hex chamber, walls end at the towers)
   footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
   maxHealth: 1_000_000,

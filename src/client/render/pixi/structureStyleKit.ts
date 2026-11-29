@@ -9,7 +9,7 @@
  * structure, in catalogue footprint units.
  */
 import { structureFootprintHalf, structureOutline, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
-import { PAD_SPECS, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
+import { HEX_CHAMBER_OUTER, PAD_SPECS, isHexPadKind, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
 import { insidePoly } from '../art/raster.js';
 
 export { insidePoly };
@@ -58,14 +58,20 @@ export function outlinePx(kindId: string, styleId: string): Pt[] {
   return structureOutline(kindId, styleId).map((p) => [p.x, -p.y] as const);
 }
 
-/** A teleporter chamber's art frame cut, as a fraction of its tower side. */
+/** A square teleporter chamber's art frame cut, as a fraction of its tower side. */
 export const CHAMBER_FRAME_CUT = 0.3;
 
+/** The hex chamber's art frame: its hull hex (the keep line), 1 unit over. */
+const HEX_CHAMBER_FRAME: readonly Pt[] = Object.freeze(ngon(0, 0, (2 * (HEX_CHAMBER_OUTER + 1)) / Math.sqrt(3), 6));
+
 /** The polygon a kind's style art must fit in: its outline, except a
- *  teleporter CHAMBER (`isPadChamberKind`), whose walls and towers (the
- *  collider, `gateColliderBoxes`) fill the whole footprint square: there
- *  the frame is that square with the corner towers' outer corners cut. */
+ *  teleporter CHAMBER (`isPadChamberKind`). A square chamber's walls and
+ *  towers (the collider, `gateColliderBoxes`) fill the whole footprint
+ *  square: there the frame is that square with the corner towers' outer
+ *  corners cut. The one-hex chamber (`isHexPadKind`) fills its hull hex
+ *  (`HEX_CHAMBER_PARTS`), whatever its outline family. */
 export function artFramePx(kindId: string, styleId: string): Pt[] {
+  if (isHexPadKind(kindId)) return HEX_CHAMBER_FRAME.slice();
   if (!isPadChamberKind(kindId)) return outlinePx(kindId, styleId);
   const h = padHalfExtent(kindId), k = PAD_SPECS[kindId].post * CHAMBER_FRAME_CUT;
   return chamferBox(-h - 1, -h - 1, 2 * h + 2, 2 * h + 2, k); // 1 unit over: art may run to the footprint edge
@@ -232,6 +238,9 @@ export interface StyleCtx {
   /** Art frame override for `poly`'s fit check (absent = `artFramePx`); the
    *  road's lit bake sets the full deck hex, so its arms reach the seams. */
   frame?: Pts;
+  /** The rect plan's boxes, when a kind's rect plan is its core in the
+   *  parts seam (`withRectCoreParts`, structurePartsArt.ts); absent else. */
+  rects?: Array<{ x: number; y: number; w: number; h: number }>;
 }
 
 export type StyleDrawer = (c: StyleCtx) => void;

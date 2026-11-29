@@ -12,7 +12,7 @@ import { polyEdgeDist } from './structureStyleKit.js';
 import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import { PART_GAUGE_LEVELS } from './structurePartsKit.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import { BAY_PARTS, HABITAT_PARTS, SPIRE_PARTS, VAULT_PARTS } from './structureStyleC.storageParts.js';
 import {
   FAB_PARTS, GAS_PARTS, HYDRO_PARTS, LAB_PARTS, REFINERY_PARTS, SILICON_PARTS, SMELTER_PARTS,

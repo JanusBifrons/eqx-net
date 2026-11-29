@@ -17,7 +17,7 @@ import type { StructureRenderState } from '../../../core/contracts/IRenderer.js'
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { unpoweredCode } from './structureStyleC.fences.js';
 import { withCoreParts } from './structurePartsArt.js';
-import { coreScaledStatus, withPartGauges } from './structurePartsKit.js';
+import { coreScaledStatus, withPartGauges } from './structurePartsGauges.js';
 import {
   HABITAT_GAUGES, SPIRE_GAUGES, VAULT_GAUGES, cargoBayParts, habitatParts, spireParts, storageVaultParts,
 } from './structureStyleC.storageParts.js';

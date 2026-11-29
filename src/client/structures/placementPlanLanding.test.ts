@@ -61,7 +61,7 @@ describe('planned ghosts after Build lands', () => {
   it('stay drawn after the placed reply until every building is in the mirror and renderable', () => {
     land(1); // an older building already there
     place('solar', 100, 0);
-    place('battery', 900, 0);
+    place('battery', 950, 0);
     expect(buildPlacementPlan()).toBe(true);
     onPlaceStructuresPlaced(lastBatchId());
     stepPlacementPlan(1000);
@@ -99,7 +99,7 @@ describe('planned ghosts after Build lands', () => {
     place('solar', 100, 0);
     buildPlacementPlan();
     onPlaceStructuresPlaced(lastBatchId());
-    expect(place('battery', 900, 0)).toBe(false);
+    expect(place('battery', 950, 0)).toBe(false);
   });
 });
 

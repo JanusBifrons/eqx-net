@@ -72,7 +72,7 @@ export const SHIPYARD: StructureKind = {
   id: 'shipyard',
   displayName: 'Shipyard',
   description: 'A huge yard that builds packed ships from a ship blueprint and goods (needs power). A hub (4 links); rare.',
-  radius: 567, // bounding circle of the 960×600 footprint
+  radius: 696, // bounding circle of the option-B parts (960×1008; `structureFootprintHalf`)
   footprint: { w: 960, h: 600 },
   deckSlot: 'hex',
   maxHealth: 9000,
