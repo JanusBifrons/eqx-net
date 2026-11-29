@@ -173,7 +173,7 @@ export const DEEP_CORE_RIG: StructureKind = {
   id: 'deep_core_rig',
   displayName: 'Deep Core Rig',
   description: 'A huge mining platform: drills a large asteroid for minerals and crystal. A hub (4 links); rare.',
-  radius: 538, // bounding circle of the 760×760 footprint
+  radius: 678, // bounding circle of its live option-B parts' box (998×918, structureFootprintHalf; A-heavy)
   footprint: { w: 760, h: 760 },
   deckSlot: 'hex',
   maxHealth: 8000,

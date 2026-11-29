@@ -72,7 +72,7 @@ export function solarParts(): SolarParts {
 
 /** A part's deck plate and base slab, `inset` in from its edge. */
 function shell(c: StyleCtx, b: Box, color: number, inset: number, seamAngle: number): Pts {
-  poly(c, chamferBox(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 10), DECK, 'metal', 4, 3, { seams: 32, seamAngle });
+  poly(c, chamferBox(b.x, b.y, b.w, b.h, 10), DECK, 'metal', 4, 3, { seams: 32, seamAngle });
   return core(c, chamferBox(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, 12), color, 16, seamAngle);
 }
 

@@ -178,10 +178,10 @@ describe('structureKinds catalogue', () => {
     expect(STRUCTURE_KINDS.capital.footprint).toEqual({ w: 560, h: 560 });
     for (const k of STRUCTURE_KINDS_LIST) {
       if (k.id === 'capital') continue;
-      // A-power: a power kind's radius is the bounding circle of its live
-      // option-B parts' box (`structureFootprintHalf`), so the broad circle
-      // never misses a part.
-      if (POWER_B.has(k.id)) {
+      // A-power (and A-heavy's deep core rig): the kind's radius is the
+      // bounding circle of its live option-B parts' box
+      // (`structureFootprintHalf`), so the broad circle never misses a part.
+      if (POWER_B.has(k.id) || k.id === 'deep_core_rig') {
         const { hw, hh } = structureFootprintHalf(k.id);
         expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(hw, hh)));
       } else expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(k.footprint.w, k.footprint.h) / 2));
