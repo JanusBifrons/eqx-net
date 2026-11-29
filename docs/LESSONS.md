@@ -3516,8 +3516,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 
 ## 2026-11-29 — Cold sectors: a private copy of the room map held every cold room alive
 - **Symptom:** with sectors going cold, memory did not drop. A heap snapshot held 107 `SectorRoom`s while about 10 were live.
-- **Cause:** `TradeDirector` keeps its own room map. It registered every new room but never unregistered a disposed one, so each cold sector's last room stayed reachable with its bus subscription.
-- **Fix:** `followSectorRooms` (`tradeRoomFollow.ts`) follows the sector room list's add AND remove events.
+- **Cause:** two holders. `TradeDirector` keeps its own room map and never unregistered a disposed room. Every other director moved its `RoomBusSubs` on the list's add event but never dropped it on remove, and the listener closures on the old bus held the room (99 of the 107).
+- **Fix:** `followSectorRooms` (`tradeRoomFollow.ts`) follows the sector room list's add AND remove events; the directors' `roomChanged` runs on both, so a room that left drops its subscription. Heap after both: 9 `SectorRoom`s, the live count.
 - **Rule:** anything that copies rooms out of the room list follows `onRemove` as well as `onAdd`; measure a dispose with a heap snapshot, not with the room count.
 
 ## 2026-11-29 — Cold sectors: director bots hopped forever into sectors that kept going cold
