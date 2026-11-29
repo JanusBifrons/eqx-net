@@ -14,6 +14,10 @@ What we hit, how we diagnosed it, how we resolved it, and what downstream phases
 
 ---
 
+## 2026-11-29 — empty-sectors S8 — a self-measuring sleep loop can lock itself into a spin; per-thread CPU finds it
+Commit: perf/idle-pump PR
+With every galaxy sector asleep the server still burned 100 % of one core. Per-thread CPU (PowerShell `(Get-Process).Threads`) showed ONE thread at 100 %; the main-thread cpuprofile read 67 % "(idle)" because a `setImmediate` spin shows as idle in a V8 profile while the OS thread is pegged, so do not trust "(idle)" to mean "not burning CPU". Two causes: (1) the sandbox room is created at boot but was not on the sleep driver, so one room kept the pump running; (2) one 43 ms sleep at boot (the event loop was busy) lifted `tickPump`'s measured sleep above the 16.7 ms period, so it never slept again and never re-measured (≈700 k passes/s). Fix: probe sleeps after 1 s without one (on time when the shortest measured sleep lands on time; forced every 10 s otherwise), and a faster fall of the estimate. On Windows every timer API (`setTimeout`, `timers/promises`, `Atomics.wait`) sleeps ≥ ~15.5 ms, so a 60 Hz loop must spin; only sleeping rooms escape it.
+
 ## 2026-06-21 — Phase 4 (leveling) — the WebRTC DataChannel decodes absent optional fields as `null` (WS gives `undefined`); the E2E suite never tested the transport real users run
 Commit: fix/snapshot-activated-mounts-null (PR TBD)
 

@@ -5,7 +5,8 @@ import {
 } from './tickPump.js';
 
 /** A fake host: a manual clock and a queue of pending callbacks. */
-function fakeHost(sleepLengthMs: number) {
+function fakeHost(sleepLengthMs: number, longSleepMs = sleepLengthMs, longSleepAt = 0) {
+  let sleepsTaken = 0;
   let t = 0;
   const queue: { kind: 'sleep' | 'turn'; cb: () => void }[] = [];
   const host: TickPumpHost = {
@@ -18,7 +19,7 @@ function fakeHost(sleepLengthMs: number) {
     while (t < untilMs) {
       const next = queue.shift();
       if (!next) return;
-      t += next.kind === 'sleep' ? sleepLengthMs : 0.1;
+      t += next.kind === 'sleep' ? (sleepsTaken++ === longSleepAt ? longSleepMs : sleepLengthMs) : 0.1;
       next.cb();
     }
   };
@@ -64,11 +65,50 @@ describe('nextSleepEstimate', () => {
   it('falls slowly toward a shorter sample', () => {
     const e = nextSleepEstimate(15.5, 1);
     expect(e).toBeLessThan(15.5);
-    expect(e).toBeGreaterThan(14);
+    expect(e).toBeGreaterThan(10);
   });
 });
 
 describe('createTickPump', () => {
+  it('one long sleep (a busy boot) does not leave the loop spinning for good', () => {
+    // Windows-like 15.5 ms timer, but the calibration sleep ran 43 ms (the
+    // event loop was busy): the estimate starts above the 16.7 ms period.
+    const f = fakeHost(15.5, 43);
+    const pump = createTickPump(f.host, { lateToleranceMs: 1 });
+    pump.add(sixtyHz());
+    pump.start();
+    f.runUntil(11_000);
+    expect(pump.counts.probes).toBeGreaterThan(0); // the stuck spin probed
+    f.runUntil(20_000);
+    // Recovered: sleeping on (nearly) every tick again, the estimate back near the real timer.
+    expect(pump.sleepEstimateMs()).toBeLessThan(17);
+    const sleeps = pump.counts.sleeps;
+    f.runUntil(21_000);
+    expect(pump.counts.sleeps - sleeps).toBeGreaterThanOrEqual(55);
+  });
+
+  it('a probe never makes a tick late once a real sleep was measured', () => {
+    // Normal 15.5 ms sleeps, then one 43 ms sleep (a GC pause) lifts the estimate.
+    const f = fakeHost(15.5, 43, 5);
+    const pump = createTickPump(f.host, { lateToleranceMs: 1 });
+    const src = sixtyHz();
+    pump.add(src);
+    pump.start();
+    f.runUntil(200);
+    const before = pump.counts.probes;
+    const from = src.ran.length;
+    f.runUntil(15_000);
+    expect(pump.counts.probes).toBeGreaterThan(before);
+    expect(pump.sleepEstimateMs()).toBeLessThan(17);
+    // Every tick after the long sleep keeps to the schedule (catch-up cap: ticks stay on period steps).
+    let late = 0;
+    for (let i = from + 1; i < src.ran.length; i++) {
+      const gap = (src.ran[i] ?? 0) - (src.ran[i - 1] ?? 0);
+      if (gap > 1000 / 60 + 1.2) late++;
+    }
+    expect(late).toBe(0);
+  });
+
   it('calibrates with one sleep before the first pass', () => {
     const f = fakeHost(15.5);
     const pump = createTickPump(f.host, { lateToleranceMs: 1 });
