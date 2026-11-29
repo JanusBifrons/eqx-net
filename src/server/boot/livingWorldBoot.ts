@@ -224,6 +224,16 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     // Phase-3 — serve live per-sector counts at GET /galaxy/snapshot from the
     // director's control-tick cache (null when the Living World is disabled).
     setGalaxyStatsProvider(world.livingWorldDirector);
+    // Cold-sectors C1b — a galaxy room re-created under its key (the dev
+    // reset) gets every squad director's bus subscription back.
+    getSectorRooms().onAdd((key) => {
+      world.livingWorldDirector?.roomJoined(key);
+      world.robotDirector?.roomJoined(key);
+      world.robotTerritory?.roomJoined(key);
+      world.flagshipDirector?.roomJoined(key);
+      world.eliteDirector?.roomJoined(key);
+      world.eventDirector?.roomJoined(key);
+    });
     logger.info(
       {
         sectors: galaxyRooms.size,

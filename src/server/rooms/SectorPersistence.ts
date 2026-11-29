@@ -18,7 +18,6 @@
  * round-trip is unit-testable without the real sqlite worker.
  */
 
-import { isNpcOwner } from '../../shared-types/relations.js';
 import type { Logger } from 'pino';
 import {
   SLOT_X_OFF,
@@ -39,7 +38,7 @@ import {
 import type { FleetSavedSquad } from '../fleet/fleetPersistence.js';
 import type { PackedItem } from '../../shared-types/items.js';
 import type { SavedDoor } from '../../core/structures/gateLogic.js';
-import { migrateStructureRows, wipeRefund, type StructureKindWipes } from './structureKindWipes.js';
+import { keepWholeNpcBases, migrateStructureRows, wipeRefund, type StructureKindWipes } from './structureKindWipes.js';
 import type { Wallet } from '../economy/Wallet.js';
 import { walletOwnerOf } from '../../shared-types/relations.js';
 
@@ -224,8 +223,6 @@ export class SectorPersistence {
     }
     const structures: SectorSnapshotStructure[] = [];
     for (const s of d.structures()) {
-      // B2 — NPC bases regenerate from their seed in v1; they are not saved.
-      if (isNpcOwner(s.owner)) continue;
       structures.push({
         entityId: s.id,
         owner: s.owner,
@@ -351,7 +348,9 @@ export class SectorPersistence {
       STRUCTURE_KIND_CATALOGUE_VERSION,
       d.structureKindWipes,
     );
-    const structures = migration.kept;
+    // Cold sectors C5a — a base that lost rows to a kind wipe reseeds whole
+    // (its seeder restores saved holds over fresh stock), never with holes.
+    const structures = migration.wiped > 0 ? keepWholeNpcBases(migration.kept, payload.structures ?? []) : migration.kept;
     if (migration.wiped > 0) {
       d.logger.warn(
         {

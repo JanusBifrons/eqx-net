@@ -41,6 +41,13 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
     world.convoyDirector = new ConvoyDirector(convoyRooms, getHoldStore(), undefined, undefined, { wallet: getWallet(), sink: getTradeSink });
     world.convoyDirector.start();
   }
+  // Cold-sectors C1b — a galaxy room re-created under its key (the dev
+  // reset) replaces the disposed one in trade and gets its bus subscriptions.
+  getSectorRooms().onAdd((key) => {
+    const room = galaxyRooms.get(key);
+    if (room) world.tradeDirector?.registerRoom(key, room);
+    world.convoyDirector?.roomJoined(key);
+  });
   const store = world.economyStore;
   const director = world.tradeDirector;
   setEconomyRouteProvider({

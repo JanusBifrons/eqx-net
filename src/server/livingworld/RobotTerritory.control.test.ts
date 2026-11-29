@@ -182,3 +182,20 @@ describe('RobotTerritory — the nexus locks a robot-held sector', () => {
     t.stop();
   });
 });
+
+describe('RobotTerritory — robot counts once per tick (cold-sectors C2)', () => {
+  it('reads the robot count once per tick, however many sectors, and the feed reuses it', () => {
+    const clock = { now: 0 };
+    const rooms = new Map<string, LivingWorldRoom>();
+    for (let i = 0; i < 50; i++) rooms.set(`s${i}`, mockRoom(() => new Map()));
+    let reads = 0;
+    const t = new RobotTerritory(rooms, () => { reads++; return new Map([['s3', 30]]); }, { nowMs: () => clock.now, nexusSector: '__none__' });
+    t.start();
+    reads = 0;
+    clock.now += 1000;
+    t.tick(clock.now);
+    for (const key of rooms.keys()) t.sectorOwner(key);
+    expect(reads).toBe(1);
+    t.stop();
+  });
+});
