@@ -35,7 +35,7 @@ import type { SectorLiveState } from '../../shared-types/galaxySnapshot.js';
 import type { SectorStructurePresence } from '../../shared-types/galaxyPresence.js';
 import { LivingWorldRoom } from './LivingWorldRoom.js';
 import { HunterBotPool, type DirectorSnapshot } from './director/HunterBotPool.js';
-import { HunterBotWarpController } from './director/HunterBotWarpController.js';
+import { HunterBotWarpController, type HopRoom } from './director/HunterBotWarpController.js';
 import { SquadPool } from './director/SquadPool.js';
 import { WaveSquadBehaviour } from './director/SquadBehaviour.js';
 import { SquadHerding } from './director/SquadHerding.js';
@@ -86,6 +86,9 @@ export { FORMATION_DEST_RANGE, flockCentre } from './director/SquadHerding.js';
 
 export class LivingWorldDirector {
   private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
+  /** C10c — the live rooms, then the unloaded sectors' stand-ins: hops and
+   *  death signals (a C10c-2 dice kill) run over both. */
+  private readonly hopRooms: ReadonlyMap<string, HopRoom>;
   private readonly sectorKeys: string[];
   private readonly opts: LivingWorldOptions;
   private readonly rng: Rng;
@@ -173,6 +176,7 @@ export class LivingWorldDirector {
     });
     // Cold sectors C10c: hops reach an unloaded sector through its stand-in.
     const hopRooms = withColdRooms(this.rooms, getColdSectorSummary().rooms());
+    this.hopRooms = hopRooms;
     this.warp = new HunterBotWarpController({
       rooms: hopRooms,
       pool: this.pool,
@@ -249,7 +253,7 @@ export class LivingWorldDirector {
     // squad's RESTORED sector and `waveDirector.plan` resumes the wave (or cleanly
     // stands down per live readiness). No-op (today's fresh seed) when no row.
     this.restoreFromPersistence();
-    this.busSubs.start(this.rooms);
+    this.busSubs.start(this.hopRooms);
     // Error boundary (campaign 1.1): a throw escaping tick() was an uncaught
     // exception on the single-process host. Log-and-continue instead.
     const timer = gameSetInterval(guarded('director-tick', () => this.tick()), this.opts.controlIntervalMs);
@@ -301,7 +305,7 @@ export class LivingWorldDirector {
    *  subscription onto the room there, or drop it when the room left (a
    *  cold sector), so a disposed room is not held alive (cold-sectors C9). */
   roomChanged(sectorKey: string): void {
-    const room = this.rooms.get(sectorKey);
+    const room = this.hopRooms.get(sectorKey);
     if (room) this.busSubs.add(sectorKey, room); else this.busSubs.remove(sectorKey);
   }
 
