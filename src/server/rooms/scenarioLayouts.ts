@@ -33,7 +33,7 @@ import {
 } from '../../shared-types/structureStateWire.js';
 import { DEFAULT_TELEPORT_RULES, isTeleporterKind } from '../../shared-types/teleport.js';
 import { shipScrapGroups } from '../../core/geometry/shipScrapGroups.js';
-import { buildStructureLattice } from '../../core/structures/structureLattice.js';
+import { LATTICE_MAX_N, buildStructureLattice } from '../../core/structures/structureLattice.js';
 import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
 import type { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
@@ -333,14 +333,15 @@ export function seedStructureScenario(h: StructureScenarioHost, roomOpts: Struct
 export type ScaleGridHost = Pick<StructureScenarioHost, 'structureRegistry' | 'structurePlacement' | 'swarmHealth' | 'structureGridTick' | 'logger'>;
 
 /**
- * A0 scale lattice: place every structure WITHOUT greedy auto-connect, then
+ * A0 scale base (one deck base, `structureLattice.ts`): place every structure
+ * in its laid order (plate anchors first) WITHOUT greedy auto-connect, then
  * apply the lattice's intended edges through `connectExplicit` (the real
  * `canConnect` re-checked), force-build, and run one grid tick. Owner
  * `scenario`. Rejections are counted and logged — the lattice is rule-valid
  * by construction (structureLattice.test.ts), so any rejection is a bug.
  */
 export function seedScaleGrid(h: ScaleGridHost, opts: { n: number; seed: number; fence?: boolean }): void {
-  const n = Math.max(1, Math.min(4000, Math.floor(opts.n)));
+  const n = Math.max(1, Math.min(LATTICE_MAX_N, Math.floor(opts.n)));
   const lat = buildStructureLattice({ n, seed: opts.seed, fence: opts.fence === true });
   const ids: Array<string | null> = [];
   let rejectedPlace = 0;

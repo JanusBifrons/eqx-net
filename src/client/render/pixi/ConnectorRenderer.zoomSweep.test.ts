@@ -11,7 +11,7 @@ import { buildStructureLattice } from '../../../core/structures/structureLattice
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 import type { RenderMirror, StructureRenderState, SwarmRenderState } from '../../../core/contracts/IRenderer.js';
 
-const N = 180;
+const N = 90; // buildings: ~190 structures with the deck's plate anchors and fence
 
 function base(): RenderMirror {
   const lat = buildStructureLattice({ n: N, seed: 7, fence: true });

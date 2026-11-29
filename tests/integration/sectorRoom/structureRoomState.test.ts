@@ -12,6 +12,7 @@ import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
+import { buildStructureLattice, latticeExtent } from '../../../src/core/structures/structureLattice.js';
 
 async function until(pred: () => boolean, ms = 5000): Promise<void> {
   const t0 = Date.now();
@@ -21,6 +22,8 @@ async function until(pred: () => boolean, ms = 5000): Promise<void> {
   }
 }
 
+const GRID = { n: 60, seed: 3, fence: true };
+
 describe('structure state in room state (A2)', () => {
   let h: SectorTestHarness | undefined;
   afterEach(async () => {
@@ -29,7 +32,7 @@ describe('structure state in room state (A2)', () => {
   }, 20_000);
 
   it('join payload carries every structure; changes patch live clients and late joiners', async () => {
-    h = await bootSectorTestServer({ droneCount: 0, asteroidConfig: [], scaleGrid: { n: 60, seed: 3, fence: true }, defaultSpawnX: 0, defaultSpawnY: -6000 });
+    h = await bootSectorTestServer({ droneCount: 0, asteroidConfig: [], scaleGrid: GRID, defaultSpawnX: 0, defaultSpawnY: latticeExtent(buildStructureLattice(GRID)).y0 - 800 });
     const a = await h.connectAs(randomUUID());
     const room = matchMaker.getLocalRoomById(a.roomId) as unknown as SectorRoom;
     const internal = room._internals;
