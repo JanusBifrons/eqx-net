@@ -51,7 +51,7 @@ describe('SectorRoom integration — NPC Freight Dock market (T4)', () => {
     const dir = new TradeDirector(new Map<string, TradeRoom>(), new EconomyStore({ persistence: getPersistence }), getHoldStore(), {});
     setTradeSink(dir);
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
       npcBases: [{ baseId: 'b1', role: 'refinery', tier: 'settlement', seed: 12, x: 0, y: 0, features: ['minerals'] }],
     });
     await harness.connectActive(randomUUID()); // creates the room (lazily, on first join)
@@ -102,7 +102,7 @@ describe('SectorRoom integration — NPC Freight Dock market (T4)', () => {
     const dir = new TradeDirector(new Map<string, TradeRoom>(), new EconomyStore({ persistence: getPersistence }), getHoldStore(), {});
     setTradeSink(dir);
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
       npcBases: [{ baseId: 'b1', role: 'refinery', tier: 'settlement', seed: 12, x: 0, y: 0, features: ['minerals'] }],
     });
     await harness.connectActive(randomUUID());
