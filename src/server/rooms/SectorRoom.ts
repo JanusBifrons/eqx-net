@@ -316,7 +316,9 @@ import { NpcLineOfFire } from './features/npcLineOfFire.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
 import { createSectorClock, type GameTimer } from '../time/gameTime.js';
 import type { GameClock } from '../../core/clock/GameClock.js';
-import { advanceSchedule, tickPeriodMs, type CatchUpResult } from '../../core/physics/catchUp.js';
+import { tickPeriodMs } from '../../core/physics/catchUp.js';
+import type { TickPumpSource } from '../../core/physics/tickPump.js';
+import { addRoomTicks, createRoomTickSource, removeRoomTicks } from './roomTickPump.js';
 
 
 
@@ -2579,8 +2581,8 @@ export class SectorRoom extends Room<SectorState> {
     // Hi-res tick loop. Colyseus's `setSimulationInterval` uses `setInterval`,
     // which on Windows quantises to the ~15.6 ms multimedia-clock granularity
     // and fires only ~32–46 times/sec instead of 60 (root cause of the May
-    // 2026 mobile-corr capture's 46 Hz server rate). setImmediate has ~1 ms
-    // granularity and lets us hit 60 Hz reliably across platforms.
+    // 2026 mobile-corr capture's 46 Hz server rate). The shared room pump
+    // (roomTickPump.ts) holds 60 Hz for every room from one loop.
     // Game speed (time scale stream): 60 updates per GAME second, so
     // 60 × scale per wall second. Every per-update system follows the speed
     // with no code of its own; the period is re-read each update.
@@ -2593,32 +2595,18 @@ export class SectorRoom extends Room<SectorState> {
     this.gameClock.onScaleChange(applyTimeScale);
     // A speed set earlier in onCreate (room option, EQX_TIME_SCALE) applies now.
     if (this.gameClock.scale !== 1) applyTimeScale(this.gameClock.scale);
-    // eslint-disable-next-line no-restricted-properties -- real time: this loop schedules the room ticks
-    let nextTickAt = performance.now();
-    const schedule: CatchUpResult = { nextTickAt, dropped: 0 };
     // Error boundary (campaign 1.1): a throw escaping update() used to kill
-    // the whole single-process host AND end this loop (the tail setImmediate
-    // never ran). One bad tick is skipped-and-logged; the loop continues.
+    // the whole single-process host AND end this loop. One bad tick is
+    // skipped-and-logged; the loop continues.
     const guardedUpdate = guarded(`sim-update:${this.sectorKey ?? this.roomId}`, () => this.update());
-    const loop = (): void => {
-      if (this.simLoopStopped) return;
-      // eslint-disable-next-line no-restricted-properties -- real time: the room tick scheduler
-      const now = performance.now();
-      if (now >= nextTickAt) {
-        guardedUpdate();
-        // Catch-up cap: if we're more than 5 ticks behind (e.g. GC pause),
-        // jump forward so we don't spiral.
-        advanceSchedule(now, nextTickAt, tickPeriodMs(this.gameClock.scale), schedule);
-        nextTickAt = schedule.nextTickAt;
-      }
-      setImmediate(loop);
-    };
-    loop();
+    this.tickSource = createRoomTickSource(guardedUpdate, () => tickPeriodMs(this.gameClock.scale));
+    addRoomTicks(this.tickSource);
     logger.info('SectorRoom created');
   }
 
-  /** Set in onDispose() so the setImmediate loop exits cleanly. */
+  /** Set in onDispose(); the room's ticks leave the shared pump (roomTickPump.ts). */
   private simLoopStopped = false;
+  private tickSource: TickPumpSource | null = null;
 
   // ── Phase 6a — playerId → shipInstanceId indirection ──────────────────────
 
@@ -4372,6 +4360,7 @@ export class SectorRoom extends Room<SectorState> {
     this.roomFeatures?.dispose();
     if (this.sceneRunner) unregisterScenePerfRoom(this);
     this.simLoopStopped = true;
+    if (this.tickSource) removeRoomTicks(this.tickSource);
     this.gameClock.cancelAll();
     if (this.tradeRegisteredKey !== null) getTradeSink()?.unregisterRoom(this.tradeRegisteredKey, this);
     if (this.teleportRoom) getTeleportBroker().unregister(this.teleportRoom);

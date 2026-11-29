@@ -3491,3 +3491,9 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** in a mixed Move (capitals + fighters) the fighters were strung on the capitals' line, so the shape a battleship-led line abreast gave the fighters was a beam row, not a screen.
 - **Cause:** one slot generator treated every ship as a rank in the same shape. Ringing the escorts round the LEAD alone puts stations inside a second capital's hull once the capitals spread out in the shape.
 - **Fix:** the ring is round the capitals' centre, radius = max over capitals of (offset from centre + `escortRing`), from the one `groupSlotOffset` that the goal slots, the follow slots and the leader-wait all call; the wait counts an escort's radial distance off the ring only, since it may slide round the ring on the way.
+
+## 2026-11-29 — One tick loop for all rooms; Windows 11 timers sleep ~15.5 ms
+- **Symptom:** idle galaxy (no players) kept ~81% of the main thread busy; ~35 points of it were 23 per-room `setImmediate` loops each calling `performance.now()` to ask "is my tick due?".
+- **Cause:** each `SectorRoom` spun its own loop. The worker-loop lesson above says libuv raises the Windows timer to 1 ms; measured on Windows 11 (Node 24) it does not: `setTimeout(1)` and `Atomics.wait(…, 1)` both sleep ~15.5 ms (p50), up to ~16.7 ms.
+- **Fix:** one shared pump (`core/physics/tickPump.ts`) drives the worker worlds and all rooms; it MEASURES its sleep length and only sleeps when that still lands by the due tick (+ tolerance), else spins once for everyone. See [physics-worker](architecture/physics-worker.md#the-shared-tick-pump).
+- **Rule:** never assume a timer's resolution on Windows; measure it at runtime. A room never gets a loop of its own.
