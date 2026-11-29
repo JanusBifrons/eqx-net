@@ -182,6 +182,9 @@ export class WorkerBackedSink implements IPersistenceSink {
     if (this.exited || !this.worker) {
       return Promise.reject(new Error('persistence worker not available'));
     }
+    // Cold sectors C6: queued CRITICAL ops go first, so an awaitable lands
+    // after every write enqueued before it (the worker runs messages in order).
+    this.flushCritical();
     const opId = `op-${this.nextOpId++}`;
     return new Promise<{ rowId?: number }>((resolve, reject) => {
       const timer = setTimeout(() => {

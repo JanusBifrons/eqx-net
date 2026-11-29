@@ -48,7 +48,8 @@ import type { ShipState } from './schema/SectorState.js';
 import type { PatrolSubsystem } from '../bases/PatrolSubsystem.js';
 import type { FactionId } from '../../shared-types/factions.js';
 import { npcOwner } from '../../shared-types/relations.js';
-import { isHaulerId } from '../livingworld/directorBotIds.js';
+import { CONVOY_HAULER_ID_PREFIX, PATROL_BOT_ID_PREFIX, isDirectorBotId, isHaulerId } from '../livingworld/directorBotIds.js';
+import { parkBots, takeParkedBots, type ParkedBot } from './coldBotPark.js';
 
 /** Hostility ledger surface — markHostile is the only call we make. */
 export interface HostilityLedger {
@@ -130,7 +131,7 @@ export interface LivingWorldBotHooksDeps {
   /** Colyseus clients (unused today; kept for symmetry). */
   clients: ClientArray<Client>;
   /** Patrol attribution for a spawned bot with a `factionId`. */
-  patrols: Pick<PatrolSubsystem, 'attachShip'>;
+  patrols: Pick<PatrolSubsystem, 'attachShip' | 'factionOf'>;
   /** testMode P2 trigger: robot raiders met per incoming hauler (0 = off). */
   testHaulerRaiders: () => number;
 }
@@ -351,22 +352,8 @@ export class LivingWorldBotHooks {
     const d = this.deps;
     const rec = d.swarmRegistry.get(botId);
     if (!rec) return null;
-    const b = slotBase(rec.slot);
-    const x = d.sabF32[b + SLOT_X_OFF]!;
-    const y = d.sabF32[b + SLOT_Y_OFF]!;
-    const carry: BotCarry = {
-      kind: (rec.shipKind as ShipKindId | undefined) ?? DEFAULT_SHIP_KIND,
-      health: d.swarmHealth.get(botId) ?? getDroneMaxHealth(rec.shipKind) ?? 40,
-      // WS-E #13/#19 — carry the live SAB world pose so the hop arrives near
-      // where the bot left (clamped to dest bounds), not at one clustered edge.
-      x,
-      y,
-      vx: d.sabF32[b + SLOT_VX_OFF]!,
-      vy: d.sabF32[b + SLOT_VY_OFF]!,
-      angle: d.sabF32[b + SLOT_ANGLE_OFF]!,
-      angvel: d.sabF32[b + SLOT_ANGVEL_OFF]!,
-    };
-    d.broadcastWarpOut({ type: 'warp_out', playerId: botId, x: atX ?? x, y: atY ?? y });
+    const carry = this.carryOf(rec);
+    d.broadcastWarpOut({ type: 'warp_out', playerId: botId, x: atX ?? carry.x, y: atY ?? carry.y });
     d.evictSwarmEntity(rec, { broadcast: false, emitDestroyed: false });
     d.bus.emit('BOT_DESPAWNED', {
       type: 'BOT_DESPAWNED',
@@ -375,6 +362,61 @@ export class LivingWorldBotHooks {
       reason,
     });
     return carry;
+  }
+
+  /** The transit carry of a live bot: kind, health and the live SAB world pose
+   *  (WS-E #13/#19: a hop arrives near where the bot left, not at one edge). */
+  private carryOf(rec: SwarmEntityRecord): BotCarry {
+    const d = this.deps;
+    const b = slotBase(rec.slot);
+    return {
+      kind: (rec.shipKind as ShipKindId | undefined) ?? DEFAULT_SHIP_KIND,
+      health: d.swarmHealth.get(rec.id) ?? getDroneMaxHealth(rec.shipKind) ?? 40,
+      x: d.sabF32[b + SLOT_X_OFF]!,
+      y: d.sabF32[b + SLOT_Y_OFF]!,
+      vx: d.sabF32[b + SLOT_VX_OFF]!,
+      vy: d.sabF32[b + SLOT_VY_OFF]!,
+      angle: d.sabF32[b + SLOT_ANGLE_OFF]!,
+      angvel: d.sabF32[b + SLOT_ANGVEL_OFF]!,
+    };
+  }
+
+  /** Cold sectors C4 — the room is being disposed: park every director ship
+   *  here as data (`coldBotPark.ts`) for the next room of this key. Patrols
+   *  re-spawn from their base; convoy haulers are dropped by the ConvoyDirector
+   *  when their room goes (a convoy's sector is kept warm). No events: the
+   *  directors keep their records, the ships are only away. */
+  parkBots(): number {
+    const d = this.deps;
+    const key = d.sectorKey();
+    if (key === null) return 0;
+    const bots: ParkedBot[] = [];
+    for (const rec of d.swarmRegistry.all()) {
+      const id = rec.id;
+      if (!isDirectorBotId(id) || id.startsWith(PATROL_BOT_ID_PREFIX) || id.startsWith(CONVOY_HAULER_ID_PREFIX)) continue;
+      const factionId = d.patrols.factionOf(id);
+      bots.push({ botId: id, carry: this.carryOf(rec), ...(factionId !== undefined ? { factionId } : {}), ...(rec.elite ? { elite: { ...rec.elite } } : {}) });
+    }
+    parkBots(key, bots);
+    return bots.length;
+  }
+
+  /** Cold sectors C4 — a rebuilt room takes its parked ships back with the same
+   *  ids, pose, health, elite tag and faction, before it joins the room list. */
+  unparkBots(): number {
+    const d = this.deps;
+    const key = d.sectorKey();
+    if (key === null) return 0;
+    let n = 0;
+    for (const p of takeParkedBots(key)) {
+      const c = p.carry;
+      const ok = this.spawnLivingWorldBot({ botId: p.botId, kind: c.kind, x: c.x, y: c.y, vx: c.vx, vy: c.vy, health: c.health, ...(p.factionId !== undefined ? { factionId: p.factionId } : {}) });
+      if (!ok) { serverLogEvent('cold_bot_lost', { botId: p.botId, sectorKey: key }); continue; }
+      const rec = d.swarmRegistry.get(p.botId);
+      if (rec && p.elite) rec.elite = p.elite;
+      n++;
+    }
+    return n;
   }
 
   markBotHostile(botId: string): void {
