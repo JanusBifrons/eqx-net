@@ -85,7 +85,6 @@ const CAPITAL_CLEAR_Y = -Math.max(...CAPITAL_IDS.map((id) => getShipKind(id).rad
 const CAPITALS_BASE_AT = deckBaseOriginInto(2000, CAPITAL_CLEAR_Y - 6000, { x: 0, y: 0 });
 export const SHOWCASE_CAPITALS_OPTS = {
   testMode: true,
-  deck: true,
   asteroidConfig: [],
   peacefulDrones: true,
   dronePoses: capitalLineup(),
@@ -222,7 +221,6 @@ export const SHOWCASE_FLEET_WARP_OPTS = {
  */
 export const SHOWCASE_DEFENCE_OPTS = {
   testMode: true,
-  deck: true,
   asteroidConfig: [],
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
@@ -246,7 +244,6 @@ export const SHOWCASE_BASE_OPTS = {
   asteroidConfig: [],
   peacefulDrones: true,
   structureGridPulseMs: 250,
-  deck: true,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
   // The shared scenario base, laid on the deck (scenarioLayouts.ts).
   prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
@@ -287,7 +284,6 @@ export const SHOWCASE_HOMESTEAD_OPTS = {
   asteroidConfig: [],
   peacefulDrones: true,
   structureGridPulseMs: 250,
-  deck: true,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
   prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
   scenarioAsteroids: [{ ...SCENARIO.asteroid }],
@@ -333,7 +329,6 @@ export const SHOWCASE_TELEPORT_OPTS = {
   peacefulDrones: true,
   structureGridPulseMs: 100,
   teleportCycleScale: 0.6,
-  deck: true,
   prebuiltStructures: TELEPORT_TEST_PREBUILT,
   prebuiltStructuresOwner: 'scenario',
   pairTeleporters: true,
@@ -357,7 +352,6 @@ export { COASTAL_LINE };
  */
 export const SHOWCASE_COASTAL_OPTS = {
   testMode: true,
-  deck: true,
   asteroidConfig: [],
   peacefulDrones: true,
   structureGridPulseMs: 100,
@@ -378,7 +372,6 @@ export const SHOWCASE_COASTAL_OPTS = {
  */
 export const SHOWCASE_COASTAL_AA_OPTS = {
   testMode: true,
-  deck: true,
   asteroidConfig: [],
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
@@ -398,7 +391,6 @@ export const SHOWCASE_COASTAL_AA_OPTS = {
  */
 export const SHOWCASE_COASTAL_DUEL_OPTS = {
   testMode: true,
-  deck: true,
   asteroidConfig: [],
   structureGridPulseMs: 100,
   prebuiltStructuresOwner: SHOWCASE_PILOT_ID,
@@ -422,13 +414,12 @@ const GARRISON_PROFILE: BaseProfile = {
   superGuns: HEART_SUPER_GUNS,
 };
 /** Laid on the deck (the room is a deck room): its plates count too. */
-export const GARRISON_EXTENT = deckExtent(growBase(GARRISON_PROFILE, 7, [], { deck: true }).placements);
+export const GARRISON_EXTENT = deckExtent(growBase(GARRISON_PROFILE, 7, []).placements);
 export const SHOWCASE_GARRISON_OPTS = {
   sectorKey: 'showcase-garrison',
   testMode: true,
   droneCount: 0,
   asteroidConfig: [],
-  deck: true,
   npcBases: [{ baseId: 'mil', role: 'military', tier: 'stronghold', seed: 7, x: 0, y: 0, side: 'core', profile: GARRISON_PROFILE }],
   defaultSpawnX: 0,
   // South of the patrol's corners (they fly 500 u outside the base).
@@ -449,8 +440,8 @@ const HUB_PROFILE: BaseProfile = {
 const PORT_PROFILE: BaseProfile = {
   tier: 'outpost', role: 'trade', ownerFaction: 'traders', wealth: 6_000, levelCap: 1, fenced: false, links: [HUB_LINK],
 };
-const HUB_GROWN = growBase(HUB_PROFILE, 11, ['station'], { deck: true });
-const PORT_GROWN = growBase(PORT_PROFILE, 12, ['station'], { deck: true });
+const HUB_GROWN = growBase(HUB_PROFILE, 11, ['station']);
+const PORT_GROWN = growBase(PORT_PROFILE, 12, ['station']);
 const HUB_EXT = deckExtent(HUB_GROWN.placements);
 const PORT_EXT = deckExtent(PORT_GROWN.placements);
 /** Capital positions: the two deck bases side by side, each on a plate
@@ -474,7 +465,6 @@ export const SHOWCASE_HUB_OPTS = {
   sectorFeatures: ['station'],
   teleportCycleScale: 0.6,
   teleportFullCharge: true,
-  deck: true,
   npcBases: [
     { baseId: 'hub', role: 'transit', tier: 'settlement', seed: 11, x: HUB_AT.x, y: HUB_AT.y, side: 'traders', features: ['station'], profile: HUB_PROFILE },
     { baseId: 'port', role: 'trade', tier: 'outpost', seed: 12, x: PORT_AT.x, y: PORT_AT.y, side: 'traders', features: ['station'], profile: PORT_PROFILE },

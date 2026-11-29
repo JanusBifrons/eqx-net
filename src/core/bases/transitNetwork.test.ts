@@ -49,7 +49,7 @@ describe('transit network (v4 H)', () => {
     for (const l of net.links) {
       for (const end of [l.a, l.b]) {
         const base = galaxyBasePlan(end.sector).find((b) => b.baseId === end.baseId)!;
-        const grown = growBase(base.profile, base.seed, getSector(end.sector)!.features, { deck: true }); // bases are deck-only
+        const grown = growBase(base.profile, base.seed, getSector(end.sector)!.features); // bases are deck-only
         const tagged = grown.placements.filter((p) => p.link === l.id);
         expect(tagged.length, `${l.id} at ${end.sector}`).toBe(1);
         expect(tagged[0]!.kind).toBe('teleporter');

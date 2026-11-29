@@ -3,7 +3,7 @@
  * registers. The room's synced `deck` flag is on (and reaches the joining
  * client in its state, invariant 16), and the first joiner owns the laid deck
  * base: the Capital anchoring the origin plate, cabled to the next plate's
- * Connector. A room without the option keeps it off.
+ * Connector. Every room is a deck room (deck only 9), options or none.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { matchMaker } from 'colyseus';
@@ -17,9 +17,10 @@ function roomOf(roomId: string): SectorRoom {
 }
 
 describe('deck room flag', () => {
-  let harness: SectorTestHarness;
+  let harness: SectorTestHarness | undefined;
   afterEach(async () => {
     if (harness) await harness.cleanup();
+    harness = undefined;
   });
 
   it('the deck room has deck on, and the joiner owns the laid deck base', { timeout: 30_000 }, async () => {
@@ -42,16 +43,14 @@ describe('deck room flag', () => {
     expect(links.some((c) => c.getOtherNode(conn[0]!.id) === cap[0]!.id), 'connector cabled to the Capital').toBe(true);
   });
 
-  it('a room without the option keeps deck off', { timeout: 30_000 }, async () => {
-    harness = await bootSectorTestServer({ testMode: true, asteroidConfig: [], droneCount: 0 });
-    const cr = await harness.connectActive(randomUUID());
-    expect(roomOf(cr.roomId).state.deck).toBe(false);
-    expect((cr.state as unknown as { deck?: boolean }).deck).toBe(false);
-  });
-
-  it('deck is ignored outside testMode (create options are client-suppliable)', { timeout: 30_000 }, async () => {
-    harness = await bootSectorTestServer({ deck: true, testMode: false, asteroidConfig: [], droneCount: 0 });
-    const cr = await harness.connectActive(randomUUID());
-    expect(roomOf(cr.roomId).state.deck).toBe(false);
+  it('every room is a deck room: a plain room, in testMode or not, has deck on', { timeout: 30_000 }, async () => {
+    for (const testMode of [true, false]) {
+      harness = await bootSectorTestServer({ testMode, asteroidConfig: [], droneCount: 0 });
+      const cr = await harness.connectActive(randomUUID());
+      expect(roomOf(cr.roomId).state.deck, `testMode ${testMode}`).toBe(true);
+      expect((cr.state as unknown as { deck?: boolean }).deck, `testMode ${testMode}: client state`).toBe(true);
+      await harness.cleanup();
+      harness = undefined;
+    }
   });
 });

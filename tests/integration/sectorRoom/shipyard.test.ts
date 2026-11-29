@@ -16,7 +16,7 @@
  *     fighter (and a notice); resuming the OWNED gunship by its roster id
  *     spawns the gunship.
  *
- * Layout: laid on the hex deck (`deck: true`, kind-only
+ * Layout: laid on the hex deck (kind-only
  * `prebuiltStructures` → `prebuiltPoses`): Capital, a fuelled Reactor, the
  * Cargo Bay (the base's storage) and the Shipyard, linked by the deck's
  * plates. (A grid island without a Capital is unpowered.)
@@ -43,7 +43,7 @@ describe('SectorRoom integration — Shipyard + hull gate (economy v2 W5b)', () 
   it('a powered Shipyard builds a gunship into the owner’s fleet: a new hull starts in the yard with a move order, it leaves the frame without colliding; an unpacked crate parks too', { timeout: 90_000 }, async () => {
     const owner = randomUUID();
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: [
         { kind: 'capital' },
         { kind: 'reactor' },
@@ -138,7 +138,7 @@ describe('SectorRoom integration — Shipyard + hull gate (economy v2 W5b)', () 
   it('loop 3R: builds go to bays 0,1,2 in turn, each hull on its bay keel; the bay reaches a late joiner via state', { timeout: 90_000 }, async () => {
     const owner = randomUUID();
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: [
         { kind: 'capital' },
         { kind: 'reactor' },

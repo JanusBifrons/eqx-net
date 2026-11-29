@@ -46,7 +46,6 @@ describe('SectorRoom integration — Capital Upgrade does not hang / brick the g
       // Laid on the deck: the Capital (the bank + the structure we upgrade) on
       // the origin plate + a Turret leaf (the SECOND structure that must keep
       // getting funded) on the next plate, cabled through its Connector anchor.
-      deck: true,
       prebuiltStructures: [{ kind: 'capital' }, { kind: 'turret' }],
       prebuiltStructuresOwner: OWNER_UUID,
     });

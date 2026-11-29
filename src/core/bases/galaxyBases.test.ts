@@ -9,7 +9,7 @@ import { NPC_STRUCTURES_PER_SECTOR_MAX } from '../../shared-types/structureBudge
 import { baseProfileFor, contextForSector, hashString } from './baseProfile.js';
 import { HEART_SUPER_GUNS, MILITARY_BASE_ID, SECTOR_BASES_MAX, galaxyBasePlan, heartOwner, heartSuperGunFunds } from './galaxyBases.js';
 import { TIER_MAX_STRUCTURES, TURRET_KINDS, growBase } from './growBase.js';
-import { chooseBaseSite, deckExtent, grownExtent, type SiteBox } from './baseSite.js';
+import { chooseBaseSite, deckExtent, type SiteBox } from './baseSite.js';
 import { getSector } from '../galaxy/galaxy.js';
 import { pocketClearing, sectorSites } from '../galaxy/sectorSites.js';
 import { HEX_DIRS, pixelToAxialInto, type AxialHex } from '../hex/hex.js';
@@ -50,16 +50,20 @@ function insideFence(b: GrownBase): Set<string> {
 /** A plan's base grown on the deck as its room grows it (dense in a clearing). */
 function deckGrown(key: string, b: ReturnType<typeof galaxyBasePlan>[number], at: { x: number; y: number } | null): GrownBase {
   const dense = pocketClearing(key, SOLAR_SECTORS, at?.x ?? 0, at?.y ?? 0) !== null;
-  return growBase(b.profile, b.seed, getSector(key)!.features, dense ? { deck: true, dense: true } : { deck: true });
+  return growBase(b.profile, b.seed, getSector(key)!.features, { dense });
 }
 
+// Solar-system sectors off: every base of a sector shares the home pocket.
+// (Deck only 10: grown on the deck and sited by its whole deck, as the room
+// does; the row base and its row extent are gone.)
 describe('galaxy bases fit their sectors (coastal defences grew the bastions)', () => {
-  it("every sector's bases find a site in turn, a base gap apart (the room's site rule)", () => {
+  it("every sector's bases find a site in turn, a base gap apart (the room's site rule, solar off)", () => {
     for (const s of GALAXY_SECTORS) {
       const hard: SiteBox[] = [];
+      const dense = pocketClearing(s.key, false, 0, 0) !== null;
       for (const b of galaxyBasePlan(s.key)) {
-        const e = grownExtent(growBase(b.profile, b.seed, getSector(s.key)!.features).placements);
-        const site = chooseBaseSite(e, hard, [], { halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed: b.seed });
+        const e = deckExtent(growBase(b.profile, b.seed, getSector(s.key)!.features, { dense }).placements);
+        const site = chooseBaseSite(e, hard, [], { halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed: b.seed, deck: true });
         expect(site, `${s.key}/${b.baseId} (${b.profile.tier} ${b.profile.role}) fits`).not.toBeNull();
         const gap = sectorSpace(900); // SectorRoom NPC_BASE_GAP
         hard.push({ x: site!.x + (e.x0 + e.x1) / 2, y: site!.y + (e.y0 + e.y1) / 2, hw: (e.x1 - e.x0) / 2 + gap, hh: (e.y1 - e.y0) / 2 + gap });

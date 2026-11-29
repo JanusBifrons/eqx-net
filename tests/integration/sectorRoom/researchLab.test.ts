@@ -45,7 +45,7 @@ describe('SectorRoom integration — Research Lab (economy v2 W3)', () => {
   const pid = randomUUID();
   beforeEach(async () => {
     harness = await bootSectorTestServer({
-      sectorKey: 'sol-prime', droneCount: 0, testMode: true, deck: true, asteroidConfig: [],
+      sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructuresOwner: pid,
       // Laid on the hex deck (kind-only entries → `prebuiltPoses`).
       prebuiltStructures: [

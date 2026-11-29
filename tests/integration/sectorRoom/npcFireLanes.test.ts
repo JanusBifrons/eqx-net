@@ -84,7 +84,6 @@ async function runScene(
     lockTimeCapS: 0,
     defaultSpawnX: 0,
     defaultSpawnY: 6000,
-    deck: true,
     prebuiltStructures: LAYOUT,
     prebuiltStructuresOwner: OWNER,
   });

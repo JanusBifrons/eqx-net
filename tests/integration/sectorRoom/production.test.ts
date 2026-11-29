@@ -4,7 +4,7 @@
  * status reaches clients through room state (#16); only the owner can change a
  * processor's recipe.
  *
- * Layout: each base is laid on the hex deck (`deck: true`, kind-only
+ * Layout: each base is laid on the hex deck (kind-only
  * `prebuiltStructures` → `prebuiltPoses`): Capital + Smelter (or Refinery /
  * Fabricator + Solar) + a Cargo Bay as the base's storage. The Capital's 50
  * power runs the Smelter (40).
@@ -29,7 +29,6 @@ describe('SectorRoom integration — production (P2b)', () => {
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
-      deck: true,
       asteroidConfig: [],
       prebuiltStructures: [
         { kind: 'capital' },
@@ -96,7 +95,6 @@ describe('SectorRoom integration — production (P2b)', () => {
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
-      deck: true,
       asteroidConfig: [],
       prebuiltStructures: [
         { kind: 'capital' },
@@ -130,7 +128,6 @@ describe('SectorRoom integration — production (P2b)', () => {
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
-      deck: true,
       asteroidConfig: [],
       prebuiltStructures: [
         { kind: 'capital' },
@@ -180,7 +177,6 @@ describe('SectorRoom integration — processor blueprint slots (P2b + Living Wor
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
-      deck: true,
       asteroidConfig: [],
       prebuiltStructures: [
         { kind: 'capital' },

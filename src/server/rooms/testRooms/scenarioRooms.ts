@@ -49,7 +49,6 @@ export function defineScenarioRooms(gameServer: Server): void {
       testMode: true,
       asteroidConfig: [],
       peacefulDrones: true,
-      deck: true,
       dronePoses: RADAR_SANDBOX_LAYOUT.dronePoses,
       prebuiltStructures: RADAR_SANDBOX_LAYOUT.prebuiltStructures,
       scenarioAsteroids: RADAR_SANDBOX_LAYOUT.scenarioAsteroids,
@@ -165,7 +164,6 @@ export function defineScenarioRooms(gameServer: Server): void {
     // when a drone happened to ram a structure (2026-11-08).
     structureGridPulseMs: 100,
     // The shared powered scenario base, laid on the deck (scenarioLayouts.ts).
-    deck: true,
     prebuiltStructures: [...STRUCTURE_SCENARIO_PREBUILT],
     // Fixed sentinel UUID (the server rejects non-UUID playerIds). The wave spec
     // joins AS this id so the seeded base is owned by the present player and the

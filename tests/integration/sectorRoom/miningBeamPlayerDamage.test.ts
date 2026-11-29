@@ -55,7 +55,6 @@ describe('SectorRoom integration — mining beam player hazard (WS-4 Phase 3 / R
       droneCount: 0,
       testMode: true,
       asteroidConfig: [], // rock-free sector — the scenario seeds the only rock
-      deck: true,
       prebuiltStructures: LAYOUT,
       scenarioAsteroids: [{ ...ROCK, radius: 30 }],
     });

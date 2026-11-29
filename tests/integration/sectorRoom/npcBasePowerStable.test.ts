@@ -41,7 +41,6 @@ describe('SectorRoom integration — NPC base power is stable', () => {
         asteroidConfig: [],
         peacefulDrones: true,
         sectorFeatures: [],
-        deck: true,
         npcBases: [{ ...base, features: [...base.features] }],
         defaultSpawnX: 0,
         defaultSpawnY: -6000,

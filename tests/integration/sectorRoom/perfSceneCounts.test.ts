@@ -37,8 +37,6 @@ describe('perf scenes — counts stay under budget', () => {
         ...(r['asteroidConfig'] ? { asteroidConfig: r['asteroidConfig'] as [] } : {}),
         ...(r['sectorFeatures'] ? { sectorFeatures: r['sectorFeatures'] as [] } : {}),
         ...(r['npcBases'] ? { npcBases: r['npcBases'] as never } : {}),
-        // NPC bases lay on the hex deck only in a deck room (as the perf room does).
-        ...(r['deck'] === true ? { deck: true } : {}),
         // Terrain stress scenes' bulk-seeded rock fields.
         ...(r['swarmCount'] !== undefined ? {
           swarmCount: r['swarmCount'] as number,

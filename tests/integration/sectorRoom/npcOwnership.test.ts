@@ -39,7 +39,6 @@ describe('SectorRoom integration — NPC-owned structures (B2)', () => {
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
       defaultSpawnX: SPAWN.x,

@@ -1,5 +1,5 @@
 /**
- * Base platforms slice 23 — on a deck room (`registry.deck`) the NPC seeder
+ * Base platforms slice 23 — the NPC seeder (every room is a deck room)
  * grows its base on plates and seeds it on the deck lattice: the real
  * placement seam takes every piece, `connectExplicit` (the deck `canConnect`)
  * takes every edge, and every piece stands on its owner's plates.
@@ -26,9 +26,9 @@ function onOwnDeck(registry: StructureRegistry, owner: string, kind: string, x: 
   return false;
 }
 
-function seedOn(deck: boolean, dense = false) {
+function seedOn(dense = false) {
   const registry = new StructureRegistry();
-  registry.deck = deck;
+  registry.deck = true;
   let n = 0;
   const placement = new StructurePlacementSubsystem({
     spawnStructure: () => true,
@@ -51,7 +51,7 @@ function seedOn(deck: boolean, dense = false) {
 
 describe('NPC base on a deck room (base platforms 23)', () => {
   it('seeds on plates: every piece placed and linked, all on its own deck', () => {
-    const { registry, r } = seedOn(true);
+    const { registry, r } = seedOn();
     expect(r.rejectedPlace).toBe(0);
     expect(r.rejectedEdge).toBe(0);
     const owner = npcOwner('traders', 'b0');
@@ -63,12 +63,6 @@ describe('NPC base on a deck room (base platforms 23)', () => {
     }
   });
 
-  it('a room without the deck flag grows the row base as before (no plates)', () => {
-    const { registry, r } = seedOn(false);
-    expect(r.rejectedPlace).toBe(0);
-    expect(r.grown.fencePylons).toBeGreaterThan(0);
-    expect([...registry.all()].some((s) => s.kind === 'capital' && s.x === 4321 && s.y === -2100)).toBe(true);
-  });
 });
 
 describe('dense deck bases in asteroid fields (base platforms 25)', () => {
@@ -98,15 +92,13 @@ describe('dense deck bases in asteroid fields (base platforms 25)', () => {
     expect(galaxyBaseClearing(field!.key, null, false)).toBeNull();
   });
 
-  it('a dense deck base seeds cleanly, its buildings on fewer plates; dense is ignored off the deck', () => {
-    const sparse = seedOn(true), dense = seedOn(true, true);
+  it('a dense deck base seeds cleanly, its buildings on fewer plates', () => {
+    const sparse = seedOn(), dense = seedOn(true);
     expect(dense.r.rejectedPlace).toBe(0);
     expect(dense.r.rejectedEdge).toBe(0);
     const owner = npcOwner('traders', 'b0');
     expect(buildingPlates(dense.r.grown)).toBeLessThan(buildingPlates(sparse.r.grown));
     expect(dense.registry.plates.plateCount(owner)).toBeLessThanOrEqual(sparse.registry.plates.plateCount(owner));
     expect(plates(dense.r.grown)).toBe(dense.registry.plates.plateCount(owner));
-    const rowsDense = seedOn(false, true), rows = seedOn(false);
-    expect(rowsDense.r.grown).toEqual(rows.r.grown);
   });
 });

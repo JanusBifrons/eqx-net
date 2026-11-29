@@ -5,7 +5,7 @@
  * to a player's base, like its turrets target) and leaves room state, but a
  * friendly pilot can park on it safely; mines leave with their layer.
  *
- * Layout: laid on the hex deck (`deck: true`, kind-only
+ * Layout: laid on the hex deck (kind-only
  * `prebuiltStructures` → `prebuiltPoses`): Capital, Mine Layer, and a Cargo
  * Bay that holds the munitions.
  */
@@ -28,7 +28,6 @@ describe('SectorRoom integration — Mine Layer', () => {
       sectorKey: 'sol-prime',
       droneCount: 0,
       testMode: true,
-      deck: true,
       asteroidConfig: [],
       peacefulDrones: true,
       prebuiltStructures: [

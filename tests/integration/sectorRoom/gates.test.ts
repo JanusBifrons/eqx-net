@@ -60,7 +60,6 @@ describe('SectorRoom integration — Shield Gate opens on approach (phase V gate
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: base(gateAccess),
       prebuiltStructuresOwner: OWNER,
       defaultSpawnX: gateApproach(GATE, SPAWN_LY).x,

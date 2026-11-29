@@ -41,7 +41,6 @@ describe('SectorRoom integration — structure leveling / Upgrade (WS-B4)', () =
       // the origin plate + a Turret leaf on the next plate (its Connector anchor
       // is laid with it). Owned by the joining player (a valid UUID — see
       // OWNER_UUID) so the Upgrade owner-gate matches.
-      deck: true,
       prebuiltStructures: [{ kind: 'capital' }, { kind: 'turret' }],
       prebuiltStructuresOwner: OWNER_UUID,
     });

@@ -65,7 +65,7 @@ describe('SectorRoom integration — dock crane dwell (structure-restyle 3b)', (
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       ...(opts.deck
-        ? { deck: true, prebuiltStructures: opts.deck }
+        ? { prebuiltStructures: opts.deck }
         : { prebuiltStructures: [{ kind: 'freight_dock', x: 0, y: 0 }] }),
       prebuiltStructuresOwner: pid,
     });

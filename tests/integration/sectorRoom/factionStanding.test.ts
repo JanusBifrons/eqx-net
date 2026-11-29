@@ -49,7 +49,6 @@ describe('SectorRoom integration — faction standing and policy (F3)', () => {
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      deck: true,
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
       defaultSpawnX: SPAWN.x,
