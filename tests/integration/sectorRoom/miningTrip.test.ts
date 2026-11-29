@@ -12,10 +12,11 @@
  * `set_recipe` for the refinery; the unload and the refinery run on the room's
  * own timers (game clock, 4× time scale). Test hooks used: `prebuiltStructures`
  * (owned by the pilot) for the base, and `harness.lockTarget` for the locks
- * (the same as `miningSkiffTake.test.ts`). The base is built beside the mining
- * spot (the bay inside `DEPOSIT_RANGE` of the parked skiff), so the trip home
- * is no flight: the skiff mines at its own base. Only mine-rock-a is in the
- * room, so the base sits clear of every other rock.
+ * (the same as `miningSkiffTake.test.ts`). The base is laid on the deck by the
+ * base generator (deck only 7h); the skiff parks beside the laid Cargo Bay
+ * (inside `DEPOSIT_RANGE`) and mine-rock-a is moved off the deck to sit dead
+ * ahead of it, so the trip home is no flight: the skiff mines at its own base.
+ * Only mine-rock-a is in the room, so the base sits clear of every other rock.
  *
  * Was skipped (2026-11-20) on a step-1 stall: the S laser cut the rock to a
  * few L/XL pieces, then its lineage lock sat on a piece whose line was blocked
@@ -39,6 +40,7 @@ import { getHoldStore } from '../../../src/server/db/PersistenceWorker.js';
 import { ROCK_CHUNK_PRODUCT, type PackedItem } from '../../../src/shared-types/items.js';
 import { DEPOSIT_RANGE } from '../../../src/server/cargo/storageReach.js';
 import { CHUNK_REFINE_BATCH } from '../../../src/shared-types/recipes.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 
 /** Game speed (the sector time scale's top, 4×). */
 const SPEED = 4;
@@ -46,19 +48,14 @@ const TRACTOR_LEASE = TRACTOR_DEF.tractor!.leaseTicks;
 /** Game-time budgets (s): the cut-and-pull, then the unload and the refining. */
 const MINE_GAME_S = 240;
 const BANK_GAME_S = 120;
-/** The skiff parks nose +y with mine-rock-a (1150, 400, r 260) dead ahead (`miningSkiffTake`). */
-const SHIP = { x: 1150, y: -300 };
-/** The base behind the skiff, the production test's layout (Capital → Connector → Refinery,
- *  Cargo Bay off the Connector) mirrored so the Cargo Bay sits 350 u behind the parked skiff
- *  and the Capital clear of its spawn (a Capital on the right nudged the spawn out of reach).
- *  The Capital faces away (rot 180) so its crane-bay landing pad (`keepClear`) misses the Connector. */
-const BAY = { x: SHIP.x, y: SHIP.y - 350 };
-const BASE = [
-  { kind: 'cargo_bay', ...BAY },
-  { kind: 'connector', x: BAY.x - 450, y: BAY.y },
-  { kind: 'capital', x: BAY.x - 450, y: BAY.y - 380, rot: 180 }, // crane-bay pad (keepClear) faces away from the base
-  { kind: 'refinery', x: BAY.x - 450, y: BAY.y + 330 },
-];
+/** The base, laid on the deck: a Capital (the bank), a Refinery and a Cargo Bay. */
+const BASE = [{ kind: 'capital' }, { kind: 'refinery' }, { kind: 'cargo_bay' }];
+const BAY = prebuiltPoses(BASE).find((p) => p.kind === 'cargo_bay')!;
+/** The skiff parks nose +y 350 u ahead of the laid Cargo Bay, with mine-rock-a
+ *  (r 260) dead ahead of it, 700 u off the bow as in `miningSkiffTake`. */
+const SHIP = { x: BAY.x, y: BAY.y + 350 };
+const ROCK_A = SHOWCASE_BARGE_MINING_ROCKS.find((r) => r.id === 'mine-rock-a')!;
+const ROCK = { ...ROCK_A, x: SHIP.x, y: SHIP.y + 700 };
 
 describe('SectorRoom integration — the mining trip', () => {
   let harness: SectorTestHarness;
@@ -68,7 +65,8 @@ describe('SectorRoom integration — the mining trip', () => {
     const pid = randomUUID();
     harness = await bootSectorTestServer({
       ...SHOWCASE_BARGE_MINING_OPTS,
-      asteroidConfig: SHOWCASE_BARGE_MINING_ROCKS.filter((r) => r.id === 'mine-rock-a'),
+      asteroidConfig: [ROCK],
+      deck: true,
       prebuiltStructures: BASE,
       prebuiltStructuresOwner: pid,
       subcapWrecks: true,

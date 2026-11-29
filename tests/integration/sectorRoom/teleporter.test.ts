@@ -189,7 +189,7 @@ describe('SectorRoom integration — teleporter tolls (v4 T4)', () => {
     for (let i = 0; i < 400; i++) internals.pulseStructureGrid();
     await harness.advance(100);
     expect(a!.tpToll).toEqual({ per1000: 100, nonPayer });
-    const credits = tollFor(jumpCharge(2600), 100);
+    const credits = tollFor(jumpCharge(gapTo(PAD_A, PAD_B)), 100); // the laid pads' gap
     return { owner, internals, a: a!, eid, store, credits };
   }
 
