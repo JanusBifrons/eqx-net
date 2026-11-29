@@ -57,6 +57,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // →26 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
   // in to the yard, so an old yard could overlap on restore.
   26: ['shipyard'],
+  // →27 (structure shapes A-power): the power footprints follow their option-B
+  // parts. Wiping the connector wipes every saved cable network (owner OK).
+  27: ['reactor', 'battery_bank', 'battery', 'connector'],
 });
 
 export interface StructureMigration<T> {

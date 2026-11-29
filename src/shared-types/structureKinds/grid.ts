@@ -179,7 +179,7 @@ export const BATTERY: StructureKind = {
   displayName: 'Battery',
   description:
     'Stores surplus power and discharges to keep the grid running through a deficit. A leaf node.',
-  radius: 135, // bounding circle of the 190×190 footprint
+  radius: 346, // bounding circle of the option-B parts (634×276; the catalogue box stays 190×190)
   footprint: { w: 190, h: 190 },
   deckSlot: 'small',
   maxHealth: 800,

@@ -52,8 +52,9 @@ import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js'
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { BEAMS_OVER_HULL_Z } from './beamsOverHulls.js';
 import { RIG_LOOK_C, rigArmCable, rigPartContext, createRigClockMemo, type RigArmCable, type RigClockFrame, type RigClockMemo,
-  type RigDrawHook, type RigRowClipMemo } from './structureRigLook.js';
+  type RigDrawHook, type RigRowClipMemo, followHost } from './structureRigLook.js';
 import { RIG_DRAW_HOOKS } from './structureStyleC.js';
+import { structureArtCoreScale } from './structurePartsArt.js';
 import { structureLocalToWorld } from '../../../shared-types/structureKinds/geometry.js';
 
 /** Draw structure rig parts: on by default (owner, structure restyle);
@@ -185,8 +186,9 @@ export class StructureRigView {
   /** The structure row last given to `setRunningFrom` (undefined: none). */
   row: StructureRenderState | undefined = undefined;
 
-  constructor(readonly rig: Rig) {
+  constructor(readonly rig: Rig, readonly coreScale = 1) {
     this.pose = createRigPose(rig);
+    for (const g of [this.under, this.plane, this.over]) g.scale.set(coreScale); // a live B-shape core's scale (structurePartsArt.ts)
     this.under.label = 'rig-under';
     this.plane.label = 'rig-plane';
     this.over.label = 'rig-over';
@@ -496,7 +498,7 @@ export class StructureRigs {
     if (e === undefined) {
       const rig = kindId !== undefined ? rigForStructureKind(kindId) : null;
       if (rig === null) return null;
-      const view = new StructureRigView(rig);
+      const view = new StructureRigView(rig, structureArtCoreScale(kindId));
       this.shipContainer.sortableChildren = true;
       this.shipContainer.addChild(view.under, view.over);
       e = { view, host: null, stamp: 0, memo: { start: Number.NaN, seen: Number.NaN }, clock: createRigClockMemo() };
@@ -554,9 +556,9 @@ export class StructureRigs {
     view.setRunningFrom(row);
     const f = this.clockFrame; f.hostX = hx; f.hostY = hy; // external spin clock (Ancients' gate rings)
     if (view.spinClockOf !== undefined) view.externalClock = view.spinClockOf(row, f, e.clock, view);
-    view.update(input, nowTick, hx, hy, ha, 1, this.sunAz);
-    followHost(view.over, sprite);
-    followHost(view.under, sprite);
+    view.update(input, nowTick, hx, hy, ha, view.coreScale, this.sunAz);
+    followHost(view.over, sprite, view.coreScale);
+    followHost(view.under, sprite, view.coreScale);
     return view;
   }
 
@@ -586,13 +588,4 @@ export class StructureRigs {
     }
     this.entries.delete(key);
   }
-}
-
-/** A `shipContainer`-level rig group follows its host sprite (alloc-free). */
-function followHost(g: Container, sprite: Container): void {
-  g.position.copyFrom(sprite.position);
-  g.rotation = sprite.rotation;
-  g.scale.x = sprite.scale.x < 0 ? -1 : 1; // build mirror (4C): flip with the host
-  g.visible = sprite.visible;
-  g.alpha = sprite.alpha;
 }

@@ -115,8 +115,10 @@ export {
  *  v16 (structure shapes A-solar): the Solar's outer hull follows its
  *  option-B parts, so its break-up input changed (algorithm unchanged).
  *  v17 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
- *  in to the yard, so its break-up input changed (algorithm unchanged). */
-export const FRACTURE_ALGO_VERSION = 17;
+ *  in to the yard, so its break-up input changed (algorithm unchanged).
+ *  v18 (structure shapes A-power): the reactor, battery bank, battery and
+ *  connector outer hulls follow their option-B parts. */
+export const FRACTURE_ALGO_VERSION = 18;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

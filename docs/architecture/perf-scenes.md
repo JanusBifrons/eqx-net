@@ -239,6 +239,8 @@ pnpm perf:scenes --scenes base-flow --reps 4 --base HEAD --base-params fx=classi
 
 The socket cables, nubs and charge cells follow `fx=new` (`restyleLook.ts`), not `restyle=`, so `fx=classic` is the arm without them. It also drops the rest of the new effects, which are already the player default on main.
 
+**Layout change (structure shapes S2c).** The layout gained 5 connectors for the option-B Solar footprints (one more relay on each Miner spur, three more on the east spine) and its rocks moved outboard of the Miners, so compare from the new baseline, never against a reading taken before it.
+
 **Reading (2026-11-20, 4 reps).**
 - **Desktop** (ff8dca33d):
   - frame p95 16.7 → 16.7 ms;

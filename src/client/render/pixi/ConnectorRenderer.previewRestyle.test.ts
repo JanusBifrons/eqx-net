@@ -48,19 +48,19 @@ describe('ConnectorRenderer — preview restyle (one solid + rest dotted, WS-D P
     for (let i = 0; i < 3; i++) {
       const angle = (i / 3) * Math.PI * 2;
       const id = i + 1;
-      swarm.set(id, structureEntry('connector', Math.cos(angle) * 800, Math.sin(angle) * 800));
+      swarm.set(id, structureEntry('connector', Math.cos(angle) * 500, Math.sin(angle) * 500));
       structures.set(id, structureState({ connTo: [] }));
     }
     const mirror: RenderMirror = {
       swarm, structures,
-      pendingPlacementPreview: { kind: 'solar', x: 0, y: 0, angle: 0 },
+      pendingPlacementPreview: { kind: 'battery', x: 0, y: 0, angle: 0 }, // a leaf clear of the ring
     } as unknown as RenderMirror;
 
     const r = new ConnectorRenderer();
     r.update(mirror, 1, 0);
 
-    // solar maxConnections is 1 → exactly one solid, the rest deferred.
-    expect(getStructureKind('solar').maxConnections).toBe(1);
+    // battery maxConnections is 1 → exactly one solid, the rest deferred.
+    expect(getStructureKind('battery').maxConnections).toBe(1);
     expect(r.placementPreviewSelectedCount).toBe(1);
     expect(r.placementPreviewDeferredCount).toBe(2);
     // The legacy field name still tracks the SELECTED count (renderer-feedback hook).

@@ -283,8 +283,12 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
  *  slices). A kind's parts become rules (hits, footprint) only once it is in
  *  `STRUCTURE_B_SHAPES_LIVE`. */
 export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
-  reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
-  battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
+  // A-power: the reactor and bank are fp11 scaled by 0.96 (core and boxes
+  // alike), so no part reaches past 500 u toward a deck-hex edge (150 inside
+  // its 650 inradius). The battery and connector fit their small slot (a
+  // third of a hex) with 130 u room as fp11 drew them.
+  reactor: { coreScale: 0.918, boxes: [[-492, -276, -334, -39], [-492, 39, -334, 276], [324, -206, 462, -69], [288, -243, 498, -33], [324, 69, 462, 206], [288, 33, 498, 243], [-118, 315, 118, 413]] },
+  battery_bank: { coreScale: 0.971, boxes: [[-478, -250, -364, 250], [364, -250, 478, 250], [-166, -478, 166, -332], [-166, 332, 166, 478], [-130, 348, -15, 463], [15, 348, 130, 463]] },
   // Wings, inverter, gauge; then the spine (a 140 u walkway, a quarter of the
   // core's width, from the gauge through the core to the inverter, in two
   // halves overlapping each end by 4 u) and the two arms joining the wings to
@@ -379,8 +383,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
-  // A-solar, the Solar.
-  'solar',
+  // S2c / A-power, the power family; A-solar, the Solar.
+  'reactor', 'battery_bank', 'battery', 'solar',
   // SCAP, the Capital's ring fortress.
   'capital',
 ]);
@@ -424,21 +428,21 @@ function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   return Object.freeze(parts);
 }
 
-function buildParts(id: StructureKindId): readonly StructurePart[] {
-  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? buildBParts(id) : null;
-  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
-}
-
 const KIND_IDS = Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[];
-
-/** Per-kind parts, built once at module load (never in a hot loop). */
-const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
-  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
-);
 
 /** Per-kind option-B parts whether live or not (tests, later slices). */
 const STRUCTURE_B_PARTS: Readonly<Partial<Record<StructureKindId, readonly StructurePart[]>>> = Object.freeze(
   Object.fromEntries(KIND_IDS.flatMap((id) => { const b = buildBParts(id); return b ? [[id, b]] : []; })),
+);
+
+function buildParts(id: StructureKindId): readonly StructurePart[] {
+  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? STRUCTURE_B_PARTS[id] : undefined;
+  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
+}
+
+/** Per-kind parts, built once at module load (never in a hot loop). */
+const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
 );
 
 /** A kind's option-B parts from `STRUCTURE_B_SHAPES`, live or not (frozen,

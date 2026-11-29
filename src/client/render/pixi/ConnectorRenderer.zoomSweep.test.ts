@@ -96,6 +96,7 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
         if (p.action === 'moveTo' && (next === 'rect' || next === 'roundRect' || next === 'circle')) continue;
         const x = p.data[0], y = p.data[1];
         if (typeof x !== 'number' || typeof y !== 'number') continue;
+        if (p.action === 'moveTo' && x === 0 && y === 0) continue; // the empty pen start a fresh path opens with (no point is drawn there)
         total++;
         if (x < vb[0]! - pad || x > vb[2]! + pad || y < vb[1]! - pad || y > vb[3]! + pad) outside++;
       }

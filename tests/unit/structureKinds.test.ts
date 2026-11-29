@@ -12,9 +12,13 @@ import {
   isStructureKindId,
   structureKindFromIndex,
   structureKindToIndex,
+  structureFootprintHalf,
   structureParts,
 } from '../../src/shared-types/structureKinds.js';
 import { getWeapon } from '../../src/core/combat/WeaponCatalogue.js';
+
+/** The power kinds whose live option-B parts set their footprint (A-power). */
+const POWER_B: ReadonlySet<string> = new Set(['reactor', 'battery_bank', 'battery']);
 
 describe('structureKinds catalogue', () => {
   it('ships the planned kinds with stable, append-only ids', () => {
@@ -174,7 +178,13 @@ describe('structureKinds catalogue', () => {
     expect(STRUCTURE_KINDS.capital.footprint).toEqual({ w: 560, h: 560 });
     for (const k of STRUCTURE_KINDS_LIST) {
       if (k.id === 'capital') continue;
-      expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(k.footprint.w, k.footprint.h) / 2));
+      // A-power: a power kind's radius is the bounding circle of its live
+      // option-B parts' box (`structureFootprintHalf`), so the broad circle
+      // never misses a part.
+      if (POWER_B.has(k.id)) {
+        const { hw, hh } = structureFootprintHalf(k.id);
+        expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(hw, hh)));
+      } else expect(k.radius, k.id).toBe(Math.ceil(Math.hypot(k.footprint.w, k.footprint.h) / 2));
     }
     // Structure shapes Capital: the ring fortress is live, so its radius is
     // its parts' bounding circle (a bastion corner), not the 560 art box's.

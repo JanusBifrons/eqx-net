@@ -87,7 +87,7 @@ describe('cables never overlap (owner report: cables drawn on top of each other)
     // The reported shape: a solar array and a shipyard joined through a
     // middle connector, with a second connector tapping the middle one.
     // Before the fix c–sol and d–c both left c's same face along one path.
-    const sol = real('sol', 'solar', -1000, 0);
+    const sol = real('sol', 'solar', -800, 0); // its option-B box clear of both connectors
     const yard = real('yard', 'shipyard', 700, 0);
     const c = real('c', 'connector', 0, -300);
     const d = real('d', 'connector', -300, -300);

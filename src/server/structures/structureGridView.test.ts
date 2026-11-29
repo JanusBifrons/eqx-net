@@ -231,7 +231,8 @@ describe('links store the cable sockets canConnect picked (0d slice 5)', () => {
 });
 
 describe('one cable per socket: a battery, solar and turret share one connector', () => {
-  // The breakIn layout: a battery west of a connector (the Capital stood here
+  // The breakIn layout: a battery west of a connector (at -230: the option-B
+  // battery is 634 wide, structure shapes A-power; the Capital stood here
   // until its ring fortress went live: it now fills a whole deck plate and
   // links by deck only), solar east, turret below
   // (a cable length clear, box edge to box edge). Each cable takes its own
@@ -241,7 +242,7 @@ describe('one cable per socket: a battery, solar and turret share one connector'
   it('battery, solar and a turret 180 below all link to one connector', () => {
     const registry = new StructureRegistry();
     for (const [id, kind, x, y] of [
-      ['bat', 'battery', 0, 0], ['con', 'connector', 400, 0], ['sol', 'solar', 1050, 0], ['tur', 'turret', 400, 180],
+      ['bat', 'battery', -230, 0], ['con', 'connector', 400, 0], ['sol', 'solar', 1050, 0], ['tur', 'turret', 400, 180],
     ] as const) {
       registry.add(record(id, kind, x, y));
       autoConnectStructure(registry, id);

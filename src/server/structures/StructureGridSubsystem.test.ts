@@ -382,7 +382,7 @@ describe('StructureGridSubsystem — batteries (full power buffer)', () => {
   it('a battery with no capital path stays inert (capital-less island)', () => {
     // Battery + solar far from any capital → unpowered island, no charge.
     const sol = h.placement.place(OWNER, 'solar', 4000, 0)!;
-    const bat = h.placement.place(OWNER, 'battery', 4200, 0)!; // clear of the 1000-wide Solar (scaled)
+    const bat = h.placement.place(OWNER, 'battery', 4900, 0)!; // clear of the 1000-wide Solar and the 634-wide battery
     build(sol, 'solar');
     build(bat, 'battery');
     for (let i = 0; i < 5; i++) h.pulse();
@@ -492,10 +492,11 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
   it('a leaf stranded by a hub AT CAPACITY connects once a slot frees', () => {
     // WS-5: leaves attach to Connectors, not the Capital. The capacity-limited
     // hub here is a Connector (maxConnections 6): six leaves fill it, so a 7th
-    // leaf (a Solar) in range is stranded until a slot frees. On a deck a plate anchor's
+    // leaf in range is stranded until a slot frees. On a deck a plate anchor's
     // deck links never fill its cap, so the hub is a plain connector (not at a
     // plate centre) on a plate no anchor holds: its links are ordinary cables
-    // (range + line of sight + one per socket).
+    // (range + line of sight + one per socket). Its sixth link is a south Solar
+    // where the Capital used to sit, as the Capital cannot cable to it there.
     const X = deckSpot(-3, 0, 0);
     const con = h.placeRaw(OWNER, 'connector', X.x, X.y)!;
     const conRec = h.registry.get(con)!;
@@ -503,26 +504,27 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
     conRec.constructionProgress = conRec.constructionCost;
     h.health.set(con, getStructureKind('connector').maxHealth);
     const at = (dx: number, dy: number, rot?: number): string =>
-      h.placeRaw(OWNER, 'solar', X.x + dx, X.y + dy, rot === undefined ? undefined : { rot })!;
-    // Fill each of the relay's six hex faces (one cable per socket) with a
-    // Battery leaf 400 out along it: radial sightlines from one hub never
-    // cross. The 1000×880 Solar (structure shapes A-solar) is too big to fan
-    // six round one relay in range, so the fillers are Batteries.
-    const leaf = (deg: number): string => {
-      const r = (deg * Math.PI) / 180;
-      return h.placeRaw(OWNER, 'battery', X.x + Math.round(400 * Math.cos(r)), X.y + Math.round(400 * Math.sin(r)))!;
-    };
-    const fillers = [leaf(90), leaf(150), leaf(30), leaf(210), leaf(270), leaf(330)];
-    expect(h.registry.connectionCount(con)).toBe(6); // 6 batteries = full (all six sockets)
-    // East, between the 30° and 330° faces, its socket on the line to the hub.
-    const stranded = at(1000, 0, 90);
+      h.placeRaw(OWNER, 'hydroponics', X.x + dx, X.y + dy, rot === undefined ? undefined : { rot })!;
+    // Fan the leaves at DISTINCT angles around the relay, one per hex face (a
+    // connector holds one cable per socket). Radial sightlines from one hub
+    // never cross, so no leaf blocks another's line-of-sight to the relay. The
+    // leaves are Hydroponics: six 1040×916 Solars no longer fit around one hub.
+    const fillers = [
+      at(470, 100), // east
+      at(400, 500, 90), // north-east
+      at(0, 650, 90), // north
+      at(-400, 500, 90), // north-west
+      at(520, -380, 90), // south-east
+      at(0, -520, 90), // south
+    ];
+    expect(h.registry.connectionCount(con)).toBe(6); // 6 leaves = full (all six sockets)
+    const stranded = at(-470, 100); // west
     h.pulse();
-    expect(stranded).toBeTruthy(); // placed (clear of every filler)
     expect(h.registry.connectionCount(stranded)).toBe(0); // hub at capacity
 
-    // Remove one filler (the 30° one, beside it) → a slot frees → the next pulse
-    // reconnects the stranded leaf.
-    h.placement.remove(OWNER, fillers[2]!);
+    // Remove one filler (the south-west one, on the face the stranded leaf
+    // looks at) → a socket frees → the next pulse reconnects the stranded leaf.
+    h.placement.remove(OWNER, fillers[3]!);
     h.pulse();
     expect(h.registry.hasConnection(stranded, con)).toBe(true);
   });

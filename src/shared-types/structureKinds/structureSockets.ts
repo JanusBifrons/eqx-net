@@ -34,7 +34,11 @@
  *      those of the parts' outer hull (the shape the player sees: a socket
  *      on the old core box would face into a part),
  *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
- *      bow, where hulls leave the slipway) gets none on that face.
+ *      bow, where hulls leave the slipway) gets none on that face. A kind in
+ *      `PART_FACE_SOCKET_KINDS` (parts with gaps between them: the power
+ *      family) uses the OUTER faces of its parts, a part edge no part point
+ *      lies beyond, so a stud always sits on a solid face at the building's
+ *      edge, never across a gap.
  *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
  *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
@@ -192,6 +196,41 @@ function isPadKind(id: string): id is TeleporterKind {
   return (TELEPORTER_KINDS as readonly string[]).includes(id);
 }
 
+/** Rule 4b's kinds: live option-B kinds whose style C art draws every part
+ *  (A-power). A family joins once its drawer fills its parts. */
+export const PART_FACE_SOCKET_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  'reactor', 'battery_bank', 'battery',
+]);
+
+/** Rule 4b: studs on the outer faces of a live option-B kind's parts. */
+function partFaceSockets(id: StructureKindId): readonly StructureSocket[] {
+  const parts = structureParts(id);
+  const skipCorners = STRUCTURE_OUTLINE_FAMILY[id] !== 'hex';
+  const out: StructureSocket[] = [];
+  for (const poly of parts) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const ex = b.x - a.x, ey = b.y - a.y, len = Math.hypot(ex, ey);
+      if (len < 1e-9) continue;
+      if (skipCorners && Math.abs(ex) > 1e-9 && Math.abs(ey) > 1e-9) continue;
+      const nx = ey / len, ny = -ex / len;
+      // An outer face: nothing of the building lies past its line.
+      let outer = true;
+      for (const q of parts) for (const p of q) if ((p.x - a.x) * nx + (p.y - a.y) * ny > 1e-6) outer = false;
+      if (!outer) continue;
+      const count = Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        out.push(freezeSocket(a.x + ex * t, a.y + ey * t, nx, ny));
+      }
+    }
+  }
+  // Index order as an outline's: counter-clockwise from due east.
+  const ang = (k: StructureSocket): number => { const a = Math.atan2(k.y, k.x); return a < -1e-9 ? a + 2 * Math.PI : Math.max(0, a); };
+  out.sort((p, q) => ang(p) - ang(q));
+  return Object.freeze(out);
+}
+
 /** Faces (outward normal, local game space) that take no socket: a cable
  *  there would cross where ships come and go (rule 4b). */
 export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: number; readonly ny: number }>> = {
@@ -278,7 +317,8 @@ export function structureSockets(kindId: string | null | undefined): readonly St
       (id === 'shield_gate' ? postSockets(GATE_POSTS)
         : id === 'shield_airlock' ? postSockets(AIRLOCK_POSTS)
           : isPadKind(id) ? padSockets(id)
-            : outlineSockets(id));
+            : PART_FACE_SOCKET_KINDS.has(id) && STRUCTURE_B_SHAPES_LIVE.has(id) ? partFaceSockets(id)
+              : outlineSockets(id));
     CACHE.set(id, list);
   }
   return list;

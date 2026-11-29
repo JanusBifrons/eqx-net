@@ -1,8 +1,8 @@
 /**
  * The Solar's option-B parts (structure shapes, round 11 board, `fp11.json`)
- * in style C, around the array (`structureStyleC.power.ts` `solarArray`).
+ * in style C, around the array (`structureStyleC.power.ts` `solarCore`).
  *  - Core: today's 700 × 300 array drawn whole, then scaled to the core part
- *    (`drawScaled`, by `SOLAR_ARRAY_SCALE`, the shape's `coreScale`), so its
+ *    (`withCoreParts`, by the shape's `coreScale` = `SOLAR_ARRAY_SCALE`), so its
  *    pedestals stay on the tracker rig's (scaled) anchors.
  *  - Side panel wings (game ±x): fixed photovoltaic slabs, a pale-blue glass
  *    panel in a rounded gunmetal frame, under a dark lattice (two rails, the
@@ -19,8 +19,7 @@
  */
 import {
   DECK, LAMP_AMBER, LAMP_WHITE, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, chamferBox, core, glow, lamp, partsPx,
-  poly, polyBounds, rivets, scalePts, stripe, wornStripe, type PolyOp, type Pts, type StyleBand, type StyleCtx,
-  type StyleSigilSlot,
+  poly, polyBounds, rivets, scalePts, stripe, wornStripe, type Pts, type StyleCtx,
 } from './structureStyleKit.js';
 
 /** The wings' glass and the lattice over it. */
@@ -69,28 +68,6 @@ export function solarParts(): SolarParts {
   const spine = [...up, ...down].filter((b) => b !== inverter && b !== gauge);
   parts = Object.freeze({ wings: Object.freeze(wings), inverter, gauge, spine: Object.freeze(spine), arms: Object.freeze(arms) });
   return parts;
-}
-
-/** Run `draw` on a copy of `c`, then push everything it drew scaled by `k`
- *  about the centre (plan extents, bevels, seams, roof runs, lamps, sigils,
- *  bands; heights stay). Its polys fit-check against the unscaled frame, so
- *  scaled they fit the frame scaled by `k` (the Solar's core part). */
-export function drawScaled(c: StyleCtx, k: number, draw: (c: StyleCtx) => void): void {
-  const polys: PolyOp[] = [], sigils: StyleSigilSlot[] = [], bands: StyleBand[] = [];
-  const lit = (x: number, y: number, r: number, color: number): void => c.lit(x * k, y * k, r * k, color);
-  draw({ ...c, polys, sigils, bands, lit });
-  for (const p of polys) {
-    const q: PolyOp = { ...p, pts: scalePts(p.pts, k), bevel: p.bevel * k };
-    if (p.roof) q.roof = [p.roof[0], p.roof[1] * k];
-    if (p.seams !== undefined) q.seams = p.seams * k;
-    c.polys.push(q);
-  }
-  for (const s of sigils) c.sigils.push({ ...s, x: s.x * k, y: s.y * k, r: s.r * k });
-  for (const b of bands) {
-    const q: StyleBand = { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k };
-    if (b.pts) q.pts = scalePts(b.pts, k);
-    c.bands.push(q);
-  }
 }
 
 /** A part's deck plate and base slab, `inset` in from its edge. */

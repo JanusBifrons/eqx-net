@@ -55,7 +55,7 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
 
 describe('growBase on the deck (base platforms 23)', () => {
   it('bumps the growth version', () => {
-    expect(BASE_GROWTH_VERSION).toBe(37);
+    expect(BASE_GROWTH_VERSION).toBe(38);
   });
 
   // Slice 25: the same invariants hold for a dense (asteroid-field) base.
@@ -122,7 +122,9 @@ describe('growBase on the deck (base platforms 23)', () => {
       // cap (fence included), so it may buy less than the dense one (slice 26).
       if (fenced) expect(dn.buildings, 'dense keeps every building').toBeGreaterThanOrEqual(sp.buildings);
       else expect(dn.buildings, 'dense keeps every building').toBe(sp.buildings);
-      if (fenced) expect(dn.plates).toBeLessThanOrEqual(sp.plates);
+      // A fenced dense deck may lay one more plate than sparse: the wider
+      // option-B power parts (A-power) can push a gate seam out (outpost mining).
+      if (fenced) expect(dn.plates).toBeLessThanOrEqual(sp.plates + 1);
       else expect(dn.plates).toBeLessThan(sp.plates);
       expect(dn.maxPerPlate).toBeGreaterThan(DECK_HEXES_PER_PLATE);
     });

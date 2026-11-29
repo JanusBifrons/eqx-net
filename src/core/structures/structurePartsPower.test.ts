@@ -19,6 +19,10 @@ const FP11_BOX: Record<string, readonly [number, number, number, number]> = {
   connector: [-285, -190, 285, 119],
 };
 const POWER = Object.keys(FP11_BOX);
+/** A-power: the hex kinds are fp11 scaled uniformly to keep their parts within
+ *  500 u of the centre on the deck hex (inradius 650, 150 margin). */
+const FIT: Record<string, number> = { reactor: 0.96, battery_bank: 0.96 };
+const fit = (kind: string): number => FIT[kind] ?? 1;
 
 function isConvexCcw(poly: readonly P[]): boolean {
   for (let i = 0; i < poly.length; i++) {
@@ -56,14 +60,14 @@ describe('structure shapes S2a: power family parts', () => {
     const core = structureBParts('reactor')![0]!;
     expect(core.length).toBe(outline.length);
     for (let i = 0; i < core.length; i++) {
-      expect(core[i]!.x).toBeCloseTo(outline[i]!.x * 0.956, 6);
-      expect(core[i]!.y).toBeCloseTo(outline[i]!.y * 0.956, 6);
+      expect(core[i]!.x).toBeCloseTo(outline[i]!.x * 0.918, 6);
+      expect(core[i]!.y).toBeCloseTo(outline[i]!.y * 0.918, 6);
     }
   });
 
   it("the parts' bbox is fp11's box with y flipped into game space (Y up)", () => {
     for (const kind of POWER) {
-      const [x0, y0, x1, y1] = FP11_BOX[kind]!;
+      const [x0, y0, x1, y1] = FP11_BOX[kind]!.map((v) => v * fit(kind)) as [number, number, number, number];
       const [bx0, by0, bx1, by1] = bbox(kind);
       expect(Math.abs(bx0 - x0), kind).toBeLessThanOrEqual(1);
       expect(Math.abs(bx1 - x1), kind).toBeLessThanOrEqual(1);

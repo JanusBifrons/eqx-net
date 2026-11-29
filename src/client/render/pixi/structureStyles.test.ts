@@ -12,6 +12,7 @@ import { structHandleFor, type ShipArtCtx } from '../art/shipArtSprites.js';
 import type { ArtHandle, ArtService } from '../art/ArtService.js';
 import { STRUCTURE_KINDS_LIST, structureSockets } from '../../../shared-types/structureKinds.js';
 import { STYLE_C_FAMILIES } from './structureStyleC.js';
+import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
 
 /** The kinds style C draws, read from its family files (`structureStyleC.<family>.ts`). */
 const C_KINDS = Object.values(STYLE_C_FAMILIES).flatMap((f) => Object.keys(f.kinds));
@@ -147,9 +148,11 @@ describe('style C (shipyard brutalist, 1f)', () => {
       if (id !== 'road') expect(v.polys!.length, id).toBeGreaterThan(3);
       expect(v.rects, id).toEqual([]);
       expect(v.polys, id).not.toEqual(a.polys);
-      const out = artFramePx(id, 'c');
-      // Each poly fits the art frame or one solid part (the Shipyard's wedges).
-      const frames = artFramesPx(id, 'c');
+      // A live B-shape kind's sigils sit on its scaled core (structurePartsArt.ts).
+      const out = structureArtCoreScale(id) !== 1 ? footprintFramePx(id) : artFramePx(id, 'c');
+      // Each poly fits the art frame or one solid part (the Shipyard's wedges);
+      // a kind drawn through withCoreParts fits its live footprint box.
+      const frames = structureArtCoreScale(id) !== 1 ? [footprintFramePx(id)] : artFramesPx(id, 'c');
       for (const p of v.polys!) expect(frames.some((f) => p.pts.every(([x, y]) => polyEdgeDist(f, x, y) > -0.5)), `${id} ${p.pts.join(' ')}`).toBe(true);
       for (const l of v.lights) expect(frames.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
       for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);

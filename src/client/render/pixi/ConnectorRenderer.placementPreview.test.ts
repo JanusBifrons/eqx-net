@@ -200,7 +200,8 @@ describe('ConnectorRenderer — placement connection preview', () => {
   });
 
   it('caps GREEN at the PLACED kind\'s own maxConnections — a leaf shows 1 green + the rest RED (P3.7)', () => {
-    // A leaf (solar, maxConnections 1) near 3 in-range connectors: the server's
+    // A leaf (battery, maxConnections 1; a Solar's option-B box now covers the
+    // ring) near 3 in-range connectors: the server's
     // autoConnectStructure links it to just ONE (its own cap), so the preview
     // must class exactly 1 GREEN + 2 RED overflow — NOT 3 green ("they show 4
     // connections and then only connect to 1"). Pre-fix greenCount was
@@ -210,19 +211,19 @@ describe('ConnectorRenderer — placement connection preview', () => {
     for (let i = 0; i < 3; i++) {
       const angle = (i / 3) * Math.PI * 2;
       const id = i + 1;
-      swarm.set(id, structureEntry('connector', Math.cos(angle) * 800, Math.sin(angle) * 800));
+      swarm.set(id, structureEntry('connector', Math.cos(angle) * 500, Math.sin(angle) * 500));
       structures.set(id, structureState({ connTo: [] }));
     }
     const mirror: RenderMirror = {
       swarm,
       structures,
-      pendingPlacementPreview: { kind: 'solar', x: 0, y: 0, angle: 0 },
+      pendingPlacementPreview: { kind: 'battery', x: 0, y: 0, angle: 0 },
     } as unknown as RenderMirror;
 
     const r = new ConnectorRenderer();
     r.update(mirror, 1, 0);
 
-    expect(getStructureKind('solar').maxConnections).toBe(1); // precondition: leaf cap
+    expect(getStructureKind('battery').maxConnections).toBe(1); // precondition: leaf cap
     expect(r.placementPreviewConnectionCount).toBe(1);
     expect(r.placementPreviewOverflowCount).toBe(2);
   });

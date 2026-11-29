@@ -106,12 +106,13 @@ describe('batch vs single placement parity (the same pair, the same verdict)', (
     });
   }
 
-  it('a solar and a battery 500 apart really overlap (solar half-width 500 + battery 95 > 500), batch and single alike', () => {
-    const first = item('solar', 0, 0), second = item('battery', 500, 0);
-    const single = placementRejection('battery', 500, 0, [placedFootprint(first)], null, 0, false, null);
+  it('a solar and a battery 300 apart really overlap (their half-widths sum past 300), batch and single alike', () => {
+    const first = item('solar', 0, 0), second = item('battery', 300, 0);
+    const single = placementRejection('battery', 300, 0, [placedFootprint(first)], null, 0, false, null);
     expect(single).toBe('overlap-structure');
     expect(run([first, second]).code[0] ?? null).toBe(single);
-    // Just past touching (595) both say legal.
-    expect(run([first, item('battery', 620, 0)]).index).toEqual([]);
+    // Just past touching both say legal.
+    const touch = structureHalfExtents('solar', 0).hw + structureHalfExtents('battery', 0).hw;
+    expect(run([first, item('battery', touch + 5, 0)]).index).toEqual([]);
   });
 });

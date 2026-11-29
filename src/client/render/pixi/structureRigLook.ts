@@ -5,7 +5,7 @@
  * (rig, part), drawn once on first use and only transformed per frame by
  * `StructureRigView` (invariant #14: nothing here runs per frame).
  */
-import { GraphicsContext, type Graphics } from 'pixi.js';
+import { GraphicsContext, type Container, type Graphics } from 'pixi.js';
 import type { PartDef, Rig } from '../../../core/articulation/rig.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import {
@@ -567,4 +567,13 @@ export function rigPartContext(rig: Rig, i: number, look: RigPartLook = RIG_LOOK
   }
   contexts.set(key, ctx);
   return ctx;
+}
+
+/** A `shipContainer`-level rig group follows its host sprite (alloc-free). */
+export function followHost(g: Container, sprite: Container, k: number): void {
+  g.position.copyFrom(sprite.position);
+  g.rotation = sprite.rotation;
+  g.scale.x = sprite.scale.x < 0 ? -k : k; // build mirror (4C): flip with the host
+  g.visible = sprite.visible;
+  g.alpha = sprite.alpha;
 }

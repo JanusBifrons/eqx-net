@@ -3,6 +3,7 @@
  * direct DOM write when the preview's only links were refused too short.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import { belowGhostPx, setPlacementHudInsets, updatePlacementHints, TOO_CLOSE_LINK_TEXT } from './placementHints';
 import { turretRangeOf } from './fenceFireHint';
 import { EMPTY_RADAR_INSETS } from '../../shared-types/settings/radar.js';
@@ -63,6 +64,11 @@ describe('updatePlacementHints: too-close link hint', () => {
     expect(belowGhostPx('freight_dock', 640, 1280, 800)).toBeCloseTo(500 + 10);
     expect(belowGhostPx('freight_dock', 320, 1280, 800)).toBeCloseTo(1000 + 10);
     expect(belowGhostPx('battery', 0, 1280, 800)).toBe(10);
+  });
+
+  it('a live B-shape kind clears its parts box (structureFootprintHalf), not the old catalogue box', () => {
+    const fp = structureFootprintHalf('reactor');
+    expect(belowGhostPx('reactor', 640, 1280, 800)).toBeCloseTo(Math.max(fp.hw, fp.hh) + 10);
   });
 });
 

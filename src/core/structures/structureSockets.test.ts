@@ -15,6 +15,8 @@ import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gat
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
 import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
+import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 type P = { x: number; y: number };
 
@@ -44,9 +46,25 @@ function inside(p: P, poly: readonly P[]): boolean {
 const isGate = (k: string): boolean => gateTypeOf(k) !== null;
 /** Kinds off rule 4 (outline): bespoke overrides and teleporter pads (posts). */
 const offOutline = (k: string): boolean =>
-  k in STRUCTURE_SOCKET_OVERRIDES || (TELEPORTER_KINDS as readonly string[]).includes(k);
+  k in STRUCTURE_SOCKET_OVERRIDES || (TELEPORTER_KINDS as readonly string[]).includes(k) || partFace(k);
+/** Rule 4b: a live option-B power kind takes its studs on its parts' outer faces. */
+const partFace = (k: string): boolean =>
+  (PART_FACE_SOCKET_KINDS as ReadonlySet<string>).has(k) && (STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(k);
 
 describe('structureSockets', () => {
+  it('rule 4b: the studs of a part-face kind sit on a part edge with nothing of the building past it', () => {
+    for (const kind of STRUCTURE_KINDS_LIST) {
+      if (!partFace(kind.id)) continue;
+      const parts = structureParts(kind.id);
+      const socks = structureSockets(kind.id);
+      expect(socks.length, kind.id).toBeGreaterThan(0);
+      for (const s of socks) {
+        expect(Math.min(...parts.map((p) => distToOutline(s, p))), kind.id).toBeLessThan(1e-6);
+        for (const p of parts) for (const q of p) expect((q.x - s.x) * s.nx + (q.y - s.y) * s.ny, kind.id).toBeLessThanOrEqual(1e-6);
+      }
+    }
+  });
+
   it('every socket-bound kind: link cap at every level fits its sockets (one cable per socket)', () => {
     const clamped: string[] = [];
     for (const kind of STRUCTURE_KINDS_LIST) {

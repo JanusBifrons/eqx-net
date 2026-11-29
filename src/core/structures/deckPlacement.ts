@@ -41,7 +41,7 @@
  * meet a gate on one of its seams, else the default. Without it (generated
  * bases) the given turn snaps as before.
  */
-import { getStructureKind, isConnectorKind, snapPlayerStructureRotation } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isConnectorKind, snapPlayerStructureRotation, structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import { snapToDeckSlot, type DeckSnap } from '../hex/deckSnap.js';
 import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND } from './deckLinks.js';
 import { DECK_ROAD_KIND, roadAutoTurnDeg } from './deckGateRoad.js';
@@ -79,7 +79,7 @@ export function snapPlacementToDeck(kind: string, x: number, y: number, out: Dec
     return out;
   }
   if (out.slot !== 'plate' && (kind === DECK_PLATE_KIND || (isConnectorKind(kind) && isPlateCentreHex(out.q, out.r)))) snapToDeckSlot('plate', x, y, out);
-  const faced = out.rot >= 0 ? out.rot + (k.footprint.h > k.footprint.w ? 90 : 0) : rotDeg;
+  const faced = out.rot >= 0 ? out.rot + (structureFootprintHalf(kind).hh > structureFootprintHalf(kind).hw ? 90 : 0) : rotDeg;
   out.rot = snapPlayerStructureRotation(faced, true, kind);
   return out;
 }
