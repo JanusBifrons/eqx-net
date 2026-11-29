@@ -21,9 +21,9 @@ describe('structure parts gauges (A-heavy)', () => {
   it('every kind has its gauge windows, read from its parts drawer', () => {
     expect(partsGaugeWindows('miner').length).toBe(1);
     expect(partsGaugeWindows('reclaimer').length).toBe(1);
-    expect(partsGaugeWindows('assembly_plant').length).toBe(3);
-    expect(partsGaugeWindows('ore_processing_complex').length).toBeGreaterThan(0);
-    expect(partsGaugeWindows('deep_core_rig').length).toBe(2);
+    expect(partsGaugeWindows('assembly_plant').length).toBe(1);
+    expect(partsGaugeWindows('ore_processing_complex').length).toBe(1);
+    expect(partsGaugeWindows('deep_core_rig').length).toBe(1);
     expect(partsGaugeWindows('freight_dock')).toEqual([]);
     for (const id of KINDS) for (const w of partsGaugeWindows(id)) expect(w.w > 0 && w.h > 0, id).toBe(true);
   });
@@ -37,9 +37,9 @@ describe('structure parts gauges (A-heavy)', () => {
     expect(partsGaugeCode('assembly_plant', row({ prodFrac: 0.75 }))).toBe(3);
     expect(partsGaugeCode('ore_processing_complex', row({ prodFrac: 1 }))).toBe(4);
     expect(partsGaugeCode('reclaimer', undefined)).toBe(0);
-    // The rig: winch on a target (4), ore bin half full (2 × 5).
-    expect(partsGaugeCode('deep_core_rig', row({ miningTargetId: 7, minerals: 3000 }))).toBe(4 + 2 * (GAUGE_CELLS + 1));
-    expect(partsGaugeCode('deep_core_rig', row({ minerals: 6000 }))).toBe(4 * (GAUGE_CELLS + 1));
+    // The rig: its one gauge is the ore bin (half full: 2 cells).
+    expect(partsGaugeCode('deep_core_rig', row({ miningTargetId: 7, minerals: 3000 }))).toBe(2);
+    expect(partsGaugeCode('deep_core_rig', row({ minerals: 6000 }))).toBe(GAUGE_CELLS);
   });
 
   it('draws one lit cell (amber + hot core) per cell, inside its window', () => {
@@ -50,8 +50,8 @@ describe('structure parts gauges (A-heavy)', () => {
     drawPartsGauges(empty, 0, 'miner');
     expect(fills(empty).length).toBe(0);
     const rig = new GraphicsContext();
-    drawPartsGauges(rig, 4 + 1 * (GAUGE_CELLS + 1), 'deep_core_rig');
-    expect(fills(rig).length).toBe(2 * (4 + 1));
+    drawPartsGauges(rig, 2, 'deep_core_rig');
+    expect(fills(rig).length).toBe(2 * 2);
   });
 
   it('the hook table carries the gauges; the reclaimer keeps its work glow, scaled', () => {

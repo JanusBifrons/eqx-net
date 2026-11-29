@@ -5,10 +5,8 @@
  * body-status overlay (`BodyStatusHook`, structureSocketNubs.ts), so a level
  * change redraws one cached overlay context, never the bake.
  *
- *  - miner: the chunk bin, `minerals` / its `storageCapacity`;
- *  - deep core rig: the winch house (lit while it has a mining target) and
- *    the ore bin, `minerals` / its `storageCapacity`;
- *  - reclaimer, assembly plant (three stock bars), ore complex (its bins):
+ *  - miner, deep core rig: the ore bin, `minerals` / its `storageCapacity`;
+ *  - reclaimer, assembly plant (its level gauge), ore complex (its gauge):
  *    the loaded cycle, `prodFrac`.
  *
  * Unbuilt: dark. The gauge windows are read once per kind by rerunning the
@@ -70,13 +68,12 @@ const binFrac = (kind: StructureKindId, st: StructureRenderState): number => {
   return cap > 0 ? (st.minerals ?? 0) / cap : 0;
 };
 
-/** The gauge code for a row: lit cells of window group A, plus group B
- *  (the rig's ore bin) times `GAUGE_CELLS + 1`. 0 = dark (or unbuilt). */
+/** The gauge code for a row: its lit cells. 0 = dark (or unbuilt). */
 export function partsGaugeCode(kind: StructureKindId, st: StructureRenderState | undefined): number {
   if (st === undefined || !st.built) return 0;
   switch (kind) {
-    case 'miner': return cellsOf(binFrac(kind, st));
-    case 'deep_core_rig': return (st.miningTargetId !== undefined ? GAUGE_CELLS : 0) + (GAUGE_CELLS + 1) * cellsOf(binFrac(kind, st));
+    case 'miner':
+    case 'deep_core_rig': return cellsOf(binFrac(kind, st));
     case 'reclaimer':
     case 'assembly_plant':
     case 'ore_processing_complex': return cellsOf(st.prodFrac ?? 0);
@@ -106,9 +103,7 @@ function lightWindow(g: GraphicsContext, w: GaugeWindow, n: number): void {
 export function drawPartsGauges(g: GraphicsContext, code: number, kind: StructureKindId): void {
   if (code === 0) return;
   const wins = partsGaugeWindows(kind);
-  const a = code % (GAUGE_CELLS + 1), b = Math.floor(code / (GAUGE_CELLS + 1));
-  // The rig: window 0 is the winch house, the rest its ore bin.
-  for (let i = 0; i < wins.length; i++) lightWindow(g, wins[i]!, kind === 'deep_core_rig' && i > 0 ? b : a);
+  for (let i = 0; i < wins.length; i++) lightWindow(g, wins[i]!, code);
 }
 
 /** A kind's hook with its gauges added (or a gauge-only hook). */
