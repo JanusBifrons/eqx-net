@@ -375,6 +375,9 @@ convoy director reads live rooms first, then the stand-ins
 - A dock trade is the same one-group function the live room runs
   (`tradeTransferOver` in [tradeNetwork.ts](../../src/server/cargo/tradeNetwork.ts)),
   over records rebuilt from the HoldStore rows. The rows stay the authority.
+- Planning sees cold bases too (C10a-3): `collect` walks the merged map, and a
+  stand-in's `npcBaseTrade` is the live view with stock read from the rows, so
+  regional prices do not flatten when every sector is unloaded.
 - An overflow drop is a pod row in the sector; the rebuilt room spawns it
   (`LootSubsystem.restore`).
 - The stand-in retires when a rebuild starts (`sectorBuildStarting`), before the
