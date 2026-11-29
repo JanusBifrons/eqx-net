@@ -8,6 +8,7 @@ import { SectorRoom } from '../SectorRoom.js';
 import { SCENARIO, STRUCTURE_SCENARIO_POSES, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
 import { laidPose } from '../prebuiltPoses.js';
 import { RADAR_SANDBOX_PREBUILT } from '../radarSandboxLayout.js';
+import { buildStructureLattice, latticeExtent } from '../../../core/structures/structureLattice.js';
 
 /** Registers this group's rooms. Called from `index.ts` inside the
  *  `shouldRegisterTestRooms()` gate; `define` order is the order here. */
@@ -58,18 +59,19 @@ export function defineScenarioRooms(gameServer: Server): void {
     })
     .filterBy(['testId']);
   // Structure SCALE (plan soft-leaping-truffle v2, A0): a citadel-size, rule-valid
-  // structure lattice (448 structures incl. a 48-pylon fence, all built +
-  // powered, owner 'scenario'). For scale measurement, perf arms and showcases.
-  // Spawn sits south of the fence (fence half-extent 2300).
+  // fenced deck base (270 buildings: 442 structures with its plate anchors and
+  // fence, all built + powered, owner 'scenario'). For scale measurement, perf
+  // arms and showcases. Spawn sits south of the laid deck.
+  const SCALE_GRID = { n: 270, seed: 7, fence: true };
   gameServer
     .define('structure-scale-test', SectorRoom, {
       testMode: true,
       droneCount: 0,
       asteroidConfig: [],
       peacefulDrones: true,
-      scaleGrid: { n: 400, seed: 7, fence: true },
+      scaleGrid: SCALE_GRID,
       defaultSpawnX: 0,
-      defaultSpawnY: -2900,
+      defaultSpawnY: latticeExtent(buildStructureLattice(SCALE_GRID)).y0 - 800,
       maxClients: 8,
     })
     .filterBy(['testId']);
