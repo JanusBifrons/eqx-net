@@ -233,6 +233,9 @@ export const PERF_SCENES: readonly PerfScene[] = [
     id: 'teleport-raid',
     title: '40 ships warp in beside an NPC citadel at t = 5 s',
     room: {
+      // Deck only: the citadel is laid whole on its hex deck (without the flag
+      // only 25 of its pieces place).
+      deck: true,
       droneCount: 0,
       asteroidConfig: [],
       sectorFeatures: [],
