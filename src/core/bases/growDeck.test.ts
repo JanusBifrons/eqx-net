@@ -120,12 +120,12 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
 
 describe('growBase deck option (base platforms 23)', () => {
   it('bumps the growth version', () => {
-    expect(BASE_GROWTH_VERSION).toBe(31);
+    expect(BASE_GROWTH_VERSION).toBe(32);
   });
 
   it('flag off: output byte-identical to before the slice (default and explicit false)', () => {
     // Fingerprints taken on the spike tip before slice 23.
-    const before = ['4abd10c7', '1522edb2', '6c54e18d', '8cb6fbf3', 'a8b8833e']; // re-taken at S9 (no Capital pad)
+    const before = ['fc65619a', 'aaa5c552', '6c54e18d', '8cb6fbf3', 'a8b8833e']; // re-taken at S4 (rows use the real footprint box)
     const plain = CASES.map(([t, r, f, s]) => fnv(JSON.stringify(growBase(profile(t, r, f), s, [...FEATURES]))));
     const off = CASES.map(([t, r, f, s]) => fnv(JSON.stringify(growBase(profile(t, r, f), s, [...FEATURES], { deck: false }))));
     expect(plain).toEqual(before);

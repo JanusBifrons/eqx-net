@@ -74,8 +74,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  27→28 (base platforms 32): a fenced deck base joins its gate roads into one road network inside the ring (`growDeckRoads.ts`).
  *  28→29 (base platforms 34): roads take no cable (no anchor link); placements unchanged.
  *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
- *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first. */
-export const BASE_GROWTH_VERSION = 31;
+ *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
+ *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot. */
+export const BASE_GROWTH_VERSION = 32;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
@@ -105,6 +106,13 @@ const GATE_CLEAR = getStructureKind('shield_gate').footprint.w / 2 - getStructur
 
 const CONN = getStructureKind('connector');
 const CONN_HALF = CONN.footprint.h / 2;
+
+/** A kind's real footprint box (`structureHalfExtents`, what placement tests):
+ *  a live option-B kind's parts box, bigger than its catalogue `footprint`. */
+function realBox(kind: StructureKindId): { w: number; h: number } {
+  const { hw, hh } = structureHalfExtents(kind, 0);
+  return { w: 2 * hw, h: 2 * hh };
+}
 
 /** What a structure costs a generated base (minerals-equivalent). */
 export function generatedCost(kind: StructureKindId): number {
@@ -379,7 +387,7 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
 
   // Fill leaf slots, biggest first (they need the room), nearest rows first.
   const queue = [...normal].sort((a, b) => {
-    const fa = getStructureKind(a.kind).footprint, fb = getStructureKind(b.kind).footprint;
+    const fa = realBox(a.kind), fb = realBox(b.kind);
     return fb.w * fb.h - fa.w * fa.h;
   });
   const used = new Set<string>();
@@ -399,7 +407,7 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
             const key = `${c}:${side}`;
             if (used.has(key)) continue;
             const conn = B.placements[c]!;
-            const fp = getStructureKind(w.kind).footprint;
+            const fp = realBox(w.kind);
             if (profile.fenced && fp.w > PITCH_X - GAP && Math.abs(conn.x) === cols * PITCH_X && cols > 2) continue; // a leaf wider than a column (a Solar) stays off a big fenced base's end columns: it would widen the fence
             const p: GrownPlacement = { kind: w.kind, x: conn.x, y: conn.y + side * (CONN_HALF + GAP + fp.h / 2) };
             // An arc-limited gun (unfenced base) faces away from the Capital.
@@ -438,7 +446,7 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
     if (!addRow(top)) continue;
     rowOrder.push(top);
     const spine = spineAt.get(top)!;
-    const fp = getStructureKind(w.kind).footprint;
+    const fp = realBox(w.kind);
     // Its own short spine extension (relays past the link range), then the huge kind beyond it.
     const ext = B.reachOut(spine, reach);
     if (ext < 0) continue;
@@ -540,7 +548,7 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
       if (hubs.length >= hubsNeeded) break;
     }
     const byArea = [...posts].sort((a, b) => {
-      const fa = getStructureKind(a.kind).footprint, fb = getStructureKind(b.kind).footprint;
+      const fa = realBox(a.kind), fb = realBox(b.kind);
       return fb.w * fb.h - fa.w * fa.h;
     });
     const seated = new Array<boolean>(byArea.length).fill(false);
