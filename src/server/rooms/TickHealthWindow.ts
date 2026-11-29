@@ -86,6 +86,18 @@ export class TickHealthWindow implements ClosedRoomWindow {
     this.sink.poll(tickStartMs);
   }
 
+  /** Ticks resume after a pause (sector sleep): drop the open window so the
+   *  gap is neither a stall nor a slow window. */
+  resume(): void {
+    this.windowStartMs = Number.NaN;
+    this.lastTickStartMs = Number.NaN;
+    this.ticks = 0;
+    this.workMs = 0;
+    this.maxTickMs = 0;
+    this.maxGapMs = 0;
+    this.overBudgetTicks = 0;
+  }
+
   private close(nowMs: number, nextBucket: number): void {
     this.elapsedMs = nowMs - this.windowStartMs;
     this.ticksPerS = this.elapsedMs > 0 ? (this.ticks * MS_PER_S) / this.elapsedMs : 0;

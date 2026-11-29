@@ -42,10 +42,13 @@ const d = HEX_DIRS[2]!;
 const p = deckHexCentreInto(d.q, d.r, { x: 0, y: 0 });
 const A = pose('solar', p.x, p.y), B = pose('connector', 0, 0);
 
+// A cable across open space: two solars off any plate (not a deck link).
+const OA = pose('solar', 0, 0), OB = pose('solar', 300, 0);
+
+/** `deck` = the seam link A–B; false = the open-space link OA–OB. */
 function cable(deck: boolean) {
   const cache = new LinkCableCache();
-  cache.deck = deck;
-  return cache.get(1, A, CABLE_NO_SOCKET, B, CABLE_NO_SOCKET);
+  return deck ? cache.get(1, A, CABLE_NO_SOCKET, B, CABLE_NO_SOCKET) : cache.get(1, OA, CABLE_NO_SOCKET, OB, CABLE_NO_SOCKET);
 }
 function body(deck: boolean, scale: number): FakePath {
   const f = new FakePath();
@@ -82,13 +85,11 @@ describe('deck seam cables zoomed out (smoke-test bug: swollen cables)', () => {
   it('a plate-to-plate link (connector to connector) is a seam cable too', () => {
     const q = plateCentreWorldInto(1, 0, { x: 0, y: 0 });
     const cache = new LinkCableCache();
-    cache.deck = true;
     expect(cache.get(2, B, CABLE_NO_SOCKET, pose('connector', q.x, q.y), CABLE_NO_SOCKET).seam).toBe(true);
-    cache.deck = false;
-    expect(cache.get(2, B, CABLE_NO_SOCKET, pose('connector', q.x, q.y), CABLE_NO_SOCKET).seam).toBe(false);
   });
 
-  it('a cable off a deck keeps its screen floor (unchanged)', () => {
+  it('a cable across open space (no deck link) keeps its screen floor (unchanged)', () => {
+    expect(cable(false).seam).toBe(false);
     expect(body(false, 0.04).widest).toBeGreaterThan(body(false, 1).widest * 2);
   });
 });

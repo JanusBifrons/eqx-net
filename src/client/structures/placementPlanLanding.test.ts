@@ -14,7 +14,8 @@ const mirror = {
   ships: new Map([['p1', { x: 0, y: 0, angle: 0 }]]),
   structures: new Map<number, unknown>(),
   swarm: new Map<number, unknown>(),
-  pendingPlacementPreview: null,
+  // Every room is a deck room: the batch check reads p1's plate (0, 0) off the preview.
+  pendingPlacementPreview: { kind: 'solar', x: 0, y: 0, angle: 0, deckOwner: 'p1', deckPlates: [0, 0] },
 };
 vi.mock('../net/clientSingleton.js', () => ({
   getGameClient: () => ({
@@ -53,15 +54,15 @@ beforeEach(() => {
   setPlacementRotationDeg(0);
   setPlacementMirror(false);
   useUIStore.setState({
-    buildMode: true, placementKind: 'solar', deck: false, packedStock: null, currentSectorKey: null, freeBuilds: false,
+    buildMode: true, placementKind: 'solar', packedStock: null, currentSectorKey: null, freeBuilds: false,
   });
 });
 
 describe('planned ghosts after Build lands', () => {
   it('stay drawn after the placed reply until every building is in the mirror and renderable', () => {
     land(1); // an older building already there
-    place('solar', 100, 0);
-    place('battery', 950, 0);
+    place('solar', 1300, 0);
+    place('battery', 650, 1126);
     expect(buildPlacementPlan()).toBe(true);
     onPlaceStructuresPlaced(lastBatchId());
     stepPlacementPlan(1000);
@@ -78,7 +79,7 @@ describe('planned ghosts after Build lands', () => {
   });
 
   it('drops at once when the snapshot came first', () => {
-    place('solar', 100, 0);
+    place('solar', 1300, 0);
     buildPlacementPlan();
     land(1);
     onPlaceStructuresPlaced(lastBatchId());
@@ -86,7 +87,7 @@ describe('planned ghosts after Build lands', () => {
   });
 
   it('drops on the timeout when the buildings never show', () => {
-    place('solar', 100, 0);
+    place('solar', 1300, 0);
     buildPlacementPlan();
     onPlaceStructuresPlaced(lastBatchId());
     stepPlacementPlan(1000);
@@ -96,24 +97,24 @@ describe('planned ghosts after Build lands', () => {
   });
 
   it('nothing new is planned while the sent plan is landing', () => {
-    place('solar', 100, 0);
+    place('solar', 1300, 0);
     buildPlacementPlan();
     onPlaceStructuresPlaced(lastBatchId());
-    expect(place('battery', 950, 0)).toBe(false);
+    expect(place('battery', 650, 1126)).toBe(false);
   });
 });
 
 describe('the ghost held on the last planned spot after Build', () => {
   it('stays held (not red) on its own new building, until it moves', () => {
-    expect(place('solar', 100, 0)).toBe(true);
-    expect(isHeldOnPlanned('solar', 100, 0)).toBe(true);
+    expect(place('solar', 1300, 0)).toBe(true);
+    expect(isHeldOnPlanned('solar', 1300, 0)).toBe(true);
     buildPlacementPlan();
     onPlaceStructuresPlaced(lastBatchId());
     land(1);
     stepPlacementPlan(1000);
     expect(getPlacementPlanCount()).toBe(0);
-    expect(isHeldOnPlanned('solar', 100, 0)).toBe(true);
-    expect(isHeldOnPlanned('solar', 140, 0)).toBe(false); // moved: the hold ends for good
-    expect(isHeldOnPlanned('solar', 100, 0)).toBe(false);
+    expect(isHeldOnPlanned('solar', 1300, 0)).toBe(true);
+    expect(isHeldOnPlanned('solar', 1340, 0)).toBe(false); // moved: the hold ends for good
+    expect(isHeldOnPlanned('solar', 1300, 0)).toBe(false);
   });
 });

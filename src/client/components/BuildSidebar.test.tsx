@@ -60,9 +60,11 @@ describe('BuildSidebar', () => {
     // In a sector with a stock reply and no packed Capital, the Capital locks.
     useUIStore.setState({ packedStock: {} });
     const { onPick } = renderSidebar();
+    fireEvent.click(screen.getByTestId('build-cat-core'));
     expect(screen.getByTestId('build-capital')).toHaveAttribute('data-locked', '1');
     fireEvent.click(tileButton('build-capital'));
     expect(onPick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('build-cat-deck'));
     fireEvent.click(tileButton('build-connector'));
     expect(onPick).toHaveBeenCalledWith('connector');
   });
@@ -70,6 +72,7 @@ describe('BuildSidebar', () => {
   it('a free-build room (sandbox) never locks the Capital', () => {
     useUIStore.setState({ packedStock: {}, freeBuilds: true });
     const { onPick } = renderSidebar();
+    fireEvent.click(screen.getByTestId('build-cat-core'));
     expect(screen.getByTestId('build-capital')).toHaveAttribute('data-locked', '0');
     fireEvent.click(tileButton('build-capital'));
     expect(onPick).toHaveBeenCalledWith('capital');
@@ -79,6 +82,7 @@ describe('BuildSidebar', () => {
   it('tiles show the packed count', () => {
     useUIStore.setState({ packedStock: { 'structure:capital': 2 } });
     renderSidebar();
+    fireEvent.click(screen.getByTestId('build-cat-core'));
     expect(screen.getByTestId('build-capital')).toHaveAttribute('data-locked', '0');
     expect(screen.getByTestId('build-capital').textContent).toContain('×2');
   });
@@ -96,7 +100,7 @@ describe('BuildSidebar', () => {
     expect(buildKindPower('miner')).toBeLessThan(0);
     expect(screen.getByTestId('build-miner').querySelector('[data-testid="build-power-chip"]')!.textContent)
       .toBe(`⚡ −${-buildKindPower('miner')}`);
-    fireEvent.click(screen.getByTestId('build-cat-core'));
+    fireEvent.click(screen.getByTestId('build-cat-deck'));
     expect(buildKindPower('connector')).toBe(0);
     expect(screen.getByTestId('build-connector').querySelector('[data-testid="build-power-chip"]')).toBeNull();
   });
@@ -104,6 +108,7 @@ describe('BuildSidebar', () => {
   it('the details strip shows the hovered (mouse) or tapped kind: name, description, cost, power', () => {
     const { onPick } = renderSidebar();
     expect(screen.getByTestId('build-details').textContent).toContain('Hover or tap');
+    fireEvent.click(screen.getByTestId('build-cat-core'));
     fireEvent.pointerEnter(tileButton('build-territory_lock'), { pointerType: 'touch' });
     expect(screen.getByTestId('build-details')).not.toHaveAttribute('data-kind');
     fireEvent.pointerEnter(tileButton('build-territory_lock'), { pointerType: 'mouse' });
@@ -113,6 +118,7 @@ describe('BuildSidebar', () => {
     expect(details.textContent).toContain(k.displayName);
     expect(screen.getByTestId('build-details-desc').textContent).toBe(k.description);
     expect(screen.getByTestId('build-details-cost').textContent).toBe(`◆ ${k.constructionCost.toLocaleString('en-GB')}`);
+    fireEvent.click(screen.getByTestId('build-cat-deck'));
     fireEvent.click(tileButton('build-connector')); // a tap still picks, and shows it
     expect(onPick).toHaveBeenCalledWith('connector');
     expect(screen.getByTestId('build-details')).toHaveAttribute('data-kind', 'connector');
@@ -124,6 +130,7 @@ describe('BuildSidebar', () => {
   it('a locked tile says why (needs a packed crate), on the tile and in the details strip', () => {
     useUIStore.setState({ packedStock: {} });
     const { onPick } = renderSidebar();
+    fireEvent.click(screen.getByTestId('build-cat-core'));
     const cap = screen.getByTestId('build-capital');
     expect(cap.querySelector('[data-testid="hull-tile-lock"]')).not.toBeNull();
     expect(cap.textContent).toContain('Needs crate');
@@ -131,6 +138,7 @@ describe('BuildSidebar', () => {
     expect(onPick).not.toHaveBeenCalled();
     expect(screen.getByTestId('build-details-lock').textContent).toContain('Needs a packed Capital crate');
     // Unlocked kinds say nothing of the sort.
+    fireEvent.click(screen.getByTestId('build-cat-deck'));
     fireEvent.click(tileButton('build-connector'));
     expect(screen.queryByTestId('build-details-lock')).toBeNull();
   });
@@ -199,6 +207,7 @@ describe('BuildSidebar', () => {
   it('a crate kind with none packed still says ×0 packed in the details (it is why it locks)', () => {
     useUIStore.setState({ packedStock: {} });
     renderSidebar();
+    fireEvent.click(screen.getByTestId('build-cat-core'));
     fireEvent.click(tileButton('build-capital'));
     expect(screen.getByTestId('build-details-packed').textContent).toBe('×0 packed');
     expect(screen.getByTestId('build-capital').querySelector('[data-testid="hull-tile-badge"]')).toBeNull();

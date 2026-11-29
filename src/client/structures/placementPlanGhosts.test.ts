@@ -27,6 +27,12 @@ import {
 } from './placementPlan.js';
 import { resolvePlacementPreviewStatus, setPlacementMirror, setPlacementRotationDeg, type PlacementPreview } from './structurePlacementClient.js';
 import { setPlacementHeld } from './placementChosen.js';
+import { snapPlacementToDeck, type DeckSnap } from '../../core/structures/deckPlacement.js';
+
+/** Where the plan stores (kind, x, y, rot): the deck snap (every room is a deck room). */
+function snapped(kind: string, x: number, y: number, rot = 0): DeckSnap {
+  return snapPlacementToDeck(kind, x, y, { x: 0, y: 0, q: 0, r: 0, rhombus: -1, slot: 'small', rot: -1 }, rot);
+}
 
 function place(kind: 'solar' | 'battery', x: number, y: number): boolean {
   resetPlacementChosen();
@@ -40,19 +46,20 @@ beforeEach(() => {
   clearPlacementPlan();
   setPlacementRotationDeg(0);
   setPlacementMirror(false);
-  useUIStore.setState({ buildMode: true, placementKind: 'solar', deck: false, packedStock: null, currentSectorKey: null, freeBuilds: false });
+  useUIStore.setState({ buildMode: true, placementKind: 'solar', packedStock: null, currentSectorKey: null, freeBuilds: false });
 });
 
 describe('planned buildings reach the render preview', () => {
   it('writePreviewPlan: stride 5 (x, y, rot, kind index, mirror | refused flags), reused array', () => {
-    addPlannedPlacement('solar', 100, 0, 0, false, false);
-    addPlannedPlacement('battery', 600, 50, 90, true, false);
+    addPlannedPlacement('solar', 1300, 0, 0, false);
+    addPlannedPlacement('battery', 2600, 50, 90, true);
     markPlannedRefused(1);
     const out: { plan?: number[] } = {};
     writePreviewPlan(out);
+    const s = snapped('solar', 1300, 0), b = snapped('battery', 2600, 50, 90);
     expect(out.plan).toEqual([
-      100, 0, 0, structureKindToIndex('solar'), 0,
-      600, 50, 90, structureKindToIndex('battery'), PREVIEW_PLAN_MIRROR | PREVIEW_PLAN_REFUSED,
+      s.x, s.y, s.rot, structureKindToIndex('solar'), 0,
+      b.x, b.y, b.rot, structureKindToIndex('battery'), PREVIEW_PLAN_MIRROR | PREVIEW_PLAN_REFUSED,
     ]);
     expect(out.plan!.length).toBe(2 * PREVIEW_PLAN_STRIDE);
     const arr = out.plan;
@@ -63,8 +70,8 @@ describe('planned buildings reach the render preview', () => {
   });
 
   it('the live placement preview (the mirror\'s pendingPlacementPreview) carries the plan, structured-cloneable', () => {
-    addPlannedPlacement('solar', 100, 0, 0, false, false);
-    addPlannedPlacement('battery', 600, 0, 0, false, false);
+    addPlannedPlacement('solar', 1300, 0, 0, false);
+    addPlannedPlacement('battery', 2600, 0, 0, false);
     const out = { kind: 'solar', x: 0, y: 0, angle: 0 } as PlacementPreview;
     const status = resolvePlacementPreviewStatus('solar', { x: 0, y: 0, angle: 0 }, null, 0, 0, true, out);
     expect(status).toBe('active');
@@ -86,28 +93,29 @@ describe('a Place on a planned building removes it', () => {
   });
 
   it('removePlannedPlacement shifts later items and their refused flags; the freed record is reused cleanly', () => {
-    addPlannedPlacement('solar', 100, 0, 0, false, false);
-    addPlannedPlacement('battery', 600, 0, 0, false, false);
-    addPlannedPlacement('solar', 1100, 0, 0, false, false);
+    addPlannedPlacement('solar', 1300, 0, 0, false);
+    addPlannedPlacement('battery', 2600, 0, 0, false);
+    addPlannedPlacement('solar', 3900, 0, 0, false);
     markPlannedRefused(2);
     expect(removePlannedPlacement(0)).toBe(true);
     expect(getPlacementPlanCount()).toBe(2);
-    expect(plannedPlacementAt(0)).toMatchObject({ kind: 'battery', x: 600 });
-    expect(plannedPlacementAt(1)).toMatchObject({ kind: 'solar', x: 1100 });
+    const b = snapped('battery', 2600, 0), b2 = snapped('battery', 5200, 0);
+    expect(plannedPlacementAt(0)).toMatchObject({ kind: 'battery', x: b.x });
+    expect(plannedPlacementAt(1)).toMatchObject({ kind: 'solar', x: 3900 });
     expect(isPlannedPlacementRefused(1)).toBe(true);
     expect(isPlannedPlacementRefused(0)).toBe(false);
-    addPlannedPlacement('battery', 2000, 0, 0, false, false);
-    expect(plannedPlacements().map((p) => p.x)).toEqual([600, 1100, 2000]);
+    addPlannedPlacement('battery', 5200, 0, 0, false);
+    expect(plannedPlacements().map((p) => p.x)).toEqual([b.x, 3900, b2.x]);
     expect(isPlannedPlacementRefused(2)).toBe(false);
     expect(removePlannedPlacement(5)).toBe(false);
   });
 
   it('Place on a planned ghost removes that one instead of adding (placing goes on)', () => {
-    expect(place('solar', 100, 0)).toBe(true);
-    expect(place('solar', 2000, 0)).toBe(true);
+    expect(place('solar', 1300, 0)).toBe(true);
+    expect(place('solar', 2600, 0)).toBe(true);
     expect(getPlacementPlanCount()).toBe(2);
-    expect(place('solar', 100, 0)).toBe(true);
-    expect(plannedPlacements().map((p) => p.x)).toEqual([2000]);
+    expect(place('solar', 1300, 0)).toBe(true);
+    expect(plannedPlacements().map((p) => p.x)).toEqual([2600]);
     expect(useUIStore.getState().placementKind).toBe('solar');
   });
 
@@ -143,7 +151,7 @@ describe('a Place on a planned building removes it', () => {
   });
 
   it('the Place button stays enabled on a planned building (onPlanned), off it does not', () => {
-    addPlannedPlacement('solar', 100, 0, 0, false, false);
+    addPlannedPlacement('solar', 100, 0, 0, false);
     const fb = { placementChosenWorldX: 100, placementChosenWorldY: 0, placementStuck: true, placementPreviewRejection: 'overlap-structure' as const };
     writePlacementChosen(fb);
     expect(getPlacementOnPlanned()).toBe(true);

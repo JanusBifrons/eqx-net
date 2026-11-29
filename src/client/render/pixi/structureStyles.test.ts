@@ -135,7 +135,7 @@ describe('style C (shipyard brutalist, 1f)', () => {
   });
   it('bake key differs from today and from style A', () => {
     const job: BakeJob = { type: 'struct', id: 'capital', seed: 1, rot: 0 };
-    expect(bakeKey({ ...job, style: 'c' })).toBe('m:capital:1::Sc');
+    expect(bakeKey({ ...job, style: 'c' })).toBe('m:capital:1::Sc.f1'); // the live fortress's kind version
     expect(bakeKey({ ...job, style: 'c' })).not.toBe(bakeKey(job));
     expect(bakeKey({ ...job, style: 'c' })).not.toBe(bakeKey({ ...job, style: 'a' }));
   });

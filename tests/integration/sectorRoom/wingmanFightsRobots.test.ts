@@ -68,10 +68,14 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     const own = new Set(ids);
     let wingOnRobot = 0;
     let wingOnWing = 0;
+    let wingKillsWing = 0;
     r.applyDamage = (t, s, d, x, y) => {
       if (own.has(s) && robots.includes(t)) wingOnRobot++;
-      if (own.has(s) && own.has(t)) wingOnWing++;
+      const friendly = own.has(s) && own.has(t) && s !== t;
+      if (friendly) wingOnWing++;
+      const wasAlive = friendly && state.ships.get(t)?.alive === true;
       orig(t, s, d, x, y);
+      if (wasAlive && state.ships.get(t)?.alive !== true) wingKillsWing++;
     };
     // Where each wingman bolt starts, relative to the hull that fired it.
     const pipe = (room as unknown as { projectiles: { spawn: (o: string, x: number, y: number, ...rest: unknown[]) => void } }).projectiles;
@@ -88,9 +92,14 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
       origSpawn(o, x, y, ...rest);
     };
 
-    // The take: move the group north, then Hunt + Aggressive.
+    // The take: move the group north, then (once the Move is done) Hunt + Aggressive.
+    // Formations F3: a group Move forms up and travels at the slowest ship's
+    // pace, so a fixed 4 s wait handed Hunt to a group still spread on its
+    // way (CI: the cubes sighted it late, the fight began 500 u further out
+    // and the hunters split one-a-cube). Wait for the Move itself (15 s cap).
     client.send('fleet_order', { type: 'fleet_order', shipIds: ids, kind: 'move', x: 200, y: 700 });
     await harness.advance(4000);
+    for (let i = 0; i < 44 && ids.some((id) => internals.fleet.ordersOf(id)?.order?.kind === 'move'); i++) await harness.advance(250);
     internals.fleet.setMode(pid, ids, 'hunt');
     internals.fleet.setStance(pid, ids, 'aggressive');
 
@@ -106,7 +115,11 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     expect(worstOrigin, 'every wingman bolt leaves its own hull').toBeLessThan(150);
     expect({ robotsLeft: robotsLeft(), wingOnRobot, wingOnWing, alive }).toMatchObject({ robotsLeft: 0 });
     expect(wingOnRobot, 'the wingmen land their shots on the cubes').toBeGreaterThanOrEqual(20);
-    expect(wingOnWing, 'and never shoot each other').toBeLessThanOrEqual(5);
+    // Friendly hits are advisory (owner 2026-11-29: a feel thing; a tight
+    // wedge that gangs up will clip its own, that is the formation's
+    // trade-off). Printed, never gated; only a friendly KILL fails.
+    console.info(`[wingmanFightsRobots] advisory: ${wingOnWing} friendly hits`);
+    expect(wingKillsWing, 'the wingmen never blow each other up').toBe(0);
     expect(alive, 'five fighters beat three cubes (the NPC control loses 1; before the fix all 5 died)').toBeGreaterThanOrEqual(2);
   }, 120_000);
 

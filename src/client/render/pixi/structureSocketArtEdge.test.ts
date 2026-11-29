@@ -7,8 +7,8 @@ import { DEFAULT_STRUCT_STYLE } from '../art/artMode.js';
 import { socketArtEdges } from './structureSocketArtEdge.js';
 import { structureArtCoreScale } from './structurePartsArt.js';
 import { PART_FACE_SOCKET_KINDS } from '../../../shared-types/structureKinds/structureSockets.js';
+import { postSocketKind as postKind } from './structureSocketNubs.js';
 
-const postKind = (k: string): boolean => k === 'shield_gate' || k === 'shield_airlock';
 
 describe('socket studs vs the drawn style C edge', () => {
   it('prints the per-kind table', () => {

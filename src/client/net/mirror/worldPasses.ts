@@ -68,8 +68,8 @@ export function updateSpectatorPlacement(ctx: MirrorPassCtx, localId: string | n
       placementChosen.worldY,
     );
     // The next ghost right after Place: dim, no verdict, Place refused (held).
-    // Base platforms: the live ghost snaps to its deck slot on a deck room.
-    writePreviewDeck(ctx.placementPreviewScratch, useUIStore.getState().deck, ctx.plates, ctx.mirror.localPlayerId ?? null);
+    // Base platforms: the live ghost snaps to its deck slot (every room is a deck room).
+    writePreviewDeck(ctx.placementPreviewScratch, ctx.plates, ctx.mirror.localPlayerId ?? null);
     // Fence run: the whole run a click at the hovered corner would place.
     writePreviewHoverRun(ctx.placementPreviewScratch, ctx.mirror, status === 'active', placementChosen.worldX, placementChosen.worldY);
     setPlacementHeld(status === 'active' && ctx.placementPreviewScratch.held === true);

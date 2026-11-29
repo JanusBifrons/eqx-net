@@ -59,7 +59,7 @@ export interface LinkCable {
    *  with the world when zoomed out (no screen-pixel floor). */
   seam: boolean;
   // What the curve was flattened from (the cache's change check).
-  ax: number; ay: number; aa: number; ak: string; sa: number; ma: boolean; dk: boolean;
+  ax: number; ay: number; aa: number; ak: string; sa: number; ma: boolean;
   bx: number; by: number; ba: number; bk: string; sb: number; mb: boolean;
   gen: number;
   /** Slice 9: game ms this link's current run of flow started, and the
@@ -71,7 +71,7 @@ export interface LinkCable {
 export function makeLinkCable(): LinkCable {
   return {
     poly: new Float64Array(CABLE_CURVE_FLOATS), cum: new Float64Array(CABLE_POINTS), n: 0, len: 0, socketed: false, seam: false,
-    ax: NaN, ay: 0, aa: 0, ak: '', sa: CABLE_NO_SOCKET, ma: false, dk: false,
+    ax: NaN, ay: 0, aa: 0, ak: '', sa: CABLE_NO_SOCKET, ma: false,
     bx: 0, by: 0, ba: 0, bk: '', sb: CABLE_NO_SOCKET, mb: false, gen: 0,
     flowSince: 0, flowSeen: -Infinity,
   };
@@ -93,17 +93,19 @@ function measure(out: LinkCable): void {
 }
 
 /** Flatten the link a (socket `sa`) -> b (socket `sb`) into `out`, in Pixi
- *  space: core `flattenLinkCable` (game space, y up), y flipped. `deck`: the
- *  room's deck flag (a deck link is its seam path, base platforms slice 12). */
-export function fillLinkCable(out: LinkCable, a: GridNode, sa: number, b: GridNode, sb: number, deck = false): void {
-  flattenLinkCable(a, sa, b, sb, _world, _box, deck);
+ *  space: core `flattenLinkCable` (game space, y up), y flipped. Every room is
+ *  a deck room: a deck link is its seam path (base platforms slice 12); any
+ *  other link keeps its socket cable (so a lone art-lab structure off a
+ *  plate draws as before). */
+export function fillLinkCable(out: LinkCable, a: GridNode, sa: number, b: GridNode, sb: number): void {
+  flattenLinkCable(a, sa, b, sb, _world, _box, true);
   for (let i = 0; i < CABLE_POINTS; i++) {
     out.poly[i * 2] = _world[i * 2]!;
     out.poly[i * 2 + 1] = -_world[i * 2 + 1]!;
   }
   out.n = CABLE_POINTS;
   out.socketed = sa !== CABLE_NO_SOCKET && sb !== CABLE_NO_SOCKET;
-  out.seam = deck && deckLinkKind(a, b) !== DECK_LINK_NONE;
+  out.seam = deckLinkKind(a, b) !== DECK_LINK_NONE;
   measure(out);
 }
 
@@ -111,10 +113,10 @@ export function fillLinkCable(out: LinkCable, a: GridNode, sa: number, b: GridNo
  *  cables are on and it has a socket pair or is a deck link (its seam path),
  *  else the straight centre line from (`ax`, `ay`) (Pixi space). */
 export function fillPreviewCable(
-  out: LinkCable, cables: boolean, deck: boolean, ghost: GridNode, sa: number, node: GridNode, sb: number, ax: number, ay: number,
+  out: LinkCable, cables: boolean, ghost: GridNode, sa: number, node: GridNode, sb: number, ax: number, ay: number,
 ): void {
-  const seam = deck && deckLinkKind(ghost, node) !== DECK_LINK_NONE;
-  if (cables && (seam || (sa !== CABLE_NO_SOCKET && sb !== CABLE_NO_SOCKET))) fillLinkCable(out, ghost, sa, node, sb, deck);
+  const seam = deckLinkKind(ghost, node) !== DECK_LINK_NONE;
+  if (cables && (seam || (sa !== CABLE_NO_SOCKET && sb !== CABLE_NO_SOCKET))) fillLinkCable(out, ghost, sa, node, sb);
   else fillStraight(out, ax, ay, node.x, -node.y); // Pixi screen space is Y-down; world is Y-up.
 }
 
@@ -156,9 +158,7 @@ export class LinkCableCache {
   private gen = 0;
   private readonly nodeA = blankGridNode();
   private readonly nodeB = blankGridNode();
-  /** The room's deck flag (base platforms): deck links flatten to their seam path. */
-  deck = false;
-  /** Base platforms slice 30 (`?fenceLook=new`): on a deck, fence links draw
+  /** Base platforms slice 30 (`?fenceLook=new`): fence links draw
    *  as a shield beam (`connectorFenceBeam.ts`), not a cable. Set at init. */
   fenceBeams = false;
   /** Edge feel P2 mock-ups (`?edgeLook=a|b|c`): the fence beam's look; `off` = today. Set at init. */
@@ -168,8 +168,8 @@ export class LinkCableCache {
 
   get size(): number { return this.map.size; }
 
-  /** Does link a–b draw as a fence beam (the new look on, a deck, a fence link)? */
-  isFenceBeam(a: SwarmRenderState, b: SwarmRenderState): boolean { return this.fenceBeams && this.deck && isDeckFenceLink(a, b); }
+  /** Does link a–b draw as a fence beam (the new look on, a deck fence link)? */
+  isFenceBeam(a: SwarmRenderState, b: SwarmRenderState): boolean { return this.fenceBeams && isDeckFenceLink(a, b); }
 
   /** `ma` / `mb`: each end's build mirror (its structure row's `mirror`). */
   get(key: number, a: SwarmRenderState, sa: number, b: SwarmRenderState, sb: number, ma = false, mb = false): LinkCable {
@@ -183,9 +183,9 @@ export class LinkCableCache {
     c.gen = this.gen;
     const ak = a.shipKind ?? '', bk = b.shipKind ?? '';
     if (c.ax !== a.x || c.ay !== a.y || c.aa !== a.angle || c.ak !== ak || c.sa !== sa || c.ma !== ma
-      || c.bx !== b.x || c.by !== b.y || c.ba !== b.angle || c.bk !== bk || c.sb !== sb || c.mb !== mb || c.dk !== this.deck) {
-      fillLinkCable(c, endNode(a, ma, this.nodeA), sa, endNode(b, mb, this.nodeB), sb, this.deck);
-      c.ax = a.x; c.ay = a.y; c.aa = a.angle; c.ak = ak; c.sa = sa; c.ma = ma; c.dk = this.deck;
+      || c.bx !== b.x || c.by !== b.y || c.ba !== b.angle || c.bk !== bk || c.sb !== sb || c.mb !== mb) {
+      fillLinkCable(c, endNode(a, ma, this.nodeA), sa, endNode(b, mb, this.nodeB), sb);
+      c.ax = a.x; c.ay = a.y; c.aa = a.angle; c.ak = ak; c.sa = sa; c.ma = ma;
       c.bx = b.x; c.by = b.y; c.ba = b.angle; c.bk = bk; c.sb = sb; c.mb = mb;
       this.flattens++;
     }

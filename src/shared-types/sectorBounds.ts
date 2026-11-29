@@ -58,9 +58,16 @@ export function solarWorkerNameSuffix(): string {
   return SOLAR_SECTORS ? '' : ';solar=0';
 }
 
-/** Today's sector extent: with solar-system sectors on, the HOME pocket at
- *  the origin (the sector's bases, belts and spawns as they are today). */
-export const HOME_POCKET_HALF_EXTENT = SECTOR_BASE_HALF_EXTENT * SECTOR_SPACE_SCALE;
+/** With solar-system sectors on, the half extent of a pocket an NPC base
+ *  grows in (the HOME pocket at the origin, and the outer base pocket): deck
+ *  only 8, owner 2026-11-29 "more room per base". A deck base lays plates
+ *  ~3.4 km apart and a fenced one rings them and puts its guns on bastion
+ *  plates outside, so it comes out 7–19 km across; the old ±5 km pocket held
+ *  at most 4 plates. */
+export const DECK_BASE_POCKET_HALF_EXTENT = 12_500;
+/** Today's sector extent with solar-system sectors off; with them on, the
+ *  pocket an NPC base grows in (`DECK_BASE_POCKET_HALF_EXTENT`). */
+export const HOME_POCKET_HALF_EXTENT = (SOLAR_SECTORS ? DECK_BASE_POCKET_HALF_EXTENT : SECTOR_BASE_HALF_EXTENT) * SECTOR_SPACE_SCALE;
 export const SECTOR_PLAYABLE_HALF_EXTENT = SOLAR_SECTORS ? SOLAR_SECTOR_HALF_EXTENT : HOME_POCKET_HALF_EXTENT;
 
 /** A world-placement distance authored at 1x sector space, at the current scale. */

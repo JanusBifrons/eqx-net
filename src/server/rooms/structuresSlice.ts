@@ -57,7 +57,7 @@ import { effectiveStructureMaxHealth } from '../../core/leveling/structureLevel.
 import type { GameClock } from '../../core/clock/GameClock.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
-import type { StructureGridSubsystem } from '../structures/StructureGridSubsystem.js';
+import type { GridPulseResult, StructureGridSubsystem } from '../structures/StructureGridSubsystem.js';
 import type { ShieldWallManager } from '../structures/ShieldWallManager.js';
 import type { GateController } from '../structures/GateController.js';
 import type { TeleporterSubsystem } from '../structures/TeleporterSubsystem.js';
@@ -72,6 +72,7 @@ import type { ResearchLabSubsystem } from '../structures/ResearchLabSubsystem.js
 import type { StorageService } from '../cargo/StorageService.js';
 import type { MineFieldSubsystem } from '../structures/MineFieldSubsystem.js';
 import type { TurretTargeting } from './features/turretTargeting.js';
+import { PulseCatchUp } from './pulseCatchUp.js';
 
 /** What the sync reads from the room. Getters for fields the room assigns
  *  in `onCreate` (or reads through a getter of its own). */
@@ -303,6 +304,23 @@ export class StructuresSliceSync {
 
   // ── Structure grid pulse (structures plan, Phase 3) ──────────────────────
 
+  /** Grid pulses owed after a sleep (empty-sectors S4, `pulseCatchUp.ts`). */
+  readonly catchUp = new PulseCatchUp();
+
+  /** The simulation half of a pulse (no slice rebuild, no broadcast): the
+   *  part a sleep catch-up repeats. */
+  private simulatePulse(nowMs: number): GridPulseResult {
+    const h = this.h;
+    const result = h.structureGrid().pulse(nowMs);
+    // P2b — processors take inputs from and put outputs into network storage.
+    h.production().pulse();
+    // v4 T1 — teleporter pads unload arrivals and top up "keep loaded".
+    h.teleporters().pulse();
+    // Economy v2 W3 — powered Research Labs advance their jobs.
+    h.researchLabs().pulse();
+    return result;
+  }
+
   /** One 1 Hz grid heartbeat: pulse the logistics web, refresh the snapshot
    *  slice, and broadcast the discrete `grid_pulse` flash event. No-op (and no
    *  broadcast) when the sector has no structures. */
@@ -311,14 +329,11 @@ export class StructuresSliceSync {
     h.hostileActs().sweep(h.gameClock.now());
     if (h.patrols.count > 0) h.patrols.tick(h.gameClock.now());
     h.gateGuard.sweep(h.gameClock.now());
-    if (h.structureRegistry.size === 0) return;
-    const result = h.structureGrid().pulse(h.gameClock.now());
-    // P2b — processors take inputs from and put outputs into network storage.
-    h.production().pulse();
-    // v4 T1 — teleporter pads unload arrivals and top up "keep loaded".
-    h.teleporters().pulse();
-    // Economy v2 W3 — powered Research Labs advance their jobs.
-    h.researchLabs().pulse();
+    if (h.structureRegistry.size === 0) { this.catchUp.clear(); return; }
+    const now = h.gameClock.now();
+    // Empty-sectors S4: pulses missed while the sector slept, a chunk at a time.
+    for (let n = this.catchUp.take(); n > 0; n--) this.simulatePulse(now);
+    const result = this.simulatePulse(now);
     // Living World P1a-2 — persist storage payloads the pulse just changed
     // (mining / hauling / construction flows mutate the bank directly).
     h.storage().flushDirty();

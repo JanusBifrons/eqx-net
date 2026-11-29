@@ -9,9 +9,12 @@ import { StructurePlacementSubsystem } from './StructurePlacementSubsystem.js';
 import { StructureGridSubsystem } from './StructureGridSubsystem.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { PROD_STATE } from '../../shared-types/production.js';
+import { layDeckBase, siteHex } from './deckScene.testutil.js';
 
 const OWNER = 'player-1';
 
+/** A built, powered deck base: Capital → anchor relay → Solar + Gas Collector
+ *  on the site plate (`deckScene.testutil.ts`). */
 function gasBase() {
   const registry = new StructureRegistry();
   const health = new Map<string, number>();
@@ -38,15 +41,15 @@ function gasBase() {
     sectorHasNebula: () => nebula,
     depositGoods: (_rec, _good, n) => { deposits.push(n); return n; },
   });
-  placement.place(OWNER, 'capital', 0, 0, { rot: 180 });
-  const relay = placement.place(OWNER, 'connector', 0, 380)!;
+  const { anchors: [relay] } = layDeckBase(registry, placement.place.bind(placement), OWNER) as { capital: string; anchors: [string] };
   const r = registry.get(relay)!;
   r.isConstructed = true;
   r.constructionProgress = r.constructionCost;
   health.set(relay, getStructureKind('connector').maxHealth);
   registry.topologyDirty = true;
-  placement.place(OWNER, 'solar', 450, 500);
-  const gas = placement.place(OWNER, 'gas_collector', -250, 450)!;
+  const solarAt = siteHex(2), gasAt = siteHex(0);
+  placement.place(OWNER, 'solar', solarAt.x, solarAt.y);
+  const gas = placement.place(OWNER, 'gas_collector', gasAt.x, gasAt.y)!;
   let now = 0;
   const pulse = () => grid.pulse(now += 1000);
   for (let i = 0; i < 120; i++) pulse();

@@ -23,8 +23,8 @@ function mirrorFor(kind: string, placed: Placed[], angle = 0): RenderMirror {
     structures.set(p.id, { mirror: false } as unknown as StructureRenderState);
   }
   return {
-    swarm, structures, deckPlates: { version: 1, count: 1, ij: new Int32Array([0, 0]), deck: true },
-    pendingPlacementPreview: { kind, x: 0, y: 0, angle, deck: true, deckOwner: 'me', deckPlates: [0, 0] },
+    swarm, structures, deckPlates: { version: 1, count: 1, ij: new Int32Array([0, 0]) },
+    pendingPlacementPreview: { kind, x: 0, y: 0, angle, deckOwner: 'me', deckPlates: [0, 0] },
   } as unknown as RenderMirror;
 }
 
@@ -121,16 +121,12 @@ describe('build-slot outlines', () => {
     expect(spy).toHaveBeenCalledTimes(3);
   });
 
-  it('hidden off a deck room, for the pending (sent) ghost and with no preview', () => {
+  it('hidden for the pending (sent) ghost and with no preview', () => {
     const o = new BuildSlotOutlines(new Container());
     const m = mirrorFor('reactor', []);
     o.update(m.pendingPlacementPreview, m);
     expect(o.gfx.visible).toBe(true);
     m.pendingPlacementPreview!.pending = true;
-    o.update(m.pendingPlacementPreview, m);
-    expect(o.gfx.visible).toBe(false);
-    m.pendingPlacementPreview!.pending = false;
-    m.pendingPlacementPreview!.deck = false;
     o.update(m.pendingPlacementPreview, m);
     expect(o.gfx.visible).toBe(false);
     o.update(undefined, m);

@@ -15,6 +15,9 @@
 import type { Shot, ShotContext } from '../types.js';
 import { allGroupsManual, lockAhead, sendRoom } from './_helpers.js';
 import { COASTAL_LINE, GARRISON_EXTENT } from '../../src/server/rooms/showcaseRooms.js';
+import {
+  COASTAL_AA_POSES, COASTAL_DRONES, COASTAL_DUEL_DRONES, COASTAL_DUEL_POSES,
+} from '../../src/server/rooms/showcaseDefenceLayouts.js';
 
 const PARAMS = { shipKind: 'fighter', art: 'machined', fx: 'new', initialHull: 1_000_000, noselfdmg: 1 } as const;
 
@@ -35,8 +38,18 @@ async function structuresIn(ctx: ShotContext, n: number): Promise<void> {
 
 const reload = (ctx: ShotContext): Promise<void> => sendRoom(ctx, 'test_reload_turrets', { type: 'test_reload_turrets' });
 
-/** World x of a battery in the line. */
-const lineX = (kind: string): number => COASTAL_LINE.find((g) => g.kind === kind)!.x;
+/** World point of a battery on the range (deck only s6: on its bastion). */
+const lineAt = (kind: string): { x: number; y: number } => COASTAL_LINE.find((g) => g.kind === kind)!;
+/** Mid-point of the guns among `poses`. */
+function gunsMid(poses: ReadonlyArray<{ kind: string; x: number; y: number }>, kinds: readonly string[]): { x: number; y: number } {
+  const g = poses.filter((p) => kinds.includes(p.kind));
+  return { x: g.reduce((a, p) => a + p.x, 0) / g.length, y: g.reduce((a, p) => a + p.y, 0) / g.length };
+}
+const RANGE_MID = gunsMid([...COASTAL_LINE, ...COASTAL_DRONES], [...COASTAL_LINE.map((g) => g.kind), ...COASTAL_DRONES.map((d) => d.kind)]);
+const AA_GUNS = gunsMid(COASTAL_AA_POSES, ['aa_quad_40mm', 'dp_mount_5in']);
+const DUEL_GUNS = gunsMid(COASTAL_DUEL_POSES, ['coastal_casemate_8in', 'coastal_turret_11in', 'coastal_barbette_16in']);
+const DUEL_WIDE = gunsMid([DUEL_GUNS, COASTAL_DUEL_DRONES[0]!].map((p) => ({ kind: 'm', ...p })), ['m']);
+const RANGE_BS = COASTAL_DRONES.find((d) => d.kind === 'battleship')!;
 
 /**
  * The catalogue: a dolly along the line from the quad AA to the 80 cm siege
@@ -64,18 +77,17 @@ export const coastalCatalogue: Shot = {
   async run(ctx) {
     const start = Date.now();
     const k = ctx.viewport.width / 1920;
-    const y = 150;
     await ctx.cinema.play([{
       atMs: 0, smoothMs: 0, shot: {
         kind: 'path', easing: 'linear', keys: [
-          { t: 0, x: lineX('aa_quad_40mm') + 200, y, zoom: 0.62 * k },
-          { t: 4000, x: lineX('dp_mount_5in'), y, zoom: 0.58 * k },
-          { t: 8000, x: lineX('coastal_casemate_8in'), y, zoom: 0.5 * k },
-          { t: 12_500, x: lineX('coastal_turret_11in'), y, zoom: 0.46 * k },
-          { t: 17_000, x: lineX('coastal_barbette_16in'), y, zoom: 0.42 * k },
-          { t: 21_500, x: lineX('coastal_lindemann'), y, zoom: 0.4 * k },
-          { t: 25_500, x: lineX('siege_gun_80cm'), y, zoom: 0.38 * k },
-          { t: 29_000, x: 0, y: 2300, zoom: 0.15 * k },
+          { t: 0, ...lineAt('aa_quad_40mm'), zoom: 0.62 * k },
+          { t: 4000, ...lineAt('dp_mount_5in'), zoom: 0.58 * k },
+          { t: 8000, ...lineAt('coastal_casemate_8in'), zoom: 0.5 * k },
+          { t: 12_500, ...lineAt('coastal_turret_11in'), zoom: 0.46 * k },
+          { t: 17_000, ...lineAt('coastal_barbette_16in'), zoom: 0.42 * k },
+          { t: 21_500, ...lineAt('coastal_lindemann'), zoom: 0.4 * k },
+          { t: 25_500, ...lineAt('siege_gun_80cm'), zoom: 0.38 * k },
+          { t: 29_000, ...RANGE_MID, zoom: 0.15 * k },
         ],
       },
     }]);
@@ -114,8 +126,8 @@ export const coastalAa: Shot = {
   async run(ctx) {
     const k = ctx.viewport.width / 1920;
     await ctx.cinema.play([
-      { atMs: 0, smoothMs: 0, shot: { kind: 'hold', x: 0, y: 700, zoom: 0.42 * k } },
-      { atMs: 11_000, smoothMs: 2500, shot: { kind: 'hold', x: -300, y: 0, zoom: 0.85 * k } },
+      { atMs: 0, smoothMs: 0, shot: { kind: 'hold', ...AA_GUNS, zoom: 0.42 * k } },
+      { atMs: 11_000, smoothMs: 2500, shot: { kind: 'hold', ...AA_GUNS, zoom: 0.85 * k } },
     ]);
     await ctx.sleep(23_500);
   },
@@ -161,8 +173,8 @@ export const coastalDuel: Shot = {
       return found === null ? null : `swarm-${found}`;
     });
     await ctx.cinema.play([
-      { atMs: 0, smoothMs: 0, shot: { kind: 'hold', x: 0, y: 2300, zoom: 0.13 * k } },
-      { atMs: 11_000, smoothMs: 2200, shot: { kind: 'hold', x: 0, y: 200, zoom: 0.42 * k } },
+      { atMs: 0, smoothMs: 0, shot: { kind: 'hold', ...DUEL_WIDE, zoom: 0.13 * k } },
+      { atMs: 11_000, smoothMs: 2200, shot: { kind: 'hold', ...DUEL_GUNS, zoom: 0.42 * k } },
       ...(bs ? [{ atMs: 22_000, smoothMs: 2500, shot: { kind: 'track' as const, target: bs, zoom: 0.17 * k, offsetY: -1200 } }] : []),
     ]);
     await ctx.sleep(Math.max(0, 33_800 - (Date.now() - t0)));
@@ -193,9 +205,9 @@ export const coastalSuperGuns: Shot = {
   },
   async run(ctx) {
     const k = ctx.viewport.width / 1920;
-    const gx = (lineX('coastal_lindemann') + lineX('siege_gun_80cm')) / 2;
+    const g = gunsMid(COASTAL_LINE, ['coastal_lindemann', 'siege_gun_80cm']);
     const salvo = async (): Promise<void> => {
-      await ctx.cinema.play([{ atMs: 0, smoothMs: 1200, shot: { kind: 'hold', x: gx, y: 200, zoom: 0.55 * k } }]);
+      await ctx.cinema.play([{ atMs: 0, smoothMs: 1200, shot: { kind: 'hold', ...g, zoom: 0.55 * k } }]);
       await ctx.sleep(1800);
       await reload(ctx);
       await ctx.sleep(500);
@@ -203,9 +215,9 @@ export const coastalSuperGuns: Shot = {
       await ctx.cinema.play([{
         atMs: 0, smoothMs: 0, shot: {
           kind: 'path', keys: [
-            { t: 0, x: gx, y: 200, zoom: 0.55 * k },
-            { t: 2600, x: 1900, y: 3600, zoom: 0.3 * k },
-            { t: 3800, x: 1900, y: 4800, zoom: 0.32 * k },
+            { t: 0, ...g, zoom: 0.55 * k },
+            { t: 2600, x: (g.x + RANGE_BS.x * 3) / 4, y: (g.y + RANGE_BS.y * 3) / 4, zoom: 0.3 * k },
+            { t: 3800, x: RANGE_BS.x, y: RANGE_BS.y, zoom: 0.32 * k },
           ],
         },
       }]);
