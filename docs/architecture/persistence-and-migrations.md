@@ -102,8 +102,14 @@ the sink in Phase 7 but never called. Sub-phase A activates it:
 - **Hydration on `onCreate`**: query the most recent row for this
   `sectorKey`, run it through `parseSnapshot`. If schema mismatches or
   the row is older than 24 h (`SNAPSHOT_STALENESS_MS`), discard and
-  fresh-spawn from config. Otherwise restore asteroid swarm health for entities
-  whose IDs are still in the registry; RECONSTRUCT each persisted structure
+  fresh-spawn from config. Otherwise restore asteroid swarm health (and a mined
+  roster rock's ore left, `resources`) for entities whose IDs are still in the
+  registry. Cold sectors C5b: a save stamped `rosterRocksComplete` lists every
+  roster rock (seeded, not a cut-field rock) alive at save time, so hydrate
+  evicts a seeded one it lacks, quietly (`evictRock`): it broke, and its pieces
+  restore as a wreck lineage, so re-seeding it would mint its ore twice. An old
+  save without the stamp re-seeds missing rocks as before. Lock:
+  `SectorPersistence.rocks.test.ts`. RECONSTRUCT each persisted structure
   (re-place via `structurePlacement.place`, restore construction/minerals/power/
   health, then one grid pulse re-forms the web); RECONSTRUCT each scrap piece
   (re-derive collider, `swarmSpawner.spawnScrap`, seed health); and RECONSTRUCT
