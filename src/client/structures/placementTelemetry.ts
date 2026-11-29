@@ -82,7 +82,7 @@ export function buildGhostLine(
   const owner = preview.deckOwner;
   let onOwnPlate: boolean | null = null;
   let mainVerdict: PlacementRejection | null | 'n/a' = 'n/a';
-  if (preview.deck === true && owner !== undefined) {
+  if (owner !== undefined) {
     plateList.set(owner, plates);
     deckCtx.owner = owner;
     onOwnPlate = plateList.plateAtWorld(owner, gx, gy);
@@ -91,7 +91,7 @@ export function buildGhostLine(
     pose.kind = preview.kind; pose.x = gx; pose.y = gy; pose.angle = preview.angle; pose.mirror = preview.mirror === true;
     // No rocks here (the worker's verdict has them): a difference that is not
     // 'overlap-obstacle' / 'plate-blocked' means the two sides disagree.
-    mainVerdict = verdict.check(pose, mirror.structures, mirror.swarm, null, preview.deck === true && owner !== undefined ? deckCtx : null);
+    mainVerdict = verdict.check(pose, mirror.structures, mirror.swarm, null, owner !== undefined ? deckCtx : null);
   }
   const atCentre = plateCentreAtWorldInto(gx, gy, plateIdx);
   return {
@@ -105,7 +105,6 @@ export function buildGhostLine(
     pending: preview.pending === true,
     rejection,
     mainVerdict,
-    deck: preview.deck === true,
     deckOwner: owner ?? null,
     localPlayerId: mirror.localPlayerId ?? null,
     plates: plates.length / 2,

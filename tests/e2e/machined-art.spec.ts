@@ -70,7 +70,7 @@ test.describe('Machined art — structures and asteroids', () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     const base = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
-    await page.goto(`${base}?room=structure-scenario-test&worker=0&art=machined&zoom=0.4&spawnX=0&spawnY=520&testId=${crypto.randomUUID()}`);
+    await page.goto(`${base}?room=structure-scenario-test&worker=0&art=machined&zoom=0.25&testId=${crypto.randomUUID()}`);
     // Capital + 2 solar + miner + turret (+ the asteroid) all become Machined.
     await page.waitForFunction(
       () => ((window as unknown as { __eqxArtStats?: () => { machinedSprites: number } }).__eqxArtStats?.().machinedSprites ?? 0) >= 6,

@@ -21,7 +21,7 @@ import type {
   SectorSnapshotLingeringHull,
 } from './SectorSnapshot.js';
 import { CURRENT_SCHEMA_VERSION } from './SectorSnapshot.js';
-import { STRUCTURE_KIND_CATALOGUE_VERSION } from '../../shared-types/structureKinds.js';
+import { STRUCTURE_KIND_CATALOGUE_VERSION, getStructureKind } from '../../shared-types/structureKinds.js';
 import { restoreRecipeQueue } from '../structures/productionQueue.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 
@@ -433,6 +433,68 @@ describe('SectorPersistence — structure-catalogue version gate (campaign 6.2)'
     p.hydrate();
     expect(restoredStructures).not.toHaveBeenCalled();
     expect(restoredHulls).toHaveBeenCalledTimes(1);
+  });
+
+  it('a base saved off the deck (before 24) is cleared and its cost refunded to the owner (deck only P)', () => {
+    {
+      const restored = vi.fn();
+      const built = makeStructure({ id: 'a', kind: 'solar' });
+      const blueprint = makeStructure({ id: 'b', kind: 'battery', isConstructed: false, constructionProgress: 7 });
+      const npc = makeStructure({ id: 'c', kind: 'connector', owner: 'npc:core:base-1' });
+      const { deps } = makeDeps([built, blueprint, npc], restored);
+      const credits = new Map<string, number>();
+      const wallet = { credit: (p: string, n: number) => { credits.set(p, (credits.get(p) ?? 0) + n); return credits.get(p)!; } };
+      let saves = 0;
+      const save = deps.saveRow;
+      const p = new SectorPersistence({ ...deps, saveRow: (k, pl) => { saves += 1; save(k, pl); }, refundWallet: () => wallet });
+      p.persist();
+      const payload = JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload;
+      payload.structureCatalogueVersion = 23;
+      deps.saveRow('galaxy-sol', payload);
+      p.hydrate();
+      // Cleared: nothing comes back.
+      expect(restored).not.toHaveBeenCalled();
+      // Built: the kind's cost; a blueprint: the minerals delivered; NPC: nothing.
+      expect(credits.get('player-alice')).toBe(getStructureKind('solar').constructionCost + 7);
+      expect([...credits.keys()]).toEqual(['player-alice']);
+      // The live version is stamped in the hydrate, before the credits.
+      expect(saves).toBe(2);
+      expect((JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload).structureCatalogueVersion)
+        .toBe(STRUCTURE_KIND_CATALOGUE_VERSION);
+    }
+  });
+
+  it('hydrating twice from the pre-refund save pays once (restart after the refund)', () => {
+    const { deps } = makeDeps([makeStructure({ kind: 'solar' })], () => undefined);
+    const credits: number[] = [];
+    let stampedBeforeCredit = true;
+    const wallet = {
+      credit: (_p: string, n: number) => {
+        const v = (JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload).structureCatalogueVersion;
+        if (v !== STRUCTURE_KIND_CATALOGUE_VERSION) stampedBeforeCredit = false;
+        credits.push(n);
+        return n;
+      },
+    };
+    new SectorPersistence({ ...deps, refundWallet: () => wallet }).persist();
+    const payload = JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload;
+    payload.structureCatalogueVersion = 23;
+    deps.saveRow('galaxy-sol', payload);
+    // Two starts in a row, each a fresh room reading the one stored save.
+    new SectorPersistence({ ...deps, structures: () => [], refundWallet: () => wallet }).hydrate();
+    new SectorPersistence({ ...deps, structures: () => [], refundWallet: () => wallet }).hydrate();
+    expect(credits).toEqual([getStructureKind('solar').constructionCost]);
+    expect(stampedBeforeCredit).toBe(true);
+  });
+
+  it('a sealed room (no wallet) clears without paying', () => {
+    const { deps } = makeDeps([makeStructure({ kind: 'solar' })], () => undefined);
+    const p = new SectorPersistence({ ...deps, refundWallet: () => null });
+    p.persist();
+    const payload = JSON.parse(deps.loadRow('galaxy-sol')!.snapshot) as SectorSnapshotPayload;
+    payload.structureCatalogueVersion = 23;
+    deps.saveRow('galaxy-sol', payload);
+    expect(() => p.hydrate()).not.toThrow();
   });
 });
 

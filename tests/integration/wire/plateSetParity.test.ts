@@ -40,7 +40,7 @@ class Sides {
   private readonly swarm = new Map<number, SwarmRenderState>();
   readonly mirror = { swarm: this.swarm } as unknown as RenderMirror;
   readonly sync = new StructureRowSync(this.mirror, { ids: [], names: [] });
-  readonly room = { state: { structures: this.rows, structureOwners: new Map<string, string>(), deck: false } };
+  readonly room = { state: { structures: this.rows, structureOwners: new Map<string, string>() } };
 
   private ownerIdx(o: string): number {
     let i = this.ownerIds.indexOf(o);
@@ -107,12 +107,9 @@ describe('deck plates on the render mirror (slice 14)', () => {
     return out.sort();
   };
 
-  it('rides mirror.deckPlates while the deck flag is on; the version moves only on a change', () => {
+  it('rides mirror.deckPlates in every room; the version moves only on a change', () => {
     const s = new Sides();
     s.add({ id: 1, owner: 'alice', kind: 'connector', ...centre(0, 0), built: true });
-    expect(plates(s.mirror)).toEqual([]); // flag off
-    s.room.state.deck = true;
-    s.sync.sync(s.room);
     expect(plates(s.mirror)).toEqual(['0,0']);
     const v = s.mirror.deckPlates!.version;
     s.sync.sync(s.room);
@@ -122,8 +119,7 @@ describe('deck plates on the render mirror (slice 14)', () => {
     expect(s.mirror.deckPlates!.version).toBeGreaterThan(v);
     s.remove(1);
     expect(plates(s.mirror)).toEqual(['1,0']);
-    s.room.state.deck = false;
-    s.sync.sync(s.room);
+    s.remove(2);
     expect(plates(s.mirror)).toEqual([]);
   });
 });

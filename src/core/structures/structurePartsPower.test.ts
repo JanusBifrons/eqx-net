@@ -14,7 +14,7 @@ type P = { readonly x: number; readonly y: number };
 const FP11_BOX: Record<string, readonly [number, number, number, number]> = {
   reactor: [-512, -287, 519, 430],
   battery_bank: [-498, -498, 498, 498],
-  solar: [-520, -458, 520, 458],
+  solar: [-500, -440, 500, 440],
   battery: [-317, -138, 317, 138],
   connector: [-285, -190, 285, 119],
 };
@@ -77,6 +77,9 @@ describe('structure shapes S2a: power family parts', () => {
 
   it('stays inert until live: structureParts gives a non-live kind its single outline part', () => {
     for (const kind of POWER) {
+      // The Solar went live (structure shapes A-solar): its parts are pinned in
+      // structureStyleC.solarParts.test.ts and the hit-parity B rows.
+      if (kind === 'solar') continue;
       if ((STRUCTURE_B_SHAPES_LIVE as ReadonlySet<string>).has(kind)) expect(structureParts(kind), kind).toBe(structureBParts(kind));
       else expect(structureParts(kind), kind).toEqual([structureOutline(kind, STRUCTURE_PARTS_STYLE)]);
     }

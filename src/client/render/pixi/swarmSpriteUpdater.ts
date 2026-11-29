@@ -127,7 +127,7 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
   // Base platforms: the deck floor follows the plate set (one version compare per frame).
   ctx.deckPlates?.sync(mirror.deckPlates, ctx.fxNowMs, ctx.viewBounds, ctx); // + gate approach strobe (effect time); ctx = lit deck view
   // Slice 31: road joins, rebuilt only when a road or gate changed.
-  if (mirror.deckPlates?.deck === true && ctx.socketNubs === true) syncRoadJoins(mirror.structures, mirror.swarm);
+  if (ctx.socketNubs === true) syncRoadJoins(mirror.structures, mirror.swarm);
   if (!mirror.swarm) return;
   const now = performance.now();
   // Pose-ring arrivals are main-thread stamps: interpolate on that clock.

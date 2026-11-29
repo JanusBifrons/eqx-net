@@ -6,6 +6,17 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { STARTER_STRUCTURE_KINDS } from '../../../src/shared-types/blueprints.js';
+import { deckSpot, siteAnchor, siteHex } from '../../../src/server/structures/deckScene.testutil.js';
+
+/** Every room is a deck room: the Capital fills plate (0, 0), a relay
+ *  connector anchors the next plate (1, 0) and the leaves stand on its hexes.
+ *  A turret snaps to the top third of its hex; the drone sits 500 u above it
+ *  (open space, nothing on the line). */
+const CAP = deckSpot(0, 0), RELAY = siteAnchor();
+const SOLAR = siteHex(3), SOLAR2 = siteHex(2), TURRET = siteHex(1), MINER = siteHex(3);
+/** The hex of plate (1, 0) facing the Capital: a small turret fits there, its
+ *  top-third slot ~75 u off the Capital's box. */
+const NEAR_CAP = deckSpot(1, 0, 2);
 
 /** Turrets lock before they fire (root invariant #19); these tests check what
  *  a turret fires, so the room's structure locks complete at once (testMode
@@ -60,15 +71,14 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     const room = await harness.connectAs('player-1', INSTANT_LOCK);
     const internals = harness.getServerRoom()!._internals;
 
-    // Idle drone parked in range of the turret-to-be.
-    expect(internals.spawnTestDrone('mob-1', -170, 900)).toBe(true);
-
-    await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    // WS-5: leaves route via a Connector relay. Diagonal offset (120,120) so its
-    // LOS clears the Capital to BOTH the close +x solar and the +y turret.
-    await placeAndWait(harness, room, 'connector', 0, 380);
-    const sol = await placeAndWait(harness, room, 'solar', 700, 420); // offsets turret draw
-    const turret = await placeAndWait(harness, room, 'turret', -170, 400);
+    await placeAndWait(harness, room, 'capital', CAP.x, CAP.y, 180); // crane bay pad south
+    // WS-5: leaves route via a Connector relay (the plate's anchor).
+    await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
+    const sol = await placeAndWait(harness, room, 'solar', SOLAR.x, SOLAR.y); // offsets turret draw
+    const turret = await placeAndWait(harness, room, 'turret', TURRET.x, TURRET.y);
+    // Idle drone parked in range of the turret.
+    const t1 = internals.structureRegistry.get(turret)!;
+    expect(internals.spawnTestDrone('mob-1', t1.x, t1.y + 500)).toBe(true);
     for (let i = 0; i < 120; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.get(sol)!.isConstructed).toBe(true);
     expect(internals.structureRegistry.get(turret)!.isConstructed).toBe(true);
@@ -95,12 +105,12 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     const serverRoom = harness.getServerRoom()!;
     const internals = serverRoom._internals;
     const priv = serverRoom as unknown as RoomShotPrivates;
-    internals.spawnTestDrone('mob-bolt', -180, 900);
-
-    await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    await placeAndWait(harness, room, 'connector', 0, 380);
-    await placeAndWait(harness, room, 'solar', 700, 420);
-    const bolt = await placeAndWait(harness, room, 'laser_bolt_turret', -180, 400);
+    await placeAndWait(harness, room, 'capital', CAP.x, CAP.y, 180); // crane bay pad south
+    await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
+    await placeAndWait(harness, room, 'solar', SOLAR.x, SOLAR.y);
+    const bolt = await placeAndWait(harness, room, 'laser_bolt_turret', TURRET.x, TURRET.y);
+    const b1 = internals.structureRegistry.get(bolt)!;
+    internals.spawnTestDrone('mob-bolt', b1.x, b1.y + 500);
     for (let i = 0; i < 150; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.get(bolt)!.isConstructed).toBe(true);
 
@@ -122,16 +132,15 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     const serverRoom = harness.getServerRoom()!;
     const internals = serverRoom._internals;
     const priv = serverRoom as unknown as RoomShotPrivates;
-    internals.spawnTestDrone('mob-msl', -200, 920);
-
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    await placeAndWait(harness, room, 'connector', 0, 380);
-    await placeAndWait(harness, room, 'solar', 700, 420);
-    // Extra power (missile draws 30), WEST of the Capital: at (0,600) it sat on the
-    // turret's line to the drone, and a turret holds fire over its own structure
-    // (NPC line of fire, friendly fire slice 2).
-    await placeAndWait(harness, room, 'solar', -700, 0);
-    const mt = await placeAndWait(harness, room, 'missile_turret', -200, 420);
+    const cap = await placeAndWait(harness, room, 'capital', CAP.x, CAP.y, 180); // crane bay pad south
+    await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
+    await placeAndWait(harness, room, 'solar', SOLAR.x, SOLAR.y);
+    // Extra power (missile draws 30), below the turret's line to the drone: a
+    // turret holds fire over its own structure (NPC line of fire, friendly fire slice 2).
+    await placeAndWait(harness, room, 'solar', SOLAR2.x, SOLAR2.y);
+    const mt = await placeAndWait(harness, room, 'missile_turret', NEAR_CAP.x, NEAR_CAP.y);
+    const m1 = internals.structureRegistry.get(mt)!;
+    internals.spawnTestDrone('mob-msl', m1.x, m1.y + 500);
     for (let i = 0; i < 250; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.get(mt)!.isConstructed).toBe(true);
     // P2d — missiles spend munitions: stock the Capital with one unit.
@@ -143,9 +152,9 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     // The turret LAUNCHES a homing missile (not a beam/bolt) + locks onto the drone.
     expect(priv.missileSim.size()).toBe(before + 1);
     expect(internals.structureRegistry.get(mt)!.turretTargetEntityId).toBeDefined();
-    // Let it fly. The Capital (0,0) is CLOSER to the turret (250 u) than the drone
-    // (354 u): a broken "any-non-owner" missile would home on the Capital. With
-    // drones-only it flies AWAY toward the drone, so the Capital stays untouched.
+    // Let it fly. The Capital's hull is CLOSER to the turret (~75 u) than the
+    // drone (500 u): a broken "any-non-owner" missile would home on the Capital.
+    // With drones-only it flies AWAY toward the drone, so the Capital stays untouched.
     await harness.advance(1500);
     expect(internals.swarmHealth.get(cap)).toBe(capBefore);
   }, 30_000);
@@ -156,12 +165,13 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     const serverRoom = harness.getServerRoom()!;
     const internals = serverRoom._internals;
     const priv = serverRoom as unknown as RoomShotPrivates;
-    internals.spawnTestDrone('mob-msl2', -200, 920);
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    await placeAndWait(harness, room, 'connector', 0, 380);
-    await placeAndWait(harness, room, 'solar', 700, 420);
-    await placeAndWait(harness, room, 'solar', -700, 0); // off the line (see above)
-    const mt = await placeAndWait(harness, room, 'missile_turret', -200, 420);
+    const cap = await placeAndWait(harness, room, 'capital', CAP.x, CAP.y, 180); // crane bay pad south
+    await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
+    await placeAndWait(harness, room, 'solar', SOLAR.x, SOLAR.y);
+    await placeAndWait(harness, room, 'solar', SOLAR2.x, SOLAR2.y); // off the line (see above)
+    const mt = await placeAndWait(harness, room, 'missile_turret', NEAR_CAP.x, NEAR_CAP.y);
+    const m2 = internals.structureRegistry.get(mt)!;
+    internals.spawnTestDrone('mob-msl2', m2.x, m2.y + 500);
     for (let i = 0; i < 250; i++) internals.pulseStructureGrid();
     internals.structureRegistry.get(cap)!.hold = { goods: {}, blueprints: [] };
     const before = priv.missileSim.size();
@@ -180,18 +190,17 @@ describe('SectorRoom integration — turret (Phase 5)', () => {
     harness = await bootSectorTestServer({ asteroidConfig: [] });
     const room = await harness.connectAs('player-1', INSTANT_LOCK);
     const internals = harness.getServerRoom()!._internals;
-    internals.spawnTestDrone('mob-2', 400, 700);
-    // Active power: an idle miner only trickles, so give it a rock to drill;
-    // its full draw is what overdraws the grid.
-    internals.spawnTestAsteroid('drill-rock', 740, -660, 30);
-
-    await placeAndWait(harness, room, 'capital', 0, 0, 180); // crane bay pad south, clear of the +y relay
-    // WS-5: relay offset on +x so its LOS clears the Capital to BOTH the +y
-    // turret and the −y miner (both on the y-axis, opposite the Capital).
-    await placeAndWait(harness, room, 'connector', 400, 0);
-    const turret = await placeAndWait(harness, room, 'turret', 400, 175);
-    // A miner far enough not to overlap, to push the grid negative.
-    const miner = await placeAndWait(harness, room, 'miner', 600, -330); // below the relay, a full cable gap clear of it and the Capital
+    await placeAndWait(harness, room, 'capital', CAP.x, CAP.y, 180); // crane bay pad south
+    // WS-5: leaves route via the plate's relay connector.
+    await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
+    const turret = await placeAndWait(harness, room, 'turret', TURRET.x, TURRET.y);
+    // A miner on another hex of the plate, to push the grid negative.
+    const miner = await placeAndWait(harness, room, 'miner', MINER.x, MINER.y);
+    const tr = internals.structureRegistry.get(turret)!, mr = internals.structureRegistry.get(miner)!;
+    internals.spawnTestDrone('mob-2', tr.x, tr.y + 500);
+    // Active power: an idle miner only trickles, so give it a rock to drill
+    // (below the plate, in mining range); its full draw is what overdraws the grid.
+    internals.spawnTestAsteroid('drill-rock', mr.x, mr.y - 700, 30);
     for (let i = 0; i < 400; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.get(turret)!.isConstructed).toBe(true);
     expect(internals.structureRegistry.get(miner)!.isConstructed).toBe(true);
