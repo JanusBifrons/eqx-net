@@ -68,10 +68,14 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     const own = new Set(ids);
     let wingOnRobot = 0;
     let wingOnWing = 0;
+    let wingKillsWing = 0;
     r.applyDamage = (t, s, d, x, y) => {
       if (own.has(s) && robots.includes(t)) wingOnRobot++;
-      if (own.has(s) && own.has(t)) wingOnWing++;
+      const friendly = own.has(s) && own.has(t) && s !== t;
+      if (friendly) wingOnWing++;
+      const wasAlive = friendly && state.ships.get(t)?.alive === true;
       orig(t, s, d, x, y);
+      if (wasAlive && state.ships.get(t)?.alive !== true) wingKillsWing++;
     };
     // Where each wingman bolt starts, relative to the hull that fired it.
     const pipe = (room as unknown as { projectiles: { spawn: (o: string, x: number, y: number, ...rest: unknown[]) => void } }).projectiles;
@@ -111,7 +115,11 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     expect(worstOrigin, 'every wingman bolt leaves its own hull').toBeLessThan(150);
     expect({ robotsLeft: robotsLeft(), wingOnRobot, wingOnWing, alive }).toMatchObject({ robotsLeft: 0 });
     expect(wingOnRobot, 'the wingmen land their shots on the cubes').toBeGreaterThanOrEqual(20);
-    expect(wingOnWing, 'and never shoot each other').toBeLessThanOrEqual(5);
+    // Friendly hits are advisory (owner 2026-11-29: a feel thing; a tight
+    // wedge that gangs up will clip its own, that is the formation's
+    // trade-off). Printed, never gated; only a friendly KILL fails.
+    console.info(`[wingmanFightsRobots] advisory: ${wingOnWing} friendly hits`);
+    expect(wingKillsWing, 'the wingmen never blow each other up').toBe(0);
     expect(alive, 'five fighters beat three cubes (the NPC control loses 1; before the fix all 5 died)').toBeGreaterThanOrEqual(2);
   }, 120_000);
 
