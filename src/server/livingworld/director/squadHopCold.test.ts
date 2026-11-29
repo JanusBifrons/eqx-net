@@ -15,6 +15,7 @@ import type { BotRecord, HunterBotPool } from './HunterBotPool.js';
 import type { LivingWorldRoom } from '../LivingWorldRoom.js';
 import { GALAXY_SECTORS } from '../../../core/galaxy/galaxy.js';
 import { nextHopToward } from '../population.js';
+import { IncomingBanners, type IncomingBannersDeps } from './IncomingBanners.js';
 
 const bus = { emit: () => {}, on: () => {}, off: () => {} };
 const liveRoom = { eventBus: () => bus } as unknown as LivingWorldRoom;
@@ -58,5 +59,34 @@ describe('cold sectors C8: a squad hop into a cold sector', () => {
     traversal(new Map(), parked).advanceMembersTowardGoal({ botIds: ['b1'], sectorKey: goal });
     expect(parked.state).toBe('active');
     expect(warmed).toEqual([]);
+  });
+});
+
+describe('cold sectors C8: every hop in flight keeps its far end warm', () => {
+  it('two members of one squad hopping to different sectors both count as inbound', () => {
+    const a: BotRecord = { botId: 'a', kind: 'fighter', sectorKey: 'x', state: 'active', respawnAtMs: 0, arrivedAtMs: 0, controller: null };
+    const b: BotRecord = { ...a, botId: 'b', sectorKey: 'y' };
+    const squad = { squadId: 'sq', kind: 'fighter', botIds: ['a', 'b'], sectorKey: 'goal', targetFactionId: null };
+    const pool = { get: (id: string) => (id === 'a' ? a : id === 'b' ? b : undefined), values: () => [a, b].values() } as unknown as HunterBotPool;
+    const banners = new IncomingBanners({
+      rooms: new Map(),
+      pool,
+      squadPool: { squadOf: () => squad, get: () => squad } as unknown as IncomingBannersDeps['squadPool'],
+      herding: { squadGatheredAt: () => false },
+      opts: { allegiance: 'drones', hopTravelMs: 1000 },
+    });
+    for (const [r, to] of [[a, 'p'], [b, 'q']] as const) {
+      r.state = 'in-transit';
+      r.hopTo = to;
+      banners.announceHop(r, r.sectorKey, to, 1000);
+    }
+    const seen = new Set<string>();
+    banners.forEachInboundSector((k) => seen.add(k));
+    expect([...seen].sort()).toEqual(['p', 'q']);
+    a.state = 'active';
+    b.state = 'active';
+    seen.clear();
+    banners.forEachInboundSector((k) => seen.add(k));
+    expect(seen.has('p')).toBe(false); // landed: only the registry's entry is left
   });
 });

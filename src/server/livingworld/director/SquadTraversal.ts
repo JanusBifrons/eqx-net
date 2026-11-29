@@ -190,6 +190,7 @@ export class SquadTraversal {
     // then a hop there failed at commit and was retried forever.
     spawnRoom(this.rooms, to);
     rec.state = 'in-transit';
+    rec.hopTo = to;
     const ctrl = new BotTransitController(rec.botId, fromRoom.eventBus(), spoolMs);
     rec.controller = ctrl;
     fromRoom.eventBus().emit('BOT_TRANSIT_STARTED', {
