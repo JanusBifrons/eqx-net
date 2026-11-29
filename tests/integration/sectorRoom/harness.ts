@@ -572,6 +572,9 @@ export async function bootLivingWorldTestServer(opts: {
     structures: ReadonlyArray<PrebuiltEntry>;
     owner: string;
   }>;
+  /** Extra room options per sector key, laid over the defaults (e.g. a test
+   *  room's exported option object). */
+  roomOptions?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }): Promise<LivingWorldTestHarness> {
   const sink = new CaptureSink();
   setPersistence(sink);
@@ -614,6 +617,7 @@ export async function bootLivingWorldTestServer(opts: {
       ...(base
         ? { prebuiltStructures: base.structures, prebuiltStructuresOwner: base.owner, asteroidConfig: [] }
         : {}),
+      ...(opts.roomOptions?.[key] ?? {}),
     });
   }
   await gameServer.listen(port);
