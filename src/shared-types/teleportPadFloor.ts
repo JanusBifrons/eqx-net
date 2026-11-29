@@ -80,16 +80,6 @@ function towerPart(cx: number, cy: number): ReadonlyArray<Pt> {
   ]);
 }
 
-/** How far a ray from a corner tower's centre along the unit (nx, ny)
- *  runs before it leaves the tower (its chamfered square, `towerPart`): the
- *  radial cable socket sits there, on the tower's outer hull. 40 straight out
- *  at the ±x towers; past the flat face at the slanted ones. */
-export function hexTowerReach(nx: number, ny: number): number {
-  const h = HEX_TOWER_SIDE / 2, ax = Math.abs(nx), ay = Math.abs(ny);
-  const cut = (2 * h - HEX_TOWER_CHAMFER) / (ax + ay);
-  return Math.min(ax > 0 ? h / ax : Infinity, ay > 0 ? h / ay : Infinity, cut);
-}
-
 /** Keep the side of `poly` where n · p ≤ d (Sutherland–Hodgman, one plane). */
 function clipPlane(poly: ReadonlyArray<{ x: number; y: number }>, nx: number, ny: number, d: number): Array<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = [];

@@ -9,12 +9,11 @@
  * hits the box gave, never gain one (`structureHitParity.test.ts`). A live
  * B kind's physics collider is its parts too (`structureColliderPolygons`, S8b).
  */
-import { isStructureKindId, DEFAULT_STRUCTURE_KIND, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
+import { isStructureKindId, DEFAULT_STRUCTURE_KIND, STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
 import { doorLeafReach, gateHitParts } from './doorLeafBoxes.js';
 import { boxPolygon, gateColliderParts, gateColliderPolygons } from './gateGeometry.js';
-import { STRUCTURE_B_SHAPES_LIVE, structureBApron } from '../../shared-types/structureKinds/outline.js';
 
 type Parts = ReadonlyArray<ReadonlyArray<Vec2>>;
 
@@ -69,12 +68,69 @@ export function structureShapeParts(kind: string | null | undefined): Parts {
 }
 
 /**
+ * A structure's PHYSICS collider parts as fresh, mutable convex polygons
+ * (kind frame), for the body (server `SwarmSpawner.spawnStructure`, client
+ * `structureClientLeaf`) and the nav obstacle, one answer for all three (#15):
+ * a gate, pad or the Shipyard is its `gateColliderPolygons`; a kind whose
+ * option-B shape is live (`STRUCTURE_B_SHAPES_LIVE`: the Capital's ring
+ * fortress, the S8b freight dock) is its convex `structureShapeParts`, so its
+ * gates are open and a ship parks on the dock's open apron; null
+ * ⇒ the footprint hull (`structureHullPoints`). `mirror` flips local x (the
+ * winding kept CCW). Spawn time only, never per tick.
+ */
+export function structureColliderPolygons(kind: string | null | undefined, mirror?: boolean): Array<Array<{ x: number; y: number }>> | null {
+  const gate = gateColliderPolygons(kind, mirror);
+  if (gate !== null) return gate;
+  if (kind == null || !isStructureKindId(kind) || !STRUCTURE_B_SHAPES_LIVE.has(kind)) return null;
+  const f = mirror === true ? -1 : 1;
+  return structureShapeParts(kind).map((p) => {
+    const q = p.map((v) => ({ x: f * v.x, y: v.y }));
+    return mirror === true ? q.reverse() : q;
+  });
+}
+
+/**
  * A structure record's hit parts (spawn time). A gate's list is its own (the
  * door leaves are re-posed in place by `writeDoorLeafParts`); a plain kind's
  * is shared and frozen. `mirror`: build mirror (the Shipyard is lopsided).
  */
 export function structureHitParts(kind: string | null | undefined, mirror?: boolean): Parts {
   return gateHitParts(kind, mirror) ?? structureShapeParts(kind);
+}
+
+/** Kinds whose PLACEMENT overlap test is their solid parts plus their zones
+ *  (`StructureBShape.zones`), not their footprint box (structure shapes
+ *  SCAP): the Capital's ring fortress takes its whole plate (its parts, the
+ *  yard and the gate mouths: no building on any of its seven hexes), but its
+ *  parts' bounding box pokes far into the neighbouring plates' hexes. Ships
+ *  still collide with the solid parts only (`structureColliderPolygons`), so
+ *  the gates stay open to fly through. A subset of `STRUCTURE_B_SHAPES_LIVE`;
+ *  another live kind joins when its own slice flips it. */
+export const STRUCTURE_PLACE_BY_PARTS: ReadonlySet<string> = new Set(['capital']);
+const PLACE_PARTS = new Map<string, Parts>();
+const PLACE_PARTS_MIRRORED = new Map<string, Parts>();
+
+/** A kind's placement parts (convex CCW, kind frame, `mirror` flipping local
+ *  x): its convex solid parts, then its zones (Y-down in the record, so y is
+ *  negated), or null when it places by its footprint box. Cached per kind and
+ *  mirror, so the per-frame placement ghost allocates nothing (#14). */
+export function structurePlacementParts(kind: string | null | undefined, mirror?: boolean): Parts | null {
+  if (kind == null || !isStructureKindId(kind) || !STRUCTURE_PLACE_BY_PARTS.has(kind)) return null;
+  const cache = mirror === true ? PLACE_PARTS_MIRRORED : PLACE_PARTS;
+  let p = cache.get(kind);
+  if (p === undefined) {
+    const f = mirror === true ? -1 : 1;
+    const out: Vec2[][] = (structureColliderPolygons(kind, mirror) ?? []).map((q) => q.map((v) => ({ x: v.x, y: v.y })));
+    for (const zone of STRUCTURE_B_SHAPES[kind]?.zones ?? []) {
+      const q = zone.map(([x, y]) => ({ x: f * x, y: -y }));
+      const pieces = isConvexCcw(q) ? [q] : isConvexCcw(q.slice().reverse()) ? [q.slice().reverse()] : convexParts(q);
+      if (pieces === null) throw new Error(`structurePlacementParts: ${kind} zone will not split convex`);
+      for (const piece of pieces) out.push(piece.map((v) => ({ x: v.x, y: v.y })));
+    }
+    p = Object.freeze(out.map((q) => Object.freeze(q.map((v) => Object.freeze(v)))));
+    cache.set(kind, p);
+  }
+  return p;
 }
 
 /** Farthest any hit part reaches from the centre, door leaves at either end
@@ -91,27 +147,4 @@ export function structureHitBound(kind: string | null | undefined): number {
     BOUNDS.set(key, r);
   }
   return r;
-}
-
-/**
- * A structure's physics collider parts as fresh, mutable convex CCW polygons
- * (kind frame), or null for a kind whose collider is its one convex hull
- * (`structureHullPoints`). A gate is its posts (`gateColliderPolygons`); a
- * live option-B kind with an apron (structure shapes S8b: the freight dock)
- * is its B parts, split convex (`structureShapeParts`), so a ship parks on
- * the open apron between the island and the crane pivots. Other live B kinds
- * keep their footprint-box collider for now (a later slice moves them). The ONE source for
- * the server body (`SwarmSpawner.spawnStructure`), the client's predicted
- * body (`structureClientLeaf`) and nav (`RoomNav`): invariant #15. `mirror`
- * flips x (and the winding back to CCW). Spawn time only (allocates).
- */
-export function structureColliderPolygons(kind: string | null | undefined, mirror?: boolean): Array<Array<{ x: number; y: number }>> | null {
-  const gate = gateColliderPolygons(kind, mirror);
-  if (gate !== null) return gate;
-  if (kind == null || !isStructureKindId(kind) || !STRUCTURE_B_SHAPES_LIVE.has(kind) || structureBApron(kind) === null) return null;
-  const f = mirror === true ? -1 : 1;
-  return structureShapeParts(kind).map((p) => {
-    const q = p.map((v) => ({ x: f * v.x, y: v.y }));
-    return mirror === true ? q.reverse() : q;
-  });
 }

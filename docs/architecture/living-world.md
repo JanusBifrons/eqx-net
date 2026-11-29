@@ -134,6 +134,145 @@ cycling sol-prime↔neighbours on the rigid control cadence). Regression
 lock: `livingWorldDirector.test.ts` → "does NOT evacuate the pack when
 the player connection briefly flaps".
 
+The occupancy distribution itself has since been retired; the dead
+`HunterBotDistribution` module was removed and its `playerStickyMs` map
+now lives in `SectorAttention` (below), same window, no new knob.
+
+### Sector attention (empty-sectors plan, S2)
+
+`SectorAttention` ([SectorAttention.ts](../../src/server/livingworld/SectorAttention.ts))
+answers "does this sector need full attention?" per galaxy sector, built
+**only** from trackers the game already has, strongest reason first:
+
+1. `players`: `room.playerCount() > 0` (active, alive, non-lingering);
+2. `recent-players`: a player was seen within `playerStickyMs` (covers a
+   mobile reconnect flap);
+3. `inbound`: any director's `IncomingRegistry` has an entry heading
+   there (squad hops and player transits, which stay registered until the
+   arrival's join handshake);
+4. `combat`: `room.recentCombat()` (the galaxy map's "fighting here" window).
+
+No reason ⇒ the sector could sleep; an unknown sector is always awake.
+It ticks first on the drone director's ~1.5 s control loop (never the
+60 Hz loop), allocation-free after the first tick. It is named
+"attention" because `sectorIdleEvaluator` already owns "idle" (snapshot
+suppression). S2 only **logs**: a full-fidelity `sector_attention` event
+reports sleepers at boot, then each awake↔asleep change with the awake
+count. S3 acts on it (on by default since S8). Lock:
+`SectorAttention.test.ts`.
+
+### Sector sleep (empty-sectors plan, S3)
+
+Sector sleep is on by default (S8; `EQX_SECTOR_SLEEP=0` is the kill switch).
+It puts every galaxy sector that attention calls asleep to sleep
+([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)). Sealed rooms
+created at boot (the sandbox) are on the same driver and sleep whenever
+they are empty; no director runs over them.
+`SectorSleepDriver` re-applies the attention answer to each room on every
+control tick, so a refused sleep is retried. Asleep means:
+
+- the room leaves the shared tick pump (no `update()`, no snapshot encode,
+  no hit-check history);
+- its physics world stops stepping (worker `SET_PAUSED`; resume resets the
+  worker's next-tick time, so there is no catch-up burst);
+- the structure-grid and turret timers are cancelled, then re-armed on wake.
+
+The room, its ships, structures and records stay as they are, so a wake is
+instant. A room with any connected client refuses to sleep (a pending-join
+hull is not in `playerCount()` yet and activates in `update()`); `onJoin`
+wakes the room before the join handshake. The sector snapshot is saved on
+the way down, because the tick-counted save does not run while asleep.
+A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
+with the asleep count.
+
+**Readings (S8, Windows dev host, idle galaxy, no players, % of one core,
+process CPU over 30 s).** Before the stream: 156.7. Sleep off: 135.9. Sleep
+on, all 22 rooms asleep: 3.1 (was 101 before the sandbox slept and the
+pump's stuck-estimate fix). An awake room still costs most of a core on
+Windows: a 1 ms timer sleeps ~15.5 ms there, so the room pump spins to
+hold 60 Hz (Linux sleeps ~1 ms and barely spins).
+
+**Catch-up on wake (S4a).** The room records the game time when it falls
+asleep; on wake it owes `slept / pulseMs` grid pulses
+([pulseCatchUp.ts](../../src/server/rooms/pulseCatchUp.ts)), with the
+remainder carried to the next sleep. Every grid-pulse sub-step counts per
+pulse (fuel timers, production cycles, mining and research amounts,
+teleporter unloads), so running the missed pulses is exact: no formula of
+its own. The grid tick runs up to 30 owed pulses before each normal pulse
+(`StructuresSliceSync.simulatePulse`: grid, production, teleporters, labs;
+no slice rebuild or broadcast per owed pulse), so a long debt spreads over
+a few game minutes instead of one hitch. At most 1 h of game time is owed;
+a longer sleep loses the rest. A sector with no structures owes nothing.
+Locks: `pulseCatchUp.test.ts`, `structuresSlice.catchUp.test.ts`.
+
+**Shields (S4b).** Shield regen counts server ticks, and the server tick
+stands still while asleep. On wake `ShieldHullRouter.catchUpShieldRegen`
+moves every last-damage tick back by the slept ticks (60 per game second),
+so the regen delay counts the sleep, then runs one regen pass worth those
+ticks: the same shield, restore event and collider reset as tick-by-tick
+regen. Lock: `ShieldHullRouter.catchUp.test.ts` (catch-up equals live).
+
+**Convoys (S5).** A convoy whose current sector is asleep does not fly:
+the leg takes the hauler's flying time at its top speed from where it
+stood, then the visit's one atomic `tradeTransfer` runs (no crane bay; a
+crane job in progress is cancelled). If the sector wakes mid-leg the hauler
+flies on from where it stood. Lock: `ConvoyDirector.test.ts`.
+
+**Off-screen fights (S6a, resolver only; wired in S6c).** `livingworld/offscreenFight.ts`
+resolves a clash in a sleeping sector in rounds, from the same tables as a
+real fight: each mount's catalogue weapon (damage per cooldown + charge, at
+60 ticks a second) with `weaponTargetFactor` per layer (shield, then hull);
+tracking from the mount size (`MOUNT_SIZE_TUNING.radius`) against the target
+radius, so big guns miss fighters; retreat from the real morale dice (a
+`MoraleTracker` per ship, `rollMorale` with the kind's role weights: fall back
+sits out a few rounds, flee leaves the fight). Each attacker picks a random
+enemy each round; damage lands after everyone fired. Seeded, so a fight
+replays exactly. Its own knobs (round length, dice spread, tracking size,
+fall-back rounds, minimum fight length, duration multiplier, wreck and scrap
+shares) are the one table `OffscreenFightOptions.ts`; S6b calibrates it
+against real battle rooms. Shields do not regen inside a fight.
+Lock: `offscreenFight.test.ts`.
+
+**Tuning the dice (S6b).** `tests/integration/sectorRoom/offscreenFightCalibration.test.ts`
+runs cross-allegiance matchups (drones vs robots vs patrol; two same-side
+lines never engage, even marked hostile) for real and through
+`resolveFight` over 200 seeds, and prints win share, survivors and game
+seconds side by side. Opt-in, never on CI: `EQX_CALIBRATE=1` (runs per
+matchup: `EQX_CALIBRATE_RUNS`), through the heavy queue. Change a knob in
+`OffscreenFightOptions.ts`, rerun, compare. First reading (2026-11-29, one
+matchup): 2 robot-hexagon vs 4 patrol-fighter, real 44 s (patrol won 100 %),
+resolver 11 s (patrol 97 %): winners match, the resolver kills about 4x too
+fast; raising `trackingRadius` (hit share on small hulls) is the dial.
+Not tuned yet: off-screen fights are rare today (owner 2026-11-29: perf first).
+
+Known gaps: energy pools do not catch up (they refill in seconds), and a ship
+spawned straight into a sleeping room (not through a transit, which
+`inbound` wakes) sits frozen until something wakes the room.
+Idle server CPU at boot (21 galaxy sectors, 20 asleep): 139.8 → 111.7 % of
+a core. Locks: `SectorSleep.test.ts`, `tests/integration/sectorRoom/sectorSleep.test.ts`.
+
+### The sector room list (cold-sectors plan C1)
+
+Every `SectorRoom` with a sector key (the sandbox included) joins one live
+list, `getSectorRooms()` ([sectorRooms.ts](../../src/server/rooms/sectorRooms.ts)),
+at the end of `onCreate` and leaves it in `onDispose`. A late dispose never
+drops a newer room under the same key. Nothing keeps its own copy of "the
+rooms":
+
+- The squad, elite, event, flagship and convoy directors, territory and sector
+  sleep read live views (`view` / `viewOf`). The teleport broker reads every room
+  outside the sandbox seal.
+- The trade director keeps its own map, because testMode rooms join it by
+  `registerRoom`. The boot re-registers a re-created galaxy room there.
+- Each director's bus listeners live in a `RoomBusSubs`
+  ([RoomBusSubs.ts](../../src/server/rooms/RoomBusSubs.ts)). The boot calls
+  `roomJoined(key)` from `getSectorRooms().onAdd`, so a room re-created under
+  its key moves the subscription onto the new bus. This happens on the dev
+  reset today and when a cold sector warms later.
+
+A new director that listens to room buses uses `RoomBusSubs` and joins the
+boot's `onAdd` hook. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

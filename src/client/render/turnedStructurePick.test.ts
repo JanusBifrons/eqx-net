@@ -71,8 +71,8 @@ describe('placement ghost: quarter-turn-only kinds never take a 30° step', () =
     p.setPlacementRotationDeg(30);
     expect(p.placementRotationFor('shield_gate')).toBe(0);
     expect(p.placementRotationFor('solar')).toBe(30);
-    expect(p.cyclePlacementRotation(true, 'shield_gate')).toBe(90);
-    expect(p.cyclePlacementRotation(true, 'solar')).toBe(120);
+    expect(p.cyclePlacementRotation('shield_gate')).toBe(90);
+    expect(p.cyclePlacementRotation('solar')).toBe(120);
     p.setPlacementRotationDeg(0);
   });
 });

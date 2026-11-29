@@ -14,7 +14,7 @@ import {
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
-import { TELEPORTER_KINDS, hexTowerReach, isHexPadKind, padPostCenters } from '../../shared-types/teleport.js';
+import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
 import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
@@ -226,11 +226,7 @@ describe('teleporter chamber sockets (redesign T1)', () => {
         const a = (i * Math.PI) / 3;
         expect(Math.hypot(s.nx, s.ny)).toBeCloseTo(1);
         expect(Math.atan2(s.ny, s.nx)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 2);
-        // Where the radius leaves the tower: its outer face (582) at the ±x
-        // towers, the flat ±y face of the square tower at the slanted ones.
-        const [tx, ty] = padPostCenters(k as 'teleporter')[i]!;
-        expect(Math.hypot(s.x - tx, s.y - ty)).toBeCloseTo(hexTowerReach(s.nx, s.ny), 6);
-        expect(Math.hypot(s.x, s.y)).toBeCloseTo(i % 3 === 0 ? 582 : 588, 0);
+        expect(Math.hypot(s.x, s.y)).toBeCloseTo(582, 0); // tower ring 542 + half the 80 tower
       });
     }
   });

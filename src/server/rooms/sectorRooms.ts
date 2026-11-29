@@ -1,0 +1,23 @@
+/**
+ * The process-wide sector room list (cold-sectors plan C1): every SectorRoom
+ * with a sector key, the sandbox included, joins in onCreate and leaves in
+ * onDispose. Readers take a live `view`, never a copy:
+ * - the teleport broker: every room outside the sandbox seal;
+ * - the squad, economy and trade directors: the galaxy rooms the boot made
+ *   (`galaxyRoomsBoot.ts`), which stays right after a dev reset re-creates one;
+ * - sector sleep: those plus the sealed sandbox.
+ */
+import type { TeleportRoom } from '../teleport/teleportRoom.js';
+import { SectorRoomList } from './SectorRoomList.js';
+
+/** What a listed room offers. Only SectorRoom joins, so the boot may read its
+ *  views as SectorRoom maps. */
+export interface ListedSectorRoom {
+  readonly teleportRoom: TeleportRoom;
+}
+
+let _list: SectorRoomList<ListedSectorRoom> | null = null;
+
+export function getSectorRooms(): SectorRoomList<ListedSectorRoom> {
+  return (_list ??= new SectorRoomList<ListedSectorRoom>());
+}

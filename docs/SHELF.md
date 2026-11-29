@@ -408,3 +408,20 @@ depends on stored charge or fuel.
 **To revive:** decide whether it is cosmetic only or deals damage (gameplay,
 owner call), then hook the existing structure-destroyed path; never a second
 death system.
+
+## Salvage AI instead of scrap caps (owner idea, 2026-11-29)
+
+**Was:** sizing the wreck budget for deck-grown bases, the owner said bases
+won't often be fully destroyed, and when one is, salvage should eat the
+wrecks. The same goes for all scrap: rather than a hard limit, spawn salvage
+AI.
+
+**Today:** a deck-grown base may fill 55 % of
+`MAX_LIVE_SUBCAP_WRECK_PIECES` (`structureBreakupBudget.test.ts`); the live
+scrap and wreck caps still evict the oldest pieces (FIFO).
+
+**To revive:** when wreck or scrap pieces pile up in a sector, a director
+sends AI salvage ships (owned hulls flown by the AI pilot, per the "owned or
+scrap" rule) that collect them through the existing salvage and cargo
+paths; the caps become a last-resort backstop. Extend the salvage stream's
+systems, never a second cleanup system.

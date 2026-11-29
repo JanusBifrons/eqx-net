@@ -82,7 +82,7 @@ export interface RemoveForceFieldCmd { type: 'REMOVE_FORCE_FIELD'; id: string }
 export interface RigAttachCmd { type: 'RIG_ATTACH'; id: string; rigId: string }
 export interface RigClipCmd   { type: 'RIG_CLIP';   id: string; clipId: string | null; startTick: number; targetX?: number; targetY?: number; from?: number; rate?: number }
 export interface BatchCmd { type: 'BATCH'; cmds: WorkerCommand[] } // in order, no step between (one wreck's pieces)
-export type WorkerCommand = SpawnCmd | DespawnCmd | InputCmd | SpawnObstacleCmd | AiIntentCmd | AiInputsCmd | ClockRateCmd | SetPositionCmd | WarpRetargetCmd | RekeyShipCmd | SetHullExposedCmd | SetStatMulCmd | SetCollisionGroupsCmd | MissileImpulseCmd | WreckKickCmd | UnfixBodyCmd | WreckImpulseCmd | WreckRigidImpulseCmd | SpawnWallCmd | SetWallActiveCmd | RemoveWallCmd | SetForceFieldCmd | RemoveForceFieldCmd | RigAttachCmd | RigClipCmd | BotWarpCmd | SetTimeScaleCmd | BatchCmd;
+export type WorkerCommand = SpawnCmd | DespawnCmd | InputCmd | SpawnObstacleCmd | AiIntentCmd | AiInputsCmd | ClockRateCmd | SetPositionCmd | WarpRetargetCmd | RekeyShipCmd | SetHullExposedCmd | SetStatMulCmd | SetCollisionGroupsCmd | MissileImpulseCmd | WreckKickCmd | UnfixBodyCmd | WreckImpulseCmd | WreckRigidImpulseCmd | SpawnWallCmd | SetWallActiveCmd | RemoveWallCmd | SetForceFieldCmd | RemoveForceFieldCmd | RigAttachCmd | RigClipCmd | BotWarpCmd | SetTimeScaleCmd | SetPausedCmd | BatchCmd;
 
 /** Pool commands (main → pooled worker): host / free one sector's world. */
 export interface AddWorldCmd    { type: 'ADD_WORLD'; worldId: number; sab: SharedArrayBuffer }
@@ -94,3 +94,5 @@ export interface GcCmd          { type: 'GC' }
 /** Game speed of ONE world (time scale stream; speed is per sector). The world
  *  runs 60 × scale fixed ticks per wall second; each is still one 1/60 s step. */
 export interface SetTimeScaleCmd { type: 'SET_TIME_SCALE'; scale: number }
+/** Empty-sectors S3: a sleeping sector's world stops stepping; resume restarts its schedule from now (no catch-up burst). */
+export interface SetPausedCmd { type: 'SET_PAUSED'; paused: boolean }

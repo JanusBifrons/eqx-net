@@ -100,11 +100,12 @@ export class StorageService {
 
   /** Room hydrate: overlay the (fresher) holds-table payload onto a restored
    *  structure. Minerals go back to a Capital's bank (capped); everything else
-   *  into its goods hold. */
-  restore(rec: StructureRecord): void {
-    if (rec.uid === undefined) return;
+   *  into its goods hold. True when a saved row was applied (cold sectors C5a:
+   *  a reseeded NPC base keeps its saved stock instead of fresh stock). */
+  restore(rec: StructureRecord): boolean {
+    if (rec.uid === undefined) return false;
     const row = this.d.holdStore.get(rec.uid);
-    if (row === undefined) return;
+    if (row === undefined) return false;
     const h = cloneHold(row.hold);
     const bankCap = getStructureKind(rec.kind).storageCapacity;
     if (bankCap > 0) {
@@ -116,6 +117,7 @@ export class StorageService {
     }
     rec.hold = h;
     this.persistedSig.set(rec.uid, sig(this.payloadOf(rec)));
+    return true;
   }
 
   /** ~1 Hz: persist every storage structure whose payload changed (mining /

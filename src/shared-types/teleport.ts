@@ -17,7 +17,7 @@ import { HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_TOWER_CENTERS, HEX_TOWER_
 // in `teleportPadFloor.ts` (S7, the 600-line cap); re-exported here.
 export {
   HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
-  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, hexTowerReach, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
+  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
   type PadFloor,
 } from './teleportPadFloor.js';
 

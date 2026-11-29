@@ -90,3 +90,17 @@ describe('MoveToHelm parked at its spot settles (no thrust flicker)', () => {
     }
   }
 });
+
+describe('MoveToHelm: a capital turns onto a Move goal along its nose', () => {
+  it('a battleship 3.5 km off its beam asks along its nose (never off it), at a share of the arc speed that meets the goal', () => {
+    const bb = getShipKind('battleship'), h = makePilotHandling(bb, shipBodyMass(bb));
+    const m = new MoveToHelm(bb, h, shipTuning(bb).shieldPad, new HullAvoid());
+    m.steerTo(SELF, -3500, 0, h.cruiseSpeed, false, 0, false);
+    expect(m.facing, 'it turns to face the goal').toBeCloseTo(facingOf(-1, 0), 6);
+    expect(Math.abs(m.wvx), 'no sideways ask: its thrust is nose-only').toBeLessThan(1e-9);
+    // Arc through the goal: r = d / (2 sin 90°), speed = maxAngvel · r.
+    const arc = h.maxAngvel * 3500 / 2;
+    expect(m.wvy, 'it sets off at once').toBeGreaterThan(0);
+    expect(m.wvy, 'tighter than the full arc, so it is nose-on sooner').toBeLessThan(arc);
+  });
+});

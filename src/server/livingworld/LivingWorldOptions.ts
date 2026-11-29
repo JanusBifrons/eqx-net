@@ -81,8 +81,8 @@ export interface LivingWorldOptions {
   /** A just-arrived bot is not re-tasked for this long (anti-flap). */
   arrivalCooldownMs: number;
   /** Player-occupancy hysteresis: a sector that had a player within this
-   *  window keeps attracting bots even if `playerCount()` momentarily
-   *  reads 0. (diag 2026-05-16 q272do) */
+   *  window still counts as occupied even if `playerCount()` momentarily
+   *  reads 0 (a mobile reconnect flap). Read by `SectorAttention`. */
   playerStickyMs: number;
   /** Max transits started per control tick (legible warp traffic). */
   maxMigrationsPerTick: number;

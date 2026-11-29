@@ -18,7 +18,6 @@
  * round-trip is unit-testable without the real sqlite worker.
  */
 
-import { isNpcOwner } from '../../shared-types/relations.js';
 import type { Logger } from 'pino';
 import {
   SLOT_X_OFF,
@@ -39,7 +38,9 @@ import {
 import type { FleetSavedSquad } from '../fleet/fleetPersistence.js';
 import type { PackedItem } from '../../shared-types/items.js';
 import type { SavedDoor } from '../../core/structures/gateLogic.js';
-import { migrateStructureRows, type StructureKindWipes } from './structureKindWipes.js';
+import { keepWholeNpcBases, migrateStructureRows, wipeRefund, type StructureKindWipes } from './structureKindWipes.js';
+import type { Wallet } from '../economy/Wallet.js';
+import { walletOwnerOf } from '../../shared-types/relations.js';
 
 /** The minimal structure shape `persist()` reads (a subset of `StructureRecord`). */
 export interface PersistableStructure {
@@ -141,6 +142,9 @@ export interface SectorPersistenceDeps {
   logger: Logger;
   /** Job 4H — per-kind wipe table (tests inject one). Absent ⇒ `STRUCTURE_KIND_WIPES`. */
   structureKindWipes?: StructureKindWipes;
+  /** Deck only P — the wallet a wiped structure's cost goes back to
+   *  (`wipeRefund`). Absent or null (a sealed sandbox) ⇒ no refund. */
+  refundWallet?: () => Pick<Wallet, 'credit'> | null;
 }
 
 /** Campaign 6.3 — coalesce window for event-driven persists (`persistSoon`).
@@ -219,8 +223,6 @@ export class SectorPersistence {
     }
     const structures: SectorSnapshotStructure[] = [];
     for (const s of d.structures()) {
-      // B2 — NPC bases regenerate from their seed in v1; they are not saved.
-      if (isNpcOwner(s.owner)) continue;
       structures.push({
         entityId: s.id,
         owner: s.owner,
@@ -346,7 +348,9 @@ export class SectorPersistence {
       STRUCTURE_KIND_CATALOGUE_VERSION,
       d.structureKindWipes,
     );
-    const structures = migration.kept;
+    // Cold sectors C5a — a base that lost rows to a kind wipe reseeds whole
+    // (its seeder restores saved holds over fresh stock), never with holes.
+    const structures = migration.wiped > 0 ? keepWholeNpcBases(migration.kept, payload.structures ?? []) : migration.kept;
     if (migration.wiped > 0) {
       d.logger.warn(
         {
@@ -360,6 +364,18 @@ export class SectorPersistence {
           ? 'structure catalogue version mismatch — structures fresh-spawn'
           : 'structure catalogue version bump — flagged kinds wiped',
       );
+    }
+    // Deck only P ("refund and clear"): each wiped building's cost goes back
+    // to its owner's wallet — paid at the end of the hydrate, AFTER the
+    // live-stamped snapshot is written (see below), so a restart never pays twice.
+    const wallet = d.refundWallet?.() ?? null;
+    const refunds: Array<{ to: string; n: number }> = [];
+    if (wallet !== null) {
+      for (const r of migration.dropped) {
+        const to = walletOwnerOf(r.owner);
+        const n = wipeRefund(r);
+        if (to !== null && n > 0) refunds.push({ to, n });
+      }
     }
     if (structures.length > 0) {
       try {
@@ -396,6 +412,15 @@ export class SectorPersistence {
       } catch (err) {
         d.logger.warn({ err, sectorKey }, 'wingman squad restore failed — partial hydrate');
       }
+    }
+    if (refunds.length > 0) {
+      // Once only: the save that stamps the live version goes first (queued
+      // ahead of the wallet ops on the one DB writer), then the credits. A crash
+      // between them loses the refund; it never mints a second one.
+      this.persist();
+      let refunded = 0;
+      for (const r of refunds) { wallet!.credit(r.to, r.n, 'structure_wipe_refund'); refunded += r.n; }
+      d.logger.info({ sectorKey, refunded }, 'wiped structures refunded to their owners');
     }
     d.logger.info(
       {

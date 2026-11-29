@@ -15,7 +15,7 @@
  *
  * Allocation-free (#14): factors are written onto the movers' own fields.
  */
-import { makePilotHandling } from '../../core/ai/virtualPilot.js';
+import { makePilotHandling, pilotTurnRadius } from '../../core/ai/virtualPilot.js';
 import type { ShipKind } from '../../shared-types/shipKinds/types.js';
 import { shipBodyMass } from '../../shared-types/shipScale/tuning.js';
 
@@ -25,15 +25,17 @@ export interface FleetPaced {
   readonly topSpeed: number;
   /** Thrust-only (no-boost) top speed as flown. */
   readonly cruiseSpeed: number;
+  /** Turning radius at that speed (`pilotTurnRadius`, u): the form-up check. */
+  readonly turnRadius: number;
   /** Multiplier on the Move's speed fraction; 1 = not paced. */
   paceFactor: number;
 }
 
 /** The speeds pacing needs, from the kind as this ship flies it (low
  *  frequency: at attach). */
-export function fleetPaceSpeeds(flownKind: ShipKind): { topSpeed: number; cruiseSpeed: number } {
+export function fleetPaceSpeeds(flownKind: ShipKind): { topSpeed: number; cruiseSpeed: number; turnRadius: number } {
   const h = makePilotHandling(flownKind, shipBodyMass(flownKind));
-  return { topSpeed: h.maxSpeed, cruiseSpeed: h.cruiseSpeed };
+  return { topSpeed: h.maxSpeed, cruiseSpeed: h.cruiseSpeed, turnRadius: pilotTurnRadius(h) };
 }
 
 const SAME_SPEED_EPS = 1e-6;

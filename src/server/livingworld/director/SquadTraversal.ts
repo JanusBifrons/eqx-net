@@ -60,7 +60,7 @@ export function decideRallyRelease(
 }
 
 export interface SquadTraversalDeps {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   pool: HunterBotPool;
   warp: Pick<HunterBotWarpController, 'depart' | 'onTransitOutcome'>;
   incoming: Pick<IncomingBanners, 'announceHop'>;
@@ -69,7 +69,7 @@ export interface SquadTraversalDeps {
 }
 
 export class SquadTraversal {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly pool: HunterBotPool;
   private readonly warp: SquadTraversalDeps['warp'];
   private readonly incoming: SquadTraversalDeps['incoming'];

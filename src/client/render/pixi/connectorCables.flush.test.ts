@@ -62,7 +62,8 @@ function expectFlush(c: LinkCable, a: { x: number; y: number; nx: number; ny: nu
 const CASES: Array<{ name: string; a: [string, number, number, number]; b: [string, number, number, number]; ma?: boolean; mb?: boolean }> = [
   { name: 'building to building, at an angle', a: ['solar_panel', 0, 0, 0.3], b: ['solar_panel', 380, 150, -0.5] },
   { name: 'building to connector', a: ['solar_panel', 0, 0, 0], b: ['connector', 320, 210, 0] },
-  { name: 'connector to connector, far apart', a: ['connector', 0, 0, 0.2], b: ['connector', 520, -260, 0] },
+  // No connector-to-connector case: a connector is a deck plate, and two
+  // plates link along the seams (connectorCables.deck*.test.ts), not by socket.
   { name: 'connector to building (short tail end first)', a: ['connector', -100, 40, 0], b: ['solar_panel', 260, 300, 1.1] },
   { name: 'a mirrored building', a: ['refinery', 0, 0, 0.4], b: ['connector', 420, 120, 0], ma: true },
 ];

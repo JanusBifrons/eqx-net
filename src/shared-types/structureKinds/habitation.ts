@@ -78,7 +78,7 @@ export const TELEPORTER: StructureKind = {
   displayName: 'Teleporter',
   description:
     'A pad paired with one partner. A jump swaps whatever sits on both pads (ships and cargo). Charges from spare power; the charge depends on distance.',
-  radius: 780, // bounding circle of the 582×519 parts half-box (1164×1038; walls end at the towers)
+  radius: 793, // bounding circle of the 1199×1038 footprint
   footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
   maxHealth: 2500,
@@ -149,7 +149,7 @@ export const POCKET_PAD: StructureKind = {
   displayName: 'Transit Pad',
   description:
     'A free pad linked to another pocket of this system. Fly onto it and it jumps you across, instantly and safely.',
-  radius: 780, // bounding circle of the 582×519 parts half-box (1164×1038; S7: the teleporter's hex chamber, walls end at the towers)
+  radius: 793, // bounding circle of the 1199×1038 footprint (S7: the teleporter's hex chamber)
   footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
   maxHealth: 1_000_000,

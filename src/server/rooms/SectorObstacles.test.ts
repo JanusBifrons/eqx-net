@@ -147,3 +147,30 @@ describe('SectorObstacles: teleporter collider parts (redesign T2)', () => {
     expect(w.g.structureBoxes().map((b) => [b.x, b.y, b.hw, b.hh])).toEqual(a);
   });
 });
+
+describe('SectorObstacles: a Capital by its solid parts (deck only 7j)', () => {
+  const capital = (w: ReturnType<typeof world>) => {
+    w.structures.push({ id: 'cap', kind: 'capital', x: 0, y: 0, rot: 0, radius: 1885, halfW: 1876, halfH: 1712 } as unknown as StructureRecord);
+    w.addSwarm(2, 0, 0, 1885, { id: 'cap' });
+  };
+  it('by default the whole plate is one box and the swarm circle blocks', () => {
+    const w = world();
+    capital(w);
+    w.g.landing('me', -1720, 0, 10_000);
+    expect(w.g.boxes.map((b) => [b.x, b.y, b.hw, b.hh])).toEqual([[0, 0, 1876, 1712]]);
+    expect(w.g.circles.map((c) => c.r)).toEqual([1885]);
+  });
+  it('with solidParts: its collider parts only, no plate circle, so the water before its west gate is open', () => {
+    const w = world();
+    capital(w);
+    w.g.landing('me', -1720, 0, 10_000, undefined, true);
+    expect(w.g.boxes.length).toBeGreaterThan(1);
+    expect(w.g.circles).toHaveLength(0);
+    // No part box reaches the open water a Shipyard's bow faces at x = -1720.
+    for (const b of w.g.boxes) expect(b.x - b.hw > -1720 + 200 || Math.abs(b.y) - b.hh > 150).toBe(true);
+    // The other structures' boxes are unchanged.
+    w.structures.push({ id: 'y', kind: 'shipyard', x: -2600, y: 0, rot: 0, radius: 567, halfW: 480, halfH: 504 } as unknown as StructureRecord);
+    w.g.landing('me', -1720, 0, 10_000, undefined, true);
+    expect(w.g.boxes.at(-1)).toMatchObject({ x: -2600, y: 0, hw: 480, hh: 504 });
+  });
+});

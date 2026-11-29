@@ -14,11 +14,15 @@
  * Each frame every moving bolt (authoritative or ghost, never a beam or an
  * event shell) casts its frame step through the SAME ray the local beam uses
  * (`DisplayPoseHitscan`: predWorld bodies, drones / scrap / wrecks at their
- * drawn pose), skipping its shooter. On contact the bolt is dropped from the
- * mirror there; an authoritative id is remembered (`GhostManager.stoppedBolts`) so the next
- * snapshot does not draw it again (`syncProjectiles` skips it and forgets it
- * once the server drops it). Presentation only: the server still decides the
- * hit and the damage.
+ * drawn pose), skipping its shooter. On contact the bolt is drawn ONE last
+ * frame at the contact point, then dropped from the mirror at the start of the
+ * next frame (`GhostManager.endingBolts`). Dropping it at once hid every bolt
+ * whose first step already reached a hull: at a low frame rate or a high
+ * time scale (3 fps at 10x: a 5 km step) a close-range shot was never seen
+ * at all (fx-weapons e2e, 2026-11-29). An authoritative id is remembered
+ * (`GhostManager.stoppedBolts`) so the next snapshot does not draw it again
+ * (`syncProjectiles` skips it and forgets it once the server drops it).
+ * Presentation only: the server still decides the hit and the damage.
  *
  * Allocation-free per frame (#14).
  */
@@ -37,6 +41,11 @@ export function advanceBoltsToHulls(
   hitscan: DisplayPoseHitscan | null,
   ghosts: GhostManager,
 ): void {
+  // Bolts that ended on a hull last frame were drawn there once: drop them.
+  if (ghosts.endingBolts.size > 0) {
+    for (const id of ghosts.endingBolts) projectiles.delete(id);
+    ghosts.endingBolts.clear();
+  }
   let frameReady = false;
   for (const [id, entry] of projectiles) {
     if (entry.event === true) continue;
@@ -54,7 +63,10 @@ export function advanceBoltsToHulls(
       }
       const hit = hitscan.boltHit(fromX, fromY, stepX / len, stepY / len, len, entry.ownerId);
       if (hit !== null) {
-        projectiles.delete(id);
+        // Drawn this one frame at the contact point, dropped next frame.
+        entry.x = fromX + (stepX / len) * hit.dist;
+        entry.y = fromY + (stepY / len) * hit.dist;
+        ghosts.endingBolts.add(id);
         if (ghost) ghosts.stop(id);
         else ghosts.stoppedBolts.add(id);
         continue;

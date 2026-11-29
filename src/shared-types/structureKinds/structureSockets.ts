@@ -54,7 +54,7 @@
  */
 import { GATE_POSTS, AIRLOCK_POSTS } from './gatePosts.js';
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
-import { PAD_SPECS, TELEPORTER_KINDS, endAtTowers, hexTowerReach, isHexPadKind, padPostCenters, padPostNormals, type TeleporterKind } from '../teleport.js';
+import { PAD_SPECS, TELEPORTER_KINDS, endAtTowers, isHexPadKind, padPostCenters, padPostNormals, type TeleporterKind } from '../teleport.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, structureOutline, structureParts } from './outline.js';
 import { convexHull } from '../shipKinds/composite/equinoxTransform.js';
 import { structureLocalToWorld } from './geometry.js';
@@ -182,16 +182,14 @@ function postSockets(posts: readonly (readonly [number, number])[]): readonly St
 
 /** A teleporter pad: one socket per post (a chamber's tower), on its outer
  *  face; `padPostNormals` gives the face (a square chamber's side, a hex
- *  chamber's radius, S7). A hex chamber's slanted towers are square, so
- *  the radial socket sits where the radius leaves the tower (`hexTowerReach`). */
+ *  chamber's radius, S7). */
 function padSockets(kind: TeleporterKind): readonly StructureSocket[] {
   const posts = padPostCenters(kind);
   const normals = padPostNormals(kind);
-  const half = PAD_SPECS[kind].post / 2, hexPad = isHexPadKind(kind);
+  const half = PAD_SPECS[kind].post / 2;
   return Object.freeze(posts.map(([x, y], i) => {
     const [nx, ny] = normals[i]!;
-    const reach = hexPad ? hexTowerReach(nx, ny) : half;
-    return freezeSocket(x + nx * reach, y + ny * reach, nx, ny);
+    return freezeSocket(x + nx * half, y + ny * half, nx, ny);
   }));
 }
 

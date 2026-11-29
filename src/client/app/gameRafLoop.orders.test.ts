@@ -11,6 +11,7 @@ const storeState = vi.hoisted(() => ({
   clientReadySent: true,
   phase: 'game',
   commandSpeed: 2, // ⅔: a move rides the Command speed
+  formationShape: 'column', // a group move flies the picked formation (F4)
   setSelection: vi.fn(),
   setFleetPick: vi.fn(),
   setFleetPickPoints: vi.fn(),
@@ -73,7 +74,7 @@ describe('gameRafLoop — fleet orders are sent (slice 6c)', () => {
     loop(40);
     loop(60);
     expect(sendFleetOrder).toHaveBeenCalledTimes(1);
-    expect(sendFleetOrder).toHaveBeenCalledWith(['a', 'b'], { kind: 'move', x: 10, y: -5, speed: 2 / 3 });
+    expect(sendFleetOrder).toHaveBeenCalledWith(['a', 'b'], { kind: 'move', x: 10, y: -5, speed: 2 / 3, shape: 'column' });
     fb.orderSeq = 2;
     loop(80);
     expect(sendFleetOrder).toHaveBeenCalledTimes(2);
@@ -94,7 +95,9 @@ describe('gameRafLoop — fleet orders are sent (slice 6c)', () => {
     // A fresh seq (the loop's last-seen seq is module state across tests).
     Object.assign(fb, { fleetSelIds: ['a'], orderSeq: 101, orderKind: 'move', orderX: 3, orderY: 4 });
     loop(16.67);
+    // One ship: no formation, it flies to the point.
     expect(sendFleetOrder).toHaveBeenCalledWith(['a'], { kind: 'move', x: 3, y: 4, speed: 2 / 3 });
+    expect(vi.mocked(sendFleetOrder).mock.calls.at(-1)?.[1]).not.toHaveProperty('shape');
     expect(storeState.setFleetPick).toHaveBeenCalledWith(null);
     storeState.setFleetPick.mockClear();
     s.fleetPick = { kind: 'patrol' };

@@ -163,6 +163,10 @@ describe('deckSlot (base platforms)', () => {
   it.each(STRUCTURE_KINDS_LIST.map((k) => [k.id, k] as const))(
     '%s fits its slot with >= 130 u room, and no smaller slot',
     (id, k) => {
+      // Structure shapes SCAP: the Capital's ring fortress FILLS its plate by
+      // design (its parts, not its 560 art box, are its shape);
+      // `capitalFortress.test.ts` checks every part sits on its own plate.
+      if (id === 'capital') { expect(k.deckSlot).toBe('plate'); return; }
       const room = slotRoom(k, k.deckSlot);
       if (SHORT_ROOM.includes(id)) {
         expect(k.deckSlot).toBe('hex');
@@ -190,8 +194,8 @@ describe('deckSlot (base platforms)', () => {
     },
   );
 
-  it('plate is only the large teleporter and the Ancients\' gate', () => {
+  it('plate is only the Capital, the large teleporter and the Ancients\' gate', () => {
     expect(STRUCTURE_KINDS_LIST.filter((k) => k.deckSlot === 'plate').map((k) => k.id))
-      .toEqual(['teleporter_large', 'alien_gate']);
+      .toEqual(['capital', 'teleporter_large', 'alien_gate']);
   });
 });
