@@ -23,6 +23,11 @@ import { isConnectionLineBlocked, type GridNode, type GridObstacle } from '../..
 import { CONNECTION_MAX_RANGE } from '../../../src/core/structures/structureGridConstants.js';
 import { rayHitsConvexPolygon } from '../../../src/core/combat/Weapons.js';
 import { structureHalfExtents } from '../../../src/shared-types/structureKinds.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
+
+/** Every room is a deck room: a player's Capital snaps to a plate centre, so
+ *  the rock sits on one plate's centre and the clear Capital goes on another. */
+const ROCK_AT = deckSpot(1, 0), CLEAR_AT = deckSpot(-1, 0);
 
 describe('SectorRoom integration — placement rejects asteroid overlap (C2)', () => {
   let harness: SectorTestHarness;
@@ -39,7 +44,7 @@ describe('SectorRoom integration — placement rejects asteroid overlap (C2)', (
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      scenarioAsteroids: [{ x: 1200, y: 0, radius: 120 }],
+      scenarioAsteroids: [{ x: ROCK_AT.x, y: ROCK_AT.y, radius: 120 }],
     });
     // `connectAs` (not connectActive) — placement resolves `owner` from the
     // join-time session→player map (set in onJoin), so no active hull is needed;
@@ -57,19 +62,19 @@ describe('SectorRoom integration — placement rejects asteroid overlap (C2)', (
     expect(asteroids.length).toBe(1);
     expect(internals.structureRegistry.size).toBe(0);
 
-    // (1) Place a Capital CENTRED on the asteroid (radius 80 vs rock 120 at the
-    // same point ⇒ deep overlap) → must be rejected, nothing recorded.
-    room.send('place_structure', { type: 'place_structure', kind: 'capital', x: 1200, y: 0 });
+    // (1) Place a Capital CENTRED on the asteroid (same point ⇒ deep overlap)
+    // → must be rejected, nothing recorded.
+    room.send('place_structure', { type: 'place_structure', kind: 'capital', x: ROCK_AT.x, y: ROCK_AT.y });
     await harness.advance(200);
     expect(internals.structureRegistry.size, 'capital on the asteroid must be rejected').toBe(0);
 
-    // (2) Place a Capital WELL CLEAR of the rock (distance 1800 ≫ 80+120) → lands.
-    room.send('place_structure', { type: 'place_structure', kind: 'capital', x: 3000, y: 0 });
+    // (2) Place a Capital WELL CLEAR of the rock (two plates away) → lands.
+    room.send('place_structure', { type: 'place_structure', kind: 'capital', x: CLEAR_AT.x, y: CLEAR_AT.y });
     await harness.advance(200);
     expect(internals.structureRegistry.size, 'capital clear of the asteroid must land').toBe(1);
     const placed = [...internals.structureRegistry.all()][0]!;
     expect(placed.kind).toBe('capital');
-    expect(placed.x).toBe(3000);
+    expect(placed.x).toBe(CLEAR_AT.x);
   }, 25_000);
 
   it('tests a live rock by its outline at its pose: inside the circle but off the outline lands (C5b)', async () => {
