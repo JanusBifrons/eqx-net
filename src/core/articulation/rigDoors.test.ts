@@ -17,7 +17,7 @@ import { AIRLOCK_DOOR_OPEN_TRAVEL, DOOR_LEAF_THICKNESS } from './rigs/fences.js'
 import { DOOR_POS_MAX, gateColliderParts } from '../structures/gateGeometry.js';
 import { doorLeafCount, doorRestPos, gateHitParts, writeDoorLeafParts } from '../structures/doorLeafBoxes.js';
 import type { Vec2 } from '../swarm/asteroidShape.js';
-import { PAD_SPECS, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
+import { PAD_SPECS, isHexPadKind, padDoorwayHalf, padHalfExtent } from '../../shared-types/teleport.js';
 
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
@@ -255,7 +255,7 @@ describe('tp-doors (teleporter chamber)', () => {
     const door = padDoorwayHalf(kind);
     const r = PAD_SPECS[kind].padRadius, half = padHalfExtent(kind), post = PAD_SPECS[kind].post;
     const lineY = half - post / 2;
-    const walls = gateColliderBoxes(kind)!;
+    const walls = gateColliderBoxes(kind);
 
     it(`${kind}: four physical slide leaves on ONE clip 'door', idling on it (rest open)`, () => {
       expect(rig).toBe(rigById(rigId));
@@ -272,14 +272,16 @@ describe('tp-doors (teleporter chamber)', () => {
       expect(rig.idleClip).toBe(0);
     });
 
-    it(`${kind}: no clip = OPEN: both doorways fully clear, each leaf inside its wall stub`, () => {
+    // The hex chamber (S7) keeps today's leaves until the telescoping doors
+    // (D1); its door stubs are polygons, so the stub check is the square's only.
+    it.skipIf(isHexPadKind(kind))(`${kind}: no clip = OPEN: both doorways fully clear, each leaf inside its wall stub`, () => {
       at(rig, pose, null, 0);
       for (const id of IDS) {
         const b = boxOf(rig, pose, id);
         expect(Math.min(Math.abs(b.x0), Math.abs(b.x1)), id).toBeCloseTo(door, 9);
         expect(Math.max(Math.abs(b.x0), Math.abs(b.x1)), id).toBeLessThanOrEqual(r + 1e-9);
         const midX = (b.x0 + b.x1) / 2, midY = (b.y0 + b.y1) / 2;
-        const stub = walls.find((w) => Math.abs(w.cx - midX) < 1e-9 && Math.abs(w.cy - midY) < 1e-9);
+        const stub = walls!.find((w) => Math.abs(w.cx - midX) < 1e-9 && Math.abs(w.cy - midY) < 1e-9);
         expect(stub, `${id} in a stub`).toBeDefined();
         expectInside(b, { x0: stub!.cx - stub!.hw, x1: stub!.cx + stub!.hw, y0: stub!.cy - stub!.hh, y1: stub!.cy + stub!.hh });
       }

@@ -242,10 +242,16 @@ permanent history: never edit or remove one, or a sector still saved at an
 older version migrates wrongly. A sector that sat through several bumps wipes
 the union of their kinds.
 
-Wiped buildings are **removed, not refunded**, matching the whole-set discard.
-The next snapshot (60 s cadence, any placement, or dispose) stamps the live
-version, so the wipe happens once; until then a restart simply repeats the same
-wipe. Lock: `structureKindWipes.test.ts`.
+Wiped buildings are **removed and refunded** (the owner's ruling for the
+deck-only move, "refund and clear"): each dropped row's credits go to its
+owner's wallet (`wipeRefund`: the kind's `constructionCost` when built or
+placed from a packed item, else the minerals delivered). An NPC owner has no
+wallet, and a sealed sandbox pays nothing. Version 24 wipes every kind: a base
+saved before it was laid off the hex deck. The refund is once only: at the end
+of the hydrate the live-stamped snapshot is written FIRST (queued ahead of the
+wallet ops on the one DB writer), then the credits are paid. A crash between
+the two loses the refund rather than paying it twice. Locks:
+`structureKindWipes.test.ts`, `SectorPersistence.structures.test.ts`.
 
 ## Limbo lane — RETIRED (Phase 5 / WS-B, 2026-06-14)
 

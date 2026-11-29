@@ -9,7 +9,7 @@ import { ConnectorRenderer } from './ConnectorRenderer.js';
 import { countPreviewRefusals } from './previewLinkRefusals.js';
 import { PREVIEW_OVERFLOW_COLOR, previewLineVisualParams } from './connectorVisual.js';
 import { showTooCloseHint, TOO_CLOSE_LINK_TEXT } from '../../structures/placementHints.js';
-import { getStructureKind } from '../../../shared-types/structureKinds.js';
+import { getStructureKind, structureFootprintHalf } from '../../../shared-types/structureKinds.js';
 import { CABLE_NO_SOCKET } from '../../../core/structures/cableCurve.js';
 import { MIN_CABLE_LENGTH } from '../../../core/structures/structureGridConstants.js';
 import type { RenderMirror, SwarmRenderState, StructureRenderState } from '../../../core/contracts/IRenderer.js';
@@ -33,7 +33,7 @@ function mirrorWithGhostAt(gx: number): RenderMirror {
 
 describe('ConnectorRenderer: too-short preview link', () => {
   // Ghost connector centre for an edge gap `gap` east of the battery.
-  const at = (gap: number): number => getStructureKind('battery').footprint.w / 2 + gap + getStructureKind('connector').footprint.w / 2;
+  const at = (gap: number): number => structureFootprintHalf('battery').hw + gap + getStructureKind('connector').footprint.w / 2;
 
   it('draws the refused line red stud to stud and raises the too-close message', () => {
     const r = new ConnectorRenderer();

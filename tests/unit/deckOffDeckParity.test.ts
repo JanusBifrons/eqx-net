@@ -88,7 +88,7 @@ function rig(rocks: GridObstacle[] = []) {
   /** The ghost's verdict at the same requested point, as the notice. */
   const ghostVerdict = (kind: string, x: number, y: number, snapIt = true): string | null => {
     const preview: PlacementPreview = { kind: kind as StructureKindId, x: 0, y: 0, angle: 0 };
-    writePreviewDeck(preview, true, clientPlates, 'player-1');
+    writePreviewDeck(preview, clientPlates, 'player-1');
     const snap = snapIt ? snapGhostToDeck(preview, x, y)! : { x, y };
     const r = verdict.check({ kind, x: snap.x, y: snap.y, angle: 0 }, structures, swarm, rocks, ghostDeckContext(preview));
     return r === null ? null : placementRejectionNotice(r);
@@ -160,17 +160,11 @@ describe('off-deck parity (client ghost verdict == server place_structure)', () 
 
   it('laying a plate: the ghost snaps a middle-hex connector to the plate centre, as the server places it', () => {
     const preview: PlacementPreview = { kind: 'connector', x: 0, y: 0, angle: 0 };
-    writePreviewDeck(preview, true, new PlateSet<number>(), 'player-1');
+    writePreviewDeck(preview, new PlateSet<number>(), 'player-1');
     const c = centre(1, 0), p = near(c);
     const snap = snapGhostToDeck(preview, p.x, p.y)!;
     expect(snap.slot).toBe('plate');
     expect(snap.x).toBeCloseTo(c.x, 6);
     expect(snap.y).toBeCloseTo(c.y, 6);
-  });
-
-  it('deck off: the preview carries no deck context', () => {
-    const preview: PlacementPreview = { kind: 'reactor', x: 0, y: 0, angle: 0 };
-    writePreviewDeck(preview, false, new PlateSet<number>(), 'player-1');
-    expect(ghostDeckContext(preview)).toBeNull();
   });
 });

@@ -17,7 +17,7 @@
  */
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import type { PendingPlacement } from './structurePlacementClient.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { structureFootprintHalf } from '../../shared-types/structureKinds.js';
 
 /** How near the sent point a landed structure must be, × its footprint radius. */
 export const POP_MATCH_R = 0.75;
@@ -42,8 +42,8 @@ export class PlacePopTracker {
     this.waiting = false;
     const sw = mirror.swarm;
     const local = mirror.localPlayerId;
-    const fp = getStructureKind(pending.kind).footprint;
-    const r = 0.5 * Math.hypot(fp.w, fp.h);
+    const fp = structureFootprintHalf(pending.kind);
+    const r = Math.hypot(fp.hw, fp.hh);
     const tol2 = (r * POP_MATCH_R) ** 2;
     for (const [id, s] of structs) {
       if (this.seen.has(id)) continue;

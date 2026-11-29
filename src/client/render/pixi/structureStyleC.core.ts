@@ -7,20 +7,22 @@
 import {
   LAMP_AMBER, LAMP_WHITE, SIGN_GLASS, SLAB, SLAB_DARK, SLAB_LIGHT, STEEL, chamferBox, core, deck, frame,
   glow, grime, lamp, mixColor, ngon, poly, rivets, scaffold, scalePts, stencil, strip, strut, walkway, weld,
-  wornStripe, type StyleCtx, type StyleDrawerTable,
+  wornStripe, capitalFortressLive, type StyleCtx, type StyleDrawerTable,
 } from './structureStyleKit.js';
 import { structureSockets } from '../../../shared-types/structureKinds.js';
 import type { RigDrawHookTable } from './structureRigLook.js';
+import { fortress } from './structureStyleC.coreFortress.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = '';
+export const version = capitalFortressLive() ? 'f1' : ''; // f1: the Capital's ring fortress (live only)
 
 /** The beacon (capital): a heavy octagonal keep holding the owner's big sigil
  *  screen, inside a square X-braced truss frame tied to four corner pads by
  *  struts; a walkway along the foot, a maintenance scaffold over one corner. */
 function beacon(c: StyleCtx): void {
+  if (capitalFortressLive()) { fortress(c); return; } // the ring fortress, once its parts are live
   deck(c);
   const keep = core(c, chamferBox(-160, -160, 320, 320, 64), SLAB, 26, 0);
   grime(c, -150, -150, 300, 300, 14, 1);

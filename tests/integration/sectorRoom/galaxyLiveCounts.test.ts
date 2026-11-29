@@ -66,11 +66,8 @@ describe('SectorRoom integration — liveCounts (Living Galaxy Phase 3)', () => 
       sectorKey: 'sol-prime',
       testMode: true,
       asteroidConfig: [],
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0, rot: 180 }, // crane bay pad south, clear of the +y relay
-        { kind: 'connector', ...SCENARIO.connectorN },
-        { kind: 'solar', ...SCENARIO.solarNE },
-      ],
+      // Laid on the deck: the Capital, the next plate's Connector and a Solar.
+      prebuiltStructures: [{ kind: 'capital' }, { kind: 'solar' }],
       scenarioDrones: [{ ...SCENARIO.drone }],
     });
     // connectAs is a pending (inactive) hull — enough to read structures/drones;
@@ -93,15 +90,15 @@ describe('SectorRoom integration — liveCounts (Living Galaxy Phase 3)', () => 
       sectorKey: 'sol-prime',
       testMode: true,
       asteroidConfig: [],
-      prebuiltStructures: [{ kind: 'capital', x: 0, y: 0, rot: 180 }, { kind: 'solar', ...SCENARIO.solarNE }],
+      prebuiltStructures: [{ kind: 'capital' }, { kind: 'solar' }], // + the laid Connector
       prebuiltStructuresOwner: 'npc:core:lc-base',
     });
     const pid = randomUUID();
     await harness.connectActive(pid, { shipKind: 'fighter', spawnX: 0, spawnY: 600 });
     const counts = liveCountsOf(harness);
-    expect(counts.structures).toBe(2);
+    expect(counts.structures).toBe(3);
     expect(counts.playerStructures).toBe(0);
-    expect(counts.byFaction?.get('core')).toEqual({ ships: 0, structures: 2 });
+    expect(counts.byFaction?.get('core')).toEqual({ ships: 0, structures: 3 });
     expect(counts.byFaction?.get(pid)).toEqual({ ships: 1, structures: 0 });
   }, 20_000);
 });

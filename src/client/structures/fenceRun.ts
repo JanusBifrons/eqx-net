@@ -77,8 +77,8 @@ const isFenceEdgeKind = (k: string | null): boolean => k === DECK_FENCE_POST_KIN
 
 /** Does a Place of `kind` run as a fence run? A post, or (edge feel P3) a
  *  gate: its seam's two posts are filled first, as the run's own fill. */
-export function isFenceRunKind(kind: string | null, deck: boolean): boolean {
-  return deck && isFenceEdgeKind(kind);
+export function isFenceRunKind(kind: string | null): boolean {
+  return isFenceEdgeKind(kind);
 }
 
 /** What one click does, for {@link planFenceRun}. */

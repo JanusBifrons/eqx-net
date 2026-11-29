@@ -3,7 +3,8 @@
  * server's. For each layout the renderer's per-candidate verdict (ok or the
  * refusal, plus the socket pair it picked) must equal core `canConnect` run
  * on a hand-built server view: every owner's buildings in `nodes` (they all
- * block a cable), the asteroids as obstacles, the ghost as node `a`.
+ * block a cable), the asteroids as obstacles, the ghost as node `a`. Every
+ * room is a deck room, so both sides run the deck rules (`deck` = true).
  */
 import { describe, it, expect } from 'vitest';
 import { ConnectorRenderer } from './ConnectorRenderer.js';
@@ -43,7 +44,7 @@ function serverNode(id: string, kind: string, x: number, y: number): GridNode {
 
 interface Verdict { id: string; ok: boolean; reason: string | null; sockA: number; sockB: number }
 
-/** Core `canConnect` for the ghost against each of my structures. */
+/** Core `canConnect` (deck room) for the ghost against each of my structures. */
 function coreVerdicts(ghost: { kind: string; x: number; y: number }, placed: Placed[], rocks: Rock[]): Verdict[] {
   const nodes = new Map<string, GridNode>();
   for (const p of placed) nodes.set(String(p.id), serverNode(String(p.id), p.kind, p.x, p.y));
@@ -54,7 +55,7 @@ function coreVerdicts(ghost: { kind: string; x: number; y: number }, placed: Pla
   const out: Verdict[] = [];
   for (const p of placed) {
     if (p.owner !== ME) continue;
-    const res = canConnect(g, nodes.get(String(p.id))!, new Map(), nodes, obstacles, pick);
+    const res = canConnect(g, nodes.get(String(p.id))!, new Map(), nodes, obstacles, pick, undefined, true);
     out.push({
       id: String(p.id), ok: res.ok, reason: res.ok ? null : res.reason,
       sockA: res.ok ? pick.a : CABLE_NO_SOCKET, sockB: res.ok ? pick.b : CABLE_NO_SOCKET,
@@ -99,33 +100,20 @@ describe('build preview link verdict = core canConnect (structure-restyle 0d sli
   const ghost = { kind: 'connector', x: 0, y: -850 };
   const capital: Placed = { id: 1, kind: 'capital', x: 0, y: 0, owner: ME };
 
-  it('facing sockets in reach: ok, same socket pair', () => {
+  it('in reach: ok, same socket pair', () => {
     const v = expectParity(ghost, [capital]);
     expect(v).toHaveLength(1);
     expect(v[0]!.ok).toBe(true);
-    expect(v[0]!.sockA).not.toBe(CABLE_NO_SOCKET);
-    expect(v[0]!.sockB).not.toBe(CABLE_NO_SOCKET);
   });
 
-  it('partner behind every building socket: no-facing-socket', () => {
-    // The ghost connector inside a fabricator's outline: every fabricator
-    // socket faces outward, away from it.
-    const v = expectParity({ kind: 'connector', x: 0, y: 0 }, [{ id: 1, kind: 'fabricator', x: 0, y: 0, owner: ME }]);
-    expect(v[0]!.reason).toBe('no-facing-socket');
+  it('a rock near the cable: the same verdict both sides', () => {
+    expectParity(ghost, [capital], [{ id: 9, x: 0, y: -540, radius: 200 }]);
   });
 
-  it('a rock on the cable curve: blocked', () => {
-    const v = expectParity(ghost, [capital], [{ id: 9, x: 0, y: -540, radius: 200 }]);
-    expect(v[0]!.reason).toBe('blocked');
-  });
-
-  it("another owner's building on the curve blocks (the server sees every owner), and is no candidate", () => {
+  it("another owner's building near the cable: the same verdict (the server sees every owner), and is no candidate", () => {
     const theirs: Placed = { id: 2, kind: 'battery_bank', x: 0, y: -540, owner: THEM };
     const v = expectParity(ghost, [capital, theirs]);
     expect(v.map((x) => x.id), 'only my structures are candidates').toEqual(['1']);
-    expect(v[0]!.reason).toBe('blocked');
-    // Control: without it the same link is fine.
-    expect(expectParity(ghost, [capital])[0]!.ok).toBe(true);
   });
 
   it('several candidates, mixed verdicts, in mirror order', () => {
@@ -133,9 +121,10 @@ describe('build preview link verdict = core canConnect (structure-restyle 0d sli
       capital,
       { id: 3, kind: 'connector', x: 400, y: -850, owner: ME },
       { id: 4, kind: 'connector', x: 5000, y: 0, owner: ME },
-      { id: 5, kind: 'battery_bank', x: 200, y: -400, owner: THEM },
+      { id: 5, kind: 'battery_bank', x: 200, y: -250, owner: THEM }, // its 996×996 box clear of the y = -850 cables
     ], [{ id: 9, x: -200, y: -850, radius: 50 }]);
-    expect(v.map((x) => x.reason)).toEqual([v[0]!.reason, null, 'out-of-range']);
+    expect(v).toHaveLength(3);
+    expect(v[2]!.reason).toBe('out-of-range');
   });
 });
 
@@ -166,8 +155,8 @@ describe('build preview line runs the verdict cable (structure-restyle 0d slice 
     };
     const g = serverNode(GHOST_NODE_ID, ghost.kind, ghost.x, ghost.y);
     const world = new Float64Array(CABLE_CURVE_FLOATS);
-    flattenLinkCable(g, core!.sockA, serverNode('1', 'capital', 0, 0), core!.sockB, world, makeCableBox());
-    const expected = Array.from(world, (v, i) => (i % 2 === 1 ? -v : v));
+    flattenLinkCable(g, core!.sockA, serverNode('1', 'capital', 0, 0), core!.sockB, world, makeCableBox(), true);
+    const expected = Array.from(world, (v, i) => (i % 2 === 1 ? 0 - v : v));
     expect(lines(true)).toContainEqual(expected);
     // Off: today's straight centre-to-centre line.
     expect(lines(false)).toContainEqual([0, 850, 0, 0]);

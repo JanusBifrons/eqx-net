@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { PlacePopTracker, nearSent } from './placePop.js';
+import { structureFootprintHalf } from '../../shared-types/structureKinds.js';
 import type { PendingPlacement } from './structurePlacementClient.js';
 
 const ME = 'me';
@@ -34,6 +35,15 @@ describe('place pop', () => {
     expect(pops(m)).toHaveLength(1);
     expect(pops(m)[0]).toMatchObject({ worldX: 503, worldY: 198 });
     expect(pops(m)[0]!.radius).toBeGreaterThan(0);
+  });
+
+  it('the pop radius is the kind footprint half-diagonal (structureFootprintHalf: live B-shape parts box)', () => {
+    const m = mirror(), t = new PlacePopTracker(), p: PendingPlacement = { ...pending(0, 0), kind: 'reactor' };
+    t.update(p, m);
+    land(m, 5, 0, 0);
+    t.update(p, m);
+    const fp = structureFootprintHalf('reactor');
+    expect(pops(m)[0]!.radius).toBeCloseTo(Math.hypot(fp.hw, fp.hh));
   });
 
   it('waits for the swarm pose (drawn), then pops', () => {

@@ -138,7 +138,7 @@ describe('DeckApproachLights', () => {
   it('builds one lamp line per deck gate, on the outside, in the floor band', () => {
     const ships = new Container();
     const lights = new DeckApproachLights(ships, onPlate);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 100, 0, 0);
     lights.note(8, 'road', 100, -700, 0); // not a gate
     expect(lights.size).toBe(1);
@@ -155,44 +155,41 @@ describe('DeckApproachLights', () => {
   it('strobes the centre lamps (glow to full), at effect time, and skips off-screen gates', () => {
     const ships = new Container();
     const lights = new DeckApproachLights(ships, onPlate);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 0, 0, 0);
-    lights.frame(true, 1, 0, undefined); // t = 0: the farthest lamp is at full flash
+    lights.frame(1, 0, undefined); // t = 0: the farthest lamp is at full flash
     const c = lights.containerOf(7)!;
     lights.note(7, GATE, 0, 0, 0);
     const flash = (k: number): Sprite => (c.children[k] as Container).children[0] as Sprite; // the glow
     expect(c.visible).toBe(true);
     expect(flash(APPROACH_LAMP_COUNT - 1).alpha).toBe(1);
     expect(flash(0).alpha).toBe(LAMP_GLOW_ALPHA);
-    lights.frame(true, 1, (APPROACH_LAMP_COUNT - 1) * APPROACH_STEP_MS, undefined); // the nearest one's turn
+    lights.frame(1, (APPROACH_LAMP_COUNT - 1) * APPROACH_STEP_MS, undefined); // the nearest one's turn
     lights.note(7, GATE, 0, 0, 0);
     expect(flash(0).alpha).toBe(1);
     expect(flash(APPROACH_LAMP_COUNT - 1).alpha).toBe(LAMP_GLOW_ALPHA);
-    lights.frame(true, 1, 0, new Float64Array([5000, 5000, 6000, 6000])); // camera far away
+    lights.frame(1, 0, new Float64Array([5000, 5000, 6000, 6000])); // camera far away
     expect(c.visible).toBe(false);
   });
 
-  it('sweeps a gate that is gone, and everything off the deck', () => {
+  it('sweeps a gate that is gone', () => {
     const ships = new Container();
     const lights = new DeckApproachLights(ships, onPlate);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 0, 0, 0);
     lights.note(9, GATE, 2000, 0, 0);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(9, GATE, 2000, 0, 0);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     expect(lights.size).toBe(1);
     expect(ships.children.length).toBe(1);
-    lights.frame(false, 1, 0, undefined);
-    expect(lights.size).toBe(0);
-    expect(ships.children.length).toBe(0);
   });
 
   it('the run stops short of another deck: no lamp lands on a plate, and the rabbit starts at the last lit lamp', () => {
     // Plated below the seam (y < 0) and again from the far side of the outside hex: a neighbouring deck across a one-hex gap.
     const DECK_AT = 2 * DECK_HEX_INRADIUS; // the next hex out: a deck one hex beyond the gate
     const lights = new DeckApproachLights(new Container(), (_x, y) => y < 0 || y >= DECK_AT);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 0, 0, 0);
     const c = lights.containerOf(7)!;
     const lit = Math.ceil((DECK_AT - APPROACH_LAMP_START) / APPROACH_LAMP_SPACING); // lamps 0..lit-1 fall short of it
@@ -204,29 +201,29 @@ describe('DeckApproachLights', () => {
         expect(c.children[approachEdgeIndex(k, false)]!.visible).toBe(k < lit);
       }
     }
-    lights.frame(true, 1, 0, undefined); // t = 0: the farthest LIT lamp flashes, nothing past it
+    lights.frame(1, 0, undefined); // t = 0: the farthest LIT lamp flashes, nothing past it
     const flash = (k: number): Sprite => (c.children[k] as Container).children[0] as Sprite; // the glow
     expect(flash(lit - 1).alpha).toBe(1);
     for (let k = lit; k < APPROACH_LAMP_COUNT; k++) expect(c.children[k]!.visible).toBe(false);
     // The neighbour goes away (plate version bumps): the full run comes back.
     const open = new DeckApproachLights(new Container(), (_x, y) => y < 0);
-    open.frame(true, 2, 0, undefined);
+    open.frame(2, 0, undefined);
     open.note(7, GATE, 0, 0, 0);
     expect(open.containerOf(7)!.children[APPROACH_LAMP_COUNT - 1]!.visible).toBe(true);
   });
 
   it('a gate between two plates (or none) draws no lamps', () => {
     const lights = new DeckApproachLights(new Container(), () => true);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 0, 0, 0);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     expect(lights.containerOf(7)!.visible).toBe(false);
   });
 });
 
 describe('on the deck floor (StructureDeckPlates)', () => {
   it('works out the outside from the floored plates, only with the flag on', () => {
-    const plates = { version: 1, count: 1, ij: new Int32Array([0, 0]), deck: true };
+    const plates = { version: 1, count: 1, ij: new Int32Array([0, 0]) };
     // Plate (0, 0) is its centre hex + ring; a gate on the ring hex's far seam faces out.
     const c = { x: 0, y: 0 };
     deckHexCentreInto(1, 0, c);
@@ -267,28 +264,28 @@ describe('lamp size cap (owner: small lamps + soft glow, never a disc)', () => {
 
   it('the frame applies the scale to every lamp of an on-screen gate, from the view zoom', () => {
     const lights = new DeckApproachLights(new Container(), (_x, y) => y < 0);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 0, 0, 0);
     const view = { art: { art: null, handles: new Map(), sunAz: 0 }, cameraScale: 3 };
-    lights.frame(true, 1, 0, undefined, view);
+    lights.frame(1, 0, undefined, view);
     const c = lights.containerOf(7)!;
     for (const lamp of c.children) expect(lamp.scale.x).toBeCloseTo(approachLampScale(3));
     lights.note(7, GATE, 0, 0, 0);
-    lights.frame(true, 1, 0, undefined, { ...view, cameraScale: 0.25 });
+    lights.frame(1, 0, undefined, { ...view, cameraScale: 0.25 });
     for (const lamp of c.children) expect(lamp.scale.x).toBe(1);
   });
 
   it('the strobe swells the lamp (glow and core) and fades back', () => {
     const lights = new DeckApproachLights(new Container(), (_x, y) => y < 0);
-    lights.frame(true, 1, 0, undefined);
+    lights.frame(1, 0, undefined);
     lights.note(7, GATE, 0, 0, 0);
-    lights.frame(true, 1, 0, undefined); // farthest lamp at full flash
+    lights.frame(1, 0, undefined); // farthest lamp at full flash
     const c = lights.containerOf(7)!;
     const far = c.children[APPROACH_LAMP_COUNT - 1] as Container, near = c.children[0] as Container;
     expect(far.children[0]!.scale.x).toBeGreaterThan(near.children[0]!.scale.x);
     expect(far.children[1]!.scale.x).toBeGreaterThan(near.children[1]!.scale.x);
     lights.note(7, GATE, 0, 0, 0);
-    lights.frame(true, 1, APPROACH_FLASH_MS, undefined); // its flash is over
+    lights.frame(1, APPROACH_FLASH_MS, undefined); // its flash is over
     expect(far.children[0]!.scale.x).toBeCloseTo(near.children[0]!.scale.x);
     expect(far.children[0]!.alpha).toBe(LAMP_GLOW_ALPHA);
   });

@@ -16,13 +16,15 @@ import { FactionLedger } from '../faction/FactionLedger.js';
 import { sectorLiveCounts } from '../rooms/sectorLiveCounts.js';
 import { RoomHitStanding } from '../rooms/features/hitStanding.js';
 import { setTradeSink, type TradeSink } from '../economy/tradeSink.js';
+import { prebuiltPoses } from '../rooms/prebuiltPoses.js';
 import { PatrolSubsystem } from './PatrolSubsystem.js';
 
 const NPC = 'npc:core:mil';
 
-/** A built, powered NPC base: Capital → relay → Solar + Turret + Cargo Bay. */
+/** A built, powered NPC base on the deck: Capital + Solar + Turret + Cargo Bay. */
 function npcBase() {
   const registry = new StructureRegistry();
+  registry.deck = true;
   const health = new Map<string, number>();
   let counter = 0;
   const placement = new StructurePlacementSubsystem({
@@ -43,23 +45,29 @@ function npcBase() {
     applyDamage: () => {},
     broadcastBeam: () => {},
   });
-  const capital = placement.place(NPC, 'capital', 0, 0, { rot: 180 })!;
-  const relay = placement.place(NPC, 'connector', 0, 380)!;
-  const solar = placement.place(NPC, 'solar', 450, 500)!;
-  const turret = placement.place(NPC, 'turret', -170, 420)!;
-  const bay = placement.place(NPC, 'cargo_bay', 0, 900)!;
-  for (const id of [relay, solar, turret, bay]) {
-    const r = registry.get(id)!;
+  // Laid on the deck by the base generator's layout, as a real NPC base is
+  // (the Capital fills the origin plate; the rest sit on its outer hexes).
+  const ids = new Map<string, string>();
+  const all: string[] = [];
+  for (const p of prebuiltPoses([{ kind: 'capital' }, { kind: 'solar' }, { kind: 'turret' }, { kind: 'cargo_bay' }])) {
+    const id = placement.place(NPC, p.kind, p.x, p.y, { rot: p.rot });
+    expect(id, `${p.kind} at ${p.x},${p.y}`).not.toBeNull();
+    all.push(id!);
+    if (!ids.has(p.kind)) ids.set(p.kind, id!);
+    const r = registry.get(id!)!;
     r.isConstructed = true;
     r.constructionProgress = r.constructionCost;
-    health.set(id, getStructureKind(r.kind).maxHealth);
+    health.set(id!, getStructureKind(r.kind).maxHealth);
   }
+  const capital = ids.get('capital')!, solar = ids.get('solar')!, turret = ids.get('turret')!, bay = ids.get('cargo_bay')!;
+  /** Every laid piece but the Capital (deck plates included). */
+  const pieces = all.filter((id) => id !== capital);
   registry.topologyDirty = true;
   let now = 0;
   for (let i = 0; i < 5; i++) grid.pulse(now += 1000);
-  expect(grid.componentMembersOf(relay)).toEqual(expect.arrayContaining([capital, solar, turret, bay]));
+  expect(grid.componentMembersOf(turret)).toEqual(expect.arrayContaining([capital, solar, turret, bay]));
   expect(grid.powerSummaryFor(turret).powered).toBe(true);
-  return { registry, grid, capital, relay, solar, turret, bay, pulse: () => grid.pulse(now += 1000) };
+  return { registry, grid, capital, pieces, solar, turret, bay, pulse: () => grid.pulse(now += 1000) };
 }
 
 /** Kill the base's Capital (every removal path ends in `registry.remove`). */
@@ -77,7 +85,7 @@ afterEach(() => setTradeSink(null));
 describe('an NPC base whose Capital dies (capture plan 4E S5)', () => {
   it('turns ownerless and stays powered, like a player base', () => {
     const b = fallen();
-    for (const id of [b.relay, b.solar, b.turret, b.bay]) expect(b.registry.get(id)!.owner).toBe(b.none);
+    for (const id of b.pieces) expect(b.registry.get(id)!.owner).toBe(b.none);
     expect(b.grid.powerSummaryFor(b.turret).powered).toBe(true);
   });
 
@@ -91,7 +99,7 @@ describe('an NPC base whose Capital dies (capture plan 4E S5)', () => {
       patrols: { count: 0, factionOf: () => undefined },
       npcHostileTo: () => false,
     });
-    expect(sectorLiveCounts(host(before.registry)).byFaction!.get('core')?.structures).toBe(5);
+    expect(sectorLiveCounts(host(before.registry)).byFaction!.get('core')?.structures).toBe(before.pieces.length + 1);
     const b = fallen();
     expect(sectorLiveCounts(host(b.registry)).byFaction!.get('core')).toBeUndefined();
     const ledger = new FactionLedger({ structures: () => b.registry.all() });

@@ -8,26 +8,21 @@
  *     tier allows. Each purchase costs its catalogue `constructionCost` (plus,
  *     for packed kinds, the pack bill's value), until the wealth runs out or
  *     the tier's structure budget is reached.
- *  2. **Lay out** a connector grid around the Capital: rows of connectors with
- *     leaves above and below each one, a bare spine (with relay connectors where
- *     a row gap exceeds connection range), and the huge kind on its own outer
- *     row. Row spacing comes from the tallest structure in the base.
+ *  2. **Lay out** on the hex deck (`growDeck.ts`): the Capital anchors the
+ *     origin plate, each further plate's Connector anchors it, buildings take
+ *     deck slots on the plates.
  *  3. **Power** it: Solars until consumption (fence included) is covered, and
  *     batteries for a reserve.
- *  4. **Fence** it (most bases): a rectangle of Shield Pylons around the
- *     extent with a Shield Gate in the middle of each side, tapped from the row
- *     ends.
+ *  4. **Fence** it (most bases): seam pylons and road gates ring the plates
+ *     (`growDeckFence.ts`), guns on bastion plates outside the ring.
  *
  * Every placement passes the real `placementRejection` and every edge the real
  * `canConnect`, checked AS the base is built (a slot that fails is skipped), so
  * the result is buildable by construction; `growBase.test.ts` re-checks it.
  */
-import { COASTAL_DEFENCE_KINDS, getStructureKind, structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { COASTAL_DEFENCE_KINDS, getStructureKind, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { RECIPES, packRecipeFor } from '../../shared-types/recipes.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
-import { keepClearBox } from '../structures/placementRules.js';
-import { MIN_CABLE_LENGTH } from '../structures/structureGridConstants.js';
-import { Builder, leafReach, linkGap, RELAY_SPAN, tallestFrom, upDownGunReach, type GrownPlacement } from './growBuilder.js';
 import { expectedDraw, summariseGrown, type GrownBase } from './grownSummary.js';
 import { deckFencePieces, deckHexesPerPlate, layDeckBase, type GrowBaseOptions } from './growDeck.js';
 import { powerShareCost } from './powerShareCost.js';
@@ -75,8 +70,14 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  28→29 (base platforms 34): roads take no cable (no anchor link); placements unchanged.
  *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
  *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
- *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot. */
-export const BASE_GROWTH_VERSION = 32;
+ *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
+ *  32→33 (structure shapes Capital): the Capital ring fortress is live and anchors the origin plate itself (no Connector under it, `isPlateAnchorKind`); it fills that plate; a fenced deck lays inside plates until it has 2 gates (`growDeckFence.ts`).
+ *  33→34 (deck only 10): the row layout is gone; every base grows on the deck (no `deck` option), so a call without options now gives the deck base.
+ *  34→35 (deck only 10b): a gun that fires through an arc tries the hex turn facing away from the Capital first (it faced in at rotation 0); a fence seam whose wall line a placed box or pad crosses widens the deck as a blocked corner does.
+ *  35→36 (structure shapes A-solar): the Solar takes its option-B parts (1000×880 spine, arms and glass wings), so every base with a Solar lays out differently.
+ *  36→37 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled in to the yard and its sockets sit on its parts' outer hull, so every deck base with a Shipyard lays out differently.
+ *  37→38 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints. */
+export const BASE_GROWTH_VERSION = 38;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
@@ -91,28 +92,6 @@ export const TIER_MAX_STRUCTURES: Readonly<Record<BaseTier, number>> = Object.fr
   citadel: 260,
 });
 
-const PITCH_X = 640;
-const GAP = 20;
-/** Fence clearance past the outermost structure. Link reach is socket to
- *  socket, so this keeps a row-end connector's tap to the side emitter ≤ 600 u. */
-const FENCE_MARGIN = 100;
-/** Pylon spacing: centre to centre (120 u pylons, so walls up to 540 u, under
- *  the 600 u edge-to-edge range). Kept at the pre-restyle 660: at 720 the
- *  fewer pylons let a garrison stop shrinking one wealth step early and come
- *  out too big to site (galaxyBases.test.ts, abyssal-gate). */
-const FENCE_STEP = 660;
-/** A fence gate's centre to where a pylon flush with its end would sit. */
-const GATE_CLEAR = getStructureKind('shield_gate').footprint.w / 2 - getStructureKind('shield_pylon').footprint.w / 2;
-
-const CONN = getStructureKind('connector');
-const CONN_HALF = CONN.footprint.h / 2;
-
-/** A kind's real footprint box (`structureHalfExtents`, what placement tests):
- *  a live option-B kind's parts box, bigger than its catalogue `footprint`. */
-function realBox(kind: StructureKindId): { w: number; h: number } {
-  const { hw, hh } = structureHalfExtents(kind, 0);
-  return { w: 2 * hw, h: 2 * hh };
-}
 
 /** What a structure costs a generated base (minerals-equivalent). */
 export function generatedCost(kind: StructureKindId): number {
@@ -128,24 +107,11 @@ const HUGE: ReadonlySet<StructureKindId> = new Set(['deep_core_rig', 'ore_proces
 
 /** Weapons that fire SHOTS. A fence blocks every shot, its owner's own
  *  included (user ruling 2026-11-02), so a fenced base puts these OUTSIDE its
- *  fence, on bastions (see growOnce). */
+ *  fence, on bastion plates (`growDeckFence.ts`). */
 export const TURRET_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   'turret', 'laser_bolt_turret', 'missile_turret', 'autocannon_turret', ...COASTAL_DEFENCE_KINDS,
 ]);
-/** Guns that fire only through an arc (casemates, the siege gun): a base
- *  turns them to face outward. */
-const ARC_LIMITED: ReadonlySet<StructureKindId> = new Set(
-  COASTAL_DEFENCE_KINDS.filter((k) => {
-    const m = getStructureKind(k).mounts![0]!;
-    return m.arcMax - m.arcMin < 2 * Math.PI - 1e-6;
-  }),
-);
-/** Rotation that turns an arc-limited gun (rest bearing +y at 0) to face
- *  (dx, dy): +y → 0, −x → 90, −y → 180, +x → 270. */
-function facingRot(dx: number, dy: number): number {
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 270 : 90;
-  return dy >= 0 ? 0 : 180;
-}
+
 /** Random stream for the defence mix, apart from the role/level stream so
  *  picking guns never shifts what else a base builds. */
 const DEFENCE_STREAM = 0x3c6ef372;
@@ -180,13 +146,6 @@ function defenceMix(profile: BaseProfile, drnd: () => number): StructureKindId[]
   }
   return out;
 }
-/** A bastion's inside relay sits this far inside the fence line, its hub this
- *  far outside (both clear of the pylons' boxes). */
-const BASTION_IN = 120;
-const BASTION_OUT = 220;
-/** How far a bastion's outward gun stands off past its hub, so guns above
- *  and below the hub (half-width up to this) fit beside a big battery. */
-const OUTWARD_CLEAR = 130;
 
 /** The build list: what the base buys, within its wealth and tier budget. */
 function planBuild(profile: BaseProfile, features: readonly SectorFeature[], rnd: () => number, drnd: () => number): { wants: Want[]; spent: number } {
@@ -250,11 +209,11 @@ export function growBase(profile: BaseProfile, seed: number, features: readonly 
   // then lay out again with enough Solars. Converges in a few passes.
   // A base that comes out over its tier's budget spends less and regrows.
   let p = profile;
-  // Outer hexes per plate on a deck (dense field bases use all 6); 0 = rows.
-  const deck = opts.deck === true ? deckHexesPerPlate(opts) : 0;
+  // Outer hexes per plate (dense field bases use all 6).
+  const deck = deckHexesPerPlate(opts);
   let out = balanced(p, seed, features, deck);
   // A deck fence is left out of the count (slice 26, `deckFencePieces`).
-  const counted = (b: GrownBase): number => b.placements.length - (deck > 0 ? deckFencePieces(b.placements) : 0);
+  const counted = (b: GrownBase): number => b.placements.length - deckFencePieces(b.placements);
   for (let pass = 0; pass < 8 && counted(out) > TIER_MAX_STRUCTURES[profile.tier]; pass++) {
     p = { ...p, wealth: Math.floor(p.wealth * 0.85) };
     out = balanced(p, seed, features, deck);
@@ -305,294 +264,7 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
   const batteries = Math.max(1, Math.round(wants.length / 6)) + (profile.fenced ? 2 : 0);
   if (batteries >= 5) normal.push({ kind: 'battery_bank' });
   else for (let b = 0; b < batteries; b++) normal.push({ kind: 'battery' });
-  // Base platforms: on a deck the base stands on plates; a fenced one rings its deck and puts its guns outside.
-  if (deck > 0) {
-    const d = layDeckBase([...normal, ...huge], deck, profile.fenced ? posts : null);
-    return summariseGrown(d.B, profile, rnd, spent, d.fencePylons, d.fenceGates);
-  }
-
-  // A row gap fits the tallest leaves facing in: on the inner row's side (`${row}:${side}`), or still to place.
-  const reach = Math.max(0, ...normal.map((w) => leafReach(w.kind)));
-  const gaps = { left: reach, side: new Map([1, -1].map((s): [string, number] => [`0:${s}`, structureHalfExtents('capital', 0).hh])) };
-  // Columns per side: enough slots for the base with a square-ish shape.
-  // (A heart's Territory Lock is one extra leaf: it takes a free slot, never
-  // widens the base — sector control.)
-  const sized = normal.length - (profile.territoryLock === true ? 1 : 0);
-  const cols = Math.max(1, Math.ceil(Math.sqrt(sized / 2) * 0.8));
-
-  const B = new Builder();
-  const cap = B.tryPlace({ kind: 'capital', x: 0, y: 0 });
-  const rowConn = new Map<number, number[]>(); // row j → connector index per column (-cols..cols, spine at 0)
-  const spineAt = new Map<number, number>(); // row j → spine connector (or the Capital for j = 0)
-  spineAt.set(0, cap);
-
-  // Rows grow outward: 0, 1, -1, 2, -2, …
-  const rowOrder: number[] = [0];
-  const rowY = new Map<number, number>([[0, 0]]);
-  /** Where row j (one step out from row `from`) goes: a pitch out, or
-   *  further when a keep-clear apron (a dock's landing pad, turned away from
-   *  its row) already reaches into that gap: the new row's connectors clear
-   *  it, or the row would break off at the pad. Only gaps with a pad grow. */
-  const nextRowY = (from: number, dir: number): number => {
-    const fy = rowY.get(from)!;
-    let need = Math.max(gaps.side.get(`${from}:${dir}`) ?? 0, gaps.left) + gaps.left + GAP;
-    for (const q of B.placed) {
-      const pad = keepClearBox(q.kind, q.x, q.y, q.rot);
-      if (pad === null) continue;
-      const far = dir > 0 ? pad.y + pad.hh - fy : fy - (pad.y - pad.hh);
-      const near = dir > 0 ? pad.y - pad.hh - fy : fy - (pad.y + pad.hh);
-      if (near >= 0) need = Math.max(need, far + CONN_HALF);
-    }
-    return fy + dir * need;
-  };
-  const addRow = (j: number): boolean => {
-    if (rowConn.has(j)) return true;
-    const from = j - Math.sign(j);
-    if (!spineAt.has(from)) return false; // the row nearer 0 never formed
-    const y = rowY.get(j) ?? nextRowY(from, Math.sign(j));
-    rowY.set(j, y);
-    let spine = spineAt.get(j);
-    if (spine === undefined) {
-      // Spine connector at (0, y), reached through relays from the row nearer 0.
-      let prev = spineAt.get(from)!;
-      const prevY = rowY.get(from)!;
-      const span = Math.abs(y - prevY);
-      const relays = Math.max(0, Math.ceil((span - 2 * CONN_HALF) / RELAY_SPAN) - 1);
-      for (let r = 1; r <= relays; r++) {
-        const at = B.placed[prev]!; // and at least a cable length (edge to edge) past the last link's box
-        let ry = at.y + Math.sign(j) * Math.max(Math.abs(prevY + Math.sign(j) * (span * r) / (relays + 1) - at.y), at.halfH + CONN_HALF + MIN_CABLE_LENGTH);
-        // A keep-clear pad on the spine (a dock's landing pad): the relay
-        // moves out past the pad's far side.
-        for (const q of B.placed) {
-          const pad = keepClearBox(q.kind, q.x, q.y, q.rot);
-          if (pad === null || Math.abs(pad.x) >= pad.hw + CONN_HALF || Math.abs(ry - pad.y) >= pad.hh + CONN_HALF) continue;
-          ry = pad.y + Math.sign(j) * (pad.hh + CONN_HALF + GAP);
-        }
-        // A relay pushed past a pad onto the row line is dropped: the spine
-        // links the previous one directly (or the row fails, as before).
-        if (Math.sign(j) * (y - ry) < 2 * CONN_HALF + linkGap('connector', 0, Math.sign(j))) continue;
-        const ri = B.placeLinked({ kind: 'connector', x: 0, y: ry }, prev);
-        if (ri < 0) return false;
-        prev = ri;
-      }
-      spine = B.placeLinked({ kind: 'connector', x: 0, y }, prev);
-      if (spine < 0) return false;
-      spineAt.set(j, spine);
-    }
-    const row = B.chainConnectors(spine, PITCH_X, PITCH_X, y, cols);
-    row.push(...B.chainConnectors(spine, -PITCH_X, -PITCH_X, y, cols));
-    rowConn.set(j, row);
-    return true;
-  };
-
-  // Fill leaf slots, biggest first (they need the room), nearest rows first.
-  const queue = [...normal].sort((a, b) => {
-    const fa = realBox(a.kind), fb = realBox(b.kind);
-    return fb.w * fb.h - fa.w * fa.h;
-  });
-  const used = new Set<string>();
-  let rowCursor = 0;
-  const left = tallestFrom(queue.map((w) => w.kind));
-  addRow(0);
-  for (const [qi, w] of queue.entries()) {
-    gaps.left = left[qi]!;
-    let placedIt = false;
-    for (let attempt = 0; attempt < 64 && !placedIt; attempt++) {
-      for (const j of rowOrder) {
-        for (const c of rowConn.get(j) ?? []) {
-          // -y side first (S9): with the Capital's +y pad gone, +y first stacked
-          // row 0's tallest leaves on one side and stretched the (symmetric)
-          // fence, so sol-prime's stronghold no longer fit its sector.
-          for (const side of [-1, 1]) {
-            const key = `${c}:${side}`;
-            if (used.has(key)) continue;
-            const conn = B.placements[c]!;
-            const fp = realBox(w.kind);
-            if (profile.fenced && fp.w > PITCH_X - GAP && Math.abs(conn.x) === cols * PITCH_X && cols > 2) continue; // a leaf wider than a column (a Solar) stays off a big fenced base's end columns: it would widen the fence
-            const p: GrownPlacement = { kind: w.kind, x: conn.x, y: conn.y + side * (CONN_HALF + GAP + fp.h / 2) };
-            // An arc-limited gun (unfenced base) faces away from the Capital.
-            if (ARC_LIMITED.has(w.kind)) p.rot = p.y + side >= 0 ? 0 : 180;
-            // A kind with a keep-clear apron (a dock's landing pad, on its +y
-            // side) turns it away from its row, out over open space.
-            else if (getStructureKind(w.kind).keepClear !== undefined && side < 0) p.rot = 180;
-            p.y = conn.y + side * (CONN_HALF + linkGap(w.kind, 0, side, p.rot ?? 0) + fp.h / 2);
-            if (w.recipe) p.recipe = w.recipe;
-            if (w.link) p.link = w.link;
-            const li = B.tryPlace(p);
-            if (li < 0) continue;
-            if (!B.tryLink(c, li)) { B.undoLast(); continue; }
-            used.add(key);
-            gaps.side.set(`${j}:${side}`, Math.max(gaps.side.get(`${j}:${side}`) ?? 0, Math.abs(p.y - conn.y) + fp.h / 2));
-            placedIt = true;
-            break;
-          }
-          if (placedIt) break;
-        }
-        if (placedIt) break;
-      }
-      if (!placedIt) {
-        rowCursor++;
-        const j = rowCursor % 2 === 1 ? (rowCursor + 1) / 2 : -rowCursor / 2;
-        if (!addRow(j)) break;
-        rowOrder.push(j);
-      }
-    }
-  }
-  gaps.left = upDownGunReach(posts.map((w) => w.kind), (k) => (ARC_LIMITED.has(k) ? facingRot(1, 0) : 0)); // rows from here hold bastions: guns above and below their hubs face in
-
-  // The huge kind sits on its own outer row above the base (its far side free).
-  for (const w of huge) {
-    const top = Math.max(...rowConn.keys()) + 1;
-    if (!addRow(top)) continue;
-    rowOrder.push(top);
-    const spine = spineAt.get(top)!;
-    const fp = realBox(w.kind);
-    // Its own short spine extension (relays past the link range), then the huge kind beyond it.
-    const ext = B.reachOut(spine, reach);
-    if (ext < 0) continue;
-    const p: GrownPlacement = { kind: w.kind, x: 0, y: B.placements[ext]!.y + CONN_HALF + linkGap(w.kind, 0, 1) + fp.h / 2 };
-    if (w.recipe) p.recipe = w.recipe;
-    const li = B.tryPlace(p);
-    if (li >= 0 && !B.tryLink(ext, li)) B.undoLast();
-  }
-
-  // Bastions reach out from a row's end connector, and the side gates sit on
-  // row 0, so a fenced base with turrets needs a row off the gate line.
-  if (posts.length > 0 && ![...rowConn.keys()].some((j) => j !== 0)) {
-    if (addRow(-1)) rowOrder.push(-1);
-  }
-  // v4 M — a garrison is mostly guns: give it a row (two bastions, up to six
-  // guns) for every six it bought.
-  if (profile.role === 'military') {
-    const need = Math.ceil(posts.length / 6);
-    for (let k = 1; [...rowConn.keys()].filter((j) => j !== 0).length < need && k <= 6; k++) {
-      for (const j of [-k, k]) {
-        if (rowConn.has(j)) continue;
-        if (addRow(j)) rowOrder.push(j);
-      }
-    }
-  }
-
-  // Fence: a rectangle around everything, a gate mid-side, row ends tapped.
-  let fencePylons = 0;
-  let fenceGates = 0;
-  if (profile.fenced) {
-    let fx = 0, fy = 0;
-    for (const q of B.placed) {
-      fx = Math.max(fx, Math.abs(q.x) + q.halfW);
-      fy = Math.max(fy, Math.abs(q.y) + q.halfH);
-      // A dock's landing pad is inside the fence too (the fence may not cross it).
-      const pad = keepClearBox(q.kind, q.x, q.y, q.rot);
-      if (pad !== null) {
-        fx = Math.max(fx, Math.abs(pad.x) + pad.hw);
-        fy = Math.max(fy, Math.abs(pad.y) + pad.hh);
-      }
-    }
-    fx = Math.ceil((fx + FENCE_MARGIN) / 10) * 10;
-    fy = Math.ceil((fy + FENCE_MARGIN) / 10) * 10;
-    const along = (a: number, b: number): number[] => {
-      const n = Math.max(1, Math.ceil(Math.abs(b - a) / FENCE_STEP));
-      const out: number[] = [];
-      for (let k = 0; k < n; k++) out.push(a + ((b - a) * k) / n);
-      return out;
-    };
-    // Ring points (counter-clockwise from bottom-left), a gate in the middle
-    // (0 on the free axis) of each side. Each half-side is spaced up to where
-    // a pylon flush with the gate's end would sit, so no pylon overlaps the
-    // gate and no wall is longer than a pylon-to-pylon one.
-    const ring: Array<[number, number, number]> = []; // x, y, rot (-1 = pylon)
-    const side = (from: [number, number], to: [number, number], gateRot: number) => {
-      const h = from[1] === to[1], a = h ? from[0] : from[1], b = h ? to[0] : to[1];
-      const c = Math.sign(b - a) * GATE_CLEAR;
-      const at = (t: number, rot: number): [number, number, number] => (h ? [t, from[1], rot] : [from[0], t, rot]);
-      for (const t of along(a, -c)) ring.push(at(t, -1));
-      ring.push(at(0, gateRot));
-      for (const t of along(c, b).slice(1)) ring.push(at(t, -1));
-    };
-    side([-fx, -fy], [fx, -fy], 0);
-    side([fx, -fy], [fx, fy], 90);
-    side([fx, fy], [-fx, fy], 0);
-    side([-fx, fy], [-fx, -fy], 90);
-    const first = B.placements.length;
-    const idx: number[] = [];
-    for (const [x, y, rot] of ring) {
-      const i = rot >= 0
-        ? B.tryPlace({ kind: 'shield_gate', x, y, rot })
-        : B.tryPlace({ kind: 'shield_pylon', x, y });
-      if (i >= 0) {
-        idx.push(i);
-        if (rot >= 0) fenceGates++;
-      }
-    }
-    fencePylons = B.placements.length - first;
-    for (let k = 0; k < idx.length; k++) B.tryLink(idx[k]!, idx[(k + 1) % idx.length]!);
-    // Bastions: turrets OUTSIDE the fence, so their fire never crosses their
-    // own wall. From a row's end connector, a relay just inside the fence links
-    // (between two pylons) to a hub just outside; turrets hang off the hub.
-    // Rows nearest the middle first, off the gate row; each hub takes up to 3.
-    const rowsByDistance = [...rowConn.keys()].filter((j) => j !== 0).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
-    // Coastal defences: build the bastions first (enough hubs for the guns at
-    // up to three each), then seat the guns biggest first: the big batteries
-    // take the outward slots (clear water, no fence beside them), the rest go
-    // above and below. An arc-limited gun turns to face out from the base.
-    const hubs: Array<{ hub: number; sideX: number; y: number }> = [];
-    const hubsNeeded = Math.ceil(posts.length / 3);
-    for (const j of rowsByDistance) {
-      for (const sideX of [1, -1]) {
-        if (hubs.length >= hubsNeeded) break;
-        const end = (rowConn.get(j) ?? []).find((c) => B.placements[c]!.x === sideX * cols * PITCH_X);
-        if (end === undefined) continue;
-        const b = B.bastion(end, sideX * (fx - BASTION_IN), sideX * (fx + BASTION_OUT), B.placements[end]!.y);
-        if (b !== null) hubs.push({ hub: b.hub, sideX, y: b.y });
-      }
-      if (hubs.length >= hubsNeeded) break;
-    }
-    const byArea = [...posts].sort((a, b) => {
-      const fa = realBox(a.kind), fb = realBox(b.kind);
-      return fb.w * fb.h - fa.w * fa.h;
-    });
-    const seated = new Array<boolean>(byArea.length).fill(false);
-    const seat = (h: { hub: number; sideX: number; y: number }, slot: number): void => {
-      for (let k = 0; k < byArea.length; k++) {
-        if (seated[k]) continue;
-        const w = byArea[k]!;
-        const rot = ARC_LIMITED.has(w.kind) ? facingRot(h.sideX, 0) : 0;
-        const { hw, hh } = structureHalfExtents(w.kind, rot);
-        const hx = B.placements[h.hub]!.x;
-        // The outward gun stands off past the hub so guns above and below it
-        // (up to OUTWARD_CLEAR half-width) still fit beside it.
-        const p: GrownPlacement = slot === 0
-          ? { kind: w.kind, x: hx + h.sideX * (CONN_HALF + linkGap(w.kind, h.sideX, 0, rot) + OUTWARD_CLEAR + hw), y: h.y }
-          : { kind: w.kind, x: hx, y: h.y + slot * (CONN_HALF + linkGap(w.kind, 0, slot, rot) + hh) };
-        if (rot !== 0) p.rot = rot;
-        const li = B.tryPlace(p);
-        if (li < 0) continue; // try a smaller gun in this slot
-        if (!B.tryLink(h.hub, li)) { B.undoLast(); continue; }
-        seated[k] = true;
-        return;
-      }
-    };
-    for (const h of hubs) seat(h, 0);
-    for (const slot of [1, -1]) for (const h of hubs) seat(h, slot);
-    // Guns that found no bastion are left out rather than placed inside
-    // the fence, where their own wall would stop every shot.
-    // Taps: every row's end connectors link the nearest side emitter.
-    for (const [, row] of rowConn) {
-      for (const c of row) {
-        const cp = B.placements[c]!;
-        if (Math.abs(cp.x) !== cols * PITCH_X) continue;
-        let best = -1, bestD = Infinity;
-        for (const e of idx) {
-          const ep = B.placements[e]!;
-          if (Math.sign(ep.x) !== Math.sign(cp.x) || Math.abs(ep.x) !== fx) continue;
-          const d = Math.abs(ep.y - cp.y);
-          if (d < bestD) { bestD = d; best = e; }
-        }
-        if (best >= 0) B.tryLink(c, best);
-      }
-    }
-
-  }
-
-  return summariseGrown(B, profile, rnd, spent, fencePylons, fenceGates);
+  // Base platforms: the base stands on plates; a fenced one rings its deck and puts its guns outside.
+  const d = layDeckBase([...normal, ...huge], deck, profile.fenced ? posts : null);
+  return summariseGrown(d.B, profile, rnd, spent, d.fencePylons, d.fenceGates);
 }
