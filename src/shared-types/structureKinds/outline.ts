@@ -382,8 +382,6 @@ export function structureBCranes(kindId: string | null | undefined): OutlinePoin
  *  (`structureColliderPolygons`). The footprint slices flip each kind, with
  *  placement and the collider, in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
-  // S2c, power.
-  'reactor', 'battery_bank', 'solar',
   // S4, heavy industry + mining.
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
   // S5, the Shipyard.
