@@ -167,6 +167,7 @@ import { EntitySyncRouter } from './EntitySyncRouter.js';
 import { isLingeringHull } from '../../core/entity/shipLiveness.js';
 import { MalformedMessageTracker } from './MalformedMessageTracker.js';
 import { guarded } from './guardedLoop.js';
+import { pausablePatches, realTimeEvery } from './sleepTimers.js';
 import { BattleWreckSaves, battleWreckStore, WRECK_LINEAGE_FLUSH_MS } from './wreckLineageSaves.js';
 import { CutFieldSubsystem } from './CutFieldSubsystem.js';
 import type { ChunkSource } from '../../core/terrain/chunkStreamer.js';
@@ -748,7 +749,6 @@ export class SectorRoom extends Room<SectorState> {
   /** Click-to-inspect live-stats channel (structures follow-up Item B5) +
    *  its ~5 Hz emit timer (unref'd; OFF the snapshot/physics hot path). */
   private selectionStats!: SelectionStatsSubsystem;
-  private selectionStatsTimer: ReturnType<typeof setInterval> | undefined;
   /** Per-connection malformed-packet counter + sampled warn (campaign 1.3 —
    *  invariant #3's second half). Every onMessage parse failure routes
    *  through it; cleared per session in onLeave. */
@@ -2279,12 +2279,6 @@ export class SectorRoom extends Room<SectorState> {
       },
     });
     this.fleetHooks.createFleetStatus();
-    // eslint-disable-next-line no-restricted-globals -- real time: a UI refresh rate for the inspector and fleet panel, not game time
-    this.selectionStatsTimer = setInterval(guarded('selection-stats-tick', () => {
-      this.selectionStats.tick();
-      this.fleetHooks.fleetStatus.tick();
-    }), SELECTION_STATS_INTERVAL_MS);
-    this.selectionStatsTimer.unref?.();
 
     if (this.testMode || roomOpts.sealed === true) this.persistSector = roomOpts.sealed !== true && roomOpts.persistSector !== false; // a sealed room is never saved; cut field before any seeding: placement sees its rocks (C5)
     // The chunk-streaming host exists when the sector has ANY chunk source: the field's rocks today; wreck-field sources join `chunkSources` (wreck fields R7).
@@ -2593,10 +2587,12 @@ export class SectorRoom extends Room<SectorState> {
     // skipped-and-logged; the loop continues.
     const guardedUpdate = guarded(`sim-update:${this.sectorKey ?? this.roomId}`, () => this.update());
     const ticks = createRoomTickSource(guardedUpdate, () => tickPeriodMs(this.gameClock.scale));
-    // Ticks + the 1 Hz grid pulse and the faster turret timer, paused while the sector sleeps (SectorSleep.ts).
+    // Ticks, grid pulse, turret timer, rock-field step, state patches and the inspector/fleet-panel refresh (real time): all paused while the sector sleeps (SectorSleep.ts, sleepTimers.ts).
+    const armPatches = pausablePatches(this);
     this.sectorSleep = new SectorSleep({
       startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
-      armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick()))],
+      armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick())),
+        armPatches(), realTimeEvery(SELECTION_STATS_INTERVAL_MS, guarded('selection-stats-tick', () => { this.selectionStats.tick(); this.fleetHooks.fleetStatus.tick(); })), ...(this.cutField ? [this.cutField.armStep()] : [])],
       canSleep: () => this.sectorKey !== null && this.clients.length === 0,
       gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
@@ -4377,11 +4373,6 @@ export class SectorRoom extends Room<SectorState> {
     if (this.aiController) this.aiController.nav = undefined;
     // Shield-fence plan — tear down any wall spans (free their worker bodies).
     this.shieldWalls?.removeAll();
-    // Item B5 — stop the click-to-inspect stats emitter.
-    if (this.selectionStatsTimer !== undefined) {
-      clearInterval(this.selectionStatsTimer);
-      this.selectionStatsTimer = undefined;
-    }
     // Paradigm plan (quirky-rabbit) Phase 6 — unsubscribe from the GC
     // observer so the disposed room isn't kept alive by the subscriber
     // closure (and so the observer doesn't try to broadcast through a
