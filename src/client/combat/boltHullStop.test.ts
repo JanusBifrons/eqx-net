@@ -122,6 +122,29 @@ describe('bolts end at the first drawn hull (no visual tunnelling)', () => {
     expect(maxX).toBeGreaterThan(500);
   });
 
+  // fx-weapons e2e (2026-11-29): at 3 fps and 10x speed one frame is 3.3 game
+  // s, a 5 km bolt step. A bolt whose FIRST step reaches a hull was dropped
+  // before it was ever drawn, so close-range shots never showed at all.
+  for (const ghost of [false, true]) {
+    it(`a ${ghost ? 'ghost' : 'server'} bolt whose first step reaches a hull is drawn there once, then dropped`, () => {
+      const { mirror, ctx, ghosts } = scene(new Map([[7, drone('fighter', 150, 0, Math.PI / 2)]]));
+      (ctx as unknown as { gameFrameMs: () => number }).gameFrameMs = () => 3300;
+      if (ghost) ghosts.spawn('shot-9', 'me', 0, 0, 1, 0, 'laser');
+      else mirror.projectiles!.set('proj-9', { x: 0, y: 0, vx: 1600, vy: 0, ownerId: 'me', isGhost: false, weaponId: 'laser' });
+      const id = ghost ? 'shot-9' : 'proj-9';
+      updateProjectilesMirror(ctx, 0);
+      const p = mirror.projectiles!.get(id);
+      expect(p, 'drawn the frame it lands').toBeDefined();
+      // At the hull's near side, not past it and not back at the muzzle.
+      expect(p!.x).toBeGreaterThan(100);
+      expect(p!.x).toBeLessThan(150);
+      updateProjectilesMirror(ctx, 0);
+      expect(mirror.projectiles!.has(id), 'gone the next frame').toBe(false);
+      updateProjectilesMirror(ctx, 0);
+      expect(mirror.projectiles!.has(id)).toBe(false);
+    });
+  }
+
   it('a remote ship (predWorld body) stops the bolt', async () => {
     const w = await PhysicsWorld.create();
     w.spawnShip('enemy', 300, 0, 'fighter');

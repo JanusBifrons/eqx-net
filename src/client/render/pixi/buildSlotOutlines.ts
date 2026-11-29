@@ -1,6 +1,6 @@
 /**
  * Base platforms — "show where you can build" (default on, owner OK 2026-11-26;
- * `?buildSlots=off` hides). While a kind is picked on a deck room,
+ * `?buildSlots=off` hides). While a kind is picked,
  * a faint outline marks every free slot on the local player's own plates
  * where the ghost would turn cyan. Hex-edge kinds (a shield gate, `'edge'`
  * slot) get none: their placement rule is being redesigned. No slot ⇒ nothing drawn.
@@ -146,10 +146,10 @@ export class BuildSlotOutlines {
   get count(): number { return this.slots.length / SLOT_STRIDE; }
 
   /** Per frame (the placement ghost pass): show the outlines for the live
-   *  ghost on a deck room, recomputing only on a change. */
+   *  ghost, recomputing only on a change. */
   update(preview: Preview | null | undefined, mirror: RenderMirror): void {
     const swarm = mirror.swarm;
-    if (!preview || preview.pending === true || preview.deck !== true || !swarm) {
+    if (!preview || preview.pending === true || !swarm) {
       this.gfx.visible = false;
       return;
     }

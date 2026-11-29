@@ -36,10 +36,12 @@ import { isNpcOwner, relationOf, type RelationContext } from '../../../shared-ty
 import {
   isAlienGateKind,
   isFreeTeleporterKind,
+  isHexPadKind,
   isPadChamberKind,
   isRoundPadKind,
   isTeleporterKind,
   onPad,
+  padArrivalOffsetInto,
   padIrisSpanCount,
   padIrisSpanLocal,
   padPushHalf,
@@ -253,8 +255,19 @@ export class TeleportPadRiders {
   }
 
   /** Who is on a pad (#17 by class: ACTIVE alive pilots, LINGERING hulls,
-   *  NPC ships), as offsets from its centre. A discrete event per jump. */
+   *  NPC ships), as offsets from its centre in the PAD's frame (S7: un-turned
+   *  by its rotation; `dispatchRiders` turns them by the partner's). A
+   *  discrete event per jump. */
   collectRiders(from: StructureRecord): RiderBatch {
+    const batch = this.collectWorldRiders(from), fa = padAngle(from), o = this._turn;
+    for (const r of [...batch.pilots, ...batch.hulls, ...batch.bots]) { padArrivalOffsetInto(fa, 0, r.dx, r.dy, o); r.dx = o.x; r.dy = o.y; }
+    for (const h of batch.hulls) { padArrivalOffsetInto(fa, 0, h.vx, h.vy, o); h.vx = o.x; h.vy = o.y; h.angle -= fa; }
+    return batch;
+  }
+  private readonly _turn = { x: 0, y: 0 };
+
+  /** `collectRiders` before the turn: offsets in world axes. */
+  private collectWorldRiders(from: StructureRecord): RiderBatch {
     const sabF32 = this.h.sabF32();
     const batch: RiderBatch = { pilots: [], hulls: [], bots: [] };
     if (!isTeleporterKind(from.kind)) return batch;
@@ -306,21 +319,25 @@ export class TeleportPadRiders {
     const dest = toRoom.sectorKey;
     const here = this.h.sectorKey();
     if (dest === null || here === null) return;
+    // S7: the batch is in the pad's frame; turn it into this pad's.
+    const ta = padAngle(to), o = this._turn;
     for (const p of batch.pilots) {
-      this.h.transitOrchestrator()?.teleportOut(p.playerId, dest, { x: to.x + p.dx, y: to.y + p.dy });
+      padArrivalOffsetInto(0, ta, p.dx, p.dy, o);
+      this.h.transitOrchestrator()?.teleportOut(p.playerId, dest, { x: to.x + o.x, y: to.y + o.y });
     }
     if (batch.hulls.length > 0) {
       const moves: HullMove[] = [];
       for (const h of batch.hulls) {
-        moves.push({
-          shipInstanceId: h.shipInstanceId, x: to.x + h.dx, y: to.y + h.dy,
-          vx: h.vx, vy: h.vy, angle: h.angle, angvel: h.angvel,
-        });
+        padArrivalOffsetInto(0, ta, h.vx, h.vy, o);
+        const vx = o.x, vy = o.y;
+        padArrivalOffsetInto(0, ta, h.dx, h.dy, o);
+        moves.push({ shipInstanceId: h.shipInstanceId, x: to.x + o.x, y: to.y + o.y, vx, vy, angle: h.angle + ta, angvel: h.angvel });
       }
       this.h.handOffHullsTo(toRoom, moves, 'teleport');
     }
     for (const b of batch.bots) {
-      getTeleportBroker().moveBot(b.botId, here, dest, to.x + b.dx, to.y + b.dy);
+      padArrivalOffsetInto(0, ta, b.dx, b.dy, o);
+      getTeleportBroker().moveBot(b.botId, here, dest, to.x + o.x, to.y + o.y);
     }
   }
 
@@ -356,7 +373,9 @@ export class TeleportPadRiders {
 
   /**
    * T2 — the jump: everything on pad `a` goes to pad `b` and everything on
-   * `b` comes to `a`, each at the same offset from its pad's centre. Riders,
+   * `b` comes to `a`, each at the same place in its pad's frame (S7: the
+   * offset, heading and velocity turn by the pads' difference in rotation,
+   * `padArrivalOffsetInto`). Riders,
    * by liveness class (#17): ACTIVE alive player ships, LINGERING hulls, and
    * NPC ships and scrap (swarm kinds 1 and 3). Everyone rides, strangers too
    * (user ruling). Collected first, then moved, so nobody rides twice. An
@@ -366,10 +385,12 @@ export class TeleportPadRiders {
   swapPadShips(a: StructureRecord, b: StructureRecord): void {
     const sabF32 = this.h.sabF32();
     if (!isTeleporterKind(a.kind) || !isTeleporterKind(b.kind)) return;
-    const moves: Array<{ bodyKey: string; slot: number; nx: number; ny: number; playerId?: string; lingerId?: string }> = [];
+    const moves: Array<{ bodyKey: string; slot: number; nx: number; ny: number; turn: number; playerId?: string; lingerId?: string }> = [];
     const pairs: Array<[StructureRecord, StructureRecord]> = [[a, b], [b, a]];
     for (const [from, to] of pairs) {
       const kind = from.kind as TeleporterKind;
+      const fa = padAngle(from), turn = padAngle(to) - fa, o = this._turn;
+      const at = (x: number, y: number): void => { padArrivalOffsetInto(fa, fa + turn, x - from.x, y - from.y, o); o.x += to.x; o.y += to.y; };
       for (const [pid, slot] of this.h.playerToSlot()) {
         const ship = this.h.getActiveShip(pid);
         if (!ship?.alive) continue;
@@ -379,30 +400,31 @@ export class TeleportPadRiders {
         const sb = slotBase(slot);
         const x = sabF32[sb + SLOT_X_OFF]!;
         const y = sabF32[sb + SLOT_Y_OFF]!;
-        if (onPad(kind, from.x, from.y, x, y, padAngle(from))) moves.push({ bodyKey: pid, slot, nx: to.x + x - from.x, ny: to.y + y - from.y, playerId: pid });
+        if (onPad(kind, from.x, from.y, x, y, fa)) { at(x, y); moves.push({ bodyKey: pid, slot, nx: o.x, ny: o.y, turn, playerId: pid }); }
       }
       for (const [sid, slot] of this.h.lingeringSlots) {
         const sb = slotBase(slot);
         const x = sabF32[sb + SLOT_X_OFF]!;
         const y = sabF32[sb + SLOT_Y_OFF]!;
-        if (onPad(kind, from.x, from.y, x, y, padAngle(from))) moves.push({ bodyKey: `linger-${sid}`, slot, nx: to.x + x - from.x, ny: to.y + y - from.y, lingerId: sid });
+        if (onPad(kind, from.x, from.y, x, y, fa)) { at(x, y); moves.push({ bodyKey: `linger-${sid}`, slot, nx: o.x, ny: o.y, turn, lingerId: sid }); }
       }
       for (const rec of this.h.swarmRegistry.all()) {
         if (rec.kind !== 1 && rec.kind !== 3) continue;
         const sb = slotBase(rec.slot);
         const x = sabF32[sb + SLOT_X_OFF]!;
         const y = sabF32[sb + SLOT_Y_OFF]!;
-        if (onPad(kind, from.x, from.y, x, y, padAngle(from))) moves.push({ bodyKey: rec.id, slot: rec.slot, nx: to.x + x - from.x, ny: to.y + y - from.y });
+        if (onPad(kind, from.x, from.y, x, y, fa)) { at(x, y); moves.push({ bodyKey: rec.id, slot: rec.slot, nx: o.x, ny: o.y, turn }); }
       }
     }
     for (const m of moves) {
       const sb = slotBase(m.slot);
       sabF32[sb + SLOT_X_OFF] = m.nx;
       sabF32[sb + SLOT_Y_OFF] = m.ny;
+      const v = padArrivalOffsetInto(0, m.turn, sabF32[sb + SLOT_VX_OFF]!, sabF32[sb + SLOT_VY_OFF]!, this._turn);
       this.h.postToWorker({
         type: 'SET_POSITION', entityId: m.bodyKey, x: m.nx, y: m.ny,
-        angle: sabF32[sb + SLOT_ANGLE_OFF]!, vx: sabF32[sb + SLOT_VX_OFF]!,
-        vy: sabF32[sb + SLOT_VY_OFF]!, angvel: sabF32[sb + SLOT_ANGVEL_OFF]!,
+        angle: sabF32[sb + SLOT_ANGLE_OFF]! + m.turn, vx: v.x,
+        vy: v.y, angvel: sabF32[sb + SLOT_ANGVEL_OFF]!,
       });
       if (m.playerId !== undefined) {
         const pose = this.h.shipPoseCache().get(m.playerId);
@@ -498,7 +520,7 @@ export function buildTeleporters(h: TeleporterBuildHost): { teleporters: Telepor
       // A chamber pushes only along its doorway axis (`padPushDir` doorAngle).
       const doorAngle = isPadChamberKind(rec.kind) ? padAngle(rec) : undefined;
       // The Ancients' gate pushes along the radius at its round seal (A3).
-      h.forceFields.set(`tpfield-${rec.id}`, { kind: 'pad', cx: rec.x, cy: rec.y, half: padPushHalf(rec.kind), active, doorAngle, round: isRoundPadKind(rec.kind) });
+      h.forceFields.set(`tpfield-${rec.id}`, { kind: 'pad', cx: rec.x, cy: rec.y, half: padPushHalf(rec.kind), active, doorAngle, round: isRoundPadKind(rec.kind), hex: isHexPadKind(rec.kind) });
     },
   });
   // v4 T3 — the broker reaches this room's teleporters from other sectors (through the sector room list, `rooms/sectorRooms.ts`).

@@ -22,7 +22,9 @@ import type { SectorSnapshotLingeringHull } from '../SectorSnapshot.js';
 /** A cargo bay's origin: the hull parks beside it. */
 const beside = (x: number, y: number) => newHullOrigin('cargo_bay', x, y, 0, 'gunship');
 
-function host(opts: { freeSlots?: number; placeFails?: boolean; online?: Map<string, string | null> } = {}) {
+type Landing = (pid: string, x: number, y: number, kind: string | undefined, skip?: string, solidParts?: boolean) => { x: number; y: number };
+
+function host(opts: { freeSlots?: number; placeFails?: boolean; online?: Map<string, string | null>; landing?: Landing } = {}) {
   const restored: SectorSnapshotLingeringHull[] = [];
   const orders: Array<{ caller: string; ids: readonly string[]; order: unknown }> = [];
   const lingering = new Map<string, number>();
@@ -33,7 +35,7 @@ function host(opts: { freeSlots?: number; placeFails?: boolean; online?: Map<str
     freeSlots: () => free,
     lingeringSlots: lingering,
     playerToUser: opts.online ?? new Map<string, string | null>(),
-    landingPoint: (_pid: string, x: number, y: number) => ({ x, y: y + 50 }),
+    landingPoint: opts.landing ?? ((_pid: string, x: number, y: number) => ({ x, y: y + 50 })),
     snapshotRestore: () => ({
       restoreLingeringHulls: (rows: readonly SectorSnapshotLingeringHull[]) => {
         for (const r of rows) {
@@ -114,6 +116,30 @@ describe('HullHandOff.launchNewHull', () => {
       expect(res.ok && res.live).toBe(true);
       expect(restored[0]).toMatchObject({ x: fp.w / 2 + NEW_HULL_PARK_OFFSET, y: 50 });
       expect(orders).toHaveLength(0);
+    });
+
+    it('deck only 7j: a park spot nudged back beside the side wall is skipped; the search walks out along the bow', () => {
+      // The deck: the bow faces a Capital. Close to the bow every nudge lands
+      // beside the yard's side wall (local x 388, y 753: unreachable, the Move
+      // pushes the hull into the slip wall); from 300 u further out it is clear.
+      const reach = fp.w / 2 + NEW_HULL_PARK_OFFSET;
+      const asked: Array<[number, boolean | undefined]> = [];
+      const landing: Landing = (_pid, x, y, _k, _s, parts) => {
+        asked.push([x, parts]);
+        return x < reach + 300 ? { x: 388, y: 753 } : { x, y };
+      };
+      const { hand, orders } = host({ landing });
+      const res = hand.launchNewHull('alice', 'gunship', 0, newHullOrigin('shipyard', 0, 0, 0, 'gunship'), true);
+      expect(res.ok && res.live).toBe(true);
+      const o = orders[0]!.order as { x: number; y: number };
+      expect(o, 'ahead of the bow, on the slip centre line: the straight run out reaches it').toEqual({ kind: 'move', x: reach + 300, y: 0 });
+      expect(asked.every(([, parts]) => parts === true), 'a Capital counts by its solid parts').toBe(true);
+    });
+
+    it('nothing clear ahead of the bow: the first nudge, as before', () => {
+      const { hand, orders } = host({ landing: () => ({ x: 388, y: 753 }) });
+      hand.launchNewHull('alice', 'gunship', 0, newHullOrigin('shipyard', 0, 0, 0, 'gunship'), true);
+      expect(orders[0]!.order).toEqual({ kind: 'move', x: 388, y: 753 });
     });
 
     it('no slot: nothing spawned and no order (the yard keeps its crate)', () => {

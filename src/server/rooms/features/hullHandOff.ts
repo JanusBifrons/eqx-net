@@ -35,16 +35,23 @@ import type { HullMove } from './transitMessages.js';
  *  nudged clear (`landingPoint`). Shared by the Shipyard and `unpack_hull`. */
 export const NEW_HULL_PARK_OFFSET = 400;
 
+/** Out of a Shipyard, the park search walks out along the bow this far a
+ *  step, this many steps, before it settles for a spot not ahead of the bow. */
+const BOW_WALK_STEP = 150;
+const BOW_WALK_STEPS = 8;
+
 /**
  * Where a brand-new hull appears and where it parks. Beside its maker
  * (`flyOut` false: it appears at the park point), or (loop 3M) on a
  * Shipyard's keel, nose out of the bow (`flyOut`: it then flies to the park
- * point on an ordinary Move order, the one a player gives).
+ * point on an ordinary Move order, the one a player gives). `bowX/Y`: the
+ * yard's bow direction (a unit vector; Shipyard only), the way out.
  */
 export interface NewHullOrigin {
   x: number; y: number; angle: number;
   parkX: number; parkY: number;
   flyOut: boolean;
+  bowX?: number; bowY?: number;
 }
 
 /**
@@ -72,6 +79,7 @@ export function newHullOrigin(kind: string, x: number, y: number, rotDeg: number
   return {
     x: keel.x, y: keel.y, angle: Math.atan2(-bow.x, bow.y),
     parkX: park.x, parkY: park.y, flyOut: shipyardSlipFits(hullKind),
+    bowX: bow.x, bowY: bow.y,
   };
 }
 
@@ -96,7 +104,7 @@ export interface HullHandOffHost {
   snapshotRestore(): Pick<SectorSnapshotRestore, 'restoreLingeringHulls'>;
   warpTravel(): Pick<WarpTravelTracker, 'markArrived'>;
   logger: Pick<Logger, 'warn' | 'error'>;
-  landingPoint(playerId: string, x: number, y: number, kind: string | undefined, onlySkipShipId?: string): { x: number; y: number };
+  landingPoint(playerId: string, x: number, y: number, kind: string | undefined, onlySkipShipId?: string, solidParts?: boolean): { x: number; y: number };
   postToWorker(cmd: WorkerCmd): void;
 }
 
@@ -212,7 +220,8 @@ export class HullHandOff {
    * world through the hand-off arrival path ({@link receiveHandedOffHull}): a
    * lingering hull its owner sees in Command view, defensive, online or not.
    * Its park point (`o.parkX/Y`) is nudged clear of structures and ships
-   * (`landingPoint`). Beside its maker it appears there and guards it; out
+   * (`landingPoint`); out of a Shipyard, a spot AHEAD of the bow
+   * (`bowParkPoint`), so the straight run out of the slip reaches it. Beside its maker it appears there and guards it; out
    * of a Shipyard (`o.flyOut`) it appears on the keel facing the bow and
    * gets the owner's ordinary Move order to the park point (`applyOrder`),
    * after which it guards where it stopped (`clearFleetOrder`). `requireLive` (the Shipyard): no free slot or
@@ -228,7 +237,9 @@ export class HullHandOff {
     if (roster.length >= ROSTER_SOFT_GUARD) return { ok: false, reason: 'roster_full' };
     if (requireLive && h.freeSlots().length === 0) return { ok: false, reason: 'no_slot' };
     const p = clampToSectorBounds(o.parkX, o.parkY);
-    const l = h.landingPoint(playerId, p.x, p.y, kind, NO_SHIP);
+    const l = o.bowX !== undefined && o.bowY !== undefined
+      ? this.bowParkPoint(playerId, kind, p.x, p.y, o.bowX, o.bowY)
+      : h.landingPoint(playerId, p.x, p.y, kind, NO_SHIP);
     const park = clampToSectorBounds(l.x, l.y);
     const at = o.flyOut ? clampToSectorBounds(o.x, o.y) : park;
     const health = Math.round(getShipKind(kind).maxHealth * qualityHullFactor(quality));
@@ -251,6 +262,27 @@ export class HullHandOff {
     }
     if (live && o.flyOut) h.fleet.applyOrder(playerId, [shipId], { kind: 'move', x: park.x, y: park.y });
     return { ok: true, shipId, live };
+  }
+
+  /**
+   * A Shipyard's park spot: the nearest clear spot (`landingPoint`, a
+   * Capital by its solid parts: the water between its gates is open) that is
+   * still AHEAD of the bow edge, so the hull's straight run out of the slip
+   * gets there. A spot nudged back beside the yard's side wall is unreachable
+   * (the Move pushes the hull into the slip wall), so the search walks on out
+   * along the bow (`BOW_WALK_STEP`); none ahead ⇒ the first nudge, as before.
+   */
+  private bowParkPoint(playerId: string, kind: string, px: number, py: number, bx: number, by: number): { x: number; y: number } {
+    const h = this.h;
+    let first: { x: number; y: number } | null = null;
+    for (let k = 0; k <= BOW_WALK_STEPS; k++) {
+      const c = clampToSectorBounds(px + bx * k * BOW_WALK_STEP, py + by * k * BOW_WALK_STEP);
+      const l = h.landingPoint(playerId, c.x, c.y, kind, NO_SHIP, true);
+      // Past the bow edge: the park point is NEW_HULL_PARK_OFFSET beyond it.
+      if ((l.x - px) * bx + (l.y - py) * by >= -NEW_HULL_PARK_OFFSET) return l;
+      first ??= l;
+    }
+    return first!;
   }
 
   /** A parked hull left this sector by teleporter: drop it here without scrap,

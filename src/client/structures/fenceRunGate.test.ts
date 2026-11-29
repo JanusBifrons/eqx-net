@@ -18,7 +18,7 @@ const structures = new Map<number, { mirror?: boolean }>();
 const swarm = new Map<number, { x: number; y: number; angle: number; shipKind: string }>();
 const mirror = {
   localPlayerId: 'me', ships: new Map(), structures, swarm,
-  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deck: true, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
+  pendingPlacementPreview: { kind: 'shield_pylon', x: 0, y: 0, angle: 0, deckOwner: 'me', deckPlates: [0, 0], run: [] as number[] },
 };
 vi.mock('../net/clientSingleton.js', () => ({
   getGameClient: () => ({ mirror, getRoom: () => ({ send }), notePendingPlacement }),
@@ -99,7 +99,7 @@ describe('gate in a fence run: Place plans', () => {
     swarm.clear();
     resetPlacementChosen();
     clearPlacementPlan();
-    useUIStore.setState({ deck: true, placementKind: 'shield_pylon', packedStock: null });
+    useUIStore.setState({ placementKind: 'shield_pylon', packedStock: null });
     endFenceRun();
   });
 
@@ -176,7 +176,7 @@ describe('fence run: the ghost is held on the spot just planned', () => {
   });
 
   it('a gate: the ghost at its snapped seam point is held after Place', () => {
-    useUIStore.setState({ deck: true, placementKind: 'shield_gate', packedStock: null });
+    useUIStore.setState({ placementKind: 'shield_gate', packedStock: null });
     const g = snapPlacementToDeck('shield_gate', mid(1).x, mid(1).y, SNAP);
     const gx = g.x, gy = g.y;
     expect(place('shield_gate', { x: gx, y: gy })).toBe(true);
@@ -184,7 +184,7 @@ describe('fence run: the ghost is held on the spot just planned', () => {
   });
 
   it('a post: the ghost at its snapped corner is held after Place', () => {
-    useUIStore.setState({ deck: true, placementKind: 'shield_pylon', packedStock: null });
+    useUIStore.setState({ placementKind: 'shield_pylon', packedStock: null });
     const c = snapPlacementToDeck('shield_pylon', corner(1).x, corner(1).y, SNAP);
     const cx = c.x, cy = c.y;
     expect(place('shield_pylon', { x: cx, y: cy })).toBe(true);

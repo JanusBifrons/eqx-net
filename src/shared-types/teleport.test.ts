@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALIEN_GATE_INTERVAL_MS, PAD_SPECS, TELEPORTER_KINDS, alienGateOffsetMs, isPadChamberKind, nextAlienGateJumpMs, onPad, padDoorwayHalf,
-  padHalfExtent, padIrisSpanCount, padPostCenters, padPostSides, padPushDir,
+  padHalfExtent, padIrisSpanCount, padPostCenters, padPostNormals, padPushDir,
 } from './teleport.js';
 import { SHIP_KINDS_LIST } from './shipKinds/catalogueOrder.js';
 import { tuningFor } from './shipScale/lookup.js';
@@ -14,10 +14,16 @@ describe('pad geometry (v4 T2)', () => {
       expect(pts).toHaveLength(PAD_SPECS[k].posts);
       const h = padHalfExtent(k);
       for (const [x, y] of pts) {
+        if (PAD_SPECS[k].floor === 'hex') { // inside the hull hex's corner circle
+          expect(Math.hypot(x, y) + PAD_SPECS[k].post / 2).toBeLessThanOrEqual((2 * h) / Math.sqrt(3));
+          continue;
+        }
         expect(Math.abs(x) + PAD_SPECS[k].post / 2).toBeLessThanOrEqual(h);
         expect(Math.abs(y) + PAD_SPECS[k].post / 2).toBeLessThanOrEqual(h);
       }
-      // Each post's neighbour shares a side of the square (perimeter order).
+      // Each post's neighbour shares a side of the square (perimeter order);
+      // the hex chamber's six corner towers are checked in teleportPadFloor.test.
+      if (PAD_SPECS[k].floor === 'hex') continue;
       for (let i = 0; i < pts.length; i++) {
         const [ax, ay] = pts[i]!;
         const [bx, by] = pts[(i + 1) % pts.length]!;
@@ -92,9 +98,9 @@ describe('teleporter chamber (redesign T1)', () => {
     expect(TELEPORTER_KINDS.filter(isPadChamberKind)).toEqual(['teleporter', 'teleporter_large', 'pocket_pad']);
   });
 
-  it('footprints are unchanged (800 / 2120 / 800)', () => {
-    expect(2 * padHalfExtent('teleporter')).toBe(800);
-    expect(2 * padHalfExtent('pocket_pad')).toBe(800);
+  it('footprints: the hex chambers are 1038 across the flats (S7), the large 2120', () => {
+    expect(2 * padHalfExtent('teleporter')).toBe(1038);
+    expect(2 * padHalfExtent('pocket_pad')).toBe(1038);
     expect(2 * padHalfExtent('teleporter_large')).toBe(2120);
   });
 
@@ -131,26 +137,34 @@ describe('teleporter chamber (redesign T1)', () => {
     const pts = padPostCenters('teleporter_large').map(([x, y]) => [x, Math.round(y * 1000) / 1000]);
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     expect(pts).toEqual([[-h, -h], [h, -h], [h, r(-k3)], [h, r(k3)], [h, h], [-h, h], [-h, r(k3)], [-h, r(-k3)]]);
-    expect(padPostSides('teleporter_large')).toEqual([0, 1, 1, 1, 2, 3, 3, 3]);
-    // The small pads keep their four corners, unchanged.
-    expect(padPostCenters('teleporter')).toEqual([[-360, -360], [360, -360], [360, 360], [-360, 360]]);
-    expect(padPostSides('teleporter')).toEqual([0, 1, 2, 3]);
+    const S: ReadonlyArray<readonly [number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    expect(padPostNormals('teleporter_large')).toEqual([0, 1, 1, 1, 2, 3, 3, 3].map((s) => S[s]));
+    // S7: the small pads are the one-hex chamber, six corner towers facing out.
+    expect(padPostCenters('teleporter')).toEqual([[542, 0], [271, 469], [-271, 469], [-542, 0], [-271, -469], [271, -469]]);
+    for (const [i, [nx, ny]] of padPostNormals('teleporter').entries()) {
+      const [x, y] = padPostCenters('teleporter')[i]!;
+      expect(Math.hypot(nx, ny)).toBeCloseTo(1);
+      expect(nx * y - ny * x).toBeCloseTo(0);
+    }
   });
 
   it('Ancients\' gate: no posts (redesign A3; its inner ring seals it)', () => {
     expect(PAD_SPECS.alien_gate.posts).toBe(0);
     expect(padPostCenters('alien_gate')).toEqual([]);
-    expect(padPostSides('alien_gate')).toEqual([]);
+    expect(padPostNormals('alien_gate')).toEqual([]);
   });
 
   it('onPad turns with the chamber (0, 90, 180 degrees); the Ancients\' gate ignores the angle', () => {
     for (const a of [0, Math.PI / 2, Math.PI]) {
       expect(onPad('teleporter', 100, 50, 100, 50 + 300, a)).toBe(true);
-      expect(onPad('teleporter', 100, 50, 100 + 330, 50, a)).toBe(false);
+      expect(onPad('teleporter', 100, 50, 100 + 520, 50, a)).toBe(false); // past the hex corner (507)
     }
-    // A 45° turn: a point just past the square's edge along the axis is on the turned square's diagonal.
-    expect(onPad('teleporter', 0, 0, 330, 0, 0)).toBe(false);
-    expect(onPad('teleporter', 0, 0, 330, 0, Math.PI / 4)).toBe(true);
+    // The hex floor (S7): toward a corner along +x at 0°; a 30° turn puts a flat side there.
+    expect(onPad('teleporter', 0, 0, 480, 0, 0)).toBe(true);
+    expect(onPad('teleporter', 0, 0, 480, 0, Math.PI / 6)).toBe(false);
+    // The square large chamber: a 45° turn puts its diagonal along the axis.
+    expect(onPad('teleporter_large', 0, 0, 1000, 0, 0)).toBe(false);
+    expect(onPad('teleporter_large', 0, 0, 1000, 0, Math.PI / 4)).toBe(true);
     // The Ancients' gate rides a disc (its seal, redesign A3): any angle.
     expect(onPad('alien_gate', 0, 0, 700, 0, Math.PI / 4)).toBe(onPad('alien_gate', 0, 0, 700, 0, 0));
   });
