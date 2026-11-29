@@ -85,7 +85,8 @@ import { HostileActLedger } from '../../core/relations/HostileActLedger.js';
 import { ProductionSubsystem } from '../structures/ProductionSubsystem.js';
 import { swapBlueprintFor } from '../structures/blueprintSwap.js';
 import { seedAlienGates, seedPocketPads, type NpcGateSeedHost, type TeleporterSubsystem } from '../structures/TeleporterSubsystem.js';
-import { getTeleportBroker, type TeleportRoom } from '../teleport/TeleportBroker.js';
+import type { TeleportRoom } from '../teleport/TeleportBroker.js';
+import { getSectorRooms } from './sectorRooms.js';
 import { isNpcBasesDisabled, seedGalaxyBase, seedNpcBases, type NpcBaseSeedHost } from '../bases/NpcBaseSubsystem.js';
 import { hashString } from '../../core/bases/baseProfile.js';
 import { nearestClearPoint } from '../../core/bases/baseSite.js';
@@ -731,7 +732,7 @@ export class SectorRoom extends Room<SectorState> {
     },
   });
   /** v4 T3 — this room as the teleport broker sees it. */
-  private teleportRoom!: TeleportRoom;
+  /** Read by the teleport broker through the sector room list (`sectorRooms.ts`). */ teleportRoom!: TeleportRoom;
   /** Mine Layers' proximity mines (10 Hz with the structure tick). */
   private mineField!: MineFieldSubsystem;
   private cutField: CutFieldSubsystem | undefined; // macro terrain v2 (room option `cutField`)
@@ -2597,6 +2598,7 @@ export class SectorRoom extends Room<SectorState> {
       gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
     this.sectorSleep.start();
+    if (this.sectorKey !== null) getSectorRooms().add(this.sectorKey, this); // last: a listed room is whole (directors, broker, sleep read the list)
     logger.info('SectorRoom created');
   }
 
@@ -4367,16 +4369,14 @@ export class SectorRoom extends Room<SectorState> {
     this.sectorSleep?.dispose();
     this.gameClock.cancelAll();
     if (this.tradeRegisteredKey !== null) getTradeSink()?.unregisterRoom(this.tradeRegisteredKey, this);
-    if (this.teleportRoom) getTeleportBroker().unregister(this.teleportRoom);
+    if (this.sectorKey !== null) getSectorRooms().remove(this.sectorKey, this);
     this.cutField?.dispose();
     this.nav.detach();
     if (this.aiController) this.aiController.nav = undefined;
     // Shield-fence plan — tear down any wall spans (free their worker bodies).
     this.shieldWalls?.removeAll();
-    // Paradigm plan (quirky-rabbit) Phase 6 — unsubscribe from the GC
-    // observer so the disposed room isn't kept alive by the subscriber
-    // closure (and so the observer doesn't try to broadcast through a
-    // torn-down WebSocket transport).
+    // Paradigm Phase 6: unsubscribe from the GC observer so it neither keeps the
+    // disposed room alive nor broadcasts through a torn-down transport.
     if (this.gcPauseSubscriber) {
       unsubscribeGcPause(this.gcPauseSubscriber);
       this.gcPauseSubscriber = null;

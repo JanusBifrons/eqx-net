@@ -30,7 +30,7 @@ import { parsedMessage, type ParsedMessageHost, type MessageSchema, type RoomFea
 import type { StorageService } from '../../cargo/StorageService.js';
 import { padAngle, type PadDoors } from '../../structures/padDoors.js';
 import { getSector } from '../../../core/galaxy/galaxy.js';
-import { crossesSeal, isSealedSectorKey } from '../sealedSectors.js';
+import { crossesSeal } from '../sealedSectors.js';
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 import { isNpcOwner, relationOf, type RelationContext } from '../../../shared-types/relations.js';
 import {
@@ -501,7 +501,7 @@ export function buildTeleporters(h: TeleporterBuildHost): { teleporters: Telepor
       h.forceFields.set(`tpfield-${rec.id}`, { kind: 'pad', cx: rec.x, cy: rec.y, half: padPushHalf(rec.kind), active, doorAngle, round: isRoundPadKind(rec.kind) });
     },
   });
-  // v4 T3 — the broker reaches this room's teleporters from other sectors.
+  // v4 T3 — the broker reaches this room's teleporters from other sectors (through the sector room list, `rooms/sectorRooms.ts`).
   teleportRoom = {
     sectorKey,
     teleporters,
@@ -525,8 +525,6 @@ export function buildTeleporters(h: TeleporterBuildHost): { teleporters: Telepor
     receiveFleetSquads: (rows) => h.receiveFleetSquads(rows),
     sendToPlayer: (pid, type, msg) => h.sendToPlayer(pid, type, msg),
   };
-  // Sandbox: a sealed room never joins the broker, so no pad elsewhere can reach it.
-  if (sectorKey !== null && !isSealedSectorKey(sectorKey)) getTeleportBroker().register(teleportRoom);
   return { teleporters, teleportRoom };
 }
 
