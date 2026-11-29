@@ -36,7 +36,7 @@ import type { StructureRenderState } from '../../../core/contracts/IRenderer.js'
 import type { BodyStatusHook } from './structureSocketNubs.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 import {
-  PAD_SPECS, TP_PHASE, isFreeTeleporterKind, isPadChamberKind, padDoorwayHalf, padHalfExtent, padPostCenters,
+  PAD_SPECS, TP_PHASE, isFreeTeleporterKind, isHexPadKind, isPadChamberKind, padDoorwayHalf, padHalfExtent, padPostCenters,
   type TeleporterKind,
 } from '../../../shared-types/teleport.js';
 
@@ -224,13 +224,20 @@ function towers(c: StyleCtx, g: ChamberGeom): void {
   const half = post / 2, cut = post * 0.32;
   // The cable socket sits on each tower's outer face (padSocketsFor), so the
   // raised block stands back TOWER_LIP from the chamber's outer edge: a low
-  // plinth at the full tower box carries the socket, never the armour.
-  const lip = TOWER_LIP * k, edge = g.h - 0.5;
+  // plinth at the full tower box carries the socket, never the armour. A hex
+  // chamber's socket faces straight out from the centre (the corner's radial),
+  // so there the block stands back on the side that radial mostly faces.
+  const lip = TOWER_LIP * k, edge = g.h - 0.5, hex = isHexPadKind(c.kindId);
   for (let i = 0; i < g.towers.length; i++) {
     const [x, y] = g.towers[i]!;
     poly(c, chamferBox(x - half, y - half, post, post, cut), SLAB_DARK, 'metal', 4, 1);
-    const x0 = x - half + (x - half <= -edge ? lip : 0), x1 = x + half - (x + half >= edge ? lip : 0);
-    const y0 = y - half + (y - half <= -edge ? lip : 0), y1 = y + half - (y + half >= edge ? lip : 0);
+    let x0 = x - half + (x - half <= -edge ? lip : 0), x1 = x + half - (x + half >= edge ? lip : 0);
+    let y0 = y - half + (y - half <= -edge ? lip : 0), y1 = y + half - (y + half >= edge ? lip : 0);
+    if (hex) {
+      const l = Math.hypot(x, y), nx = x / l, ny = y / l; // the socket is at the centre + n × half
+      if (Math.abs(nx) >= Math.abs(ny)) { if (nx > 0) x1 = x + nx * half - lip; else x0 = x + nx * half + lip; }
+      else if (ny > 0) y1 = y + ny * half - lip; else y0 = y + ny * half + lip;
+    }
     const w = x1 - x0, hgt = y1 - y0;
     core(c, chamferBox(x0, y0, w, hgt, cut), SLAB, 34, Math.PI / 4);
     poly(c, chamferBox(x0 + 5 * k, y0 + 5 * k, w - 10 * k, hgt - 10 * k, cut - 3 * k), SLAB_LIGHT, 'metal', 4, 1.2,

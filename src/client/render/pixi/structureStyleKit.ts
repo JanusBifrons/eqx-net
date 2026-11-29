@@ -9,7 +9,8 @@
  * structure, in catalogue footprint units.
  */
 import { structureOutline, type StructureKindId } from '../../../shared-types/structureKinds.js';
-import { PAD_SPECS, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
+import { PAD_SPECS, isHexPadKind, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
+import { HEX_CHAMBER_OUTER } from '../../../shared-types/teleportPadFloor.js';
 import { insidePoly } from '../art/raster.js';
 import { CAPITAL_FORTRESS_PARTS } from '../../../shared-types/structureKinds/capitalFortress.js';
 import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
@@ -83,10 +84,13 @@ export const CAPITAL_FORTRESS_FOOTPRINT: Readonly<{ w: number; h: number }> = ((
  *  live ring fortress (its footprint box) and a
  *  teleporter CHAMBER (`isPadChamberKind`), whose walls and towers (the
  *  collider, `gateColliderBoxes`) fill the whole footprint square: there
- *  the frame is that square with the corner towers' outer corners cut. */
+ *  the frame is that square with the corner towers' outer corners cut. A
+ *  HEX chamber (`isHexPadKind`) fills its hull hex instead (towers in its
+ *  corners, out past the square at ±x), so its frame is that hex. */
 export function artFramePx(kindId: string, styleId: string): Pt[] {
   if (kindId === 'capital' && capitalFortressLive()) return CAPITAL_FORTRESS_FRAME;
   if (!isPadChamberKind(kindId)) return outlinePx(kindId, styleId);
+  if (isHexPadKind(kindId)) return ngon(0, 0, (2 * (HEX_CHAMBER_OUTER + 1)) / Math.sqrt(3), 6); // 1 unit over, as below
   const h = padHalfExtent(kindId), k = PAD_SPECS[kindId].post * CHAMBER_FRAME_CUT;
   return chamferBox(-h - 1, -h - 1, 2 * h + 2, 2 * h + 2, k); // 1 unit over: art may run to the footprint edge
 }
