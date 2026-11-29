@@ -517,6 +517,7 @@ describe('StructureGridSubsystem — reconnect sweep (playtest 2026-06-10 Issue 
     // East, between the 30° and 330° faces, its socket on the line to the hub.
     const stranded = at(1000, 0, 90);
     h.pulse();
+    expect(stranded).toBeTruthy(); // placed (clear of every filler)
     expect(h.registry.connectionCount(stranded)).toBe(0); // hub at capacity
 
     // Remove one filler (the 30° one, beside it) → a slot frees → the next pulse

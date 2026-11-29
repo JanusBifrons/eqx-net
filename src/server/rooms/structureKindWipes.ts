@@ -54,6 +54,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   ],
   // →25 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
   25: ['solar'],
+  // →26 (structure shapes A-shipyard): the Shipyard's corner wedges are pulled
+  // in to the yard, so an old yard could overlap on restore.
+  26: ['shipyard'],
 });
 
 export interface StructureMigration<T> {

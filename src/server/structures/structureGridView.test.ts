@@ -230,21 +230,23 @@ describe('links store the cable sockets canConnect picked (0d slice 5)', () => {
   });
 });
 
-describe('one cable per socket: capital, solar and turret share one connector', () => {
-  // The breakIn layout: capital west of a connector, solar east, turret below
+describe('one cable per socket: a battery, solar and turret share one connector', () => {
+  // The breakIn layout: a battery west of a connector (the Capital stood here
+  // until its ring fortress went live: it now fills a whole deck plate and
+  // links by deck only), solar east, turret below
   // (a cable length clear, box edge to box edge). Each cable takes its own
   // connector face. (With the turret 140 below, the old stud-to-stud minimum
   // made the straight-down face too short and a held face had to move; the
   // edge-to-edge rule refuses that whole link instead.)
-  it('capital, solar and a turret 180 below all link to one connector', () => {
+  it('battery, solar and a turret 180 below all link to one connector', () => {
     const registry = new StructureRegistry();
     for (const [id, kind, x, y] of [
-      ['cap', 'capital', 0, 0], ['con', 'connector', 400, 0], ['sol', 'solar', 1050, 0], ['tur', 'turret', 400, 180],
+      ['bat', 'battery', 0, 0], ['con', 'connector', 400, 0], ['sol', 'solar', 1050, 0], ['tur', 'turret', 400, 180],
     ] as const) {
       registry.add(record(id, kind, x, y));
       autoConnectStructure(registry, id);
     }
-    for (const id of ['cap', 'sol', 'tur']) expect(registry.hasConnection('con', id), id).toBe(true);
+    for (const id of ['bat', 'sol', 'tur']) expect(registry.hasConnection('con', id), id).toBe(true);
     // Still one cable per connector socket.
     expect(new Set(registry.connectionsOf('con').map((c) => c.socketAt('con'))).size).toBe(3);
     // Every stored cable is a legal pick on its own two sockets (all others held).

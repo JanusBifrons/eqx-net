@@ -103,9 +103,12 @@ const CAPITAL_FORTRESS_FRAME: Pt[] = (() => {
 
 /** A kind's solid parts (`structureParts`) in pixi space when it has more
  *  than one (a live option-B shape: the Shipyard's frame and corner wedges),
- *  else none (its one part is the outline). Built once per kind. */
+ *  else none (its one part is the outline). Built once per kind. The Capital
+ *  is left out: its ring fortress has its own frame and footprint
+ *  (`CAPITAL_FORTRESS_FRAME`, `styleArtFootprint`), and its live set switches. */
 const partsPxCache = new Map<string, readonly Pts[]>();
 export function partsPx(kindId: string): readonly Pts[] {
+  if (kindId === 'capital') return [];
   let hit = partsPxCache.get(kindId);
   if (hit === undefined) {
     const parts = structureParts(kindId);
