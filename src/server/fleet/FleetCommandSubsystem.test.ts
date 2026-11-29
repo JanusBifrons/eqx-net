@@ -151,7 +151,9 @@ describe('FleetCommandSubsystem', () => {
     // s0, s1 move to a new squad; the old one keeps 22 and a new leader.
     const sq2 = sys.formSquad('alice', ['s0', 's1'])!;
     expect(sys.squad(sq.squadId)!.memberIds).toHaveLength(22);
-    expect(sys.squad(sq.squadId)!.leaderId).toBe('s2');
+    const left = sys.squad(sq.squadId)!; // members are in slot order (F2b), so the next one leads
+    expect(left.leaderId).toBe(left.memberIds[0]);
+    expect(['s0', 's1']).not.toContain(left.leaderId);
 
     expect(sys.disbandSquad('bob', sq2.squadId)).toEqual([]);
     expect(sys.squad(sq2.squadId)).not.toBeNull();

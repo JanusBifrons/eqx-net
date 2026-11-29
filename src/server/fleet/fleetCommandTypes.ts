@@ -140,6 +140,19 @@ export interface SquadState extends FleetSquad {
   heading?: number | undefined;
 }
 
+/** A fresh player-made (standing) squad record (`formSquad`, `restoreSquads`). */
+export function makeStandingSquad(
+  id: string, ownerId: string, leaderId: string, memberIds: string[], index: number,
+  mode: FleetMode | null = null, modeData: FleetModeData = {}, shape?: FleetFormationShape,
+): SquadState {
+  const sq: SquadState = {
+    id, ownerId, leaderId, memberIds, mode, modeData, appliedLeader: null, dirty: true, index,
+    cmdStamp: 0, cmdWhole: false, temporary: false, formUp: null,
+  };
+  if (shape !== undefined) sq.shape = shape;
+  return sq;
+}
+
 export const ROLE_NONE = 0;
 export const ROLE_LEADER = 1;
 export const ROLE_MEMBER = 2;

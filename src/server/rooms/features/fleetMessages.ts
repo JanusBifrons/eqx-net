@@ -173,7 +173,7 @@ export function registerFleetMessages(h: FleetMessageHost): RoomFeature {
     if (!p.success) { h.malformed.record(client.sessionId, 'form_squad'); return; }
     const pid = h.sessionToPlayer().get(client.sessionId);
     if (pid === undefined) return;
-    h.fleet.formSquad(pid, p.data.shipIds);
+    h.fleet.formSquad(pid, p.data.shipIds, p.data.shape);
     h.fleetStatusSoon.request(client.sessionId, h.serverTick());
   });
   h.onMessage('disband_squad', (client: Client, raw: unknown) => {
