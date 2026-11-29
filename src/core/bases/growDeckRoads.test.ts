@@ -64,7 +64,7 @@ describe('deck base roads between the gates (base platforms 32)', () => {
   for (const dense of [false, true]) for (const [tier, role, seed] of CASES) {
     const label = `${dense ? 'dense ' : ''}${tier} ${role} #${seed}`;
     it(`${label}: roads on open floor, turned along the deck, every gate joined`, () => {
-      const b = growBase(profile(tier, role), seed, [...FEATURES], dense ? { deck: true, dense: true } : { deck: true });
+      const b = growBase(profile(tier, role), seed, [...FEATURES], { dense });
       const { roads, gateRoads } = roadsOf(b);
       // A road shares its hex with nothing but the fence on its seams.
       for (const p of b.placements) {
@@ -99,7 +99,7 @@ describe('deck base roads between the gates (base platforms 32)', () => {
   it('is deterministic per seed (sparse and dense)', () => {
     const p = profile('citadel', 'workshop');
     const roads = (g: GrownBase): unknown => g.placements.filter((q) => q.kind === 'road');
-    expect(roads(growBase(p, 1234, [], { deck: true }))).toEqual(roads(growBase(p, 1234, [], { deck: true })));
-    expect(roads(growBase(p, 1234, [], { deck: true, dense: true }))).toEqual(roads(growBase(p, 1234, [], { deck: true, dense: true })));
+    expect(roads(growBase(p, 1234, []))).toEqual(roads(growBase(p, 1234, [])));
+    expect(roads(growBase(p, 1234, [], { dense: true }))).toEqual(roads(growBase(p, 1234, [], { dense: true })));
   });
 });

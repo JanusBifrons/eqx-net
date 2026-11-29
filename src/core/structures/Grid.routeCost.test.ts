@@ -11,8 +11,8 @@ import { Connection } from './Connection.js';
 import { buildStructureLattice } from './structureLattice.js';
 
 describe('Grid.route — one search per source per topology change', () => {
-  it('routing to all ~450 nodes from the Capital reads each adjacency list about once', () => {
-    const lat = buildStructureLattice({ n: 400, seed: 7, fence: true });
+  it('routing to all ~440 cabled nodes of a citadel deck base from the Capital reads each adjacency list about once', () => {
+    const lat = buildStructureLattice({ n: 270, seed: 7, fence: true });
     const nodes = new Map<string, GridNode>();
     lat.placements.forEach((p, i) => {
       const k = getStructureKind(p.kind);
@@ -40,9 +40,14 @@ describe('Grid.route — one search per source per topology change', () => {
     const grid = new Grid();
     grid.rebuild(nodes, counted);
     reads = 0;
-    let routed = 0;
-    for (const id of nodes.keys()) if (grid.route('s0', id)) routed++;
-    expect(routed).toBe(nodes.size);
+    let routed = 0, cabled = 0;
+    for (const id of nodes.keys()) {
+      if (!adj.has(id)) continue; // a deck road takes no cable
+      cabled++;
+      if (grid.route('s0', id)) routed++;
+    }
+    expect(routed).toBe(cabled);
+    expect(cabled).toBeGreaterThan(400);
     // One BFS: ≤ one adjacency read per node (+ slack). The old per-route A*
     // read O(V) lists per route ⇒ O(V²) ≈ 200 000 here.
     expect(reads).toBeLessThanOrEqual(nodes.size * 1.1);

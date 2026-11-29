@@ -14,7 +14,7 @@ import { buildStructureLattice } from '../../../core/structures/structureLattice
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 import type { RenderMirror, StructureRenderState, SwarmRenderState } from '../../../core/contracts/IRenderer.js';
 
-function citadel(n = 400): RenderMirror {
+function citadel(n = 270): RenderMirror {
   const lat = buildStructureLattice({ n, seed: 7, fence: true });
   const swarm = new Map<number, SwarmRenderState>();
   const structures = new Map<number, StructureRenderState>();

@@ -4,9 +4,11 @@
  * into an active Miner's beam takes light damage through the real
  * structure-grid → tickMiners → damagePlayersInMiningBeam → applyDamage path.
  *
- * Geometry: a pre-built powered grid (capital@0,0 + relay@0,380 + solar@700,420 + miner@-430,520)
- * mines a rock@-1180,520, so the mining beam runs along y=520 from the miner to the
- * rock. A player parked just west of the miner box on y=520 sits squarely in that beam.
+ * Geometry: a pre-built powered grid (Capital + Solar + Miner, laid on the deck by
+ * the base generator, deck only 7h) mines a rock placed off the deck, straight out
+ * from the base through the laid Miner and inside its mining range, so the beam runs
+ * from the miner outwards to the rock. A player parked just past the miner box on
+ * that line sits squarely in the beam.
  *
  * Drives the grid deterministically via the _internals seams (pulseStructureGrid
  * sets the miner's target; tickStructureTurrets ticks tickMiners → beam +
@@ -16,16 +18,30 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
-import { structureHalfExtents } from '../../../src/shared-types/structureKinds.js';
+import { getStructureKind, structureHalfExtents } from '../../../src/shared-types/structureKinds.js';
 import { tuningFor } from '../../../src/shared-types/shipScale/lookup.js';
-
-// On the beam line, clear of the miner box by the fighter's spawn clearance
-// (which grows with the ship scale), so the join doesn't nudge it off the line.
-const MINER_X = -430;
-const BEAM_Y = 520;
-const BEAM_SPAWN_X = MINER_X - structureHalfExtents('miner').hw - tuningFor('fighter').spawnClearance - 10;
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 import type { SectorState, ShipState } from '../../../src/server/rooms/schema/SectorState.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
+
+/** A Capital (power), a Solar (spare power) and the Miner, laid on the deck. */
+const LAYOUT = [{ kind: 'capital' }, { kind: 'solar' }, { kind: 'miner' }];
+const MINER = prebuiltPoses(LAYOUT).find((p) => p.kind === 'miner')!;
+/** The beam runs straight out from the deck origin (the Capital) through the Miner. */
+const OUT = { x: MINER.x / Math.hypot(MINER.x, MINER.y), y: MINER.y / Math.hypot(MINER.x, MINER.y) };
+const along = (d: number, side = 0): { x: number; y: number } => ({
+  x: MINER.x + OUT.x * d - OUT.y * side, y: MINER.y + OUT.y * d + OUT.x * side,
+});
+/** The rock: off the deck, just inside the Miner's mining range. */
+const ROCK = along(getStructureKind('miner').miningRange! - 50);
+/** Where the beam leaves the Miner's box (ray-box exit along OUT). */
+const { hw, hh } = structureHalfExtents('miner', MINER.rot ?? 0);
+const BOX_EXIT = Math.min(OUT.x !== 0 ? hw / Math.abs(OUT.x) : Infinity, OUT.y !== 0 ? hh / Math.abs(OUT.y) : Infinity);
+// On the beam line, clear of the miner box by the fighter's spawn clearance
+// (which grows with the ship scale), so the join doesn't nudge it off the line.
+const IN_BEAM = along(BOX_EXIT + tuningFor('fighter').spawnClearance + 10);
+/** Well off the beam: beside its middle, 1000 u to one side. */
+const OFF_BEAM = along((getStructureKind('miner').miningRange! - 50) / 2, 1000);
 
 function getRoomById(roomId: string): SectorRoom {
   return matchMaker.getLocalRoomById(roomId) as unknown as SectorRoom;
@@ -39,21 +55,8 @@ describe('SectorRoom integration — mining beam player hazard (WS-4 Phase 3 / R
       droneCount: 0,
       testMode: true,
       asteroidConfig: [], // rock-free sector — the scenario seeds the only rock
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0, rot: 180 }, // crane bay pad south, clear of the +y relay
-        // WS-5 capital-only-connectors: the solar + miner route through a
-        // Connector relay offset on +y (its LOS clears the Capital to both the
-        // +x solar and the −x miner). The miner→rock beam (along −x at y=0) is
-        // unaffected by the relay.
-        // Phase V footprints: relay above the Capital, solar right of it, miner
-        // above-left of it (clear of the Capital box, a cable gap off the relay);
-        // the rock sits along the miner's row, inside its 800 u range, so the beam runs
-        // along y = 520 from x = -430 to -1180.
-        { kind: 'connector', x: 0, y: 380 },
-        { kind: 'solar', x: 700, y: 420 }, // 700×300: clear of the relay and Capital
-        { kind: 'miner', x: MINER_X, y: BEAM_Y },
-      ],
-      scenarioAsteroids: [{ x: -1180, y: BEAM_Y, radius: 30 }],
+      prebuiltStructures: LAYOUT,
+      scenarioAsteroids: [{ ...ROCK, radius: 30 }],
     });
   }, 15_000);
   afterEach(async () => {
@@ -67,8 +70,8 @@ describe('SectorRoom integration — mining beam player hazard (WS-4 Phase 3 / R
 
   it('a player parked in an active mining beam takes light damage', async () => {
     const pid = randomUUID();
-    // Spawn the player ON the miner→rock beam line (y=520, between the miner box and the rock).
-    const cr = await harness.connectActive(pid, { shipKind: 'fighter', spawnX: BEAM_SPAWN_X, spawnY: BEAM_Y });
+    // Spawn the player ON the miner→rock beam line (between the miner box and the rock).
+    const cr = await harness.connectActive(pid, { shipKind: 'fighter', spawnX: IN_BEAM.x, spawnY: IN_BEAM.y });
     await harness.events.waitFor({ tag: 'player_join', where: (d) => d['playerId'] === pid });
     const room = getRoomById(cr.roomId);
     const state = room.state as SectorState;
@@ -107,8 +110,8 @@ describe('SectorRoom integration — mining beam player hazard (WS-4 Phase 3 / R
 
   it('a player OUTSIDE the beam corridor is untouched', async () => {
     const pid = randomUUID();
-    // Far off the y=520 beam line.
-    const cr = await harness.connectActive(pid, { shipKind: 'fighter', spawnX: -500, spawnY: 1000 });
+    // Far off the beam line.
+    const cr = await harness.connectActive(pid, { shipKind: 'fighter', spawnX: OFF_BEAM.x, spawnY: OFF_BEAM.y });
     await harness.events.waitFor({ tag: 'player_join', where: (d) => d['playerId'] === pid });
     const room = getRoomById(cr.roomId);
     const state = room.state as SectorState;

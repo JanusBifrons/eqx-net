@@ -135,7 +135,7 @@ Style C (`structureStyleC.transport.chamber.ts`, one drawer for all three chambe
 
 There is no cross-sector browser test yet: the pilot's hop is the existing warp flow (`transit_ready`), checked here at the integration level.
 
-The `teleport-test` room seeds a powered Capital with a paired teleporter on each side, owned by a fixed id the test joins as. It uses `teleportCycleScale` and a fast grid pulse.
+The `teleport-test` room lays a powered Capital and two paired teleporters on the deck, owned by a fixed id the test joins as. It uses `teleportCycleScale` and a fast grid pulse.
 
 ## Client rules in detail
 

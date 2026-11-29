@@ -17,6 +17,11 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
+import { prebuiltPoses, type PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
+import { laidPose, layoutGap } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
+import { getStructureKind, structureHalfExtents } from '../../../src/shared-types/structureKinds.js';
+import { DEFAULT_SHIP_KIND } from '../../../src/shared-types/shipKinds.js';
+import { tuningFor } from '../../../src/shared-types/shipScale/lookup.js';
 
 type Hit = { target: string; shooter: string };
 
@@ -31,6 +36,24 @@ function recordHits(room: unknown): Hit[] {
   };
   return hits;
 }
+
+/** (c): a powered turret laid on the deck (`prebuiltPoses`). Out from the base
+ *  past the turret: the owner's ship parks just clear of it (the join's spawn
+ *  clearance), the drone 200 u further on, inside the turret's range. */
+const TURRET_BASE: PrebuiltEntry[] = [{ kind: 'capital' }, { kind: 'solar' }, { kind: 'turret' }];
+const TURRET_POSES = prebuiltPoses(TURRET_BASE);
+const LINE = (() => {
+  const t = laidPose(TURRET_POSES, 'turret');
+  const d = Math.hypot(t.x, t.y);
+  const ux = t.x / d, uy = t.y / d;
+  const shipAt = structureHalfExtents('turret', t.rot ?? 0).hw + tuningFor(DEFAULT_SHIP_KIND).spawnClearance + 10;
+  return {
+    turret: t,
+    ship: { x: t.x + ux * shipAt, y: t.y + uy * shipAt },
+    drone: { x: t.x + ux * (shipAt + 200), y: t.y + uy * (shipAt + 200) },
+    droneRange: shipAt + 200,
+  };
+})();
 
 async function bootDrones(): Promise<SectorTestHarness> {
   return bootSectorTestServer({
@@ -119,17 +142,13 @@ describe('SectorRoom integration — friendly fire', () => {
       droneCount: 0,
       testMode: true,
       peacefulDrones: true,
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0, rot: 180 }, // crane bay pad south, clear of the +y relay
-        { kind: 'connector', x: 400, y: 0 },
-        { kind: 'turret', x: 400, y: 250 },
-        { kind: 'solar', x: -200, y: 600 }, // 700×300: its near edge (y 450) clears the relay at y 330
-        { kind: 'connector', x: -200, y: 330 },
-      ],
-      // The owner's ship parks between the turret (400,250) and the drone (800,250).
-      defaultSpawnX: 600,
-      defaultSpawnY: 250,
+      prebuiltStructures: TURRET_BASE,
+      // The owner's ship parks between the turret and the drone.
+      defaultSpawnX: LINE.ship.x,
+      defaultSpawnY: LINE.ship.y,
     });
+    expect(LINE.droneRange, 'the drone is in the turret range').toBeLessThan(getStructureKind('turret').weaponRange!);
+    expect(layoutGap(TURRET_POSES, LINE.drone.x, LINE.drone.y), 'the drone is on open floor').toBeGreaterThan(100);
     await harness.connectActive(owner);
     const room = harness.getServerRoom()!;
     const internals = room._internals;
@@ -138,8 +157,8 @@ describe('SectorRoom integration — friendly fire', () => {
     turret.owner = owner;
     for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
     const pose = internals.playerPose(owner)!;
-    expect(Math.abs(pose.y - 250), 'the owner parked on the line of fire').toBeLessThan(40);
-    expect(internals.spawnTestDrone('ff-raider', 800, 250)).toBe(true);
+    expect(Math.hypot(pose.x - LINE.ship.x, pose.y - LINE.ship.y), 'the owner parked on the line of fire').toBeLessThan(40);
+    expect(internals.spawnTestDrone('ff-raider', LINE.drone.x, LINE.drone.y)).toBe(true);
     await harness.advance(100);
     const hits = recordHits(room);
     let engaged = false;

@@ -22,8 +22,8 @@ const BASE: Omit<NpcBaseSpec, 'baseId' | 'x' | 'y'> = { role: 'refinery', tier: 
 /** Clear space between the two bases' decks. */
 export const DECK_BASES_GAP = 1500;
 
-export const DECK_BASES_SPARSE_EXT: BaseExtent = deckExtent(growNpcBase({ ...BASE, baseId: 'sparse', x: 0, y: 0 }, true, false).placements);
-export const DECK_BASES_DENSE_EXT: BaseExtent = deckExtent(growNpcBase({ ...BASE, baseId: 'dense', x: 0, y: 0 }, true, true).placements);
+export const DECK_BASES_SPARSE_EXT: BaseExtent = deckExtent(growNpcBase({ ...BASE, baseId: 'sparse', x: 0, y: 0 }, false).placements);
+export const DECK_BASES_DENSE_EXT: BaseExtent = deckExtent(growNpcBase({ ...BASE, baseId: 'dense', x: 0, y: 0 }, true).placements);
 
 /** Sparse base origin: the origin plate's centre (0, 0). */
 export const DECK_BASES_SPARSE_AT = plateCentreWorldInto(0, 0, { x: 0, y: 0 });
@@ -51,7 +51,6 @@ export const DECK_BASES_OPTS = {
   sectorKey: 'deck-bases',
   persistSector: false,
   testMode: true,
-  deck: true,
   asteroidConfig: [],
   droneCount: 0,
   peacefulDrones: true,
