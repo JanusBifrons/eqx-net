@@ -150,6 +150,8 @@ export const COASTAL_DRONES: readonly DronePose[] = [
   // slowly: its destroyer stands off to the north-east, a quarter turn from
   // rest and out of every arc gun's field, so it lives to draw the 11" fire.
   aroundGun(gun('coastal_turret_11in'), 'destroyer', -3500, -1500, Math.PI / 2),
+  // The 8" casemate's ±60° embrasure faces out: a destroyer on its bore.
+  aroundGun(gun('coastal_casemate_8in'), 'destroyer', 0, 4000, -Math.PI / 2),
   aroundGun(gun('coastal_lindemann'), 'battleship', 400, 5000, -Math.PI / 2),
   // The siege gun's ±30° embrasure faces out: a battleship on its bore.
   aroundGun(gun('siege_gun_80cm'), 'battleship', 0, 6000, -Math.PI / 2),
