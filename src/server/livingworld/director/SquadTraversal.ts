@@ -10,9 +10,8 @@ import { serverLogEvent } from '../../debug/ServerEventLog.js';
 import { BotTransitController } from '../BotTransitController.js';
 import { nextHopToward } from '../population.js';
 import { spawnRoom } from '../spawnRoom.js';
-import type { LivingWorldRoom } from '../LivingWorldRoom.js';
 import type { BotRecord, HunterBotPool } from './HunterBotPool.js';
-import type { HunterBotWarpController } from './HunterBotWarpController.js';
+import type { HopRoom, HunterBotWarpController } from './HunterBotWarpController.js';
 import type { IncomingBanners } from './IncomingBanners.js';
 
 /**
@@ -61,7 +60,8 @@ export function decideRallyRelease(
 }
 
 export interface SquadTraversalDeps {
-  rooms: ReadonlyMap<string, LivingWorldRoom>;
+  /** Live rooms, then cold stand-ins (C10c). */
+  rooms: ReadonlyMap<string, HopRoom>;
   pool: HunterBotPool;
   warp: Pick<HunterBotWarpController, 'depart' | 'onTransitOutcome'>;
   incoming: Pick<IncomingBanners, 'announceHop'>;
@@ -70,7 +70,7 @@ export interface SquadTraversalDeps {
 }
 
 export class SquadTraversal {
-  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, HopRoom>;
   private readonly pool: HunterBotPool;
   private readonly warp: SquadTraversalDeps['warp'];
   private readonly incoming: SquadTraversalDeps['incoming'];
@@ -185,9 +185,9 @@ export class SquadTraversal {
   ): void {
     const fromRoom = this.rooms.get(from);
     if (!fromRoom) return;
-    // Cold sectors C8: a hop is a director spawn at its far end. A cold
-    // destination starts its build now and is live by the spool's end; until
-    // then a hop there failed at commit and was retried forever.
+    // Cold sectors C8/C10c: an unloaded far end with a stand-in takes the
+    // ship as a parked record, no rebuild. Only a sector with neither (never
+    // unloaded yet) starts its build, live by the spool's end.
     spawnRoom(this.rooms, to);
     rec.state = 'in-transit';
     rec.hopTo = to;
