@@ -181,6 +181,8 @@ export class ProcessTickHealth {
   private maxTickMs = 0;
   private overBudgetTicks = 0;
   private workMs = 0;
+  /** Longest room window in this bucket (wall ms): the time the summed work ran in. */
+  private maxElapsedMs = 0;
 
   private stalls = 0;
   private worstStallMs = 0;
@@ -221,6 +223,7 @@ export class ProcessTickHealth {
     }
     this.rooms++;
     this.workMs += w.workMs;
+    if (w.elapsedMs > this.maxElapsedMs) this.maxElapsedMs = w.elapsedMs;
     this.overBudgetTicks += w.overBudgetTicks;
     if (w.maxTickMs > this.maxTickMs) this.maxTickMs = w.maxTickMs;
     if (w.maxGapMs > this.maxGapMs) {
@@ -277,7 +280,11 @@ export class ProcessTickHealth {
     this.bucketsFlushed++;
     if (this.roomsBehind > 0) {
       this.bucketsLogged++;
-      const simBusy = this.workMs / this.intervalMs;
+      // Share of the bucket's wall time spent in ticks. Divide by the rooms'
+      // own window length, not the time since the last flush: after a stall
+      // several buckets flush back to back, that gap shrinks to ~1 ms and the
+      // share read in the thousands of percent (phone lane, 2026-11-29).
+      const simBusy = this.workMs / Math.max(1, this.maxElapsedMs > 0 ? this.maxElapsedMs : this.intervalMs);
       const loopBusy = this.loop.busyShare;
       this.log.info(
         {
@@ -312,6 +319,7 @@ export class ProcessTickHealth {
     this.maxTickMs = 0;
     this.overBudgetTicks = 0;
     this.workMs = 0;
+    this.maxElapsedMs = 0;
   }
 }
 

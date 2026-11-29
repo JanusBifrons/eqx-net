@@ -217,6 +217,24 @@ describe('TickHealthWindow + ProcessTickHealth', () => {
     expect(fields['cause']).toBe('sim-cost');
   });
 
+  it('keeps simBusyPct a real share when buckets flush back to back after a stall', () => {
+    const log = sink();
+    const agg = new ProcessTickHealth(log, fixedLoop(0, 0, 0));
+    const win = (bucket: number) => ({
+      bucket, room: 'sec-0', elapsedMs: TICK_HEALTH_WINDOW_MS, ticks: 10, ticksPerS: 1, targetTicksPerS: 60,
+      maxTickMs: 10, maxGapMs: 4_000, overBudgetTicks: 0, workMs: 100, behind: true,
+    });
+    // After a long stall two buckets close 1 ms apart: the time between
+    // flushes is ~1 ms, but each window still spans the full 10 s.
+    agg.report(50_000, win(4));
+    agg.report(50_001, win(5));
+    agg.poll(50_001 + 2 * TICK_HEALTH_WINDOW_MS);
+    expect(log.info).toHaveBeenCalledTimes(2);
+    for (const [fields] of log.info.mock.calls as [Record<string, number>, string][]) {
+      expect(fields['simBusyPct']).toBeCloseTo(1, 1); // 100 ms of work in 10 s
+    }
+  });
+
   it('classifies by sim share first, then loop utilisation', () => {
     expect(ProcessTickHealth.classify(0.6, 0.9)).toBe('sim-cost');
     expect(ProcessTickHealth.classify(0.1, 0.9)).toBe('main-thread-work');
