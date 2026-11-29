@@ -18,13 +18,16 @@ import {
   getPlacementRotationDeg,
 } from './structurePlacementClient.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
-import { useUIStore } from '../state/store.js';
 import { placementChosen, resetPlacementChosen, setPlacementHeld } from './placementChosen.js';
 import { ghostToGridNode, blankGridNode } from './mirrorToGridNode.js';
 import { clearPlacementPlan, getPlacementPlanCount, plannedPlacementAt } from './placementPlan.js';
+import { snapPlacementToDeck, type DeckSnap } from '../../core/structures/deckPlacement.js';
 
 /** The last planned building (plan then Build: Place plans, Build sends). */
 const lastPlanned = (): ReturnType<typeof plannedPlacementAt> => plannedPlacementAt(getPlacementPlanCount() - 1);
+/** Where the plan stores (kind, x, y): the deck snap (every room is a deck room). */
+const snapped = (kind: string, x: number, y: number): DeckSnap =>
+  snapPlacementToDeck(kind, x, y, { x: 0, y: 0, q: 0, r: 0, rhombus: -1, slot: 'small', rot: -1 }, 0);
 
 // Mock the game-client singleton so commitChosenPlacement's send path is
 // observable (plan then Build: it plans and never sends; the ahead-of-ship
@@ -193,11 +196,12 @@ describe('commitChosenPlacement', () => {
     expect(send).not.toHaveBeenCalled();
     expect(notePendingPlacement).not.toHaveBeenCalled();
     expect(getPlacementPlanCount()).toBe(1);
+    const s = snapped('capital', 1234.5, -678.25);
     expect(lastPlanned()).toEqual({
       kind: 'capital',
-      x: 1234.5,
-      y: -678.25,
-      rot: 0, // phase V — the ghost's rotation rides the plan
+      x: s.x,
+      y: s.y,
+      rot: s.rot, // phase V — the ghost's rotation rides the plan
       mirror: false, // build mirror (4B): default off
     });
   });
@@ -208,7 +212,8 @@ describe('commitChosenPlacement', () => {
 
     const ahead = computePlacementPose({ x: 0, y: 0, angle: 0 }, 'connector');
     expect(send).not.toHaveBeenCalled();
-    expect(lastPlanned()).toEqual({ kind: 'connector', x: ahead.x, y: ahead.y, rot: 0, mirror: false });
+    const s = snapped('connector', ahead.x, ahead.y);
+    expect(lastPlanned()).toEqual({ kind: 'connector', x: s.x, y: s.y, rot: s.rot, mirror: false });
   });
 
   it('does not plan while the ghost is blocked: the server would refuse it (#15)', () => {
@@ -227,38 +232,23 @@ describe('commitChosenPlacement', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('phase V: R rotates the ghost a quarter turn and the rotation is planned', () => {
+  it('phase V: R rotates the ghost and the rotation is planned', () => {
     setPlacementRotationDeg(0);
-    expect(cyclePlacementRotation()).toBe(90);
-    expect(cyclePlacementRotation()).toBe(180);
+    expect(cyclePlacementRotation('solar')).toBe(30);
+    expect(cyclePlacementRotation('solar')).toBe(60);
     commitChosenPlacement('solar');
-    expect(lastPlanned()).toMatchObject({ kind: 'solar', rot: 180 });
-    cyclePlacementRotation();
-    expect(cyclePlacementRotation()).toBe(0); // wraps
+    expect(lastPlanned()).toMatchObject({ kind: 'solar', rot: 60 });
     setPlacementRotationDeg(0);
   });
 });
 
-describe('base platforms: the rotate control steps 30° on a deck room', () => {
-  it('deck on: R steps 30° and wraps after twelve; deck off: quarter turns as before', () => {
+describe('base platforms: the rotate control steps 30° (every room is a deck room)', () => {
+  it('R steps 30° and wraps after twelve', () => {
     setPlacementRotationDeg(0);
-    expect(cyclePlacementRotation(true)).toBe(30);
-    expect(cyclePlacementRotation(true)).toBe(60);
-    for (let i = 0; i < 10; i++) cyclePlacementRotation(true);
+    expect(cyclePlacementRotation('solar')).toBe(30);
+    expect(cyclePlacementRotation('solar')).toBe(60);
+    for (let i = 0; i < 10; i++) cyclePlacementRotation('solar');
     expect(getPlacementRotationDeg()).toBe(0);
-    expect(cyclePlacementRotation(false)).toBe(90);
-    // Off a deck room an odd 30° turn snaps back onto the quarter grid.
-    setPlacementRotationDeg(30);
-    expect(cyclePlacementRotation(false)).toBe(90);
-    setPlacementRotationDeg(0);
-  });
-
-  it('reads the room deck flag from the store by default', () => {
-    useUIStore.getState().setRoomFlags(true, false);
-    setPlacementRotationDeg(0);
-    expect(cyclePlacementRotation()).toBe(30);
-    useUIStore.getState().setRoomFlags(false, false);
-    expect(cyclePlacementRotation()).toBe(90); // 30 + 90 snaps to the quarter grid
     setPlacementRotationDeg(0);
   });
 });
@@ -296,7 +286,8 @@ describe('placement mirror (4B)', () => {
     placementChosen.worldX = 10;
     placementChosen.worldY = 20;
     commitChosenPlacement('solar');
-    expect(lastPlanned()).toMatchObject({ kind: 'solar', x: 10, y: 20, mirror: true });
+    const s = snapped('solar', 10, 20);
+    expect(lastPlanned()).toMatchObject({ kind: 'solar', x: s.x, y: s.y, mirror: true });
     const pending: PendingPlacement = { kind: 'solar', x: 10, y: 20, rot: 0, mirror: true, sentAtMs: 0, baselineStructureCount: 0 };
     const out: PlacementPreview = { kind: 'capital', x: 0, y: 0, angle: 0 };
     expect(resolvePlacementPreviewStatus(null, null, pending, 0, 0, false, out)).toBe('pending');
@@ -318,10 +309,10 @@ describe('placement mirror (4B)', () => {
   it('placement keys: R rotates, F mirrors, other keys are left alone', () => {
     setPlacementRotationDeg(0);
     expect(handlePlacementKey('r')).toBe(true);
-    expect(getPlacementRotationDeg()).toBe(90);
+    expect(getPlacementRotationDeg()).toBe(30);
     expect(getPlacementMirror()).toBe(false);
     expect(handlePlacementKey('x')).toBe(false);
-    expect(getPlacementRotationDeg()).toBe(90);
+    expect(getPlacementRotationDeg()).toBe(30);
     expect(getPlacementMirror()).toBe(false);
     setPlacementRotationDeg(0);
   });
@@ -388,7 +379,7 @@ describe('held ghost after Place', () => {
     expect(getPlacementPlanCount()).toBe(1);
     setPlacementHeld(false); // held lifts, the ghost still there: the plan refuses the same pose
     expect(commitChosenPlacement('solar')).toBe(false);
-    placementChosen.worldX = 200; // the ghost moved
+    placementChosen.worldX = 1300; // the ghost moved (to the next deck hex)
     expect(commitChosenPlacement('solar')).toBe(true);
     expect(getPlacementPlanCount()).toBe(2);
     expect(send).not.toHaveBeenCalled();
