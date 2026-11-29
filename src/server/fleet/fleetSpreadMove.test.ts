@@ -37,7 +37,7 @@ function run(shape: FleetFormationShape, n: number, seed: number, gx: number, gy
   }
   const cx = sx.reduce((a, b) => a + b, 0) / n, cy = sy.reduce((a, b) => a + b, 0) / n;
   const len = Math.hypot(tx - cx, ty - cy);
-  spreadMoveSlots(n, tx, ty, SPACING, s, shape);
+  spreadMoveSlots(n, tx, ty, s, shape);
   const ex: number[] = [], ey: number[] = [];
   for (let i = 0; i < n; i++) { ex.push(s.outX[i]!); ey.push(s.outY[i]!); }
   return { sx, sy, ex, ey, fx: (tx - cx) / len, fy: (ty - cy) / len };
@@ -138,7 +138,7 @@ describe('spreadMoveSlots: formation shapes', () => {
             sx.push(c.gx + (r() - 0.5) * SPACING * 6); sy.push(c.gy + (r() - 0.5) * SPACING * 6);
             s.offX[i] = sx[i]!; s.offY[i] = sy[i]!; s.size[i] = SPACING * (i === n - 1 ? 2 : 1);
           }
-          spreadMoveSlots(n, c.tx, c.ty, SPACING, s, 'keepShape');
+          spreadMoveSlots(n, c.tx, c.ty, s, 'keepShape');
           const lead = n - 1;
           expect(s.outX[lead]).toBeCloseTo(c.tx, 6);
           expect(s.outY[lead]).toBeCloseTo(c.ty, 6);
@@ -155,15 +155,15 @@ describe('spreadMoveSlots: formation shapes', () => {
     // Two ships side by side, going straight ahead into a column: whichever
     // takes the head, their paths may not cross.
     const s = makeFleetSpreadScratch(8);
-    s.offX[0] = 0; s.offY[0] = SPACING; s.offX[1] = 0; s.offY[1] = -SPACING;
-    spreadMoveSlots(2, 5000, 0, SPACING, s, 'column');
+    s.offX[0] = 0; s.offY[0] = SPACING; s.offX[1] = 0; s.offY[1] = -SPACING; s.size[0] = SPACING; s.size[1] = SPACING;
+    spreadMoveSlots(2, 5000, 0, s, 'column');
     expect(crosses(0, SPACING, s.outX[0]!, s.outY[0]!, 0, -SPACING, s.outX[1]!, s.outY[1]!)).toBe(false);
   });
 
   it('a group already on the goal still forms up (forward falls back to +x)', () => {
     const s = makeFleetSpreadScratch(8);
     for (let i = 0; i < 3; i++) { s.offX[i] = 100; s.offY[i] = 100; s.size[i] = SPACING; }
-    spreadMoveSlots(3, 100, 100, SPACING, s, 'column');
+    spreadMoveSlots(3, 100, 100, s, 'column');
     const xs = [s.outX[0]!, s.outX[1]!, s.outX[2]!].sort((a, b) => a - b);
     expect(xs).toEqual([100 - 2 * SPACING, 100 - SPACING, 100]);
   });
@@ -172,8 +172,8 @@ describe('spreadMoveSlots: formation shapes', () => {
 // From the steering PR (#1399): the default-shape spread keeps paths uncrossed.
 function spread(pos: ReadonlyArray<[number, number]>, tx: number, ty: number, spacing: number): Array<[number, number]> {
   const s = makeFleetSpreadScratch(pos.length);
-  pos.forEach(([x, y], i) => { s.offX[i] = x; s.offY[i] = y; });
-  spreadMoveSlots(pos.length, tx, ty, spacing, s);
+  pos.forEach(([x, y], i) => { s.offX[i] = x; s.offY[i] = y; s.size[i] = spacing; });
+  spreadMoveSlots(pos.length, tx, ty, s);
   return pos.map((_, i) => [s.outX[i]!, s.outY[i]!]);
 }
 

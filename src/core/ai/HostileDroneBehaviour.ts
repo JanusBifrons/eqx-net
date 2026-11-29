@@ -249,7 +249,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     this._travel = new TravelMode(this.eng, this._fireScratch);
     this._search = new SearchMode(this.sensorRange);
     this._orders = { guard: this._guardReturn, travel: this._travel, search: this._search, flock: this._flock, course: this._patrol };
-    this._moveTo = new MoveToHelm(this.kind, this.handling, this.shieldPad, this._avoid);
+    this._flock.helm = this._moveTo = new MoveToHelm(this.kind, this.handling, this.shieldPad, this._avoid);
     this._tacFill.init(this._tac, this.kind, this.handling, this.eng, this.role, this.sensorRange, this.shieldPad);
     this._targets = new TargetPick(this.hostileTo, this.allegiance, this.onSightPlayers, this.foesOfPlayers, this.ownerId, this.sensorRange);
     this._guardReturn.configure(shipTuning(this.kind).guardRadiusMin, this.eng.broadside, this.eng.fireRange, this._targets);

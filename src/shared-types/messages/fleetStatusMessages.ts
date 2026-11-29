@@ -42,11 +42,23 @@ export type FleetStance = (typeof FLEET_STATUS_STANCES)[number];
 export type FleetActivity = (typeof FLEET_STATUS_ACTIVITIES)[number];
 type FleetStatusOrder = (typeof FLEET_STATUS_ORDERS)[number];
 
+/** The formation a group Move flies into (formations F2 / F4; owner-chosen
+ *  set). Shared so the client's picker and the server's slot generator
+ *  (`server/fleet/fleetSpreadMove.ts`) agree (#15). Wire values: append only. */
+export const FLEET_FORMATION_SHAPES = ['wedge', 'lineAbreast', 'column', 'keepShape'] as const;
+export type FleetFormationShape = (typeof FLEET_FORMATION_SHAPES)[number];
+/** The shape a group Move uses when none is asked for (owner: Wedge). */
+export const DEFAULT_FLEET_FORMATION_SHAPE: FleetFormationShape = 'wedge';
+
 /** A one-off order layered on top of the mode: done once, then the mode
  *  resumes from where the ship is. */
 export type FleetOrder =
-  /** `speed`: Command speed, a fraction of the ship's top speed (absent = full). */
-  | { readonly kind: 'move'; readonly x: number; readonly y: number; readonly speed?: number }
+  /** `speed`: Command speed, a fraction of the ship's top speed (absent = full).
+   *  `shape`: the group's formation (absent = `DEFAULT_FLEET_FORMATION_SHAPE`). */
+  | {
+    readonly kind: 'move'; readonly x: number; readonly y: number;
+    readonly speed?: number; readonly shape?: FleetFormationShape;
+  }
   | { readonly kind: 'attack'; readonly targetId: string }
   | { readonly kind: 'stop' }
   /** Salvage a wreck piece / scrap (`swarm-<n>`); only ships with a mining tool take it. */

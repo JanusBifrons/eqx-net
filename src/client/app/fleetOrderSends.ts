@@ -40,10 +40,14 @@ export function sendSelectionOrder(selFb: RendererFeedback): void {
 }
 
 /** The move order: `ids` go to (x, y) game space at the Command speed the helm
- *  panel shows (Stop / ⅓ / ⅔ / Full). The right-click / Move-pick send, and the
- *  target do-hexes' Move to (selection HUD S8). Nothing with no ids. */
+ *  panel shows (Stop / ⅓ / ⅔ / Full), a group in the picked formation. The
+ *  right-click / Move-pick send, and the target do-hexes' Move to (selection
+ *  HUD S8). Nothing with no ids. */
 export function sendMoveOrder(ids: readonly string[], x: number, y: number): void {
   if (ids.length === 0) return;
-  const speed = HELM_SPEED_FRACTION[useUIStore.getState().commandSpeed] ?? 1;
-  sendFleetOrder(ids.slice(), { kind: 'move', x, y, speed });
+  const ui = useUIStore.getState();
+  const speed = HELM_SPEED_FRACTION[ui.commandSpeed] ?? 1;
+  // Two or more ships fly the picked formation (formations F4); one goes to the point.
+  if (ids.length >= 2) sendFleetOrder(ids.slice(), { kind: 'move', x, y, speed, shape: ui.formationShape });
+  else sendFleetOrder(ids.slice(), { kind: 'move', x, y, speed });
 }

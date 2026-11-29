@@ -47,12 +47,14 @@ function dispatchFleet(msg: FleetCommandMessage): boolean {
 }
 
 /** One-off order: `move` to (x, y) (at the Command `speed`, a fraction of
- *  each ship's top speed; absent = full), `attack` targetId, or `stop`. */
+ *  each ship's top speed; absent = full) in formation `shape` (absent =
+ *  Wedge), `attack` targetId, or `stop`. */
 export function sendFleetOrder(shipIds: string[], order: FleetOrder): boolean {
   if (order.kind === 'move') {
     return dispatchFleet({
       type: 'fleet_order', shipIds, kind: 'move', x: order.x, y: order.y,
       ...(order.speed !== undefined ? { speed: order.speed } : {}),
+      ...(order.shape !== undefined ? { shape: order.shape } : {}),
     });
   }
   if (order.kind === 'attack') {

@@ -17,7 +17,7 @@ import { shipTuning } from '../../../shared-types/shipScale/tuning.js';
 import { navHull } from '../../../shared-types/shipScale/navTuning.js';
 import type { AiEntity, AiWorldView, IAiNavRoutes, IAiNeighbourQuery } from '../../contracts/IAiBehaviour.js';
 import {
-  CALM_CRUISE_FRAC, LEADER_CRUISE_THROTTLE, MOVE_ARRIVE_SLOW_RADIUS, MOVE_SETTLE_HULL_FRAC, MOVE_SETTLE_RELEASE_MUL, MOVE_TURN_FIT_FLOOR_FRAC,
+  CALM_CRUISE_FRAC, LEADER_CRUISE_THROTTLE, MOVE_ARRIVE_SLOW_RADIUS, MOVE_SETTLE_HULL_FRAC, MOVE_SETTLE_RELEASE_MUL, MOVE_TURN_ARC_FRAC, MOVE_TURN_FIT_FLOOR_FRAC,
 } from '../hostileDroneTuning.js';
 import type { HullAvoid } from '../hullAvoid.js';
 import { HullDetour } from './hullDetour.js';
@@ -42,8 +42,9 @@ export class MoveToHelm {
    *  hull radius (`MOVE_SETTLE_HULL_FRAC`), so a big hull doesn't keep
    *  tapping thrust to correct a few units. */
   private readonly settleBand: number;
-  /** Round a hull on the leg (`pilot/hullDetour.ts`). */
-  private readonly detour: HullDetour;
+  /** Round a hull on the leg (`pilot/hullDetour.ts`); its heading is read
+   *  after `roundHull` too. */
+  readonly detour: HullDetour;
   /** Settled at (settledX, settledY): stays settled until the error passes
    *  `MOVE_SETTLE_RELEASE_MUL` bands (hysteresis) or the spot moves. */
   private settled = false;
@@ -128,13 +129,36 @@ export class MoveToHelm {
     // its nose off the point sweeps past it otherwise; inside keepNose the
     // nose is held and only the brake ramp counts).
     if (steer.dist > keepNose) {
-      const fit = Math.max(turnFitSpeed(this.handling, self.angle, steer.dirX, steer.dirY, steer.dist), cruise * MOVE_TURN_FIT_FLOOR_FRAC);
-      const v = Math.min(speed, fit);
+      const tf = turnFitSpeed(this.handling, self.angle, steer.dirX, steer.dirY, steer.dist);
+      const v = Math.min(speed, Math.max(tf, cruise * MOVE_TURN_FIT_FLOOR_FRAC));
+      if (cap) {
+        // Nose-only thrust: ask along the nose, never off it (asked toward a
+        // goal off the beam, a battleship crept 27 u in 15 s, F3). At a share
+        // of the arc speed that still meets the goal (`tf`,
+        // `MOVE_TURN_ARC_FRAC`): it sets off at once on a tighter arc and
+        // is nose-on sooner than on the full arc, which turns twice the angle.
+        const nx = -Math.sin(self.angle), ny = Math.cos(self.angle);
+        const a = Math.min(speed, tf * MOVE_TURN_ARC_FRAC);
+        this.out(facingOf(steer.dirX, steer.dirY), nx * a, ny * a, boostOk);
+        return false;
+      }
       this.out(facingOf(steer.dirX, steer.dirY), steer.dirX * v, steer.dirY * v, boostOk);
       return false;
     }
     this.out(self.angle, steer.dirX * speed, steer.dirY * speed, boostOk);
     return false;
+  }
+
+  /** The same detour for another job's leg (a formation slot, `FlockMode.helm`):
+   *  true ⇒ fly `detour.dirX`, `detour.dirY` round the hull on the way to (tx, ty). */
+  roundHull(self: AiEntity, tx: number, ty: number): boolean {
+    return this.detourTo(self, tx, ty, this.kind.sizeClass === 'capital');
+  }
+
+  /** A formation slot (tx, ty) inside a parked hull: true ⇒ fly to
+   *  `detour.slotX`, `detour.slotY` instead (`HullDetour.clearSlot`). */
+  slotClear(self: AiEntity, tx: number, ty: number): boolean {
+    return this.detour.clearSlot(self, tx, ty, this.handling.cruiseSpeed, this.ships);
   }
 
   /** A hull crosses the straight leg to (tx, ty): `detour` holds the heading round it. */

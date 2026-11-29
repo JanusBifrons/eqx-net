@@ -256,14 +256,17 @@ describe('the action strip (what the do-hexes do not carry)', () => {
   });
 
   for (const touch of [false, true]) {
-    it(`own ships in Command (${touch ? 'touch' : 'desktop'}): Order, Move, Stance, Stop leave the strip; nothing left, no strip frame`, () => {
+    it(`own ships in Command (${touch ? 'touch' : 'desktop'}): Order, Move, Stance, Stop leave the strip; only Formation is left`, () => {
       useUIStore.setState({ phase: 'game' });
       mount(touch);
       select(['a', 'b']);
       for (const t of ['left-strip-order', 'left-strip-move', 'left-strip-stance', 'left-strip-stop']) {
         expect(screen.queryByTestId(t), t).toBeNull();
       }
-      expect(screen.queryByTestId('left-strip')).toBeNull();
+      // Formation (2+ ships, formations F4) is the one leftover: behind the
+      // do-hexes' More on touch, the strip's one fly-out on desktop.
+      if (touch) expect(screen.queryByTestId('left-strip')).toBeNull();
+      else expect(screen.getByTestId('left-strip').querySelector('[data-testid="left-strip-formation"]')).not.toBeNull();
       expect(screen.getByTestId('who-hexes')).toBeInTheDocument();
     });
   }
@@ -284,7 +287,10 @@ describe('the action strip (what the do-hexes do not carry)', () => {
       for (const t of ['left-strip-order', 'left-strip-move', 'left-strip-stance', 'left-strip-stop', 'left-strip-lock']) {
         expect(screen.queryByTestId(t), t).toBeNull();
       }
-      expect(screen.queryByTestId('left-strip')).toBeNull();
+      // Formation (2+ ships, formations F4) is the one leftover: behind the
+      // do-hexes' More on touch, the strip's one fly-out on desktop.
+      if (touch) expect(screen.queryByTestId('left-strip')).toBeNull();
+      else expect(screen.getByTestId('left-strip').querySelector('[data-testid="left-strip-formation"]')).not.toBeNull();
       expect(screen.getByTestId('who-hexes')).toBeInTheDocument();
     });
   }

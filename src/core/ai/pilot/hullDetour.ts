@@ -39,6 +39,9 @@ export class HullDetour {
   /** Out (when `plan` is true): the unit heading to fly. */
   dirX = 0;
   dirY = 0;
+  /** Out (when `clearSlot` is true): the slot moved clear of a hull. */
+  slotX = 0;
+  slotY = 0;
   private readonly maps: ContextMaps = createContextMaps();
   private readonly out: ContextSteerOutput = makeContextOutput();
   private readonly idx = new Int32Array(DETOUR_SHIP_K);
@@ -78,6 +81,35 @@ export class HullDetour {
     this.dirX = o.dirX;
     this.dirY = o.dirY;
     return true;
+  }
+
+  /**
+   * A formation slot inside a parked hull (a wedge slot swept across the
+   * owner's battleship, move-round-ship): `plan` skips a hull holding the
+   * goal (the ship was sent there), so the follower flew into it. True ⇒
+   * (`slotX`, `slotY`) is (tx, ty) moved out along the ray from that hull's
+   * centre to the blocking clearance (contact × `MOVE_DETOUR_CLEAR_MUL`); the
+   * leg to it is then rounded as any other. Only still hulls count, as in `plan`.
+   */
+  clearSlot(self: AiEntity, tx: number, ty: number, cruise: number, ships: IAiNeighbourQuery | undefined): boolean {
+    if (ships === undefined || ships.count === 0) return false;
+    const idx = this.idx, still = MOVE_DETOUR_STATIC_FRAC * cruise, still2 = still * still;
+    const n = ships.queryNeighbours(tx, ty, this.radius + 2 * this.shieldPad, DETOUR_SHIP_K, idx, self.id, true);
+    for (let j = 0; j < n; j++) {
+      const i = idx[j]!;
+      const vx = ships.vxAt(i), vy = ships.vyAt(i);
+      if (vx * vx + vy * vy > still2) continue;
+      const cx = ships.xAt(i), cy = ships.yAt(i);
+      const contact = this.radius + ships.radiusAt(i) + 2 * this.shieldPad;
+      let dx = tx - cx, dy = ty - cy, dl = Math.hypot(dx, dy);
+      if (dl >= contact) continue;
+      if (dl < 1e-6) { dx = self.x - cx; dy = self.y - cy; dl = Math.hypot(dx, dy); if (dl < 1e-6) { dx = 1; dy = 0; dl = 1; } }
+      const r = contact * MOVE_DETOUR_CLEAR_MUL;
+      this.slotX = cx + (dx / dl) * r;
+      this.slotY = cy + (dy / dl) * r;
+      return true;
+    }
+    return false;
   }
 
   /** Write every candidate's disc into the danger map; mark `blocked` when one
