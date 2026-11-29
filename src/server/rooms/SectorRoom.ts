@@ -2607,7 +2607,7 @@ export class SectorRoom extends Room<SectorState> {
   /** Set in onDispose(); the room's ticks leave the shared pump (roomTickPump.ts). */
   private simLoopStopped = false;
   private sectorSleep: SectorSleep | null = null;
-  /** Empty-sectors S3 (flag `EQX_SECTOR_SLEEP`): sleep or wake on `SectorAttention`'s answer; returns whether it is asleep. */
+  /** Empty-sectors S3 (on by default; `EQX_SECTOR_SLEEP=0` turns it off): sleep or wake on `SectorAttention`'s answer; returns whether it is asleep. */
   setSectorAsleep(asleep: boolean): boolean {
     if (!asleep) { this.sectorSleep?.wake(); return false; }
     return this.sectorSleep?.sleep() ?? false;

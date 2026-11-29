@@ -19,6 +19,15 @@
  * first pass, and every later sleep updates the estimate (rises at once,
  * falls slowly).
  *
+ * A sleep that ran long because the event loop was busy (boot, a GC pause)
+ * can lift the estimate past the tick period; the loop would then never sleep
+ * again and never learn the estimate was wrong (seen: one 43 ms boot sample
+ * spun the room pump at ~700 k passes/s for good). So after
+ * `TICK_PUMP_PROBE_AFTER_MS` without a sleep, one probe sleep is taken when
+ * the SHORTEST sleep ever measured still lands on time (or, when no sleep
+ * ever measured would, one probe per `TICK_PUMP_FORCE_PROBE_AFTER_MS`: one
+ * possibly late tick, which the schedule's catch-up absorbs).
+ *
  * Pure: time and timers are injected (no real-time API in core). Allocation-
  * free per pass (invariant #14).
  */
@@ -57,13 +66,17 @@ export interface TickPump {
   /** Measured length (ms) of one 1 ms sleep; NaN before calibration. */
   sleepEstimateMs(): number;
   /** Passes that slept / spun / ran again at once (for telemetry and tests). */
-  readonly counts: { sleeps: number; spins: number; immediate: number };
+  readonly counts: { sleeps: number; spins: number; immediate: number; probes: number };
 }
 
 /** The timer request; its real length is measured. */
 export const TICK_PUMP_SLEEP_REQUEST_MS = 1;
 /** How fast the sleep estimate falls toward a shorter sample (rises at once). */
-const SLEEP_ESTIMATE_DECAY = 0.05;
+const SLEEP_ESTIMATE_DECAY = 0.25;
+/** Spinning this long (ms) without a sleep allows one probe sleep. */
+export const TICK_PUMP_PROBE_AFTER_MS = 1000;
+/** Spinning this long (ms) without a sleep probes even if the probe may land late. */
+export const TICK_PUMP_FORCE_PROBE_AFTER_MS = 10_000;
 
 /**
  * Pure decision for one pass: `wait` = ms until the earliest due tick.
@@ -86,10 +99,12 @@ export function nextSleepEstimate(prev: number, sampleMs: number): number {
 
 export function createTickPump(host: TickPumpHost, opts: TickPumpOptions): TickPump {
   const sources: TickPumpSource[] = [];
-  const counts = { sleeps: 0, spins: 0, immediate: 0 };
+  const counts = { sleeps: 0, spins: 0, immediate: 0, probes: 0 };
   let running = false;
   let sleepEst = Number.NaN;
   let sleptAt = 0;
+  /** Shortest sleep ever measured: a probe sleeps only when it lands on time. */
+  let minSleep = Number.POSITIVE_INFINITY;
   /** A pass or sleep callback is queued (so a stop+start never doubles the loop). */
   let queued = false;
 
@@ -106,14 +121,21 @@ export function createTickPump(host: TickPumpHost, opts: TickPumpOptions): TickP
     }
     if (!running) return;
     queued = true;
-    const d = tickPumpDecision(earliest - host.now(), sleepEst, opts.lateToleranceMs);
+    const t = host.now();
+    const wait = earliest - t;
+    const d = tickPumpDecision(wait, sleepEst, opts.lateToleranceMs);
     if (d === 'now') { counts.immediate++; host.yieldTurn(pass); }
-    else if (d === 'sleep') { counts.sleeps++; sleptAt = host.now(); host.sleep(afterSleep, TICK_PUMP_SLEEP_REQUEST_MS); }
-    else { counts.spins++; host.yieldTurn(pass); }
+    else if (d === 'sleep') { counts.sleeps++; sleptAt = t; host.sleep(afterSleep, TICK_PUMP_SLEEP_REQUEST_MS); }
+    else if (t - sleptAt >= TICK_PUMP_PROBE_AFTER_MS
+      && (minSleep <= wait + opts.lateToleranceMs || t - sleptAt >= TICK_PUMP_FORCE_PROBE_AFTER_MS)) {
+      counts.probes++; sleptAt = t; host.sleep(afterSleep, TICK_PUMP_SLEEP_REQUEST_MS);
+    } else { counts.spins++; host.yieldTurn(pass); }
   };
   const afterSleep = (): void => {
     queued = false;
-    sleepEst = nextSleepEstimate(sleepEst, host.now() - sleptAt);
+    const sample = host.now() - sleptAt;
+    if (sample < minSleep) minSleep = sample;
+    sleepEst = nextSleepEstimate(sleepEst, sample);
     pass();
   };
 

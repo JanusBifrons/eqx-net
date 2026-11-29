@@ -30,7 +30,7 @@ const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
  * flagship fleets, elites, world events and the Contracts board. Fills the
  * director fields of `world`; leaves them null when a kill switch is set.
  */
-export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string, SectorRoom>; world: WorldHandles }): void {
+export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string, SectorRoom>; sealedRooms?: ReadonlyMap<string, SectorRoom>; world: WorldHandles }): void {
   const { logger, galaxyRooms, world } = deps;
   if (isLivingWorldDisabled()) {
     logger.warn(
@@ -118,7 +118,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
     }
     // Empty-sectors S2 — which sectors need full attention (presence, the
     // sticky window, inbound squads/players, recent fights). S3: with
-    // EQX_SECTOR_SLEEP on, sectors nothing needs go to sleep (SectorSleep.ts).
+    // sector sleep on (default; EQX_SECTOR_SLEEP=0 is the kill switch), sectors nothing needs go to sleep (SectorSleep.ts).
     world.sectorAttention = new SectorAttention({
       rooms: galaxyRooms,
       forEachInboundSector: (visit) => {
@@ -128,10 +128,15 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
       playerStickyMs: directorOpts.playerStickyMs ?? DEFAULT_LIVING_WORLD_OPTIONS.playerStickyMs,
       onChange: (c) => serverLogEvent('sector_attention', { ...c }),
     });
+    // Sealed rooms (the sandbox) sleep too: nothing off-screen needs them, so
+    // they are asleep whenever empty (a join wakes the room; `canSleep`
+    // refuses while a client is connected).
+    const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
+    const sleepRooms = new Map<string, SectorRoom>([...galaxyRooms, ...sealedRooms]);
     const sleepDriver = isSectorSleepEnabled()
-      ? new SectorSleepDriver(galaxyRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: galaxyRooms.size }))
+      ? new SectorSleepDriver(sleepRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: sleepRooms.size }))
       : null;
-    const sectorIsAwake = (k: string): boolean => world.sectorAttention?.isAwake(k) ?? true;
+    const sectorIsAwake = (k: string): boolean => !sealedRooms.has(k) && (world.sectorAttention?.isAwake(k) ?? true);
     if (sleepDriver) logger.info('sector sleep ON (EQX_SECTOR_SLEEP)');
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,

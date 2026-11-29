@@ -2,7 +2,7 @@
  * Puts an empty galaxy sector to sleep and wakes it (empty-sectors plan, S3).
  *
  * The decision is `SectorAttention`'s (S2); this module only carries it out,
- * and only when the `EQX_SECTOR_SLEEP` flag is on (default off).
+ * unless `EQX_SECTOR_SLEEP=0` turns it off (default on, S8).
  *
  * Asleep = the room leaves the shared tick pump (no `update()`: no 60 Hz
  * tick, no snapshot encode, no hit-check history), its physics world stops
@@ -20,10 +20,10 @@
 import type { GameTimer } from '../../core/clock/GameClock.js';
 import type { WorkerCmd as WorkerCommand } from './PhysicsWorkerProxy.js';
 
-/** Read once per process: `EQX_SECTOR_SLEEP=1|true` turns sector sleep on. */
+/** Read once per process: on unless `EQX_SECTOR_SLEEP=0|false` (the kill switch). */
 export function isSectorSleepEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const v = env['EQX_SECTOR_SLEEP'];
-  return v === '1' || v === 'true';
+  return v !== '0' && v !== 'false';
 }
 
 export interface SectorSleepDeps {

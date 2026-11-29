@@ -122,9 +122,10 @@ describe('SectorSleepDriver', () => {
 });
 
 describe('isSectorSleepEnabled', () => {
-  it('is off unless EQX_SECTOR_SLEEP is 1 or true', () => {
-    expect(isSectorSleepEnabled({})).toBe(false);
+  it('is on unless EQX_SECTOR_SLEEP is 0 or false (S8)', () => {
+    expect(isSectorSleepEnabled({})).toBe(true);
     expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: '0' })).toBe(false);
+    expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: 'false' })).toBe(false);
     expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: '1' })).toBe(true);
     expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: 'true' })).toBe(true);
   });

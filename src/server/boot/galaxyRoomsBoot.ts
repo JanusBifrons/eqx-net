@@ -8,9 +8,11 @@ import { SANDBOX_ROOM_NAME } from '../rooms/testRooms/sandboxRoom.js';
 
 /**
  * Boot step 4 — eagerly create the galaxy rooms (and the E2E wave room when
- * armed). Returns the sector-key → room map the directors run over.
+ * armed). Returns the sector-key → room map the directors run over. A sealed
+ * room created here (the sandbox) goes into `sealedRooms` when given: no
+ * director runs over it, but sector sleep does (asleep while empty).
  */
-export async function createGalaxyRooms(deps: { logger: Logger }): Promise<Map<string, SectorRoom>> {
+export async function createGalaxyRooms(deps: { logger: Logger; sealedRooms?: Map<string, SectorRoom> }): Promise<Map<string, SectorRoom>> {
   const { logger } = deps;
   // Phase 8 — eagerly instantiate each galaxy room so they hydrate from
   // snapshots at boot (not on first traveller) and so future transit
@@ -56,7 +58,9 @@ export async function createGalaxyRooms(deps: { logger: Logger }): Promise<Map<s
   // sandbox is sealed from all of them.
   if (shouldRegisterSandboxRoom()) {
     try {
-      await matchMaker.createRoom(SANDBOX_ROOM_NAME, {});
+      const listing = await matchMaker.createRoom(SANDBOX_ROOM_NAME, {});
+      const room = matchMaker.getLocalRoomById(listing.roomId) as unknown as SectorRoom | undefined;
+      if (room) deps.sealedRooms?.set(SANDBOX_ROOM_NAME, room);
       logger.info('sandbox room created');
     } catch (err) {
       logger.error({ err }, 'failed to create the sandbox room');

@@ -158,13 +158,16 @@ It ticks first on the drone director's ~1.5 s control loop (never the
 "attention" because `sectorIdleEvaluator` already owns "idle" (snapshot
 suppression). S2 only **logs**: a full-fidelity `sector_attention` event
 reports sleepers at boot, then each awake↔asleep change with the awake
-count. S3 acts on it behind a flag (default off). Lock:
+count. S3 acts on it (on by default since S8). Lock:
 `SectorAttention.test.ts`.
 
 ### Sector sleep (empty-sectors plan, S3)
 
-`EQX_SECTOR_SLEEP=1` (default off) puts every galaxy sector that attention
-calls asleep to sleep ([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)).
+Sector sleep is on by default (S8; `EQX_SECTOR_SLEEP=0` is the kill switch).
+It puts every galaxy sector that attention calls asleep to sleep
+([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)). Sealed rooms
+created at boot (the sandbox) are on the same driver and sleep whenever
+they are empty; no director runs over them.
 `SectorSleepDriver` re-applies the attention answer to each room on every
 control tick, so a refused sleep is retried. Asleep means:
 
@@ -181,6 +184,13 @@ wakes the room before the join handshake. The sector snapshot is saved on
 the way down, because the tick-counted save does not run while asleep.
 A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
 with the asleep count.
+
+**Readings (S8, Windows dev host, idle galaxy, no players, % of one core,
+process CPU over 30 s).** Before the stream: 156.7. Sleep off: 135.9. Sleep
+on, all 22 rooms asleep: 3.1 (was 101 before the sandbox slept and the
+pump's stuck-estimate fix). An awake room still costs most of a core on
+Windows: a 1 ms timer sleeps ~15.5 ms there, so the room pump spins to
+hold 60 Hz (Linux sleeps ~1 ms and barely spins).
 
 **Catch-up on wake (S4a).** The room records the game time when it falls
 asleep; on wake it owes `slept / pulseMs` grid pulses
