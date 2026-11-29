@@ -17,8 +17,9 @@ import type { PrebuiltEntry } from './prebuiltPoses.js';
 
 export interface SectorRoomOptions {
   testMode?: boolean;
-  /** Base-platforms prototype: the room builds on hex deck plates
-   *  (`state.deck`). Honoured only with testMode or `sealed`; default false. `?room=deck`. */
+  /** Base-platforms: the room builds on hex deck plates (`state.deck`).
+   *  Deck only 9: every room is a deck room, so this is ignored (removal is a
+   *  follow-up slice). */
   deck?: boolean;
   asteroidConfig?: ReadonlyArray<AsteroidSpec>;
   /** P2c (testMode) — sector features for a non-galaxy room (asteroid mix,
