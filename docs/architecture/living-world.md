@@ -221,17 +221,18 @@ replays exactly. Its own knobs (round length, dice spread, tracking size,
 fall-back rounds, minimum fight length, duration multiplier, wreck and scrap
 shares) are the one table `OffscreenFightOptions.ts`; S6b calibrates it
 against real battle rooms. Shields do not regen inside a fight.
-Lock: .
+Lock: `offscreenFight.test.ts`.
 
-**Tuning the dice (S6b).** runs cross-allegiance matchups (drones vs robots vs patrol; two same-side
+**Tuning the dice (S6b).** `tests/integration/sectorRoom/offscreenFightCalibration.test.ts`
+runs cross-allegiance matchups (drones vs robots vs patrol; two same-side
 lines never engage, even marked hostile) for real and through
- over 200 seeds, and prints win share, survivors and game
-seconds side by side. Opt-in, never on CI:  (runs per
-matchup: ), through the heavy queue. Change a knob in
-, rerun, compare. First reading (2026-11-29, one
+`resolveFight` over 200 seeds, and prints win share, survivors and game
+seconds side by side. Opt-in, never on CI: `EQX_CALIBRATE=1` (runs per
+matchup: `EQX_CALIBRATE_RUNS`), through the heavy queue. Change a knob in
+`OffscreenFightOptions.ts`, rerun, compare. First reading (2026-11-29, one
 matchup): 2 robot-hexagon vs 4 patrol-fighter, real 44 s (patrol won 100 %),
-resolver 11 s (patrol 97 %): winners match, the resolver kills about 4× too
-fast; raising  (hit share on small hulls) is the dial.
+resolver 11 s (patrol 97 %): winners match, the resolver kills about 4x too
+fast; raising `trackingRadius` (hit share on small hulls) is the dial.
 Not tuned yet: off-screen fights are rare today (owner 2026-11-29: perf first).
 
 Known gaps: energy pools do not catch up (they refill in seconds), and a ship
