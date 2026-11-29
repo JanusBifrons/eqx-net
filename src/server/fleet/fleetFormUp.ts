@@ -16,14 +16,14 @@ import { formationSlotPoint, makeFormationSlotPoint } from '../../core/ai/flocki
 import { FLOCK_SLOT_HEADING_MIN_FRAC, FORM_UP_TURN_COS, FORM_UP_TURN_LEG_MUL } from '../../core/ai/hostileDroneTuning.js';
 import { facingOf } from '../../core/ai/virtualPilot.js';
 import type { FleetEntry, FleetPose as Pose, TempFormUp } from './fleetCommandTypes.js';
-import { fillSquadSlotSizes } from './squadFollowSlot.js';
+import { fillSquadSlotKinds, fillSquadSlotSizes } from './squadFollowSlot.js';
 
 /** Slots a temporary squad can have (≥ `FLEET_SQUAD_MAX`, which lives in
  *  `FleetCommandSubsystem.ts`; importing it here would be a cycle). */
 const FLEET_SQUAD_SLOTS_MAX = 64;
 import {
-  DEFAULT_GROUP_MOVE_SHAPE, formationSlotOffset,
-  type FleetFormationShape, type FleetSpreadScratch, type FormationSlotOffset,
+  DEFAULT_GROUP_MOVE_SHAPE, groupSlotOffset,
+  type EscortRingOut, type FleetFormationShape, type FleetSpreadScratch, type FormationSlotOffset,
 } from './fleetSpreadMove.js';
 
 export function makeTempFormUp(): TempFormUp {
@@ -124,10 +124,14 @@ export function turnSlotsToHeading(n: number, tx: number, ty: number, s: FleetSp
 }
 
 const offset: FormationSlotOffset = { along: 0, across: 0 };
+const ring: EscortRingOut = { along: 0, across: 0, radius: 0 };
 const slotPt = makeFormationSlotPoint();
+const ringPt = makeFormationSlotPoint();
 const SIZE_SCRATCH = new Float64Array(FLEET_SQUAD_SLOTS_MAX);
+const KIND_SCRATCH: string[] = Array.from({ length: FLEET_SQUAD_SLOTS_MAX }, () => '');
 let sizeById: ReadonlyMap<string, FleetEntry> | undefined;
 const entrySize = (id: string): number => sizeById?.get(id)?.spacing ?? 0;
+const entryKind = (id: string): string => sizeById?.get(id)?.kindId ?? '';
 
 /**
  * The worst follower-to-slot distance of a temporary squad: each follower's
@@ -138,7 +142,10 @@ const entrySize = (id: string): number => sizeById?.get(id)?.spacing ?? 0;
  * never reaches here: it reads as the default). -1 when the leader pose
  * cannot be read. `leaderPose` / `pose` are the caller's scratch. `out`
  * gets the worst gap in units of that follower's OWN spacing (the wait's
- * on-slot test, `stepFormUp`).
+ * on-slot test, `stepFormUp`). A mixed squad's escort (`groupSlotOffset`)
+ * counts only its distance off its RING (radial): the wait is for the
+ * capitals' shape plus a ring near enough, never each escort's own station
+ * (it slides round the ring on the way).
  */
 export function formUpGap(
   memberIds: readonly string[], leaderId: string, byId: ReadonlyMap<string, FleetEntry>,
@@ -149,7 +156,8 @@ export function formUpGap(
   if (!readPose(leaderId, leaderPose)) return -1;
   const slots = shape === 'keepShape' ? 'wedge' : shape;
   sizeById = byId;
-  fillSquadSlotSizes(memberIds, leaderId, entrySize, SIZE_SCRATCH);
+  const n = fillSquadSlotSizes(memberIds, leaderId, entrySize, SIZE_SCRATCH);
+  fillSquadSlotKinds(memberIds, leaderId, entryKind, KIND_SCRATCH);
   sizeById = undefined;
   const sizes = SIZE_SCRATCH;
   let k = 0, worst = 0;
@@ -160,10 +168,17 @@ export function formUpGap(
     const m = byId.get(id);
     if (m === undefined || !readPose(id, pose)) continue;
     if (k >= sizes.length) break;
-    formationSlotOffset(k, sizes, slots, offset);
-    const lp = leaderPose;
-    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, heading ?? lp.angle, offset.along, offset.across,
-      heading === undefined ? m.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC : Infinity, slotPt);
+    groupSlotOffset(k, n, sizes, KIND_SCRATCH, slots, offset, ring);
+    const lp = leaderPose, minV = heading === undefined ? m.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC : Infinity;
+    formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, heading ?? lp.angle, offset.along, offset.across, minV, slotPt);
+    if (ring.radius > 0) {
+      formationSlotPoint(lp.x, lp.y, lp.vx, lp.vy, heading ?? lp.angle, ring.along, ring.across, minV, ringPt);
+      const off = Math.abs(Math.hypot(pose.x - ringPt.x, pose.y - ringPt.y) - ring.radius);
+      if (off > worst) worst = off;
+      const own = sizes[k]!;
+      if (out !== undefined && own > 0 && off / own > out.gapSpacings) out.gapSpacings = off / own;
+      continue;
+    }
     // Ahead of its slot along the travel frame only its sideways error is
     // waited for: the leader setting off brings the slot to it (it waits for
     // it, never flies back: `FlockMode.slotGoal`). Holding for the whole

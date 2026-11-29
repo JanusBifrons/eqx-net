@@ -10,7 +10,9 @@
  * beside the moving leader (`IAiBehaviour.setFlockFollow` `slot`); a
  * temporary squad's travel `heading` rides the slot, so the formation is laid
  * along the Move (formations F3), and each slot carries how far to keep
- * clear of the leader's hull (`leaderClear`).
+ * clear of the leader's hull (`leaderClear`). A MIXED squad (a capital lead
+ * with sub-caps, owner decision 3) lays its capitals in the shape and rings
+ * its sub-caps round them (`groupSlotOffset`): the same slots as the goal.
  *
  * Event-driven (a squad's roles applied), never per tick; the result is a
  * reused scratch (#14): pass it on at once (the brain copies it).
@@ -19,7 +21,7 @@ import type { FlockSlotOffset, IAiBehaviour } from '../../core/contracts/IAiBeha
 import { FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
-import { DEFAULT_GROUP_MOVE_SHAPE, formationSlotOffset, type FleetFormationShape } from './fleetSpreadMove.js';
+import { DEFAULT_GROUP_MOVE_SHAPE, groupSlotOffset, type FleetFormationShape } from './fleetSpreadMove.js';
 
 /** A squad member's ship kind id by ship id (the room's ship states). */
 export interface SquadShipKinds {
@@ -28,6 +30,7 @@ export interface SquadShipKinds {
 
 const scratch: FlockSlotOffset = { along: 0, across: 0 };
 let sizes = new Float64Array(32);
+const slotKinds: string[] = [];
 
 /**
  * Each squad slot's ship size into `out` (slot 0 = the leader, then the
@@ -47,7 +50,21 @@ export function fillSquadSlotSizes(
   return k + 1;
 }
 
+/** Each squad slot's ship kind id into `out`, in `fillSquadSlotSizes`'
+ *  order ('' = unknown), as many as fit in `out` (the caller sizes it). */
+export function fillSquadSlotKinds(
+  memberIds: readonly string[], leaderId: string, kindOf: (id: string) => string, out: string[],
+): void {
+  out[0] = kindOf(leaderId);
+  let k = 0;
+  for (let i = 0; i < memberIds.length && k + 1 < out.length; i++) {
+    const m = memberIds[i]!;
+    if (m !== leaderId) out[++k] = kindOf(m);
+  }
+}
+
 let kinds: SquadShipKinds | undefined;
+const kindIdOf = (id: string): string => kinds?.get(id)?.kind ?? '';
 const kindSize = (id: string): number => {
   const kind = kinds?.get(id)?.kind;
   return kind === undefined ? 0 : shipTuning(getShipKind(kind)).flockSeparation;
@@ -71,10 +88,12 @@ export function squadFollowSlot(
   }
   if (slot < 0) return undefined;
   if (sizes.length < k + 1) sizes = new Float64Array(2 * (k + 1)); // event-driven, rare
+  while (slotKinds.length < k + 1) slotKinds.push(''); // event-driven, rare
   kinds = ships;
-  fillSquadSlotSizes(memberIds, leaderId, kindSize, sizes);
+  const n = fillSquadSlotSizes(memberIds, leaderId, kindSize, sizes);
+  fillSquadSlotKinds(memberIds, leaderId, kindIdOf, slotKinds);
   kinds = undefined;
-  formationSlotOffset(slot, sizes, shape, scratch);
+  groupSlotOffset(slot, n, sizes, slotKinds, shape, scratch);
   scratch.heading = heading;
   const lk = ships.get(leaderId)?.kind, ok = ships.get(id)?.kind;
   scratch.leaderClear = lk === undefined || ok === undefined ? 0

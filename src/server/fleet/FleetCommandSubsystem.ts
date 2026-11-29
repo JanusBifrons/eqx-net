@@ -168,6 +168,7 @@ export class FleetCommandSubsystem {
       index: this.entries.length,
       stamp: 0,
       spacing: shipTuning(ship.kind).flockSeparation,
+      kindId: ship.kind.id,
       moveOrder: { kind: 'move', x: 0, y: 0, speed: 1 },
       ...fleetPaceSpeeds(pilotKindFor(ship.kind, ship.statAlloc)),
       paceFactor: 1,
@@ -287,7 +288,7 @@ export class FleetCommandSubsystem {
     for (let i = 0; i < n; i++) {
       const e = movers[i]!;
       if (e.spacing > spacing) spacing = e.spacing;
-      s.size[i] = e.spacing;
+      s.size[i] = e.spacing; s.kind[i] = e.kindId;
       if (this.hooks.readPose(e.id, p)) { s.offX[i] = p.x; s.offY[i] = p.y; } else { s.offX[i] = tx; s.offY[i] = ty; }
     }
     spreadMoveSlots(n, tx, ty, s, shape);

@@ -159,6 +159,9 @@ export interface FleetEntry extends FleetPaced {
   /** Gap this hull keeps to its neighbours when several ships are sent to
    *  one point (`shipTuning(kind).flockSeparation`, #18). */
   readonly spacing: number;
+  /** The ship's kind id: capital vs sub-cap for a mixed group Move
+   *  (`groupSlotOffset`, `isCapitalKindId`) and its escort ring. */
+  readonly kindId: string;
   /** This ship's own move order (a group move gives each ship its own
    *  point round the target); reused, so a command allocates nothing. */
   readonly moveOrder: { kind: 'move'; x: number; y: number; speed: number };
