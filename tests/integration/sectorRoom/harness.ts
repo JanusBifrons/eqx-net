@@ -72,6 +72,7 @@ import type {
 } from '../../../src/core/contracts/IPersistenceSink.js';
 import type { SnapshotMessage } from '../../../src/shared-types/messages.js';
 import type { Hold } from '../../../src/shared-types/goods.js';
+import type { PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
 
 /** A Capital is placed only from its packed crate (in the hold or storage).
  *  Join `initialCargo` that carries `n` crates (one per Capital the pilot
@@ -176,8 +177,9 @@ export async function bootSectorTestServer(opts: {
    *  CLAUDE.md bespoke trigger). testMode-only; forwarded to the room's
    *  `dronePoses` option. */
   dronePoses?: ReadonlyArray<{ kind: string; x: number; y: number; angle?: number; vx?: number; vy?: number; hullExposed?: boolean }>;
-  /** Structures plan (Phase 3-5) — pre-built, auto-connected scenario grid. */
-  prebuiltStructures?: ReadonlyArray<{ kind: string; x: number; y: number; rot?: number; gateAccess?: 'allies' | 'owner' | 'open' }>;
+  /** Structures plan (Phase 3-5) — pre-built, auto-connected scenario grid:
+   *  hand poses, or kinds laid on the deck (`prebuiltPoses`). */
+  prebuiltStructures?: ReadonlyArray<PrebuiltEntry>;
   /** Owner the prebuilt scenario structures belong to (default `scenario`). Set
    *  to the joining playerId so an owner-gated action (Upgrade, WS-B4) applies. */
   prebuiltStructuresOwner?: string;
