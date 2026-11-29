@@ -11,6 +11,7 @@ import { GARRISON_EXTENT } from '../../../src/server/rooms/showcaseRooms.js';
 import { TELEPORT_TEST } from '../../../src/server/rooms/teleportTestLayout.js';
 import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 import { PATROL_WAYPOINT_MARGIN } from '../../../src/server/bases/PatrolSubsystem.js';
+import { DECK_ROAD_KIND } from '../../../src/core/structures/deckGateRoad.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
 import { getPlayerShipStore, getWallet } from '../../../src/server/db/PersistenceWorker.js';
@@ -99,13 +100,25 @@ describe('Showcase rooms', () => {
   it('v4 M2: once the pilot attacks, the patrol actually shoots it', { timeout: 60_000 }, async () => {
     harness = await bootSectorTestServer(opts(SHOWCASE_GARRISON_OPTS));
     const pilot = randomUUID();
-    // Spawn by the south-west patrol corner (the patrols fly the base corners
-    // PATROL_WAYPOINT_MARGIN outside it): the test is about the patrol
-    // engaging, not its ~2.5 km flight from the room's default spawn.
+    // Spawn by the south-west patrol corner (the patrols fly the corners of
+    // the laid base's structure box, PATROL_WAYPOINT_MARGIN outside it), as
+    // far south of it as the room's own spawn sits below the base: the test is
+    // about the patrol engaging, not its flight from the room's default spawn.
+    // (On the deck the plate extent reaches past the structures, so the box is
+    // read off the seeded base, not GARRISON_EXTENT.)
+    const look = await harness.connectAs(randomUUID());
+    let x0 = Infinity, y0 = Infinity;
+    for (const r of roomOf(look.roomId)._internals.structureRegistry.all()) {
+      if (r.owner !== 'npc:core:mil') continue;
+      x0 = Math.min(x0, r.x - (r.halfW ?? r.radius));
+      y0 = Math.min(y0, r.y - (r.halfH ?? r.radius));
+    }
+    expect(Number.isFinite(x0), 'the garrison is seeded').toBe(true);
+    await harness.disconnectClient(look);
     const cr = await harness.connectActive(pilot, {
       initialHull: 100_000,
-      spawnX: Math.round(GARRISON_EXTENT.x0 - PATROL_WAYPOINT_MARGIN),
-      spawnY: SHOWCASE_GARRISON_OPTS.defaultSpawnY,
+      spawnX: Math.round(x0 - PATROL_WAYPOINT_MARGIN),
+      spawnY: Math.round(y0 - (GARRISON_EXTENT.y0 - SHOWCASE_GARRISON_OPTS.defaultSpawnY)),
     });
     const internals = roomOf(cr.roomId)._internals;
     const hits: string[] = [];
@@ -170,9 +183,12 @@ describe('Showcase rooms', () => {
 
     internals.pulseStructureGrid();
     const slice = internals.getStructuresSlice() ?? [];
-    // Every structure is on ONE powered grid (no stranded leaf).
+    // Every structure is on ONE powered grid (no stranded leaf). Roads take no
+    // cable at all (they belong to the base by sitting on its deck), so they
+    // carry no power.
     expect(slice.length).toBe(structures.length);
-    for (const s of slice) expect(s.powered).toBe(true);
+    const roads = new Set(structures.filter((s) => s.kind === DECK_ROAD_KIND).map((s) => internals.swarmRegistry.get(s.id)!.entityId));
+    for (const s of slice) if (!roads.has(s.id)) expect(s.powered, `structure ${s.id} powered`).toBe(true);
     // The two pylons project an ACTIVE wall between them.
     const walls = slice.filter((s) => s.shieldWallTo !== undefined);
     expect(walls.length).toBeGreaterThan(0);
