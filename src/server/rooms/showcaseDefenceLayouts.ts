@@ -76,8 +76,7 @@ export function insideFenceR(poses: readonly PrebuiltPose[]): number {
 /** The open-floor point nearest `p` (a 100 u grid search) inside the fence,
  *  clear of every laid footprint by `clear`: a spawn never lands in a
  *  structure. */
-function openFloorNear(poses: readonly PrebuiltPose[], p: Pt, clear = 500): Pt {
-  const inside = insideFenceR(poses);
+function openFloorNear(poses: readonly PrebuiltPose[], p: Pt, clear = 500, inside = insideFenceR(poses)): Pt {
   for (let ring = 0; ring <= 40; ring++) {
     for (let i = -ring; i <= ring; i++) {
       for (let j = -ring; j <= ring; j++) {
@@ -88,6 +87,12 @@ function openFloorNear(poses: readonly PrebuiltPose[], p: Pt, clear = 500): Pt {
     }
   }
   throw new Error(`showcase layout: no open floor near ${p.x},${p.y}`);
+}
+
+/** The point `d` in from `p` toward the base's centre. */
+function toward(p: Pt, d: number): Pt {
+  const r = Math.hypot(p.x, p.y), k = Math.max(0, r - d) / r;
+  return { x: Math.round(p.x * k), y: Math.round(p.y * k) };
 }
 
 /** A point `d` from the origin on the far side of the base from `p`. */
@@ -133,17 +138,29 @@ export const COASTAL_LINE: ReadonlyArray<{ kind: StructureKindId; x: number; y: 
   COASTAL_KINDS.map((kind) => { const p = laidPose(COASTAL_POSES, kind); return { kind, x: p.x, y: p.y }; });
 const gun = (kind: StructureKindId): Pt => laidPose(COASTAL_POSES, kind);
 /** Parked targets at each gun's reach: fighters for the AA, gunships for the
- *  5", a destroyer for the coastal guns and a battleship for the super-guns. */
+ *  5", a destroyer for the coastal guns and a battleship for each super-gun
+ *  arc. */
 export const COASTAL_DRONES: readonly DronePose[] = [
   aroundGun(gun('aa_quad_40mm'), 'fighter', -250, 813, Math.PI / 2),
   aroundGun(gun('aa_quad_40mm'), 'fighter', 0, 913, -Math.PI / 2),
   aroundGun(gun('aa_quad_40mm'), 'fighter', 250, 843, Math.PI / 2),
   aroundGun(gun('dp_mount_5in'), 'gunship', -200, 2050, Math.PI / 2),
   aroundGun(gun('dp_mount_5in'), 'gunship', 400, 2200, -Math.PI / 2),
-  aroundGun(gun('coastal_turret_11in'), 'destroyer', -600, 3300, Math.PI / 2),
+  // The 11" rests facing +y (a full-circle gun is laid unturned) and swings
+  // slowly: its destroyer stands off to the north-east, a quarter turn from
+  // rest and out of every arc gun's field, so it lives to draw the 11" fire.
+  aroundGun(gun('coastal_turret_11in'), 'destroyer', -3500, -1500, Math.PI / 2),
   aroundGun(gun('coastal_lindemann'), 'battleship', 400, 5000, -Math.PI / 2),
+  // The siege gun's ±30° embrasure faces out: a battleship on its bore.
+  aroundGun(gun('siege_gun_80cm'), 'battleship', 0, 6000, -Math.PI / 2),
 ].map((d) => clearOf(COASTAL_POSES, d));
 export const COASTAL_SPAWN: Pt = openFloorNear(COASTAL_POSES, opposite(gun('coastal_turret_11in'), 2700));
+/** Open space beside a laid gun, out past the fence like the gun, for a
+ *  watcher: the AA's short bolts ride projectiles[] (the ±3,072 u box) and a
+ *  naval salvo reaches only viewers its path crosses. */
+export function coastalWatchSpawn(kind: StructureKindId): Pt {
+  return openFloorNear(COASTAL_POSES, toward(gun(kind), 1200), 500, Infinity);
+}
 
 /** The AA screen: quad Bofors and 5" mounts on the bastions. */
 export const COASTAL_AA_PREBUILT: readonly PrebuiltEntry[] = [

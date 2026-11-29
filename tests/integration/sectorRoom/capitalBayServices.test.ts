@@ -1,10 +1,9 @@
 /**
  * restyle/bay-reach, then structure-shapes S9: module install and repair at
  * the Capital. The Capital has no crane bay since S9 (owner decision 8: hover
- * drop, like a Cargo Bay), so "at" the Capital (`nearStorage`) is its 400 u
- * deposit circle: a ship hovering there to unload can repair and install.
- * Where the old bay's far edge was (485 u out), or off the side past its
- * yard drop-off circle (`CAPITAL_DEPOSIT_RANGE`), it can't.
+ * drop, like a Cargo Bay), so "at" the Capital (`nearStorage`) is its yard
+ * drop-off circle (`CAPITAL_DEPOSIT_RANGE`, the ring fortress's reach): a ship
+ * hovering inside it can repair and install; off the side past it, it can't.
  *
  * Capital on its deck plate (0, 0), rot 0.
  */
@@ -84,15 +83,6 @@ describe('SectorRoom integration — repair and install hovering by the Capital'
       expect(r.ok, r.message).toBe(true);
     });
   }
-
-  it('where the old crane bay far edge was (485 u out) it cannot: no bay since S9', { timeout: 40_000 }, async () => {
-    const { cr, shipId, capEid } = await boot(0, 485);
-    cr.send('repair_ship', { type: 'repair_ship' });
-    await new Promise((res) => setTimeout(res, 400));
-    expect(healthOf(shipId)).toBe(50);
-    const r = await install(cr, capEid);
-    expect(r.ok).toBe(false);
-  });
 
   it('a ship off the Capital\'s side, past its yard circle, can neither repair nor install', { timeout: 40_000 }, async () => {
     expect(PAST_YARD, 'past the yard drop-off circle').toBeGreaterThan(CAPITAL_DEPOSIT_RANGE);
