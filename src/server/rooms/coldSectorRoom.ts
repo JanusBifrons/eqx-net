@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { Bus } from '../../core/events/Bus.js';
 import { holdBestTier } from '../../core/cargo/hold.js';
 import type { Hold } from '../../shared-types/goods.js';
-import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { podComponentIndex } from '../../shared-types/shipKinds/cargoPod.js';
 import { LOOT_POD_TTL_MS } from '../cargo/LootSubsystem.js';
 import type { HoldRecord, HoldStore } from '../cargo/HoldStore.js';
@@ -26,6 +26,7 @@ import {
 } from '../cargo/tradeNetwork.js';
 import { npcBaseTrade } from '../economy/npcBaseTrade.js';
 import type { ConvoyRoom, NpcBaseTrade } from '../economy/convoyRoom.js';
+import type { TradeRoom } from '../economy/TradeDirector.js';
 import type { BotCarry } from '../livingworld/botTypes.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { gameNow } from '../time/gameTime.js';
@@ -35,8 +36,10 @@ import { getDroneMaxHealth } from './droneKindHelpers.js';
 /** Nothing happens in a cold sector, so nothing is ever emitted here. */
 const QUIET_BUS = new Bus();
 
-export class ColdSectorRoom implements ConvoyRoom {
+export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
   private readonly byUid = new Map<string, StructureRecord>();
+  /** C10b — a parked ship's move order: where to, and when its pose was last moved. */
+  private readonly legs = new Map<string, { x: number; y: number; at: number }>();
 
   constructor(
     readonly sectorKey: string,
@@ -51,7 +54,21 @@ export class ColdSectorRoom implements ConvoyRoom {
   hasFreeSlot(): boolean { return true; }
   isSectorAsleep(): boolean { return true; }
   clearPointNear(x: number, y: number): { x: number; y: number } { return { x, y }; }
-  setBotMoveTarget(): void { /* a parked ship does not fly; the director paces the leg */ }
+  /** Nobody fights in a cold sector, and no player is there to tell. */
+  tradeBaseUnderAttack(): boolean { return false; }
+  tradeNotify(): void { /* the player is elsewhere; their own room tells them */ }
+
+  /** C10b — a move order for a parked ship: from now its pose closes on
+   *  (x, y) at its kind's top speed (read in `getBotPose`), so a trade
+   *  hauler reaches its dock in its flying time. The convoy director's
+   *  sleeping path never orders a move: it paces the leg itself. */
+  setBotMoveTarget(botId: string, x: number, y: number): void {
+    if (parkedBot(this.sectorKey, botId) === undefined) return;
+    this.getBotPose(botId);
+    const leg = this.legs.get(botId);
+    if (leg !== undefined && leg.x === x && leg.y === y) return;
+    this.legs.set(botId, { x, y, at: this.now() });
+  }
 
   spawnLivingWorldBot(spec: { botId: string; kind: ShipKindId; x: number; y: number }): boolean {
     const carry: BotCarry = {
@@ -63,12 +80,24 @@ export class ColdSectorRoom implements ConvoyRoom {
   }
 
   despawnLivingWorldBot(botId: string): BotCarry | null {
+    this.legs.delete(botId);
     return takeParkedBot(this.sectorKey, botId)?.carry ?? null;
   }
 
   getBotPose(botId: string): { x: number; y: number; angle: number } | null {
     const c = parkedBot(this.sectorKey, botId)?.carry;
-    return c === undefined ? null : { x: c.x, y: c.y, angle: c.angle };
+    if (c === undefined) return null;
+    const leg = this.legs.get(botId);
+    if (leg !== undefined) {
+      const now = this.now();
+      const dx = leg.x - c.x;
+      const dy = leg.y - c.y;
+      const d = Math.hypot(dx, dy);
+      const step = Math.min(d, (getShipKind(c.kind).maxSpeed * Math.max(0, now - leg.at)) / 1000);
+      if (d > 0) { c.x += (dx / d) * step; c.y += (dy / d) * step; c.angle = Math.atan2(dy, dx); }
+      leg.at = now;
+    }
+    return { x: c.x, y: c.y, angle: c.angle };
   }
 
   /** The bases as the convoy director plans with them, stock read from the rows. */
