@@ -24,7 +24,8 @@
  * (extracted to `LivingWorldRoom.ts` so the type lives beside the
  * sub-modules that consume it).
  */
-import type { Bus, BusEventPayloads } from '../../core/events/Bus.js';
+import type { BusEventPayloads } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { guarded } from '../rooms/guardedLoop.js';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
@@ -116,12 +117,32 @@ export class LivingWorldDirector {
    *  A new activity is a `DirectorActivity` file + one entry here. */
   private readonly activities: readonly DirectorActivity[];
   /** Per-room (bus, handler) pairs for clean teardown. */
-  private readonly subs: Array<{
-    bus: Bus;
-    onDestroyed: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void;
-    onShed: (e: { type: 'ENTITY_SHED'; entityId: string }) => void;
-    onDeparted: (e: BusEventPayloads['BOT_DESPAWNED']) => void;
-  }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const onDestroyed = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      const rec = this.pool.get(e.entityId);
+      if (rec) this.pool.scheduleRespawn(rec, this.opts.respawnDelayMs);
+    };
+    const onShed = (e: { type: 'ENTITY_SHED'; entityId: string }): void => {
+      const rec = this.pool.get(e.entityId);
+      if (!rec) return;
+      this.lastShedAtMs = this.nowMs();
+      // Shed-and-pause: schedule a refill, but the respawn step's
+      // shed-recovery gate holds it until the load actually clears.
+      this.pool.scheduleRespawn(rec, 0);
+    };
+    // A bot that fled (its own morale warp-out) left the sector for good:
+    // free its record like a loss, so the pool refills (2026-11-14). A
+    // 'transit' despawn is the director's own move and is not a loss.
+    const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
+      if (e.reason !== 'fled') return;
+      const rec = this.pool.get(e.botId);
+      if (rec) this.pool.scheduleRespawn(rec, this.opts.respawnDelayMs);
+    };
+    bus.on('ENTITY_DESTROYED', onDestroyed);
+    bus.on('ENTITY_SHED', onShed);
+    bus.on('BOT_DESPAWNED', onDeparted);
+    return () => { bus.off('ENTITY_DESTROYED', onDestroyed); bus.off('ENTITY_SHED', onShed); bus.off('BOT_DESPAWNED', onDeparted); };
+  });
 
   constructor(
     rooms: ReadonlyMap<string, LivingWorldRoom>,
@@ -224,33 +245,7 @@ export class LivingWorldDirector {
     // squad's RESTORED sector and `waveDirector.plan` resumes the wave (or cleanly
     // stands down per live readiness). No-op (today's fresh seed) when no row.
     this.restoreFromPersistence();
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const onDestroyed = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        const rec = this.pool.get(e.entityId);
-        if (rec) this.pool.scheduleRespawn(rec, this.opts.respawnDelayMs);
-      };
-      const onShed = (e: { type: 'ENTITY_SHED'; entityId: string }): void => {
-        const rec = this.pool.get(e.entityId);
-        if (!rec) return;
-        this.lastShedAtMs = this.nowMs();
-        // Shed-and-pause: schedule a refill, but the respawn step's
-        // shed-recovery gate holds it until the load actually clears.
-        this.pool.scheduleRespawn(rec, 0);
-      };
-      // A bot that fled (its own morale warp-out) left the sector for good:
-      // free its record like a loss, so the pool refills (2026-11-14). A
-      // 'transit' despawn is the director's own move and is not a loss.
-      const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
-        if (e.reason !== 'fled') return;
-        const rec = this.pool.get(e.botId);
-        if (rec) this.pool.scheduleRespawn(rec, this.opts.respawnDelayMs);
-      };
-      bus.on('ENTITY_DESTROYED', onDestroyed);
-      bus.on('ENTITY_SHED', onShed);
-      bus.on('BOT_DESPAWNED', onDeparted);
-      this.subs.push({ bus, onDestroyed, onShed, onDeparted });
-    }
+    this.busSubs.start(this.rooms);
     // Error boundary (campaign 1.1): a throw escaping tick() was an uncaught
     // exception on the single-process host. Log-and-continue instead.
     const timer = gameSetInterval(guarded('director-tick', () => this.tick()), this.opts.controlIntervalMs);
@@ -292,15 +287,17 @@ export class LivingWorldDirector {
       gameClearTimer(this.timer);
       this.timer = null;
     }
-    for (const s of this.subs) {
-      s.bus.off('ENTITY_DESTROYED', s.onDestroyed);
-      s.bus.off('ENTITY_SHED', s.onShed);
-      s.bus.off('BOT_DESPAWNED', s.onDeparted);
-    }
-    this.subs.length = 0;
+    this.busSubs.stop();
     this.pool.disposeControllers();
     this.warp.disposePending();
     this.incoming.reset();
+  }
+
+  /** A room joined the sector room list under `sectorKey` (the dev reset
+   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
+  roomJoined(sectorKey: string): void {
+    const room = this.rooms.get(sectorKey);
+    if (room) this.busSubs.add(sectorKey, room);
   }
 
   /** Read-only introspection for tests / the `/dev/population` route. */

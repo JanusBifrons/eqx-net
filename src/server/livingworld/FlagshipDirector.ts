@@ -39,7 +39,8 @@ import { GALAXY_FACTIONS, getFaction } from '../../core/galaxy/galaxy.js';
 import { HeldSectorRoutes } from './heldSectorRoutes.js';
 import { REGION_POWER_IDS } from '../../shared-types/factions.js';
 import { liveSectorHolder } from './RobotTerritory.js';
-import type { Bus, BusEventPayloads } from '../../core/events/Bus.js';
+import type { BusEventPayloads } from '../../core/events/Bus.js';
+import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import { getShipKind, isShipKindId } from '../../shared-types/shipKinds.js';
 import { CAPITAL_STYLE_VARIANTS } from '../../shared-types/shipKinds/capitals/index.js';
@@ -226,11 +227,20 @@ export class FlagshipDirector {
   private readonly now: () => number;
   private readonly respawnMs: number;
   private readonly dwellMs: number;
-  private readonly subs: Array<{
-    bus: Bus;
-    fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void;
-    onDeparted: (e: BusEventPayloads['BOT_DESPAWNED']) => void;
-  }> = [];
+  private readonly busSubs = new RoomBusSubs((bus) => {
+    const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
+      if (e.entityId.startsWith(FLAGSHIP_BOT_ID_PREFIX)) this.onShipDestroyed(e.entityId);
+    };
+    // A fleet ship that fled (its own morale warp-out) is gone for good:
+    // it leaves the fleet like a loss (2026-11-14). A 'transit' despawn is
+    // this director's own move.
+    const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
+      if (e.reason === 'fled' && e.botId.startsWith(FLAGSHIP_BOT_ID_PREFIX)) this.onShipDestroyed(e.botId, true);
+    };
+    bus.on('ENTITY_DESTROYED', fn);
+    bus.on('BOT_DESPAWNED', onDeparted);
+    return () => { bus.off('ENTITY_DESTROYED', fn); bus.off('BOT_DESPAWNED', onDeparted); };
+  });
   private generation = 0;
   private nextPersistAtMs = 0;
   private readonly holderOf: (sectorKey: string) => string | null;
@@ -257,30 +267,19 @@ export class FlagshipDirector {
   }
 
   start(): void {
-    for (const room of this.rooms.values()) {
-      const bus = room.eventBus();
-      const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
-        if (e.entityId.startsWith(FLAGSHIP_BOT_ID_PREFIX)) this.onShipDestroyed(e.entityId);
-      };
-      // A fleet ship that fled (its own morale warp-out) is gone for good:
-      // it leaves the fleet like a loss (2026-11-14). A 'transit' despawn is
-      // this director's own move.
-      const onDeparted = (e: BusEventPayloads['BOT_DESPAWNED']): void => {
-        if (e.reason === 'fled' && e.botId.startsWith(FLAGSHIP_BOT_ID_PREFIX)) this.onShipDestroyed(e.botId, true);
-      };
-      bus.on('ENTITY_DESTROYED', fn);
-      bus.on('BOT_DESPAWNED', onDeparted);
-      this.subs.push({ bus, fn, onDeparted });
-    }
+    this.busSubs.start(this.rooms);
     this.tick(this.now());
   }
 
   stop(): void {
-    for (const s of this.subs) {
-      s.bus.off('ENTITY_DESTROYED', s.fn);
-      s.bus.off('BOT_DESPAWNED', s.onDeparted);
-    }
-    this.subs.length = 0;
+    this.busSubs.stop();
+  }
+
+  /** A room joined the sector room list under `sectorKey` (the dev reset
+   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
+  roomJoined(sectorKey: string): void {
+    const room = this.rooms.get(sectorKey);
+    if (room) this.busSubs.add(sectorKey, room);
   }
 
   /** Control-tick step: spawn due fleets, move the living ones. */
