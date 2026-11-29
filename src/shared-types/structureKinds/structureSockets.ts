@@ -38,6 +38,8 @@
  *      (parts with gaps between them: the power family) uses the OUTER faces
  *      of its parts, a part edge no part point lies beyond, so a stud always
  *      sits on a solid face at the building's edge, never across a gap.
+ *      Its zones (`STRUCTURE_B_SHAPES.zones`: the assembly plant's output
+ *      bay) count as building there, so no stud faces into a bay.
  *   5. Landing pads: a kind with a `keepClear` pad (the freight dock's crane
  *      bay) has NO socket on its pad side (owner: no
  *      connector overlapping the pad ships land on). Every outline edge
@@ -53,7 +55,7 @@
 import { GATE_POSTS, AIRLOCK_POSTS } from './gatePosts.js';
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import { PAD_SPECS, TELEPORTER_KINDS, endAtTowers, hexTowerReach, isHexPadKind, padPostCenters, padPostNormals, type TeleporterKind } from '../teleport.js';
-import { STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, structureOutline, structureParts } from './outline.js';
+import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, structureOutline, structureParts } from './outline.js';
 import { convexHull } from '../shipKinds/composite/equinoxTransform.js';
 import { structureLocalToWorld } from './geometry.js';
 import type { StructureKindId } from './types.js';
@@ -198,15 +200,19 @@ function isPadKind(id: string): id is TeleporterKind {
 }
 
 /** Rule 4b's kinds: live option-B kinds whose style C art draws every part
- *  (A-power). A family joins once its drawer fills its parts. */
+ *  (A-power, A-heavy). A family joins once its drawer fills its parts. */
 export const PART_FACE_SOCKET_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   'reactor', 'battery_bank', 'battery',
+  'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
 ]);
 
 /** Rule 4b: studs on the outer faces of a live option-B kind's parts. */
 function partFaceSockets(id: StructureKindId): readonly StructureSocket[] {
   const parts = structureParts(id);
   const skipCorners = STRUCTURE_OUTLINE_FAMILY[id] !== 'hex';
+  // A zone is Y down (`STRUCTURE_B_SHAPES`): flip it into game space.
+  const solid: { x: number; y: number }[][] = parts.map((q) => q.slice());
+  for (const z of STRUCTURE_B_SHAPES[id]?.zones ?? []) solid.push(z.map(([x, y]) => ({ x, y: -y })));
   const out: StructureSocket[] = [];
   for (const poly of parts) {
     for (let i = 0; i < poly.length; i++) {
@@ -217,7 +223,7 @@ function partFaceSockets(id: StructureKindId): readonly StructureSocket[] {
       const nx = ey / len, ny = -ex / len;
       // An outer face: nothing of the building lies past its line.
       let outer = true;
-      for (const q of parts) for (const p of q) if ((p.x - a.x) * nx + (p.y - a.y) * ny > 1e-6) outer = false;
+      for (const q of solid) for (const p of q) if ((p.x - a.x) * nx + (p.y - a.y) * ny > 1e-6) outer = false;
       if (!outer) continue;
       const count = Math.max(1, Math.ceil(len / STRUCTURE_SOCKET_SPACING));
       for (let k = 0; k < count; k++) {
