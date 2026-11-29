@@ -272,6 +272,39 @@ describe('TickHealthWindow + ProcessTickHealth', () => {
     expect(w.windowsClosed).toBe(1);
     expect(log.info).toHaveBeenCalledTimes(1);
   });
+
+  it('a resume after a sleep is neither a stall, a slow window nor lateness', () => {
+    const log = sink();
+    const agg = new ProcessTickHealth(log, fixedLoop(0, 0, 0));
+    const w = new TickHealthWindow(agg, () => 'sec-sleep');
+    const t = new TickBudgetTelemetry(w);
+    let clock = 1_000;
+    let workerTick = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const run = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) {
+        t.beginTick(clock);
+        clock += 1;
+        workerTick++;
+        t.endTick({ serverTick: workerTick, workerTickMs: 1, playerCount: 0, swarmCount: 0, aiSize: 0, liveProjectileCount: 0, workerTick });
+        clock += PERIOD_MS - 1;
+      }
+    };
+    try {
+      run(100); // asleep part-way through a 60-tick tick_budget window
+      clock += 12_000; // asleep: no room tick, no worker tick
+      t.resume();
+      run(60);
+      // The first window after the wake is a full one, not the 20-tick tail.
+      expect(t.lateness().wallTicks).toBeGreaterThanOrEqual(58);
+      run(60 * (ONE_BUCKET_S + 2));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(w.windowsBehind).toBe(0);
+    expect(Math.abs(t.lateness().latenessTicks)).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('EventLoopHealth', () => {

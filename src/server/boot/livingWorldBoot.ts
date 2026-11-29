@@ -19,6 +19,7 @@ import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import type { WorldHandles } from './worldHandles.js';
 import { isSealedSectorKey } from '../rooms/sealedSectors.js';
 import { SectorAttention } from '../livingworld/SectorAttention.js';
+import { SectorSleepDriver, isSectorSleepEnabled } from '../rooms/SectorSleep.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 
@@ -116,7 +117,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
       logger.info({ bots: ROBOT_BOT_COUNT, nexus: territory.nexusState() }, 'robot director started');
     }
     // Empty-sectors S2 — which sectors need full attention (presence, the
-    // sticky window, inbound squads/players, recent fights). Logged only.
+    // sticky window, inbound squads/players, recent fights). S3: with
+    // EQX_SECTOR_SLEEP on, sectors nothing needs go to sleep (SectorSleep.ts).
     world.sectorAttention = new SectorAttention({
       rooms: galaxyRooms,
       forEachInboundSector: (visit) => {
@@ -126,6 +128,11 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
       playerStickyMs: directorOpts.playerStickyMs ?? DEFAULT_LIVING_WORLD_OPTIONS.playerStickyMs,
       onChange: (c) => serverLogEvent('sector_attention', { ...c }),
     });
+    const sleepDriver = isSectorSleepEnabled()
+      ? new SectorSleepDriver(galaxyRooms, (sectorKey, asleep, asleepCount) => serverLogEvent('sector_sleep', { sectorKey, asleep, asleepCount, total: galaxyRooms.size }))
+      : null;
+    const sectorIsAwake = (k: string): boolean => world.sectorAttention?.isAwake(k) ?? true;
+    if (sleepDriver) logger.info('sector sleep ON (EQX_SECTOR_SLEEP)');
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,
@@ -140,6 +147,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: Map<string
         // marked on the galaxy map.
         onTick: (now) => {
           world.sectorAttention?.tick(now);
+          sleepDriver?.apply(sectorIsAwake);
           world.eliteDirector?.tick(now);
           world.flagshipDirector?.tick(now);
           world.eventDirector?.tick(now);

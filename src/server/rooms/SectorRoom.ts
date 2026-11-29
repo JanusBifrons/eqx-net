@@ -314,11 +314,11 @@ import { isWeaponTransparent, isWreckPiece } from '../net/SwarmEntityRegistry.js
 import type { LofBody } from './lofShipBody.js';
 import { NpcLineOfFire } from './features/npcLineOfFire.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
-import { createSectorClock, type GameTimer } from '../time/gameTime.js';
+import { createSectorClock } from '../time/gameTime.js';
 import type { GameClock } from '../../core/clock/GameClock.js';
 import { tickPeriodMs } from '../../core/physics/catchUp.js';
-import type { TickPumpSource } from '../../core/physics/tickPump.js';
 import { addRoomTicks, createRoomTickSource, removeRoomTicks } from './roomTickPump.js';
+import { SectorSleep } from './SectorSleep.js';
 
 
 
@@ -733,8 +733,6 @@ export class SectorRoom extends Room<SectorState> {
   private teleportRoom!: TeleportRoom;
   /** Mine Layers' proximity mines (10 Hz with the structure tick). */
   private mineField!: MineFieldSubsystem;
-  /** 1 Hz grid heartbeat timer (unref'd; off the physics tick). */
-  private structureGridTimer: GameTimer | undefined;
   private cutField: CutFieldSubsystem | undefined; // macro terrain v2 (room option `cutField`)
   private wreckFieldSource: WreckFieldSource | undefined; // wreck fields 3b (room option `wreckField`)
   /** Navigation: the cut field's nav maps, AI routes and autopilot requests (`nav/RoomNav.ts`). */
@@ -747,8 +745,6 @@ export class SectorRoom extends Room<SectorState> {
       return playerId && ship?.alive && pose ? { playerId, x: pose.x, y: pose.y, angle: pose.angle, kind: ship.kind } : null;
     },
   });
-  /** Faster turret aim/fire timer (Phase 5; unref'd). */
-  private structureTurretTimer: GameTimer | undefined;
   /** Click-to-inspect live-stats channel (structures follow-up Item B5) +
    *  its ~5 Hz emit timer (unref'd; OFF the snapshot/physics hot path). */
   private selectionStats!: SelectionStatsSubsystem;
@@ -1081,7 +1077,7 @@ export class SectorRoom extends Room<SectorState> {
       loot: this.loot,
       cutField: this.cutField?.streamer, cutFieldSub: this.cutField, wreckFieldSource: this.wreckFieldSource,
       serverTick: this.serverTick,
-      roomUpdates: this.roomUpdateCount,
+      roomUpdates: this.roomUpdateCount, workerTick: Atomics.load(this.sabU32, TICK_IDX),
       droppedTicks: this.sabU32[WORKER_DROPPED_TICKS_IDX] ?? 0,
       sessionToPlayer: this.sessionToPlayer,
       ownerlessShips: this.ownerlessShips,
@@ -2267,9 +2263,6 @@ export class SectorRoom extends Room<SectorState> {
       setWallActive: (id, active) => this.postToWorker({ type: 'SET_WALL_ACTIVE', id, active }),
       removeWall: (id) => this.postToWorker({ type: 'REMOVE_WALL', id }),
     });
-    this.structureGridTimer = this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick()));
-    // Phase 5 — turret aim/fire on a faster cadence than the grid pulse.
-    this.structureTurretTimer = this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick()));
 
     // Click-to-inspect live-stats channel (structures follow-up Item B5). Its
     // own ~5 Hz timer (200 ms), unref'd + OFF the snapshot/physics tick — the
@@ -2599,14 +2592,25 @@ export class SectorRoom extends Room<SectorState> {
     // the whole single-process host AND end this loop. One bad tick is
     // skipped-and-logged; the loop continues.
     const guardedUpdate = guarded(`sim-update:${this.sectorKey ?? this.roomId}`, () => this.update());
-    this.tickSource = createRoomTickSource(guardedUpdate, () => tickPeriodMs(this.gameClock.scale));
-    addRoomTicks(this.tickSource);
+    const ticks = createRoomTickSource(guardedUpdate, () => tickPeriodMs(this.gameClock.scale));
+    // Ticks + the 1 Hz grid pulse and the faster turret timer, paused while the sector sleeps (SectorSleep.ts).
+    this.sectorSleep = new SectorSleep({
+      startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(),
+      armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick()))],
+      canSleep: () => this.sectorKey !== null && this.clients.length === 0,
+    });
+    this.sectorSleep.start();
     logger.info('SectorRoom created');
   }
 
   /** Set in onDispose(); the room's ticks leave the shared pump (roomTickPump.ts). */
   private simLoopStopped = false;
-  private tickSource: TickPumpSource | null = null;
+  private sectorSleep: SectorSleep | null = null;
+  /** Empty-sectors S3 (flag `EQX_SECTOR_SLEEP`): sleep or wake on `SectorAttention`'s answer; returns whether it is asleep. */
+  setSectorAsleep(asleep: boolean): boolean {
+    if (!asleep) { this.sectorSleep?.wake(); return false; }
+    return this.sectorSleep?.sleep() ?? false;
+  }
 
   // ── Phase 6a — playerId → shipInstanceId indirection ──────────────────────
 
@@ -3837,6 +3841,7 @@ export class SectorRoom extends Room<SectorState> {
   // ── Colyseus room hooks ─────────────────────────────────────────────────
 
   override async onJoin(client: Client, options: unknown): Promise<void> {
+    this.sectorSleep?.wake(); // a sleeping sector wakes before the join runs
     await this.joinHandler.handle(client, options);
   }
 
@@ -4360,23 +4365,13 @@ export class SectorRoom extends Room<SectorState> {
     this.roomFeatures?.dispose();
     if (this.sceneRunner) unregisterScenePerfRoom(this);
     this.simLoopStopped = true;
-    if (this.tickSource) removeRoomTicks(this.tickSource);
+    this.sectorSleep?.dispose();
     this.gameClock.cancelAll();
     if (this.tradeRegisteredKey !== null) getTradeSink()?.unregisterRoom(this.tradeRegisteredKey, this);
     if (this.teleportRoom) getTeleportBroker().unregister(this.teleportRoom);
     this.cutField?.dispose();
     this.nav.detach();
     if (this.aiController) this.aiController.nav = undefined;
-    // Structures plan, Phase 3 — stop the grid pulse heartbeat.
-    if (this.structureGridTimer !== undefined) {
-      this.structureGridTimer.cancel();
-      this.structureGridTimer = undefined;
-    }
-    // Phase 5 — stop the turret tick.
-    if (this.structureTurretTimer !== undefined) {
-      this.structureTurretTimer.cancel();
-      this.structureTurretTimer = undefined;
-    }
     // Shield-fence plan — tear down any wall spans (free their worker bodies).
     this.shieldWalls?.removeAll();
     // Item B5 — stop the click-to-inspect stats emitter.
