@@ -39,7 +39,7 @@ import { fallenBaseOrigins } from '../structures/ownerlessBase.js';
 import type { GridObstacle, ObstacleBox } from '../../core/structures/Grid.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
 import type { Logger } from 'pino';
-import { chooseBaseSite, deckExtent, grownExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
+import { chooseBaseSite, deckExtent, deckSiteOnRock, grownExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import { galaxyBasePlan, type GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { pocketClearing, sectorSites } from '../../core/galaxy/sectorSites.js';
@@ -425,7 +425,14 @@ export function seedNpcBases(h: NpcBaseSeedHost, specs: readonly NpcBaseSpec[]):
   const fallen = fallenBaseOrigins(h.structureRegistry); // 4E S6
   for (const spec of specs.slice(0, 8)) {
     if (fallen.has(npcOwner(sub.profileOf(spec).ownerFaction, spec.baseId))) continue;
-    const r = sub.seed(spec);
+    // A deck base cannot sit on rocks: its spot is fixed here, so a deck that
+    // would touch a field rock is skipped (fewer bases is fine), never carved.
+    const grown = sub.grow(spec);
+    if (h.structureRegistry.deck && deckOnRock(h, spec, grown)) {
+      h.logger.warn({ baseId: spec.baseId, role: spec.role, tier: spec.tier, x: Math.round(spec.x), y: Math.round(spec.y) }, 'npc base: no site fits; base skipped');
+      continue;
+    }
+    const r = sub.seed(spec, grown);
     // v4 M2 — a garrison flies its patrol here too (showcase / test rooms).
     if (spec.role === 'military') {
       addGarrisonPatrol(h, `${h.sectorKey() ?? 'room'}-${spec.baseId}`, r.owner, spec.profile?.ownerFaction ?? spec.side ?? 'traders', spec.tier, spec.x, spec.y);
@@ -435,3 +442,12 @@ export function seedNpcBases(h: NpcBaseSeedHost, specs: readonly NpcBaseSpec[]):
   h.structureGridTick();
 }
 
+/** Would a deck base seeded from `spec` (origin plate snapped as `seed` does)
+ *  touch a field rock (`deckSiteOnRock`, live and dormant rocks over its
+ *  whole deck)? */
+function deckOnRock(h: NpcBaseSeedHost, spec: NpcBaseSpec, grown: GrownBase): boolean {
+  const at = deckBaseOriginInto(spec.x, spec.y, { x: 0, y: 0 });
+  const e = deckExtent(grown.placements);
+  const rocks = h.obstacles.rocks({ x0: at.x + e.x0, y0: at.y + e.y0, x1: at.x + e.x1, y1: at.y + e.y1 });
+  return deckSiteOnRock(grown.placements, at.x, at.y, rocks);
+}

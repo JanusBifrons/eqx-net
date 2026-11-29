@@ -16,7 +16,9 @@
  * and the rock is cleared from the whole deck, not just its buildings.
  */
 import { isPlateAnchorKind, structureHalfExtents } from '../../shared-types/structureKinds.js';
-import { keepClearBox } from '../structures/placementRules.js';
+import { keepClearBox, placementRejection } from '../structures/placementRules.js';
+import { plateOverlapsObstacle } from '../structures/plateClearance.js';
+import type { GridObstacle } from '../structures/Grid.js';
 import { HEX_DIRS, pixelToAxialInto, type AxialHex, type HexPoint } from '../hex/hex.js';
 import { DECK_HEX_FLAT, DECK_HEX_SIZE, deckHexCentreInto, plateCentreWorldInto, type PlateIndex } from '../hex/plates.js';
 import { plateCentreAtWorldInto } from '../hex/plateSet.js';
@@ -70,6 +72,24 @@ export function deckExtent(placements: readonly GrownPlacement[]): BaseExtent {
     }
   }
   return e;
+}
+
+/** A deck base cannot sit on rocks (no rock carving; a base that does not
+ *  fit is skipped): with its origin plate at (ox, oy), does any plate it lays
+ *  (a plate anchor's 7 hexes, `plateOverlapsObstacle`, the rule a new plate
+ *  obeys) or any structure or fence piece on it touch one of `obstacles`
+ *  (field rocks)? The exact test behind `deckExtent`'s box. */
+export function deckSiteOnRock(placements: readonly GrownPlacement[], ox: number, oy: number, obstacles: readonly GridObstacle[]): boolean {
+  if (obstacles.length === 0) return false;
+  const plate: PlateIndex = { i: 0, j: 0 };
+  for (const a of placements) {
+    const x = ox + a.x, y = oy + a.y;
+    if (isPlateAnchorKind(a.kind) && plateCentreAtWorldInto(x, y, plate)) {
+      for (const o of obstacles) if (plateOverlapsObstacle(plate.i, plate.j, o)) return true;
+    }
+    if (placementRejection(a.kind, x, y, [], obstacles, a.rot ?? 0) === 'overlap-obstacle') return true;
+  }
+  return false;
 }
 
 export interface ChooseSiteOptions {
