@@ -7,8 +7,7 @@
  * runs each squad's `SquadBehaviour` to produce a list of `WaveStep`s. The
  * `LivingWorldDirector` EXECUTES the steps (issue the coordinated 8-bot warp,
  * mark hostility, retreat + purge) — keeping the bus / transit / room
- * machinery out of this testable unit (mirrors how `HunterBotDistribution.plan`
- * returns migrations the director executes).
+ * machinery out of this testable unit.
  *
  * De-escalation (req #8) is computed here from the pure `shouldDeEscalate`
  * (no surviving miners AND peaceful past the timeout) — a squad whose faction
