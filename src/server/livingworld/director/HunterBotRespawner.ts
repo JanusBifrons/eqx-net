@@ -5,6 +5,7 @@
  * director's control tick (step 1), never the 60 Hz loop.
  */
 import { clampToSectorBounds } from '../../../shared-types/sectorBounds.js';
+import { spawnRoom } from '../spawnRoom.js';
 import { serverLogEvent } from '../../debug/ServerEventLog.js';
 import { isEntrySector } from '../../../core/galaxy/galaxy.js';
 import {
@@ -170,7 +171,7 @@ export class HunterBotRespawner implements DirectorActivity {
         goal !== null && this.rooms.has(goal) && isEntrySector(goal)
           ? goal
           : pickEntrySector(this.rng, this.sectorKeys);
-      const room = this.rooms.get(sector);
+      const room = spawnRoom(this.rooms, sector);
       if (!room || !room.hasFreeSlot()) {
         rec.respawnAtMs = now; // keep retrying next tick
         continue;

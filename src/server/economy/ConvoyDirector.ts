@@ -191,11 +191,12 @@ export class ConvoyDirector {
     this.busSubs.stop();
   }
 
-  /** A room joined the sector room list under `sectorKey` (the dev reset
-   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
-  roomJoined(sectorKey: string): void {
+  /** The sector room list changed under `sectorKey`: move the bus
+   *  subscription onto the room there, or drop it when the room left (a
+   *  cold sector), so a disposed room is not held alive (cold-sectors C9). */
+  roomChanged(sectorKey: string): void {
     const room = this.rooms.get(sectorKey);
-    if (room) this.busSubs.add(sectorKey, room);
+    if (room) this.busSubs.add(sectorKey, room); else this.busSubs.remove(sectorKey);
   }
 
   /** Diagnostics (`GET /dev/convoys`): every convoy with its hauler's live
@@ -399,7 +400,7 @@ export class ConvoyDirector {
       return;
     }
     const room = c.inSector !== null ? this.rooms.get(c.inSector) : undefined;
-    if (!room) { this.finish(c, false); return; }
+    if (!room) { if (now - c.phaseAtMs >= c.phaseBudgetMs) this.finish(c, false); return; } // C10a: mid-rebuild, wait
     const pose = room.getBotPose(c.haulerId);
     if (pose === null) return; // destroyed — the bus handler finishes it
     // Empty-sectors S5: a sleeping sector does not fly its haulers. Each leg

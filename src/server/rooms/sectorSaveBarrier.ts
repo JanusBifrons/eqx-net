@@ -19,6 +19,21 @@ export function trackSectorSave(sectorKey: string, landed: Promise<unknown>): vo
   });
 }
 
+const building: Array<(sectorKey: string) => void> = [];
+
+/** C10a — `fn` runs when a room of a sector key starts to build (the cold
+ *  stand-in retires there, before the new room reads the rows). */
+export function onSectorBuildStarting(fn: (sectorKey: string) => void): void {
+  building.push(fn);
+}
+
+/** A room of `sectorKey` starts to build: tell the listeners, then wait for
+ *  the last room's save (`sectorSaveLanded`). */
+export function sectorBuildStarting(sectorKey: string | null | undefined): Promise<void> {
+  if (sectorKey != null) for (const fn of building) fn(sectorKey);
+  return sectorSaveLanded(sectorKey);
+}
+
 export function sectorSaveLanded(sectorKey: string | null | undefined): Promise<void> {
   return (sectorKey == null ? undefined : pending.get(sectorKey)) ?? Promise.resolve();
 }
