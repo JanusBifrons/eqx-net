@@ -71,7 +71,7 @@ describe('structure parts art (A-heavy)', () => {
       expect(structureStyleVersion('c', id).endsWith(PARTS_ART_VERSION), id).toBe(true);
       expect(bakeKey({ type: 'struct', id, seed: 1, rot: 0, style: 'c' }), id).toContain(PARTS_ART_VERSION);
     }
-    // The rig has no style C drawer: its rect plan is the core, scaled (0.85) like any core art.
+    // The rig has no style C drawer: its rect plan is the core, scaled (0.735) like any core art.
     const k = structureArtCoreScale('deep_core_rig');
     expect(k).toBeLessThan(1);
     const a = buildStructureVisual('deep_core_rig', { accent: 0, style: 'c' });

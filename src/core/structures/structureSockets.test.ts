@@ -16,7 +16,7 @@ import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructur
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
 import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
 import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
-import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
+import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 type P = { x: number; y: number };
 
@@ -125,6 +125,9 @@ describe('structureSockets', () => {
         // A launch face (the Shipyard's bow) takes none either (rule 4b).
         const free = SOCKET_FREE_FACES[kind.id];
         if (free !== undefined && free.nx === nx && free.ny === ny) { expect(side, `${kind.id} launch face`).toBe(0); continue; }
+        // A part-face kind's zone side (the assembly plant's output bay, Y down) takes none (rule 4b).
+        const bay = partFace(kind.id) && (STRUCTURE_B_SHAPES[kind.id]?.zones ?? []).some((z) => z.every(([x, y]) => x * nx - y * ny > 0));
+        if (bay) { expect(side, `${kind.id} bay side`).toBe(0); continue; }
         expect(side, `${kind.id} side ${nx},${ny}`).toBeGreaterThan(0);
       }
     }
