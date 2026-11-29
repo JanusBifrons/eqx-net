@@ -67,10 +67,9 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     const orig = r.applyDamage.bind(room);
     const own = new Set(ids);
     let wingOnRobot = 0;
-    const hitBy = new Map<string, number>(); const boltBy = new Map<string, number>();
     let wingOnWing = 0;
     r.applyDamage = (t, s, d, x, y) => {
-      if (own.has(s) && robots.includes(t)) { wingOnRobot++; hitBy.set(s, (hitBy.get(s) ?? 0) + 1); }
+      if (own.has(s) && robots.includes(t)) wingOnRobot++;
       if (own.has(s) && own.has(t)) wingOnWing++;
       orig(t, s, d, x, y);
     };
@@ -83,32 +82,26 @@ describe('SectorRoom integration — wingmen vs robot cubes (RTS take)', () => {
     pipe.spawn = (o, x, y, ...rest) => {
       const p = poses.get(o);
       if (own.has(o) && p !== undefined) {
-        bolts++; boltBy.set(o, (boltBy.get(o) ?? 0) + 1);
+        bolts++;
         worstOrigin = Math.max(worstOrigin, Math.hypot(x - p.x, y - p.y));
       }
       origSpawn(o, x, y, ...rest);
     };
 
-    // The take: move the group north, then Hunt + Aggressive.
+    // The take: move the group north, then (once the Move is done) Hunt + Aggressive.
+    // Formations F3: a group Move forms up and travels at the slowest ship's
+    // pace, so a fixed 4 s wait handed Hunt to a group still spread on its
+    // way (CI: the cubes sighted it late, the fight began 500 u further out
+    // and the hunters split one-a-cube). Wait for the Move itself (15 s cap).
     client.send('fleet_order', { type: 'fleet_order', shipIds: ids, kind: 'move', x: 200, y: 700 });
     await harness.advance(4000);
+    for (let i = 0; i < 44 && ids.some((id) => internals.fleet.ordersOf(id)?.order?.kind === 'move'); i++) await harness.advance(250);
     internals.fleet.setMode(pid, ids, 'hunt');
     internals.fleet.setStance(pid, ids, 'aggressive');
 
     const robotsLeft = (): number => robots.filter((id) => internals.swarmHealth.has(id)).length;
     // A runtime ceiling (80 s), not a kill-time gate (slice 6 measured 32–49 s).
-    // TEMP CI probe (#1415): CI-only loss; dump the fight every 5 s.
-    const dump = (i: number): void => {
-      const w = ids.map((id) => {
-        const p = poses.get(id); const b = internals.aiBrainOf(id) as unknown as Record<string, () => unknown> | null;
-        const call = (k: string): unknown => (b !== null && typeof b[k] === "function" ? b[k]!() : "-");
-        return `${id.slice(-1)}:${state.ships.get(id)?.alive === true ? "A" : "D"}@${Math.round(p?.x ?? NaN)},${Math.round(p?.y ?? NaN)} st=${String(call("getState"))} mv=${String(call("getManoeuvre"))} tg=${String(call("getTargetId"))} hunt=${String(call("isHunting"))} fl=${String(call("getFlockLeaderId"))} tr=${String(call("getTravelState"))} ord=${internals.fleet.ordersOf(id)?.order?.kind ?? "none"} b=${boltBy.get(id) ?? 0} h=${hitBy.get(id) ?? 0} en=${String(call("getEnergyFrac"))} hold=${String(call("isHoldingFire"))} wm=${String(call("getWeaponMode"))} lk=${JSON.stringify(internals.locksOf(id) ?? null)}`;
-      }).join(" | ");
-      const rb = robots.map((id) => { const q = internals.swarmPose(id); return `${id}:${internals.swarmHealth.get(id) ?? "dead"}@${Math.round(q?.x ?? NaN)},${Math.round(q?.y ?? NaN)}`; }).join(" ");
-      console.log(`WFR t=${i / 2}s hits=${wingOnRobot}/${wingOnWing} ${rb} || ${w}`);
-    };
-    for (let i = 0; i < 160 && robotsLeft() > 0; i++) { if (i % 10 === 0) dump(i); await harness.advance(500); }
-    dump(-2);
+    for (let i = 0; i < 160 && robotsLeft() > 0; i++) await harness.advance(500);
 
     const alive = ids.filter((id) => state.ships.get(id)?.alive === true).length;
     expect(bolts).toBeGreaterThan(0);
