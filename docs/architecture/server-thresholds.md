@@ -82,7 +82,7 @@ value is superseded, move its row to [History](#history). Values were checked ag
 | Awaitable write timeout | 2 s (`enqueueCriticalAwaitable`, auth `register` only) | `AWAITABLE_TIMEOUT_MS`, `src/server/db/WorkerBackedSink.ts` | Register round-trip | `WorkerBackedSink.test.ts` |
 | Shutdown drain | 8 s (`persistence.shutdown({ timeoutMs: 8000 })`) | `src/server/index.ts` | Graceful shutdown | — |
 | Sector snapshot save | every 3600 ticks (60 s) and on `onDispose` | `SectorRoom.ts` (`ticksSinceSnapshot`) | Sector state lost on a crash | `SectorPersistence.structures.test.ts` |
-| Sector snapshot staleness | rows older than 24 h are discarded | `SNAPSHOT_STALENESS_MS`, `src/server/rooms/SectorSnapshot.ts` | Restoring a very old world | `SectorSnapshot.test.ts` |
+| Sector snapshot age | never expires (cold sectors C6); a rebuild waits for the last save (`sectorSaveBarrier.ts`, capped by the sink's 2 s awaitable timeout) | `src/server/rooms/SectorPersistence.ts` | A sector left cold keeps its player structures | `sectorSaveBarrier.test.ts` |
 | Sector snapshot schema | 7 (a bump tears down all sectors and reseeds) | `CURRENT_SCHEMA_VERSION`, `src/server/rooms/SectorSnapshot.ts` | Snapshot shape | `SectorSnapshot.test.ts` |
 | Structure persist coalesce | 2 s | `STRUCTURE_PERSIST_COALESCE_MS`, `src/server/rooms/SectorPersistence.ts` | Structure write rate | `SectorPersistence.structures.test.ts` |
 | Ship roster soft guard | 200 ships per player (anti-abuse only; no gameplay cap since RTS, rosters are unlimited) | `ROSTER_SOFT_GUARD`, `src/server/playerShips/PlayerShipStore.ts` | Persistent ships per player | `PlayerShipStore.test.ts` |

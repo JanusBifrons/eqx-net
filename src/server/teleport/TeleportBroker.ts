@@ -6,11 +6,20 @@
  *
  * The broker only finds rooms and moves NPC bots; each room still owns its
  * own teleporters, storage and ships.
+ *
+ * Cold sectors C7: a galaxy room that leaves the list (a cold sector) leaves
+ * a light record of its teleporters here, so pairs and listings still reach
+ * it; using one warms the sector (`liveRoomListing`). The record goes when
+ * the sector's room is back.
  */
 import type { TeleportRoom } from './teleportRoom.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { isSealedSectorKey } from '../rooms/sealedSectors.js';
+import { liveRoomListing } from '../rooms/sectorWarmup.js';
+import { getSector } from '../../core/galaxy/galaxy.js';
+import { isTeleporterKind } from '../../shared-types/teleport.js';
+import { serverLogEvent } from '../debug/ServerEventLog.js';
 
 export type { TeleportRoom, HandedOffHull, RiderBatch } from './teleportRoom.js';
 
@@ -32,6 +41,21 @@ export interface PairRequest {
 export const PAIR_REQUEST_TTL_MS = 10 * 60_000;
 
 /** Moves a director-owned NPC bot between sectors (a director registers one). */
+/** A teleporter in a cold sector: what pairing and listings need. */
+export interface ColdTeleporter {
+  uid: string;
+  kind: StructureRecord['kind'];
+  owner: string;
+  isConstructed: boolean;
+}
+
+/** One of an owner's teleporters, in a live or a cold sector. */
+export interface TeleporterRef {
+  sectorKey: string;
+  uid: string;
+  kind: StructureRecord['kind'];
+}
+
 export type BotMover = (botId: string, fromSector: string, toSector: string, x: number, y: number) => boolean;
 
 export class TeleportBroker {
@@ -40,6 +64,52 @@ export class TeleportBroker {
   private readonly rooms = getSectorRooms().view((key) => !isSealedSectorKey(key));
   private readonly movers: BotMover[] = [];
   private readonly requests = new Map<string, PairRequest>();
+  /** Cold galaxy sectors' teleporters, by sector key. */
+  private readonly cold = new Map<string, ColdTeleporter[]>();
+
+  constructor() {
+    getSectorRooms().onAdd((key) => { this.cold.delete(key); });
+    getSectorRooms().onRemove((key, room) => { this.recordCold(key, room.teleportRoom); });
+  }
+
+  /** A galaxy room leaves: keep its teleporters (cold sectors C7). */
+  private recordCold(key: string, room: TeleportRoom): void {
+    if (isSealedSectorKey(key) || !getSector(key)) return;
+    const out: ColdTeleporter[] = [];
+    for (const r of room.structures()) {
+      if (r.uid === undefined || !isTeleporterKind(r.kind)) continue;
+      out.push({ uid: r.uid, kind: r.kind, owner: r.owner, isConstructed: r.isConstructed });
+    }
+    if (out.length > 0) this.cold.set(key, out);
+  }
+
+  /** A teleporter in a sector that is cold right now, if known. */
+  coldTeleporter(sectorKey: string, uid: string): ColdTeleporter | null {
+    if (this.rooms.has(sectorKey)) return null;
+    return this.cold.get(sectorKey)?.find((t) => t.uid === uid) ?? null;
+  }
+
+  /** Build a cold galaxy sector's room (on use; never for a sealed or
+   *  non-galaxy key). Returns at once; the room joins the list when built. */
+  warm(sectorKey: string): void {
+    if (this.rooms.has(sectorKey) || isSealedSectorKey(sectorKey) || !getSector(sectorKey)) return;
+    liveRoomListing(`galaxy-${sectorKey}`).catch((err: unknown) => {
+      serverLogEvent('cold_warm_failed', { sectorKey, err: String(err) });
+    });
+  }
+
+  /** A partner teleporter, building its cold sector first when needed. */
+  async findOrWarm(sectorKey: string, uid: string): Promise<{ room: TeleportRoom; rec: StructureRecord } | null> {
+    const now = this.find(sectorKey, uid);
+    if (now !== null || this.coldTeleporter(sectorKey, uid) === null) return now;
+    try {
+      await liveRoomListing(`galaxy-${sectorKey}`);
+    } catch (err) {
+      serverLogEvent('cold_warm_failed', { sectorKey, err: String(err) });
+      return null;
+    }
+    return this.find(sectorKey, uid);
+  }
 
   room(sectorKey: string): TeleportRoom | null {
     return this.rooms.get(sectorKey)?.teleportRoom ?? null;
@@ -53,11 +123,16 @@ export class TeleportBroker {
     return rec ? { room, rec } : null;
   }
 
-  /** Every built teleporter the owner has, in every registered sector. */
-  ownTeleporters(owner: string): Array<{ sectorKey: string; rec: StructureRecord }> {
-    const out: Array<{ sectorKey: string; rec: StructureRecord }> = [];
+  /** Every built teleporter the owner has, in every registered sector and
+   *  every cold one. */
+  ownTeleporters(owner: string): TeleporterRef[] {
+    const out: TeleporterRef[] = [];
     for (const [sectorKey, { teleportRoom: room }] of this.rooms) {
-      for (const rec of room.ownTeleporters(owner)) out.push({ sectorKey, rec });
+      for (const rec of room.ownTeleporters(owner)) if (rec.uid !== undefined) out.push({ sectorKey, uid: rec.uid, kind: rec.kind });
+    }
+    for (const [sectorKey, list] of this.cold) {
+      if (this.rooms.has(sectorKey)) continue;
+      for (const t of list) if (t.owner === owner && t.isConstructed) out.push({ sectorKey, uid: t.uid, kind: t.kind });
     }
     return out;
   }
@@ -94,6 +169,7 @@ export class TeleportBroker {
   clear(): void {
     this.movers.length = 0;
     this.requests.clear();
+    this.cold.clear();
   }
 }
 

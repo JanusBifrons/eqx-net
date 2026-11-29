@@ -43,6 +43,7 @@ import { SHIP_MAX_HEALTH } from '../../core/combat/Weapons.js';
 import { getIncomingPlayerSink } from '../livingworld/incomingPlayerSink.js';
 import { issueTransitIdentity } from '../identity/TransitIdentityTokens.js';
 import { gameClock, type GameTimer } from '../time/gameTime.js';
+import { liveRoomListing } from '../rooms/sectorWarmup.js';
 import type { GameClock } from '../../core/clock/GameClock.js';
 
 /**
@@ -195,11 +196,9 @@ const FLEET_WARP_MAX_IDS = 64;
 /** The incoming banner's label for a fleet: "3 × ships warping in". */
 const FLEET_INCOMING_LABEL = 'ship';
 
-const defaultReserveByName: ReserveByName = async (roomName, options) => {
-  const rooms = await matchMaker.query({ name: roomName });
-  if (rooms.length === 0) throw new Error(`no live room named ${roomName}`);
-  return matchMaker.reserveSeatFor(rooms[0]!, options);
-};
+/** Cold sectors C7: a warp into a cold sector builds its room first. */
+const defaultReserveByName: ReserveByName = async (roomName, options) =>
+  matchMaker.reserveSeatFor(await liveRoomListing(roomName), options);
 
 export class TransitOrchestrator {
   /** Keyed by playerId for a pilot warp, `fleet:<commander>:<n>` for a fleet
