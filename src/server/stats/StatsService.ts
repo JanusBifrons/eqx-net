@@ -60,3 +60,14 @@ export function saveSnapshot(sectorId: string, state: object): void {
     ts: Date.now(),
   });
 }
+
+/** Cold sectors C6 — `saveSnapshot` that resolves once the row is on disk,
+ *  after every write queued before it (the sink's awaitable ordering). */
+export function saveSnapshotLanded(sectorId: string, state: object): Promise<unknown> {
+  return persistence.enqueueCriticalAwaitable({
+    type: 'SNAPSHOT',
+    sectorId,
+    payloadJson: JSON.stringify(state),
+    ts: Date.now(),
+  });
+}
