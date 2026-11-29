@@ -9,13 +9,13 @@ import { PREBUILT_ADOPT_OWNER } from './scenarioLayouts.js';
  *  only s4), laid by the base generator round sol-prime's centre clearing
  *  (r 7500, the one clearing the fenced deck fits; no rock inside): the
  *  Capital, a Shipyard building an Interceptor, a Refinery, a Cargo Bay, a
- *  powered Teleporter pair (paired at seed) and twelve Solars inside the
- *  shield fence (its pylons draw most of the power: 1490 made for 1430 used),
+ *  powered Teleporter pair (paired at seed) and thirteen Solars inside the
+ *  shield fence (its 60 pylons draw most of the power: 1610 made for 1580 used),
  *  with the Turret on a bastion outside it. An Ancients' gate stands past the
  *  fence. The first joiner adopts the base (not the gate: the Ancients own it). */
 export const BASE_LOOP_PREBUILT = [
   { kind: 'capital' },
-  ...Array.from({ length: 12 }, () => ({ kind: 'solar' }) as const),
+  ...Array.from({ length: 13 }, () => ({ kind: 'solar' }) as const),
   { kind: 'shipyard', recipe: 'build_interceptor' },
   { kind: 'refinery' }, { kind: 'cargo_bay' }, { kind: 'turret' },
   { kind: 'shield_gate' }, { kind: 'teleporter' }, { kind: 'teleporter' },
@@ -27,7 +27,7 @@ export const BASE_LOOP_OPTS = {
   prebuiltStructuresOwner: PREBUILT_ADOPT_OWNER,
   prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,
   pairTeleporters: true,
-  /** The Ancients' gate south-west, past the fence and inside the clearing
+  /** The Ancients' gate west, past the fence and inside the clearing
    *  (its own seeder, `seedAlienGates`; `baseLoopLayout.test.ts`). */
-  testAlienGate: { x: -3100, y: -5370, neighbour: 'vega-reach' },
+  testAlienGate: { x: -6000, y: 500, neighbour: 'vega-reach' },
 };

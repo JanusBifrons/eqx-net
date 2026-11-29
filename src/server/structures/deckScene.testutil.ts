@@ -71,3 +71,26 @@ export function layDeckBase(
   });
   return { capital, anchors };
 }
+
+/**
+ * Outer hex `n` of plate (i, j) with no structure standing within `clear` of
+ * its centre, the free hexes ordered furthest from the world origin first (so
+ * the first ones face away from a Capital on plate (0, 0)). For tests on a
+ * seeded deck room (`DECK_TEST_OPTS`: the Capital on (0, 0), a connector
+ * anchoring (-1, 0)). Throws when there are not enough free hexes.
+ */
+export function freeOuterHex(
+  registry: Pick<StructureRegistry, 'all'>, i: number, j: number, n = 0, clear = 600,
+): DeckPoint {
+  const free: DeckPoint[] = [];
+  for (let k = 0; k < HEX_DIRS.length; k++) {
+    const p = deckSpot(i, j, k);
+    let taken = false;
+    for (const s of registry.all()) if (Math.hypot(s.x - p.x, s.y - p.y) < clear) { taken = true; break; }
+    if (!taken) free.push(p);
+  }
+  free.sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y));
+  const p = free[n];
+  if (!p) throw new Error(`deckScene: plate (${i}, ${j}) has no free outer hex ${n}`);
+  return p;
+}

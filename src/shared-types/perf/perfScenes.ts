@@ -261,7 +261,7 @@ export const PERF_SCENES: readonly PerfScene[] = [
   {
     // Plan step 4I: the Sunday base loop on a phone. The pilot's own base
     // (adopted on join), a fenced deck base in sol-prime's centre clearing
-    // (deck only s4): Capital, 12 Solars, a Shipyard building an Interceptor
+    // (deck only s4): Capital, 13 Solars, a Shipyard building an Interceptor
     // (40 s cycle, so the build animates the whole window), Refinery, Cargo
     // Bay, the shield fence with its wall up and the Turret on a bastion; a
     // Mining Skiff and two Interceptors of the pilot's parked inside the fence.
@@ -273,15 +273,15 @@ export const PERF_SCENES: readonly PerfScene[] = [
     room: {
       droneCount: 0, asteroidConfig: [], sectorFeatures: [],
       sceneScript: [
-        { atMs: 0, action: 'fleet', tag: 'skiff', kind: 'mining-skiff', count: 1, x: -1500, y: -3250, stance: 'holdFire' },
-        { atMs: 0, action: 'fleet', tag: 'wing', kind: 'interceptor', count: 2, x: -1250, y: -4000, spread: 150, stance: 'holdFire' },
+        { atMs: 0, action: 'fleet', tag: 'skiff', kind: 'mining-skiff', count: 1, x: -1500, y: -2250, stance: 'holdFire' },
+        { atMs: 0, action: 'fleet', tag: 'wing', kind: 'interceptor', count: 2, x: -250, y: -3750, spread: 150, stance: 'holdFire' },
         { atMs: 30_000, action: 'end' },
       ],
     },
     prebuiltLayout: 'base-loop',
     galaxyField: 'sol-prime',
     spawn: { x: -1250, y: -2750 },
-    camera: { x: -3000, y: -2785, zoom: 0.125 },
+    camera: { x: -3000, y: -1600, zoom: 0.125 },
     durationMs: 30_000,
     minSwarm: 14,
   },
