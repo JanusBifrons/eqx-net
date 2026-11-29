@@ -70,13 +70,18 @@ describe('minimum cable length', () => {
     const con = eastOf(solar, 10);
     expect(edgeDistance(solar, con)).toBeLessThan(MIN_CABLE_LENGTH);
     expect(canConnect(solar, con, NONE, map(solar, con), undefined, pick)).toEqual({ ok: false, reason: 'too-short' });
-    // The same for two connectors side by side and a connector off a capital.
+    // The same for two connectors side by side.
     const a = real('a', 'connector', 0, 0);
     const b = eastOf(a, 10);
     expect(canConnect(a, b, NONE, map(a, b), undefined, pick)).toEqual({ ok: false, reason: 'too-short' });
+    // A connector off a capital is refused too, but out of reach first: the
+    // capital's studs sit in its core, ~1600 u inside its footprint box, so
+    // nothing just outside the box is within cable range of any stud (on a
+    // deck the capital links by deck links instead, which have no range).
     const cap = real('k', 'capital', 0, 0);
     const c = eastOf(cap, 30);
-    expect(canConnect(cap, c, NONE, map(cap, c), undefined, pick)).toEqual({ ok: false, reason: 'too-short' });
+    expect(edgeDistance(cap, c)).toBeLessThan(MIN_CABLE_LENGTH);
+    expect(canConnect(cap, c, NONE, map(cap, c), undefined, pick)).toEqual({ ok: false, reason: 'out-of-range' });
   });
 
   it('diagonal neighbours: the box gap counts, wherever the studs are', () => {

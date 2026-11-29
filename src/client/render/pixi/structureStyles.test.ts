@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildStructureVisual } from './structureVisuals.js';
 import { parseStructureStyle, STRUCTURE_STYLE_IDS, STRUCTURE_STYLES, structureStyleDrawer } from './structureStyles.js';
-import { artFramePx, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
+import { artFramePx, artFramesPx, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
 import { bakeKey, type BakeJob } from '../art/bake.js';
 import { DEFAULT_STRUCT_STYLE, readStructStyle } from '../art/artMode.js';
 import { forgeStructure, MAT, type Fields } from '../art/fields.js';
@@ -75,6 +75,7 @@ describe('restyle=current is byte-identical to today', () => {
         jobs.push(job);
         return { key: bakeKey(job), job, rig: undefined as never, state: 'pending', ship: null, struct: null } as ArtHandle;
       },
+      prioritize: () => undefined,
     } as unknown as ArtService;
     const actx: ShipArtCtx = { art, handles: new Map(), sunAz: 0 };
     structHandleFor(actx, 'k', 'capital', 0);
@@ -134,7 +135,7 @@ describe('style C (shipyard brutalist, 1f)', () => {
   });
   it('bake key differs from today and from style A', () => {
     const job: BakeJob = { type: 'struct', id: 'capital', seed: 1, rot: 0 };
-    expect(bakeKey({ ...job, style: 'c' })).toBe('m:capital:1::Sc');
+    expect(bakeKey({ ...job, style: 'c' })).toBe('m:capital:1::Sc.f1'); // the live fortress's kind version
     expect(bakeKey({ ...job, style: 'c' })).not.toBe(bakeKey(job));
     expect(bakeKey({ ...job, style: 'c' })).not.toBe(bakeKey({ ...job, style: 'a' }));
   });
@@ -147,8 +148,10 @@ describe('style C (shipyard brutalist, 1f)', () => {
       expect(v.rects, id).toEqual([]);
       expect(v.polys, id).not.toEqual(a.polys);
       const out = artFramePx(id, 'c');
-      for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
-      for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
+      // Each poly fits the art frame or one solid part (the Shipyard's wedges).
+      const frames = artFramesPx(id, 'c');
+      for (const p of v.polys!) expect(frames.some((f) => p.pts.every(([x, y]) => polyEdgeDist(f, x, y) > -0.5)), `${id} ${p.pts.join(' ')}`).toBe(true);
+      for (const l of v.lights) expect(frames.some((f) => insidePoly(f, l.x, l.y)), id).toBe(true);
       for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
       // The Ancients' gate is nobody's plating: no livery bands (nor is the road's paving).
       if (id === 'alien_gate' || id === 'road') expect(v.bands!.length, id).toBe(0);

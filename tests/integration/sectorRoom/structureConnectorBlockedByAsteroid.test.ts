@@ -1,38 +1,36 @@
 /**
- * Structures follow-ups, Item D — connectors must NOT auto-connect THROUGH an
- * asteroid. The core `canConnect` LOS rule only tested OTHER structures' AABBs;
- * asteroids (swarm kind=0) were invisible to it, so a freshly-placed structure
- * auto-wired straight through a rock. This locks the server-level WIRING: the
- * `SectorRoom` `getObstacles` hook threads the live asteroid poses (read from the
- * SAB) into `autoConnectStructure → canConnect`, so an asteroid on the connecting
- * segment blocks the auto-connection (the structure stays unpowered until the
- * player bridges around the rock — no placement rejection).
+ * Base platforms — a deck link between neighbouring plate anchors ignores a
+ * rock between them. Every room is a deck room: the Capital fills plate
+ * (0, 0) and a connector at the centre of plate (1, 0) anchors that plate; the
+ * two anchors join by a deck link, which skips range and line of sight
+ * (`canConnect` with `deck`, src/core/structures/Grid.ts). A rock spawned
+ * AFTER placement on the straight line between them neither cuts the link nor
+ * stops it re-forming on a manual reconnect.
+ *
+ * A rock blocking a NORMAL (non-deck) cable is covered by the unit test
+ * "canConnect: an asteroid on the connecting segment ⇒ blocked" in
+ * src/core/structures/Grid.test.ts.
  *
  * Drives the full production path: `place_structure` message → owner resolve →
- * `StructurePlacementSubsystem.place` → `autoConnectStructure(registry, id,
- * getObstacles())`. `spawnTestAsteroid` (an `_internals` seam) seeds the rock and
- * `spawnOne` writes its SAB pose synchronously at spawn, so `getObstacles` sees
- * it immediately.
- *
- * Cables are socket-to-socket curves (structure restyle 0d): `canConnect` tries
- * every facing plug pair in reach and takes the first whose curve misses every
- * rock, so a small rock between the two is legitimately bent around. The rock
- * here is big enough that EVERY plug pair's curve hits it; the test asserts that
- * with the core `canConnect` against the room's live obstacles (and that the
- * same pair links with no rocks), so the geometry can't silently stop blocking.
+ * deck snap → `StructurePlacementSubsystem.place` → auto-connect; then
+ * `reconnectStructure` (the grid's manual reconnect) against the room's live
+ * obstacles. `spawnTestAsteroid` writes the rock's SAB pose at spawn, so the
+ * room's obstacles see it at once.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
-import { canConnect, type GridObstacle } from '../../../src/core/structures/Grid.js';
+import { canConnect, segmentHitsObstacle, type GridObstacle } from '../../../src/core/structures/Grid.js';
 import { buildGridNodes } from '../../../src/server/structures/structureGridView.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
 
-/** The room's live connection obstacles (the same list `getObstacles` hands
- *  `autoConnectStructure`). */
+/** The room's live connection obstacles (the list the grid hands `canConnect`). */
 function liveRocks(h: SectorTestHarness): GridObstacle[] {
   return (h.getServerRoom() as unknown as { obstacles: { rocks(): GridObstacle[] } }).obstacles.rocks();
 }
 
-describe('SectorRoom integration — connector blocked by asteroid (Item D)', () => {
+const CAPITAL = deckSpot(0, 0), ANCHOR = deckSpot(1, 0);
+
+describe('SectorRoom integration — deck link ignores a rock between plate anchors', () => {
   let harness: SectorTestHarness;
   afterEach(async () => { if (harness) await harness.cleanup(); });
 
@@ -54,53 +52,38 @@ describe('SectorRoom integration — connector blocked by asteroid (Item D)', ()
     throw new Error(`place_structure(${kind}) never landed in the registry`);
   }
 
-  it('an asteroid ON the connecting segment blocks the auto-connection', async () => {
-    // Clean scene (no ambient ASTEROIDS field) so only the rock we seed below
-    // exists — otherwise a default rock could land on the segment and confound.
+  it('a rock spawned between the Capital and a plate (1, 0) connector does not stop their deck link', async () => {
+    // Clean scene (no ambient field) so only the rock seeded below exists.
     harness = await bootSectorTestServer({ droneCount: 0, asteroidConfig: [] });
-    // Placement only needs `sessionToPlayer` (populated on join) — the ship
-    // doesn't have to be active. `connectAs` avoids the client_ready handshake.
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    // A big rock fills the gap between the Capital's east face (x = -120) and
-    // the connector at (400,0), wide enough that no plug pair's curve gets round it.
-    expect(internals.spawnTestAsteroid('blocker-rock', 130, 0, 200)).toBe(true);
+    const capId = await placeAndWait(room, 'capital', CAPITAL.x, CAPITAL.y);
+    const conId = await placeAndWait(room, 'connector', ANCHOR.x, ANCHOR.y);
+    expect(internals.structureRegistry.hasConnection(capId, conId), 'the anchors link on placement').toBe(true);
 
-    // Capital at (-400,0), connector at (400,0): in cable reach, and
-    // Capital↔Connector is legal under capital-only, so absent the rock they
-    // WOULD auto-connect. The rock is on the way, so line of sight — not the
-    // range gate — is what blocks here.
-    const capId = await placeAndWait(room, 'capital', -400, 0);
-    const conId = await placeAndWait(room, 'connector', 400, 0);
+    // A rock three quarters of the way from the Capital's centre to the
+    // connector's: past the ring fortress's edge, short of the connector.
+    const rx = CAPITAL.x + (ANCHOR.x - CAPITAL.x) * 0.75, ry = CAPITAL.y + (ANCHOR.y - CAPITAL.y) * 0.75;
+    expect(internals.spawnTestAsteroid('between-rock', rx, ry, 200)).toBe(true);
+    const rocks = liveRocks(harness);
+    expect(rocks.length).toBe(1);
+    expect(segmentHitsObstacle(CAPITAL.x, CAPITAL.y, ANCHOR.x, ANCHOR.y, rocks[0]!), 'the rock is on the line between them').toBe(true);
 
-    // Precondition (core rule): with no rocks the pair links; with the live rock
-    // every plug pair's cable is blocked.
+    // Core rule against the room's live rock: the deck link is fine; the same
+    // pair as an ordinary cable is refused.
     const nodes = buildGridNodes(internals.structureRegistry);
     const cap = nodes.get(capId)!, con = nodes.get(conId)!;
-    expect(canConnect(cap, con, new Map(), nodes, []), 'the pair links in open space').toEqual({ ok: true });
-    expect(canConnect(cap, con, new Map(), nodes, liveRocks(harness)), 'the rock blocks every plug pair')
-      .toEqual({ ok: false, reason: 'blocked' });
+    expect(canConnect(cap, con, new Map(), nodes, rocks, undefined, undefined, true), 'the deck link ignores the rock').toEqual({ ok: true });
+    expect(canConnect(cap, con, new Map(), nodes, rocks).ok, 'not as an ordinary cable').toBe(false);
 
-    // The connector must NOT have auto-wired to the capital through the rock.
-    expect(internals.structureRegistry.hasConnection(capId, conId)).toBe(false);
-    expect(internals.structureRegistry.connectionCount(conId)).toBe(0);
-  }, 25_000);
-
-  it('positive control: with the asteroid OFF the segment the connection forms', async () => {
-    // Clean scene (no ambient ASTEROIDS field) so only the rock we seed below
-    // exists — otherwise a default rock could land on the segment and confound.
-    harness = await bootSectorTestServer({ droneCount: 0, asteroidConfig: [] });
-    const room = await harness.connectAs('player-2');
-    const internals = harness.getServerRoom()!._internals;
-
-    // Same geometry and rock, but the rock is well off the way (900 u north).
-    expect(internals.spawnTestAsteroid('side-rock', 130, 900, 200)).toBe(true);
-
-    const capId = await placeAndWait(room, 'capital', -400, 0);
-    const conId = await placeAndWait(room, 'connector', 400, 0);
-
+    // The link survives the grid pulse, and re-forms past the rock on a
+    // manual reconnect after it is cut.
+    for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.hasConnection(capId, conId)).toBe(true);
-    expect(internals.structureRegistry.connectionCount(conId)).toBe(1);
+    for (const c of [...internals.structureRegistry.connectionsOf(conId)]) internals.structureRegistry.removeConnection(c);
+    expect(internals.structureRegistry.connectionCount(conId)).toBe(0);
+    expect(internals.reconnectStructure(conId)).toBe(true);
+    expect(internals.structureRegistry.hasConnection(capId, conId), 'the deck link re-forms past the rock').toBe(true);
   }, 25_000);
 });

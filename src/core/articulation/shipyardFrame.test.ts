@@ -20,6 +20,7 @@ const KINDS = SHIP_KINDS as Readonly<Record<string, { readonly radius: number; r
 
 const JOINTS: Readonly<Record<string, number>> = {
   keel: JOINT_HINGE,
+  'bay-gauge': JOINT_HINGE,
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`light-${i}`, JOINT_LIFT])),
   ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((j) => [`hull-${j}`, JOINT_LIFT])),
   ...Object.fromEntries(SHIPYARD_FIT_STAGES.map((s) => [`fit-${s}`, JOINT_LIFT])),

@@ -1,8 +1,9 @@
 /**
  * A0 — core structure-grid cost at base scale (plan soft-leaping-truffle v2).
  *
- * Runs the zone-pure Grid over the rule-valid scale lattice (citadel-size
- * ≈ 448 structures, sector-max ≈ 864) to measure the parts of the 1 Hz grid
+ * Runs the zone-pure Grid over the rule-valid scale base (one fenced deck
+ * base, `structureLattice.ts`: citadel-size 270 buildings ≈ 442 structures,
+ * sector-max 600 ≈ 851) to measure the parts of the 1 Hz grid
  * pulse that scale with N:
  *  - `Grid.rebuild` (connected components; runs on every topology change);
  *  - an UNCACHED `Grid.route` capital → farthest node (A* with the linear
@@ -50,17 +51,18 @@ function build(n: number): Built {
     (adj.get(c.aId) ?? adj.set(c.aId, []).get(c.aId)!).push(c);
     (adj.get(c.bId) ?? adj.set(c.bId, []).get(c.bId)!).push(c);
   }
-  // Farthest node from the capital (route worst case).
+  // Farthest cabled node from the capital (route worst case; a road has no cable).
   let far = 's0', best = 0;
   for (const nd of nodes.values()) {
+    if (!adj.has(nd.id)) continue;
     const d = Math.hypot(nd.x, nd.y);
     if (d > best) { best = d; far = nd.id; }
   }
   return { nodes, adj, far };
 }
 
-const citadel = build(400);
-const sectorMax = build(800);
+const citadel = build(270);
+const sectorMax = build(600);
 
 function suite(label: string, b: Built): void {
   describe(`structure grid — ${label} (${b.nodes.size} structures)`, () => {

@@ -87,6 +87,7 @@ function stubSvc(asked: unknown[][]): ArtService {
   return {
     ship: (...a: unknown[]) => { asked.push(['ship', ...a]); return { job: { type: 'ship', id: a[0] }, state: 'queued', ship: null, struct: null } as unknown as ArtHandle; },
     struct: (...a: unknown[]) => { asked.push(['struct', ...a]); return { job: { type: 'struct', id: a[0], rot: a[2], lit: false, style: a[7] }, state: 'queued', ship: null, struct: null } as unknown as ArtHandle; },
+    prioritize: () => undefined,
   } as unknown as ArtService;
 }
 
@@ -117,6 +118,7 @@ describe('wreckPieceArtHandle: the art by the wreck\'s source', () => {
           }
           return h;
         },
+        prioritize: () => undefined,
       } as unknown as ArtService;
       const a = actx(svc);
       const angle = q * (Math.PI / 2); // the structure's (and its pieces' death pose) swarm angle

@@ -4,8 +4,8 @@
  * storage and pays its owner taxes into their WALLET (never a hold); without
  * consumer goods it starves, pays nothing, and clients see why (#16).
  *
- * Layout: Capital (0,0) → Connector (0,-380) → Habitat (0,-650); a Cargo Bay
- * (-450,-350) is the base's storage.
+ * Layout: a Capital, a Habitat Module and a Cargo Bay laid on the hex deck by
+ * the base generator (`prebuiltPoses`); the Cargo Bay is the base's storage.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -13,8 +13,11 @@ import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { PROD_STATE } from '../../../src/shared-types/production.js';
 import { RECIPES, recipeCredits } from '../../../src/shared-types/recipes.js';
 import { getWallet } from '../../../src/server/db/PersistenceWorker.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 
 const OWNER = '6a7e0000-0000-4000-8000-0000000000d3';
+/** The base, laid on the deck by the base generator (plates and links come with it). */
+const POSES = prebuiltPoses([{ kind: 'capital' }, { kind: 'habitat_module' }, { kind: 'cargo_bay' }]);
 
 describe('SectorRoom integration — station taxes (D3)', () => {
   let harness: SectorTestHarness;
@@ -28,12 +31,7 @@ describe('SectorRoom integration — station taxes (D3)', () => {
       droneCount: 0,
       testMode: true,
       asteroidConfig: [],
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0 },
-        { kind: 'connector', x: 0, y: -380 },
-        { kind: 'habitat_module', x: 0, y: -650 },
-        { kind: 'cargo_bay', x: -450, y: -350 },
-      ],
+      prebuiltStructures: POSES,
       prebuiltStructuresOwner: OWNER,
       defaultSpawnX: 0,
       defaultSpawnY: -1500,

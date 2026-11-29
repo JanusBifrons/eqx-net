@@ -24,7 +24,7 @@ describe('BuildSidebarHost: placing ends with a building still planned', () => {
     render(<BuildSidebarHost />);
     act(() => useUIStore.getState().setPlacementKind('solar'));
     act(() => {
-      addPlannedPlacement('solar', 0, 0, 0, false, false);
+      addPlannedPlacement('solar', 0, 0, 0, false);
       useUIStore.getState().setPlacementKind(null); // place-once: Place plans it and ends placing
     });
     expect(panelOpen()).toBe(false);

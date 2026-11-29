@@ -19,7 +19,7 @@ const SHIP_Y = 200;
 
 async function replayMs(limit: number): Promise<{ median: number; p95: number; bodies: number }> {
   const w = await PhysicsWorld.create();
-  const lat = buildStructureLattice({ n: 400, seed: 7, fence: true });
+  const lat = buildStructureLattice({ n: 270, seed: 7, fence: true });
   let bodies = 0;
   lat.placements.forEach((p, i) => {
     const r = getStructureKind(p.kind).radius;

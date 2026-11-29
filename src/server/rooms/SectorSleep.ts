@@ -15,7 +15,9 @@
  * A room with any connected client never sleeps (a pending-join hull is not
  * yet "present" to `playerCount()`, and its activation runs in `update()`).
  * The sector snapshot is saved on the way down, because the tick-counted
- * 60 s save does not run while asleep.
+ * 60 s save does not run while asleep, and again every `SLEEP_RESAVE_MS` of
+ * real time while it sleeps: a save older than 24 h is thrown away on boot
+ * (`SNAPSHOT_STALENESS_MS`), which would wipe a long-sleeping sector.
  */
 import type { GameTimer } from '../../core/clock/GameClock.js';
 import type { WorkerCmd as WorkerCommand } from './PhysicsWorkerProxy.js';
@@ -25,6 +27,9 @@ export function isSectorSleepEnabled(env: NodeJS.ProcessEnv = process.env): bool
   const v = env['EQX_SECTOR_SLEEP'];
   return v !== '0' && v !== 'false';
 }
+
+/** Real time between saves while asleep (well inside the 24 h staleness cut). */
+export const SLEEP_RESAVE_MS = 6 * 60 * 60 * 1000;
 
 export interface SectorSleepDeps {
   /** Join / leave the shared room tick pump. */
@@ -37,6 +42,8 @@ export interface SectorSleepDeps {
   canSleep(): boolean;
   /** Save the sector snapshot (galaxy rooms only). */
   persist(): void;
+  /** A real-time repeating timer (the asleep re-save). */
+  everyRealMs(ms: number, fn: () => void): GameTimer;
   /** The room's game clock (`gameClock.now()`). */
   gameNow(): number;
   /** Woken after `sleptGameMs` of game time asleep: owe the missed work (S4). */
@@ -91,6 +98,7 @@ const RESUME: WorkerCommand = { type: 'SET_PAUSED', paused: false };
 
 export class SectorSleep {
   private timers: readonly GameTimer[] = [];
+  private resave: GameTimer | null = null;
   private asleep = false;
   private disposed = false;
   private sleptAtGameMs = 0;
@@ -114,6 +122,7 @@ export class SectorSleep {
     this.cancelTimers();
     this.deps.post(PAUSE);
     this.sleptAtGameMs = this.deps.gameNow();
+    this.resave = this.deps.everyRealMs(SLEEP_RESAVE_MS, () => this.deps.persist());
     this.asleep = true;
     return true;
   }
@@ -122,6 +131,7 @@ export class SectorSleep {
   wake(): void {
     if (!this.asleep || this.disposed) return;
     this.asleep = false;
+    this.cancelResave();
     this.deps.post(RESUME);
     this.timers = this.deps.armTimers();
     this.deps.startTicks();
@@ -130,8 +140,14 @@ export class SectorSleep {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelResave();
     this.cancelTimers();
     this.deps.stopTicks();
+  }
+
+  private cancelResave(): void {
+    this.resave?.cancel();
+    this.resave = null;
   }
 
   private cancelTimers(): void {
