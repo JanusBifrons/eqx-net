@@ -34,7 +34,7 @@ describe('SectorRoom integration — Shipyard builds from the starter skiff copy
         { kind: 'connector', x: 0, y: -380 },
         { kind: 'connector', x: 450, y: -350 },
         { kind: 'reactor', x: 650, y: 50 },
-        { kind: 'shipyard', x: 0, y: -790 },
+        { kind: 'shipyard', x: 0, y: -1000 },
       ],
       prebuiltStructuresOwner: owner,
       defaultSpawnX: 0,
