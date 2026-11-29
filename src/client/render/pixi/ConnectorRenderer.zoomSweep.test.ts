@@ -77,8 +77,9 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
     const r = new ConnectorRenderer();
     const view = new Float64Array(4);
     r.viewBounds = view;
-    // Looking at one corner of the base, zoomed in (viewHalf 512).
-    const cx = -3800, cy = -3800;
+    // Looking at the lower-left rows of the base, zoomed in (viewHalf 512).
+    // (The lattice spreads wider since the Solar went 1000×880.)
+    const cx = -3840, cy = -2560;
     for (let i = 0; i <= 20; i++) r.update(m, phoneView(view, cx, cy, 512 * Math.pow(1.5, i / 20)), i * 16);
     const vb = view;
     const pad = 900; // a status bar / bolt sits just above its structure
@@ -95,6 +96,7 @@ describe('ConnectorRenderer zoom sweep (perf/connector-zoom-rebuild)', () => {
         if (p.action === 'moveTo' && (next === 'rect' || next === 'roundRect' || next === 'circle')) continue;
         const x = p.data[0], y = p.data[1];
         if (typeof x !== 'number' || typeof y !== 'number') continue;
+        if (p.action === 'moveTo' && x === 0 && y === 0) continue; // the empty pen start a fresh path opens with (no point is drawn there)
         total++;
         if (x < vb[0]! - pad || x > vb[2]! + pad || y < vb[1]! - pad || y > vb[3]! + pad) outside++;
       }

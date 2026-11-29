@@ -8,7 +8,7 @@ import type { Logger } from 'pino';
 import { SectorPersistence, type PersistableStructure } from './SectorPersistence.js';
 import type { SectorSnapshotPayload, SectorSnapshotStructure } from './SectorSnapshot.js';
 import { STRUCTURE_KIND_CATALOGUE_VERSION } from '../../shared-types/structureKinds.js';
-import { migrateStructureRows } from './structureKindWipes.js';
+import { migrateStructureRows, STRUCTURE_KIND_WIPES } from './structureKindWipes.js';
 
 const logger = { info: () => undefined, warn: () => undefined } as unknown as Logger;
 const LIVE = STRUCTURE_KIND_CATALOGUE_VERSION;
@@ -91,5 +91,13 @@ describe('structure-kind wipe flag (job 4H)', () => {
     expect(migrateStructureRows(rows, undefined, 6, { 6: [] }).kept).toEqual([]);
     expect(migrateStructureRows(rows, 7, 6, {}).kept).toEqual([]);
     expect(migrateStructureRows(rows, 6, 6, {}).kept).toEqual(rows);
+  });
+});
+
+describe('structure-kind wipe table has no gaps', () => {
+  it('every catalogue version from 17 up to the live one has a row, so an older save never loses every building', () => {
+    const missing: number[] = [];
+    for (let v = 17; v <= LIVE; v++) if (STRUCTURE_KIND_WIPES[v] === undefined) missing.push(v);
+    expect(missing).toEqual([]);
   });
 });

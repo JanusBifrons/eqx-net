@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CraneBays, type CraneBayHost } from './craneBays.js';
-import { DOCK_SETTLE_TICKS, FREIGHT_DOCK_BAY, type CraneBay } from '../../../core/articulation/rigCatalogue.js';
+import { DOCK_SETTLE_TICKS, FREIGHT_DOCK_BAY, craneArmOfClip, type CraneBay } from '../../../core/articulation/rigCatalogue.js';
 import { shipHullDistance } from '../../../core/combat/shipHitShape.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
 import type { Hold } from '../../../shared-types/goods.js';
@@ -55,16 +55,19 @@ function serve(bay: CraneBay, kindId: string, lx: number, ly: number, la: number
 
 describe('crane bay grip: the clamp holds the hull edge, never the ship centre', () => {
   const cases: Array<[string, CraneBay, number, number]> = [
-    ['freight dock', FREIGHT_DOCK_BAY, FREIGHT_DOCK_BAY.cx + 120, FREIGHT_DOCK_BAY.cy + 60],
+    ['freight dock', FREIGHT_DOCK_BAY, FREIGHT_DOCK_BAY.cx + 120, FREIGHT_DOCK_BAY.cy - 60],
   ];
   for (const [name, bay, lx, ly] of cases) {
     for (const kindId of ['scout', 'fighter', 'trader-hauler']) {
       for (const rot of [0, 90]) {
         it(`${name}, ${kindId}, dock turned ${rot}°: the reach target is on the hull edge facing the crane`, () => {
           const { started, ship } = serve(bay, kindId, lx, ly, 0.7, 300, -200, rot);
-          const reach = started.find((s) => s.clipId === 'arm-reach');
+          const reach = started.find((s) => s.clipId?.endsWith('-reach') === true);
           expect(reach?.target).toBeDefined();
           const t = reach!.target!;
+          // The arm that took the job (S8b: two arms; the nearer one reaches).
+          const arm = craneArmOfClip(bay, reach!.clipId!)!;
+          expect(arm.suffix, 'the ship sits on the +x side: the second arm').toBe('-b');
           // Host-frame target back to world.
           const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
           const wx = 300 + t.x * c - t.y * s, wy = -200 + t.x * s + t.y * c;
@@ -72,7 +75,7 @@ describe('crane bay grip: the clamp holds the hull edge, never the ship centre',
           // On the hull (the clamp grips metal) ...
           expect(shipHullDistance(id, false, wx, wy, ship.x, ship.y, ship.angle)).toBeLessThan(0.5);
           // ... at its edge: a step back toward the crane pivot is off the hull.
-          const px = 300 + bay.pivotX * c - bay.pivotY * s, py = -200 + bay.pivotX * s + bay.pivotY * c;
+          const px = 300 + arm.pivotX * c - arm.pivotY * s, py = -200 + arm.pivotX * s + arm.pivotY * c;
           const d = Math.hypot(px - wx, py - wy);
           const bx = wx + ((px - wx) / d) * 2, by = wy + ((py - wy) / d) * 2;
           expect(shipHullDistance(id, false, bx, by, ship.x, ship.y, ship.angle)).toBeGreaterThan(0.5);

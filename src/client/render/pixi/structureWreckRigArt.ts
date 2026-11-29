@@ -27,6 +27,7 @@ import type { ShipArt } from '../art/ArtService.js';
 import { structureTurrets } from '../art/turretLayout.js';
 import { buildTurretGfx, gunLayers } from '../MountVisualManager.js';
 import { StructureRigView } from './structureRigs.js';
+import { structureRigScale } from './structurePartsArt.js';
 import { structureWreckSource } from '../../../core/destruction/wreckSource.js';
 import { pointInRing } from './wreckGlowStrip.js';
 
@@ -58,7 +59,7 @@ export function structureWreckRigArt(
   root.addChild(body);
   let view: StructureRigView | null = null;
   if (rig !== null) {
-    view = new StructureRigView(rig);
+    view = new StructureRigView(rig, structureRigScale(kindId));
     view.running = false; // dead: lit overlays off, spinners hold
     view.update(null, 0, 0, 0, 0, 1, undefined);
     view.over.zIndex = 0; // the game's layer bands mean nothing inside one piece

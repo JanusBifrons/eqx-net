@@ -110,9 +110,24 @@ export {
  *  v14 (structure shapes S4 + S5 + S7): the heavy industry + mining kinds',
  *  the Shipyard's and the teleporter / transit pad's outer hull follows their
  *  option-B parts (S7: the one-hex chamber), so their break-up input changed
- *  (algorithm unchanged). S7b (still v14, unreleased): the Large Teleporter
- *  hull becomes the plate chamber, the same kind of input-only change. */
-export const FRACTURE_ALGO_VERSION = 14;
+ *  (algorithm unchanged).
+ *  v15 (structure shapes A-solar): the Solar's outer hull follows its
+ *  option-B parts, so its break-up input changed (algorithm unchanged).
+ *  v16 (structure shapes A-power): the reactor, battery bank, battery and
+ *  connector outer hulls follow their option-B parts.
+ *  v17 (structure shapes A-heavy): the miner's and reclaimer's parts shrink
+ *  to 0.89, so their break-up input changed (algorithm unchanged).
+ *  v18 (structure shapes S6): the turrets + defence kinds' outer hull follows
+ *  their option-B parts, so their break-up input changed (algorithm unchanged).
+ *  v19 (structure shapes A-freight): the freight dock's outer hull follows its
+ *  option-B parts (island, tubs, crane bases), so its break-up input changed
+ *  (algorithm unchanged).
+ *  v20 (structure shapes A-teleporter): the teleporter's and transit pad's
+ *  outer hull is the hex cut at the corner towers (`endAtTowers`, as their
+ *  walls), so their break-up input changed (algorithm unchanged). S7b
+ *  (still v20, by agreement): the Large Teleporter hull becomes the plate
+ *  chamber, the same kind of input-only change. */
+export const FRACTURE_ALGO_VERSION = 20;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

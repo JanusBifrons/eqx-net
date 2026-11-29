@@ -24,14 +24,35 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   // 17→18 (structure-shapes S9): the Capital lost its crane bay pad; a smaller
   // keep-clear area cannot overlap anything, so nothing is wiped.
   18: [],
+  // 18→19: number skipped (no catalogue change shipped at 19); kept so an
+  // 18 or older save migrates per kind instead of losing every building.
+  19: [],
   // 19→20 (structure shapes S4): the heavy industry + mining footprints follow their option-B parts.
   20: ['miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig'],
   // 20→21 (structure shapes S5): the Shipyard's option-B parts grow its footprint.
   21: ['shipyard'],
+  // 21→22: number skipped (S6 moved to 28 in the structure-shapes rechain);
+  // empty so an older save still migrates per kind.
+  22: [],
   // →23 (structure shapes S7): the one-hex chamber, 800×800 → 1199×1038.
   23: ['teleporter', 'pocket_pad'],
-  // →30 (structure shapes S7b): the plate chamber, 2120×2120 → 3347×3638.
-  30: ['teleporter_large'],
+  // →25 (structure shapes A-solar): the Solar's option-B parts grow its footprint.
+  25: ['solar'],
+  // →26 (structure shapes A-power): the power footprints follow their option-B
+  // parts. Wiping the connector wipes every saved cable network (owner OK).
+  26: ['reactor', 'battery_bank', 'battery', 'connector'],
+  // →27 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89
+  // (deck margin); a smaller footprint cannot overlap anything, so nothing is wiped.
+  27: [],
+  // →28 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
+  28: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
+  // →29 (structure shapes A-freight): the freight dock goes option B (no pad; parts footprint).
+  29: ['freight_dock'],
+  // →30 (structure shapes A-teleporter): radius/box shrink only (walls end at
+  // the towers); a smaller footprint cannot overlap, nothing wiped.
+  30: [],
+  // →31 (structure shapes S7b): the plate chamber, 2120×2120 → 3347×3638.
+  31: ['teleporter_large'],
 });
 
 export interface StructureMigration<T> {

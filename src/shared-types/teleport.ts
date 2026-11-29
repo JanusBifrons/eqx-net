@@ -25,7 +25,7 @@ export {
   FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE,
   flowerFloorHalfWidth, onFlowerFloor, flowerTowerReach, FLOWER_DOOR_LINE,
   HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
-  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, hexTowerReach, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
+  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, hexTowerReach, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
   type PadFloor,
 } from './teleportPadFloor.js';
 

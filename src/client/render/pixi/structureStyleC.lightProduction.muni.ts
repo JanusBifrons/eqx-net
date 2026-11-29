@@ -13,6 +13,8 @@ import {
 } from './structureStyleKit.js';
 import type { BodyStatusHookTable } from './structureSocketNubs.js';
 import { bakeSlits, workGlowStatus, type WorkMark, type WorkSlit } from './structureStyleC.lightProduction.work.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
 
 // ── Munitions works (400×300 chamfer) ──────────────────────────────────────
 
@@ -175,5 +177,6 @@ export const status: BodyStatusHookTable = {
 /** Style C drawers for the two kinds. */
 export const kinds: StyleDrawerTable = {
   munitions_works,
-  reclaimer,
+  // Its live B parts (four grab jaws, bin gauge) round the scaled core.
+  reclaimer: withCoreParts('reclaimer', reclaimer, HEAVY_PARTS.reclaimer!),
 };

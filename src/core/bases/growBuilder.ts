@@ -1,7 +1,7 @@
 /** The base generator's placement checker (`growBase.ts`, step 2: "Lay
  *  out"): every placement passes the real `placementRejection` and every
  *  edge the real `canConnect`, AS the base is built. */
-import { getStructureKind, isConnectorKind, structureHalfExtents, structureSockets, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isConnectorKind, structureFootprintHalf, structureHalfExtents, structureSockets, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { canConnect, type GridNode } from '../structures/Grid.js';
 import { Connection } from '../structures/Connection.js';
 import {
@@ -32,9 +32,11 @@ interface Node extends GridNode {
 // Scratch for the cable socket pick and the curve test (seed-time, but reused
 // all the same: root invariant #14).
 /** How far a bastion moves off its row line when a fence post blocks it,
- *  and the lines tried in order (on the row first). */
+ *  and the lines tried in order (on the row first, then one and two nudges
+ *  either side: tall leaves set rows far apart, so a row line can land on a
+ *  post with a leaf beside the next line too). */
 export const BASTION_NUDGE = 150;
-const BASTION_TRIES = [0, BASTION_NUDGE, -BASTION_NUDGE] as const;
+const BASTION_TRIES = [0, BASTION_NUDGE, -BASTION_NUDGE, 2 * BASTION_NUDGE, -2 * BASTION_NUDGE] as const;
 const CONN_HALF = getStructureKind('connector').footprint.h / 2;
 /** Most centre-to-centre span, less a connector, one relay hop covers (the
  *  spine's and `reachOut`'s step; under the 600 u link range). */
@@ -158,8 +160,8 @@ export class Builder {
   }
 
   /** A bastion off row end `end`: a relay at `relayX` and a hub at `hubX`,
-   *  linked end → relay → hub along the row line, or `BASTION_NUDGE` above or
-   *  below it when a fence post sits on the line (a connector holds one cable
+   *  linked end → relay → hub along the row line, or a `BASTION_NUDGE` step above or
+   *  below it (`BASTION_TRIES`) when a fence post sits on the line (a connector holds one cable
    *  per socket, so the cable can no longer share a face to bend round it).
    *  The relay stands at least a `linkGap` off the row end (minimum cable
    *  length), and a line with anything standing between relay and hub is
@@ -266,7 +268,7 @@ export function tallestFrom(kinds: readonly StructureKindId[]): number[] {
  *  below a hub: the biggest third take the hubs' outward slots (a hub seats
  *  up to three), the rest go above and below. At least half a connector. */
 export function upDownGunReach(posts: readonly StructureKindId[], rotOf: (k: StructureKindId) => number): number {
-  const area = (k: StructureKindId): number => getStructureKind(k).footprint.w * getStructureKind(k).footprint.h;
+  const area = (k: StructureKindId): number => structureFootprintHalf(k).hw * structureFootprintHalf(k).hh;
   const upDown = [...posts].sort((a, b) => area(b) - area(a)).slice(Math.ceil(posts.length / 3));
   return Math.max(getStructureKind('connector').footprint.h / 2, ...upDown.map((k) => leafReach(k, rotOf(k))));
 }
