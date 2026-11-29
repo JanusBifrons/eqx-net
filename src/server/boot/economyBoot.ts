@@ -46,7 +46,8 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   // disposed one in trade and gets its bus subscriptions; a room that leaves
   // (goes cold) leaves trade too (tradeRoomFollow.ts).
   followSectorRooms(getSectorRooms(), () => world.tradeDirector, (key) => galaxyRooms.get(key));
-  getSectorRooms().onAdd((key) => { world.convoyDirector?.roomJoined(key); });
+  getSectorRooms().onAdd((key) => { world.convoyDirector?.roomChanged(key); });
+  getSectorRooms().onRemove((key) => { world.convoyDirector?.roomChanged(key); });
   const store = world.economyStore;
   const director = world.tradeDirector;
   setEconomyRouteProvider({

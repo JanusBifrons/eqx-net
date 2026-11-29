@@ -117,11 +117,12 @@ export class EventDirector {
     this.busSubs.stop();
   }
 
-  /** A room joined the sector room list under `sectorKey` (the dev reset
-   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
-  roomJoined(sectorKey: string): void {
+  /** The sector room list changed under `sectorKey`: move the bus
+   *  subscription onto the room there, or drop it when the room left (a
+   *  cold sector), so a disposed room is not held alive (cold-sectors C9). */
+  roomChanged(sectorKey: string): void {
     const room = this.rooms.get(sectorKey);
-    if (room) this.busSubs.add(sectorKey, room);
+    if (room) this.busSubs.add(sectorKey, room); else this.busSubs.remove(sectorKey);
   }
 
   /** Control-tick step: fade an overdue event, or start the next one. */

@@ -235,15 +235,18 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     // director's control-tick cache (null when the Living World is disabled).
     setGalaxyStatsProvider(world.livingWorldDirector);
     // Cold-sectors C1b — a galaxy room re-created under its key (the dev
-    // reset) gets every squad director's bus subscription back.
-    getSectorRooms().onAdd((key) => {
-      world.livingWorldDirector?.roomJoined(key);
-      world.robotDirector?.roomJoined(key);
-      world.robotTerritory?.roomJoined(key);
-      world.flagshipDirector?.roomJoined(key);
-      world.eliteDirector?.roomJoined(key);
-      world.eventDirector?.roomJoined(key);
-    });
+    // reset, a cold sector warming) gets every squad director's bus
+    // subscription back; a room that leaves (goes cold) drops it (C9).
+    const roomChanged = (key: string): void => {
+      world.livingWorldDirector?.roomChanged(key);
+      world.robotDirector?.roomChanged(key);
+      world.robotTerritory?.roomChanged(key);
+      world.flagshipDirector?.roomChanged(key);
+      world.eliteDirector?.roomChanged(key);
+      world.eventDirector?.roomChanged(key);
+    };
+    getSectorRooms().onAdd(roomChanged);
+    getSectorRooms().onRemove(roomChanged);
     logger.info(
       {
         sectors: galaxyRooms.size,
