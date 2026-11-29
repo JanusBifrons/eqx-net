@@ -9,7 +9,7 @@
  * on bastion plates outside the fence. A target keeps its old distance and
  * bearing from its gun, turned so "north of the gun" points out from the base.
  */
-import { prebuiltPoses, type PrebuiltEntry, type PrebuiltPose } from './prebuiltPoses.js';
+import { laidPose, prebuiltPoses, type PrebuiltEntry, type PrebuiltPose } from './prebuiltPoses.js';
 import { structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 
@@ -19,12 +19,8 @@ type DronePose = { kind: string; x: number; y: number; angle: number };
 const k = (kind: StructureKindId): PrebuiltEntry => ({ kind });
 const times = (n: number, kind: StructureKindId): PrebuiltEntry[] => Array.from({ length: n }, () => k(kind));
 
-/** The laid pose of the `nth` structure of `kind`. */
-export function laidPose(poses: readonly PrebuiltPose[], kind: string, nth = 0): PrebuiltPose {
-  const p = poses.filter((q) => q.kind === kind)[nth];
-  if (p === undefined) throw new Error(`showcase layout: no laid ${kind} #${nth}`);
-  return p;
-}
+/** The laid pose of the `nth` structure of `kind` (`prebuiltPoses.ts`). */
+export { laidPose };
 
 /** Unit vector from the base origin out through `p`. */
 function outward(p: Pt): Pt {

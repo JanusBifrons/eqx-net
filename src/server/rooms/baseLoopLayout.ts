@@ -13,7 +13,6 @@ import { PREBUILT_ADOPT_OWNER } from './scenarioLayouts.js';
  *  shield fence (its pylons draw most of the power: 1490 made for 1430 used),
  *  with the Turret on a bastion outside it. An Ancients' gate stands past the
  *  fence. The first joiner adopts the base (not the gate: the Ancients own it). */
-export const BASE_LOOP_AT = { x: 0, y: 0 } as const;
 export const BASE_LOOP_PREBUILT = [
   { kind: 'capital' },
   ...Array.from({ length: 12 }, () => ({ kind: 'solar' }) as const),

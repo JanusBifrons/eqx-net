@@ -98,7 +98,7 @@ How each subsystem works (and its history) is in the "Server notes" section of t
 ## Structure network at base scale
 
 - **Generated bases** place with `skipAutoConnect: true` and link with `connectExplicit`; players never pass `skipAutoConnect`.
-- **`StructureState` fields** have no initialiser and are assigned only on change and away from `STRUCTURE_DEFAULTS`. Budgets live in `structureBudgets.ts`; test layouts only in `rooms/scenarioLayouts.ts`.
+- **`StructureState` fields** have no initialiser and are assigned only on change and away from `STRUCTURE_DEFAULTS`. Budgets live in `structureBudgets.ts`.
 - Full text and locks: [structures guide](../../docs/architecture/structures-and-power-grid.md#server-implementation-notes), [scale ledger](../../docs/architecture/structure-network-scale.md).
 
 ## Production

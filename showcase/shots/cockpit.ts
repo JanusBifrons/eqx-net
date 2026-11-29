@@ -6,7 +6,8 @@
 import type { Shot } from '../types.js';
 import { AS_PILOT, SURVIVE } from './_helpers.js';
 import { keepClearBox } from '../../src/core/structures/placementRules.js';
-import { SCENARIO } from '../../src/server/rooms/scenarioLayouts.js';
+import { STRUCTURE_SCENARIO_POSES } from '../../src/server/rooms/scenarioLayouts.js';
+import { laidPose } from '../../src/server/rooms/prebuiltPoses.js';
 import { face, flyRoute, flyTo, localPose, parkAt } from './_pilot.js';
 
 const TRACK = (zoom: number) => [{ atMs: 0, smoothMs: 300, shot: { kind: 'track' as const, target: 'local', zoom, leadMs: 250 } }];
@@ -51,7 +52,7 @@ export const cockpitStronghold: Shot = {
 /** Fly cargo home past the Miner drilling its asteroid, park in the Capital's
  *  crane bay (its only drop-off, structure-restyle 3f) and let its crane unload
  *  you: settle, reach, hold (3..10 s with load), bank, retract. The homestead
- *  Capital is turned (`SCENARIO.capital.rot`), so its bay opens west, on the
+ *  Capital is turned (its laid `rot`), so its bay opens west, on the
  *  way in from the Miner. */
 export const cockpitHaul: Shot = {
   id: 'cockpit-haul',
@@ -74,7 +75,8 @@ export const cockpitHaul: Shot = {
     // Past the Miner to the Capital's west side, where its bay opens.
     await flyRoute(ctx, [[-950, -950], [-560, -200]], { cruise: 200, arrive: 200, maxMs: 9000 });
     // No keep-clear bay on the ring fortress (S9): park at the Capital itself.
-    const bay = keepClearBox('capital', SCENARIO.capital.x, SCENARIO.capital.y, SCENARIO.capital.rot) ?? SCENARIO.capital;
+    const capital = laidPose(STRUCTURE_SCENARIO_POSES, 'capital');
+    const bay = keepClearBox('capital', capital.x, capital.y, capital.rot ?? 0) ?? capital;
     if (!(await parkAt(ctx, bay.x, bay.y, 10_000))) ctx.log('cockpit-haul: not still on the bay');
     // Hands off while the crane works; the take ends once it has banked the
     // hold and swung back.

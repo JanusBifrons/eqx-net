@@ -93,3 +93,11 @@ export function prebuiltPoses(entries: readonly PrebuiltEntry[]): PrebuiltPose[]
   }
   return out;
 }
+
+/** The laid pose of the `nth` structure of `kind` (a room reads its points
+ *  off the laid base, never a typed table). */
+export function laidPose(poses: readonly PrebuiltPose[], kind: string, nth = 0): PrebuiltPose {
+  const p = poses.filter((q) => q.kind === kind)[nth];
+  if (p === undefined) throw new Error(`prebuilt layout: no laid ${kind} #${nth}`);
+  return p;
+}

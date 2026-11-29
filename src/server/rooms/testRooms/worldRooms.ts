@@ -122,7 +122,7 @@ export function defineWorldRooms(gameServer: Server): void {
       asteroidConfig: [],
       peacefulDrones: true,
       breakInMs: 800,
-      prebuiltStructures: [{ kind: 'capital', x: 0, y: 0 }],
+      prebuiltStructures: [{ kind: 'capital' }], // laid on the origin plate
       prebuiltStorageGoods: { alloy: 7 },
       dronePoses: [{ kind: 'fighter', x: 260, y: -650, angle: 0 }],
       defaultSpawnX: 0,

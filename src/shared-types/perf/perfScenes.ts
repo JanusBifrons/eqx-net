@@ -42,7 +42,7 @@ export interface PerfScene {
    *  (`resolveSectorConfig`). `EQX_SCENE_GALAXY_FIELD=0` leaves it off (the
    *  A/B's no-field arm). */
   galaxyField?: string;
-  /** A prebuilt base from `scenarioLayouts.ts` (test layouts live only there):
+  /** A prebuilt base laid on the deck from a kind list (`perfRooms.ts`):
    *  its structures and rocks join the room options. `deck-bases`: the
    *  `?room=deck-bases` NPC base pair (`testRooms/deckBasesRoom.ts`) without
    *  its deck flag, which the scene's `room.deck` sets. */

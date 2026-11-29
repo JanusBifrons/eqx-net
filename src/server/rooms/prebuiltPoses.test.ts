@@ -8,7 +8,7 @@ import { layDeckBase } from '../../core/bases/growDeck.js';
 import { structureHalfExtents, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { StructureRegistry } from '../structures/StructureRegistry.js';
 import { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
-import { prebuiltPoses, type PrebuiltPose } from './prebuiltPoses.js';
+import { laidPose, prebuiltPoses, type PrebuiltPose } from './prebuiltPoses.js';
 import { BASE_BUILD_PREBUILT, RIG_SANDBOX, RIG_SANDBOX_PREBUILT, SCENARIO, STRUCTURE_SCENARIO_POSES } from './scenarioLayouts.js';
 import { GATE_TEST, GATE_TEST_PREBUILT, gateApproach } from './gateTestLayout.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
@@ -84,8 +84,10 @@ describe('the structure scenario base (deck only s2)', () => {
   });
 
   it('its rock is in the Miner reach, its drone in the Turret reach, its spawn on open floor', () => {
-    expect(Math.hypot(SCENARIO.asteroid.x - SCENARIO.minerSW.x, SCENARIO.asteroid.y - SCENARIO.minerSW.y)).toBeLessThan(800);
-    expect(Math.hypot(SCENARIO.drone.x - SCENARIO.turretSE.x, SCENARIO.drone.y - SCENARIO.turretSE.y)).toBeLessThan(600);
+    const miner = laidPose(STRUCTURE_SCENARIO_POSES, 'miner');
+    const turret = laidPose(STRUCTURE_SCENARIO_POSES, 'turret');
+    expect(Math.hypot(SCENARIO.asteroid.x - miner.x, SCENARIO.asteroid.y - miner.y)).toBeLessThan(800);
+    expect(Math.hypot(SCENARIO.drone.x - turret.x, SCENARIO.drone.y - turret.y)).toBeLessThan(600);
     expect(clearance(SCENARIO.asteroid.x, SCENARIO.asteroid.y)).toBeGreaterThan(SCENARIO.asteroid.radius);
     expect(clearance(SCENARIO.drone.x, SCENARIO.drone.y)).toBeGreaterThan(100);
     expect(clearance(SCENARIO.spawn.x, SCENARIO.spawn.y)).toBeGreaterThan(200);

@@ -1,26 +1,10 @@
 /**
- * Hand-authored structure layouts for test / scenario rooms (plan
- * soft-leaping-truffle v2, phase V). ONE source shared by the room
- * definitions in `src/server/index.ts` and the integration tests, so the
- * footprint-correct geometry is derived once.
- *
- * Footprints (catalogue v9): Capital 560×560, Connector 64×64, Solar 360×150,
- * Miner 240×240, Turret 140×140. Rules every layout here satisfies: no
- * overlapping boxes, every link ≤ 600 u edge-to-edge with clear line of
- * sight, the Capital links only to Connectors (max 4).
- *
- * The standard powered grid ("structure scenario"):
- *
- *           Solar NW (-250, 400)   Connector N (0, 350)   Solar NE (250, 400)
- *                    Bay  Capital (0, 0) rot 90
- *           Miner SW (-200, -420)  Connector S (0, -350)  Turret SE (150, -400)
- *
- *   Capital 50 + 2 Solars 60 − Miner 60 − Turret 15 = +35 ⇒ powered.
- *   An asteroid sits in the Miner's range; a drone in the Turret's range.
- *   The Capital is turned 90°: it once had a crane bay pad (structure-restyle
- *   3i) opening WEST onto empty space. Since structure-shapes S9 it has no
- *   pad (hover drop); the turn is kept so the layout is unchanged.
- *   `prebuiltLayouts.test.ts` guards every layout here.
+ * Test and showcase room bases (plan soft-leaping-truffle v2, phase V), as
+ * kind-only `prebuiltStructures` lists: every one is laid on the hex deck by
+ * the base generator (`prebuiltPoses` → `layDeckBase`), and each point a room
+ * or test needs is read off the laid base (`laidPose`), never typed in.
+ * ONE source shared by the room definitions and the integration tests.
+ * `prebuiltLayouts.test.ts` guards every layout here.
  *
  * Also here: applying a layout (`seedStructureScenario`, the testMode room
  * opts), the scale lattice (`seedScaleGrid`), the scrap corridor
@@ -56,7 +40,7 @@ import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import type { TeleporterSubsystem } from '../structures/TeleporterSubsystem.js';
 import { buildGridNodes, connectExplicit } from '../structures/structureGridView.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
-import { prebuiltPoses, type PrebuiltEntry } from './prebuiltPoses.js';
+import { laidPose, prebuiltPoses, type PrebuiltEntry } from './prebuiltPoses.js';
 import type { SectorSnapshotScrap } from './SectorSnapshot.js';
 
 export interface LayoutPoint {
@@ -81,30 +65,20 @@ export const STRUCTURE_SCENARIO_PREBUILT = [
 /** Where the scenario base's structures were laid (deck only s2). */
 export const STRUCTURE_SCENARIO_POSES = prebuiltPoses(STRUCTURE_SCENARIO_PREBUILT);
 
-/** The laid pose of the `nth` `kind` in the scenario base. */
-function laid(kind: string, nth = 0): { x: number; y: number; rot: number } {
-  const p = STRUCTURE_SCENARIO_POSES.filter((q) => q.kind === kind)[nth]!;
-  return { x: p.x, y: p.y, rot: p.rot ?? 0 };
-}
-
-/** Points on the scenario base, read off the laid deck (the names are the old
- *  hand layout's; the integration tests still spread them). */
+/** Points beside the laid scenario base (its structures' own poses are
+ *  `STRUCTURE_SCENARIO_POSES`, read with `laidPose`). */
 export const SCENARIO = (() => {
-  const capital = laid('capital');
-  const connectorN = laid('connector');
-  const solarNE = laid('solar', 0);
-  const solarNW = laid('solar', 1);
-  const minerSW = laid('miner');
-  const turretSE = laid('turret');
+  const solar = laidPose(STRUCTURE_SCENARIO_POSES, 'solar');
+  const miner = laidPose(STRUCTURE_SCENARIO_POSES, 'miner');
+  const turret = laidPose(STRUCTURE_SCENARIO_POSES, 'turret');
   return {
-    capital, connectorN, solarNE, solarNW, minerSW, turretSE,
     /** In the Miner's 800 u range (500 u south of it). */
-    asteroid: { x: minerSW.x, y: minerSW.y - 500, radius: 30 },
+    asteroid: { x: miner.x, y: miner.y - 500, radius: 30 },
     /** In the Turret's 600 u range (550 u below it). */
-    drone: { x: turretSE.x, y: turretSE.y - 550 },
+    drone: { x: turret.x, y: turret.y - 550 },
     /** Open deck floor between the Capital, the first Solar and the Miner:
      *  where a pilot joins (every structure in reach of the camera). */
-    spawn: { x: solarNE.x + 350, y: (solarNE.y + minerSW.y) / 2 },
+    spawn: { x: solar.x + 350, y: (solar.y + miner.y) / 2 },
   } as const;
 })();
 

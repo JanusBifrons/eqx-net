@@ -5,7 +5,8 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
-import { SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { SCENARIO, STRUCTURE_SCENARIO_POSES, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { laidPose } from '../prebuiltPoses.js';
 import { RADAR_SANDBOX_PREBUILT } from '../radarSandboxLayout.js';
 
 /** Registers this group's rooms. Called from `index.ts` inside the
@@ -179,7 +180,7 @@ export function defineScenarioRooms(gameServer: Server): void {
     // The wave lands within bolt reach of the far Solar (700 u off it) and
     // outside the Turret's 600 u, so the attack lands in the spec's window
     // instead of after a flight from anywhere in the sector.
-    testWaveArrival: { x: SCENARIO.solarNW.x, y: SCENARIO.solarNW.y + 700 },
+    testWaveArrival: { x: laidPose(STRUCTURE_SCENARIO_POSES, 'solar', 1).x, y: laidPose(STRUCTURE_SCENARIO_POSES, 'solar', 1).y + 700 },
     // Waves ignore owner presence in play, so without this a wave fired at
     // server boot and landed before a spec that ran later joined (2026-11-09).
     waveNeedsOwner: true,
