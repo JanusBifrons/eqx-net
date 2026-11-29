@@ -2599,7 +2599,7 @@ export class SectorRoom extends Room<SectorState> {
       gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
     this.sectorSleep.start();
-    if (this.sectorKey !== null) getSectorRooms().add(this.sectorKey, this); // last: a listed room is whole (directors, broker, sleep read the list)
+    if (this.sectorKey !== null) { if (!this.testMode) this.livingWorldBotHooks.unparkBots(); getSectorRooms().add(this.sectorKey, this); } // last: a listed room is whole, its parked AI ships back (C4; directors, broker, sleep read the list)
     logger.info('SectorRoom created');
   }
 
@@ -4398,7 +4398,7 @@ export class SectorRoom extends Room<SectorState> {
     // fire-after-teardown would read torn-down state.
     this.sectorPersistence.dispose();
     if (this.sectorKey !== null) {
-      try { this.wreckSaves?.flush(true); this.wreckFieldSource?.flushAll(); this.storage.flushDirty(); } catch { /* non-critical */ }
+      try { this.wreckSaves?.flush(true); this.wreckFieldSource?.flushAll(); this.storage.flushDirty(); if (!this.testMode) this.livingWorldBotHooks.parkBots(); } catch { /* non-critical */ } // C4: AI ships parked as data
       try { trackSectorSave(this.sectorKey, this.sectorPersistence.persistFinal()); } catch { /* non-critical */ } // C6: lands after the flushes
     }
     // Phase 1 swift-otter — close every PeerConnection so the libdatachannel
