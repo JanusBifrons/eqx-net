@@ -14,7 +14,7 @@ import { getSector } from '../../core/galaxy/galaxy.js';
 import { db } from '../db/Database.js';
 import type { WorldHandles } from './worldHandles.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
-import { followSectorRooms } from '../economy/tradeRoomFollow.js';
+import { followColdRooms, followSectorRooms } from '../economy/tradeRoomFollow.js';
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import type { ConvoyRoom } from '../economy/convoyRoom.js';
@@ -55,6 +55,7 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   getSectorRooms().onRemove((key) => { world.convoyDirector?.roomChanged(key); });
   getColdSectorSummary().tradeWith(getHoldStore);
   getColdSectorSummary().onColdRoom((key) => { world.convoyDirector?.roomChanged(key); });
+  followColdRooms(getColdSectorSummary(), () => world.tradeDirector); // C10b: deals run while unloaded
   const store = world.economyStore;
   const director = world.tradeDirector;
   setEconomyRouteProvider({

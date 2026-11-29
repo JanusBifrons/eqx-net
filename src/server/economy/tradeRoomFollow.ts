@@ -33,3 +33,23 @@ export function followSectorRooms<R>(
     trade()?.unregisterRoom(key, room as unknown as TradeRoom);
   });
 }
+
+interface ColdRoomEvents {
+  room(key: string): TradeRoom | undefined;
+  onColdRoom(fn: (key: string) => void): void;
+}
+
+/** Cold sectors C10b — a cold sector's stand-in (`ColdSectorRoom`) joins
+ *  trade when it is made and leaves when it is retired (a rebuild starting),
+ *  so a player's trade deal runs on while the sector is unloaded. Register
+ *  and unregister compare the room itself, so the live room's leave and the
+ *  stand-in's join may come in either order. */
+export function followColdRooms(cold: ColdRoomEvents, trade: () => TradeRooms | null | undefined): void {
+  const joined = new Map<string, TradeRoom>();
+  cold.onColdRoom((key) => {
+    const was = joined.get(key);
+    const now = cold.room(key);
+    if (was !== undefined && was !== now) { trade()?.unregisterRoom(key, was); joined.delete(key); }
+    if (now !== undefined && now !== was) { trade()?.registerRoom(key, now); joined.set(key, now); }
+  });
+}

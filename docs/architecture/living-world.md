@@ -381,8 +381,26 @@ convoy director reads live rooms first, then the stand-ins
   new room reads the rows, so a cold trade is never overwritten. A convoy whose
   sector is mid-rebuild waits out its leg budget.
 
-Known gap: a hauler's parked pose does not move between legs. Locks:
-`coldSectorRoom.test.ts`.
+A convoy's parked hauler keeps its pose between legs (the sleeping path paces
+the leg itself and never orders a move). Locks: `coldSectorRoom.test.ts`.
+
+### Trade deals in an unloaded sector (cold-sectors plan C10b)
+
+A player's trade deal runs on the same stand-in. `followColdRooms`
+([tradeRoomFollow.ts](../../src/server/economy/tradeRoomFollow.ts)) registers
+each stand-in with the TradeDirector when it is made and unregisters it when it
+retires; both calls compare the room itself, so the live room's leave and the
+stand-in's join may come in either order. The TradeDirector is unchanged:
+
+- Its hauler flies: a move order (`setBotMoveTarget`) makes the parked pose
+  close on the dock at the hauler kind's top speed, read when the pose is read,
+  so the hauler docks in its flying time.
+- The dock trade, escrow and settlement go through `tradeTransfer` over the
+  saved rows, exactly as with a live room.
+- A cold base is never under attack, and a notice goes to the player's own room
+  (`tradeNotify` is a no-op: nobody is in a cold sector).
+
+Locks: `coldTradeDeal.test.ts`.
 
 ## Instrumentation & observability
 
