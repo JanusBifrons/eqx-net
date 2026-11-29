@@ -273,6 +273,25 @@ rooms":
 A new director that listens to room buses uses `RoomBusSubs` and joins the
 boot's `onAdd` hook. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
 
+### AI ships in a cold sector (cold-sectors plan C4)
+
+A dispose emits no death, so every director keeps its records for the ships
+of a disposed room. The room parks those ships as data
+([coldBotPark.ts](../../src/server/rooms/coldBotPark.ts)): in `onDispose`,
+`LivingWorldBotHooks.parkBots` saves each director ship's id, kind, pose,
+hull, elite tag and patrol faction. The next room of that key re-spawns them
+with the same ids (`unparkBots`) before it joins the room list, so the
+directors find their ships where they left them.
+
+- Base patrols (`patrol-`) are not parked: their base re-spawns them.
+- Convoy haulers (`hauler-convoy-`) are not parked: the convoy director drops
+  a convoy whose room is gone, and C8 keeps convoy sectors warm.
+- testMode rooms do not park. The park is in memory only: a server restart
+  re-spawns ships the way it always has. Angle is not kept.
+- A ship that cannot re-spawn logs `cold_bot_lost`.
+
+Locks: `coldBotPark.test.ts`.
+
 ## Instrumentation & observability
 
 - `GET /dev/population` (NODE_ENV-gated, mirrors `/dev/limbo`): live

@@ -3501,3 +3501,9 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** each `SectorRoom` spun its own loop. The worker-loop lesson above says libuv raises the Windows timer to 1 ms; measured on Windows 11 (Node 24) it does not: `setTimeout(1)` and `Atomics.wait(…, 1)` both sleep ~15.5 ms (p50), up to ~16.7 ms.
 - **Fix:** one shared pump (`core/physics/tickPump.ts`) drives the worker worlds and all rooms; it MEASURES its sleep length and only sleeps when that still lands by the due tick (+ tolerance), else spins once for everyone. See [physics-worker](architecture/physics-worker.md#the-shared-tick-pump).
 - **Rule:** never assume a timer's resolution on Windows; measure it at runtime. A room never gets a loop of its own.
+
+## 2026-11-29 — A disposed room leaves ghost AI ships in the directors
+- **Symptom:** after a sector room was disposed and rebuilt (the dev reset, or a cold sector warming), the directors still counted squads, elites and flagships there, but the new room had no ships: ghosts that never fought and never died.
+- **Cause:** `SectorRoom.onDispose` emits no death events, so director records outlive the room's ships.
+- **Fix:** cold sectors C4 parks a disposing room's director ships as data (`coldBotPark.ts`) and re-spawns them with the same ids in the next room of that key. See [living-world](architecture/living-world.md#ai-ships-in-a-cold-sector-cold-sectors-plan-c4).
+- **Rule:** anything a director tracks by id must survive a room rebuild; a dispose is not a death.
