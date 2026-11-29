@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { SectorSleep, SectorSleepDriver, isSectorSleepEnabled, type SleepableRoom } from './SectorSleep.js';
+import { SLEEP_RESAVE_MS, SectorSleep, SectorSleepDriver, isSectorSleepEnabled, type SleepableRoom } from './SectorSleep.js';
 
 function setup(canSleep = true) {
   const log: string[] = [];
   let armed = 0, cancelled = 0;
   const state = { canSleep, gameMs: 0 };
   const woke: number[] = [];
+  const resave: { ms: number; fn: () => void; live: boolean }[] = [];
   const s = new SectorSleep({
     startTicks: () => log.push('start'),
     stopTicks: () => log.push('stop'),
@@ -13,13 +14,31 @@ function setup(canSleep = true) {
     post: (c) => log.push(`${c.type}:${(c as { paused: boolean }).paused}`),
     canSleep: () => state.canSleep,
     persist: () => log.push('persist'),
+    everyRealMs: (ms, fn) => { const r = { ms, fn, live: true }; resave.push(r); return { cancel: () => { r.live = false; } }; },
     gameNow: () => state.gameMs,
     onWake: (ms) => { woke.push(ms); },
   });
-  return { s, log, state, woke, timers: () => ({ armed, cancelled }) };
+  return { s, log, state, woke, resave, timers: () => ({ armed, cancelled }) };
 }
 
 describe('SectorSleep', () => {
+  it('keeps re-saving while asleep (a save older than 24 h is thrown away on boot) and stops on wake', () => {
+    const { s, log, resave } = setup();
+    s.start();
+    s.sleep();
+    expect(resave).toHaveLength(1);
+    expect(resave[0]!.ms).toBe(SLEEP_RESAVE_MS);
+    expect(SLEEP_RESAVE_MS).toBeLessThan(24 * 60 * 60 * 1000);
+    log.length = 0;
+    resave[0]!.fn();
+    expect(log).toEqual(['persist']);
+    s.wake();
+    expect(resave[0]!.live).toBe(false);
+    s.sleep();
+    s.dispose();
+    expect(resave[1]!.live).toBe(false);
+  });
+
   it('sleep saves, leaves the pump, cancels the timers and pauses the world', () => {
     const { s, log, timers } = setup();
     s.start();
@@ -122,9 +141,10 @@ describe('SectorSleepDriver', () => {
 });
 
 describe('isSectorSleepEnabled', () => {
-  it('is off unless EQX_SECTOR_SLEEP is 1 or true', () => {
-    expect(isSectorSleepEnabled({})).toBe(false);
+  it('is on unless EQX_SECTOR_SLEEP is 0 or false (S8)', () => {
+    expect(isSectorSleepEnabled({})).toBe(true);
     expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: '0' })).toBe(false);
+    expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: 'false' })).toBe(false);
     expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: '1' })).toBe(true);
     expect(isSectorSleepEnabled({ EQX_SECTOR_SLEEP: 'true' })).toBe(true);
   });

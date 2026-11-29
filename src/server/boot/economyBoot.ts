@@ -13,12 +13,13 @@ import { getUser } from '../auth/AuthService.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { db } from '../db/Database.js';
 import type { WorldHandles } from './worldHandles.js';
+import { getSectorRooms } from '../rooms/sectorRooms.js';
 
 /**
  * Boot step 6 — the economy: market, trade director, NPC-base convoys and the
  * /trade route provider. Fills the economy fields of `world`.
  */
-export function startEconomy(deps: { logger: Logger; galaxyRooms: Map<string, SectorRoom>; world: WorldHandles }): void {
+export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<string, SectorRoom>; world: WorldHandles }): void {
   const { logger, galaxyRooms, world } = deps;
   // Living World P2 — the economy: market, reputation, trade deals carried by
   // physical haulers. Independent of the squad directors (trade still runs when
@@ -35,8 +36,8 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: Map<string, Se
   setStarterGrantEconomy(world.economyStore);
   // T2 (plan soft-leaping-truffle v3) — convoys between the galaxy's NPC bases.
   if (!isConvoysDisabled() && !isNpcBasesDisabled()) {
-    const convoyRooms = new Map<string, SectorRoom>();
-    for (const [key, room] of galaxyRooms) if (getSector(key)) convoyRooms.set(key, room);
+    // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
+    const convoyRooms = getSectorRooms().view((k) => galaxyRooms.has(k) && getSector(k) !== undefined) as unknown as ReadonlyMap<string, SectorRoom>;
     world.convoyDirector = new ConvoyDirector(convoyRooms, getHoldStore(), undefined, undefined, { wallet: getWallet(), sink: getTradeSink });
     world.convoyDirector.start();
   }

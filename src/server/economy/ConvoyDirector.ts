@@ -162,7 +162,7 @@ export class ConvoyDirector {
   private readonly subs: Array<{ bus: Bus; fn: (e: { type: 'ENTITY_DESTROYED'; entityId: string }) => void }> = [];
 
   constructor(
-    private readonly rooms: Map<string, ConvoyRoom>,
+    private readonly rooms: ReadonlyMap<string, ConvoyRoom>,
     private readonly holds: HoldStore,
     private readonly opts: ConvoyDirectorOptions = DEFAULT_CONVOY_OPTIONS,
     private readonly now: () => number = gameNow,

@@ -158,13 +158,16 @@ It ticks first on the drone director's ~1.5 s control loop (never the
 "attention" because `sectorIdleEvaluator` already owns "idle" (snapshot
 suppression). S2 only **logs**: a full-fidelity `sector_attention` event
 reports sleepers at boot, then each awake↔asleep change with the awake
-count. S3 acts on it behind a flag (default off). Lock:
+count. S3 acts on it (on by default since S8). Lock:
 `SectorAttention.test.ts`.
 
 ### Sector sleep (empty-sectors plan, S3)
 
-`EQX_SECTOR_SLEEP=1` (default off) puts every galaxy sector that attention
-calls asleep to sleep ([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)).
+Sector sleep is on by default (S8; `EQX_SECTOR_SLEEP=0` is the kill switch).
+It puts every galaxy sector that attention calls asleep to sleep
+([SectorSleep.ts](../../src/server/rooms/SectorSleep.ts)). Sealed rooms
+created at boot (the sandbox) are on the same driver and sleep whenever
+they are empty; no director runs over them.
 `SectorSleepDriver` re-applies the attention answer to each room on every
 control tick, so a refused sleep is retried. Asleep means:
 
@@ -181,6 +184,13 @@ wakes the room before the join handshake. The sector snapshot is saved on
 the way down, because the tick-counted save does not run while asleep.
 A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
 with the asleep count.
+
+**Readings (S8, Windows dev host, idle galaxy, no players, % of one core,
+process CPU over 30 s).** Before the stream: 156.7. Sleep off: 135.9. Sleep
+on, all 22 rooms asleep: 3.1 (was 101 before the sandbox slept and the
+pump's stuck-estimate fix). An awake room still costs most of a core on
+Windows: a 1 ms timer sleeps ~15.5 ms there, so the room pump spins to
+hold 60 Hz (Linux sleeps ~1 ms and barely spins).
 
 **Catch-up on wake (S4a).** The room records the game time when it falls
 asleep; on wake it owes `slept / pulseMs` grid pulses
@@ -207,6 +217,33 @@ the leg takes the hauler's flying time at its top speed from where it
 stood, then the visit's one atomic `tradeTransfer` runs (no crane bay; a
 crane job in progress is cancelled). If the sector wakes mid-leg the hauler
 flies on from where it stood. Lock: `ConvoyDirector.test.ts`.
+
+**Off-screen fights (S6a, resolver only; wired in S6c).** `livingworld/offscreenFight.ts`
+resolves a clash in a sleeping sector in rounds, from the same tables as a
+real fight: each mount's catalogue weapon (damage per cooldown + charge, at
+60 ticks a second) with `weaponTargetFactor` per layer (shield, then hull);
+tracking from the mount size (`MOUNT_SIZE_TUNING.radius`) against the target
+radius, so big guns miss fighters; retreat from the real morale dice (a
+`MoraleTracker` per ship, `rollMorale` with the kind's role weights: fall back
+sits out a few rounds, flee leaves the fight). Each attacker picks a random
+enemy each round; damage lands after everyone fired. Seeded, so a fight
+replays exactly. Its own knobs (round length, dice spread, tracking size,
+fall-back rounds, minimum fight length, duration multiplier, wreck and scrap
+shares) are the one table `OffscreenFightOptions.ts`; S6b calibrates it
+against real battle rooms. Shields do not regen inside a fight.
+Lock: `offscreenFight.test.ts`.
+
+**Tuning the dice (S6b).** `tests/integration/sectorRoom/offscreenFightCalibration.test.ts`
+runs cross-allegiance matchups (drones vs robots vs patrol; two same-side
+lines never engage, even marked hostile) for real and through
+`resolveFight` over 200 seeds, and prints win share, survivors and game
+seconds side by side. Opt-in, never on CI: `EQX_CALIBRATE=1` (runs per
+matchup: `EQX_CALIBRATE_RUNS`), through the heavy queue. Change a knob in
+`OffscreenFightOptions.ts`, rerun, compare. First reading (2026-11-29, one
+matchup): 2 robot-hexagon vs 4 patrol-fighter, real 44 s (patrol won 100 %),
+resolver 11 s (patrol 97 %): winners match, the resolver kills about 4x too
+fast; raising `trackingRadius` (hit share on small hulls) is the dial.
+Not tuned yet: off-screen fights are rare today (owner 2026-11-29: perf first).
 
 Known gaps: energy pools do not catch up (they refill in seconds), and a ship
 spawned straight into a sleeping room (not through a transit, which

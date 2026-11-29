@@ -82,7 +82,7 @@ export { squadDisplayLabel } from './director/IncomingBanners.js';
 export { FORMATION_DEST_RANGE, flockCentre } from './director/SquadHerding.js';
 
 export class LivingWorldDirector {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly sectorKeys: string[];
   private readonly opts: LivingWorldOptions;
   private readonly rng: Rng;
@@ -124,7 +124,7 @@ export class LivingWorldDirector {
   }> = [];
 
   constructor(
-    rooms: Map<string, LivingWorldRoom>,
+    rooms: ReadonlyMap<string, LivingWorldRoom>,
     options: Partial<LivingWorldOptions> & {
       rng?: Rng;
       nowMs?: () => number;
