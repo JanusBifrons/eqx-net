@@ -267,8 +267,8 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
   coreScale: null,
   boxes: [[-480, -300, -340, 300], [-340, -300, 480, -100], [-340, 100, 480, 300]],
   polys: [
-    [[-334, -332], [334, -332], [366, -364], [124, -504], [-124, -504], [-366, -364]],
-    [[-334, 332], [334, 332], [366, 364], [143, 493], [-143, 493], [-366, 364]],
+    [[-334, -316], [334, -316], [366, -348], [124, -504], [-124, -504], [-366, -348]],
+    [[-334, 316], [334, 316], [366, 348], [143, 493], [-143, 493], [-366, 348]],
   ],
 };
 
@@ -281,14 +281,29 @@ const SHIPYARD_B_SHAPE: StructureBShape = {
  *  slices). A kind's parts become rules (hits, footprint) only once it is in
  *  `STRUCTURE_B_SHAPES_LIVE`. */
 export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, StructureBShape>>> = Object.freeze({
-  reactor: { coreScale: 0.956, boxes: [[-512, -287, -348, -41], [-512, 41, -348, 287], [338, -215, 481, -72], [300, -253, 519, -34], [338, 72, 481, 215], [300, 34, 519, 253], [-123, 328, 123, 430]] },
-  battery_bank: { coreScale: 1.011, boxes: [[-498, -260, -379, 260], [379, -260, 498, 260], [-173, -498, 173, -346], [-173, 346, 173, 498], [-135, 363, -16, 482], [16, 363, 135, 482]] },
-  solar: { coreScale: 0.832, boxes: [[-520, -270, -343, 270], [343, -270, 520, 270], [-146, 333, 146, 458], [-125, -458, 125, -364]] },
+  // A-power: the reactor and bank are fp11 scaled by 0.96 (core and boxes
+  // alike), so no part reaches past 500 u toward a deck-hex edge (150 inside
+  // its 650 inradius). The battery and connector fit their small slot (a
+  // third of a hex) with 130 u room as fp11 drew them.
+  reactor: { coreScale: 0.918, boxes: [[-492, -276, -334, -39], [-492, 39, -334, 276], [324, -206, 462, -69], [288, -243, 498, -33], [324, 69, 462, 206], [288, 33, 498, 243], [-118, 315, 118, 413]] },
+  battery_bank: { coreScale: 0.971, boxes: [[-478, -250, -364, 250], [364, -250, 478, 250], [-166, -478, 166, -332], [-166, 332, 166, 478], [-130, 348, -15, 463], [15, 348, 130, 463]] },
+  // Wings, inverter, gauge; then the spine (a 140 u walkway, a quarter of the
+  // core's width, from the gauge through the core to the inverter, in two
+  // halves overlapping each end by 4 u) and the two arms joining the wings to
+  // the core's ends at mid-height.
+  solar: {
+    coreScale: 0.8,
+    boxes: [[-500, -260, -330, 260], [330, -260, 500, 260], [-140, 320, 140, 440], [-120, -440, 120, -350],
+      [-70, -354, 70, -116], [-70, 116, 70, 324], [-334, -32, -276, 32], [276, -32, 334, 32]],
+  },
   battery: { coreScale: 1.45, boxes: [[-317, -41, -165, 41], [165, -41, 317, 41]] },
   connector: { coreScale: 3.708, boxes: [[-285, -36, -214, 36], [214, -36, 285, 36], [-59, -190, 59, -142]] },
   shipyard: SHIPYARD_B_SHAPE,
-  miner: { coreScale: 0.989, boxes: [[-261, -24, -119, 24], [-297, -47, -249, 47], [131, -24, 261, 24], [249, -47, 297, 47], [-59, -190, 59, -142]] },
-  reclaimer: { coreScale: 0.982, boxes: [[139, -64, 278, -21], [139, 21, 278, 64], [-278, -64, -139, -21], [-278, 21, -139, 64], [-54, -171, 54, -128]] },
+  // A-heavy: the miner and reclaimer are their S4 shapes scaled by 0.89 (core
+  // and boxes alike), so every part keeps 150 u inside its small slot
+  // (rhombus 1300 x 750: |x|/650 + |y|/375 <= 0.5385).
+  miner: { coreScale: 0.88, boxes: [[-232, -21, -106, 21], [-264, -42, -222, 42], [117, -21, 232, 21], [222, -42, 264, 42], [-53, -169, 53, -126]] },
+  reclaimer: { coreScale: 0.874, boxes: [[124, -57, 247, -19], [124, 19, 247, 57], [-247, -57, -124, -19], [-247, 19, -124, 57], [-48, -152, 48, -114]] },
   // Intake racks (top wedge) solid; the output pad (bottom wedge) a zone.
   assembly_plant: {
     coreScale: 1, boxes: [],
@@ -329,11 +344,32 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // collider (`gateColliderParts`) also reads.
   teleporter: { gamePolys: HEX_CHAMBER_PARTS },
   pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
+  // S6, turrets + defence (`fp11.json`; turret, the gates, the other coastal
+  // guns, aa_quad_40mm and siege_gun_80cm keep their outline as one part).
+  // Every box after a kind's fp11 boxes is a NECK: the design's mount plates
+  // join each pod to the core (or the next pod), so the building is one solid
+  // piece, not pods floating on bare deck. A neck spans the gap with a little
+  // overlap, half as tall as the smaller part it joins. The small kinds fit
+  // their rhombus with 130 u room as designed; the two hex kinds are fp11
+  // scaled uniformly so their parts reach 500 u (150 inside the hex inradius).
+  shield_pylon: { coreScale: 1.955, boxes: [[141, -53, 246, 53], [258, -35, 328, 35], [-270, -18, -129, 18]] },
+  laser_bolt_turret: { coreScale: 1.61, boxes: [[133, -60, 241, 60], [253, -36, 326, 36], [-229, -48, -133, 48], [117, -30, 137, 30], [237, -18, 257, 18], [-137, -24, -117, 24]] },
+  // Core: the flat-top hex (vertex at x = ±114, the necks meet its slanted sides).
+  missile_turret: { coreScale: 1.199, boxes: [[-262, -51, -137, 51], [137, -51, 262, 51], [273, -34, 330, 34], [-141, -25, -96, 25], [96, -25, 141, 25], [258, -17, 277, 17]] },
+  autocannon_turret: { coreScale: 1.475, boxes: [[-248, -47, -153, 47], [-270, -69, -132, 69], [153, -47, 248, 47], [132, -69, 270, 69], [-136, -35, -114, 35], [114, -35, 136, 35]] },
+  dp_mount_5in: { coreScale: 1.173, boxes: [[129, -59, 258, 59], [270, -35, 328, 35], [-211, -41, -129, 41], [113, -30, 133, 30], [254, -18, 274, 18], [-133, -20, -113, 20]] },
+  mine_layer: { coreScale: 1.066, boxes: [[129, -59, 258, 59], [270, -35, 328, 35], [-270, -23, -129, 23], [113, -30, 133, 30], [254, -18, 274, 18], [-133, -12, -113, 12]] },
+  // fp11 × 0.8402 (footprint 1022×1044 → 858×876): beacon pod on a long neck, two
+  // emitter pods on the core's lower corners.
+  territory_lock: { coreScale: 1.28, boxes: [[-73, -438, 73, -310], [-429, 127, -283, 256], [283, 127, 429, 256], [-39, -314, 39, -188], [-286, 131, -252, 173], [252, 131, 286, 173]] },
+  // fp11 × 0.9257 (footprint 1040×956 → 962×884): magazines left and right, the
+  // director above, the ammo gauge below.
+  coastal_barbette_16in: { coreScale: 1.037, boxes: [[-481, -135, -327, 135], [327, -135, 481, 135], [-76, -442, 76, -308], [-135, 308, 135, 394], [-331, -37, -265, 37], [265, -37, 331, 37], [-37, -311, 37, -265], [-37, 265, 37, 311]] },
 });
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
  *  in the kind frame (game space, Y up), CCW from the top vertex; null
- *  without one. Fresh array. Inert until the dock's live slice. */
+ *  without one. Fresh array. S8b: the freight dock's crane bay (`craneRig.ts`). */
 export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
   const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
   if (r === undefined) return null;
@@ -347,24 +383,34 @@ export function structureBApron(kindId: string | null | undefined): OutlinePoint
 }
 
 /** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
- *  per crane; empty without cranes. Fresh array. Inert until the dock's
- *  crane slice. */
+ *  per crane; empty without cranes. Fresh array. S8b: the freight dock's two
+ *  crane arms (`craneRig.ts`). */
 export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
   const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
-  return c === undefined ? [] : c.map(([x, y]) => ({ x, y: -y }));
+  return c === undefined ? [] : c.map(([x, y]) => ({ x: x + 0, y: 0 - y }));
 }
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
  *  weapon hits land on them) and their footprint is the parts' bbox
  *  (`structureFootprintHalf`). The footprint slices flip each kind, with
- *  placement and the collider, in one go. */
+ *  placement and the collider (`structureColliderPolygons`, core), in one go. */
 export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
+  // S2c, power.
+  'reactor', 'battery_bank', 'solar',
   // S4, heavy industry + mining.
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
   // S5, the Shipyard.
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
+  // S8b, the freight dock (its crane bay is the apron, two arms).
+  'freight_dock',
+  // S2c / A-power, the power family; A-solar, the Solar.
+  'reactor', 'battery_bank', 'battery', 'solar',
+  // S6, turrets + defence. shield_pylon has B data but is NOT live: it is the
+  // deck fence post, and its 656 u arms would block the gates and roads at
+  // the plate corners.
+  'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock',
 ]);
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
@@ -406,21 +452,21 @@ function buildBParts(id: StructureKindId): readonly StructurePart[] | null {
   return Object.freeze(parts);
 }
 
-function buildParts(id: StructureKindId): readonly StructurePart[] {
-  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? buildBParts(id) : null;
-  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
-}
-
 const KIND_IDS = Object.keys(STRUCTURE_OUTLINE_FAMILY) as StructureKindId[];
-
-/** Per-kind parts, built once at module load (never in a hot loop). */
-const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
-  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
-);
 
 /** Per-kind option-B parts whether live or not (tests, later slices). */
 const STRUCTURE_B_PARTS: Readonly<Partial<Record<StructureKindId, readonly StructurePart[]>>> = Object.freeze(
   Object.fromEntries(KIND_IDS.flatMap((id) => { const b = buildBParts(id); return b ? [[id, b]] : []; })),
+);
+
+function buildParts(id: StructureKindId): readonly StructurePart[] {
+  const b = STRUCTURE_B_SHAPES_LIVE.has(id) ? STRUCTURE_B_PARTS[id] : undefined;
+  return b ?? Object.freeze([freezePart(structureOutline(id, STRUCTURE_PARTS_STYLE))]);
+}
+
+/** Per-kind parts, built once at module load (never in a hot loop). */
+const STRUCTURE_PARTS: Readonly<Record<StructureKindId, readonly StructurePart[]>> = Object.freeze(
+  Object.fromEntries(KIND_IDS.map((id) => [id, buildParts(id)])) as Record<StructureKindId, readonly StructurePart[]>,
 );
 
 /** A kind's option-B parts from `STRUCTURE_B_SHAPES`, live or not (frozen,
@@ -467,8 +513,8 @@ const STRUCTURE_FOOTPRINT_HALF: Readonly<Record<StructureKindId, HalfBox>> = Obj
   Object.fromEntries(KIND_IDS.map((id) => [id, footprintHalf(id)])) as Record<StructureKindId, HalfBox>,
 );
 
-/** A kind's unrotated footprint half extents (frozen, shared): the box
- *  `structureHalfExtentsInto` turns. Unknown kind ⇒ the Capital's. */
+/** A kind's unrotated footprint half extents (frozen, shared): the ONE source
+ *  `structureHalfExtentsInto` and `structureHullPoints` read. Unknown kind ⇒ the Capital's. */
 export function structureFootprintHalf(kindId: string | null | undefined): HalfBox {
   const id = kindId != null && isStructureKindId(kindId) ? kindId : DEFAULT_STRUCTURE_KIND;
   return STRUCTURE_FOOTPRINT_HALF[id];

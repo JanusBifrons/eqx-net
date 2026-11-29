@@ -108,8 +108,9 @@ function clipPlane(poly: ReadonlyArray<{ x: number; y: number }>, nx: number, ny
 /** A wall part ended at the corner towers: cut at each tower's radial outer
  *  face (ring + half the side). The hull hex's corners (599 u) lie past the
  *  towers (582 u), so an uncut wall would poke a thin tip out beyond its
- *  tower, over the tower's radial cable socket. */
-function endAtTowers(poly: ReadonlyArray<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+ *  tower, over the tower's radial cable socket. The hex chamber's socket
+ *  (and wreck) outline is the hull hex cut the same way. */
+export function endAtTowers(poly: ReadonlyArray<{ x: number; y: number }>): Array<{ x: number; y: number }> {
   let out = poly.slice();
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI) / 3;

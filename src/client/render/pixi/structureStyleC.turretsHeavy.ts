@@ -20,10 +20,12 @@ import type { GraphicsContext } from 'pixi.js';
 import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
+import { structureArtCoreScale, withCoreParts } from './structurePartsArt.js';
+import { ammoCode, ammoStatus, drawAmmo, mineLayerParts, missileParts } from './structureStyleC.defenceParts.js';
 
 /** Bump with any change to these drawings; it rides the turrets family's
  *  version (structureStyleC.turrets.ts), so their bake keys move on. */
-export const version = 'h1';
+export const version = 'h1-b1';
 
 /** The missile turret's well, × R: its launcher ring is R × 0.52, so the well
  *  is wider than the small guns' (0.5) to keep a dark lip round it. */
@@ -131,10 +133,20 @@ function mineLampCode(_kind: StructureKindId, st: StructureRenderState | undefin
   return Math.min(RACKS, Math.max(0, st.minesOut ?? 0));
 }
 
+/** The layer's body code: its lit lamps plus (RACKS + 1) × its lit ammo
+ *  gauge segments (a live B-shape layer's ammo part, structureStyleC.
+ *  defenceParts.ts). */
+function mineLayerCode(kind: StructureKindId, st: StructureRenderState | undefined): number {
+  return mineLampCode(kind, st) + (RACKS + 1) * ammoCode(kind, st);
+}
+
 /** Light the first `code` lamp sockets (rack 0 first). */
 function drawMineLamps(g: GraphicsContext, code: number, kind: StructureKindId): void {
+  drawAmmo(g, Math.floor(code / (RACKS + 1)), kind);
+  code %= RACKS + 1;
   const fp = getStructureKind(kind).footprint;
-  const R = Math.min(fp.w, fp.h) / 2;
+  // The lamps sit on the core art, scaled by its coreScale (structurePartsArt.ts).
+  const R = (Math.min(fp.w, fp.h) / 2) * structureArtCoreScale(kind);
   for (let k = 0; k < code && k < RACKS; k++) {
     const [lx, ly] = MINE_LAMP_SOCKETS[k]!;
     const x = lx * R, y = ly * R;
@@ -144,16 +156,18 @@ function drawMineLamps(g: GraphicsContext, code: number, kind: StructureKindId):
   }
 }
 
-const mineLampStatus: BodyStatusHook = { code: mineLampCode, draw: drawMineLamps };
+const mineLampStatus: BodyStatusHook = { code: mineLayerCode, draw: drawMineLamps };
 
 /** The heavy defences' live body state (`BodyStatusHook`, drawn on the
- *  socket-nub overlay, structureSocketNubs.ts): a lamp per mine out. */
+ *  socket-nub overlay, structureSocketNubs.ts): a lamp per mine out; the
+ *  ammo gauges' lit segments (`ammoFill`). */
 export const status: BodyStatusHookTable = {
+  missile_turret: ammoStatus,
   mine_layer: mineLampStatus,
 };
 
 /** The heavy defences' style C drawers. */
 export const kinds: StyleDrawerTable = {
-  missile_turret: missileTurret,
-  mine_layer: mineLayer,
+  missile_turret: withCoreParts('missile_turret', missileTurret, missileParts),
+  mine_layer: withCoreParts('mine_layer', mineLayer, mineLayerParts),
 };

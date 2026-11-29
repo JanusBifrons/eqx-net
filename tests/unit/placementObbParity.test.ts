@@ -71,6 +71,6 @@ describe('placement at 30° steps: server and client agree (oriented boxes)', ()
       }
     }
     expect(checked).toBeGreaterThan(1000);
-    expect([...seen].sort()).toEqual([null, 'overlap-obstacle', 'overlap-pad', 'overlap-structure'].sort());
+    expect([...seen].sort()).toEqual([null, 'overlap-obstacle', 'overlap-structure'].sort()); // S8b: no keepClear pad kind
   });
 });

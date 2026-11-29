@@ -86,6 +86,6 @@ describe('placement: server and client agree', () => {
     }
     expect(checked).toBeGreaterThan(1000);
     // The samples really cover every outcome.
-    expect([...seen].sort()).toEqual([null, 'overlap-obstacle', 'overlap-pad', 'overlap-structure'].sort());
+    expect([...seen].sort()).toEqual([null, 'overlap-obstacle', 'overlap-structure'].sort()); // S8b: no keepClear pad kind
   });
 });

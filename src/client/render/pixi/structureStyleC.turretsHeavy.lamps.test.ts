@@ -9,6 +9,7 @@ import { bodyStatusCode, hasBodyStatus } from './structureSocketNubs.js';
 import { status, MINE_LAMP_SOCKETS, RACKS } from './structureStyleC.turretsHeavy.js';
 import * as turrets from './structureStyleC.turrets.js';
 import { LAMP_AMBER } from './structureStyleKit.js';
+import { structureArtCoreScale } from './structurePartsArt.js';
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 
@@ -47,7 +48,8 @@ describe('mine layer: a rack lamp lit per mine out', () => {
 
   it('code N lights exactly the first N lamp sockets', () => {
     const fp = getStructureKind('mine_layer').footprint;
-    const R = Math.min(fp.w, fp.h) / 2;
+    // The lamps sit on the core art, scaled by the live B shape's coreScale.
+    const R = (Math.min(fp.w, fp.h) / 2) * structureArtCoreScale('mine_layer');
     expect(litCentres(0)).toEqual([]);
     for (let n = 1; n <= RACKS; n++) {
       const got = litCentres(n);

@@ -15,12 +15,14 @@ import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { drawEdgePost, edgeLookIndex, edgeLookOfIndex, edgePost } from './connectorEdgeLook.js';
+import { structureArtCoreScale, withCoreParts } from './structurePartsArt.js';
+import { lockEmitterLenses, lockParts } from './structureStyleC.defenceParts.js';
 import { EMIT, EMIT_DEAD, doorLeafContext, doorStatus, shieldAirlock, shieldGate } from './structureStyleC.fences.gate.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'f2gh';
+export const version = 'f2gh-b1';
 
 /** Shield pylon lens radii (× k, drawn for 120): the glass and its lamp. */
 const PYLON_LENS = 13;
@@ -129,7 +131,7 @@ export const kinds: StyleDrawerTable = {
   shield_pylon: shieldPylon,
   shield_gate: shieldGate,
   shield_airlock: shieldAirlock,
-  territory_lock: territoryLock,
+  territory_lock: withCoreParts('territory_lock', territoryLock, lockParts),
 };
 
 // ── Unpowered: the lights go dark (live body state) ────────────────────────
@@ -166,8 +168,11 @@ function drawPylonDark(g: GraphicsContext, code: number, kind: StructureKindId):
  *  the hub emitter); spine, fins, tower and work lamps are the bake. */
 function drawLockDark(g: GraphicsContext, code: number, kind: StructureKindId): void {
   if (code !== 1) return;
+  // A live B-shape lock: its emitter parts go dark too; the core's lights
+  // sit on the core art, scaled by its coreScale (structurePartsArt.ts).
+  if (structureArtCoreScale(kind) !== 1) for (const [x, y, r] of lockEmitterLenses()) deadDisc(g, x, y, r * 1.1 + 1);
   const fp = getStructureKind(kind).footprint;
-  const k = Math.min(fp.w / 400, fp.h / 300);
+  const k = Math.min(fp.w / 400, fp.h / 300) * structureArtCoreScale(kind);
   for (const [fx, fl] of LOCK_FINS) {
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sy = -1; sy <= 1; sy += 2) deadDisc(g, sx * fx * k, sy * (fl - 6) * k, (LOCK_HEAD + 0.5) * k);

@@ -21,6 +21,7 @@ import {
   structureNavalTurret, structureTurretMuzzle, structureTurretRadius, NAVAL_BARREL_SPAN,
 } from '../../../core/combat/muzzle.js';
 import type { BakeJob } from './bake.js';
+import { structureArtCoreScale } from '../pixi/structurePartsArt.js';
 import { shipTuning } from '../../../shared-types/shipScale/tuning.js';
 
 export interface TurretPlace {
@@ -90,6 +91,10 @@ export function shipTurrets(kindId: string): TurretPlace[] {
 export function structureTurrets(kindId: string): TurretPlace[] {
   const sk = getStructureKind(kindId);
   const R = structureTurretRadius(kindId);
+  // A live B-shape kind's core art is scaled by its coreScale (structure-
+  // PartsArt.ts), its gun well too: the gun body scales with it, so it still
+  // covers the well. The muzzle (core/combat/muzzle.ts) does not move.
+  const s = structureArtCoreScale(kindId);
   return (sk.mounts ?? []).filter((m) => m.id !== 'drill').map((m) => {
     const family = familyOf(m);
     // Coastal defences: a calibre-sized mount is a ship's naval gun, drawn
@@ -103,12 +108,12 @@ export function structureTurrets(kindId: string): TurretPlace[] {
     }
     const muzzle = structureTurretMuzzle(kindId, m.weaponId);
     if (family === 'missile') {
-      const cap = R * 0.4;
+      const cap = R * 0.4 * s;
       return { mount: m, family, px: m.localX, py: -m.localY, len: 0, wid: cap, cap, ring: cap * 1.3, chin: false, muzzle };
     }
     // The housing covers the base's well and inner collar; the barrel reaches the muzzle.
-    const cap = R * 0.66;
-    return { mount: m, family, px: m.localX, py: -m.localY, len: muzzle, wid: R * 0.15, cap, ring: cap * 1.3, chin: false, muzzle };
+    const cap = R * 0.66 * s;
+    return { mount: m, family, px: m.localX, py: -m.localY, len: muzzle, wid: R * 0.15 * s, cap, ring: cap * 1.3, chin: false, muzzle };
   });
 }
 

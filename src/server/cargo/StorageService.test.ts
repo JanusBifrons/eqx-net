@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { StorageService, SALVAGE_TO_MINERALS } from './StorageService.js';
 import { structureUid } from './storageHolds.js';
 import { depositRangeOf, nearStorage, takesHoverDeposit, DEPOSIT_RANGE } from './storageReach.js';
-import { DOCK_BAY_CX, DOCK_BAY_CY, DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_BAY_INSET } from '../../core/articulation/rigCatalogue.js';
+import { DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_BAY_INSET } from '../../core/articulation/rigCatalogue.js';
 import { HoldStore } from './HoldStore.js';
 import { StructureRegistry, dockIntakeGoods, type StructureRecord } from '../structures/StructureRegistry.js';
 import { structureKindToIndex, type StructureKindId } from '../../shared-types/structureKinds.js';
@@ -122,19 +122,20 @@ describe('StorageService (P1a-2)', () => {
     expect(t.svc.nearestOwnStorage('p1', 0, 0)).toBeNull();
   });
 
-  it('a freight dock deposit range covers its whole loading pad; other storage keeps DEPOSIT_RANGE', () => {
+  it('a freight dock deposit range covers its whole apron; other storage keeps DEPOSIT_RANGE', () => {
     expect(depositRangeOf('cargo_bay')).toBe(DEPOSIT_RANGE);
     expect(depositRangeOf('capital')).toBe(DEPOSIT_RANGE);
-    const far = Math.hypot(Math.abs(DOCK_BAY_CX) + DOCK_BAY_HALF_W, DOCK_BAY_CY + DOCK_BAY_HALF_H);
+    // The apron is a pointy-top hex round the dock centre: its far point is a vertex.
+    const far = DOCK_BAY_HALF_H;
     expect(depositRangeOf('freight_dock')).toBeGreaterThanOrEqual(far);
     const t = setup();
-    // A ship on the pad's far corner (dock at the origin, unrotated): the dock
+    // A ship on the apron's far vertex (dock at the origin, unrotated): the dock
     // is found, a cargo bay at the same distance is not.
     t.registry.add(rec('d', 'freight_dock', 0, 0));
-    expect(t.svc.nearestOwnStorage('p1', DOCK_BAY_HALF_W, DOCK_BAY_CY + DOCK_BAY_HALF_H)?.id).toBe('d');
+    expect(t.svc.nearestOwnStorage('p1', 0, DOCK_BAY_HALF_H)?.id).toBe('d');
     const u = setup();
     u.registry.add(rec('b', 'cargo_bay', 0, 0));
-    expect(u.svc.nearestOwnStorage('p1', DOCK_BAY_HALF_W, DOCK_BAY_CY + DOCK_BAY_HALF_H)).toBeNull();
+    expect(u.svc.nearestOwnStorage('p1', 0, DOCK_BAY_HALF_H)).toBeNull();
   });
 
   it('structure-restyle 3f / shapes S9: only the freight dock (a crane bay) takes no hover deposit; the Capital and other storage do', () => {
@@ -158,9 +159,10 @@ describe('StorageService (P1a-2)', () => {
     expect(nearStorage(cap, 1000, -200 + DEPOSIT_RANGE)).toBe(true);
     expect(nearStorage(cap, 1000, -200 + DEPOSIT_RANGE + 10), 'where its old bay was: no longer').toBe(false);
     expect(nearStorage(rec('r', 'capital', 0, 0, { rot: 90 }), -(DEPOSIT_RANGE + 10), 0)).toBe(false);
-    // A freight dock: its circle covers its whole pad, turned with the hull.
+    // A freight dock: its circle covers its whole apron, turned with the hull.
     const dock = rec('d', 'freight_dock', 0, 0, { rot: 90 });
-    expect(nearStorage(dock, -(DOCK_BAY_CY + DOCK_BAY_HALF_H - DOCK_BAY_INSET), DOCK_BAY_HALF_W - DOCK_BAY_INSET)).toBe(true);
+    expect(nearStorage(dock, -(DOCK_BAY_HALF_H - DOCK_BAY_INSET), 0)).toBe(true);
+    expect(nearStorage(dock, 0, DOCK_BAY_HALF_W - DOCK_BAY_INSET), 'a flat side').toBe(true);
     expect(nearStorage(dock, 0, 2000)).toBe(false);
     // A kind with no bay keeps the plain circle.
     const cb = rec('b', 'cargo_bay', 0, 0);

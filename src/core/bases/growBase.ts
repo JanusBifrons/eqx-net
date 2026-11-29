@@ -75,8 +75,10 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  28→29 (base platforms 34): roads take no cable (no anchor link); placements unchanged.
  *  29→30 (base platforms 36): every gate road joins the one road network (re-layouts lay the reserved roads' plates, keep gate hexes, up to 2 more inside plates; re-plan at lay time; an unjoinable gate is not laid).
  *  30→31 (structure-shapes S9): the Capital has no crane bay pad (hover drop), so the spine runs straight up from it (no column-1 detour); leaves try a connector's -y side first.
- *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot. */
-export const BASE_GROWTH_VERSION = 32;
+ *  31→32 (structure-shapes S4): rows space and sort leaves by their real footprint box (`structureHalfExtents`), not the catalogue box; a live B kind (the Miner) no longer overlaps its connector in every slot.
+ *  32→33 (structure-shapes A-solar): the Solar takes its option-B parts (1040×916), so every base with a Solar lays out differently; →34 (structure shapes A-power): the reactor, battery bank, battery and connector take their option-B footprints.
+ *  →35 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin); →36 (structure shapes S6): the turrets + defence kinds take their option-B footprints, so every base with a gun lays out differently; →37 (structure shapes A-freight): the freight dock takes its option-B footprint (no pad); →38 (structure shapes A-teleporter): the teleporter's walls end at its corner towers, so its box shrinks to 1164×1038 and every base with a transit teleporter lays out differently. */
+export const BASE_GROWTH_VERSION = 38;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured

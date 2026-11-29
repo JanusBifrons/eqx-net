@@ -181,8 +181,8 @@ describe('socket cables (structure-restyle 0d slice 8)', () => {
    *  by core's rule; plus a fence link between two shield pylons. */
   function base(): { mirror: RenderMirror; nodes: Map<string, GridNode>; sa: number; sb: number } {
     const placed: Array<[number, string, number, number, number]> = [
-      [1, 'solar', 0, 0, Math.PI / 2], [2, 'connector', 380, 140, 0],
-      [3, 'shield_pylon', -600, -400, 0], [4, 'shield_pylon', -200, -400, 0],
+      [1, 'solar', 0, 0, Math.PI / 2], [2, 'connector', 140, 640, 0], // just clear of the Solar's option-B box (turned)
+      [3, 'shield_pylon', -600, -800, 0], [4, 'shield_pylon', -200, -800, 0],
     ];
     const swarm = new Map<number, SwarmRenderState>();
     const structures = new Map<number, StructureRenderState>();
@@ -257,7 +257,7 @@ describe('socket cables (structure-restyle 0d slice 8)', () => {
     const c = r.cables.peek(3 * 65536 + 4)!;
     expect(c.socketed).toBe(false);
     for (let i = 0; i < CABLE_POINTS; i++) {
-      expect(c.poly[i * 2 + 1]).toBeCloseTo(400); // pixi y = -(-400)
+      expect(c.poly[i * 2 + 1]).toBeCloseTo(800); // pixi y = -(-800)
       expect(c.poly[i * 2]).toBeCloseTo(-600 + (400 * i) / (CABLE_POINTS - 1));
     }
   });

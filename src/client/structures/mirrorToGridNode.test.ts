@@ -238,7 +238,7 @@ describe('the build preview re-seats a connector link as the server does (#15)',
     const mirror: Array<[string, string, number, number, StructureRenderState]> = [
       ['1', 'capital', 0, 0, structureState({ connTo: [2], connSockSelf: [1], connSockOther: [1] })],
       ['2', 'connector', 400, 0, structureState({ connTo: [1, 3], connSockSelf: [1, 0], connSockOther: [1, 4] })],
-      ['3', 'solar', 900, 0, structureState({ connTo: [2], connSockSelf: [4], connSockOther: [0] })],
+      ['3', 'solar', 1100, 0, structureState({ connTo: [2], connSockSelf: [4], connSockOther: [0] })],
       ['4', 'turret', 400, 180, structureState({})],
     ];
     const nodes = new Map<string, GridNode>();

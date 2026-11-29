@@ -22,11 +22,14 @@ import {
 } from './structureStyleKit.js';
 import type { RigDrawHookTable } from './structureRigLook.js';
 import { TRIM, TRIM_DEAD, gunPad } from './structureStyleC.turrets.pad.js';
+import type { BodyStatusHookTable } from './structureSocketNubs.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { ammoStatus, barbetteParts, dpMountParts } from './structureStyleC.defenceParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'c1';
+export const version = 'c1-b1';
 
 /** Each gun's dark well, × R: its barbette ring (`structureTurrets`) plus a
  *  dark lip. The siege gun's ring is wider than its carriage, so its pad and
@@ -254,12 +257,19 @@ function siegeGun(c: StyleCtx): void {
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
   aa_quad_40mm: aaQuad,
-  dp_mount_5in: dpMount,
+  dp_mount_5in: withCoreParts('dp_mount_5in', dpMount, dpMountParts),
   coastal_casemate_8in: casemate8,
   coastal_turret_11in: turret11,
-  coastal_barbette_16in: barbette16,
+  coastal_barbette_16in: withCoreParts('coastal_barbette_16in', barbette16, barbetteParts),
   coastal_lindemann: lindemann,
   siege_gun_80cm: siegeGun,
+};
+
+/** This family's live body state (`BodyStatusHook`, the socket-nub
+ *  overlay): a live B-shape gun's ammo gauge lit from `ammoFill`. */
+export const status: BodyStatusHookTable = {
+  dp_mount_5in: ammoStatus,
+  coastal_barbette_16in: ammoStatus,
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,
