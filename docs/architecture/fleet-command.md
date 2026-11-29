@@ -41,6 +41,7 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   post and returns there when idle ([ai-pilots](ai-pilots.md) "Capital
   broadside and guard posts"). Lock:
   `tests/integration/sectorRoom/ownedShipsGuardLeash.test.ts`.
+- **Hunt focus fire (owner 2026-11-29):** hunting owned ships gang up on one target at a time, then the next (claims are a bonus, not a penalty; [ai-dogfight](ai-dogfight.md) "Hunt focus fire").
 - **Hunt and attitude (slice 6):** `modeSet` → `applyHullMode`: Hunt ⇒
   `setHunt(true)` (no leash; it searches the sector and engages what it
   finds, [ai-pilots](ai-pilots.md) "Player-owned ships"); Defend ⇒ guard

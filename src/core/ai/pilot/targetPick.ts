@@ -7,7 +7,7 @@ import {
   type AllegianceSide,
 } from '../../../shared-types/allegiances.js';
 import { pickTarget, type MountTargetView, type PickTargetOptions } from '../WeaponMountController.js';
-import { TARGET_CLAIM_WEIGHT } from '../tactics/targetClaims.js';
+import { TARGET_CLAIM_WEIGHT, TARGET_FOCUS_WEIGHT } from '../tactics/targetClaims.js';
 import {
   DEFAULT_AIM_RADIUS,
   DRONE_TARGET_HEALTH_WEIGHT,
@@ -78,6 +78,9 @@ export class TargetPick {
   /** Bound once (no per-tick closure). Unused while every candidate carries
    *  its own `hostile` flag, kept for the pickTarget signature. */
   private readonly _isHostile = (id: string): boolean => this.hostileTo.has(id);
+  /** Focus fire on (an owned ship on Hunt): the option sets join allies'
+   *  targets instead of spreading (`setFocus`). */
+  private focusOn = false;
 
   constructor(
     private readonly hostileTo: ReadonlySet<string>,
@@ -86,6 +89,8 @@ export class TargetPick {
     private readonly foesOfPlayers: boolean,
     private readonly ownerId: string | null,
     sensorRange: number,
+    /** Hunting? (the brain's search mode): an OWNED ship on Hunt focuses fire. */
+    private readonly hunting: () => boolean = () => false,
   ) {
     this.pickOpts = {
       healthWeight: DRONE_TARGET_HEALTH_WEIGHT,
@@ -113,6 +118,20 @@ export class TargetPick {
       prevMaxDistance: 0,
     };
     this.pickOptsGuardRetaliate = { ...this.pickOptsGuard };
+  }
+
+  /** Focus fire on / off (owner 2026-11-29): hunting owned ships gang up on
+   *  one target at a time (allies' claims are a bonus, `TARGET_FOCUS_WEIGHT`);
+   *  every other pilot spreads (`TARGET_CLAIM_WEIGHT`). Writes the four
+   *  reused option sets in place only on a change (alloc-free, #14). */
+  setFocus(on: boolean): void {
+    if (on === this.focusOn) return;
+    this.focusOn = on;
+    const claim = on ? 0 : TARGET_CLAIM_WEIGHT, focus = on ? TARGET_FOCUS_WEIGHT : 0;
+    this.pickOpts.claimWeight = claim; this.pickOpts.focusWeight = focus;
+    this.pickOptsUncapped.claimWeight = claim; this.pickOptsUncapped.focusWeight = focus;
+    this.pickOptsGuard.claimWeight = claim; this.pickOptsGuard.focusWeight = focus;
+    this.pickOptsGuardRetaliate.claimWeight = claim; this.pickOptsGuardRetaliate.focusWeight = focus;
   }
 
   /** An owned ship with structures in view: enemy bases are on sight on every
@@ -276,6 +295,7 @@ export class TargetPick {
     orderedLive: boolean, leash: boolean, guardX: number, guardY: number, guardR: number, anyHostile: boolean,
   ): MountTargetView | null {
     const cand = this.cand;
+    this.setFocus(this.ownerId !== null && this.hunting());
     let target: MountTargetView | null;
     if (orderedLive) {
       // Attack order (slice 8): go and get it. The ordered target is free of
