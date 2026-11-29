@@ -7,24 +7,125 @@ import { regionHeart, sectorController } from '../galaxy/control.js';
 import { isNpcFactionId, npcFactionDef } from '../../shared-types/factions.js';
 import { NPC_STRUCTURES_PER_SECTOR_MAX } from '../../shared-types/structureBudgets.js';
 import { baseProfileFor, contextForSector, hashString } from './baseProfile.js';
-import { HEART_SUPER_GUNS, galaxyBasePlan, heartOwner, heartSuperGunFunds } from './galaxyBases.js';
-import { TIER_MAX_STRUCTURES, growBase } from './growBase.js';
-import { chooseBaseSite, grownExtent, type SiteBox } from './baseSite.js';
+import { HEART_SUPER_GUNS, MILITARY_BASE_ID, SECTOR_BASES_MAX, galaxyBasePlan, heartOwner, heartSuperGunFunds } from './galaxyBases.js';
+import { TIER_MAX_STRUCTURES, TURRET_KINDS, growBase } from './growBase.js';
+import { chooseBaseSite, deckExtent, type SiteBox } from './baseSite.js';
 import { getSector } from '../galaxy/galaxy.js';
-import { HOME_POCKET_HALF_EXTENT, sectorSpace } from '../../shared-types/sectorBounds.js';
+import { pocketClearing, sectorSites } from '../galaxy/sectorSites.js';
+import { HEX_DIRS, pixelToAxialInto, type AxialHex } from '../hex/hex.js';
+import { DECK_HEX_SIZE, deckHexCentreInto } from '../hex/plates.js';
+import { HOME_POCKET_HALF_EXTENT, SOLAR_SECTORS, sectorSpace } from '../../shared-types/sectorBounds.js';
+import type { GrownBase } from './grownSummary.js';
 
-describe('galaxy bases fit their sectors (coastal defences grew the bastions)', () => {
-  it("every sector's bases find a site in turn, a base gap apart (the room's site rule)", () => {
+/** Deck hexes reachable from the Capital's hex without crossing a fence
+ *  seam (a wall between two posts, or a gate). */
+function insideFence(b: GrownBase): Set<string> {
+  const k = (x: number, y: number): string => `${Math.round(x)},${Math.round(y)}`;
+  const fenced = new Set<string>();
+  for (const [i, j] of b.edges) {
+    const p = b.placements[i]!, q = b.placements[j]!;
+    if (p.kind === 'shield_pylon' && q.kind === 'shield_pylon') fenced.add(k((p.x + q.x) / 2, (p.y + q.y) / 2));
+  }
+  for (const g of b.placements) if (g.kind === 'shield_gate') fenced.add(k(g.x, g.y));
+  const cap = b.placements.find((p) => p.kind === 'capital')!;
+  const start = pixelToAxialInto(cap.x, cap.y, DECK_HEX_SIZE, { q: 0, r: 0 });
+  const inside = new Set([`${start.q},${start.r}`]);
+  const todo: AxialHex[] = [start];
+  const c = { x: 0, y: 0 }, n = { x: 0, y: 0 };
+  while (todo.length > 0 && inside.size < 2000) {
+    const h = todo.pop()!;
+    deckHexCentreInto(h.q, h.r, c);
+    for (const d of HEX_DIRS) {
+      const o = { q: h.q + d.q, r: h.r + d.r };
+      if (inside.has(`${o.q},${o.r}`)) continue;
+      deckHexCentreInto(o.q, o.r, n);
+      if (fenced.has(k((c.x + n.x) / 2, (c.y + n.y) / 2))) continue;
+      inside.add(`${o.q},${o.r}`);
+      todo.push(o);
+    }
+  }
+  return inside;
+}
+
+/** A plan's base grown on the deck as its room grows it (dense in a clearing). */
+function deckGrown(key: string, b: ReturnType<typeof galaxyBasePlan>[number], at: { x: number; y: number } | null): GrownBase {
+  const dense = pocketClearing(key, SOLAR_SECTORS, at?.x ?? 0, at?.y ?? 0) !== null;
+  return growBase(b.profile, b.seed, getSector(key)!.features, { dense });
+}
+
+// Solar-system sectors off: every base of a sector shares the home pocket.
+// (Deck only 10: grown on the deck and sited by its whole deck, as the room
+// does; the row base and its row extent are gone.) Only with solar off, as
+// the room shares the home pocket only then (`NpcBaseSubsystem`); with it on
+// the last base takes the outer pocket (the deck only 8 test below).
+describe.runIf(!SOLAR_SECTORS)('galaxy bases fit their sectors (coastal defences grew the bastions)', () => {
+  it("every sector's bases find a site in turn, a base gap apart (the room's site rule, solar off)", () => {
     for (const s of GALAXY_SECTORS) {
       const hard: SiteBox[] = [];
+      const dense = pocketClearing(s.key, false, 0, 0) !== null;
       for (const b of galaxyBasePlan(s.key)) {
-        const e = grownExtent(growBase(b.profile, b.seed, getSector(s.key)!.features).placements);
-        const site = chooseBaseSite(e, hard, [], { halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed: b.seed });
+        const e = deckExtent(growBase(b.profile, b.seed, getSector(s.key)!.features, { dense }).placements);
+        const site = chooseBaseSite(e, hard, [], { halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed: b.seed, deck: true });
         expect(site, `${s.key}/${b.baseId} (${b.profile.tier} ${b.profile.role}) fits`).not.toBeNull();
         const gap = sectorSpace(900); // SectorRoom NPC_BASE_GAP
         hard.push({ x: site!.x + (e.x0 + e.x1) / 2, y: site!.y + (e.y0 + e.y1) / 2, hw: (e.x1 - e.x0) / 2 + gap, hh: (e.y1 - e.y0) / 2 + gap });
       }
     }
+  });
+});
+
+// Deck only 8: every base is a deck base. Each finds a site in its pocket
+// (the home pocket, or the outer base pocket for the last of two), as
+// `seedGalaxyBase` sites it: by its whole deck, on a plate centre.
+describe.runIf(SOLAR_SECTORS)('deck galaxy bases fit their pockets (deck only 8)', () => {
+  it("every sector's bases find a site, one per pocket", () => {
+    for (const s of GALAXY_SECTORS) {
+      const plans = galaxyBasePlan(s.key);
+      expect(plans.length, s.key).toBeLessThanOrEqual(SECTOR_BASES_MAX);
+      const outer = plans.length >= 2 ? sectorSites(s.key).find((p) => p.kind === 'base')! : null;
+      const hard: SiteBox[] = [];
+      plans.forEach((b, i) => {
+        const at = outer && i === plans.length - 1 ? { x: outer.x, y: outer.y } : null;
+        const e = deckExtent(deckGrown(s.key, b, at).placements);
+        const within = pocketClearing(s.key, SOLAR_SECTORS, at?.x ?? 0, at?.y ?? 0);
+        const site = chooseBaseSite(e, hard, [], {
+          halfExtent: HOME_POCKET_HALF_EXTENT, margin: 250, step: sectorSpace(250), seed: b.seed, deck: true,
+          ...(at ? { centreX: at.x, centreY: at.y } : {}), ...(within ? { within } : {}),
+        });
+        expect(site, `${s.key}/${b.baseId} (${b.profile.tier} ${b.profile.role}) fits`).not.toBeNull();
+        const gap = sectorSpace(900);
+        hard.push({ x: site!.x + (e.x0 + e.x1) / 2, y: site!.y + (e.y0 + e.y1) / 2, hw: (e.x1 - e.x0) / 2 + gap, hh: (e.y1 - e.y0) / 2 + gap });
+      });
+    }
+  });
+
+  it('v4 M on the deck: every garrison is fenced with its guns outside, gates for allies; every heart keeps its lock and super-guns', () => {
+    let garrisons = 0;
+    for (const s of GALAXY_SECTORS) {
+      const plans = galaxyBasePlan(s.key);
+      const outer = plans.length >= 2 ? sectorSites(s.key).find((p) => p.kind === 'base')! : null;
+      plans.forEach((b, i) => {
+        const mil = b.baseId === MILITARY_BASE_ID;
+        if (!mil && b.profile.territoryLock !== true && b.profile.superGuns === undefined) return;
+        const g = deckGrown(s.key, b, outer && i === plans.length - 1 ? outer : null);
+        const kinds = g.placements.map((p) => p.kind);
+        const tag = `${s.key}/${b.baseId}`;
+        if (b.profile.territoryLock === true) expect(kinds.filter((k) => k === 'territory_lock'), tag).toHaveLength(1);
+        for (const k of b.profile.superGuns ?? []) expect(kinds, tag).toContain(k);
+        if (!mil) return;
+        garrisons++;
+        expect(kinds.filter((k) => k === 'shield_gate').length, `${tag} gates`).toBeGreaterThan(0);
+        const inside = insideFence(g);
+        expect(inside.size, `${tag} ring closed`).toBeLessThan(2000);
+        const guns = g.placements.filter((p) => TURRET_KINDS.has(p.kind));
+        expect(guns.length, `${tag} guns`).toBeGreaterThanOrEqual(4);
+        for (const p of guns) {
+          const h = pixelToAxialInto(p.x, p.y, DECK_HEX_SIZE, { q: 0, r: 0 });
+          expect(inside.has(`${h.q},${h.r}`), `${tag} ${p.kind} outside the fence`).toBe(false);
+        }
+      });
+    }
+    expect(garrisons).toBeGreaterThan(0);
   });
 });
 
@@ -75,7 +176,7 @@ describe('galaxyBasePlan', () => {
       hearts++;
       expect(locked, region).toHaveLength(1);
       expect(locked[0]!.profile.ownerFaction, region).toBe(sectorController(heart));
-      const kinds = growBase(locked[0]!.profile, locked[0]!.seed, getSector(heart)!.features).placements.map((p) => p.kind);
+      const kinds = deckGrown(heart, locked[0]!, null).placements.map((p) => p.kind);
       expect(kinds.filter((k) => k === 'territory_lock'), region).toHaveLength(1);
     }
     expect(hearts).toBe(regions.length);
@@ -84,7 +185,7 @@ describe('galaxyBasePlan', () => {
       if (regionHeart(s.region) === s.key) continue;
       for (const b of galaxyBasePlan(s.key)) {
         expect(b.profile.territoryLock, s.key).toBeUndefined();
-        expect(growBase(b.profile, b.seed, s.features).placements.some((p) => p.kind === 'territory_lock'), s.key).toBe(false);
+        expect(deckGrown(s.key, b, null).placements.some((p) => p.kind === 'territory_lock'), s.key).toBe(false);
       }
     }
   });
@@ -93,12 +194,12 @@ describe('galaxyBasePlan', () => {
     for (const s of GALAXY_SECTORS) expect(galaxyBasePlan(s.key)).toEqual(galaxyBasePlan(s.key));
   });
 
-  it('some sectors hold several bases, never more than three, never two of one role', () => {
+  it('some sectors hold several bases, never more than one per pocket, never two of one role', () => {
     let multi = 0;
     for (const s of GALAXY_SECTORS) {
       const plan = galaxyBasePlan(s.key);
       expect(plan.length).toBeGreaterThanOrEqual(1);
-      expect(plan.length).toBeLessThanOrEqual(3);
+      expect(plan.length).toBeLessThanOrEqual(SECTOR_BASES_MAX);
       expect(new Set(plan.map((b) => b.profile.role)).size, s.key).toBe(plan.length);
       expect(new Set(plan.map((b) => b.baseId)).size).toBe(plan.length);
       if (plan.length > 1) multi++;

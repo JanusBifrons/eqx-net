@@ -4,7 +4,8 @@ import { flyTo, localPose, parkAt } from './_pilot.js';
 import { touch } from '../touch.js';
 import { alienGateOffsetMs, nextAlienGateJumpMs } from '../../src/shared-types/teleport.js';
 import { alienGateSite } from '../../src/core/galaxy/alienGates.js';
-import { SHOWCASE_HUB_PAD, SHOWCASE_PORT_PAD } from '../../src/server/rooms/showcaseRooms.js';
+import { GARRISON_EXTENT, SHOWCASE_HUB_PAD, SHOWCASE_PORT_PAD, SHOWCASE_TP_SPAWN } from '../../src/server/rooms/showcaseRooms.js';
+import { TELEPORT_TEST, padPoint } from '../../src/server/rooms/teleportTestLayout.js';
 
 /**
  * Plan soft-leaping-truffle v4 — teleporters, alien gates, transit hubs and
@@ -43,17 +44,19 @@ async function until(ctx: ShotContext, test: () => Promise<boolean>, ms: number)
   return false;
 }
 
-/** West / east pads of `showcase-teleport`; each chamber's doorways are at its ±y ends. */
-const TP_WEST = { x: -1300, y: 0 };
-const TP_EAST = { x: 1300, y: 0 };
+/** The two pads of `showcase-teleport` (laid on the deck); each chamber's
+ *  doorways are at its local ±y ends, the +y one facing out of the base. */
+const TP_FROM = TELEPORT_TEST.from;
+const TP_TO = TELEPORT_TEST.to;
+const TP_EXIT = padPoint(TP_TO, 0, 1300);
 
 /**
  * Teleporters (T1/T2) — `showcase-teleport`: two paired pads that fire when a
- * ship boards. The pilot starts outside the west chamber, flies in through
- * its south doorway and settles on the pad: the departure warning, the blast
- * doors close, the sealed chamber charges, and the swap lands it on the east
+ * ship boards. The pilot starts outside the first chamber, flies in through
+ * its outer doorway and settles on the pad: the departure warning, the blast
+ * doors close, the sealed chamber charges, and the swap lands it on the other
  * pad, whose doors open (lights red until they are open, then green). It
- * flies out through the east chamber's north doorway. Filmed on a sideways
+ * flies out through that chamber's outer doorway. Filmed on a sideways
  * phone with the game's follow camera (a camera script needs spectator mode,
  * and the pilot must stay aboard to ride).
  */
@@ -67,26 +70,29 @@ export const teleporterRide: Shot = {
   reel: true,
   server: 'lean',
   viewport: 'phone-landscape',
-  // Straight below the west chamber's south doorway (chamber y ±400).
-  target: { room: 'showcase-teleport', params: { shipKind: 'heavy', spawnX: TP_WEST.x, spawnY: -1100 } },
+  // The room's spawn: straight out from the first chamber's outer doorway.
+  target: { room: 'showcase-teleport', params: { shipKind: 'heavy', spawnX: SHOWCASE_TP_SPAWN.x, spawnY: SHOWCASE_TP_SPAWN.y } },
   hud: 'minimal',
   durationMs: 25_000,
   endsWithRun: true,
   async run(ctx) {
     await ctx.sleep(800);
     // In through the doorway, and settle on the pad.
-    const parked = await parkAt(ctx, TP_WEST.x, TP_WEST.y, 9000);
-    ctx.log(`teleporter-ride: parked on the west pad: ${parked}`);
-    // Boarded: the cycle runs on its own. Wait for the swap to the east pad.
-    const swapped = await until(ctx, async () => ((await localPose(ctx))?.x ?? -1e9) > 0, 15_000);
-    ctx.log(`teleporter-ride: swapped to the east pad: ${swapped}`);
-    // The east doors open (lights red); fly out once the pad is idle (green).
-    const idle = await until(ctx, async () => (await padPhase(ctx, 'teleporter', TP_EAST.x, TP_EAST.y)) === 0, 5000);
-    ctx.log(`teleporter-ride: east pad idle: ${idle}`);
+    const parked = await parkAt(ctx, TP_FROM.x, TP_FROM.y, 9000);
+    ctx.log(`teleporter-ride: parked on the first pad: ${parked}`);
+    // Boarded: the cycle runs on its own. Wait for the swap to the other pad.
+    const swapped = await until(ctx, async () => {
+      const p = await localPose(ctx);
+      return p !== null && Math.hypot(p.x - TP_TO.x, p.y - TP_TO.y) < 600;
+    }, 15_000);
+    ctx.log(`teleporter-ride: swapped to the other pad: ${swapped}`);
+    // Its doors open (lights red); fly out once the pad is idle (green).
+    const idle = await until(ctx, async () => (await padPhase(ctx, 'teleporter', TP_TO.x, TP_TO.y)) === 0, 5000);
+    ctx.log(`teleporter-ride: far pad idle: ${idle}`);
     // The lights turn green only once the doors are fully open (5df25fc77),
     // a beat after the pad goes idle: wait for green before flying out.
     await ctx.sleep(1800);
-    await flyTo(ctx, TP_EAST.x, 1300, { arrive: 200, passThrough: true, cruise: 220, maxMs: 6000 });
+    await flyTo(ctx, TP_EXIT.x, TP_EXIT.y, { arrive: 200, passThrough: true, cruise: 220, maxMs: 6000 });
     await ctx.sleep(1500);
   },
 };
@@ -193,11 +199,11 @@ export const garrisonPatrol: Shot = {
   target: { room: 'showcase-garrison', params: { shipKind: 'heavy', initialHull: 1_000_000, instantLock: 1 } },
   hud: 'none',
   durationMs: 26_000,
-  // The patrol flies the base's south side (~y -4400); hold there so it
+  // The patrol flies the base's south side (500 u out); hold there so it
   // crosses the frame, with the pilot and the fence line in view.
   camera: [
-    // Wide enough for the corners the patrol turns at (x about ±2500).
-    { atMs: 0, smoothMs: 0, shot: { kind: 'hold', x: 0, y: -4250, zoom: 0.4 } },
+    // The fence line and the patrol along it (the base is wide on the deck).
+    { atMs: 0, smoothMs: 0, shot: { kind: 'hold', x: 0, y: Math.round(GARRISON_EXTENT.y0 - 650), zoom: 0.4 } },
     // Then close in on the pilot as the patrol reaches it.
     { atMs: 11_000, smoothMs: 2000, shot: { kind: 'track', target: 'local', zoom: 0.62, leadMs: 200 } },
   ],

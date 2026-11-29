@@ -6,9 +6,9 @@ import { GATE_ACCESS_IDS } from '../gateAccess.js';
 import { MountWeaponIdSchema } from '../shipKinds/types.js';
 import { SelectEntitySchema, DeselectEntitySchema } from './selectionMessages.js';
 import {
-  FleetModeSchema, FleetStanceSchema, FleetSpeedSchema, FleetOrderSchema, SetModeSchema, SetStanceSchema, FormSquadSchema, DisbandSquadSchema,
+  FleetModeSchema, FleetStanceSchema, FleetFormationShapeSchema, FleetSpeedSchema, FleetOrderSchema, SetModeSchema, SetStanceSchema, FormSquadSchema, DisbandSquadSchema,
 } from './fleetCommandMessages.js';
-export { FleetModeSchema, FleetStanceSchema, FleetSpeedSchema, FleetOrderSchema, SetModeSchema, SetStanceSchema, FormSquadSchema, DisbandSquadSchema };
+export { FleetModeSchema, FleetStanceSchema, FleetFormationShapeSchema, FleetSpeedSchema, FleetOrderSchema, SetModeSchema, SetStanceSchema, FormSquadSchema, DisbandSquadSchema };
 import { TestFleetWarpSchema, TestTractorSchema, TestDropPodsSchema, TestGateSealSchema } from './testModeMessages.js';
 export { TestFleetWarpSchema, TestTractorSchema, TestDropPodsSchema, TestGateSealSchema };
 

@@ -17,6 +17,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { setFireLaneAvoidance } from '../../../src/core/ai/tactics/fireLanes.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+import { laidPose } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
 
 interface Room {
   _internals: {
@@ -42,16 +44,27 @@ interface SceneResult {
   targetHits: number;
 }
 
-/** The pack's target: a player structure at the origin whose owner's
- *  faction is hostile to drones, so the pack stands off it (Hold) in a
- *  column, each ship in the next one's line. Until 2026-11-14 the target was
+/** The pack's target: a player structure whose owner's faction is hostile
+ *  to drones, so the pack stands off it (Hold) in a column, each ship in the
+ *  next one's line. Until 2026-11-14 the target was
  *  a parked pilot; a parked ship now gets strafing runs (dive, pass, swing
  *  round), which spread the pack out by themselves: the lane-avoidance-off
  *  control was never blocked (column 0, pack 0 in 20 s), so these bars
  *  measured nothing. A pilot flying a slow circle did not block either
- *  (column 0 / 0): the pack dogfights it. */
+ *  (column 0 / 0): the pack dogfights it.
+ *
+ *  The base is laid on the hex deck. The target is a Battery (a small,
+ *  passive building on the next plate), not the Capital: the deck Capital
+ *  spans ~3.7 km, so a fighter column standing off its edge holds out of gun
+ *  range of its centre and never fires (the scene measured nothing). */
 const OWNER = randomUUID();
-const STRUCTURE_KIND = 'capital';
+const STRUCTURE_KIND = 'battery';
+const LAYOUT = [{ kind: 'capital' }, { kind: STRUCTURE_KIND }];
+const TARGET = laidPose(prebuiltPoses(LAYOUT), STRUCTURE_KIND);
+/** A column ship `d` u from the target's centre, on the side away from the
+ *  Capital (open space: nothing else of the base on the line). */
+const OUT = Math.hypot(TARGET.x, TARGET.y);
+const fromTarget = (d: number) => ({ x: Math.round(TARGET.x + (TARGET.x * d) / OUT), y: Math.round(TARGET.y + (TARGET.y * d) / OUT) });
 
 async function runScene(
   on: boolean,
@@ -71,7 +84,7 @@ async function runScene(
     lockTimeCapS: 0,
     defaultSpawnX: 0,
     defaultSpawnY: 6000,
-    prebuiltStructures: [{ kind: STRUCTURE_KIND, x: 0, y: 0 }],
+    prebuiltStructures: LAYOUT,
     prebuiltStructuresOwner: OWNER,
   });
   // A PENDING observer (far off) creates the room; the AI only targets
@@ -123,7 +136,7 @@ describe('SectorRoom integration — NPC fire lanes (AI slice 5b)', () => {
 
   it('a drone whose shot an ally blocks clears its line: blocked attempts after the first second drop by ≥ 50 %', { timeout: 60_000 }, async () => {
     // A column on the target: the shooter's wingman sits right on its line.
-    const poses = [{ x: 0, y: -700 }, { x: 0, y: -520 }];
+    const poses = [fromTarget(700), fromTarget(520)];
     const on = await runScene(true, poses, 1000, 6000, 0);
     harness = on.harness;
     await harness.cleanup();
@@ -141,7 +154,7 @@ describe('SectorRoom integration — NPC fire lanes (AI slice 5b)', () => {
   // docs/HANDOFF-2026-11-13-night.md "Known red AI-quality tests". Un-skip in
   // the PR that makes it pass.
   it.skip('a 4-drone pack on one target: fewer held shots with the gate, fewer friendly hits without it (20 s each)', { timeout: 200_000 }, async () => {
-    const poses = [{ x: 0, y: -850 }, { x: 0, y: -700 }, { x: 0, y: -550 }, { x: 0, y: -400 }];
+    const poses = [fromTarget(850), fromTarget(700), fromTarget(550), fromTarget(400)];
     const out: Record<string, SceneResult> = {};
     for (const gate of [true, false]) {
       for (const on of [true, false]) {

@@ -7,8 +7,7 @@
  * runs each squad's `SquadBehaviour` to produce a list of `WaveStep`s. The
  * `LivingWorldDirector` EXECUTES the steps (issue the coordinated 8-bot warp,
  * mark hostility, retreat + purge) — keeping the bus / transit / room
- * machinery out of this testable unit (mirrors how `HunterBotDistribution.plan`
- * returns migrations the director executes).
+ * machinery out of this testable unit.
  *
  * De-escalation (req #8) is computed here from the pure `shouldDeEscalate`
  * (no surviving miners AND peaceful past the timeout) — a squad whose faction
@@ -51,7 +50,7 @@ export type WaveStep =
     };
 
 export interface WaveDirectorOptions {
-  rooms: Map<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, LivingWorldRoom>;
   squadPool: SquadPool;
   hunterPool: HunterBotPool;
   behaviour: SquadBehaviour;
@@ -78,7 +77,7 @@ export const DEFAULT_DISPATCH_INTERVAL_MS = 300_000;
 export const DEFAULT_WAVE_MAX_ATTACK_MS = 180_000;
 
 export class WaveDirector {
-  private readonly rooms: Map<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
   private readonly squadPool: SquadPool;
   private readonly hunterPool: HunterBotPool;
   private readonly behaviour: SquadBehaviour;

@@ -90,7 +90,7 @@ describe('FleetCommandSubsystem persistence (slice 9)', () => {
 
     const restored = b.sys.squad(sq.squadId)!;
     expect(restored).toMatchObject({ ownerId: 'alice', leaderId: 's1', memberIds: ['s1', 's2'], mode: 'defend' });
-    // Squads fly as a loose pack (RTS Part B slice 10): no formation shape is saved.
+    // No shape picked: none is saved (the default; formations F2b).
     expect(JSON.stringify(squads)).not.toContain('shape');
     b.sys.refreshSquads(); // roles: the leader flies the squad mode, the member follows it
     expect(b.sys.ordersOf('s1')!.guardPostX).toBe(77);
@@ -122,7 +122,7 @@ describe('FleetCommandSubsystem persistence (slice 9)', () => {
     expect(sys.squadOf('y1')).toBeNull();
   });
 
-  it('a squad saved with a formation shape (before RTS Part B slice 10) still restores', () => {
+  it('a saved squad shape restores (F2b); an unknown old value loads as the default', () => {
     const { sys, add } = harness();
     add('z1', 'alice');
     add('z2', 'alice');
@@ -132,9 +132,12 @@ describe('FleetCommandSubsystem persistence (slice 9)', () => {
       { id: 'sq-7', ownerId: 'alice', leaderId: 'z1', memberIds: ['z1', 'z2'], shape: 'wedge', mode: 'defend', modeData: { x: 1, y: 2 } },
       { id: 'sq-8', ownerId: 'alice', leaderId: 'z3', memberIds: ['z3', 'z4'], shape: 'blob' }, // any old value
     ])).toBe(2);
-    expect(sys.squad('sq-7')).toMatchObject({ leaderId: 'z1', memberIds: ['z1', 'z2'], mode: 'defend' });
+    expect(sys.squad('sq-7')).toMatchObject({ leaderId: 'z1', memberIds: ['z1', 'z2'], mode: 'defend', shape: 'wedge' });
     expect(sys.squad('sq-8')).toMatchObject({ leaderId: 'z3', memberIds: ['z3', 'z4'] });
-    expect(JSON.stringify(sys.exportSquads())).not.toContain('shape');
+    expect(sys.squad('sq-8')!.shape).toBeUndefined();
+    const out = sys.exportSquads();
+    expect(out.find((s) => s.id === 'sq-7')!.shape).toBe('wedge');
+    expect(out.find((s) => s.id === 'sq-8')).not.toHaveProperty('shape');
   });
 
   it('a member its squad owner does not own is dropped; an escort target is kept only while it is a live ship', () => {

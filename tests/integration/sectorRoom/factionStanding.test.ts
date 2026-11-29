@@ -6,12 +6,15 @@
  *  - `set_faction_policy` sets the policy for the sending player only;
  *  - `claim_faction_look` claims a free colour + sigil pair; a taken one is refused.
  *
- * Layout (as npcOwnership.test.ts): Capital (0,0) → Connector (0,-380) →
- * Turret (0,-650); pilots spawn at (0,-1000), inside the turret's range.
+ * Layout (as npcOwnership.test.ts): a Capital and a Turret laid on the hex
+ * deck (`prebuiltPoses`); pilots spawn 350 u out from the turret, inside its
+ * range.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+import { laidPose } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
 import { EconomyStore } from '../../../src/server/economy/EconomyStore.js';
 import { TradeDirector, type TradeRoom } from '../../../src/server/economy/TradeDirector.js';
 import { setTradeSink } from '../../../src/server/economy/tradeSink.js';
@@ -22,11 +25,15 @@ import { ClaimFactionLookResultSchema } from '../../../src/shared-types/messages
 import { WelcomeSchema } from '../../../src/shared-types/messages/snapshotMessages.js';
 
 const OWNER = '6a7e0000-0000-4000-8000-0000000000a1';
-const LAYOUT = [
-  { kind: 'capital', x: 0, y: 0 },
-  { kind: 'connector', x: 0, y: -380 },
-  { kind: 'turret', x: 0, y: -650 },
-];
+const LAYOUT = [{ kind: 'capital' }, { kind: 'turret' }];
+const TURRET = laidPose(prebuiltPoses(LAYOUT), 'turret');
+const OUT = Math.hypot(TURRET.x, TURRET.y);
+/** A point `out` u beyond the turret (away from the base), `side` u across. */
+const fromTurret = (out: number, side = 0) => ({
+  x: Math.round(TURRET.x + (TURRET.x * out - TURRET.y * side) / OUT),
+  y: Math.round(TURRET.y + (TURRET.y * out + TURRET.x * side) / OUT),
+});
+const SPAWN = fromTurret(350);
 
 describe('SectorRoom integration — faction standing and policy (F3)', () => {
   let harness: SectorTestHarness;
@@ -44,8 +51,8 @@ describe('SectorRoom integration — faction standing and policy (F3)', () => {
       asteroidConfig: [],
       prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
-      defaultSpawnX: 0,
-      defaultSpawnY: -1000,
+      defaultSpawnX: SPAWN.x,
+      defaultSpawnY: SPAWN.y,
     });
     await harness.connectAs(randomUUID());
     const room = harness.getServerRoom()!;
@@ -82,7 +89,7 @@ describe('SectorRoom integration — faction standing and policy (F3)', () => {
     const carrier = MINOR_FACTIONS.find((f) => f.specialty === 'freight')!.id;
     const haulerId = 'hauler-convoy-test1';
     const room = harness.getServerRoom()!;
-    expect(room.spawnLivingWorldBot({ botId: haulerId, kind: 'trader-hauler', x: 400, y: -1000 })).toBe(true);
+    expect(room.spawnLivingWorldBot({ botId: haulerId, kind: 'trader-hauler', ...fromTurret(350, 400) })).toBe(true);
     registerConvoyHauler(haulerId, { owner, carrier });
     try {
       internals.applyDamage(haulerId, pilot, 1);

@@ -175,8 +175,14 @@ export class GhostManager {
    *  forgets each once the server stops listing it. */
   readonly stoppedBolts = new Set<string>();
 
-  /** A ghost bolt met a drawn hull (`advanceBoltsToHulls`, which removes it
-   *  from the mirror too): it is gone, never drawn again. */
+  /** Bolts (ghost or server) that met a drawn hull THIS frame: drawn once at
+   *  the contact point, then `advanceBoltsToHulls` drops them from the
+   *  mirror at the start of the next frame. */
+  readonly endingBolts = new Set<string>();
+
+  /** A ghost bolt met a drawn hull (`advanceBoltsToHulls`, which draws it
+   *  there once and then removes it from the mirror): it is gone, never
+   *  advanced again. */
   stop(id: string): void {
     this.ghosts.delete(id);
   }
@@ -200,5 +206,6 @@ export class GhostManager {
   dispose(): void {
     this.ghosts.clear();
     this.stoppedBolts.clear();
+    this.endingBolts.clear();
   }
 }

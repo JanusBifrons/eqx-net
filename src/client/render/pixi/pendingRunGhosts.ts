@@ -54,7 +54,7 @@ export interface RunGhostFrame {
   preview: Preview;
   verdict: PlacementGhostVerdict;
   obstacles: readonly GridObstacle[] | null;
-  deck: PlacementDeck | null;
+  deck: PlacementDeck;
   /** The single ghost's drawn point (game space). */
   ghostX: number;
   ghostY: number;
@@ -85,7 +85,7 @@ const planItemPool: Array<{ kind: string; x: number; y: number; rot: number; mir
  * (the core `BatchPlacementChecker`'s own plate rule), so a ghost on a planned
  * plate is on deck as the batch will find it. Allocation-free after warm-up.
  */
-export function addPlanFootprints(verdict: PlacementGhostVerdict, plan: readonly number[] | undefined, deck: PlacementDeck | null = null): PlacementDeck | null {
+export function addPlanFootprints(verdict: PlacementGhostVerdict, plan: readonly number[] | undefined, deck: PlacementDeck): PlacementDeck {
   verdict.clearAdded();
   planItems.length = 0;
   if (plan === undefined || plan.length < PLAN_STRIDE) return deck;
@@ -98,9 +98,8 @@ export function addPlanFootprints(verdict: PlacementGhostVerdict, plan: readonly
     it.kind = kind; it.x = plan[i]!; it.y = plan[i + 1]!; it.rot = plan[i + 2]!; it.mirror = mirror;
     planItems.push(it);
   }
-  if (deck === null) return null;
   planChecker.begin(planItems, deck);
-  return planChecker.deckWithBatch();
+  return planChecker.deckWithBatch() ?? deck; // non-null: begun with a deck
 }
 
 export class PendingRunGhosts {

@@ -10,8 +10,7 @@ import { BASE_FLOW_OPTS } from './scenarioLayouts.js';
 import { BASE_LOOP_OPTS } from './baseLoopLayout.js';
 import { DECK_BASES_OPTS } from './testRooms/deckBasesRoom.js';
 
-/** The `?room=deck-bases` pair's world, less the deck flag (the scene's
- *  `room.deck` picks hex deck or straight rows) and its own room identity. */
+/** The `?room=deck-bases` pair's world, less its own room identity. */
 const DECK_BASES_LAYOUT = {
   persistSector: DECK_BASES_OPTS.persistSector,
   asteroidConfig: DECK_BASES_OPTS.asteroidConfig,

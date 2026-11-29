@@ -282,6 +282,21 @@ export function brakingSpeed(h: PilotHandling, dist: number, safety = 0.8): numb
   return safety * Math.max(byReverse, byDamping);
 }
 
+/**
+ * The highest speed at which a ship nosed along `angle` can still turn onto a
+ * point `dist` off along unit (`dx`, `dy`): its turning circle (v / ω) must
+ * pass through the point, radius dist / (2 sin φ), φ the nose error (90° and
+ * past: the 90° figure). Infinity dead ahead. Without it a capital sent to a
+ * point off its nose swept past at its brake-ramp speed and came round in a
+ * minutes-long loop (group Move, 2026-11-28).
+ */
+export function turnFitSpeed(h: PilotHandling, angle: number, dx: number, dy: number, dist: number): number {
+  const c = -Math.sin(angle) * dx + Math.cos(angle) * dy;
+  const sin = c <= 0 ? 1 : Math.sqrt(Math.max(0, 1 - c * c));
+  if (sin < 1e-3) return Infinity;
+  return (h.maxAngvel * dist) / (2 * sin);
+}
+
 /** Turn keys toward `desired` (one of AI_INPUT_TURN_LEFT/RIGHT, or 0). */
 function turnBits(h: PilotHandling, st: PilotState, p: PilotParams, angle: number, angvel: number, desired: number): number {
   const lead = angvel * TICK_DT * p.leadTicks;

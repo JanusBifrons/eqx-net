@@ -54,7 +54,11 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
  *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
  *  are the sibling structure-shapes slices' bumps.
- *  24 is the Capital (A-capital); →25 (structure shapes A-solar): SOLAR takes its option-B parts (the
+ *  →24 (structure shapes SCAP): CAPITAL becomes the ring fortress (radius
+ *  396 → 1885; its footprint follows the parts, 3753 × 3425 u, the whole
+ *  deck plate; `deckSlot` hex → plate, 60° deck turns). Not wiped: cables
+ *  re-seat on restore (`socketReseat`) (`STRUCTURE_KIND_WIPES[24] = []`).
+ *  →25 (structure shapes A-solar): SOLAR takes its option-B parts (the
  *  array scaled to 0.8, two side panel wings, the inverter, the output gauge,
  *  the spine and two arms joining them), footprint 700×300 → 1000×880: an
  *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[25] = ['solar']`). */
@@ -99,6 +103,19 @@ export function isBuildableStructureKind(id: string): boolean {
  */
 export function isConnectorKind(kind: string | null | undefined): boolean {
   return kind === 'connector' || kind === 'teleporter_large';
+}
+
+/**
+ * Does this kind ANCHOR a deck plate when it sits on a plate centre (the deck
+ * rule's one answer: `PlateSet`, `isPlateAnchor`, the deck links and the
+ * standing rule)? Every connector kind, and the Capital (structure shapes
+ * SCAP): its ring fortress fills its whole plate and seeds a base's deck, so
+ * it lays that plate itself, in open space, with no connector under it. It
+ * is NOT a connector: it still links only to connectors (`capital-only`),
+ * and every neighbouring plate's anchor is one.
+ */
+export function isPlateAnchorKind(kind: string | null | undefined): boolean {
+  return isConnectorKind(kind) || kind === 'capital';
 }
 
 /**

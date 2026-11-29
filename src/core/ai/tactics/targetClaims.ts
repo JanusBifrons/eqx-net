@@ -23,6 +23,12 @@ import type { IAiTargetClaims } from '../../contracts/IAiBehaviour.js';
  *  (`score × (1 + weight × allies)`, score ∝ distance²). 4 ⇒ a target one
  *  ally holds loses to a free one up to √5 ≈ 2.2× as far. */
 export const TARGET_CLAIM_WEIGHT = 4;
+/** Focus fire (owner 2026-11-29: hunting wingmen "gang up, one at a time"):
+ *  how much each ally already on a target IMPROVES its pick score for an
+ *  owned ship on Hunt (`score ÷ (1 + weight × allies)`, score ∝ distance²).
+ *  8 ⇒ a target one ally holds beats a free one up to 3× nearer; two allies
+ *  on it, up to √17 ≈ 4.1×. */
+export const TARGET_FOCUS_WEIGHT = 8;
 
 export class TargetClaimBoard implements IAiTargetClaims {
   /** side → target id → brains of that side holding it. */

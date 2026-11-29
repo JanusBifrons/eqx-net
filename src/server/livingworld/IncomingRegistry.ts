@@ -77,7 +77,7 @@ export class IncomingRegistry {
   private readonly onUnknownDest: ((destSectorKey: string, id: string) => void) | undefined;
 
   constructor(
-    private readonly rooms: Map<string, LivingWorldRoom>,
+    private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
     opts: IncomingRegistryOpts = {},
   ) {
     this.nowMs = opts.nowMs ?? gameNow;

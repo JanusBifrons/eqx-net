@@ -1,4 +1,5 @@
 import type { Shot } from '../types.js';
+import { SCENARIO } from '../../src/server/rooms/scenarioLayouts.js';
 
 /** M21, M22 — a ready base draws a wave: warning, warp-in, assault. */
 export const waveAttack: Shot = {
@@ -16,7 +17,7 @@ export const waveAttack: Shot = {
   // Joins anonymously AS the seeded base owner (the wave E2E's identity path).
   auth: false,
   storage: { eqxPlayerId: 'face0000-0000-4000-8000-000000000001' },
-  target: { room: 'galaxy-wave-test', params: { spawnX: 0, spawnY: 600 } },
+  target: { room: 'galaxy-wave-test', params: { spawnX: SCENARIO.spawn.x, spawnY: SCENARIO.spawn.y } },
   hud: 'clean',
   // Start on whichever comes first: the incoming-wave warning, or the squad
   // landing (the swarm count jumps by most of a squad above the room's own

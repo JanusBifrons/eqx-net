@@ -1,7 +1,9 @@
 /**
  * Shield-fence plan — the shield wall through the real SectorRoom (the "new
- * visible entity ⇒ integration test through the full path" mandate). Seeds two
- * pre-built, connected `shield_pylon`s and asserts the wall the manager forms is
+ * visible entity ⇒ integration test through the full path" mandate). Seeds a
+ * powered fenced base laid on the hex deck (the gate-test base: the Capital and
+ * Solars inside a ring of pre-built, connected `shield_pylon`s), takes one laid
+ * pylon and the neighbour it pairs with, and asserts the wall the manager forms is
  * surfaced on the `structures[]` snapshot slice (shieldWallTo + wallActive), then
  * that it drops on power loss and tears down when a pylon is destroyed. The
  * grid-power/stun hit model + the weapon-vs-wall geometry are locked at the unit
@@ -10,6 +12,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SnapshotMessage } from '../../../src/shared-types/messages.js';
+import { GATE_TEST_PREBUILT } from '../../../src/server/rooms/gateTestLayout.js';
 
 type Slice = NonNullable<SnapshotMessage['structures']>;
 const entry = (slice: Slice | undefined, id: number): Slice[number] | undefined =>
@@ -19,29 +22,31 @@ describe('SectorRoom integration — shield fence (shield-fence plan)', () => {
   let harness: SectorTestHarness;
   afterEach(async () => { if (harness) await harness.cleanup(); });
 
-  /** Capital + two pylons positioned so A links the capital and B links A
-   *  (so both are powered AND the A↔B pair forms a wall). */
+  /** The powered fenced deck base; `pylons` = two laid pylons whose walls
+   *  reach each other (the first wall each surfaces is to the other: a pair
+   *  beside a gate, where the ring breaks). */
   async function bootFence() {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0 },
-        // WS-5 capital-only-connectors: a Shield Pylon is a HUB but NOT a
-        // Connector, so it can't attach to the Capital directly — a Connector
-        // relay carries power out to pylon A, which links pylon B (the pair
-        // forms the wall). Relay on +x so its LOS to A clears the Capital.
-        // Phase V footprints: Capital ±280, relay at x 400 (edge 88), pylons
-        // 120×120 — A beside the relay, B 500 u above A (edge 380 ≤ 600).
-        { kind: 'connector', x: 400, y: 0 },
-        { kind: 'shield_pylon', x: 520, y: 0 },
-        { kind: 'shield_pylon', x: 520, y: 500 },
-      ],
+      prebuiltStructures: GATE_TEST_PREBUILT.map((p) => ({ ...p })),
     });
     await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
-    const pylons = [...internals.structureRegistry.all()].filter((r) => r.kind === 'shield_pylon');
     const eidOf = (sid: string): number => internals.swarmRegistry.get(sid)!.entityId;
-    return { internals, pylons, eidOf };
+    for (let i = 0; i < 3; i++) internals.pulseStructureGrid();
+    const laid = [...internals.structureRegistry.all()].filter((r) => r.kind === 'shield_pylon');
+    const slice = internals.getStructuresSlice();
+    const wallTo = (r: { id: string }): number | undefined => entry(slice, eidOf(r.id))?.shieldWallTo;
+    const a = laid.find((r) => laid.some((q) => wallTo(r) === eidOf(q.id) && wallTo(q) === eidOf(r.id)));
+    const b = a && laid.find((q) => eidOf(q.id) === wallTo(a));
+    const pylons = a && b ? [a, b] : [];
+    /** Cut the grid's power: every generator (the Capital and the Solars) destroyed. */
+    const cutPower = (): void => {
+      for (const r of [...internals.structureRegistry.all()]) {
+        if (r.kind === 'capital' || r.kind === 'solar') internals.applyDamage(r.id, 'player-1', 999_999);
+      }
+    };
+    return { internals, pylons, eidOf, cutPower };
   }
 
   it('two connected pylons project a powered, ACTIVE wall surfaced on the slice', async () => {
@@ -58,10 +63,9 @@ describe('SectorRoom integration — shield fence (shield-fence plan)', () => {
   }, 25_000);
 
   it('losing grid power drops the wall to inactive (still formed)', async () => {
-    const { internals, pylons, eidOf } = await bootFence();
+    const { internals, pylons, eidOf, cutPower } = await bootFence();
     for (let i = 0; i < 2; i++) internals.pulseStructureGrid();
-    const cap = [...internals.structureRegistry.all()].find((s) => s.kind === 'capital')!;
-    internals.applyDamage(cap.id, 'player-1', 999_999); // destroy the capital → no power
+    cutPower(); // destroy every generator → no power
     for (let i = 0; i < 2; i++) internals.pulseStructureGrid();
     const a = entry(internals.getStructuresSlice(), eidOf(pylons[0]!.id))!;
     expect(a.shieldWallTo).toBeDefined(); // the pair is still connected
@@ -83,20 +87,24 @@ describe('SectorRoom integration — shield fence (shield-fence plan)', () => {
   }, 25_000);
 
   it('destroying a pylon tears the wall down — but only once the wall is DOWN (R2.18)', async () => {
-    const { internals, pylons, eidOf } = await bootFence();
+    const { internals, pylons, eidOf, cutPower } = await bootFence();
     for (let i = 0; i < 2; i++) internals.pulseStructureGrid();
     const survivor = eidOf(pylons[1]!.id);
+    const gone = eidOf(pylons[0]!.id);
+    expect(entry(internals.getStructuresSlice(), gone)?.shieldWallTo).toBe(survivor); // the pair's wall, before
     // R2.18 — the pylon is undamageable while its wall is up, so down the wall
-    // first (kill the Capital → grid unpowered), THEN the lethal hit lands and
+    // first (kill the generators → grid unpowered), THEN the lethal hit lands and
     // the destroyed pylon's wall tears down. (This is also the negative control
     // for the test above: the protection is the WALL, not blanket immunity.)
-    const cap = [...internals.structureRegistry.all()].find((s) => s.kind === 'capital')!;
-    internals.applyDamage(cap.id, 'player-1', 999_999);
+    cutPower();
     for (let i = 0; i < 2; i++) internals.pulseStructureGrid(); // wall → unpowered/down
     internals.applyDamage(pylons[0]!.id, 'player-1', 999_999); // now destroyable
     for (let i = 0; i < 2; i++) internals.pulseStructureGrid();
     expect(internals.structureRegistry.get(pylons[0]!.id)).toBeUndefined(); // destroyed
-    // The survivor no longer projects a wall (its pair is gone).
-    expect(entry(internals.getStructuresSlice(), survivor)?.shieldWallTo).toBeUndefined();
+    // No wall reaches the destroyed pylon any more: the survivor's wall to it
+    // is gone (a ring-fence survivor may still pair with its other neighbour).
+    const after = internals.getStructuresSlice();
+    expect(entry(after, survivor)?.shieldWallTo).not.toBe(gone);
+    expect(after?.some((s) => s.shieldWallTo === gone)).toBe(false);
   }, 25_000);
 });

@@ -34,7 +34,7 @@ vi.spyOn(GlProgram, 'from').mockImplementation(() => ({}) as GlProgram);
 function mirrorOf(version: number, plates: Array<[number, number]>): DeckPlatesMirror {
   const ij = new Int32Array(Math.max(2, plates.length * 2));
   plates.forEach(([i, j], n) => { ij[2 * n] = i; ij[2 * n + 1] = j; });
-  return { version, count: plates.length, ij, deck: true } as DeckPlatesMirror;
+  return { version, count: plates.length, ij } as DeckPlatesMirror;
 }
 
 const litArt = (): StructArt => ({

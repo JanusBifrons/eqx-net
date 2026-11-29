@@ -35,6 +35,14 @@ Without the gate, reconcile vs replay diverges by exactly one input application 
 - **A world that throws is dropped, not the worker.** `main()` wraps each world's step and each command in try/catch (`handleIn` / `pumpOne`). On a throw (a Rapier WASM panic, "RuntimeError: unreachable") it deletes that world and posts `WORLD_FAILED { worldId, phase: 'step' | 'command', errMessage, errStack, tick, recent }` (`core/physics/worldFailure.ts`); `recent` is the world's last 48 non-input commands as `TYPE id` (`RecentCommands`). The world is not freed: its Rapier objects may still be borrowed after a panic. `PhysicsWorkerProxy` logs it with the sector key, player and swarm counts. That sector has no physics until a restart; the other sectors on the worker keep running.
 - **A worker that dies anyway** (exit) sends every world it hosted a `WORLD_FAILED` with phase `worker-exit`; the pool starts a fresh worker in its slot for later attaches. A failed sector's world is not rebuilt: no single path re-seeds a world's bodies yet.
 
+## The shared tick pump
+
+The worker's worlds and every `SectorRoom` in the process run on ONE loop implementation, `createTickPump` (`src/core/physics/tickPump.ts`); time and timers are injected, so it stays pure. Each pass calls every source's `pump(now)`, which runs a tick if due and returns its next due time. Then it runs again at once if one is already due (drains a backlog), sleeps on a 1 ms timer if the MEASURED length of that sleep still lands by the earliest due time plus `lateToleranceMs`, or else spins one turn.
+- **Worker:** one source wraps `worlds.forEach(pumpOne)`; `lateToleranceMs = Infinity` (sleep whenever nothing is due).
+- **Rooms:** `src/server/rooms/roomTickPump.ts` holds the process's room pump; a room adds its source in `onCreate` and removes it in `onDispose`; one due tick per room per pass, its own game speed and `advanceSchedule` catch-up. `ROOM_TICK_LATE_TOLERANCE_MS = 1`, so ticks stay on time and the pump spins when a sleep would overshoot.
+- **Sleep length is measured, never assumed** (a calibration sleep at `start()`, then every sleep; rises at once, falls slowly). Windows 11 sleeps ~15.5 ms for a 1 ms timer, Linux ~1 ms.
+- Never give a room its own loop, `setInterval`, Colyseus `setSimulationInterval` or `gameClock.every` for the tick: the coarse Windows timer gives 32-46 Hz.
+
 ## Worker-to-main messages
 
 The worker posts three discrete message types to the main thread:

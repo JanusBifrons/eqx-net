@@ -16,10 +16,10 @@
  *     fighter (and a notice); resuming the OWNED gunship by its roster id
  *     spawns the gunship.
  *
- * Layout: Capital (0,0) → Connector (0,-380) → Shipyard (0,-790), a hub that
- * also links the fuelled Reactor (650,0) and the Cargo Bay (-550,0), which is
- * the base's storage. (A Capital links only through Connectors; a grid island
- * without a Capital is unpowered.)
+ * Layout: laid on the hex deck (kind-only
+ * `prebuiltStructures` → `prebuiltPoses`): Capital, a fuelled Reactor, the
+ * Cargo Bay (the base's storage) and the Shipyard, linked by the deck's
+ * plates. (A grid island without a Capital is unpowered.)
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -45,15 +45,10 @@ describe('SectorRoom integration — Shipyard + hull gate (economy v2 W5b)', () 
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0 },
-        { kind: 'connector', x: 0, y: -380 },
-        // Every link goes through a Connector: the reactor and cargo bay join
-        // via their own relays, never straight onto the shipyard.
-        { kind: 'connector', x: 450, y: -350 },
-        { kind: 'connector', x: -450, y: -350 },
-        { kind: 'reactor', x: 650, y: 50 },
-        { kind: 'cargo_bay', x: -550, y: 0 },
-        { kind: 'shipyard', x: 0, y: -790 },
+        { kind: 'capital' },
+        { kind: 'reactor' },
+        { kind: 'cargo_bay' },
+        { kind: 'shipyard' },
       ],
       prebuiltStructuresOwner: owner,
       defaultSpawnX: 0,
@@ -145,13 +140,10 @@ describe('SectorRoom integration — Shipyard + hull gate (economy v2 W5b)', () 
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0 },
-        { kind: 'connector', x: 0, y: -380 },
-        { kind: 'connector', x: 450, y: -350 },
-        { kind: 'connector', x: -450, y: -350 },
-        { kind: 'reactor', x: 650, y: 50 },
-        { kind: 'cargo_bay', x: -550, y: 0 },
-        { kind: 'shipyard', x: 0, y: -790 },
+        { kind: 'capital' },
+        { kind: 'reactor' },
+        { kind: 'cargo_bay' },
+        { kind: 'shipyard' },
       ],
       prebuiltStructuresOwner: owner,
       defaultSpawnX: 0,

@@ -239,7 +239,7 @@ export default [
       '**/*.test.ts', '**/*.bench.ts', '**/__fixtures__/**',
       // The clocks and the loops that drive game time.
       'src/core/clock/Clock.ts', 'src/server/time/gameTime.ts',
-      'src/core/physics/worker.ts', 'src/server/rooms/PhysicsWorkerPool.ts',
+      'src/core/physics/worker.ts', 'src/server/rooms/PhysicsWorkerPool.ts', 'src/server/rooms/roomTickPump.ts',
       // Measuring real cost (perf telemetry, perf scenes, GC).
       'src/server/rooms/TickBudgetTelemetry.ts', 'src/server/rooms/scene/**',
       'src/server/debug/**', 'src/server/stats/**',

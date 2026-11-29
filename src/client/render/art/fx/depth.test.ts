@@ -98,10 +98,18 @@ describe('speed effects state (C3)', () => {
     stepSpeedFx(st, 0, 0, 16);
     stepSpeedFx(st, 50_000, 0, 32); // a teleport
     expect(st.sf).toBe(0);
-    stepSpeedFx(st, 90_000, 0, 1000); // a 1 s gap: re-prime, no speed
+    stepSpeedFx(st, 90_000, 0, 2000); // a 2 s gap (hidden tab): re-prime, no speed
     expect(st.sf).toBe(0);
-    stepSpeedFx(st, 90_000, 0, 1016);
+    stepSpeedFx(st, 90_000, 0, 2016);
     expect(st.sf).toBe(0);
+  });
+
+  it('still measures speed when every frame is slow (~3 fps, CI software GL)', () => {
+    const st = newSpeedFxState();
+    let x = 0, t = 0;
+    stepSpeedFx(st, x, 0, t);
+    for (let i = 0; i < 10; i++) { t += 350; x += 900 * 0.35; stepSpeedFx(st, x, 0, t); }
+    expect(st.sf).toBeGreaterThan(0.95);
   });
 
   it('large asks for up to 20 % zoom-out; off asks for none', () => {

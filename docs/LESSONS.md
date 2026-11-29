@@ -14,6 +14,10 @@ What we hit, how we diagnosed it, how we resolved it, and what downstream phases
 
 ---
 
+## 2026-11-29 — empty-sectors S8 — a self-measuring sleep loop can lock itself into a spin; per-thread CPU finds it
+Commit: perf/idle-pump PR
+With every galaxy sector asleep the server still burned 100 % of one core. Per-thread CPU (PowerShell `(Get-Process).Threads`) showed ONE thread at 100 %; the main-thread cpuprofile read 67 % "(idle)" because a `setImmediate` spin shows as idle in a V8 profile while the OS thread is pegged, so do not trust "(idle)" to mean "not burning CPU". Two causes: (1) the sandbox room is created at boot but was not on the sleep driver, so one room kept the pump running; (2) one 43 ms sleep at boot (the event loop was busy) lifted `tickPump`'s measured sleep above the 16.7 ms period, so it never slept again and never re-measured (≈700 k passes/s). Fix: probe sleeps after 1 s without one (on time when the shortest measured sleep lands on time; forced every 10 s otherwise), and a faster fall of the estimate. On Windows every timer API (`setTimeout`, `timers/promises`, `Atomics.wait`) sleeps ≥ ~15.5 ms, so a 60 Hz loop must spin; only sleeping rooms escape it.
+
 ## 2026-06-21 — Phase 4 (leveling) — the WebRTC DataChannel decodes absent optional fields as `null` (WS gives `undefined`); the E2E suite never tested the transport real users run
 Commit: fix/snapshot-activated-mounts-null (PR TBD)
 
@@ -3443,3 +3447,57 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** `rts-fleet-warp` arrival test found 0 own parked hulls in ashfront (sometimes even before the newShip rejoin).
 - **Cause:** ashfront is an entry sector (`ENTRY_SECTOR_KEYS`): Living World squads warp in there. At `timeScale=4` a squad killed the parked Fighters within seconds (trace stills: drone flock and damage numbers on the spawn spot).
 - **Fix:** specs that need hulls to survive start outside greenfall, ashfront and abyssal-gate.
+
+## 2026-11-28 — Formations: one spacing for a mixed group stalls the form-up
+- **Symptom:** battleship + 6 fighters, Line abreast Move: the battleship never moved; the fighters crawled out past ±7.5 km.
+- **Cause:** three at once. Every slot was spaced by the largest member (a battleship spacing per fighter rank); a follower's pace was max(45 % cruise, 1.25 × leader speed), so behind a HELD leader it crawled; and the slots were laid off the stopped leader's nose, not across the Move.
+- **Fix:** neighbouring slots are the mean of their two ships' sizes apart (`formationSlotOffset` with per-slot sizes); a slotted follower closes at its own cruise; the temporary squad carries the travel heading as the slot frame while the leader holds; the on-slot tolerance is each follower's own spacing. Never size a mixed group by its largest ship, and never pace a form-up by a leader that is waiting for it.
+
+## 2026-11-28 — Formations: a capital's short Move arrived on the first tick
+- **Symptom:** battle-mixed, battleship + 6 fighters, Line abreast Move 3.5 km off the beam: the battleship never left; the fighters crawled toward their slots and never settled.
+- **Cause:** two. The battleship's arrive radius (`wingmanArrive`, ~4.3 km) was longer than the Move, so its travel counted as arrived at once, the temporary squad dissolved and it guarded where it sat. And the goal slots were laid in the group-centre frame while the squad flies them in the leader's frame, so each fighter had a 1.5-2 km cross-over after the dissolve.
+- **Fix:** a capital's arrive radius is a share of its hull (`moveArrive`, 0.25 R; it replaced this branch's first fix, a leg-scaled `TravelMode.arriveRadius`); `formTemp` turns the goal slots into the leader frame (`turnSlotsToHeading`). Never let a hull-sized radius decide a leg that is shorter than it, and lay slots in the frame that will fly them.
+
+## 2026-11-28 — Formations: a battleship held while turning, and its fighters flew into its hull
+- **Symptom:** battle-mixed take 2: 54 s after the Move the battleship had turned ~45° and not set off; three fighters sat on its hull, three sat still 2.5 km off (on their own slots, held by the leader's wait).
+- **Cause:** four. The leader held for the form-up while still turning at 1.2°/s, though holding never shortens a turn. Once released it crept at ~28 u/s, right on the speed where the slot frame swaps from the travel heading to the leader's velocity, so the slots swung and the hold flickered. A follower flew straight at its slot and kept off the leader only by its own 300 u separation, so fighters bound for the far side rammed the 2876 u hull and stuck. And an open-space capital Move asked for a velocity straight at a goal off its beam, which its nose engines cannot give, then sped up mid-turn and circled the goal.
+- **Fix:** no hold while the leader is more than 20° off the heading (`FORM_UP_TURN_COS`); the travel heading is a fixed slot frame; slots carry `leaderClear` and a follower flies round the leader (`leaderDetour`); a capital flies its turn forward along its nose at a share of the arc speed (`MOVE_TURN_ARC_FRAC` × `turnFitSpeed`). A wait must only hold what waiting can fix, a frame must not switch on a speed a ship can sit at, and separation from a leader must use the leader's size.
+## 2026-11-28 — AI: a steering fix in HullAvoid changed combat dodge timing
+- **Symptom:** making `HullAvoid` judge a big hull by when its edge is reached (not closest approach) made the dogfight flap tests fail (`runOpen.test.ts`: more nose flips).
+- **Cause:** `HullAvoid` is shared by combat and Move legs; any timing change moves every duel.
+- **Fix:** plan-ahead steering for Move legs is a context-steering writer (`addDangerFromDisc`, `pilot/hullDetour.ts`); leave HullAvoid as the last-moment guard. A head-on detour must latch its side, or a slow-turning capital flips sides and stalls.
+
+## 2026-11-28 — AI: nearest-K by centre hides a big hull in a crowd
+- **Symptom:** a fighter wing Moved past its own battleship flew into the hull; one fighter alone went round.
+- **Cause:** the ship index returned the K nearest CENTRES; eight wingmates filled the list and the battleship's centre was kilometres off while its side was right there.
+- **Fix:** obstacle queries rank by distance to the hull surface (`queryNeighbours(..., bySurface = true)`). Test steering in a crowd, not with one ship.
+
+## 2026-11-28 — AI: a group Move needs non-crossing slots and contact-sized blocking
+- **Symptom:** six destroyers given one Move: one or two never settled, crawling or looping beside their slots.
+- **Cause:** greedy slot picks left two flights crossing (they bumped); the detour blocked on a 3.6 r disc, so a parked wingmate well clear of the leg turned a ship away; the nose-off approach swept past the slot.
+- **Fix:** an uncross swap pass in `spreadMoveSlots`, block only near contact, a turn-fit speed cap. Debug a room test by logging every ship's pose, not just the failing one: the cause was a neighbour.
+
+## 2026-11-28 — AI: time a dodge of a big hull to contact, not the closest pass
+- **Symptom:** a fighter on a Move whose line crossed a moving battleship's flew straight into it; it reacted only ~1.5 km from the centre.
+- **Cause:** `HullAvoid` fired once the closest pass of the CENTRES was nearer than the sidestep time. A 2.9 km disc is touched seconds before that.
+- **Fix:** on travel, time to contact (`t − √(clear² − miss²)/|w|`). Travel only: the same change in combat broke the dogfight flap tests (entry above).
+- **Showcase gotcha:** a shot that taps a world point must log what the tap hit and what the client sent (`__eqxLogs` `fleet_order`); a wing that "crashed" in a take can be a Move that was never sent.
+
+## 2026-11-28 — AI: a capital's give-way rule must not catch wingmates fanning out
+- **Symptom:** a 6-destroyer group Move hung CI (`ownedShipsGroupMove`): one back-slot destroyer never reached its slot.
+- **Cause:** a capital's crossing brake is timed on its ~80 s turn, so it fires for ships 6 km off. Wingmates fanning out to their slots converge at ~30°, right on the old "same way" edge (cos 0.87), so they braked each other to a crawl. Group slots sit inside capital contact (spacing 2.2 R < shield bubbles), so the late ship then found its path walled by parked wingmates and circled in the detour.
+- **Fix:** "same way" (no one gives way) is within 45° (`SAME_WAY_COS` 0.7); a real crossing is ~90°. A capital that comes in a couple of hundred units beside its spot cannot turn onto it, so its arrival band is 0.25 R (`MOVE_ARRIVE_HULL_FRAC`, was 0.15 R: it circled at ~200 u). A test that waits on game progress caps its wall-clock time so a stuck case fails with its report instead of hanging the shard.
+## 2026-11-28 — Formations: form-up broke the group Move (destroyers) and the fighter wing (battleship hull)
+- **Symptom:** with form-up on, the 6-destroyer group Move never completed (one moved only 291 u) and a fighter wing Moved past a parked battleship cut through its hull (closest 2772 u, needs > 2900).
+- **Cause:** destroyers turn ~1°/s (9 km turning radius at cruise) on a 10 km Move: a wedge behind a line-abreast leader meant flying back and across, the end ship of the line led (the leader tie went to the first mover), the leader held for ships abreast that had to turn round, and after the dissolve they were 0.7-2.7 km off their slots inside their turning circles and crawled. The fighters flew straight at their formation slots: the slot path never used the Move's hull detour, and a wedge slot swept across the parked hull, where the detour skips a hull holding the goal ("the ship was sent there").
+- **Fix:** a Move forms up only when every follower's trip is ≥ 2 of its turning radii (`formUpFits`, `FORM_UP_TURN_LEG_MUL`), else each flies straight to its slot; a tie for the lead goes to the ship the spread gave the lead slot; a follower ahead of its slot is waited for only on its sideways error and never flies back; a slot leg rounds hulls with the Move's own `HullDetour` (`MoveToHelm.roundHull`, `FlockMode.helm`) without the leader's velocity while rounding, and a slot inside a parked hull moves out to its clearance (`HullDetour.clearSlot`). A formation is only worth flying if its ships can turn into it on the way.
+## 2026-11-28 — Formations: a mixed group's escort ring must clear every capital, not just the lead
+- **Symptom:** in a mixed Move (capitals + fighters) the fighters were strung on the capitals' line, so the shape a battleship-led line abreast gave the fighters was a beam row, not a screen.
+- **Cause:** one slot generator treated every ship as a rank in the same shape. Ringing the escorts round the LEAD alone puts stations inside a second capital's hull once the capitals spread out in the shape.
+- **Fix:** the ring is round the capitals' centre, radius = max over capitals of (offset from centre + `escortRing`), from the one `groupSlotOffset` that the goal slots, the follow slots and the leader-wait all call; the wait counts an escort's radial distance off the ring only, since it may slide round the ring on the way.
+
+## 2026-11-29 — One tick loop for all rooms; Windows 11 timers sleep ~15.5 ms
+- **Symptom:** idle galaxy (no players) kept ~81% of the main thread busy; ~35 points of it were 23 per-room `setImmediate` loops each calling `performance.now()` to ask "is my tick due?".
+- **Cause:** each `SectorRoom` spun its own loop. The worker-loop lesson above says libuv raises the Windows timer to 1 ms; measured on Windows 11 (Node 24) it does not: `setTimeout(1)` and `Atomics.wait(…, 1)` both sleep ~15.5 ms (p50), up to ~16.7 ms.
+- **Fix:** one shared pump (`core/physics/tickPump.ts`) drives the worker worlds and all rooms; it MEASURES its sleep length and only sleeps when that still lands by the due tick (+ tolerance), else spins once for everyone. See [physics-worker](architecture/physics-worker.md#the-shared-tick-pump).
+- **Rule:** never assume a timer's resolution on Windows; measure it at runtime. A room never gets a loop of its own.

@@ -38,7 +38,7 @@ So in Sol Prime the Vega Reach gate is due east of Home, and warping there flies
 - **Elites and world events:** use the battle-zone pocket.
 - **The client sky:** shows the system's own few distant bodies, drifting as you cross it (`Backdrop`).
 
-**A sector with no pockets** (switch off, or a test room whose key is not a galaxy sector) uses the classic edge (`HOME_POCKET_HALF_EXTENT`), never the ±200 km extent. Before W1c, test-room haulers spawned 190 km out and never docked.
+**A sector with no pockets** (switch off, or a test room whose key is not a galaxy sector) uses the classic edge (`SECTOR_BASE_HALF_EXTENT`, 5 km; not `HOME_POCKET_HALF_EXTENT`, which in solar mode is the 12.5 km deck-base pocket), never the ±200 km extent. Before W1c, test-room haulers spawned 190 km out and never docked.
 
 ## Cost
 
@@ -85,4 +85,4 @@ Measured on the same machine in the same session (2026-11-08):
 ### Solar-system sectors are on by default (wrap-up W1c, 2026-11-08)
 
 - `SECTOR_PLAYABLE_HALF_EXTENT` is ±200,000 u unless `EQX_SOLAR_SECTORS=0`. Arrivals, convoys, elites and events place themselves by POCKET (`sectorSites`, `pocketCentre`, the gate-pocket rims), never by "the edge of the playable area".
-- A sector with no pockets (a test room whose key isn't a galaxy sector) falls back to the classic edge, `HOME_POCKET_HALF_EXTENT`. Never fall back to `SECTOR_PLAYABLE_HALF_EXTENT`: in solar mode that is 190 km away (test-room trade haulers never docked).
+- A sector with no pockets (a test room whose key isn't a galaxy sector) falls back to the classic edge, `SECTOR_BASE_HALF_EXTENT` (not the deck-base pocket `HOME_POCKET_HALF_EXTENT`). Never fall back to `SECTOR_PLAYABLE_HALF_EXTENT`: in solar mode that is 190 km away (test-room trade haulers never docked).
