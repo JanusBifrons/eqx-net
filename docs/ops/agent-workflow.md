@@ -64,8 +64,9 @@ The PR conductor session runs every `pnpm install` and every worktree deletion; 
 
 Two `pnpm install`s and three robocopy deletions at once took free RAM to 1.9 GB and stalled the phone-lane game server for seconds at a time (the owner's connection dropped). Run one at a time, they do not.
 - **Ask, don't run.** A session that needs `node_modules` in a new worktree, or needs one removed, sends the conductor the worktree path and the reason. The conductor replies when it is done; carry on with other work meanwhile.
-- **Cheapest first.** If an existing worktree has the same `pnpm-lock.yaml` (same hash), the conductor junctions its `node_modules` in (seconds, no I/O); fine for typecheck, lint and vitest. A real install runs only for a changed lockfile or when a dev server / Playwright run needs its own `node_modules` (Vite keeps its dep cache inside `node_modules`, so two worktrees sharing one would clash). Real installs go through `pnpm heavy run --kind other`, frozen lockfile, `--prefer-offline` from the shared store.
+- **Cheapest first.** If an existing worktree has the same `pnpm-lock.yaml` (same hash), the conductor junctions its `node_modules` in (seconds, no I/O); fine for typecheck, lint, vitest and the Vite dev server (Vite's dep cache lives in the worktree's own `.vite/`, set by `cacheDir` in `vite.config.ts`, so seeded worktrees never share it). A real install runs only for a changed lockfile. Real installs go through `pnpm heavy run --kind other`, frozen lockfile, `--prefer-offline` from the shared store.
 - **Deleting a worktree with a junctioned `node_modules`:** remove the junction FIRST (`(Get-Item node_modules).Delete()` in PowerShell), never `rm -r` or robocopy through it: either would empty the shared install it points at.
+- **Measured** (one fresh worktree, hardlinked store): a real install took 347 s and drove free RAM from 9.8 GB to 0.4 GB; a junction took 44 ms, then vitest and `pnpm typecheck` (34 s) passed and the dev server served every module.
 - **Deletions run one at a time** at low priority, queued like any heavy job.
 
 ## NEVER build a parallel system (standing user directive)
