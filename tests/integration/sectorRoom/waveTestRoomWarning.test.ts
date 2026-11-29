@@ -31,9 +31,13 @@ describe('SectorRoom integration — the wave E2E room warns its owner of the in
     });
 
     const room = h.getRoom(WAVE_SECTOR);
-    const ownerRoom = await h.connectActive(WAVE_TEST_OWNER_ID, WAVE_SECTOR);
+    // Listen BEFORE the ship activates: a warning (or its replay on arrival)
+    // sent during the handshake was dropped by the client when the listener
+    // was added after `connectActive` resolved (CI flake).
+    const ownerRoom = await h.connectAs(WAVE_TEST_OWNER_ID, WAVE_SECTOR);
     const warnings: WarpWarningEvent[] = [];
     ownerRoom.onMessage('warp_warning', (m: WarpWarningEvent) => warnings.push(m));
+    ownerRoom.send('client_ready', { type: 'client_ready' });
 
     // The seeded base must read READY with the owner present, or no wave is drawn.
     await h.waitUntil(

@@ -19,7 +19,7 @@ import {
 } from '../identity/PlayerSessionRegistry.js';
 import { isHaulerId } from '../livingworld/directorBotIds.js';
 import { getTradeSink } from '../economy/tradeSink.js';
-import type { TradeNetworkSnapshot, TradeTransferResult, TradeTransferSpec } from '../cargo/StorageService.js';
+import type { ColdTradeRecord, TradeNetworkSnapshot, TradeTransferResult, TradeTransferSpec } from '../cargo/StorageService.js';
 import type { TradeNotice } from '../../shared-types/economy.js';
 import { SectorState, ShipState } from './schema/SectorState.js';
 import type { MineFieldSubsystem } from '../structures/MineFieldSubsystem.js';
@@ -252,7 +252,8 @@ import { SnapshotRing } from '../lagcomp/SnapshotRing.js';
 import { WarpTravelTracker } from './warpTravel.js';
 import { WarpRouteCheck } from './warpRouteCheck.js';
 // checkBackpressure now used inside SnapshotBroadcaster.ts + SwarmBroadcaster.ts
-import { saveSnapshot } from '../stats/StatsService.js';
+import { saveSnapshot, saveSnapshotLanded } from '../stats/StatsService.js';
+import { sectorBuildStarting, trackSectorSave } from './sectorSaveBarrier.js';
 import { db } from '../db/Database.js';
 import { SectorSnapshotRestore } from './SectorSnapshotRestore.js';
 import { getPlayerShipStore, getHoldStore, getWallet, getLabBoard, terrainRecordStoreFor } from '../db/PersistenceWorker.js';
@@ -1254,7 +1255,7 @@ export class SectorRoom extends Room<SectorState> {
       getActiveShip: (pid) => this.getActiveShip(pid),
       workerEntryPath: WORKER_TS_PATH, sab: this.sab, logger, playerToSlot: () => this.playerToSlot, sectorKey: () => this.sectorKey,
     });
-    await this.physicsWorkerProxy.start();
+    await Promise.all([this.physicsWorkerProxy.start(), sectorBuildStarting((options as SectorRoomOptions | undefined)?.sectorKey)]); // C6/C10a: last save first
 
     // gameServer.define()'s 3rd arg flows into onCreate(options). test-sector
     // passes { testMode: true, asteroidConfig: [] } to run with no obstacles.
@@ -1938,7 +1939,7 @@ export class SectorRoom extends Room<SectorState> {
       // RTS slice 9 — wingman squads (hydrate runs this after the hulls).
       fleetSquads: () => this.fleet.exportSquads(),
       restoreFleetSquads: (rows) => { this.fleet.restoreSquads(rows); },
-      saveRow: (key, payload) => saveSnapshot(key, payload),
+      saveRow: (key, payload) => saveSnapshot(key, payload), saveRowLanded: (key, payload) => saveSnapshotLanded(key, payload),
       loadRow: (key) =>
         db
           .prepare(
@@ -2598,7 +2599,7 @@ export class SectorRoom extends Room<SectorState> {
       gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
     this.sectorSleep.start();
-    if (this.sectorKey !== null) getSectorRooms().add(this.sectorKey, this); // last: a listed room is whole (directors, broker, sleep read the list)
+    if (this.sectorKey !== null) { if (!this.testMode) this.livingWorldBotHooks.unparkBots(); getSectorRooms().add(this.sectorKey, this); } // last: a listed room is whole, its parked AI ships back (C4; directors, broker, sleep read the list)
     logger.info('SectorRoom created');
   }
 
@@ -4192,9 +4193,8 @@ export class SectorRoom extends Room<SectorState> {
 
   // ── Living World P2 — TradeRoom hooks (driven by the TradeDirector) ──────
 
-  tradeSnapshot(ownerId: string, networkUid: string): TradeNetworkSnapshot | null {
-    return this.storage.tradeSnapshot(ownerId, networkUid);
-  }
+  tradeSnapshot(ownerId: string, networkUid: string): TradeNetworkSnapshot | null { return this.storage.tradeSnapshot(ownerId, networkUid); }
+  coldTrade(): ColdTradeRecord { return this.storage.coldTrade(); }
 
   /** T2 — this room's NPC bases for convoy planning (`npcBaseTrade.ts`). */
   npcBaseTrade(): NpcBaseTrade[] { return npcBaseTrade(this.structureRegistry, this.storage); }
@@ -4392,15 +4392,14 @@ export class SectorRoom extends Room<SectorState> {
     // server-restart restore can find them.
     for (const timer of this.ownerlessShips.values()) if (timer) clearTimeout(timer);
     this.ownerlessShips.clear();
-    // Phase 8 — final snapshot before tear-down so swarm health survives
-    // a graceful shutdown. `persistence.shutdown` (called from index.ts on
-    // SIGINT/SIGTERM) drains the CRITICAL queue afterwards. Campaign 6.3:
-    // cancel any pending event-driven persist first — this final write
-    // supersedes it, and a fire-after-teardown would read torn-down state.
+    // Phase 8 — final snapshot before tear-down (`persistence.shutdown` drains
+    // the CRITICAL queue on SIGINT/SIGTERM). Campaign 6.3: cancel any pending
+    // event-driven persist first — this final write supersedes it, and a
+    // fire-after-teardown would read torn-down state.
     this.sectorPersistence.dispose();
     if (this.sectorKey !== null) {
-      try { this.wreckSaves?.flush(true); this.wreckFieldSource?.flushAll(); } catch { /* non-critical */ }
-      try { this.persistSectorSnapshot(); } catch { /* non-critical */ }
+      try { this.wreckSaves?.flush(true); this.wreckFieldSource?.flushAll(); this.storage.flushDirty(); if (!this.testMode) this.livingWorldBotHooks.parkBots(); } catch { /* non-critical */ } // C4: AI ships parked as data
+      try { trackSectorSave(this.sectorKey, this.sectorPersistence.persistFinal()); } catch { /* non-critical */ } // C6: lands after the flushes
     }
     // Phase 1 swift-otter — close every PeerConnection so the libdatachannel
     // worker threads exit cleanly before the process / room teardown.

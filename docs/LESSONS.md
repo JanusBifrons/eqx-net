@@ -1865,7 +1865,7 @@ Commit: Phase 8 sub-phase A.
 
 The `game_snapshots` row produced by `saveSnapshot(sectorKey, payload)` carries an explicit `schemaVersion` field (defined in [src/server/rooms/SectorSnapshot.ts](../src/server/rooms/SectorSnapshot.ts) as `CURRENT_SCHEMA_VERSION`). On boot, `SectorRoom.hydrateFromSnapshot` reads the most recent row, parses it via `parseSnapshot`, and:
 - discards rows whose `schemaVersion !== CURRENT_SCHEMA_VERSION` (logs a warn, falls through to fresh-spawn);
-- discards rows older than 24 h (`SNAPSHOT_STALENESS_MS`);
+- never discards a row for its age (cold sectors C6 removed the old 24 h `SNAPSHOT_STALENESS_MS`: a sector left cold keeps its player structures);
 - otherwise restores swarm health (positions are deterministic from config and are NOT restored — keeps the substrate simple and dodges entity-id-stability problems on shape changes).
 
 **Bumping `CURRENT_SCHEMA_VERSION` is the canonical "tear down all sectors and reseed" knob.** When introducing a breaking sector-shape change: bump the version. All persisted snapshots become unloadable on next boot and sectors fresh-spawn from config. To preserve data across a bump, register a migration in `migrateSnapshot()` (currently throws by default — Phase 8 strategy is tear-down-on-change). See [docs/architecture/persistence-and-migrations.md](architecture/persistence-and-migrations.md) for the full pipeline.
@@ -3501,3 +3501,27 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** each `SectorRoom` spun its own loop. The worker-loop lesson above says libuv raises the Windows timer to 1 ms; measured on Windows 11 (Node 24) it does not: `setTimeout(1)` and `Atomics.wait(…, 1)` both sleep ~15.5 ms (p50), up to ~16.7 ms.
 - **Fix:** one shared pump (`core/physics/tickPump.ts`) drives the worker worlds and all rooms; it MEASURES its sleep length and only sleeps when that still lands by the due tick (+ tolerance), else spins once for everyone. See [physics-worker](architecture/physics-worker.md#the-shared-tick-pump).
 - **Rule:** never assume a timer's resolution on Windows; measure it at runtime. A room never gets a loop of its own.
+
+## 2026-11-29 — A disposed room leaves ghost AI ships in the directors
+- **Symptom:** after a sector room was disposed and rebuilt (the dev reset, or a cold sector warming), the directors still counted squads, elites and flagships there, but the new room had no ships: ghosts that never fought and never died.
+- **Cause:** `SectorRoom.onDispose` emits no death events, so director records outlive the room's ships.
+- **Fix:** cold sectors C4 parks a disposing room's director ships as data (`coldBotPark.ts`) and re-spawns them with the same ids in the next room of that key. See [living-world](architecture/living-world.md#ai-ships-in-a-cold-sector-cold-sectors-plan-c4).
+- **Rule:** anything a director tracks by id must survive a room rebuild; a dispose is not a death.
+
+## 2026-11-29 — Cold sectors: an alien gate's timetable would keep every sector warm
+- **Symptom (caught in review, never shipped):** warming a gate's cold twin whenever the gate fired would rebuild every neighbour within a few timetable cycles, so no sector would ever stay cold.
+- **Cause:** every sector has an alien gate on every neighbour edge, and gates fire on a timetable with or without anyone aboard.
+- **Fix:** a gate or NPC link pad builds its twin's sector only while a ship is aboard (`warmColdTwin`, `teleportTwins.ts`). See [living-world](architecture/living-world.md#getting-into-a-cold-sector-cold-sectors-plan-c7).
+- **Rule:** something that runs in every sector on its own must never warm a cold one; warm only on a real arrival, a player action or a spawn.
+
+## 2026-11-29 — Cold sectors: a private copy of the room map held every cold room alive
+- **Symptom:** with sectors going cold, memory did not drop. A heap snapshot held 107 `SectorRoom`s while about 10 were live.
+- **Cause:** two holders. `TradeDirector` keeps its own room map and never unregistered a disposed room. Every other director moved its `RoomBusSubs` on the list's add event but never dropped it on remove, and the listener closures on the old bus held the room (99 of the 107).
+- **Fix:** `followSectorRooms` (`tradeRoomFollow.ts`) follows the sector room list's add AND remove events; the directors' `roomChanged` runs on both, so a room that left drops its subscription. Heap after both: 9 `SectorRoom`s, the live count.
+- **Rule:** anything that copies rooms out of the room list follows `onRemove` as well as `onAdd`; measure a dispose with a heap snapshot, not with the room count.
+
+## 2026-11-29 — Cold sectors: director bots hopped forever into sectors that kept going cold
+- **Symptom:** idle CPU near a full core with cold sectors on; squads stuck in their entry sectors, starting and cancelling the same hop every few seconds.
+- **Cause:** three gaps in "what keeps a sector warm": a hop's cold far end was never built; the inbound registry keeps one entry per squad, so two members bound for different sectors overwrote each other; and the spooling bot's own source room counted as empty.
+- **Fix:** a hop builds its far end at spool start (`spawnRoom`), and `IncomingBanners.forEachInboundSector` visits both ends of every bot hop in flight (`squadHopCold.test.ts`).
+- **Rule:** before a sector may go cold, list every thing physically in it or on its way, including entities mid-spool; a director's "inbound" view is not the whole list.

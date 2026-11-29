@@ -13,6 +13,9 @@ import type { SectorStructurePresence } from '../../../shared-types/galaxyPresen
 import type { LivingWorldRoom } from '../LivingWorldRoom.js';
 import type { HunterBotPool } from './HunterBotPool.js';
 import type { SquadPool } from './SquadPool.js';
+import { getColdSectorSummary, type ColdSectorSummary } from './coldSectorSummary.js';
+import type { SectorLiveCounts } from '../LivingWorldRoom.js';
+import type { RecentCombat } from '../../../shared-types/galaxySnapshot.js';
 
 export interface GalaxyStatsViewDeps {
   rooms: ReadonlyMap<string, LivingWorldRoom>;
@@ -26,6 +29,8 @@ export interface GalaxyStatsViewDeps {
     sectorCapital?: (sectorKey: string) => { name: string; kind: string } | null;
     sectorEvent?: (sectorKey: string) => WorldEventView | null;
   };
+  /** Cold sectors C7 — sectors with no room (default: the process-wide summary). */
+  cold?: ColdSectorSummary;
 }
 
 export class GalaxyStatsView {
@@ -33,6 +38,7 @@ export class GalaxyStatsView {
   private readonly pool: HunterBotPool;
   private readonly squadPool: SquadPool;
   private readonly hooks: GalaxyStatsViewDeps['hooks'];
+  private readonly cold: ColdSectorSummary;
   /** Phase-3 — cached live per-sector snapshot for `GET /galaxy/snapshot`,
    *  recomputed once per ~1.5 s control tick so HTTP requests are O(1). */
   private galaxyStatsCache: SectorLiveState[] = [];
@@ -42,6 +48,7 @@ export class GalaxyStatsView {
     this.pool = deps.pool;
     this.squadPool = deps.squadPool;
     this.hooks = deps.hooks;
+    this.cold = deps.cold ?? getColdSectorSummary();
   }
 
   /** Recompute the cached `/galaxy/snapshot` live state — one entry per galaxy
@@ -71,36 +78,54 @@ export class GalaxyStatsView {
         neutrals: 0,
         structures: 0,
       };
-      // Total drones actually present in the sector (the room is ground truth
-      // for "how many"); the director decides the enemy/neutral SPLIT by wave.
-      const totalDrones = counts.enemies + counts.neutrals;
-      const enemies = Math.min(
-        (enemyBySector.get(key) ?? 0) + (extraEnemies?.get(key) ?? 0),
-        totalDrones,
-      );
-      const neutrals = Math.max(0, totalDrones - enemies);
-      const controller = sectorController(key);
-      const liveOwner = this.hooks.sectorOwner?.(key);
-      out.push({
-        key,
-        players: counts.players,
-        enemies,
-        neutrals,
-        structures: counts.structures,
-        // The control meter's holder (null = neutral); with no meter, the static controller.
-        owner: liveOwner !== undefined ? liveOwner : (controller ? { factionId: controller, contested: false } : null),
-        // Equinox Phase 9 (item 5) — recent-combat tally (null when quiet); the
-        // room owns the sliding window, the director just forwards it.
-        recentCombat: room.recentCombat?.() ?? null,
-        // P4a — a named elite in this sector (the map's elite marker).
-        elite: this.hooks.sectorElite?.(key) ?? null,
-        // W2a — a capital fleet here (the map's capital marker).
-        capital: this.hooks.sectorCapital?.(key) ?? null,
-        // P4b — a world event in this sector.
-        event: this.hooks.sectorEvent?.(key) ?? null,
-      });
+      out.push(this.entry(key, counts, room.recentCombat?.() ?? null, enemyBySector, extraEnemies));
+    }
+    // Cold sectors C7 — a sector with no room keeps its last structure count
+    // and shows its parked ships; nobody is there and nothing is fighting.
+    for (const [key, c] of this.cold.sectors()) {
+      if (this.rooms.has(key)) continue;
+      const counts = { players: 0, enemies: 0, neutrals: this.cold.drones(key), structures: c.structures };
+      out.push(this.entry(key, counts, null, enemyBySector, extraEnemies));
     }
     this.galaxyStatsCache = out;
+  }
+
+  /** One sector's map entry from its counts (the enemy split is by wave). */
+  private entry(
+    key: string,
+    counts: SectorLiveCounts,
+    recentCombat: RecentCombat | null,
+    enemyBySector: ReadonlyMap<string, number>,
+    extraEnemies: ReadonlyMap<string, number> | undefined,
+  ): SectorLiveState {
+    // Total drones actually present in the sector (the room is ground truth
+    // for "how many"); the director decides the enemy/neutral SPLIT by wave.
+    const totalDrones = counts.enemies + counts.neutrals;
+    const enemies = Math.min(
+      (enemyBySector.get(key) ?? 0) + (extraEnemies?.get(key) ?? 0),
+      totalDrones,
+    );
+    const neutrals = Math.max(0, totalDrones - enemies);
+    const controller = sectorController(key);
+    const liveOwner = this.hooks.sectorOwner?.(key);
+    return {
+      key,
+      players: counts.players,
+      enemies,
+      neutrals,
+      structures: counts.structures,
+      // The control meter's holder (null = neutral); with no meter, the static controller.
+      owner: liveOwner !== undefined ? liveOwner : (controller ? { factionId: controller, contested: false } : null),
+      // Equinox Phase 9 (item 5) — recent-combat tally (null when quiet); the
+      // room owns the sliding window, the director just forwards it.
+      recentCombat,
+      // P4a — a named elite in this sector (the map's elite marker).
+      elite: this.hooks.sectorElite?.(key) ?? null,
+      // W2a — a capital fleet here (the map's capital marker).
+      capital: this.hooks.sectorCapital?.(key) ?? null,
+      // P4b — a world event in this sector.
+      event: this.hooks.sectorEvent?.(key) ?? null,
+    };
   }
 
   /** P1b — this director's ACTIVE bots per sector (control-cadence callers only;
@@ -130,6 +155,10 @@ export class GalaxyStatsView {
     const out: SectorStructurePresence[] = [];
     for (const [key, room] of this.rooms) {
       const n = room.ownedStructureCount?.(playerId) ?? 0;
+      if (n > 0) out.push({ key, structures: n });
+    }
+    for (const [key, c] of this.cold.sectors()) {
+      const n = this.rooms.has(key) ? 0 : (c.owners.get(playerId) ?? 0);
       if (n > 0) out.push({ key, structures: n });
     }
     return out;

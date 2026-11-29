@@ -166,8 +166,18 @@ export class IncomingBanners {
 
   /** Empty-sectors S2 — call `visit` with the destination of every live
    *  inbound entry (squad hops and player transits; may repeat a sector).
-   *  Control-tick cadence; iterates the tiny registry, allocates nothing. */
+   *  Cold sectors: also both ends of every bot hop in flight. The registry
+   *  keeps ONE entry per squad, so members of one squad hopping to different
+   *  sectors replace each other there; a hop's far end must stay warm until
+   *  it lands. Its near end holds the spooling bot (`rec.sectorKey` until
+   *  commit): a sector going cold under it cancelled the hop, and the squad
+   *  never left. Control-tick cadence, allocates nothing. */
   forEachInboundSector(visit: (destSectorKey: string) => void): void {
     for (const e of this.incoming.all()) visit(e.destSectorKey);
+    for (const rec of this.pool.values()) {
+      if (rec.state !== 'in-transit') continue;
+      visit(rec.sectorKey);
+      if (rec.hopTo !== undefined) visit(rec.hopTo);
+    }
   }
 }

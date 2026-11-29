@@ -266,12 +266,123 @@ rooms":
   `registerRoom`. The boot re-registers a re-created galaxy room there.
 - Each director's bus listeners live in a `RoomBusSubs`
   ([RoomBusSubs.ts](../../src/server/rooms/RoomBusSubs.ts)). The boot calls
-  `roomJoined(key)` from `getSectorRooms().onAdd`, so a room re-created under
-  its key moves the subscription onto the new bus. This happens on the dev
-  reset today and when a cold sector warms later.
+  `roomChanged(key)` from `getSectorRooms().onAdd` and `onRemove`, so a room
+  re-created under its key moves the subscription onto the new bus (the dev
+  reset, a cold sector warming), and a room that leaves drops it: the
+  listener closures would otherwise hold a cold sector's room alive.
 
 A new director that listens to room buses uses `RoomBusSubs` and joins the
-boot's `onAdd` hook. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
+boot's `onAdd`/`onRemove` hooks. Locks: `SectorRoomList.test.ts`, `RoomBusSubs.test.ts`.
+
+### AI ships in a cold sector (cold-sectors plan C4)
+
+A dispose emits no death, so every director keeps its records for the ships
+of a disposed room. The room parks those ships as data
+([coldBotPark.ts](../../src/server/rooms/coldBotPark.ts)): in `onDispose`,
+`LivingWorldBotHooks.parkBots` saves each director ship's id, kind, pose,
+hull, elite tag and patrol faction. The next room of that key re-spawns them
+with the same ids (`unparkBots`) before it joins the room list, so the
+directors find their ships where they left them.
+
+- Base patrols (`patrol-`) are not parked: their base re-spawns them.
+- Convoy haulers are parked like any other director ship (C10a, below).
+- testMode rooms do not park. The park is in memory only: a server restart
+  re-spawns ships the way it always has. Angle is not kept.
+- A ship that cannot re-spawn logs `cold_bot_lost`.
+
+Locks: `coldBotPark.test.ts`.
+
+### Getting into a cold sector (cold-sectors plan C7)
+
+A cold sector has no room. Server code that needs one (a warp now; teleports
+and director spawns later) calls `liveRoomListing(roomName)`
+([sectorWarmup.ts](../../src/server/rooms/sectorWarmup.ts)): it returns the
+live room, or builds it with `matchMaker.createRoom`, which resolves once
+`onCreate` has hydrated the sector. Calls for one room while it builds share
+that build, so two arrivals never make two rooms. A failed build is not
+remembered. `TransitOrchestrator` reserves its seat on that listing, so a
+warp into a cold sector no longer fails with `destination_unavailable`. A
+player joining from the client needs none of this: `joinOrCreate` builds the
+room. Locks: `sectorWarmup.test.ts`.
+
+**Teleporters.** A pair outlives a cold far side: the partner is stored on
+the record, and the pad just stands down while the far room is gone (its
+per-pulse `link()` never builds anything). When a room leaves
+(`SectorRoomList.onRemove`), `TeleportBroker` keeps a small record of its
+teleporters (uid, kind, owner, built), so the owner's pairing list still shows
+them and a pair request can name one. Pressing Fire or a rule firing on a pad
+whose partner is cold calls `TeleportBroker.warm`, which builds the far room in
+the background (never for a sealed, non-galaxy or live key); the next fire
+finds it. Accepting a pair, or pairing with a cold pad, warms through
+`findOrWarm` first. Alien and NPC link twins (`findAlienTwin`,
+`findLinkTwin`) need the far room live to find their partner. Every sector
+has an alien gate on every neighbour edge, so a gate that warmed its twin on
+its timetable would keep the whole galaxy warm: a gate or link pad builds its
+cold twin's sector only while a ship is aboard (`warmColdTwin` in
+[teleportTwins.ts](../../src/server/structures/teleportTwins.ts)); the next
+timetable fire finds it. Locks: `coldTeleporters.test.ts`,
+`teleportTwins.test.ts`.
+
+**Director spawns.** Every director spawn site (squad respawns, elites,
+flagship fleets, world events, and the far end of every squad hop) reads its room through `spawnRoom`
+([spawnRoom.ts](../../src/server/livingworld/spawnRoom.ts)): a cold sector
+starts its build and the spawn retries on the next control tick, as it already
+did for a full room. A squad hop starts its far sector building when the
+spool begins, so the room is live at commit (`squadHopCold.test.ts`). A plain
+read of a missing room never warms it.
+
+**Galaxy map and "my structures".** A galaxy room that leaves leaves a
+summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
+its structure count and how many each owner has. `GalaxyStatsView` adds every
+cold sector to `/galaxy/snapshot` (no players, no recent combat, its parked
+ships as drones, split by wave as usual) and to `/galaxy/presence`. A live room
+wins over a stale record; the record goes when the room comes back. Locks:
+`coldSectorSummary.test.ts`.
+
+### Turning a sector cold (cold-sectors plan C8)
+
+`SectorSleepDriver` takes an optional cold step
+([sectorCold.ts](../../src/server/rooms/sectorCold.ts)). A room asleep for
+`afterMs` of game time (`SECTOR_COLD_AFTER_MS`, 0: the owner wants a sector
+unloaded as soon as it is empty, with the warp's loading time covering the
+rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
+key, never sealed; no ship in the room at all (pending-join or lingering
+player hulls stay in their room, so their sector stays warm); no reserved
+seat; no running or scheduled trade deal there. Convoys no longer keep a
+sector loaded (C10a, below).
+Inbound director bots already keep a sector awake, and so does each end of
+a bot hop in flight (`IncomingBanners.forEachInboundSector`): the spooling
+bot sits in its source room until commit, and the registry's one entry per
+squad cannot hold two members bound for different sectors. A room sent cold is skipped
+until it leaves the list, and a rebuilt one under the same key starts afresh.
+The directors follow the list's add and remove events (`roomChanged`). Kill
+switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
+Locks: `sectorCold.test.ts`.
+
+### Convoys in an unloaded sector (cold-sectors plan C10a)
+
+Only a player keeps a sector loaded, so a convoy runs on while its sector
+is unloaded. At unload the cold summary records the sector's trade view
+(`StorageService.coldTrade`: copies of its storage, NPC base, fence and Freight
+Dock records, and each storage network's member uids) and keeps a stand-in
+over it ([coldSectorRoom.ts](../../src/server/rooms/coldSectorRoom.ts)). The
+convoy director reads live rooms first, then the stand-ins
+(`withColdRooms`), so it needs no cold branch:
+
+- The stand-in is always asleep, so each leg takes its flying time (S5).
+- Its hauler is a parked record (`coldBotPark`): a spawn parks, a despawn takes
+  it out, the pose is the parked one. A rebuild brings it back with the rest.
+- A dock trade is the same one-group function the live room runs
+  (`tradeTransferOver` in [tradeNetwork.ts](../../src/server/cargo/tradeNetwork.ts)),
+  over records rebuilt from the HoldStore rows. The rows stay the authority.
+- An overflow drop is a pod row in the sector; the rebuilt room spawns it
+  (`LootSubsystem.restore`).
+- The stand-in retires when a rebuild starts (`sectorBuildStarting`), before the
+  new room reads the rows, so a cold trade is never overwritten. A convoy whose
+  sector is mid-rebuild waits out its leg budget.
+
+Known gap: a hauler's parked pose does not move between legs. Locks:
+`coldSectorRoom.test.ts`.
 
 ## Instrumentation & observability
 
