@@ -9,8 +9,11 @@
  * structure, in catalogue footprint units.
  */
 import { structureFootprintHalf, structureOutline, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
-import { HEX_CHAMBER_OUTER, PAD_SPECS, isHexPadKind, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
+import { PAD_SPECS, isHexPadKind, isPadChamberKind, padHalfExtent } from '../../../shared-types/teleport.js';
+import { HEX_CHAMBER_OUTER } from '../../../shared-types/teleportPadFloor.js';
 import { insidePoly } from '../art/raster.js';
+import { CAPITAL_FORTRESS_PARTS } from '../../../shared-types/structureKinds/capitalFortress.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
 
 export { insidePoly };
 
@@ -58,30 +61,54 @@ export function outlinePx(kindId: string, styleId: string): Pt[] {
   return structureOutline(kindId, styleId).map((p) => [p.x, -p.y] as const);
 }
 
-/** A square teleporter chamber's art frame cut, as a fraction of its tower side. */
+/** A teleporter chamber's art frame cut, as a fraction of its tower side. */
 export const CHAMBER_FRAME_CUT = 0.3;
 
-/** The hex chamber's art frame: its hull hex (the keep line), 1 unit over. */
-const HEX_CHAMBER_FRAME: readonly Pt[] = Object.freeze(ngon(0, 0, (2 * (HEX_CHAMBER_OUTER + 1)) / Math.sqrt(3), 6));
+/** True once the Capital's ring fortress is live (its parts drive rules,
+ *  `STRUCTURE_B_SHAPES_LIVE`), so its art follows them. Read at call time
+ *  (tests switch it). */
+export function capitalFortressLive(): boolean {
+  return STRUCTURE_B_SHAPES_LIVE.has('capital');
+}
 
-/** The polygon a kind's style art must fit in: its outline, except a
- *  teleporter CHAMBER (`isPadChamberKind`). A square chamber's walls and
- *  towers (the collider, `gateColliderBoxes`) fill the whole footprint
- *  square: there the frame is that square with the corner towers' outer
- *  corners cut. The one-hex chamber (`isHexPadKind`) fills its hull hex
- *  (`HEX_CHAMBER_PARTS`), whatever its outline family. */
+/** The Capital's ring-fortress art footprint: the symmetric bbox of its
+ *  parts (`CAPITAL_FORTRESS_PARTS`; the box `structureFootprintHalf` gives
+ *  a live B shape), full w / h. */
+export const CAPITAL_FORTRESS_FOOTPRINT: Readonly<{ w: number; h: number }> = (() => {
+  let hw = 0, hh = 0;
+  for (const part of CAPITAL_FORTRESS_PARTS) for (const p of part) { hw = Math.max(hw, Math.abs(p.x)); hh = Math.max(hh, Math.abs(p.y)); }
+  return Object.freeze({ w: 2 * hw, h: 2 * hh });
+})();
+
+/** The polygon a kind's style art must fit in: its outline, except the
+ *  live ring fortress (its footprint box) and a
+ *  teleporter CHAMBER (`isPadChamberKind`), whose walls and towers (the
+ *  collider, `gateColliderBoxes`) fill the whole footprint square: there
+ *  the frame is that square with the corner towers' outer corners cut. A
+ *  HEX chamber (`isHexPadKind`) fills its hull hex instead (towers in its
+ *  corners, out past the square at ±x), so its frame is that hex. */
 export function artFramePx(kindId: string, styleId: string): Pt[] {
-  if (isHexPadKind(kindId)) return HEX_CHAMBER_FRAME.slice();
+  if (kindId === 'capital' && capitalFortressLive()) return CAPITAL_FORTRESS_FRAME;
   if (!isPadChamberKind(kindId)) return outlinePx(kindId, styleId);
+  if (isHexPadKind(kindId)) return ngon(0, 0, (2 * (HEX_CHAMBER_OUTER + 1)) / Math.sqrt(3), 6); // 1 unit over, as below
   const h = padHalfExtent(kindId), k = PAD_SPECS[kindId].post * CHAMBER_FRAME_CUT;
   return chamferBox(-h - 1, -h - 1, 2 * h + 2, 2 * h + 2, k); // 1 unit over: art may run to the footprint edge
 }
 
+/** The live ring fortress's art frame: its footprint box, one unit over. */
+const CAPITAL_FORTRESS_FRAME: Pt[] = (() => {
+  const hw = CAPITAL_FORTRESS_FOOTPRINT.w / 2 + 1, hh = CAPITAL_FORTRESS_FOOTPRINT.h / 2 + 1;
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+})();
+
 /** A kind's solid parts (`structureParts`) in pixi space when it has more
  *  than one (a live option-B shape: the Shipyard's frame and corner wedges),
- *  else none (its one part is the outline). Built once per kind. */
+ *  else none (its one part is the outline). Built once per kind. The Capital
+ *  is left out: its ring fortress has its own frame and footprint
+ *  (`CAPITAL_FORTRESS_FRAME`, `styleArtFootprint`), and its live set switches. */
 const partsPxCache = new Map<string, readonly Pts[]>();
 export function partsPx(kindId: string): readonly Pts[] {
+  if (kindId === 'capital') return [];
   let hit = partsPxCache.get(kindId);
   if (hit === undefined) {
     const parts = structureParts(kindId);
@@ -101,7 +128,7 @@ export function artFramesPx(kindId: string, styleId: string): Pts[] {
 /** A style plan's footprint: the parts' bbox when the kind has several parts
  *  (`structureFootprintHalf`, so the bake holds the wedges), else `fp`. */
 export function styleFootprint(kindId: string, fp: { w: number; h: number }): { w: number; h: number } {
-  if (partsPx(kindId).length === 0) return fp;
+  if (kindId === 'capital' || partsPx(kindId).length === 0) return fp; // the Capital: `styleArtFootprint`
   const { hw, hh } = structureFootprintHalf(kindId);
   return { w: 2 * hw, h: 2 * hh };
 }

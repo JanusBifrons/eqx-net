@@ -18,6 +18,7 @@ import type {
 } from './storeTypes.js';
 import { closeBuildPanel, rightPanelSlice } from './rightPanel.js';
 import { ART_BAKE_REARM, artBakeSlice } from './artBakeUi.js';
+import { formationSlice } from './formationUi.js';
 import { tacticalPrefs, tacticalSlice } from './tacticalOverlay.js';
 export { selectDrawerOpen } from './rightPanel.js';
 
@@ -143,7 +144,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   shipCount: 0,
   swarmCount: 0,
   clockRate: 1.0,
-  deck: false, freeBuilds: false,
+  freeBuilds: false,
   serverTickHz: 60,
   devData: { rtt: 0, drift: 0, angleDrift: 0, lerping: false, snapshotIntervalMs: 0, ticksAhead: 0, snapshotCount: 0, significantCorrectionCount: 0, significantAngleCorrectionCount: 0, maxDriftUnits: 0, maxAngleDriftRad: 0, ackedTick: 0, inputTick: 0, serverTick: 0, serverX: 0, serverY: 0, beforeX: 0, beforeY: 0, afterX: 0, afterY: 0 },
   healthStats: { serverGc: { count30s: 0, maxMs30s: 0 }, longtask: { count30s: 0, maxMs30s: 0 } },
@@ -193,6 +194,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   lastFireMs: null,
   ...rightPanelSlice(set),
   ...artBakeSlice(set, get),
+  ...formationSlice(set),
   ...tacticalSlice(set, () => persistSettings(get()), initialPersisted),
   // Living Galaxy P5 — the live galaxy map is the first screen on load. The
   // `?room=`/`?galaxy=` deep-links still override to 'game' via App's autoJoin
@@ -262,7 +264,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   setShipCount: (n) => { if (get().shipCount !== n) set({ shipCount: n }); }, // per-snapshot: unchanged = no notify
   setSwarmCount: (n) => { if (get().swarmCount !== n) set({ swarmCount: n }); },
   setClockRate: (n) => { if (get().clockRate !== n) set({ clockRate: n }); },
-  setRoomFlags: (deck, freeBuilds) => { const s = get(); if (s.deck !== deck || s.freeBuilds !== freeBuilds) set({ deck, freeBuilds }); },
+  setRoomFlags: (freeBuilds) => { if (get().freeBuilds !== freeBuilds) set({ freeBuilds }); },
   setServerTickHz: (n) => { if (get().serverTickHz !== n) set({ serverTickHz: n }); },
   setDevData: (d) => set({
     devData: d,

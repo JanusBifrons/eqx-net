@@ -28,7 +28,6 @@ describe('LinkCableCache on a deck (slice 12)', () => {
 
   it('draws the core seam path, y flipped', () => {
     const cache = new LinkCableCache();
-    cache.deck = true;
     const c = cache.get(1, pose(solar), CABLE_NO_SOCKET, pose(con), CABLE_NO_SOCKET);
     flattenLinkCable(solar, CABLE_NO_SOCKET, con, CABLE_NO_SOCKET, out, box, true);
     expect(c.n).toBe(CABLE_CURVE_SEGMENTS + 1);
@@ -40,19 +39,5 @@ describe('LinkCableCache on a deck (slice 12)', () => {
     const mid = Math.floor(CABLE_CURVE_SEGMENTS / 2);
     const cross = (c.poly[mid * 2]! * -p.y) - (c.poly[mid * 2 + 1]! * p.x);
     expect(Math.abs(cross)).toBeGreaterThan(1);
-  });
-
-  it('re-flattens when the deck flag changes', () => {
-    const cache = new LinkCableCache();
-    cache.deck = true;
-    cache.get(1, pose(solar), CABLE_NO_SOCKET, pose(con), CABLE_NO_SOCKET);
-    const f = cache.flattens;
-    cache.get(1, pose(solar), CABLE_NO_SOCKET, pose(con), CABLE_NO_SOCKET);
-    expect(cache.flattens).toBe(f);
-    cache.deck = false;
-    const c = cache.get(1, pose(solar), CABLE_NO_SOCKET, pose(con), CABLE_NO_SOCKET);
-    expect(cache.flattens).toBe(f + 1);
-    flattenLinkCable(solar, CABLE_NO_SOCKET, con, CABLE_NO_SOCKET, out, box);
-    for (let i = 0; i <= CABLE_CURVE_SEGMENTS; i++) expect(c.poly[i * 2]).toBe(out[i * 2]);
   });
 });

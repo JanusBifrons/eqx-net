@@ -9,11 +9,17 @@ import { StructurePlacementSubsystem } from './StructurePlacementSubsystem.js';
 import { StructureGridSubsystem } from './StructureGridSubsystem.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { unownedOwner } from '../../shared-types/relations.js';
+import { deckSpot, layDeckBase, siteHex } from './deckScene.testutil.js';
 
 const OWNER = 'player-1';
+/** The plate past the site plate (1, 0): its centre deck-links to the relay. */
+const NEXT = deckSpot(2, 0);
+/** Two plates out: no deck link reaches the relay from here. */
+const FAR = deckSpot(3, 0);
 
-/** A built, powered base: Capital → relay → Solar + Turret (the On/Off test
- *  layout, footprint units). `second` adds another Capital on the relay. */
+/** A built, powered deck base: Capital → anchor relay → Solar + Turret on the
+ *  site plate (`deckScene.testutil.ts`). `second` adds another Capital on
+ *  the next plate out (`NEXT`), deck-linked to the relay. */
 function poweredBase(opts?: { second?: boolean; owner?: string }) {
   const owner = opts?.owner ?? OWNER;
   const registry = new StructureRegistry();
@@ -36,16 +42,16 @@ function poweredBase(opts?: { second?: boolean; owner?: string }) {
     applyDamage: () => {},
     broadcastBeam: () => {},
   });
-  const capital = placement.place(owner, 'capital', 0, 0, { rot: 180 })!;
-  const relay = placement.place(owner, 'connector', 0, 380)!;
+  const { capital, anchors: [relay] } = layDeckBase(registry, placement.place.bind(placement), owner) as { capital: string; anchors: [string] };
   const r = registry.get(relay)!;
   r.isConstructed = true;
   r.constructionProgress = r.constructionCost;
   health.set(relay, getStructureKind('connector').maxHealth);
   registry.topologyDirty = true;
-  const second = opts?.second === true ? placement.place(owner, 'capital', 0, 1000, { rot: 0 }) : null;
-  const solar = placement.place(owner, 'solar', 850, 380)!;
-  const turret = placement.place(owner, 'turret', -220, 450)!;
+  const second = opts?.second === true ? placement.place(owner, 'capital', NEXT.x, NEXT.y) : null;
+  const solarAt = siteHex(2), turretAt = siteHex(0);
+  const solar = placement.place(owner, 'solar', solarAt.x, solarAt.y)!;
+  const turret = placement.place(owner, 'turret', turretAt.x, turretAt.y)!;
   let now = 0;
   for (let i = 0; i < 120; i++) grid.pulse(now += 1000);
   expect(registry.get(turret)!.isConstructed).toBe(true);
@@ -110,7 +116,7 @@ describe('capturing an ownerless base by linking to it (capture plan 4E S4)', ()
 
   it('a Capital placed in link range takes the whole ownerless grid', () => {
     const b = ownerlessBase();
-    const cap = b.placement.place(FINDER, 'capital', 0, 1000, { rot: 0 })!;
+    const cap = b.placement.place(FINDER, 'capital', NEXT.x, NEXT.y)!;
     expect(b.registry.hasConnection(cap, b.relay)).toBe(true);
     b.pulse();
     for (const id of [b.relay, b.solar, b.turret]) expect(b.registry.get(id)!.owner).toBe(FINDER);
@@ -120,9 +126,9 @@ describe('capturing an ownerless base by linking to it (capture plan 4E S4)', ()
 
   it('a Connector bridging the finder\'s own base takes it once built', () => {
     const b = ownerlessBase();
-    const cap = b.placement.place(FINDER, 'capital', 0, 1700, { rot: 0 })!;
+    const cap = b.placement.place(FINDER, 'capital', FAR.x, FAR.y)!;
     expect(b.registry.connectionCount(cap)).toBe(0); // out of reach on its own
-    const bridge = b.placement.place(FINDER, 'connector', 0, 1000)!;
+    const bridge = b.placement.place(FINDER, 'connector', NEXT.x, NEXT.y)!;
     expect(b.registry.hasConnection(bridge, b.relay)).toBe(true);
     expect(b.registry.hasConnection(bridge, cap)).toBe(true);
     b.pulse();
@@ -137,7 +143,7 @@ describe('capturing an ownerless base by linking to it (capture plan 4E S4)', ()
 
   it('an NPC Capital nearby neither links to nor takes an ownerless base', () => {
     const b = ownerlessBase();
-    const cap = b.placement.place('npc:traders:sol-3', 'capital', 0, 1000, { rot: 0 })!;
+    const cap = b.placement.place('npc:traders:sol-3', 'capital', NEXT.x, NEXT.y)!;
     b.pulse();
     expect(b.registry.hasConnection(cap, b.relay)).toBe(false);
     for (const id of [b.relay, b.solar, b.turret]) expect(b.registry.get(id)!.owner).toBe(b.none);
@@ -150,7 +156,7 @@ describe('capturing an ownerless base by linking to it (capture plan 4E S4)', ()
   it('two ownerless bases joined stay ownerless, each keeping its own owner', () => {
     const b = ownerlessBase();
     const other = unownedOwner('pstruct-lost-elsewhere');
-    const c = b.placement.place(other, 'connector', 0, 1000)!;
+    const c = b.placement.place(other, 'connector', NEXT.x, NEXT.y)!;
     b.registry.get(c)!.isConstructed = true;
     expect(b.registry.hasConnection(c, b.relay)).toBe(false); // the gate refuses it
     b.registry.addConnection(c, b.relay, 1);

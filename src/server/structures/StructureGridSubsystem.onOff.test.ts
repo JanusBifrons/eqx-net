@@ -16,16 +16,18 @@ import { decodeStructureThrottleFlags, encodeStructureThrottleFlags, STRUCTURE_F
 import { SetStructurePowerSchema } from '../../shared-types/messages.js';
 import { registerStructureSettingMessages, type StructureSettingMessageHost } from '../rooms/features/structureSettingMessages.js';
 import { structureToGridNode } from './structureGridView.js';
+import { layDeckBase, siteHex } from './deckScene.testutil.js';
 import { SectorPersistence, type PersistableStructure } from '../rooms/SectorPersistence.js';
 import type { SectorSnapshotPayload, SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import type { Logger } from 'pino';
 
 const OWNER = 'player-1';
 
-/** A built, powered base: Capital → relay → Solar + Turret, a drone in range
- *  (the layout of the Phase 5 turret test, footprint units). */
+/** A built, powered deck base: Capital → anchor relay → Solar + Turret on the
+ *  site plate (`deckScene.testutil.ts`), a drone in the turret's range. */
 function poweredTurretBase() {
   const registry = new StructureRegistry();
+  const turretAt = siteHex(0), solarAt = siteHex(2);
   const health = new Map<string, number>();
   const damage: string[] = [];
   let counter = 0;
@@ -37,7 +39,7 @@ function poweredTurretBase() {
     nextId: () => `s${counter++}`,
     registry,
   });
-  const drone = { id: 'swarm-3', entityId: 3, x: -170, y: 920 };
+  const drone = { id: 'swarm-3', entityId: 3, x: turretAt.x, y: turretAt.y + 500 };
   const grid = new StructureGridSubsystem({
     registry,
     getHealth: (id) => health.get(id) ?? 0,
@@ -50,15 +52,14 @@ function poweredTurretBase() {
     broadcastBeam: () => {},
   });
   grid.setInstantTurretLocks(true);
-  placement.place(OWNER, 'capital', 0, 0, { rot: 180 });
-  const relay = placement.place(OWNER, 'connector', 0, 380)!;
-  const r = registry.get(relay)!;
+  const { anchors: [relay] } = layDeckBase(registry, placement.place.bind(placement), OWNER);
+  const r = registry.get(relay!)!;
   r.isConstructed = true;
   r.constructionProgress = r.constructionCost;
-  health.set(relay, getStructureKind('connector').maxHealth);
+  health.set(relay!, getStructureKind('connector').maxHealth);
   registry.topologyDirty = true;
-  placement.place(OWNER, 'solar', 850, 380);
-  const turret = placement.place(OWNER, 'turret', -170, 420)!;
+  placement.place(OWNER, 'solar', solarAt.x, solarAt.y);
+  const turret = placement.place(OWNER, 'turret', turretAt.x, turretAt.y)!;
   let now = 0;
   for (let i = 0; i < 120; i++) grid.pulse(now += 1000);
   expect(registry.get(turret)!.isConstructed).toBe(true);

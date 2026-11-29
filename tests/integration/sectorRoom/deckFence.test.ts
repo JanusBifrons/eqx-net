@@ -10,22 +10,25 @@ import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { DECK_TEST_OPTS } from '../../../src/server/rooms/testRooms/engineeringRooms.js';
-import { HEX_DIRS, hexCornerInto } from '../../../src/core/hex/hex.js';
-import { DECK_HEX_SIZE, deckHexCentreInto } from '../../../src/core/hex/plates.js';
+import { hexCornerInto } from '../../../src/core/hex/hex.js';
+import { DECK_HEX_SIZE } from '../../../src/core/hex/plates.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
 
 function roomOf(roomId: string): SectorRoom {
   return matchMaker.getLocalRoomById(roomId) as unknown as SectorRoom;
 }
 
-/** The two corners of the edge between the (0,0) plate's middle hex and its
- *  northmost outer hex (clear of the Capital). */
-function northSeam(): Array<{ x: number; y: number }> {
-  let best = { x: 0, y: -Infinity };
-  for (const d of HEX_DIRS) {
-    const p = deckHexCentreInto(d.q, d.r, { x: 0, y: 0 });
-    if (p.y > best.y) best = p;
+/** The two corners of the edge between the middle hex of the base's laid
+ *  plate (-1, 0) (its connector anchor) and that plate's southmost outer hex
+ *  (westmost of the tie): clear of the Capital, which fills plate (0, 0),
+ *  and of the base's two Solars. */
+function siteSeam(): Array<{ x: number; y: number }> {
+  let best = { x: Infinity, y: Infinity };
+  for (let k = 0; k < 6; k++) {
+    const p = deckSpot(-1, 0, k);
+    if (p.y < best.y - 1 || (Math.abs(p.y - best.y) <= 1 && p.x < best.x)) best = p;
   }
-  const mid = deckHexCentreInto(0, 0, { x: 0, y: 0 });
+  const mid = deckSpot(-1, 0);
   const corners: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < 6; i++) corners.push(hexCornerInto(best.x, best.y, DECK_HEX_SIZE, i, { x: 0, y: 0 }));
   corners.sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y));
@@ -43,7 +46,7 @@ describe('deck fence', () => {
     const pilot = randomUUID();
     const cr = await harness.connectActive(pilot);
     const reg = roomOf(cr.roomId)._internals.structureRegistry;
-    const seam = northSeam();
+    const seam = siteSeam();
     expect(Math.hypot(seam[1]!.x - seam[0]!.x, seam[1]!.y - seam[0]!.y)).toBeCloseTo(DECK_HEX_SIZE, 3);
     const ids: string[] = [];
     for (const c of seam) {

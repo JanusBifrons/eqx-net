@@ -120,7 +120,9 @@ describe('HostileDroneBehaviour — debris on a Move leg (navigation slice 8)', 
     const r = travelPastRock(true);
     const msg = `minD=${r.minD.toFixed(1)} lateral=${r.maxLateral.toFixed(1)} avoid=${r.avoidTicks} clear=${clear.toFixed(1)} touch=${touch.toFixed(1)}`;
     console.log(msg);
-    expect(r.avoidTicks, msg).toBeGreaterThan(0);
+    // Turned aside: the Move detour (pilot/hullDetour.ts) plans round it
+    // early, so the last-moment dodge may never need to fire.
+    expect(r.maxLateral, msg).toBeGreaterThan(clear);
     expect(r.minD, msg).toBeGreaterThan(touch);
   });
 

@@ -22,6 +22,7 @@ import { registerBlueprintMessages, type BlueprintMessageHost } from './features
 import { TeleportTolls, type TeleportTollHost } from './features/teleportTolls.js';
 import { buildTeleporters, type TeleporterBuildHost } from './features/teleportMessages.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
+import { getSectorRooms } from './sectorRooms.js';
 import { StructureRegistry, type StructureRecord } from '../structures/StructureRegistry.js';
 import { setAuditSink } from '../audit/GameplayAuditLog.js';
 import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
@@ -135,14 +136,23 @@ describe('teleport broker', () => {
     structureRegistry: new StructureRegistry(), storage: () => ({}), sectorKey: () => sectorKey, testCycleScale: undefined,
     powered: () => true, padRiders: {}, tolls: {}, forceFields: {}, rebuildStructuresSlice: () => {}, postToWorker: () => {},
   } as unknown as TeleporterBuildHost);
-  it('a sandbox room never registers, so no pad elsewhere can reach it', () => {
-    const { teleportRoom } = build(SANDBOX_SECTOR_KEY);
+  // Every keyed room joins the sector room list (SectorRoom.onCreate); the
+  // broker reads only the rooms outside the seal.
+  const listed = (sectorKey: string) => {
+    const room = { teleportRoom: build(sectorKey).teleportRoom };
+    getSectorRooms().add(sectorKey, room);
+    return room;
+  };
+  it('a sandbox room is never reachable, so no pad elsewhere can reach it', () => {
+    const room = listed(SANDBOX_SECTOR_KEY);
     expect(getTeleportBroker().room(SANDBOX_SECTOR_KEY)).toBeNull();
-    getTeleportBroker().unregister(teleportRoom);
+    expect(getTeleportBroker().ownTeleporters('anyone')).toEqual([]);
+    getSectorRooms().remove(SANDBOX_SECTOR_KEY, room);
   });
-  it('a galaxy room registers', () => {
-    const { teleportRoom } = build(OPEN);
-    expect(getTeleportBroker().room(OPEN)).toBe(teleportRoom);
-    getTeleportBroker().unregister(teleportRoom);
+  it('a galaxy room is reachable while listed', () => {
+    const room = listed(OPEN);
+    expect(getTeleportBroker().room(OPEN)).toBe(room.teleportRoom);
+    getSectorRooms().remove(OPEN, room);
+    expect(getTeleportBroker().room(OPEN)).toBeNull();
   });
 });

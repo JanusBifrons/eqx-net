@@ -538,7 +538,7 @@ function emit(neighbours: Map<string, string[]>): string {
  * GALAXY_FACTIONS / ENTRY_SECTOR_KEYS literals — your edit will be lost on the
  * next regen. Hand-edit the types + helper functions freely (they are stable).
  *
- * Pure module: no I/O; imports only the core hex maths (../hex/hex.ts). Both the server (room
+ * Pure module: no I/O; imports only the core hex maths (../hex/hex.ts) and the test-only copy helper (./galaxyCopies.ts). Both the server (room
  * registration, neighbour validation) and the client (galaxy map) consume this.
  *
  * Topology: a home CORE (Sol Dominion) + 3 frontier regions (Verdant Reach,
@@ -547,6 +547,7 @@ function emit(neighbours: Map<string, string[]>): string {
  */
 
 import { axialToPixel, type AxialHex } from '../hex/hex.js';
+import { envGalaxyCopies, withGalaxyCopies, withCopyKeys } from './galaxyCopies.js';
 
 /** Axial hex coordinates and the pointy-top projection live in hex/hex.ts. */
 export { axialToPixel, type AxialHex };
@@ -626,9 +627,13 @@ ${factionLines}
  * The galaxy: a home core + 3 chokepoint-gated frontier regions (${SECTOR_SPECS.length} sectors).
  * GENERATED — see file header. Do not hand-edit.
  */
-export const GALAXY_SECTORS: readonly GalaxySector[] = [
+const BAKED_SECTORS: readonly GalaxySector[] = [
 ${sectorLines}
 ];
+
+/** The galaxy's sectors. Normally exactly the baked ones; a test server can
+ *  boot N copies (EQX_GALAXY_SECTORS=xN, see galaxyCopies.ts). */
+export const GALAXY_SECTORS: readonly GalaxySector[] = withGalaxyCopies(BAKED_SECTORS, envGalaxyCopies());
 
 /**
  * ENTRY (edge-of-galaxy) sectors — where Living World drone squads materialise
@@ -639,15 +644,18 @@ ${sectorLines}
  * generator marks each frontier region's frontier-most sector(s); >=1 per region,
  * never the core. GENERATED — see file header. Locked by galaxy.test.ts.
  */
-export const ENTRY_SECTOR_KEYS: ReadonlySet<string> = new Set([
+export const ENTRY_SECTOR_KEYS: ReadonlySet<string> = withCopyKeys(new Set([
 ${entryLines}
-]);
+]), envGalaxyCopies());
 
 export const DEFAULT_SECTOR_KEY = 'sol-prime';
 
-/** Look up a sector by key; undefined if not in the graph. */
+const SECTOR_BY_KEY: ReadonlyMap<string, GalaxySector> = new Map(GALAXY_SECTORS.map((s) => [s.key, s]));
+
+/** Look up a sector by key; undefined if not in the graph. A map lookup, so
+ *  per-sector loops stay linear in a large (test) galaxy. */
 export function getSector(key: string): GalaxySector | undefined {
-  return GALAXY_SECTORS.find((s) => s.key === key);
+  return SECTOR_BY_KEY.get(key);
 }
 
 /** Look up a faction/region by id; undefined if unknown. */

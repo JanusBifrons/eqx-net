@@ -59,7 +59,7 @@ export function writePreviewHoverRun(
   // a gate previews its seam's posts even with no run open.
   const gate = out.kind === DECK_FENCE_GATE_KIND;
   if (!active || out.held === true || chosenX === null || chosenY === null || (!anchor.active && !gate)
-    || !isFenceRunKind(out.kind, out.deck === true)) {
+    || !isFenceRunKind(out.kind)) {
     clear(out);
     return false;
   }

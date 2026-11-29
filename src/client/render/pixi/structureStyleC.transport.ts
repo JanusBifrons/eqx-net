@@ -26,7 +26,7 @@ import { footprintFramePx, withCoreParts } from './structurePartsArt.js';
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 't5g';
+export const version = 't5i'; // t5i: the Large Teleporter's plate chamber (S7b), on t5h; t5h: the hex chamber walls end at the corner towers (A-teleporter), on t5g (freight dock B + the Capital stack's transport art)
 
 /** Medium dock (`freight_dock`, 1000 × 400): the loading pad is OUTSIDE the
  *  building (the rig's `lip` apron, past the open -y edge, pixi), so the

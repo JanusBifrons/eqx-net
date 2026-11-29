@@ -54,32 +54,37 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  →23 (structure shapes S7): TELEPORTER and POCKET_PAD become the one-hex
  *  chamber, 800×800 → 1199×1038 (`STRUCTURE_KIND_WIPES[23]`). 18, 19 and 22
  *  are the sibling structure-shapes slices' bumps.
- *  24 is the Capital (A-capital); →25 (structure shapes A-solar): SOLAR takes its option-B parts (the
+ *  →24 (structure shapes SCAP): CAPITAL becomes the ring fortress (radius
+ *  396 → 1885; its footprint follows the parts, 3753 × 3425 u, the whole
+ *  deck plate; `deckSlot` hex → plate, 60° deck turns). Not wiped: cables
+ *  re-seat on restore (`socketReseat`) (`STRUCTURE_KIND_WIPES[24] = []`).
+ *  →25 (structure shapes A-solar): SOLAR takes its option-B parts (the
  *  array scaled to 0.8, two side panel wings, the inverter, the output gauge,
  *  the spine and two arms joining them), footprint 700×300 → 1000×880: an
  *  old array could overlap on restore (`STRUCTURE_KIND_WIPES[25] = ['solar']`).
- *  →26 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
+ *  →26 (structure shapes A-shipyard): the SHIPYARD's corner wedges are pulled
+ *  in to the yard, so an old yard could overlap on restore
+ *  (`STRUCTURE_KIND_WIPES[26] = ['shipyard']`).
+ *  →27 (structure shapes A-power): REACTOR, BATTERY_BANK, BATTERY and
  *  CONNECTOR take their option-B parts (scaled to their deck slot), so their
- *  footprints grow (`STRUCTURE_KIND_WIPES[26]`; the connector wipe drops every
+ *  footprints grow (`STRUCTURE_KIND_WIPES[27]`; the connector wipe drops every
  *  saved cable network).
- *  →27 (structure shapes A-heavy): MINER and RECLAIMER shrink to 0.89 (core
- *  and parts) to keep the 150 u deck margin. A smaller footprint cannot
- *  overlap on restore and cables re-derive, so nothing is wiped
- *  (`STRUCTURE_KIND_WIPES[27] = []`).
- *  →28 (structure shapes S6, turrets + defence): Bolt Turret, Missile
+ *  →28 (structure shapes A-heavy): MINER and RECLAIMER shrink to 0.89 (core
+ *  and parts) to keep the 150 u deck margin: a smaller footprint cannot
+ *  overlap on restore and cables re-derive, so they are not wiped. The
+ *  ASSEMBLY_PLANT and DEEP_CORE_RIG follow their fp11 designs at 0.96 and
+ *  grow wider, so an old one could overlap on restore
+ *  (`STRUCTURE_KIND_WIPES[28] = ['assembly_plant', 'deep_core_rig']`).
+ *  →29 (structure shapes S6, turrets + defence): Bolt Turret, Missile
  *  Turret, Autocannon, 5" DP Mount, Mine Layer, 16" Barbette and Territory
  *  Lock take their option-B parts and footprints (several times larger), so
- *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[28]`; first keyed
- *  22, moved to 28 in the structure-shapes rechain, so 22 wipes nothing).
- *  →29 (structure shapes A-freight): FREIGHT_DOCK loses its `keepClear` pad
+ *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[29]`; first keyed
+ *  22, moved to 29 in the structure-shapes rechain, so 22 wipes nothing).
+ *  →30 (structure shapes A-freight): FREIGHT_DOCK loses its `keepClear` pad
  *  and goes option B (island, tubs, two cranes, hex apron); its footprint is
  *  the parts' bbox. A saved dock (or a structure on its old pad) could
- *  overlap on restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[29]`;
- *  first keyed 25, moved to 29 in the structure-shapes rechain).
- *  →30 (structure shapes A-teleporter): TELEPORTER and POCKET_PAD walls end
- *  at the corner towers, so their parts box shrinks to 582 × 519 half
- *  (1164 × 1038) and their radius to 780. A smaller footprint cannot overlap
- *  on restore, so nothing is wiped (`STRUCTURE_KIND_WIPES[30] = []`).
+ *  overlap on restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[30]`;
+ *  first keyed 25, moved to 30 in the structure-shapes rechain).
  *  →31 (structure shapes S7b): TELEPORTER_LARGE becomes the plate chamber,
  *  2120×2120 → 3347×3638 (`STRUCTURE_KIND_WIPES[31]`).
  *  18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
@@ -124,6 +129,19 @@ export function isBuildableStructureKind(id: string): boolean {
  */
 export function isConnectorKind(kind: string | null | undefined): boolean {
   return kind === 'connector' || kind === 'teleporter_large';
+}
+
+/**
+ * Does this kind ANCHOR a deck plate when it sits on a plate centre (the deck
+ * rule's one answer: `PlateSet`, `isPlateAnchor`, the deck links and the
+ * standing rule)? Every connector kind, and the Capital (structure shapes
+ * SCAP): its ring fortress fills its whole plate and seeds a base's deck, so
+ * it lays that plate itself, in open space, with no connector under it. It
+ * is NOT a connector: it still links only to connectors (`capital-only`),
+ * and every neighbouring plate's anchor is one.
+ */
+export function isPlateAnchorKind(kind: string | null | undefined): boolean {
+  return isConnectorKind(kind) || kind === 'capital';
 }
 
 /**

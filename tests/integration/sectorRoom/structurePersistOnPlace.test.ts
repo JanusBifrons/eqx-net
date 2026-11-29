@@ -18,6 +18,10 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { bootSectorTestServer, withCapitalCrates, type SectorTestHarness } from './harness.js';
+import { deckSpot } from '../../../src/server/structures/deckScene.testutil.js';
+
+/** The Capital anchors its owner's deck at plate (0, 0) (every room is a deck room). */
+const CAP = deckSpot(0, 0);
 
 const SECTOR = 'sol-prime';
 
@@ -52,7 +56,7 @@ describe('SectorRoom integration — persist-on-place (campaign 6.3)', () => {
     harness.sink.reset();
 
     // The real placement message — a Capital (constructionCost 0 ⇒ pre-built).
-    room.send('place_structure', { type: 'place_structure', kind: 'capital', x: 400, y: 400 });
+    room.send('place_structure', { type: 'place_structure', kind: 'capital', x: CAP.x, y: CAP.y });
 
     // The event-driven persist is throttled (~2 s coalesce). Wait for the
     // SNAPSHOT op carrying the placed structure — far below the 60 s cadence,
@@ -82,7 +86,7 @@ describe('SectorRoom integration — persist-on-place (campaign 6.3)', () => {
     // an identify-handshake input, not necessarily the stored id) — assert a
     // real owner is recorded, plus the exact reconstructable pose.
     expect(st!.owner.length).toBeGreaterThan(0);
-    expect(st!.x).toBe(400);
-    expect(st!.y).toBe(400);
+    expect(st!.x).toBe(CAP.x);
+    expect(st!.y).toBe(CAP.y);
   }, 30_000);
 });

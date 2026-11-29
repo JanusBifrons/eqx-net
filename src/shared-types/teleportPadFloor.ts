@@ -84,22 +84,6 @@ function towerPart(cx: number, cy: number): ReadonlyArray<Pt> {
   ]);
 }
 
-/** How far a ray from a corner tower's centre along the unit (nx, ny)
- *  runs before it leaves the tower (its chamfered square, `towerPart`): the
- *  radial cable socket sits there, on the tower's outer hull. 40 straight out
- *  at the ±x towers; past the flat face at the slanted ones. */
-export function hexTowerReach(nx: number, ny: number): number {
-  return towerReach(HEX_TOWER_SIDE, HEX_TOWER_CHAMFER, nx, ny);
-}
-
-/** `hexTowerReach` for any chamfered square tower (side, chamfer): the plate
- *  chamber's towers (`flowerTowerReach`) read the same rule. */
-function towerReach(side: number, chamfer: number, nx: number, ny: number): number {
-  const h = side / 2, ax = Math.abs(nx), ay = Math.abs(ny);
-  const cut = (2 * h - chamfer) / (ax + ay);
-  return Math.min(ax > 0 ? h / ax : Infinity, ay > 0 ? h / ay : Infinity, cut);
-}
-
 /** Keep the side of `poly` where n · p ≤ d (Sutherland–Hodgman, one plane). */
 function clipPlane(poly: ReadonlyArray<{ x: number; y: number }>, nx: number, ny: number, d: number): Array<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = [];
@@ -318,12 +302,6 @@ const FLOWER_TOWERS = (() => {
 })();
 export const FLOWER_TOWER_CENTERS: ReadonlyArray<readonly [number, number]> = FLOWER_TOWERS.c;
 export const FLOWER_TOWER_NORMALS: ReadonlyArray<readonly [number, number]> = FLOWER_TOWERS.n;
-
-/** How far a ray from a plate-chamber tower's centre along the unit (nx, ny)
- *  runs before it leaves the tower (`hexTowerReach` for the bigger tower). */
-export function flowerTowerReach(nx: number, ny: number): number {
-  return towerReach(FLOWER_TOWER_SIDE, FLOWER_TOWER_CHAMFER, nx, ny);
-}
 
 /** The door wall's band centre line (local |y| of the doorway ends). */
 export const FLOWER_DOOR_LINE = FLOWER_CHAMBER_FLOOR + FLOWER_CHAMBER_WALL / 2;

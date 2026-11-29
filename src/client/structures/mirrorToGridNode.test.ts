@@ -225,18 +225,19 @@ describe('asteroidObstaclesFromSwarm', () => {
 });
 
 describe('the build preview re-seats a connector link as the server does (#15)', () => {
-  it('a turret straight off a connector face the capital cable holds', () => {
-    // Capital (1) west of connector (2), solar (3) east, turret (4) 180 off
-    // con face 1. The links as stored: con face 1 to the capital, con face 0
+  it('a turret straight off a connector face another cable holds', () => {
+    // Hub connector (1) west of connector (2), solar (3) east, turret (4) 180
+    // off con face 1. The links as stored: con face 1 to the hub, con face 0
     // to the solar. The turret's cable needs face 1 (face 0 and 2 cables would
-    // run along the others), so the capital's cable moves to another face.
+    // run along the others), so a held cable moves to another face. (The hub
+    // was the Capital; its studs now sit deep in its ring fortress.)
     const server = new Map<string, Connection[]>([
       ['1', [new Connection(0, '2', '1', 1, 1, 1)]],
       ['3', [new Connection(1, '3', '2', 1, 4, 0)]],
     ]);
     server.set('2', [server.get('1')![0]!, server.get('3')![0]!]);
     const mirror: Array<[string, string, number, number, StructureRenderState]> = [
-      ['1', 'capital', 0, 0, structureState({ connTo: [2], connSockSelf: [1], connSockOther: [1] })],
+      ['1', 'connector', 0, 0, structureState({ connTo: [2], connSockSelf: [1], connSockOther: [1] })],
       ['2', 'connector', 400, 0, structureState({ connTo: [1, 3], connSockSelf: [1, 0], connSockOther: [1, 4] })],
       ['3', 'solar', 1100, 0, structureState({ connTo: [2], connSockSelf: [4], connSockOther: [0] })],
       ['4', 'turret', 400, 180, structureState({})],
@@ -257,9 +258,13 @@ describe('the build preview re-seats a connector link as the server does (#15)',
     const serverNodes = new Map([...nodes].map(([id, n]) => [id, { ...n, usedSockets: undefined }]));
     const pick = makeCableSocketPick(), reseat = makeCableReseat();
     expect(canConnect(serverNodes.get('4')!, serverNodes.get('2')!, server, serverNodes, undefined, pick, reseat).ok).toBe(true);
-    const want = [pick.a, pick.b, reseat.conn?.aId, reseat.conn?.bId, reseat.a, reseat.b];
+    // The re-seat by end (which stud on which structure): each side names the
+    // link's ends in its own stored order (`reseat.a` is `conn.aId`'s socket).
+    const ends = (): Record<string, number> => ({ [reseat.conn!.aId]: reseat.a, [reseat.conn!.bId]: reseat.b });
     expect(reseat.conn).not.toBeNull();
+    const want = { pick: [pick.a, pick.b], ends: ends() };
     expect(canConnect(nodes.get('4')!, nodes.get('2')!, preview, nodes, undefined, pick, reseat).ok).toBe(true);
-    expect([pick.a, pick.b, reseat.conn?.aId, reseat.conn?.bId, reseat.a, reseat.b]).toEqual(want);
+    expect(reseat.conn).not.toBeNull();
+    expect({ pick: [pick.a, pick.b], ends: ends() }).toEqual(want);
   });
 });

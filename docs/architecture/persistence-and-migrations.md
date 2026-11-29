@@ -102,8 +102,14 @@ the sink in Phase 7 but never called. Sub-phase A activates it:
 - **Hydration on `onCreate`**: query the most recent row for this
   `sectorKey`, run it through `parseSnapshot`. If schema mismatches or
   the row is older than 24 h (`SNAPSHOT_STALENESS_MS`), discard and
-  fresh-spawn from config. Otherwise restore asteroid swarm health for entities
-  whose IDs are still in the registry; RECONSTRUCT each persisted structure
+  fresh-spawn from config. Otherwise restore asteroid swarm health (and a mined
+  roster rock's ore left, `resources`) for entities whose IDs are still in the
+  registry. Cold sectors C5b: a save stamped `rosterRocksComplete` lists every
+  roster rock (seeded, not a cut-field rock) alive at save time, so hydrate
+  evicts a seeded one it lacks, quietly (`evictRock`): it broke, and its pieces
+  restore as a wreck lineage, so re-seeding it would mint its ore twice. An old
+  save without the stamp re-seeds missing rocks as before. Lock:
+  `SectorPersistence.rocks.test.ts`. RECONSTRUCT each persisted structure
   (re-place via `structurePlacement.place`, restore construction/minerals/power/
   health, then one grid pulse re-forms the web); RECONSTRUCT each scrap piece
   (re-derive collider, `swarmSpawner.spawnScrap`, seed health); and RECONSTRUCT
@@ -231,10 +237,16 @@ permanent history: never edit or remove one, or a sector still saved at an
 older version migrates wrongly. A sector that sat through several bumps wipes
 the union of their kinds.
 
-Wiped buildings are **removed, not refunded**, matching the whole-set discard.
-The next snapshot (60 s cadence, any placement, or dispose) stamps the live
-version, so the wipe happens once; until then a restart simply repeats the same
-wipe. Lock: `structureKindWipes.test.ts`.
+Wiped buildings are **removed and refunded** (the owner's ruling for the
+deck-only move, "refund and clear"): each dropped row's credits go to its
+owner's wallet (`wipeRefund`: the kind's `constructionCost` when built or
+placed from a packed item, else the minerals delivered). An NPC owner has no
+wallet, and a sealed sandbox pays nothing. Version 24 wipes every kind: a base
+saved before it was laid off the hex deck. The refund is once only: at the end
+of the hydrate the live-stamped snapshot is written FIRST (queued ahead of the
+wallet ops on the one DB writer), then the credits are paid. A crash between
+the two loses the refund rather than paying it twice. Locks:
+`structureKindWipes.test.ts`, `SectorPersistence.structures.test.ts`.
 
 ## Limbo lane — RETIRED (Phase 5 / WS-B, 2026-06-14)
 

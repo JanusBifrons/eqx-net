@@ -25,9 +25,10 @@ import { matchMaker } from 'colyseus';
 import { pack } from '@colyseus/msgpackr';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
+import { buildStructureLattice, latticeExtent } from '../../../src/core/structures/structureLattice.js';
 
-// Phase V: at the large footprints a fenced lattice stays inside a sector
-// (±5000 u) up to 600 structures (664 with the fence); 650+ runs past the edge.
+// Buildings in one fenced deck base (plate anchors, fence and roads extra:
+// 600 buildings = 851 structures).
 const SIZES = [30, 100, 400, 600] as const;
 const SNAPSHOT_HZ = 20;
 const DRONES = 300;
@@ -56,7 +57,7 @@ describe('A0 — structure scale measurement', () => {
   }, 20_000);
 
   it.each(SIZES)('N=%i lattice + fence: seeds a working base; measure cost', async (n) => {
-    h = await bootSectorTestServer({ droneCount: 0, asteroidConfig: [], scaleGrid: { n, seed: 7, fence: true }, defaultSpawnX: 0, defaultSpawnY: -9000 });
+    h = await bootSectorTestServer({ droneCount: 0, asteroidConfig: [], scaleGrid: { n, seed: 7, fence: true }, defaultSpawnX: 0, defaultSpawnY: latticeExtent(buildStructureLattice({ n, seed: 7, fence: true })).y0 - 800 });
     const cr = await h.connectAs(randomUUID());
     const room = matchMaker.getLocalRoomById(cr.roomId) as unknown as SectorRoom;
     const internal = room._internals;
@@ -81,7 +82,7 @@ describe('A0 — structure scale measurement', () => {
     // The base WORKS: everything built + powered, the fence is up.
     expect(rows).toBeGreaterThanOrEqual(n);
     expect(built).toBe(rows);
-    expect(powered).toBe(rows);
+    expect(powered).toBe(rows - (kinds.get('road') ?? 0)); // a deck road takes no cable
     expect(walls).toBeGreaterThan(0);
 
     // A2 wire: join payload, patches (idle + under fire), snapshot targets.

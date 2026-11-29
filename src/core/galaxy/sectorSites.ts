@@ -16,7 +16,7 @@
  * Pure (no I/O, no randomness beyond the seeded stream).
  */
 import { getNeighbours, getSector, axialToPixel, GALAXY_FACTIONS, type GalaxySector } from './galaxy.js';
-import { SOLAR_SECTOR_HALF_EXTENT } from '../../shared-types/sectorBounds.js';
+import { DECK_BASE_POCKET_HALF_EXTENT, SOLAR_SECTOR_HALF_EXTENT } from '../../shared-types/sectorBounds.js';
 import { cutFieldPad, SLICED, type FieldClearing } from '../terrain/fieldLayout.js';
 
 /** Half extent of a solar-system sector (world units). */
@@ -46,7 +46,11 @@ export interface SectorSite {
   wreckCentre?: true;
 }
 
-const RADII: Record<SiteKind, number> = { home: 5000, gate: 3000, belt: 4000, base: 4000, combat: 3000 };
+/** A base pocket's rim (home, and the outer base pocket): past every corner
+ *  of the square its base is sited in (`DECK_BASE_POCKET_HALF_EXTENT`), so a
+ *  warp drop on the rim never lands on the base (deck only 8). */
+const BASE_POCKET_R = Math.ceil((DECK_BASE_POCKET_HALF_EXTENT * Math.SQRT2) / 500) * 500;
+const RADII: Record<SiteKind, number> = { home: BASE_POCKET_R, gate: 3000, belt: 4000, base: BASE_POCKET_R, combat: 3000 };
 
 /** FNV-1a 32-bit hash of a string (the seed). */
 function hash(s: string): number {
@@ -267,7 +271,8 @@ export function fieldClearingRadius(site: Pick<SectorSite, 'kind' | 'r'>): numbe
 /** Bumped when the field a sector derives changes (clearings, seed rule):
  *  the seed carries it, so rock changes saved under the old field (C4,
  *  keyed `<sectorKey>|<seed>`) are never applied to different rocks. */
-export const SECTOR_FIELD_VERSION = 2;
+// 3: the home and outer base pockets widened for deck bases (deck only 8).
+export const SECTOR_FIELD_VERSION = 3;
 
 export interface SectorCutField {
   /** The field's seed (the welcome's `cutField.seed`). */

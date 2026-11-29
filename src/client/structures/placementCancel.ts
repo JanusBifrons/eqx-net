@@ -57,7 +57,7 @@ export function cancelPlacement(): void {
  * plan). Placement stays open for the next one, except a place-once kind or
  * the last crate (`placementEndsAfterPlace`, counting the planned ones). A
  * refused commit (blocked ghost) keeps placement open. A fence post or gate
- * on a deck room plans its whole run (`fenceRun.ts`: the missing posts, then
+ * plans its whole run (`fenceRun.ts`: the missing posts, then
  * the gate). A Place ON a planned building (`planTapHitIndex`) removes that
  * one from the plan instead, unless the ghost is still held on the spot just
  * planned. Returns whether anything was planned, or a planned one removed.
@@ -70,7 +70,7 @@ export function commitPlacement(kindId: StructureKindId): boolean {
   if (hit >= 0) return removePlannedPlacement(hit);
   const ui = useUIStore.getState();
   const ends = placementEndsAfterPlace(kindId, ui.packedStock, ui.currentSectorKey !== null && !ui.freeBuilds, plannedCountOfKind(kindId));
-  const run = isFenceRunKind(kindId, ui.deck) ? commitFenceRun(kindId) : null;
+  const run = isFenceRunKind(kindId) ? commitFenceRun(kindId) : null;
   if (run === false || (run === null && !commitChosenPlacement(kindId))) return false;
   if (ends && useUIStore.getState().placementKind === kindId) ui.setPlacementKind(null);
   return true;

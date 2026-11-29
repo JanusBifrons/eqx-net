@@ -15,8 +15,7 @@ import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gat
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
 import {
-  FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, TELEPORTER_KINDS, flowerTowerReach, hexTowerReach, isHexPadKind,
-  padHalfExtent, padPostCenters,
+  FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, TELEPORTER_KINDS, isHexPadKind, padHalfExtent,
 } from '../../shared-types/teleport.js';
 import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
@@ -214,11 +213,8 @@ describe('teleporter chamber sockets (redesign T1)', () => {
     expect(got.length).toBe(FLOWER_TOWER_CENTERS.length);
     got.forEach((s, i) => {
       const [tx, ty] = FLOWER_TOWER_CENTERS[i]!, [nx, ny] = FLOWER_TOWER_NORMALS[i]!;
-      const k = flowerTowerReach(nx, ny);
+      const k = FLOWER_TOWER_SIDE / 2; // centre + n × half the tower (the hex chamber's rule)
       near(s, [tx + nx * k, ty + ny * k, nx, ny]);
-      // The ±x towers face straight out (their flat face, 66.5); the slanted
-      // ones past the chamfer.
-      expect(k).toBeCloseTo(Math.abs(ny) < 1e-9 ? FLOWER_TOWER_SIDE / 2 : 76.79, 2);
       expect(Math.abs(s.y)).toBeLessThan(padHalfExtent('teleporter_large') - 600); // far from the doorway ends
     });
   });
@@ -231,11 +227,7 @@ describe('teleporter chamber sockets (redesign T1)', () => {
         const a = (i * Math.PI) / 3;
         expect(Math.hypot(s.nx, s.ny)).toBeCloseTo(1);
         expect(Math.atan2(s.ny, s.nx)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 2);
-        // Where the radius leaves the tower: its outer face (582) at the ±x
-        // towers, the flat ±y face of the square tower at the slanted ones.
-        const [tx, ty] = padPostCenters(k as 'teleporter')[i]!;
-        expect(Math.hypot(s.x - tx, s.y - ty)).toBeCloseTo(hexTowerReach(s.nx, s.ny), 6);
-        expect(Math.hypot(s.x, s.y)).toBeCloseTo(i % 3 === 0 ? 582 : 588, 0);
+        expect(Math.hypot(s.x, s.y)).toBeCloseTo(582, 0); // tower ring 542 + half the 80 tower
       });
     }
   });

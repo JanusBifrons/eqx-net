@@ -14,6 +14,10 @@ import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { STRUCTURE_FLAG_DRAW_FULL, STRUCTURE_FLAG_NO_FUEL } from '../../../src/shared-types/structureStateWire.js';
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
+import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+
+/** The base, laid on the deck: the Capital, a Reactor and a Miner. */
+const LAYOUT = [{ kind: 'capital' }, { kind: 'reactor' }, { kind: 'miner' }];
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -35,15 +39,14 @@ describe('SectorRoom integration — structure flag bits reach clients (all kind
     const owner = randomUUID();
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0, rot: 180 }, { kind: 'connector', x: 0, y: 380 },
-        { kind: 'reactor', x: 800, y: 800 }, { kind: 'miner', x: -430, y: 520 },
-      ],
+      prebuiltStructures: LAYOUT,
       prebuiltStructuresOwner: owner,
     });
     const cr = await harness.connectActive(owner, { spawnX: 0, spawnY: -2500 });
     const internal = harness.getServerRoom()!._internals;
-    internal.spawnTestAsteroid('rock', -500, 900, 30);
+    // A rock in the laid Miner's 800 u range (500 u south of it).
+    const minerAt = prebuiltPoses(LAYOUT).find((p) => p.kind === 'miner')!;
+    internal.spawnTestAsteroid('rock', minerAt.x, minerAt.y - 500, 30);
     for (let i = 0; i < 3; i++) internal.pulseStructureGrid();
     const recs = [...internal.structureRegistry.all()];
     const reactor = recs.find((r) => r.kind === 'reactor')!;

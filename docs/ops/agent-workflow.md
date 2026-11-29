@@ -35,7 +35,7 @@ Commit at every milestone where the inner loop (`pnpm typecheck && pnpm lint && 
 
 Many sessions share one desktop. When each checked "4 GB free" on its own, they all started heavy work at once, starved each other, and the low-memory reaper killed the jobs: nothing finished. Now ONE heavy job runs at a time, machine-wide; slower, but everything finishes. This replaces the retired `.claude/recording.lock` and the bare RAM check.
 
-- **Lean on CI first (owner, 2026-11-18).** With many sessions on one box, queue waits reached ~30 min. CI already runs the required checks (verify, unit-tests, integration-tests in 4 shards, e2e-smoke, netgate), and auto-merge lands a PR only when all are green. So: inner loop green → push → open the PR with `gh pr merge --auto --merge`. Never pre-run integration, e2e or netgate locally just to be safe; a red shard is fixed on the branch and CI reruns it. Queue a local run only when you need the answer before pushing (debugging a red test, bisecting).
+- **Lean on CI first (owner, 2026-11-18).** With many sessions on one box, queue waits reached ~30 min. CI already runs the required checks (verify, unit-tests, integration-tests in 6 shards, e2e-smoke, netgate), and auto-merge lands a PR only when all are green. So: inner loop green → push → open the PR with `gh pr merge --auto --merge`. Never pre-run integration, e2e or netgate locally just to be safe; a red shard is fixed on the branch and CI reruns it. Queue a local run only when you need the answer before pushing (debugging a red test, bisecting).
 - **Films come first.** Showcase takes and stills are what CI can't do; give a film priority 4 (5 if the owner is waiting). Not required on CI (run locally when the change needs it): `perf:scenes`, e2e-feature-affected.
 - **Heavy (queue it):** showcase take, a local e2e / netgate run, `pnpm perf:scenes`, the full `pnpm test` suite, an integration batch.
 - **Light (never queue):** typecheck, lint, a unit file or single test, a server boot.
@@ -57,6 +57,17 @@ pnpm heavy run --kind netgate --priority 4 --minutes 20 -- pnpm e2e:netgate
 pnpm heavy run --kind perf --priority 2 --minutes 30 -- pnpm perf:scenes --base origin/main
 pnpm heavy status
 ```
+
+## Conductor installs
+
+The PR conductor session runs every `pnpm install` and every worktree deletion; no other session runs them.
+
+Two `pnpm install`s and three robocopy deletions at once took free RAM to 1.9 GB and stalled the phone-lane game server for seconds at a time (the owner's connection dropped). Run one at a time, they do not.
+- **Ask, don't run.** A session that needs `node_modules` in a new worktree, or needs one removed, sends the conductor the worktree path and the reason. The conductor replies when it is done; carry on with other work meanwhile.
+- **Cheapest first.** If an existing worktree has the same `pnpm-lock.yaml` (same hash), the conductor junctions its `node_modules` in (seconds, no I/O); fine for typecheck, lint, vitest and the Vite dev server (Vite's dep cache lives in the worktree's own `.vite/`, set by `cacheDir` in `vite.config.ts`, so seeded worktrees never share it). A real install runs only for a changed lockfile. Real installs go through `pnpm heavy run --kind other`, frozen lockfile, `--prefer-offline` from the shared store.
+- **Deleting a worktree with a junctioned `node_modules`:** remove the junction FIRST (`(Get-Item node_modules).Delete()` in PowerShell), never `rm -r` or robocopy through it: either would empty the shared install it points at.
+- **Measured** (one fresh worktree, hardlinked store): a real install took 347 s and drove free RAM from 9.8 GB to 0.4 GB; a junction took 44 ms, then vitest and `pnpm typecheck` (34 s) passed and the dev server served every module.
+- **Deletions run one at a time** at low priority, queued like any heavy job.
 
 ## NEVER build a parallel system (standing user directive)
 

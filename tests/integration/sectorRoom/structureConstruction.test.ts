@@ -13,6 +13,11 @@ import {
   REPAIR_PULSE_AMOUNT,
   REPAIR_COST_PER_HP,
 } from '../../../src/core/structures/structureGridConstants.js';
+import { deckSpot, siteAnchor, siteHex } from '../../../src/server/structures/deckScene.testutil.js';
+
+// Every room is a deck room: the Capital fills plate (0, 0) and a connector
+// at the centre of the next plate anchors it; leaves stand on that plate.
+const CAP = deckSpot(0, 0), RELAY = siteAnchor(), LEAF = siteHex(0);
 
 async function placeAndWait(
   harness: SectorTestHarness,
@@ -44,8 +49,8 @@ describe('SectorRoom integration — construction flow economy (Phase 3)', () =>
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0);
-    const con = await placeAndWait(harness, room, 'connector', 400, 0);
+    const cap = await placeAndWait(harness, room, 'capital', CAP.x, CAP.y);
+    const con = await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
     const capRec = internals.structureRegistry.get(cap)!;
     const conRec = internals.structureRegistry.get(con)!;
     const startMinerals = capRec.minerals;
@@ -65,8 +70,8 @@ describe('SectorRoom integration — construction flow economy (Phase 3)', () =>
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0);
-    const con = await placeAndWait(harness, room, 'connector', 400, 0);
+    const cap = await placeAndWait(harness, room, 'capital', CAP.x, CAP.y);
+    const con = await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
     const capRec = internals.structureRegistry.get(cap)!;
     const conRec = internals.structureRegistry.get(con)!;
 
@@ -89,9 +94,9 @@ describe('SectorRoom integration — construction flow economy (Phase 3)', () =>
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    await placeAndWait(harness, room, 'capital', 0, 0);
-    const con = await placeAndWait(harness, room, 'connector', 400, 0);
-    const sol = await placeAndWait(harness, room, 'solar', 900, 0); // 700×300: clear of the relay at 400
+    await placeAndWait(harness, room, 'capital', CAP.x, CAP.y);
+    const con = await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
+    const sol = await placeAndWait(harness, room, 'solar', LEAF.x, LEAF.y); // on the relay's plate: fed only through it
     const conRec = internals.structureRegistry.get(con)!;
     const solRec = internals.structureRegistry.get(sol)!;
 
@@ -112,8 +117,8 @@ describe('SectorRoom integration — construction flow economy (Phase 3)', () =>
     const room = await harness.connectAs('player-1');
     const internals = harness.getServerRoom()!._internals;
 
-    const cap = await placeAndWait(harness, room, 'capital', 0, 0);
-    const con = await placeAndWait(harness, room, 'connector', 400, 0);
+    const cap = await placeAndWait(harness, room, 'capital', CAP.x, CAP.y);
+    const con = await placeAndWait(harness, room, 'connector', RELAY.x, RELAY.y);
     const capRec = internals.structureRegistry.get(cap)!;
     for (let i = 0; i < Math.ceil(getStructureKind('connector').constructionCost / CONSTRUCTION_PULSE_AMOUNT); i++) {
       internals.pulseStructureGrid();
