@@ -54,7 +54,9 @@ export class Builder {
    *  with `deck`), every link the deck `canConnect` rule, and placements skip
    *  the cable check (deck cables ride the seams; a player's placement on the
    *  server has no cable check either). */
-  constructor(readonly plates: PlateSet<number> | null = null) {
+  readonly plates: PlateSet<number> | null;
+  constructor(plates: PlateSet<number> | null = null) {
+    this.plates = plates;
     this.deck = plates === null ? null : { plates, owner: DECK_BASE_OWNER };
   }
 

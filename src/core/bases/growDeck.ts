@@ -130,7 +130,14 @@ export class DeckLayout {
 
   /** `reserved`: hexes kept as open floor for roads (`growDeckRoads.ts`);
    *  no building takes one. */
-  constructor(private readonly perPlate: number, private readonly reserved: ReadonlySet<string> = new Set()) {}
+  private readonly perPlate: number;
+  private readonly reserved: ReadonlySet<string>;
+  /** Plain fields, not parameter properties: e2e specs load this file through
+   *  Node's type stripping, which rejects parameter properties. */
+  constructor(perPlate: number, reserved: ReadonlySet<string> = new Set()) {
+    this.perPlate = perPlate;
+    this.reserved = reserved;
+  }
 
   /** Lay plate (i, j): an anchor of `kind` (a plate-anchor kind: a
    *  connector, or the Capital on the origin plate) snapped to its centre,
