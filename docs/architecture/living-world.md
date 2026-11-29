@@ -349,7 +349,10 @@ rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
 key, never sealed; no ship in the room at all (pending-join or lingering
 player hulls stay in their room, so their sector stays warm); no reserved
 seat; no convoy from, to or in it; no running or scheduled trade deal there.
-Inbound director bots already keep a sector awake. A room sent cold is skipped
+Inbound director bots already keep a sector awake, and so does each end of
+a bot hop in flight (`IncomingBanners.forEachInboundSector`): the spooling
+bot sits in its source room until commit, and the registry's one entry per
+squad cannot hold two members bound for different sectors. A room sent cold is skipped
 until it leaves the list, and a rebuilt one under the same key starts afresh.
 The directors re-subscribe on the list's add event (`roomJoined`). Kill
 switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
