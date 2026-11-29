@@ -410,18 +410,44 @@ Locks: `coldTradeDeal.test.ts`.
 The hunter and robot directors hop through the same stand-ins. Their warp
 controller and squad traversal read `withColdRooms(live, stand-ins)` (built in
 `LivingWorldDirector`); everything else in the director still reads the live
-rooms only.
+rooms only, except the death listener (below).
 
 - A hop INTO an unloaded sector lands as a parked ship (`spawnLivingWorldBot`
   on the stand-in parks it with the hull it flew in with) and the bot record
   is active there. Before, the arrival found no room and respawned the bot at
   an entry sector.
-- A hop OUT of one starts its spool on the stand-in (a quiet bus: nothing can
-  shoot it) and departs from the park (`despawnLivingWorldBot` takes it).
+- A hop OUT of one starts its spool on the stand-in and departs from the park
+  (`despawnLivingWorldBot` takes it).
 - No hop rebuilds a sector that has a stand-in. `spawnRoom` still starts a
   build for a sector with neither a room nor a stand-in (never unloaded yet).
 
 Locks: `coldHop.test.ts`, `squadHopCold.test.ts`.
+
+### Dice fights in an unloaded sector (cold-sectors plan C10c-2)
+
+When a ship lands in a stand-in's park, ships parked there whose sides attack
+each other on sight fight it out with the off-screen dice (`resolveFight`, the
+empty-sectors resolver; owner pick: dice). `settleColdFights`
+(`rooms/coldSectorFights.ts`) reads sides from the ship KIND
+(`allegianceOfKind` → `isOnSightHostile`, the live rooms' rule) and starts each
+ship at its parked hull.
+
+- A destroyed ship leaves the park and the stand-in's OWN bus says
+  `ENTITY_DESTROYED` once. The squad directors subscribe over
+  `withColdRooms` (`busSubs.start(hopRooms)`, `roomChanged` from
+  `onColdRoom` in `livingWorldBoot`); the convoy and trade directors already
+  follow stand-ins. So a dice kill frees a pool record, ends a convoy or
+  raids a deal exactly as a live kill does.
+- Its hold spills where it died as one pod row: its HoldStore row plus its
+  kind's loot roll (`rollHullLoot`), through the death coin flip
+  (`rollDeathLoss`), in one group with the row's delete.
+- A ship that flees or falls back keeps its hull and stays parked.
+- Only squad hunters/robots (`isSquadBotId`) and haulers fight; elites,
+  events, patrols and flagships sit out until their directors watch stand-ins.
+- The fight resolves at the arrival; pacing it over game time
+  (`pacedFightMs`) is a follow-up.
+
+Lock: `coldSectorFights.test.ts`.
 
 ## Instrumentation & observability
 

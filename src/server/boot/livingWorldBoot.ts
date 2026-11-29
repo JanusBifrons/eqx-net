@@ -24,6 +24,7 @@ import { isSectorColdEnabled, sectorColdOptions } from '../rooms/sectorCold.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -246,6 +247,12 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     };
     getSectorRooms().onAdd(roomChanged);
     getSectorRooms().onRemove(roomChanged);
+    // C10c-2 — the squad directors also hear a dice kill in an unloaded
+    // sector: their bus subscription follows its stand-in.
+    getColdSectorSummary().onColdRoom((key) => {
+      world.livingWorldDirector?.roomChanged(key);
+      world.robotDirector?.roomChanged(key);
+    });
     logger.info(
       {
         sectors: galaxyRooms.size,

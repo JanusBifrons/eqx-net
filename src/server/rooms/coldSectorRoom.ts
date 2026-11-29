@@ -31,15 +31,16 @@ import type { BotCarry } from '../livingworld/botTypes.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { gameNow } from '../time/gameTime.js';
 import { parkBot, parkedBot, takeParkedBot } from './coldBotPark.js';
+import { settleColdFights } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
-
-/** Nothing happens in a cold sector, so nothing is ever emitted here. */
-const QUIET_BUS = new Bus();
 
 export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
   private readonly byUid = new Map<string, StructureRecord>();
   /** C10b — a parked ship's move order: where to, and when its pose was last moved. */
   private readonly legs = new Map<string, { x: number; y: number; at: number }>();
+  /** C10c-2 — this sector's own bus: a dice kill says `ENTITY_DESTROYED` here,
+   *  once, to the directors subscribed to this stand-in. */
+  private readonly bus = new Bus();
 
   constructor(
     readonly sectorKey: string,
@@ -50,11 +51,11 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
     for (const r of trade.structures) if (r.uid !== undefined) this.byUid.set(r.uid, r);
   }
 
-  eventBus(): Bus { return QUIET_BUS; }
+  eventBus(): Bus { return this.bus; }
   hasFreeSlot(): boolean { return true; }
   isSectorAsleep(): boolean { return true; }
   clearPointNear(x: number, y: number): { x: number; y: number } { return { x, y }; }
-  /** Nobody fights in a cold sector, and no player is there to tell. */
+  /** No player is there to defend or tell; NPC fights are dice (`settleColdFights`). */
   tradeBaseUnderAttack(): boolean { return false; }
   tradeNotify(): void { /* the player is elsewhere; their own room tells them */ }
 
@@ -71,7 +72,8 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
   }
 
   /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
-   *  flew in with, parked until a player brings the room back. */
+   *  flew in with, parked until a player brings the room back. C10c-2: if it
+   *  meets ships its side attacks on sight, the dice settle the fight now. */
   spawnLivingWorldBot(spec: {
     botId: string; kind: ShipKindId; x: number; y: number; vx?: number; vy?: number; health?: number;
   }): boolean {
@@ -80,6 +82,7 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
       x: spec.x, y: spec.y, vx: spec.vx ?? 0, vy: spec.vy ?? 0, angle: 0, angvel: 0,
     };
     parkBot(this.sectorKey, { botId: spec.botId, carry });
+    settleColdFights(this.sectorKey, this.bus, this.holds, this.now());
     return true;
   }
 
