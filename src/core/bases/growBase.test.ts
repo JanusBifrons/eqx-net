@@ -254,3 +254,24 @@ describe('growBase — minimum cable length (owner: keep buildings apart)', () =
     }
   });
 });
+
+// S4 (structure shapes): a live option-B kind's footprint is its parts box
+// (`structureHalfExtents`), bigger than the catalogue box. The rows layout
+// spaced leaves by the catalogue box, so a Miner overlapped its connector in
+// every slot and the 64-try loop ran for ~20 s on the server's main thread
+// (thornfield/b1 at boot) before giving up.
+describe('row bases leave room for the real footprint', () => {
+  it('every galaxy mining base grows as many Miners in rows as on the deck', () => {
+    const miners = (g: GrownBase): number => g.placements.filter((q) => q.kind === 'miner').length;
+    let any = 0;
+    for (const s of GALAXY_SECTORS) {
+      for (const p of galaxyBasePlan(s.key)) {
+        if (p.profile.role !== 'mining') continue;
+        const want = miners(growBase(p.profile, p.seed, s.features ?? [], { deck: true }));
+        expect(miners(growBase(p.profile, p.seed, s.features ?? [])), `${s.key}/${p.baseId}`).toBe(want);
+        any += want;
+      }
+    }
+    expect(any).toBeGreaterThan(0);
+  });
+});
