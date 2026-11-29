@@ -2612,6 +2612,8 @@ export class SectorRoom extends Room<SectorState> {
     if (!asleep) { this.sectorSleep?.wake(); return false; }
     return this.sectorSleep?.sleep() ?? false;
   }
+  /** ConvoyRoom (S5): asleep, so convoys trade without flying. */
+  isSectorAsleep(): boolean { return this.sectorSleep?.isAsleep ?? false; }
 
   // ── Phase 6a — playerId → shipInstanceId indirection ──────────────────────
 

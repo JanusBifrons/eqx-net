@@ -68,6 +68,7 @@ import { auditEvent } from '../audit/GameplayAuditLog.js';
 import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { gameNow, gameSetInterval, gameClearTimer, type GameTimer } from '../time/gameTime.js';
 import { holdWeight } from '../../core/cargo/hold.js';
+import { getShipKind } from '../../shared-types/shipKinds.js';
 
 /** Ops kill switch: `EQX_DISABLE_CONVOYS=1` (also off when NPC bases are). */
 export function isConvoysDisabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -395,6 +396,15 @@ export class ConvoyDirector {
     if (!room) { this.finish(c, false); return; }
     const pose = room.getBotPose(c.haulerId);
     if (pose === null) return; // destroyed — the bus handler finishes it
+    // Empty-sectors S5: a sleeping sector does not fly its haulers. Each leg
+    // takes the hauler's flying time from where it stands, then the same
+    // atomic trade runs (no crane: the crane needs the room's tick).
+    if (room.isSectorAsleep?.() === true) {
+      if (c.crane !== undefined) { room.craneCancel?.(c.haulerId); c.crane = undefined; }
+      const flyMs = (Math.hypot(c.target.x - pose.x, c.target.y - pose.y) / getShipKind('trader-hauler').maxSpeed) * 1000;
+      if (now - c.phaseAtMs >= flyMs) this.dock(c, room, now, c.target, true);
+      return;
+    }
     const arrived = Math.hypot(pose.x - c.target.x, pose.y - c.target.y) <= this.opts.arriveRadius;
     const timedOut = now - c.phaseAtMs >= c.phaseBudgetMs;
     if (!arrived && !timedOut) {

@@ -202,6 +202,12 @@ so the regen delay counts the sleep, then runs one regen pass worth those
 ticks: the same shield, restore event and collider reset as tick-by-tick
 regen. Lock: `ShieldHullRouter.catchUp.test.ts` (catch-up equals live).
 
+**Convoys (S5).** A convoy whose current sector is asleep does not fly:
+the leg takes the hauler's flying time at its top speed from where it
+stood, then the visit's one atomic `tradeTransfer` runs (no crane bay; a
+crane job in progress is cancelled). If the sector wakes mid-leg the hauler
+flies on from where it stood. Lock: `ConvoyDirector.test.ts`.
+
 Known gaps: energy pools do not catch up (they refill in seconds), and a ship
 spawned straight into a sleeping room (not through a transit, which
 `inbound` wakes) sits frozen until something wakes the room.

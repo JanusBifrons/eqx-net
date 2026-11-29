@@ -73,4 +73,7 @@ export interface ConvoyRoom {
   craneServe?(botId: string, job: CraneHaulJob): 'serving' | 'none';
   /** 3h — drop hauler `botId`'s crane job (an arm out retracts, nothing moves). */
   craneCancel?(botId: string): void;
+  /** Empty-sectors S5 — the sector is asleep: its haulers do not fly, the
+   *  director paces each leg and trades atomically. */
+  isSectorAsleep?(): boolean;
 }
