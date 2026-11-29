@@ -4,11 +4,15 @@
  * → `arm-hold` for the load-scaled hold → bank at hold END → `arm-retract`.
  * Moving / leaving during reach or hold aborts (retract, nothing banked); one
  * ship per crane; the dock's import orders filter what it takes (no orders at
- * all ⇒ everything; export-only ⇒ nothing); the bay beats a nearer Capital.
- * The hover deposit (the Capital and a Cargo Bay; structure-shapes S9) is
- * locked by `capitalHoverDrop.test.ts`.
+ * all ⇒ everything; export-only ⇒ nothing). The hover deposit (the Capital
+ * and a Cargo Bay; structure-shapes S9) is locked by `capitalHoverDrop.test.ts`.
+ * "The bay beats a nearer Capital" is unit-tested over a fake host
+ * (`src/server/rooms/features/craneBays.bayPriority.test.ts`): since the
+ * Capital grew (structure-shapes) no non-overlapping layout puts a dock's bay
+ * inside a Capital's deposit range, so no room can stage it.
  *
- * Dock at (0, 0), rot 0: its bay centre is world (0, 460) (`DOCK_BAY_CY`).
+ * Dock at (0, 0), rot 0: its bay centre is world (0, 460) (`DOCK_BAY_CY`);
+ * the import-orders case lays a real base on the deck (`prebuiltPoses`).
  * Real game rules, real time: one cycle ≈ 0.75 s settle + 1 s reach + 3 s
  * hold (light load) + 1 s retract.
  */
@@ -24,7 +28,8 @@ import { getHoldStore } from '../../../src/server/db/PersistenceWorker.js';
 import { DEPOSIT_FLOW_STEP, DEPOSIT_WAITING, depositFlowOf, depositPctOf } from '../../../src/shared-types/messages/snapshotMessages.js';
 import { decodeRigHoldTicks } from '../../../src/shared-types/structureStateWire.js';
 import { CRANE_CARGO_IN } from '../../../src/core/articulation/craneCargo.js';
-import { DOCK_UNLOAD_HOLD_MIN_TICKS } from '../../../src/core/articulation/rigCatalogue.js';
+import { DOCK_UNLOAD_HOLD_MIN_TICKS, FREIGHT_DOCK_BAY, craneBayWorldCentre } from '../../../src/core/articulation/rigCatalogue.js';
+import { prebuiltPoses, type PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -37,6 +42,12 @@ async function until(pred: () => boolean, ms: number): Promise<boolean> {
 
 const CARGO = { goods: { salvage: 6, alloy: 3 }, blueprints: [] };
 
+/** A player's base laid on the deck: a Capital and a Freight Dock. */
+const DECK_LAYOUT: PrebuiltEntry[] = [{ kind: 'capital' }, { kind: 'freight_dock' }];
+const DECK_DOCK = prebuiltPoses(DECK_LAYOUT).find((p) => p.kind === 'freight_dock')!;
+/** The laid dock's crane bay centre (where the pilot parks). */
+const DECK_BAY = craneBayWorldCentre(FREIGHT_DOCK_BAY, DECK_DOCK.x, DECK_DOCK.y, DECK_DOCK.rot ?? 0);
+
 describe('SectorRoom integration — dock crane dwell (structure-restyle 3b)', () => {
   let harness: SectorTestHarness | undefined;
   afterEach(async () => {
@@ -44,15 +55,18 @@ describe('SectorRoom integration — dock crane dwell (structure-restyle 3b)', (
     harness = undefined;
   }, 10_000);
 
-  /** Boot with the dock (+ extras) owned by `pid`, then fly `pid` in at (x, y)
+  /** Boot with the dock owned by `pid` (hand-placed at the origin, or `deck`:
+   *  kind-only entries laid on the hex deck), then fly `pid` in at (x, y)
    *  carrying `CARGO`. `before` runs on the dock before the pilot activates. */
   async function boot(
     pid: string, x: number, y: number,
-    opts: { extra?: Array<{ kind: string; x: number; y: number }>; before?: (room: SectorRoom, dock: StructureRecord) => void } = {},
+    opts: { deck?: PrebuiltEntry[]; before?: (room: SectorRoom, dock: StructureRecord) => void } = {},
   ): Promise<{ room: SectorRoom; dock: StructureRecord; cr: Room<SectorState>; shipId: string }> {
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
-      prebuiltStructures: [{ kind: 'freight_dock', x: 0, y: 0 }, ...(opts.extra ?? [])],
+      ...(opts.deck
+        ? { deck: true, prebuiltStructures: opts.deck }
+        : { prebuiltStructures: [{ kind: 'freight_dock', x: 0, y: 0 }] }),
       prebuiltStructuresOwner: pid,
     });
     // A bystander seat opens the room so the dock can be staged first.
@@ -181,18 +195,15 @@ describe('SectorRoom integration — dock crane dwell (structure-restyle 3b)', (
     expect(aboard(shipId)).toEqual(CARGO.goods);
   });
 
-  it('import orders filter the unload; the bay beats a nearer Capital', { timeout: 40_000 }, async () => {
+  it('import orders filter the unload', { timeout: 40_000 }, async () => {
     const pid = randomUUID();
-    // Capital beside the pad: 380 u from the parked ship (inside its 400 u
-    // deposit range), far nearer than the dock's centre.
-    const { room, dock, shipId } = await boot(pid, 400, 500, {
-      extra: [{ kind: 'capital', x: 780, y: 520 }],
+    // A real base on the deck; the pilot parks on the laid dock's bay.
+    const { dock, shipId } = await boot(pid, DECK_BAY.x, DECK_BAY.y, {
+      deck: DECK_LAYOUT,
       before: (_r, d) => { d.freightOrders = [{ good: 'alloy', mode: 'import', level: 50 }]; },
     });
-    const cap = [...room._internals.structureRegistry.all()].find((r) => r.kind === 'capital')!;
     expect(await until(() => clipOf(dock) === 'arm-retract', 12_000)).toBe(true);
     expect(dock.hold?.goods).toEqual({ alloy: 3 });
     expect(aboard(shipId), 'goods the dock does not import stay aboard').toEqual({ salvage: 6 });
-    expect(cap.hold === undefined || Object.keys(cap.hold.goods).length === 0, 'the Capital never got it').toBe(true);
   });
 });
