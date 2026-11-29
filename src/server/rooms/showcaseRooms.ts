@@ -414,7 +414,7 @@ const GARRISON_PROFILE: BaseProfile = {
   superGuns: HEART_SUPER_GUNS,
 };
 /** Laid on the deck (the room is a deck room): its plates count too. */
-export const GARRISON_EXTENT = deckExtent(growBase(GARRISON_PROFILE, 7, [], { deck: true }).placements);
+export const GARRISON_EXTENT = deckExtent(growBase(GARRISON_PROFILE, 7, []).placements);
 export const SHOWCASE_GARRISON_OPTS = {
   sectorKey: 'showcase-garrison',
   testMode: true,
@@ -440,8 +440,8 @@ const HUB_PROFILE: BaseProfile = {
 const PORT_PROFILE: BaseProfile = {
   tier: 'outpost', role: 'trade', ownerFaction: 'traders', wealth: 6_000, levelCap: 1, fenced: false, links: [HUB_LINK],
 };
-const HUB_GROWN = growBase(HUB_PROFILE, 11, ['station'], { deck: true });
-const PORT_GROWN = growBase(PORT_PROFILE, 12, ['station'], { deck: true });
+const HUB_GROWN = growBase(HUB_PROFILE, 11, ['station']);
+const PORT_GROWN = growBase(PORT_PROFILE, 12, ['station']);
 const HUB_EXT = deckExtent(HUB_GROWN.placements);
 const PORT_EXT = deckExtent(PORT_GROWN.placements);
 /** Capital positions: the two deck bases side by side, each on a plate

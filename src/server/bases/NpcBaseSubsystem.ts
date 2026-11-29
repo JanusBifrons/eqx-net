@@ -91,7 +91,7 @@ export function npcBaseProfile(spec: NpcBaseSpec): BaseProfile {
 /** Grow the base a spec describes on its plates (pure; nothing placed).
  *  `dense` (default `spec.dense`) packs every plate. */
 export function growNpcBase(spec: NpcBaseSpec, dense = spec.dense ?? false): GrownBase {
-  return growBase(npcBaseProfile(spec), spec.seed, spec.features ?? [], dense ? { deck: true, dense: true } : { deck: true });
+  return growBase(npcBaseProfile(spec), spec.seed, spec.features ?? [], { dense });
 }
 
 export interface NpcBaseHooks {

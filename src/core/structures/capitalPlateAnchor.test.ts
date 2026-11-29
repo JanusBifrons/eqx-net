@@ -159,7 +159,7 @@ const CASES: ReadonlyArray<readonly [BaseTier, BaseRole, number]> = [
 describe('generated deck bases leave the Capital\'s parts clear (structure shapes SCAP)', () => {
   for (const dense of [false, true]) for (const [tier, role, seed] of CASES) {
     it(`${dense ? 'dense ' : ''}${tier} ${role} #${seed}: the Capital anchors the origin plate, nothing overlaps a part`, () => {
-      const b = growBase(profile(tier, role), seed, ['asteroid', 'nebula', 'minerals'], dense ? { deck: true, dense: true } : { deck: true });
+      const b = growBase(profile(tier, role), seed, ['asteroid', 'nebula', 'minerals'], { dense });
       const capital = b.placements[0]!;
       expect(capital.kind).toBe('capital');
       const parts = structureShapeParts('capital').map((p) => placed(p, capital.x, capital.y, capital.rot ?? 0));

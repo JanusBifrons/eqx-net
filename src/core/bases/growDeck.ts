@@ -1,9 +1,8 @@
 /**
  * Base platforms slice 23 — a generated base on the hex deck (plan
  * `.resume/base-platforms-plan.md`, "Generated bases"). The growth generator
- * (`growBase.ts`) plans what a base buys exactly as before; with the growth
- * option `deck` on (the room's `deck` flag) this lays it out on plates
- * instead of rows:
+ * (`growBase.ts`) plans what a base buys; this lays it out on plates (every
+ * base is a deck base, deck only 10):
  *  1. The Capital on the centre of the ORIGIN plate (0, 0) anchors the first
  *     plate (structure shapes SCAP: its ring fortress fills the whole plate,
  *     so it IS the plate's anchor, `isPlateAnchorKind`; no connector under
@@ -52,12 +51,10 @@ import { gatesJoined, reserveDeckRoads } from './growDeckRoads.js';
 import { DECK_ROAD_KIND } from '../structures/deckGateRoad.js';
 import type { Want } from './roleUnits.js';
 
-/** Growth options (`growBase`). Absent / false = today's row layout, unchanged. */
+/** Growth options (`growBase`). Every base grows on the hex deck. */
 export interface GrowBaseOptions {
-  /** Base platforms: lay the base on the hex deck (the room's `deck` flag). */
-  deck?: boolean;
-  /** With `deck`: a dense base (asteroid-field clearing) fills every outer
-   *  hex of a plate (`DECK_HEXES_PER_PLATE_DENSE`) instead of the sparse cap. */
+  /** A dense base (asteroid-field clearing) fills every outer hex of a plate
+   *  (`DECK_HEXES_PER_PLATE_DENSE`) instead of the sparse cap. */
   dense?: boolean;
 }
 
