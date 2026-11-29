@@ -27,9 +27,9 @@ describe('structures as the fine nav layer\'s static obstacles (nav fine rebuild
 
   it('a structure\'s obstacle is its collider: the footprint at its quarter turn, the circle enclosing it', () => {
     // A box kind (no collider parts of its own): the footprint hull.
-    expect(structureColliderPolygons('battery')).toBeNull();
-    const r = rec('c', 'battery', 1000, 2000, 90), o = structureNavObstacle(r);
-    const { hw, hh } = structureHalfExtents('battery', 90); // the rotated box every rule reads
+    expect(structureColliderPolygons('munitions_works')).toBeNull();
+    const r = rec('c', 'munitions_works', 1000, 2000, 90), o = structureNavObstacle(r);
+    const { hw, hh } = structureHalfExtents('munitions_works', 90); // the rotated box every rule reads
     expect(o.radius).toBeCloseTo(Math.hypot(hw, hh), 6);
     expect(pointToShipPolygonDistance(1000 + hw + 50, 2000, o.x, o.y, o.angle!, o.parts!)).toBeCloseTo(50, 4);
     expect(pointToShipPolygonDistance(1000, 2000 + hh + 70, o.x, o.y, o.angle!, o.parts!)).toBeCloseTo(70, 4);
