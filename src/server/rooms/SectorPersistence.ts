@@ -39,6 +39,8 @@ import type { PackedItem } from '../../shared-types/items.js';
 import type { SavedDoor } from '../../core/structures/gateLogic.js';
 import { keepWholeNpcBases, migrateStructureRows, wipeRefund, type StructureKindWipes } from './structureKindWipes.js';
 import type { Wallet } from '../economy/Wallet.js';
+import type { ColdTradeRecord } from '../cargo/tradeNetwork.js';
+import { coldNoteOf } from './sectorColdNote.js';
 import { walletOwnerOf } from '../../shared-types/relations.js';
 
 /** The minimal structure shape `persist()` reads (a subset of `StructureRecord`). */
@@ -149,6 +151,9 @@ export interface SectorPersistenceDeps {
    *  SELECT). Returns undefined when there is none. */
   loadRow: (sectorKey: string) => { snapshot: string; created_at: number } | undefined;
   logger: Logger;
+  /** Lazy sectors S2 — the trade record each save's unloaded note carries
+   *  (`StorageService.coldTrade`). Optional: absent ⇒ a note without trade. */
+  coldTrade?: () => ColdTradeRecord;
   /** Job 4H — per-kind wipe table (tests inject one). Absent ⇒ `STRUCTURE_KIND_WIPES`. */
   structureKindWipes?: StructureKindWipes;
   /** Deck only P — the wallet a wiped structure's cost goes back to
@@ -307,6 +312,8 @@ export class SectorPersistence {
       ...(lingeringHulls.length > 0 ? { lingeringHulls } : {}),
       ...(squads.length > 0 ? { squads } : {}),
       ...(fallenBases.length > 0 ? { fallenBases } : {}),
+      // Lazy sectors S2 — the save is also the sector's unloaded note.
+      coldNote: coldNoteOf(d.structures(), d.coldTrade?.()),
     };
     try {
       if (landed && d.saveRowLanded !== undefined) {

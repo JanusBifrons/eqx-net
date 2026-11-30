@@ -1940,7 +1940,7 @@ export class SectorRoom extends Room<SectorState> {
       // RTS slice 9 — wingman squads (hydrate runs this after the hulls).
       fleetSquads: () => this.fleet.exportSquads(),
       restoreFleetSquads: (rows) => { this.fleet.restoreSquads(rows); },
-      saveRow: (key, payload) => saveSnapshot(key, payload), saveRowLanded: (key, payload) => saveSnapshotLanded(key, payload),
+      saveRow: (key, payload) => saveSnapshot(key, payload), saveRowLanded: (key, payload) => saveSnapshotLanded(key, payload), coldTrade: () => this.storage.coldTrade(), // lazy sectors S2
       loadRow: (key) =>
         db
           .prepare(

@@ -18,7 +18,7 @@ import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { isSealedSectorKey } from '../rooms/sealedSectors.js';
 import { liveRoomListing } from '../rooms/sectorWarmup.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
-import { isTeleporterKind } from '../../shared-types/teleport.js';
+import { coldNoteOf, type ColdTeleporter, type SectorColdNote } from '../rooms/sectorColdNote.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 
 export type { TeleportRoom, HandedOffHull, RiderBatch } from './teleportRoom.js';
@@ -41,13 +41,7 @@ export interface PairRequest {
 export const PAIR_REQUEST_TTL_MS = 10 * 60_000;
 
 /** Moves a director-owned NPC bot between sectors (a director registers one). */
-/** A teleporter in a cold sector: what pairing and listings need. */
-export interface ColdTeleporter {
-  uid: string;
-  kind: StructureRecord['kind'];
-  owner: string;
-  isConstructed: boolean;
-}
+export type { ColdTeleporter } from '../rooms/sectorColdNote.js';
 
 /** One of an owner's teleporters, in a live or a cold sector. */
 export interface TeleporterRef {
@@ -69,18 +63,14 @@ export class TeleportBroker {
 
   constructor() {
     getSectorRooms().onAdd((key) => { this.cold.delete(key); });
-    getSectorRooms().onRemove((key, room) => { this.recordCold(key, room.teleportRoom); });
+    getSectorRooms().onRemove((key, room) => { this.recordNote(key, coldNoteOf(room.teleportRoom.structures(), undefined)); });
   }
 
-  /** A galaxy room leaves: keep its teleporters (cold sectors C7). */
-  private recordCold(key: string, room: TeleportRoom): void {
+  /** A galaxy sector is unloaded: keep its teleporters (cold sectors C7), from
+   *  the room leaving or (lazy sectors S2) from its last save. */
+  recordNote(key: string, note: SectorColdNote): void {
     if (isSealedSectorKey(key) || !getSector(key)) return;
-    const out: ColdTeleporter[] = [];
-    for (const r of room.structures()) {
-      if (r.uid === undefined || !isTeleporterKind(r.kind)) continue;
-      out.push({ uid: r.uid, kind: r.kind, owner: r.owner, isConstructed: r.isConstructed });
-    }
-    if (out.length > 0) this.cold.set(key, out);
+    if (note.teleporters.length > 0) this.cold.set(key, note.teleporters.map((t) => ({ ...t })));
   }
 
   /** A teleporter in a sector that is cold right now, if known. */
