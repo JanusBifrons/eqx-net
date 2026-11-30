@@ -40,6 +40,8 @@ function shipInput(id: string): IntentShipInput | null {
   let targetName = fleetTargetName(mirror, row.targetId);
   if (targetName === undefined && row.locks !== undefined) {
     for (const l of row.locks) if (l.locked) { targetName = fleetTargetName(mirror, l.targetId); break; }
+    // Else what it is locking on to (a building lock), so "LOCKING 25 s" names it.
+    if (targetName === undefined && row.locks.length > 0) targetName = fleetTargetName(mirror, row.locks[0]!.targetId);
   }
   const kind = ship?.kind !== undefined ? getShipKind(ship.kind) : undefined;
   const input: IntentShipInput = {
