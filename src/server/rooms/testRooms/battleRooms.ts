@@ -119,6 +119,7 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
   'battle-subcaps-vs-caps': 'fighter',
   'battle-subcaps': 'fighter',
   'battle-mixed': 'battleship',
+  'battle-railguns': 'battleship-rail',
 };
 
 /** Every battle room, by sector key (= room name). Distances: the battleship's
@@ -144,6 +145,11 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
   'battle-mixed': battleOpts('battle-mixed', 46_000,
     [cap('heavy-cruiser'), cap('destroyer'), wing('fighter', 6, 500, 4000), wing('heavy', 3, 400, 4000), wing('gunship', 2, 300, 4000)],
     [cap('battleship'), cap('heavy-cruiser'), cap('destroyer'), wing('fighter', 7, 500, 4000), wing('heavy', 3, 400, 4000), wing('gunship', 2, 300, 4000), wing('missile-frigate', 2, 300, 4000)]),
+  // Railgun capitals (owner 2026-11-30): you and two more rail battleships, with a
+  // destroyer screen, against an ordinary naval capital line. Join as a rail battleship.
+  'battle-railguns': battleOpts('battle-railguns', 44_000,
+    [cap('battleship-rail'), cap('destroyer'), cap('battleship-rail'), cap('destroyer')],
+    [cap('battleship'), cap('battlecruiser'), cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('destroyer')]),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */
