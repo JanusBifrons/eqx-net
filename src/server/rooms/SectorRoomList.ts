@@ -52,6 +52,26 @@ class SectorRoomView<R> implements ReadonlyMap<string, R> {
   forEach(fn: (value: R, key: string, map: ReadonlyMap<string, R>) => void): void {
     for (const [k, v] of this.entries()) fn(v, k, this);
   }
+  /** The keys a `viewOf` view stands for, loaded or not (`roomKeysOf`). */
+  coveredKeys(): string[] | null {
+    return this.order === null ? null : [...this.order];
+  }
+}
+
+/** What a room map may say about the sectors it stands for. */
+interface CoversKeys {
+  coveredKeys?(): string[] | null;
+}
+
+/**
+ * The sector keys a room map stands for, in order, whether each sector is
+ * loaded right now or not (lazy sectors): a `viewOf` view's keys, or the live
+ * side's keys of a `withColdRooms` map. Any other map: the keys it holds.
+ * A list of sectors kept past the call reads this, never `rooms.keys()`,
+ * which holds only the sectors loaded at that moment.
+ */
+export function roomKeysOf(rooms: ReadonlyMap<string, unknown>): string[] {
+  return (rooms as CoversKeys).coveredKeys?.() ?? [...rooms.keys()];
 }
 
 export class SectorRoomList<R> {

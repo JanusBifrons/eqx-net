@@ -5,7 +5,8 @@
  * view taken earlier.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { SectorRoomList } from './SectorRoomList.js';
+import { SectorRoomList, roomKeysOf } from './SectorRoomList.js';
+import { withColdRooms } from './coldSectorRoom.js';
 
 interface Room { id: string }
 
@@ -69,5 +70,22 @@ describe('SectorRoomList', () => {
     stop();
     list.add('b', { id: 'b' });
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('roomKeysOf lists every sector a viewOf view stands for, loaded or not (lazy sectors)', () => {
+    const list = new SectorRoomList<Room>();
+    list.add('b', { id: 'b' });
+    const view = list.viewOf(new Set(['a', 'b', 'c']));
+    expect([...view.keys()]).toEqual(['b']);
+    expect(roomKeysOf(view)).toEqual(['a', 'b', 'c']);
+    // A plain map stands for the keys it holds.
+    expect(roomKeysOf(new Map([['x', 1]]))).toEqual(['x']);
+  });
+
+  it('roomKeysOf on a withColdRooms map: the live side covers, cold stand-ins add theirs', () => {
+    const list = new SectorRoomList<Room>();
+    const live = list.viewOf(new Set(['a', 'b']));
+    const cold = new Map([['b', { id: 'cold-b' }], ['z', { id: 'cold-z' }]]);
+    expect(roomKeysOf(withColdRooms(live, cold))).toEqual(['a', 'b', 'z']);
   });
 });
