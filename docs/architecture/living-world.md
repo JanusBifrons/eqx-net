@@ -311,6 +311,12 @@ directors find their ships where they left them.
   through the one `onJoin` shipId-restore path. A stand-in settles its
   fights as soon as it is made, not only on the next arrival. Not counted as
   a drone on the galaxy map.
+- Lazy sectors S4b: its running fleet Move order goes with it (`ParkedBot.moveTo`).
+  The stand-in flies it as a leg at the order's speed, and every leg is
+  flown up to the moment the rebuild starts (`ColdSectorRoom.retire`). The
+  rebuilt room re-issues the Move; one that already arrived ends at once, so
+  the hull takes up its job from where it is, as a finished Move does.
+  Follow-up: a squad member's slot and a patrol route are not flown cold.
 
 Locks: `coldBotPark.test.ts`, `coldPlayerHulls.test.ts`.
 

@@ -29,6 +29,7 @@ import { SectorSnapshotRestore, type SectorSnapshotRestoreHost } from './SectorS
 import { LivingWorldBotHooks, type LivingWorldBotHooksDeps } from './LivingWorldBotHooks.js';
 import { parkBot, parkedBot, parkedBotCount, takeParkedBots, type ParkedBot } from './coldBotPark.js';
 import { ColdFights, planColdFight } from './coldSectorFights.js';
+import { ColdSectorRoom } from './coldSectorRoom.js';
 import { Bus } from '../../core/events/Bus.js';
 import { HoldStore } from '../cargo/HoldStore.js';
 import type { IPersistenceSink } from '../../core/contracts/IPersistenceSink.js';
@@ -61,6 +62,8 @@ function restoreRoom() {
   const ownerlessShips = new Map<string, null>();
   const playerToSession = new Map<string, string>();
   const posted: unknown[] = [];
+  const moves = new Map<string, { kind: 'move'; x: number; y: number; speed?: number }>();
+  const issued: unknown[][] = [];
   const host = {
     state: () => ({ ships }),
     sabF32: () => sab,
@@ -72,13 +75,17 @@ function restoreRoom() {
     playerToSlot: () => playerToSlot,
     playerToSession: () => playerToSession,
     snapshotRing: { registerEntity: () => undefined },
-    fleet: { exportShip: () => undefined, isAttached: () => false, restoreShip: () => undefined },
+    fleet: {
+      exportShip: () => undefined, isAttached: () => false, restoreShip: () => undefined,
+      ordersOf: (id: string) => (moves.has(id) ? { order: moves.get(id) } : null),
+      applyOrder: (...a: unknown[]) => { issued.push(a); return []; },
+    },
     logger: { warn: () => undefined, error: () => undefined },
     shipHullMax: (m: number) => m,
     postToWorker: (c: unknown) => { posted.push(c); },
     applyStatMulToWorker: () => undefined,
   } as unknown as SectorSnapshotRestoreHost;
-  return { restore: new SectorSnapshotRestore(host), ships, sab, playerToSlot, playerToSession, lingeringSlots, lingeringPoseCache, ownerlessShips, posted };
+  return { restore: new SectorSnapshotRestore(host), ships, sab, playerToSlot, playerToSession, lingeringSlots, lingeringPoseCache, ownerlessShips, posted, moves, issued };
 }
 
 function setPose(sab: Float32Array, slot: number, x: number, y: number): void {
@@ -181,6 +188,34 @@ describe('lazy sectors S4: a logged-off hull is saved and parked like an AI ship
     b.restore.restoreLingeringHulls(save);
     expect(b.ships.has('ship-off')).toBe(false);
     expect(b.restore.settleParkedHull({ botId: 'ship-off', owner: 'p-off', carry: carry('interceptor') })).toBe(false);
+  });
+});
+
+describe('lazy sectors S4b: a parked hull flies its running Move order', () => {
+  afterEach(() => { takeParkedBots(KEY); rosterRows.clear(); });
+
+  it('parks with the order, flies it as a leg at its speed, and the rebuilt room re-issues it', async () => {
+    const a = populated();
+    a.moves.set('ship-off', { kind: 'move', x: 400 + 10_000, y: -250, speed: 0.5 });
+    let now = 0;
+    // The room makes its stand-in as it goes, then parks its ships.
+    const standIn = new ColdSectorRoom(KEY, { structures: [], nets: new Map() }, new HoldStore({ persistence: () => SINK }), () => now);
+    hooksFor(a).hooks.parkBots();
+    expect(parkedBot(KEY, 'ship-off')?.moveTo).toEqual({ x: 10_400, y: -250, speed: 0.5 });
+    expect(parkedBot(KEY, 'ship-displaced')?.moveTo).toBeUndefined();
+    await Promise.resolve();
+    now = 2000;
+    standIn.retire();
+    const flown = getShipKind('interceptor').maxSpeed * 0.5 * 2;
+    expect(parkedBot(KEY, 'ship-off')!.carry.x).toBeCloseTo(400 + flown, 3);
+    expect(parkedBot(KEY, 'ship-displaced')!.carry.x).toBe(-10);
+
+    rosterRows.set('ship-off', { userId: null, lastSectorKey: KEY });
+    const b = restoreRoom();
+    b.restore.restoreLingeringHulls([...a.restore.lingeringHulls()].filter((h) => h.shipInstanceId === 'ship-off'));
+    hooksFor(b).hooks.unparkBots();
+    expect(b.lingeringPoseCache.get('ship-off')?.x).toBeCloseTo(400 + flown, 3);
+    expect(b.issued).toEqual([['p-off', ['ship-off'], { kind: 'move', x: 10_400, y: -250, speed: 0.5 }]]);
   });
 });
 
