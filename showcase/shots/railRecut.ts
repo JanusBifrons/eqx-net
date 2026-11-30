@@ -30,7 +30,7 @@ interface Target { id: number; kind: string; x: number; y: number; hp: number }
 interface Family { root: number; kind: string; x: number; y: number; recuts: number; allRecuts: number }
 
 /** The followed enemy ship `want` while it is still alive, else the enemy
- *  ship (swarm, not a wreck piece), cruisers first, with the least hull
+ *  ship (swarm, not a wreck piece), biggest hull first, with the least hull
  *  left; null for none. */
 async function weakest(ctx: ShotContext, want: number | null): Promise<Target | null> {
   return ctx.page.evaluate((want) => {
@@ -43,10 +43,12 @@ async function weakest(ctx: ShotContext, want: number | null): Promise<Target | 
       if (e.kind === 4 || e.shipKind === undefined || e.healthFrac === undefined) return;
       const t: Target = { id, kind: e.shipKind, x: e.x, y: e.y, hp: e.healthFrac };
       if (id === want) kept = t;
-      // Cruisers first (a bigger hull is crossed by more slugs), then the
+      // Biggest hull first (more slugs cross it, so its wreck is re-cut:
+      // heavy cruiser, then light cruisers, then destroyers), then the
       // least hull left.
-      const big = e.shipKind !== 'destroyer', bBig = best !== null && (best as Target).kind !== 'destroyer';
-      if (best === null || (big && !bBig) || (big === bBig && t.hp < (best as Target).hp)) best = t;
+      const rank = e.shipKind === 'heavy-cruiser' ? 0 : e.shipKind === 'destroyer' ? 2 : 1;
+      const bRank = best === null ? 9 : (best as Target).kind === 'heavy-cruiser' ? 0 : (best as Target).kind === 'destroyer' ? 2 : 1;
+      if (rank < bRank || (rank === bRank && t.hp < (best as Target).hp)) best = t;
     });
     return kept ?? best;
   }, want).catch(() => null);
@@ -168,8 +170,8 @@ export const railRecut: Shot = {
           mark(`re-cuts: this wreck ${f.recuts}, all wrecks ${f.allRecuts}`);
           await ctx.sleep(500); await still(`${++n}-recut-${f.recuts}`);
         }
-        // Quiet for a while: on to the next most damaged ship.
-        if (Date.now() - quietSince > 8000) { mark(`wreck quiet at ${f.recuts} re-cuts; next ship`); wreck = null; }
+        // Quiet for 12 s: on to the next most damaged ship.
+        if (Date.now() - quietSince > 12000) { mark(`wreck quiet at ${f.recuts} re-cuts; next ship`); wreck = null; }
       }
       if (kills >= 3 && wreck === null) break;
       await ctx.sleep(150);
