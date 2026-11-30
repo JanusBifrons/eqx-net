@@ -16,16 +16,14 @@ const stance: StripAction = {
 const opts = { sub: null, setSub: noop, openMore: noop };
 const keys = (a: StripAction[]): string[] => fleetDoHexes(a, opts).map((h) => h.key);
 
-describe('fleetDoHexes fits the honeycomb (ship intent S1)', () => {
-  it('no Target: Move, Hunt, Stop, Stance, Patrol, More', () => {
-    expect(keys([btn('move'), btn('stop'), order, stance])).toEqual(['move', 'hunt', 'stop', 'stance', 'patrol', 'more']);
+describe('fleetDoHexes fits the honeycomb (ship intent)', () => {
+  it('no Target: Move, Stop, Stance, Patrol, More; no Hunt hex (Hunt is a standing behaviour behind More)', () => {
+    expect(keys([btn('move'), btn('stop'), order, stance])).toEqual(['move', 'stop', 'stance', 'patrol', 'more']);
   });
 
-  it('with a Target, Clear takes Patrol\'s cell so More stays (Patrol is in the Orders panel)', () => {
+  it('with a Target, Clear joins and everything still fits', () => {
     const k = keys([btn('move'), btn('stop'), btn('clear'), order, stance]);
+    expect(k).toEqual(['move', 'stop', 'clear', 'stance', 'patrol', 'more']);
     expect(k.length).toBeLessThanOrEqual(DO_HEX_MAX);
-    expect(k).toContain('clear');
-    expect(k).toContain('more');
-    expect(k).not.toContain('patrol');
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Selection-HUD S2b: the do-hexes host. Command with own ships selected shows
- * Stance, Hunt, Move / More, Patrol, Stop in the bottom-right honeycomb (each
+ * Move, Stop, Stance, Patrol, More in the bottom-right honeycomb (each
  * an icon + a word); every order goes through the fleet command seam like the
  * left strip; Stance swaps the honeycomb to the stance choices; hidden while a
  * right panel is open, in Fly, in Build and with nothing of mine selected.
@@ -56,11 +56,11 @@ afterEach(() => {
 });
 
 describe('do-hexes host (S2b)', () => {
-  it('own ships in Command: six hexes, each an icon and a word, in the bottom-right slot', () => {
+  it('own ships in Command: five hexes, each an icon and a word, in the bottom-right slot', () => {
     mount();
     select(['a', 'b']);
     const words: Record<string, string> = {
-      move: 'Move', hunt: 'Hunt', stop: 'Stop', stance: 'Stance', patrol: 'Patrol', more: 'More',
+      move: 'Move', stop: 'Stop', stance: 'Stance', patrol: 'Patrol', more: 'More',
     };
     for (const [k, w] of Object.entries(words)) {
       expect(screen.getByTestId(`do-hex-${k}-word`).textContent, k).toBe(w);
@@ -69,15 +69,15 @@ describe('do-hexes host (S2b)', () => {
     expect(screen.getByTestId('do-hexes').closest('[data-anchor="bottom-right"]')).not.toBeNull();
   });
 
-  it('the rows read "Stance Hunt Move / More Patrol Stop", Move under the thumb', () => {
+  it('Move under the thumb, then Stop, Stance, Patrol, More; no Hunt hex', () => {
     mount();
     select(['a']);
     expect(cellOf('do-hex-move')).toBe('0');
-    expect(cellOf('do-hex-hunt')).toBe('1');
-    expect(cellOf('do-hex-stop')).toBe('2');
-    expect(cellOf('do-hex-stance')).toBe('3');
-    expect(cellOf('do-hex-patrol')).toBe('4');
-    expect(cellOf('do-hex-more')).toBe('5');
+    expect(cellOf('do-hex-stop')).toBe('1');
+    expect(cellOf('do-hex-stance')).toBe('2');
+    expect(cellOf('do-hex-patrol')).toBe('3');
+    expect(cellOf('do-hex-more')).toBe('4');
+    expect(screen.queryByTestId('do-hex-hunt')).toBeNull();
   });
 
   it('none in Fly, in Build, with nothing selected, or while a right panel is open', () => {
@@ -95,11 +95,9 @@ describe('do-hexes host (S2b)', () => {
     expect(screen.getByTestId('do-hexes')).toBeTruthy();
   });
 
-  it('Attack sends Hunt, Stop stops, through the fleet command seam', () => {
+  it('Stop stops, through the fleet command seam', () => {
     mount();
     select(['a', 'b']);
-    fireEvent.click(screen.getByTestId('do-hex-hunt'));
-    expect(cmd.setMode).toHaveBeenCalledWith(['a', 'b'], 'hunt');
     fireEvent.click(screen.getByTestId('do-hex-stop'));
     expect(cmd.stop).toHaveBeenCalledWith(['a', 'b']);
   });
@@ -129,11 +127,10 @@ describe('do-hexes host (S2b)', () => {
   });
 
   it('the current order lights its hex', () => {
-    applyFleetStatus([row('a', { mode: 'hunt' }), row('b', { mode: 'hunt' })]);
+    applyFleetStatus([row('a', { mode: 'patrol' }), row('b', { mode: 'patrol' })]);
     mount();
     select(['a', 'b']);
-    expect(screen.getByTestId('do-hex-hunt').getAttribute('data-lit')).toBe('true');
-    expect(screen.getByTestId('do-hex-patrol').getAttribute('data-lit')).toBe('false');
+    expect(screen.getByTestId('do-hex-patrol').getAttribute('data-lit')).toBe('true');
   });
 
   it('Stance swaps to the stance choices (current lit, Back far corner); a pick sends it and returns', () => {
