@@ -31,7 +31,10 @@ const LAMP_PACK = 8192;
 export const LAMPS_DARK = 1;
 export const LAMPS_RED = 2;
 
-const DARK = 0x14171c;
+/** A lamp with no power: the soot disc drawn over a lit one (also the
+ *  shipyard frame's dark work lamps, structureStyleC.heavyIndustry.ts). */
+export const NO_POWER_LAMP_DARK = 0x14171c;
+const DARK = NO_POWER_LAMP_DARK;
 const _fill = { color: 0, alpha: 0 };
 
 /** The lamp state of a row: 0 unless built, drawing power and unpowered;
