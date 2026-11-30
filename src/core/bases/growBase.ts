@@ -241,7 +241,7 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
   const rnd = seededRandom(seed ^ 0x5bd1e995);
   const { wants, spent } = planBuild(profile, features, rnd, seededRandom(seed ^ DEFENCE_STREAM));
   // v4 H — one teleporter per transit link this base ends (outside the budget:
-  // the network needs both ends).
+  // the network needs both ends). R3/R4: small pads, though links cross sectors.
   for (const id of profile.links ?? []) wants.push({ kind: 'teleporter', link: id });
   // Sector control — a heart garrison's Territory Lock (outside the budget too).
   if (profile.territoryLock === true) wants.push({ kind: 'territory_lock' });

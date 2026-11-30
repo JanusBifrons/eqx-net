@@ -45,6 +45,7 @@ export function applySavedStructureFields(
     const t = r.teleport;
     // A seeded link teleporter (`npcLink`) finds its twin afresh (`findLinkTwin`):
     // a saved partner uid goes stale when the twin base reseeds elsewhere.
+    // R3/R4: a restored partner is not reach-checked yet (no `pair()`).
     if (rec.npcLink === undefined && t?.partner && typeof t.partner.uid === 'string' && typeof t.partner.sectorKey === 'string') rec.tpPartner = { ...t.partner };
     const rules = TeleportRulesSchema.safeParse(t?.rules);
     if (rules.success) rec.tpRules = rules.data;
