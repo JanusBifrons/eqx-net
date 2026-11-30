@@ -147,10 +147,19 @@ answers "does this sector need full attention?" per galaxy sector, built
 1. `players`: `room.playerCount() > 0` (active, alive, non-lingering);
 2. `recent-players`: a player was seen within `playerStickyMs` (covers a
    mobile reconnect flap);
-3. `inbound`: any director's `IncomingRegistry` has an entry heading
-   there (squad hops and player transits, which stay registered until the
-   arrival's join handshake);
-4. `combat`: `room.recentCombat()` (the galaxy map's "fighting here" window).
+3. `inbound`: a player transit in any director's `IncomingRegistry` is
+   heading there (registered until the arrival's join handshake).
+
+Only a player keeps a sector awake (owner, 2026-11-29; cold-sectors C10d).
+An AI hop heading there does not (it lands on the cold stand-in as a parked
+ship, C10c), and neither does a fight with no player present (it goes to the
+dice, C10c-2).
+
+Sleep is never visible to players and never materially changes gameplay
+(owner, 2026-11-30): a sleeping sector does what a loaded one would, on the
+same game time, and anything players elsewhere would hear (world notices,
+bounties, kill notices) still reaches them. A stand-in that would behave
+visibly differently from the live room is a bug.
 
 No reason ⇒ the sector could sleep; an unknown sector is always awake.
 It ticks first on the drone director's ~1.5 s control loop (never the
@@ -317,19 +326,44 @@ finds it. Accepting a pair, or pairing with a cold pad, warms through
 `findOrWarm` first. Alien and NPC link twins (`findAlienTwin`,
 `findLinkTwin`) need the far room live to find their partner. Every sector
 has an alien gate on every neighbour edge, so a gate that warmed its twin on
-its timetable would keep the whole galaxy warm: a gate or link pad builds its
-cold twin's sector only while a ship is aboard (`warmColdTwin` in
+its timetable would keep the whole galaxy warm: a pad, gate or link builds its
+cold twin's sector only while a player's ship is aboard (C10d; an empty pad
+firing on a rule builds nothing) (`warmColdTwin` in
 [teleportTwins.ts](../../src/server/structures/teleportTwins.ts)); the next
 timetable fire finds it. Locks: `coldTeleporters.test.ts`,
 `teleportTwins.test.ts`.
 
-**Director spawns.** Every director spawn site (squad respawns, elites,
-flagship fleets, world events, and the far end of every squad hop) reads its room through `spawnRoom`
-([spawnRoom.ts](../../src/server/livingworld/spawnRoom.ts)): a cold sector
-starts its build and the spawn retries on the next control tick, as it already
-did for a full room. A squad hop starts its far sector building when the
-spool begins, so the room is live at commit (`squadHopCold.test.ts`). A plain
-read of a missing room never warms it.
+**Cargo pads to an unloaded sector (D4).** A player's cargo pad fired by its
+rules with nobody aboard still jumps when its partner's sector is unloaded,
+without loading it. The far pad and the storage it unloads into are recorded
+at unload (`StorageService.coldTrade`); the near pad's `link` falls back
+to the stand-in's pad (`coldFind` → `ColdSectorRoom.coldPad`, a
+`PartnerLink` with `cold` set) whose subsystem end does nothing, so the
+cycle, charge (by hops) and near toll run on the near end alone. At the swap
+(`swapAcross` → `StorageService.padSwapCold`) the load unloads at once into
+the far storage (as the live arrival pulse would), what does not fit waits on
+the far pad's row, and the far pad's old load comes back, in one hold group.
+Ships on the near pad stay; with a player aboard the pad builds the far sector
+instead and fires once it is live. Locks: `coldPadArrive.test.ts`,
+`coldPadJump.test.ts`.
+
+**Director spawns.** No director spawn builds a sector (C10d; C8's
+`spawnRoom` warm-on-spawn is gone). A squad respawn lands through
+`withColdRooms` (`HunterBotRespawner.spawnRooms`), so a respawn into an
+unloaded entry sector parks there. Elites, flagship fleets and world events
+(D1) read their rooms through `withColdRooms` too (the `SpecialsRoom` calls):
+on an unloaded sector the stand-in parks the ship with its elite tag and side
+(`markElite`, `factionId`), paces its roams as legs, puts a fleet's in-sector
+warp straight at its drop point, and drops an event's loot as a pod row. A
+rebuild gives the ships back tagged (`unparkBots`). D2: every parked ship
+takes part in the dice (`ColdFights`), elites on their boosted hull; the
+stand-in settles at the end of the spawning task (`settleSoon`), so a boss is
+tagged and its escort parked before the first roll, and a retired stand-in
+rolls nothing. D3: a fight takes its paced time (`pacedFightMs`, at least a
+minute): it is rolled at the start, each loss lands (pod row, `ENTITY_DESTROYED`)
+at its round's game time and the survivors' damage at the end; one fight at a
+time per sector, and a fight with losses looks for the next when it ends. A
+rebuild mid-fight keeps the losses so far and leaves the rest to the live room. Locks: `squadHopCold.test.ts`, `coldSpecials.test.ts`.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
@@ -348,12 +382,9 @@ unloaded as soon as it is empty, with the warp's loading time covering the
 rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
 key, never sealed; no ship in the room at all (pending-join or lingering
 player hulls stay in their room, so their sector stays warm); no reserved
-seat; no running or scheduled trade deal there. Convoys no longer keep a
-sector loaded (C10a, below).
-Inbound director bots already keep a sector awake, and so does each end of
-a bot hop in flight (`IncomingBanners.forEachInboundSector`): the spooling
-bot sits in its source room until commit, and the registry's one entry per
-squad cannot hold two members bound for different sectors. A room sent cold is skipped
+seat. Only a player keeps a sector loaded (owner, 2026-11-29, C10d): convoys
+(C10a), player trade deals (C10b) and AI hops (C10c) all run on the cold
+stand-in, so none of them keeps a room. A room sent cold is skipped
 until it leaves the list, and a rebuilt one under the same key starts afresh.
 The directors follow the list's add and remove events (`roomChanged`). Kill
 switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
@@ -375,6 +406,9 @@ convoy director reads live rooms first, then the stand-ins
 - A dock trade is the same one-group function the live room runs
   (`tradeTransferOver` in [tradeNetwork.ts](../../src/server/cargo/tradeNetwork.ts)),
   over records rebuilt from the HoldStore rows. The rows stay the authority.
+- Planning sees cold bases too (C10a-3): `collect` walks the merged map, and a
+  stand-in's `npcBaseTrade` is the live view with stock read from the rows, so
+  regional prices do not flatten when every sector is unloaded.
 - An overflow drop is a pod row in the sector; the rebuilt room spawns it
   (`LootSubsystem.restore`).
 - The stand-in retires when a rebuild starts (`sectorBuildStarting`), before the
@@ -401,6 +435,49 @@ stand-in's join may come in either order. The TradeDirector is unchanged:
   (`tradeNotify` is a no-op: nobody is in a cold sector).
 
 Locks: `coldTradeDeal.test.ts`.
+
+### AI hops through an unloaded sector (cold-sectors plan C10c)
+
+The hunter and robot directors hop through the same stand-ins. Their warp
+controller and squad traversal read `withColdRooms(live, stand-ins)` (built in
+`LivingWorldDirector`); everything else in the director still reads the live
+rooms only, except the death listener (below).
+
+- A hop INTO an unloaded sector lands as a parked ship (`spawnLivingWorldBot`
+  on the stand-in parks it with the hull it flew in with) and the bot record
+  is active there. Before, the arrival found no room and respawned the bot at
+  an entry sector.
+- A hop OUT of one starts its spool on the stand-in and departs from the park
+  (`despawnLivingWorldBot` takes it).
+- No hop rebuilds a sector (C10d): only a player loads one.
+
+Locks: `coldHop.test.ts`, `squadHopCold.test.ts`.
+
+### Dice fights in an unloaded sector (cold-sectors plan C10c-2)
+
+When a ship lands in a stand-in's park, ships parked there whose sides attack
+each other on sight fight it out with the off-screen dice (`resolveFight`, the
+empty-sectors resolver; owner pick: dice). `settleColdFights`
+(`rooms/coldSectorFights.ts`) reads sides from the ship KIND
+(`allegianceOfKind` → `isOnSightHostile`, the live rooms' rule) and starts each
+ship at its parked hull.
+
+- A destroyed ship leaves the park and the stand-in's OWN bus says
+  `ENTITY_DESTROYED` once. The squad directors subscribe over
+  `withColdRooms` (`busSubs.start(hopRooms)`, `roomChanged` from
+  `onColdRoom` in `livingWorldBoot`); the convoy and trade directors already
+  follow stand-ins. So a dice kill frees a pool record, ends a convoy or
+  raids a deal exactly as a live kill does.
+- Its hold spills where it died as one pod row: its HoldStore row plus its
+  kind's loot roll (`rollHullLoot`), through the death coin flip
+  (`rollDeathLoss`), in one group with the row's delete.
+- A ship that flees or falls back keeps its hull and stays parked.
+- Only squad hunters/robots (`isSquadBotId`) and haulers fight; elites,
+  events, patrols and flagships sit out until their directors watch stand-ins.
+- The fight resolves at the arrival; pacing it over game time
+  (`pacedFightMs`) is a follow-up.
+
+Lock: `coldSectorFights.test.ts`.
 
 ## Instrumentation & observability
 

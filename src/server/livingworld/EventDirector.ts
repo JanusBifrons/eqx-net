@@ -20,7 +20,6 @@
  * Not persisted: a restart simply starts a fresh lull.
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
-import { spawnRoom } from './spawnRoom.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
 import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
@@ -41,7 +40,7 @@ import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import { MOTHERSHIP_BOUNTY_CREDITS } from '../../shared-types/contracts.js';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
-import type { LivingWorldRoom } from './LivingWorldRoom.js';
+import type { SpecialsRoom } from './LivingWorldRoom.js';
 import type { Rng } from './population.js';
 import { gameNow } from '../time/gameTime.js';
 
@@ -100,7 +99,7 @@ export class EventDirector {
   });
 
   constructor(
-    private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
+    private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
     opts: EventDirectorOptions = {},
   ) {
     this.rng = opts.rng ?? Math.random;
@@ -145,7 +144,7 @@ export class EventDirector {
    *  Returns false if an event is already running or the room can't host it. */
   startEvent(kind: WorldEventKind, sectorKey: string, nowMs = this.now()): boolean {
     if (this.active !== null) return false;
-    const room = spawnRoom(this.rooms, sectorKey);
+    const room = this.rooms.get(sectorKey); // D1: an unloaded sector's stand-in too
     if (!room) return false;
     const a = this.rng() * Math.PI * 2;
     // Solar-system sectors: world events play out at the combat pocket.
@@ -209,7 +208,7 @@ export class EventDirector {
     return { kind: a.kind, title: WORLD_EVENT_TITLES[a.kind], endsAtMs: a.endsAtMs, sectorKey: a.sectorKey, mobs: a.mobs.size };
   }
 
-  private spawnMob(room: LivingWorldRoom, ev: ActiveEvent, id: string, kind: ShipKindId, i: number, n: number, ring = 150): void {
+  private spawnMob(room: SpecialsRoom, ev: ActiveEvent, id: string, kind: ShipKindId, i: number, n: number, ring = 150): void {
     const t = (i / Math.max(1, n)) * Math.PI * 2;
     if (room.spawnLivingWorldBot({ botId: id, kind, x: ev.x + Math.cos(t) * ring, y: ev.y + Math.sin(t) * ring })) {
       ev.mobs.add(id);
