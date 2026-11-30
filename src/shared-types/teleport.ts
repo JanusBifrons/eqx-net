@@ -17,7 +17,7 @@ import { HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_TOWER_CENTERS, HEX_TOWER_
 // in `teleportPadFloor.ts` (S7, the 600-line cap); re-exported here.
 export {
   HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
-  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
+  HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
   type PadFloor,
 } from './teleportPadFloor.js';
 
@@ -254,8 +254,8 @@ export function isPadChamberKind(kind: string | null | undefined): kind is 'tele
  * on the large pad; no capital fits on either pad. A ship-scale test checks
  * every hull against it (invariant #18). On the square chamber it is half the
  * pad side, so an open leaf (half the doorway long) slides wholly into the
- * stub beside the doorway. On the hex chamber that stub is only 71 u: today's
- * leaves overlap the corner towers when open until the telescoping leaves.
+ * stub beside the doorway. On the hex chamber that stub is only 71 u, so each
+ * leaf is three telescoping sections that stack in it (`hexDoorSectionCentre`).
  */
 export function padDoorwayHalf(kind: TeleporterKind): number {
   return PAD_SPECS[kind].doorHalf;

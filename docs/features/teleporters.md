@@ -111,7 +111,7 @@ It is separate from base storage, so production never draws from it.
 
 ## How it looks
 
-Style C (`structureStyleC.transport.chamber.ts`, one drawer for all three chambers): a plated floor deck, armoured walls along the collider's wall boxes, chamfered corner towers each with a violet charge coil, entry chevrons at each doorway. The blast doors are the `tp-doors` / `tp-doors-large` rig's slide leaves wearing the gatehouse door-leaf art.
+Style C (`structureStyleC.transport.chamber.ts`, one drawer for all three chambers): a plated floor deck, armoured walls along the collider's wall boxes, chamfered corner towers each with a violet charge coil, entry chevrons at each doorway. The blast doors are the `tp-doors` / `tp-doors-large` rig's slide leaves wearing the gatehouse door-leaf art. On the one-hex Teleporter and Transit Pad each leaf is three telescoping sections: shut they span the doorway, open they stack three deep in the short wall beside it, clear of the corner tower.
 
 - **Floor lights** follow the phase and the doors: green idle or open once the doors are fully open, flashing amber armed or closing, red sealed or while the doors are still shut or opening (an arriving pad just after the swap).
 - **Coils** fill with the banked charge.
@@ -198,3 +198,4 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 ## History
 
 - **Teleporter redesign (2026-11-25):** the pad used to be an open square ringed by posts, and a dashed shield iris closed round its edge on a fixed 4 s timer. Now the Teleporter, Large Teleporter and Transit Pad are walled chambers with blast doors at each end on the gatehouse door machinery (T1–T3), so closing follows power and waits for both pads' doors; the chamber got its style C art (T4–T5). The Ancients' gate became the Astrolabe and seals with its inner ring ([alien-gates](alien-gates.md#history)).
+- **Telescoping doors (structure shapes D1, 2026-11-28):** the one-hex chamber's short wall stubs (71 u) could not take a 160 u leaf, so each leaf became three nested sections that stack in the stub (owner's pick on the structure-shapes board, 0b · A). The Large Teleporter keeps one-piece leaves.

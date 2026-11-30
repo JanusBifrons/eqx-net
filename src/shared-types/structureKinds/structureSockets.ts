@@ -55,7 +55,7 @@
  */
 import { GATE_POSTS, AIRLOCK_POSTS } from './gatePosts.js';
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
-import { PAD_SPECS, TELEPORTER_KINDS, padPostCenters, padPostNormals, type TeleporterKind } from '../teleport.js';
+import { PAD_SPECS, TELEPORTER_KINDS, endAtTowers, isHexPadKind, padPostCenters, padPostNormals, type TeleporterKind } from '../teleport.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, STRUCTURE_OUTLINE_FAMILY, structureOutline, structureParts } from './outline.js';
 import { convexHull } from '../shipKinds/composite/equinoxTransform.js';
 import { structureLocalToWorld } from './geometry.js';
@@ -253,8 +253,11 @@ export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: n
 export const SOCKET_HULL_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'solar', 'freight_dock']);
 
 /** The edge loop sockets sit on (CCW, game space): the house-look outline, or
- *  for a live `SOCKET_HULL_KINDS` kind the outer hull of its parts (rule 4b). */
+ *  for a live `SOCKET_HULL_KINDS` kind the outer hull of its parts (rule 4b).
+ *  The hex chamber's hull hex is cut at its corner towers (`endAtTowers`,
+ *  the same cut as its wall parts), so it ends where the drawn walls do. */
 export function structureSocketOutline(id: StructureKindId): readonly P[] {
+  if (isHexPadKind(id) && STRUCTURE_B_SHAPES_LIVE.has(id)) return endAtTowers(structureOutline(id, SOCKET_OUTLINE_STYLE));
   if (!STRUCTURE_B_SHAPES_LIVE.has(id) || !SOCKET_HULL_KINDS.has(id)) return structureOutline(id, SOCKET_OUTLINE_STYLE);
   const pts: [number, number][] = [];
   for (const part of structureParts(id)) for (const p of part) pts.push([p.x, p.y]);

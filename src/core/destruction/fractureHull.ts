@@ -125,8 +125,11 @@ export {
  *  their option-B parts, so their break-up input changed (algorithm unchanged).
  *  v21 (structure shapes A-freight): the freight dock's outer hull follows its
  *  option-B parts (island, tubs, crane bases), so its break-up input changed
- *  (algorithm unchanged); the Solar breaks as its x-symmetric parts hull. */
-export const FRACTURE_ALGO_VERSION = 21;
+ *  (algorithm unchanged); the Solar breaks as its x-symmetric parts hull.
+ *  v22 (structure shapes A-teleporter): the teleporter's and transit pad's
+ *  outer hull is the hex cut at the corner towers (`endAtTowers`, as their
+ *  walls), so their break-up input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 22;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;
