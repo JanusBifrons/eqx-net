@@ -52,6 +52,7 @@ import { breakUpWreck, WRECK_HIT_BUCKET_TICKS as BUCKET_TICKS, WRECK_HIT_BUCKETS
 import { RockCutter } from './rockCut.js';
 import type { WreckLineageState } from './wreckLineageSaves.js';
 import { WreckKickQueue } from './wreckKicks.js';
+import { shotPassesThrough } from '../../core/combat/blockedLineHold.js';
 import {
   asWreckSource, ROCK_WRECK_PARENT_KIND, STRUCTURE_WRECK_PARENT_KIND, type WreckSource,
 } from '../../core/destruction/wreckSource.js';
@@ -75,6 +76,8 @@ export interface LastHitView {
   readonly shooterId: string;
 }
 
+/** A slug cut with no victim list: its new piece ids land here, then clear. */
+const CUT_SINK: string[] = [];
 /** Scratch for a piece's centre in `onWreckHit` (#14). */
 const CENTRE_SCRATCH: WreckPiecePose = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0 };
 
@@ -127,8 +130,10 @@ export class CapitalWreckSubsystem {
       },
       dropPiece: (id: string, fifo: string[]) => this.dropPiece(id, fifo),
       enforceCap: (capital: boolean) => f.enforce(capital, this.evict),
-    };
+      deferCut: (id, pose, hx, hy, dx, dy, wid) => this.kicks.pushCut(id, pose, hx, hy, dx, dy, wid),
+    } satisfies WreckResplitHost;
     this.resplit = new WreckResplitter(d, host);
+    this.kicks.runCut = (id, hx, hy, dx, dy, wid) => { this.slugCut(id, hx, hy, dx, dy, wid, CUT_SINK); CUT_SINK.length = 0; };
     this.rockCut = new RockCutter(d, host, () => this.forcedSeed);
     this.breakHost = {
       d, lastDeathTick: this.lastDeathTick, forcedSeed: () => this.forcedSeed,
@@ -312,7 +317,15 @@ export class CapitalWreckSubsystem {
     return spawned;
   }
 
-  /** Per server tick: due separating kicks (`WreckKickQueue.tick`). */
+  /** A slug's cut on live piece `id` (`WreckResplitter.wornOut` with `cut`). */
+  private slugCut(id: string, hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId, cut: string[]): void {
+    const k = this.knock.get(id);
+    const wreckId = this.pieceWreck.get(id);
+    const w = wreckId !== undefined ? this.wrecks.get(wreckId) : undefined;
+    if (k !== undefined && w !== undefined) this.resplit.wornOut(id, k, wreckId!, w, hitX, hitY, dirX, dirY, weaponId, cut);
+  }
+
+  /** Per server tick: due separating kicks and held slug cuts (`WreckKickQueue.tick`). */
   tick(): void {
     this.kicks.tick();
   }
@@ -346,6 +359,7 @@ export class CapitalWreckSubsystem {
    */
   onWreckHit(
     id: string, hitX: number, hitY: number, dirX: number, dirY: number, damage: number, weaponId?: WeaponId, shooterId = '',
+    passHits?: string[],
   ): boolean {
     const k = this.knock.get(id);
     // Rock cut: a hit on a rock (not a piece) wears it (rockCut.ts).
@@ -366,6 +380,17 @@ export class CapitalWreckSubsystem {
     const w = wreckId !== undefined ? this.wrecks.get(wreckId) : undefined;
     // Fracture v12 multi-cut: a cutting beam burns its line into the piece.
     if (w !== undefined) { burnPieceHit(k, this.d, id, w.src.scale, shooterId, hitX, hitY, dirX, dirY, weaponId); this.d.lineageTouched?.(w.root); }
+    // A pass-through slug (owner 2026-11-30) cuts the piece along its line at
+    // once, crack hold or not, no wear; too small to cut, it is left as is.
+    // A rock piece is only flown through (field debris stays as it was).
+    if (w !== undefined && wreckId !== undefined && weaponId !== undefined && shotPassesThrough(weaponId)) {
+      if (w.src.rock === null) {
+        this.d.beginBatch?.();
+        try { this.slugCut(id, hitX, hitY, dirX, dirY, weaponId, passHits ?? CUT_SINK); } finally { this.d.endBatch?.(); }
+      }
+      CUT_SINK.length = 0;
+      return true;
+    }
     // Re-split (§S4): the hit wears the piece's hidden integrity; worn out
     // (and past the crack hold) it splits or turns to salvage instead of
     // being shoved.

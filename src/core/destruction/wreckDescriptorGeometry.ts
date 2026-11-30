@@ -11,7 +11,7 @@
  * wreck at the caller's cache), never on a per-frame path.
  */
 import { wreckPieceGeometry } from './wreckPieces.js';
-import { wreckChildGeometry, wreckChildSeed, type WreckChildStep } from './wreckChildren.js';
+import { wreckChainExtend, wreckChildGeometry, wreckChildSeed, type WreckChildChain, type WreckChildStep } from './wreckChildren.js';
 import { FRACTURE_ALGO_VERSION } from './fractureHull.js';
 import type { WreckFractureInputs, WreckPieceGeometry } from './wreckPieceFrame.js';
 import { isShipKindId, type ShipKindId } from '../../shared-types/shipKinds.js';
@@ -43,6 +43,8 @@ function stepOf(d: WreckDescriptor): WreckChildStep {
   return {
     pieceIndex: d.parentPiece!, killX: d.killX, killY: d.killY, cutKind: d.cutKind, cutAng: d.cutAng, cutW: d.cutW,
     extraCuts: d.extraCuts,
+    // A child's snapChance is not a fracture input except as the clean-slice flag.
+    ...(d.snapChance === 1 ? { snap: true as const } : {}),
   };
 }
 
@@ -61,29 +63,58 @@ export function resolveChildWreckPieces(
   ancOut?: WreckDescriptor[],
   field?: ChunkOpts | null,
 ): WreckPieceGeometry[] | null {
-  const steps: WreckChildStep[] = [];
+  const line: WreckDescriptor[] = [d];
   let cur = d;
   while (cur.parentWreck !== undefined) {
-    if (steps.length >= MAX_WRECK_CHAIN_DEPTH) return null;
+    if (line.length > MAX_WRECK_CHAIN_DEPTH) return null;
     const p = lookup(cur.parentWreck);
     if (p === undefined || p.parentKind !== cur.parentKind || p.algoVersion !== cur.algoVersion
       || cur.seed !== wreckChildSeed(p.seed, cur.parentPiece!)) return null;
-    steps.push(stepOf(cur));
     ancOut?.push(p);
+    line.push(p);
     cur = p;
   }
-  steps.reverse();
   if (cur.parentKind === WRECK_ROCK_PARENT_KIND && cur.rock === undefined) return null;
   if (cur.parentKind === WRECK_STRUCTURE_PARENT_KIND && cur.structure === undefined) return null;
   if (cur.rock?.fk !== undefined && (field === undefined || field === null)) return null;
-  return wreckChildGeometry({
+  // Root first; each link reuses its parent's chain (and so its fracture memo).
+  let chain = rootChainOf(cur, field);
+  for (let i = line.length - 2; i >= 0; i--) chain = childChainOf(line[i]!, chain);
+  return wreckChildGeometry(chain);
+}
+
+/**
+ * Chain cache by descriptor (railgun re-cuts): a child's chain extends its
+ * parent's chain object (`wreckChainExtend`), so each new child fractures
+ * only its own step instead of walking from the root (the fracture memo in
+ * `wreckChildren.ts`). Same pieces as a fresh chain; a stale entry (other
+ * field options, or a parent chain rebuilt) is simply rebuilt. Weak: a
+ * descriptor nothing holds is collected.
+ */
+interface ChainEntry { chain: WreckChildChain; parent: WreckChildChain | null; field: ChunkOpts | null | undefined }
+const CHAIN_BY_DESC = new WeakMap<WreckDescriptor, ChainEntry>();
+
+function rootChainOf(r: WreckDescriptor, field: ChunkOpts | null | undefined): WreckChildChain {
+  const hit = CHAIN_BY_DESC.get(r);
+  if (hit !== undefined && hit.parent === null && hit.field === field) return hit.chain;
+  const chain: WreckChildChain = {
     root: {
-      ...rootSource(cur, field), seed: cur.seed, killX: cur.killX, killY: cur.killY,
-      killBlowDamage: cur.killBlowDamage, recentDamageRate: cur.recentDamageRate, snapChance: cur.snapChance,
-      cutKind: cur.cutKind, cutAng: cur.cutAng, cutW: cur.cutW, extraCuts: cur.extraCuts,
+      ...rootSource(r, field), seed: r.seed, killX: r.killX, killY: r.killY,
+      killBlowDamage: r.killBlowDamage, recentDamageRate: r.recentDamageRate, snapChance: r.snapChance,
+      cutKind: r.cutKind, cutAng: r.cutAng, cutW: r.cutW, extraCuts: r.extraCuts,
     },
-    steps,
-  });
+    steps: [],
+  };
+  CHAIN_BY_DESC.set(r, { chain, parent: null, field });
+  return chain;
+}
+
+function childChainOf(c: WreckDescriptor, parent: WreckChildChain): WreckChildChain {
+  const hit = CHAIN_BY_DESC.get(c);
+  if (hit !== undefined && hit.parent === parent) return hit.chain;
+  const chain = wreckChainExtend(parent, stepOf(c));
+  CHAIN_BY_DESC.set(c, { chain, parent, field: undefined });
+  return chain;
 }
 
 /** Is this descriptor one this build can rebuild? A rock's wreck (rock

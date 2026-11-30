@@ -19,7 +19,7 @@
  * hot-loop code); allocates freely.
  */
 import { hullLocalCutAngle, wreckBodyParams, wreckBreakKicks } from '../../core/destruction/wreckPieces.js';
-import { wreckChildGeometry, wreckChildSeed, wreckResplitOptions, type WreckChildChain, type WreckChildStep } from '../../core/destruction/wreckChildren.js';
+import { wreckChainExtend, wreckChildGeometry, wreckChildSeed, wreckResplitOptions, type WreckChildChain, type WreckChildStep } from '../../core/destruction/wreckChildren.js';
 import { wreckCanResplit, wreckHullArea, wreckPieceIntegrity, wreckSalvageQty, WRECK_RESPLITS_PER_TICK } from '../../core/destruction/wreckIntegrity.js';
 import type { BurnLines } from '../../core/destruction/burnLines.js';
 import { FRACTURE_ALGO_VERSION } from '../../core/destruction/fractureHull.js';
@@ -30,6 +30,10 @@ import { wreckSourceOf, type WreckSource } from '../../core/destruction/wreckSou
 import { WEAPONS, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
 import { asteroidYieldWeightPerUnit } from '../../shared-types/asteroidResources.js';
 import { SALVAGE_POD_MAX_WEIGHT } from '../../shared-types/worldEvents.js';
+import { auditEvent } from '../audit/GameplayAuditLog.js';
+
+/** Fewest server ticks between two `wreck_cut` audit lines (1 s at 60 Hz). */
+const WRECK_CUT_AUDIT_TICKS = 60;
 
 /** A live piece's pose and motion (world). */
 export interface WreckPiecePose {
@@ -68,7 +72,7 @@ export function wreckChainSeed(chain: WreckChildChain): number {
 export function planWreckResplit(
   chain: WreckChildChain, parent: WreckPieceGeometry, pose: WreckPiecePose,
   hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId | undefined,
-  burn: BurnLines | null = null, tick = 0,
+  burn: BurnLines | null = null, tick = 0, clean = false,
 ): { step: WreckChildStep; chain: WreckChildChain; children: WreckChildSpawn[] } {
   const src = wreckSourceOf(chain.root);
   const s = src.scale;
@@ -91,8 +95,10 @@ export function planWreckResplit(
     if (w > 0) step.cutW = w / s;
     const extra = burn?.extraCuts(tick, step.killX, step.killY, step.cutAng, step.cutW ?? 0);
     if (extra !== undefined) step.extraCuts = extra;
+    // A slug's re-cut is a clean slice along its line (owner 2026-11-30).
+    if (clean) step.snap = true;
   }
-  const next: WreckChildChain = { root: chain.root, steps: [...chain.steps, step] };
+  const next = wreckChainExtend(chain, step);
   const geom = wreckChildGeometry(next);
   if (geom.length < 2) return { step, chain: next, children: [] };
   // A swept cut (rocks, `sweepCuts`) leaves no burned gap on the beam's line.
@@ -158,6 +164,11 @@ export interface WreckResplitHost {
   dropPiece(id: string, fifo: string[]): void;
   /** Evict the oldest pieces of one BATTLE FIFO down to its cap (a ship death's path; field pieces never). */
   enforceCap(capital: boolean): void;
+  /** Hold a slug cut over this tick's split budget for the next tick (`WreckKickQueue.pushCut`). */
+  deferCut(
+    id: string, pose: { x: number; y: number; angle: number },
+    hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId,
+  ): void;
 }
 
 /**
@@ -168,7 +179,25 @@ export class WreckResplitter {
   private splitTick = -1;
   private splitsThisTick = 0;
 
+  /** Slug cuts since the last `wreck_cut` line, and that line's tick. */
+  private cutsSinceAudit = 0;
+  private lastCutAuditTick = -Infinity;
+
   constructor(private readonly d: CapitalWreckDeps, private readonly h: WreckResplitHost) {}
+
+  /** One slug cut made: an audit line, at most one a second (a broadside
+   *  is several cuts; the next line counts the ones it swallowed). */
+  private auditCut(w: LiveWreck, weaponId: WeaponId | undefined, pieces: number, tick: number): void {
+    this.cutsSinceAudit++;
+    if (tick - this.lastCutAuditTick < WRECK_CUT_AUDIT_TICKS) return;
+    const src = w.src;
+    auditEvent({
+      event: 'wreck_cut', sector: this.d.sectorKey?.() ?? undefined,
+      wreckKind: src.ship ?? (src.rock !== null ? 'rock' : 'structure'), weaponId: weaponId ?? 'unknown', pieces, cuts: this.cutsSinceAudit,
+    });
+    this.cutsSinceAudit = 0;
+    this.lastCutAuditTick = tick;
+  }
 
   /**
    * Piece `id` of wreck `wreckId` is worn out. Big enough (`wreckCanResplit`)
@@ -180,23 +209,34 @@ export class WreckResplitter {
    * (the hit goes on to shove it): no pose, over this tick's split budget
    * (it splits on a later hit), or no salvage hook (it stops wearing).
    * Runs once per split, so it may allocate.
+   *
+   * `cut` set: a pass-through slug's cut (owner 2026-11-30), not wear. It
+   * splits along the slug's line or leaves the piece untouched (false, never
+   * a pod, wear unchanged); the new pieces' ids are pushed onto `cut` so the
+   * slug never hits its own halves.
    */
   wornOut(
     id: string, k: PieceKnock, wreckId: number, w: LiveWreck,
     hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId | undefined,
+    cut?: string[],
   ): boolean {
     const tick = this.d.serverTick();
     if (tick !== this.splitTick) {
       this.splitTick = tick;
       this.splitsThisTick = 0;
     }
-    if (this.splitsThisTick >= WRECK_RESPLITS_PER_TICK) return false;
     const pose = this.d.piecePose?.(id) ?? null;
+    if (this.splitsThisTick >= WRECK_RESPLITS_PER_TICK) {
+      // Over budget: a slug's cut is held for the next tick, never lost.
+      if (cut !== undefined && pose !== null && weaponId !== undefined) this.h.deferCut(id, pose, hitX, hitY, dirX, dirY, weaponId);
+      return false;
+    }
     if (pose === null) return false;
     const src = w.src;
     const parent = wreckChainPiece(w.chain, k.index);
     const rs = wreckResplitOptions(src);
     if (parent === undefined || rs === null) {
+      if (cut !== undefined) return false;
       k.integrity = Number.POSITIVE_INFINITY;
       return false;
     }
@@ -206,13 +246,23 @@ export class WreckResplitter {
     // only; a field piece `fieldLive - 1 + maxPieces <= FIELD_LIVE_CAP`.
     const fifo = this.h.fifo(capital, w.origin);
     const cap = this.h.cap(capital, w.origin);
-    if (fifo.length - 1 + rs.fracture.maxPieces <= cap && wreckCanResplit(src, parent.area, parent.radius)) {
-      const plan = planWreckResplit(w.chain, parent, pose, hitX, hitY, dirX, dirY, weaponId, k.burn, tick);
+    // A slug cuts a battle piece even into a full FIFO: the oldest pieces go
+    // after, as after a ship death (rockCut.breakRock's path).
+    const evicts = cut !== undefined && w.origin === 'battle';
+    // A slug's clean slice makes two pieces, a worn-out break up to the cap.
+    const room = cut !== undefined ? 2 : rs.fracture.maxPieces;
+    if ((evicts || fifo.length - 1 + room <= cap) && wreckCanResplit(src, parent.area, parent.radius)) {
+      const plan = planWreckResplit(w.chain, parent, pose, hitX, hitY, dirX, dirY, weaponId, k.burn, tick, cut !== undefined);
       // v12: several beams' cuts may leave more children than one fracture's
       // cap; the FIFO must still hold them all.
-      if (plan.children.length >= 2 && fifo.length - 1 + plan.children.length <= cap
-        && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick)) return true;
+      if (plan.children.length >= 2 && (evicts || fifo.length - 1 + plan.children.length <= cap)
+        && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick, cut)) {
+        if (evicts) this.h.enforceCap(capital);
+        if (cut !== undefined) this.auditCut(w, weaponId, plan.children.length, tick);
+        return true;
+      }
     }
+    if (cut !== undefined) return false; // too small or no room: left as it is
     // A rock piece never becomes a pod (owner 2026-11-17): too small to
     // split, it stays a piece (a chunk to tractor home) and stops wearing.
     if (this.d.dropSalvage === undefined || w.ore !== undefined) {
@@ -231,7 +281,7 @@ export class WreckResplitter {
    *  a sliver of a piece; all of them pods: the parent just leaves (true). */
   private spawnChildren(
     id: string, k: PieceKnock, wreckId: number, w: LiveWreck,
-    plan: ReturnType<typeof planWreckResplit>, fifo: string[], tick: number,
+    plan: ReturnType<typeof planWreckResplit>, fifo: string[], tick: number, cut?: string[],
   ): boolean {
     const src = w.src;
     const [childId, serial] = this.h.newWreck();
@@ -251,7 +301,7 @@ export class WreckResplitter {
       desc: {
         wreckId: childId, parentKind: w.desc.parentKind, seed: wreckChainSeed(plan.chain), killX: st.killX, killY: st.killY,
         // Not child inputs (the kind's `resplit` profile sets the fracture).
-        killBlowDamage: 0, recentDamageRate: 0, snapChance: 0, algoVersion: FRACTURE_ALGO_VERSION, deathTick: tick,
+        killBlowDamage: 0, recentDamageRate: 0, snapChance: st.snap === true ? 1 : 0, algoVersion: FRACTURE_ALGO_VERSION, deathTick: tick,
         ...(st.cutKind !== undefined ? { cutKind: st.cutKind, cutAng: st.cutAng } : {}),
         ...(st.cutW !== undefined ? { cutW: st.cutW } : {}),
         ...(st.extraCuts !== undefined ? { extraCuts: st.extraCuts.slice() } : {}),
@@ -261,6 +311,7 @@ export class WreckResplitter {
       src, ...(w.ore !== undefined ? { ore: w.ore } : {}),
     }, w);
     relayWreckPieces(this.d, id, r);
+    if (cut !== undefined) for (const c of ids) cut.push(c);
     this.h.dropPiece(id, fifo);
     return true;
   }

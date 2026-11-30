@@ -22,7 +22,7 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
   getPlayerShipStore: () => ({ all: () => [{ shipId: 'old', lastSectorKey: 'battle-subcaps' }, { shipId: 'real', lastSectorKey: 'galaxy-a' }], delete: (id: string) => { purged.push(id); return true; } }),
   getHoldStore: () => ({ delete: () => undefined }),
 }));
-import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BattleRoom, defineBattleRooms } from './battleRooms.js';
+import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BattleRoom, defineBattleRooms } from './battleRooms.js';
 import { BATTLE_SECTOR_KEYS, isSealedSectorKey } from '../sealedSectors.js';
 import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
@@ -73,7 +73,13 @@ describe('battle rooms', () => {
         expect(() => SceneScriptSchema.parse(o.sceneScript)).not.toThrow();
       });
 
-      it('starts with both fleets out of range, closing to contact within 30 s', () => {
+      it.runIf(BATTLE_STARTS_IN_RANGE.has(key))('starts with the pilot side already in reach of every enemy', () => {
+        const { own, enemy } = sides(key);
+        for (const a of own) for (const b of enemy) expect(gap(a, b).clear, `${a.kind} cannot reach ${b.kind}`).toBeLessThan(0);
+        for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
+      });
+
+      it.runIf(!BATTLE_STARTS_IN_RANGE.has(key))('starts with both fleets out of range, closing to contact within 30 s', () => {
         const { own, enemy } = sides(key);
         expect(own.length).toBeGreaterThan(1);
         expect(enemy.length).toBeGreaterThan(1);

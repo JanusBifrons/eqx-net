@@ -3,7 +3,7 @@
  * channel `killCut` keeps flying, at FULL damage, after a hit that KILLS
  * (`applyDamage` returns true). It stops at the first target that survives a
  * hit, or at the end of its flight; it never hits the same target twice and
- * flies through capital wreck pieces (swarm kind 4). Every other shell ends at
+ * cuts through capital wreck pieces (swarm kind 4) without stopping. Every other shell ends at
  * its first hit, whatever the hit did.
  */
 import { describe, expect, it } from 'vitest';
@@ -131,14 +131,43 @@ describe('ProjectilePipeline — railgun pass-through', () => {
     expect(h.hits.map((x) => x.target)).toEqual(['ghost']);
   });
 
-  it('flies through capital wreck pieces (kind 4): the slug ignores debris', () => {
+  it('cuts through capital wreck pieces (kind 4): each piece it crosses is hit at full damage and the slug flies on', () => {
+    // Owner 2026-11-30: a follow-up slug slices the wreck the first one made.
     const h = harness([
       { id: 'wreck', slot: 1, x: 2000, y: 0, kind: 4, hp: 1 },
       { id: 'b', slot: 2, x: 4000, y: 0, hp: 100 },
     ]);
     fireRail(h);
     run(h, 1000);
-    expect(h.hits.map((x) => x.target)).toEqual(['b']);
+    expect(h.hits).toEqual([{ target: 'wreck', damage: RAIL.damage }, { target: 'b', damage: RAIL.damage }]);
+    expect(h.ends[0]).toEqual({ id: 'proj-0', continues: true });
+  });
+
+  it('never re-hits the pieces its own cut made (their ids join the victim list)', () => {
+    const ents: Ent[] = [
+      { id: 'wreck', slot: 1, x: 2000, y: 0, kind: 4, hp: 1 },
+      { id: 'b', slot: 2, x: 4000, y: 0, hp: 100 },
+    ];
+    const h = harness(ents);
+    const pipe = h.pipe as unknown as { deps: { applyDamage: (...a: unknown[]) => boolean; swarmRegistry: { all: () => unknown[] } } };
+    const live = new Set(['wreck', 'b']);
+    pipe.deps.swarmRegistry.all = () => [
+      { id: 'wreck', slot: 1, radius: 40, kind: 4 }, { id: 'kid', slot: 1, radius: 40, kind: 4 }, { id: 'b', slot: 2, radius: 40, kind: 1 },
+    ].filter((e) => live.has(e.id));
+    pipe.deps.applyDamage = (target, _s, damage, _x, _y, _dx, _dy, _w, passHits) => {
+      h.hits.push({ target: target as string, damage: damage as number });
+      if (target === 'wreck') {
+        // The cut: the piece leaves, a child appears on the same spot.
+        live.delete('wreck'); live.add('kid');
+        (passHits as string[] | undefined)?.push('kid');
+        return true;
+      }
+      live.delete(target as string);
+      return true;
+    };
+    fireRail(h);
+    run(h, 1000);
+    expect(h.hits.map((x) => x.target)).toEqual(['wreck', 'b']);
   });
 
   it('an ordinary shell ends at its first hit even when it kills', () => {

@@ -23,8 +23,8 @@
  * target (`applyDamage` returns true). It carries on along the same step at
  * full damage, never hitting the same target twice (a pooled per-shell list),
  * and ends at the first target that survives a hit, or at the end of its
- * flight. It flies through capital wreck pieces (kind 4): "the slug ignores
- * debris" (owner, 2026-11-14). Each pass-through hit is reported to
+ * flight. It cuts each capital wreck piece (kind 4) it crosses and flies on
+ * (owner, 2026-11-30). Each pass-through hit is reported to
  * `onShellEnd` with `continues` set.
  *
  * A shell whose weapon has a `splash` (the 80 cm siege gun, plan
@@ -166,16 +166,12 @@ export interface ProjectilePipelineDeps {
    *  it lands on is knocked along it (overkill knock-back). `weaponId` is the
    *  projectile's weapon (direct hits and splash alike). Returns true iff the
    *  hit destroyed the target (`SectorRoom.applyDamage`); a pass-through shell
-   *  carries on only then. A sink returning nothing never passes through. */
+   *  carries on then, or past a wreck piece (its cut). `passHits`: a slug's
+   *  victim list; the sink adds the pieces its cut makes. */
   applyDamage: (
-    targetId: string,
-    shooterId: string,
-    damage: number,
-    hitX?: number,
-    hitY?: number,
-    dirX?: number,
-    dirY?: number,
-    weaponId?: WeaponId,
+    targetId: string, shooterId: string, damage: number,
+    hitX?: number, hitY?: number, dirX?: number, dirY?: number,
+    weaponId?: WeaponId, passHits?: string[],
   ) => boolean | void;
   /** Shield-fence plan — if this tick's step crosses an ACTIVE shield wall,
    *  absorb the projectile (apply the wall's grid-power damage) and return true
@@ -229,6 +225,8 @@ export class ProjectilePipeline {
   private readonly hitListPool: string[][] = [];
   /** The current step's best hit (`findHit`), reused per shell (#14). */
   private bestTargetId: string | null = null;
+  /** The winner is a wreck piece (kind 4): a pass-through slug cuts it and flies on. */
+  private bestWreck = false;
   private bestHitX = 0;
   private bestHitY = 0;
   private checks = 0;
@@ -339,14 +337,16 @@ export class ProjectilePipeline {
         if (targetId === null) break;
         const hitX = this.bestHitX;
         const hitY = this.bestHitY;
-        const killed = d.applyDamage(targetId, proj.ownerId, proj.damage, hitX, hitY, proj.vx, proj.vy, proj.weaponId) === true;
+        // A slug's victim list doubles as the out-list for the pieces its cut makes.
+        const passHits = proj.pass === true ? (proj.hits ??= this.hitListPool.pop() ?? []) : undefined;
+        const killed = d.applyDamage(targetId, proj.ownerId, proj.damage, hitX, hitY, proj.vx, proj.vy, proj.weaponId, passHits) === true;
         const blastR = this.blast(proj, hitX, hitY, targetId);
         // A kill may evict / spawn swarm entities (scrap, loot). The registry
         // version catches that; a source without one is rebuilt to be safe.
         if (d.swarmRegistry.version === undefined) this.bpStale = true;
-        if (proj.pass === true && killed) {
-          // Pass-through: full damage on, this victim never hit again.
-          (proj.hits ??= this.hitListPool.pop() ?? []).push(targetId);
+        if (passHits !== undefined && (killed || this.bestWreck)) {
+          // Pass-through: full damage on past a kill or a wreck piece (cut, owner 2026-11-30), never hit again.
+          passHits.push(targetId);
           if (event) d.onShellEnd?.(projId, serverTick, hitX, hitY, blastR, true);
           continue;
         }
@@ -410,6 +410,7 @@ export class ProjectilePipeline {
     const d = this.deps;
     let bestEntry = Infinity;
     let bestTargetId: string | null = null;
+    let bestWreck = false;
     let bestHitX = proj.x;
     let bestHitY = proj.y;
     let checks = this.checks;
@@ -430,6 +431,7 @@ export class ProjectilePipeline {
       if (sweep && sweep.entry < bestEntry) {
         bestEntry = sweep.entry;
         bestTargetId = targetId;
+        bestWreck = false;
         bestHitX = sweep.hitX;
         bestHitY = sweep.hitY;
       }
@@ -454,6 +456,7 @@ export class ProjectilePipeline {
         if (sweep && sweep.entry < bestEntry) {
           bestEntry = sweep.entry;
           bestTargetId = rec.id;
+          bestWreck = rec.kind === 4;
           bestHitX = sweep.hitX;
           bestHitY = sweep.hitY;
         }
@@ -468,6 +471,7 @@ export class ProjectilePipeline {
         if (sweep && sweep.entry < bestEntry) {
           bestEntry = sweep.entry;
           bestTargetId = rec.id;
+          bestWreck = rec.kind === 4;
           bestHitX = sweep.hitX;
           bestHitY = sweep.hitY;
         }
@@ -492,11 +496,13 @@ export class ProjectilePipeline {
       if (sweep && sweep.entry < bestEntry) {
         bestEntry = sweep.entry;
         bestTargetId = shipInstanceId;
+        bestWreck = false;
         bestHitX = sweep.hitX;
         bestHitY = sweep.hitY;
       }
     }
     this.bestTargetId = bestTargetId;
+    this.bestWreck = bestWreck;
     this.bestHitX = bestHitX;
     this.bestHitY = bestHitY;
     this.checks = checks;
@@ -513,8 +519,8 @@ export class ProjectilePipeline {
     // anyone passes over it, so a pod is never destroyed and never a shield.
     // A flat deck tile (a road) lies under the shot the same way.
     if (isWeaponTransparent(rec)) return false;
-    // A pass-through slug ignores debris (wreck pieces) and its own victims.
-    if (proj.pass === true && (rec.kind === 4 || ProjectilePipeline.passed(proj, rec.id))) return false;
+    // A pass-through slug never hits its own victims (nor the pieces its cuts made).
+    if (proj.pass === true && ProjectilePipeline.passed(proj, rec.id)) return false;
     // Friendly fire (owner decision 2026-11-10): no allegiance filter. A
     // bolt hits the first thing in its path, its own side included.
     return true;
