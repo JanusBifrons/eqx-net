@@ -5,24 +5,26 @@
  * (`findLinkTwin`), an alien gate by facing sector (`findAlienTwin`); both
  * need the far room live (through the broker).
  *
- * Cold sectors C7/C8: a far end in a cold sector (no room) is built when the
- * pad is used, never on its own (`warmColdTwin`). A built pad is used when it
- * fires (its owner, or a rule). An alien gate fires on a timetable and a link
- * pad waits for boarders, so those build their twin's sector only while a ship
- * is aboard: an empty gate never keeps its neighbour warm.
+ * Cold sectors C7/C8/C10d: a far end in a cold sector (no room) is built only
+ * for a player (`warmColdTwin`): only a player keeps a sector loaded (owner,
+ * 2026-11-29). A pad, gate or link builds its twin's sector only while a
+ * player's ship is aboard (`shipsOnPad` counts active player ships); an
+ * empty pad firing on a rule, or an alien gate on its timetable, never does.
+ * D4: such a cargo pad jumps its load to the far pad's stand-in instead
+ * (`TeleporterHooks.coldFind`).
  */
 import { ALIEN_GATE_OWNER } from '../../core/galaxy/alienGates.js';
 import { linkEnds } from '../../core/bases/transitNetwork.js';
-import { isAlienGateKind, isTeleporterKind, pairReachOk } from '../../shared-types/teleport.js';
+import { isTeleporterKind, pairReachOk } from '../../shared-types/teleport.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 
 /** Build the far end's sector if it is cold (`TeleportBroker.warm` skips a
- *  live, sealed or non-galaxy key). A gate or link pad needs a ship aboard. */
+ *  live, sealed or non-galaxy key), only with a player's ship aboard. */
 export function warmColdTwin(rec: StructureRecord, here: string, shipsAboard: number): void {
   const far = rec.tpPartner?.sectorKey ?? rec.alienNeighbour ?? linkFar(rec, here);
   if (far === undefined || far === here) return;
-  if ((isAlienGateKind(rec.kind) || rec.npcLink !== undefined) && shipsAboard === 0) return;
+  if (shipsAboard === 0) return;
   getTeleportBroker().warm(far);
 }
 

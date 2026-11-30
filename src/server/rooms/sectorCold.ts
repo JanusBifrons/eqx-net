@@ -7,18 +7,16 @@
  * - it is a galaxy sector, never a sealed one (the sandbox is never rebuilt);
  * - it holds no ship at all: no pending-join hull, no lingering (parked or
  *   AI-flown) player hull. Those stay in their room, so their sector stays warm;
- * - no seat is reserved (a warp or reconnect on its way in);
- * - no player trade deal there is still running or scheduled;
- * - no teleporter jump is in flight there or to there (teleporter roles R5).
+ * - no seat is reserved (a warp or reconnect on its way in).
  *
- * A convoy never keeps one: its legs and its dock trade run on the cold
- * sector's stand-in (`ColdSectorRoom`, C10a). Inbound director bots already
- * keep a sector awake (`SectorAttention`), so an asleep room never has any. Going cold is `room.disconnect()`, the same
+ * Only a player keeps a sector loaded (owner, 2026-11-29). A convoy or a
+ * player's trade deal never keeps one: its legs and its dock trade run on the
+ * cold sector's stand-in (`ColdSectorRoom`, C10a/C10b), and AI ships hop
+ * through it as parked records (C10c). Going cold is `room.disconnect()`, the same
  * dispose the dev reset uses; the save waits on its last write (C6) and the
  * directors keep their ships as records (C4).
  */
 import { getSector } from '../../core/galaxy/galaxy.js';
-import { isActiveDeal, type TradeDeal } from '../../core/economy/deals.js';
 import { isSealedSectorKey } from './sealedSectors.js';
 import type { SectorColdOptions } from './SectorSleep.js';
 
@@ -39,11 +37,7 @@ export interface ColdRoom {
 }
 
 export interface SectorColdDeps {
-  /** Every player trade deal (`EconomyStore.allDeals()`). */
-  deals?: () => Iterable<TradeDeal>;
   afterMs?: number;
-  /** R5 — a teleporter jump holds the sector (`TeleporterSubsystem.holdsSectorAwake`). */
-  teleporting?: (sectorKey: string) => boolean;
   /** Told after a room is sent cold. */
   onCold?: (sectorKey: string) => void;
 }
@@ -54,26 +48,16 @@ function reservedSeatCount(room: ColdRoom): number {
   return seats === undefined ? 0 : Object.keys(seats).length;
 }
 
-/** Whether anything outside the room still needs `sectorKey`. */
-export function sectorIsNeeded(sectorKey: string, deps: SectorColdDeps): boolean {
-  if (deps.teleporting?.(sectorKey) === true) return true;
-  for (const d of deps.deals?.() ?? []) {
-    if (d.sectorKey === sectorKey && isActiveDeal(d)) return true;
-  }
-  return false;
-}
-
-export function roomCanGoCold(sectorKey: string, room: ColdRoom, deps: SectorColdDeps): boolean {
+export function roomCanGoCold(sectorKey: string, room: ColdRoom): boolean {
   if (isSealedSectorKey(sectorKey) || getSector(sectorKey) === undefined) return false;
-  if (room.state.ships.size > 0 || reservedSeatCount(room) > 0) return false;
-  return !sectorIsNeeded(sectorKey, deps);
+  return room.state.ships.size === 0 && reservedSeatCount(room) === 0;
 }
 
 /** The driver's cold options for the live server. */
 export function sectorColdOptions<R extends ColdRoom>(deps: SectorColdDeps): SectorColdOptions<R> {
   return {
     afterMs: deps.afterMs ?? SECTOR_COLD_AFTER_MS,
-    canGoCold: (key, room) => roomCanGoCold(key, room, deps),
+    canGoCold: (key, room) => roomCanGoCold(key, room),
     goCold: (key, room) => {
       deps.onCold?.(key);
       room.disconnect().catch(() => { /* already gone: the room list drops it either way */ });

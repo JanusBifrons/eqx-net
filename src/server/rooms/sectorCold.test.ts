@@ -7,7 +7,6 @@ import { SectorSleepDriver, type SectorColdOptions } from './SectorSleep.js';
 import { SANDBOX_SECTOR_KEY } from './sealedSectors.js';
 import { isSectorColdEnabled, roomCanGoCold, sectorColdOptions, type ColdRoom } from './sectorCold.js';
 import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
-import type { TradeDeal } from '../../core/economy/deals.js';
 
 const KEY = GALAXY_SECTORS[0]!.key;
 
@@ -91,26 +90,22 @@ describe('cold sectors C8: the sleep driver turns a sector cold', () => {
 });
 
 describe('cold sectors C8: what keeps a sector warm', () => {
-  const deal = (state: TradeDeal['state'], sectorKey = KEY) => ({ sectorKey, state } as unknown as TradeDeal);
-
   it('an empty galaxy room with nothing heading there may go cold', () => {
-    expect(roomCanGoCold(KEY, room(), {})).toBe(true);
+    expect(roomCanGoCold(KEY, room())).toBe(true);
   });
 
   it('a ship in the room, a reserved seat, a sealed or unknown key keep it', () => {
-    expect(roomCanGoCold(KEY, room(1), {})).toBe(false);
+    expect(roomCanGoCold(KEY, room(1))).toBe(false);
     const r = room();
     r.reservedSeats['s1'] = {};
-    expect(roomCanGoCold(KEY, r, {})).toBe(false);
-    expect(roomCanGoCold(SANDBOX_SECTOR_KEY, room(), {})).toBe(false);
-    expect(roomCanGoCold('test-room-x', room(), {})).toBe(false);
+    expect(roomCanGoCold(KEY, r)).toBe(false);
+    expect(roomCanGoCold(SANDBOX_SECTOR_KEY, room())).toBe(false);
+    expect(roomCanGoCold('test-room-x', room())).toBe(false);
   });
 
-  it('a running or scheduled deal there keeps it; a finished one does not', () => {
-    expect(roomCanGoCold(KEY, room(), { deals: () => [deal('scheduled')] })).toBe(false);
-    expect(roomCanGoCold(KEY, room(), { deals: () => [deal('inbound')] })).toBe(false);
-    expect(roomCanGoCold(KEY, room(), { deals: () => [deal('scheduled', 'elsewhere')] })).toBe(true);
-    expect(roomCanGoCold(KEY, room(), { deals: () => [deal('settled')] })).toBe(true);
+  it('a running deal there never keeps it: only a player does (owner, 2026-11-29)', () => {
+    // The deal runs to the end on the stand-in (C10b, coldTradeDeal.test.ts).
+    expect(roomCanGoCold(KEY, room())).toBe(true);
   });
 
   it('going cold disposes the room and tells the log', async () => {

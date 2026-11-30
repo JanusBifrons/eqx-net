@@ -9,7 +9,7 @@
  * and the owner and the pilots on the pad get a notice.
  *
  * Both rooms stay awake (and loaded) for the whole cycle through the sleep
- * checks (`TeleporterSubsystem.holdsSectorAwake`, `sectorCold.sectorIsNeeded`),
+ * checks (`TeleporterSubsystem.holdsSectorAwake`),
  * never the IncomingRegistry (that drives the incoming-warp banner).
  *
  * The phase times follow the room's test cycle speed-up (`cycleScale`), like
@@ -20,6 +20,7 @@ import { TP_GALAXY_LOCK_CAP_MS, TP_PHASE } from '../../shared-types/teleport.js'
 import { lockFailedText } from '../../shared-types/teleportLock.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
+import { warmColdTwin } from './teleportTwins.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import type { StructureRecord } from './StructureRegistry.js';
 import type { PartnerLink, TeleporterSubsystem } from './TeleporterSubsystem.js';
@@ -28,10 +29,15 @@ export type LockStep = 'go' | 'wait' | 'cancel';
 
 /** The initiator `a` is ARMED for a jump to another sector (`far`): may the
  *  cycle run on (`go`), must it keep charging (`wait`), or give up? */
-export function lockOnStep(sys: TeleporterSubsystem, a: StructureRecord, l: PartnerLink | null, far: string, nowMs: number, scale: number): LockStep {
+export function lockOnStep(sys: TeleporterSubsystem, a: StructureRecord, l: PartnerLink | null, far: string, nowMs: number, scale: number, aboard: number): LockStep {
   const broker = getTeleportBroker();
   let ready = false;
-  if (l !== null) {
+  if (l !== null && l.cold !== undefined) {
+    // Cold sectors D4: an empty pad jumps to the unloaded far end's stand-in
+    // at once; with riders aboard the far sector must load first.
+    if (aboard === 0) ready = true;
+    else warmColdTwin(a, sys.here(), aboard);
+  } else if (l !== null) {
     broker.wake(far);
     // The far pad joins the cycle once its room is up (a cold far end armed
     // without it). A pad busy with a cycle of its own never joins.
