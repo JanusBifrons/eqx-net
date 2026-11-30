@@ -24,6 +24,8 @@ import { isSectorColdEnabled, sectorColdOptions } from '../rooms/sectorCold.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
+import { withColdRooms } from '../rooms/coldSectorRoom.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -136,12 +138,10 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
     // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
     const sleepRooms = getSectorRooms().view((k) => galaxyRooms.has(k) || sealedRooms.has(k)) as unknown as ReadonlyMap<string, SectorRoom>;
-    // Cold sectors C8: an empty sleeping galaxy sector nothing needs is
+    // Cold sectors C8: an empty sleeping galaxy sector (no player, no seat) is
     // disposed (EQX_SECTOR_COLD=0 is the kill switch; sectorCold.ts).
     const cold = isSectorColdEnabled()
       ? sectorColdOptions<SectorRoom>({
-        deals: () => world.economyStore?.allDeals() ?? [],
-        teleporting: (k) => getTeleportBroker().room(k)?.teleporters.holdsSectorAwake() ?? false,
         onCold: (sectorKey) => serverLogEvent('sector_cold', { sectorKey, live: sleepRooms.size }),
       })
       : undefined;
@@ -178,6 +178,9 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     });
     // W2a — flagship fleets: capital ships + escorts roaming pocket to pocket
     // (solar-system sectors). Persisted in allegiance_director_state ('flagships').
+    // Cold sectors D1 — elites, flagship fleets and world events spawn into an
+    // unloaded sector too: its stand-in parks them, like an AI squad's hop.
+    const specialRooms = withColdRooms(galaxyRooms, getColdSectorSummary().rooms());
     if (process.env['EQX_DISABLE_FLAGSHIPS'] === '1' || process.env['EQX_DISABLE_FLAGSHIPS'] === 'true') {
       logger.warn('flagship fleets DISARMED (EQX_DISABLE_FLAGSHIPS set)');
     } else {
@@ -190,7 +193,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       } catch (err) {
         logger.warn({ err }, 'flagship state unreadable — fresh fleets');
       }
-      world.flagshipDirector = new FlagshipDirector(galaxyRooms, {
+      world.flagshipDirector = new FlagshipDirector(specialRooms, {
         restore,
         save: (payload) => persistence.enqueueCritical({
           type: 'ALLEGIANCE_DIRECTOR_STATE_PUT', allegiance: 'flagships', payloadJson: JSON.stringify(payload), ts: Date.now(),
@@ -198,9 +201,9 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       });
       world.flagshipDirector.start();
     }
-    world.eliteDirector = new EliteDirector(galaxyRooms);
+    world.eliteDirector = new EliteDirector(specialRooms);
     world.eliteDirector.start();
-    world.eventDirector = new EventDirector(galaxyRooms);
+    world.eventDirector = new EventDirector(specialRooms);
     world.eventDirector.start();
     // P4c — the Contracts board reads the live elites + event.
     const ed = world.eliteDirector;
@@ -247,6 +250,15 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     };
     getSectorRooms().onAdd(roomChanged);
     getSectorRooms().onRemove(roomChanged);
+    // C10c-2 — the squad directors also hear a dice kill in an unloaded
+    // sector: their bus subscription follows its stand-in (D1: the specials too).
+    getColdSectorSummary().onColdRoom((key) => {
+      world.livingWorldDirector?.roomChanged(key);
+      world.robotDirector?.roomChanged(key);
+      world.flagshipDirector?.roomChanged(key);
+      world.eliteDirector?.roomChanged(key);
+      world.eventDirector?.roomChanged(key);
+    });
     logger.info(
       {
         sectors: galaxyRooms.size,

@@ -13,12 +13,13 @@
  *
  * Footprints come from the structure catalogue (collider + placement + LOS).
  */
-import { isStructureKindId } from '../../../shared-types/structureKinds.js';
-import { PAD_SPECS, isPolyPadKind, padPostCenters, padPostHalf } from '../../../shared-types/teleport.js';
+import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds.js';
+import { PAD_SPECS, isPolyPadKind, padChamberParts, padPostCenters, padPostHalf } from '../../../shared-types/teleport.js';
 import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
 import { styleArtFootprint, structureStyleDrawer } from './structureStyles.js';
 import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
+import { setLampPlanSource } from './structureNoPowerLamps.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
   type LightOp, type RectOp,
@@ -542,6 +543,16 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       const alien = kindId === 'alien_gate';
       const post = 2 * padPostHalf(kindId); // the plate chamber's towers outgrow its wall band
       const pad = PAD_SPECS[kindId].padRadius;
+      // The plate chamber's towers sit inside its walls: a faint floor over the
+      // wall parts' box keeps this plan spanning the collider (render == collision).
+      const parts = PAD_SPECS[kindId].floor === 'flower' ? padChamberParts(kindId) : null;
+      if (parts !== null) {
+        let fx0 = Infinity, fx1 = -Infinity, fy0 = Infinity, fy1 = -Infinity;
+        for (const poly of parts) for (const p of poly) {
+          fx0 = Math.min(fx0, p.x); fx1 = Math.max(fx1, p.x); fy0 = Math.min(fy0, p.y); fy1 = Math.max(fy1, p.y);
+        }
+        box(rects, fx0, fy0, fx1 - fx0, fy1 - fy0, mixColor(accent, STEEL_DARK, 0.9), 0.25);
+      }
       // Faint guide squares on the open pad (decoration only, not solid).
       for (let ring = 0; ring < 3; ring++) {
         const rr = pad * (1 - ring * 0.3) * (isPolyPadKind(kindId) ? 0.72 : 1); // a square inside the hex or plate floor
@@ -660,3 +671,6 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
   if (opts.built === false) for (const r of rects) r.alpha *= 0.45;
   return withRectCoreParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp });
 }
+
+// The default no-power lamps (structureNoPowerLamps.ts) read each kind's lamps from its powered style-C plan.
+setLampPlanSource((kind) => buildStructureVisual(kind, { accent: getStructureKind(kind).color, omitSpans: true, style: 'c', powered: true }).lights);

@@ -1,13 +1,16 @@
 /**
  * Immediate-mode status marks on the connector web's per-frame layer, moved
  * verbatim out of `ConnectorRenderer` (god-file ratchet): the bar above a
- * structure (build fill, reclaim, battery charge), the out-of-power bolt,
+ * structure (build fill, reclaim, battery charge), the out-of-power chip,
  * and the Mine Layer's mines. Zero-alloc apart from the style literals the
  * original code already passed (Pixi copies them).
  */
 import type { Graphics } from 'pixi.js';
 import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
 import { MINE_TRIGGER_RANGE } from '../../../shared-types/mines.js';
+import { arcSubpath } from '../arcSubpath.js';
+import { NO_SUPPLY_RED } from './structureStyleC.power.js';
+import { structureBoxInto } from '../SelectionBracket.js';
 
 /** The bar's largest on-screen size (CSS px). Below it the bar is 2r wide and
  *  max(3, 0.18r) thick in world units; a huge structure (a Shipyard, r 567)
@@ -32,24 +35,50 @@ export function drawStatusBar(g: Graphics, ax: number, ay: number, r: number, fr
   g.fill({ color, alpha: 0.9 });
 }
 
-/** The out-of-power glyph above a structure: a red lightning bolt with a
- *  slash through it ("no power"). */
-export function drawNoPowerBolt(g: Graphics, ax: number, ay: number, r: number, scale: number): void {
+/** The no-power chip's on-screen size (CSS px), at every zoom: readable far
+ *  out, never a world-sized glyph across a big building (the old slashed
+ *  bolt was 0.56r tall in world units). */
+export const NO_POWER_CHIP_PX = 19;
+/** One pulse of the chip (ms of effects time). */
+export const NO_POWER_PULSE_MS = 2400;
+/** The red and dark fill of the power family's own no-supply mark
+ *  (`drawNoSupplyMark`, structureStyleC.power.ts), so the two match. */
+const NO_POWER_RED = NO_SUPPLY_RED;
+const _chipFill = { color: 0x140c0a, alpha: 0.9 };
+const _chipStroke = { color: NO_POWER_RED, alpha: 0.95, width: 1 };
+const _glyphStroke = { color: NO_POWER_RED, alpha: 0.95, width: 1, cap: 'round' as const };
+/** Half the gap at the top of the power ring (radians). */
+const RING_GAP = 0.7;
+
+const _box = { hw: 0, hh: 0 };
+
+/** The out-of-power chip above a structure of kind `shipKind` turned by
+ *  `angle` (radians) at (`ax`, `ay`) (Pixi space): the standard power symbol
+ *  (a ring open at the top, a bar through the gap) in red on a dark rounded
+ *  square, `NO_POWER_CHIP_PX` on screen at camera `scale`, its bottom just
+ *  above the footprint box's top edge (the bounding circle is the box's
+ *  half-diagonal and floated it far above the art), pulsing gently on `nowMs`
+ *  (effects time). Allocates nothing (#14). */
+export function drawNoPowerChip(g: Graphics, ax: number, ay: number, shipKind: string, angle: number, scale: number, nowMs: number): void {
+  const k = scale > 0 ? scale : 1;
+  const s = NO_POWER_CHIP_PX / k;
+  const half = s / 2;
+  structureBoxInto(shipKind, angle, _box);
   const cx = ax;
-  const cy = ay - r - 12;
-  const h = Math.max(5, r * 0.28); // bolt half-height
-  const w = Math.max(1.5 / scale, 2);
-  // Lightning bolt: a zigzag from top to bottom (energy/power glyph).
-  g.moveTo(cx + h * 0.25, cy - h);
-  g.lineTo(cx - h * 0.3, cy + h * 0.1);
-  g.lineTo(cx + h * 0.1, cy + h * 0.1);
-  g.lineTo(cx - h * 0.25, cy + h);
-  g.stroke({ color: 0xff4444, width: w, alpha: 0.95 });
-  // Slash through it = negation ("no power").
-  const d = h * 0.85;
-  g.moveTo(cx - d, cy - d);
-  g.lineTo(cx + d, cy + d);
-  g.stroke({ color: 0xff4444, width: w, alpha: 0.95 });
+  const cy = ay - _box.hh - half - 3 / k;
+  const p = 0.775 + 0.225 * Math.cos((nowMs / NO_POWER_PULSE_MS) * Math.PI * 2); // 0.55..1
+  g.roundRect(cx - half, cy - half, s, s, s * 0.2);
+  _chipFill.alpha = 0.9 * (0.6 + 0.4 * p);
+  g.fill(_chipFill);
+  _chipStroke.width = s * 0.07; _chipStroke.alpha = 0.95 * p;
+  g.stroke(_chipStroke);
+  // ⏻: a ring open at the top (clockwise from just right of 12 o'clock round
+  // to just left of it), then the bar down through the gap.
+  arcSubpath(g, cx, cy + s * 0.04, s * 0.26, -Math.PI / 2 + RING_GAP, -Math.PI / 2 - RING_GAP);
+  g.moveTo(cx, cy - s * 0.3);
+  g.lineTo(cx, cy + s * 0.02);
+  _glyphStroke.width = s * 0.1; _glyphStroke.alpha = 0.95 * p;
+  g.stroke(_glyphStroke);
 }
 
 /** Mine Layer — each mine: a faint trigger ring (a warning to anyone) and a

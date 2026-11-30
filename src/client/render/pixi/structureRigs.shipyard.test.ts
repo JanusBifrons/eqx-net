@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { StructureRigView } from './structureRigs.js';
 import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js';
-import { shipyardPartContext } from './structureStyleC.heavyIndustry.js';
+import { shipyardDarkPartContext, shipyardPartContext } from './structureStyleC.heavyIndustry.js';
 import {
   SHIPYARD_BAY_MARK_XS, shipyardCycleTicks, shipyardKeelContext, shipyardPrintContext, shipyardGantryX, shipyardHullScale,
   shipyardLightContext, shipyardRowClip,
@@ -293,5 +293,17 @@ describe('the gantry never hides the hull it prints (art-lab yard-build stills)'
       expect(part(v, 'gantry-hoist').x).toBeCloseTo(gx, 9);
       last = gx;
     }
+  });
+  it('no power: the frame work lamps (walls, gantry) go out; with power they light again', () => {
+    const rig = rigForStructureKind('shipyard')!;
+    const v = new StructureRigView(rig);
+    const parts = ['wall-port', 'wall-stbd', 'gantry'].map((id) => [id, v.parts[rig.partIds.indexOf(id)]!] as const);
+    v.setRunningFrom({ built: true, powered: false } as StructureRenderState);
+    v.update(null, 0, 0, 0, 0);
+    for (const [id, g] of parts) expect(g.context, id).toBe(shipyardDarkPartContext(id));
+    v.setRunningFrom({ built: true, powered: true } as StructureRenderState);
+    v.update(null, 1, 0, 0, 0);
+    for (const [id, g] of parts) expect(g.context, id).toBe(shipyardPartContext(rig, rig.partIds.indexOf(id)));
+    expect(shipyardDarkPartContext('clamp-0')).toBeNull();
   });
 });

@@ -20,6 +20,7 @@ import type { StructureFamilyId } from './structureFamilies.js';
 import type { RigDrawHookTable } from './structureRigLook.js';
 import type { BodyStatusHookTable } from './structureSocketNubs.js';
 import { withPartsGauges } from './structurePartsGauges.js';
+import { withNoPowerLamps } from './structureNoPowerLamps.js';
 import * as core from './structureStyleC.core.js';
 import * as power from './structureStyleC.power.js';
 import * as fences from './structureStyleC.fences.js';
@@ -54,6 +55,8 @@ export const STYLE_C: StructureStyleDef = {
 export const RIG_DRAW_HOOKS: RigDrawHookTable = Object.assign({}, ...families.map((f) => f.rigs));
 
 /** Kind -> its live body-state hook (charge cells, a dry reactor): every
- *  family's `status`, spread, plus the parts gauges (structurePartsGauges.ts).
- *  Drawn on the socket-nub overlay. */
-export const BODY_STATUS_HOOKS: BodyStatusHookTable = withPartsGauges(Object.assign({}, ...families.map((f) => f.status ?? {})));
+ *  family's `status`, spread, plus the parts gauges (structurePartsGauges.ts)
+ *  and, on every power user with no body look of its own, the default
+ *  no-power lamps (structureNoPowerLamps.ts). Drawn on the socket-nub overlay. */
+const OWN_STATUS: BodyStatusHookTable = Object.assign({}, ...families.map((f) => f.status ?? {}));
+export const BODY_STATUS_HOOKS: BodyStatusHookTable = withNoPowerLamps(withPartsGauges(OWN_STATUS), OWN_STATUS);

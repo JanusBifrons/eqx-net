@@ -16,6 +16,7 @@ import type { IPersistenceSink } from '../../core/contracts/IPersistenceSink.js'
 import { ColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
 import type { ListedSectorRoom } from './sectorRooms.js';
+import { npcBaseTrade } from '../economy/npcBaseTrade.js';
 
 const KEY = GALAXY_SECTORS[3]!.key;
 const OWNER = 'npc:traders:b1';
@@ -47,7 +48,7 @@ function liveBase() {
   bay1.hold = { goods: { alloy: 40 }, blueprints: [] };
   bay2.hold = { goods: { alloy: 25, core: 5 }, blueprints: [] };
   svc.flushDirty();
-  return { holdStore, svc, cap, bay1, bay2 };
+  return { holdStore, registry, svc, cap, bay1, bay2 };
 }
 
 function rows(h: HoldStore, uids: string[]) {
@@ -108,6 +109,26 @@ describe('cold sectors C10a: ColdSectorRoom', () => {
     expect(room.despawnLivingWorldBot('hauler-convoy-9')).toMatchObject({ kind: 'hauler', x: 5, y: 6 });
     expect(room.getBotPose('hauler-convoy-9')).toBeNull();
     takeParkedBots(KEY);
+  });
+});
+
+describe('cold sectors C10a-3: convoy planning sees a cold base', () => {
+  it('the stand-in plans with the same base view as the live room, stock from the rows', () => {
+    const t = liveBase();
+    const room = new ColdSectorRoom(KEY, t.svc.coldTrade(), t.holdStore);
+    const live = npcBaseTrade(t.registry, t.svc);
+    expect(live).toHaveLength(1);
+    expect(room.npcBaseTrade()).toEqual(live);
+    room.tradeTransfer(OWNER, t.cap.uid!, { take: { want: { goods: { alloy: 10 }, blueprints: [] }, intoUid: 'h2' } });
+    expect(room.npcBaseTrade()[0]!.view.stock.alloy).toBe(55);
+  });
+
+  it('a summary stand-in is in the merged map the convoy director plans over', () => {
+    const t = liveBase();
+    const cold = new Map([[KEY, new ColdSectorRoom(KEY, t.svc.coldTrade(), t.holdStore)]]);
+    const keys: string[] = [];
+    for (const [k, r] of withColdRooms(new Map<string, ColdSectorRoom>(), cold)) if (r.npcBaseTrade().length > 0) keys.push(k);
+    expect(keys).toEqual([KEY]);
   });
 });
 

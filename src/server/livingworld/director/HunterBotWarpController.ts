@@ -32,8 +32,13 @@ import type { BotCarry } from '../botTypes.js';
 import type { HunterBotPool, BotRecord } from './HunterBotPool.js';
 import { gameSetTimeout, gameClearTimer, type GameTimer } from '../../time/gameTime.js';
 
+/** What a hop reads of each end. Cold sectors C10c: an unloaded sector's
+ *  stand-in (`ColdSectorRoom`) answers these too, so a hop into one lands as a
+ *  parked ship and a hop out of one leaves from the park; no rebuild. */
+export type HopRoom = Pick<LivingWorldRoom, 'eventBus' | 'hasFreeSlot' | 'spawnLivingWorldBot' | 'despawnLivingWorldBot'>;
+
 export interface HunterBotWarpControllerOptions {
-  rooms: ReadonlyMap<string, LivingWorldRoom>;
+  rooms: ReadonlyMap<string, HopRoom>;
   pool: HunterBotPool;
   rng: Rng;
   respawnDelayMs: number;
@@ -66,7 +71,7 @@ export interface HunterBotWarpControllerOptions {
 }
 
 export class HunterBotWarpController {
-  private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
+  private readonly rooms: ReadonlyMap<string, HopRoom>;
   private readonly pool: HunterBotPool;
   private readonly rng: Rng;
   private readonly respawnDelayMs: number;

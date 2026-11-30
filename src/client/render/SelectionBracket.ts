@@ -48,6 +48,25 @@ const _poseScratch: InterpolatedPose = { x: 0, y: 0, angle: 0 };
 const _turnScratch = { hw: 0, hh: 0, cos: 1, sin: 0 };
 const RAD_TO_DEG = 180 / Math.PI;
 
+/** A structure's half extents (game space, axis-aligned) at its placement
+ *  `angle` (radians) into `out`. A structure's bounding radius is its
+ *  footprint's half-DIAGONAL: a long kind (the 960x600 Shipyard) would get a
+ *  box far taller than the yard, so this frames its (quarter-turn) footprint
+ *  box instead, as `pickEntityAt` hits it. Shared by the bracket and the
+ *  no-power chip (which sits on the box's top edge). Alloc-free. */
+export function structureBoxInto(shipKind: string, angle: number, out: { hw: number; hh: number }): void {
+  const fp = structureFootprintHalf(shipKind); // live B-shape kinds: the parts' box
+  // At a 30° deck step: the bound of the real turned box (cheap, and it
+  // still frames the whole structure).
+  const quarter = Math.round((angle * 2) / Math.PI) % 2 !== 0;
+  if (structureTurnedBoxInto(quarter ? fp.hh : fp.hw, quarter ? fp.hw : fp.hh, angle * RAD_TO_DEG, _turnScratch)) {
+    orientedBoxBoundsInto(_turnScratch.hw, _turnScratch.hh, _turnScratch.cos, _turnScratch.sin, out);
+  } else {
+    out.hw = quarter ? fp.hh : fp.hw;
+    out.hh = quarter ? fp.hw : fp.hh;
+  }
+}
+
 /** A selectable entity's game-space centre and half extents (`hw` along x,
  *  `hh` along y). Round things (ships, drones, rocks) have `hw = hh = r`; a
  *  structure is its quarter-turn catalogue footprint box, like the pick. */
@@ -85,19 +104,7 @@ export function resolveSelectable(mirror: RenderMirror, id: string, out: Selecta
   }
   out.r = sw.radius;
   if (sw.kind === 2 && sw.shipKind !== undefined && isStructureKindId(sw.shipKind)) {
-    // A structure's bounding radius is its footprint's half-DIAGONAL: a long
-    // kind (the 960x600 Shipyard) would get a box far taller than the yard.
-    // Frame its (quarter-turn) footprint box instead, as `pickEntityAt` hits it.
-    const fp = structureFootprintHalf(sw.shipKind); // live B-shape kinds: the parts' box
-    // At a 30° deck step: the bound of the real turned box (cheap, and it
-    // still frames the whole structure).
-    const quarter = Math.round((sw.angle * 2) / Math.PI) % 2 !== 0;
-    if (structureTurnedBoxInto(quarter ? fp.hh : fp.hw, quarter ? fp.hw : fp.hh, sw.angle * RAD_TO_DEG, _turnScratch)) {
-      orientedBoxBoundsInto(_turnScratch.hw, _turnScratch.hh, _turnScratch.cos, _turnScratch.sin, out);
-    } else {
-      out.hw = quarter ? fp.hh : fp.hw;
-      out.hh = quarter ? fp.hw : fp.hh;
-    }
+    structureBoxInto(sw.shipKind, sw.angle, out);
   } else {
     out.hw = sw.radius;
     out.hh = sw.radius;

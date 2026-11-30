@@ -56,6 +56,7 @@ export class ColdSectorSummary {
   }
 
   private retire(key: string): void {
+    this.standIns.get(key)?.retire();
     if (this.standIns.delete(key)) this.changed(key);
   }
 

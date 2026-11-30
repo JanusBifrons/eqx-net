@@ -16,9 +16,8 @@ vi.mock('../rooms/sectorWarmup.js', () => ({
 import { TeleporterSubsystem, type TeleporterHooks } from './TeleporterSubsystem.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import { getSectorRooms, type ListedSectorRoom } from '../rooms/sectorRooms.js';
-import { sectorIsNeeded } from '../rooms/sectorCold.js';
 import { TELEPORT_HOP_DISTANCE_U, TP_GALAXY_LOCK_CAP_MS, TP_GALAXY_MIN_CHARGE_MS, TP_PHASE, jumpCharge } from '../../shared-types/teleport.js';
-import { lockFailedText } from '../../shared-types/teleportLock.js';
+import { lockFailedText } from '../../core/galaxy/teleportLock.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import type { TeleportRoom } from '../teleport/teleportRoom.js';
 import type { StructureRecord } from './StructureRegistry.js';
@@ -46,7 +45,7 @@ function side(sectorKey: string, uid: string): Side {
     sectorKey: () => sectorKey,
     isPowered: () => true,
     cycleScale: () => 1,
-    shipsOnPad: () => 0,
+    shipsOnPad: () => 1, // bob is aboard (collectRiders): a rider makes the far sector load
     onChanged: () => undefined,
     remoteFind: (sk: string, u: string) => {
       const f = getTeleportBroker().find(sk, u);
@@ -184,19 +183,18 @@ describe('teleporter roles R5 — the sleep checks hold both sectors', () => {
     unlistAll();
   });
 
-  it('both rooms report needed while a cycle is in flight, and not after', () => {
+  it('both rooms refuse sleep while a cycle is in flight, and not after', () => {
     const { a, b } = pair();
-    const deps = { teleporting: (k: string) => getTeleportBroker().room(k)?.teleporters.holdsSectorAwake() ?? false };
-    expect(sectorIsNeeded(A, deps)).toBe(false);
-    expect(sectorIsNeeded(B, deps)).toBe(false);
+    expect(a.sys.holdsSectorAwake()).toBe(false);
+    expect(b.sys.holdsSectorAwake()).toBe(false);
     a.sys.fire(a.pad, 0);
-    expect(sectorIsNeeded(A, deps)).toBe(true);
-    expect(sectorIsNeeded(B, deps)).toBe(true);
+    expect(a.sys.holdsSectorAwake()).toBe(true);
+    expect(b.sys.holdsSectorAwake()).toBe(true);
     expect(b.sys.holdsSectorAwake()).toBe(true);
     for (const t of [5000, 9000, 12_000, 14_000]) a.sys.update(t);
     expect(a.pad.tpPhase ?? TP_PHASE.IDLE).toBe(TP_PHASE.IDLE);
-    expect(sectorIsNeeded(A, deps)).toBe(false);
-    expect(sectorIsNeeded(B, deps)).toBe(false);
+    expect(a.sys.holdsSectorAwake()).toBe(false);
+    expect(b.sys.holdsSectorAwake()).toBe(false);
   });
 
   it('a waiting jump holds its far sector even before that sector\'s pad has joined', () => {

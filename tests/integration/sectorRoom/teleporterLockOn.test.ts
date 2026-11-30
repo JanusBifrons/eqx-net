@@ -21,7 +21,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
 import { TELEPORT_HOP_DISTANCE_U, TP_GALAXY_LOCK_CAP_MS, TP_PHASE, jumpCharge } from '../../../src/shared-types/teleport.js';
-import { encodeLockOn, lockFailedText } from '../../../src/shared-types/teleportLock.js';
+import { encodeLockOn, lockFailedText } from '../../../src/core/galaxy/teleportLock.js';
 import { hopDistance } from '../../../src/server/livingworld/population.js';
 import { getSector } from '../../../src/core/galaxy/galaxy.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';

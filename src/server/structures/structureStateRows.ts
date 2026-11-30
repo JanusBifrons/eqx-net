@@ -18,7 +18,7 @@ import {
   TP_RULE_LOADED,
   TP_RULE_TOLL_HOSTILE,
 } from '../../shared-types/teleport.js';
-import { encodeLockOn } from '../../shared-types/teleportLock.js';
+import { encodeLockOn } from '../../core/galaxy/teleportLock.js';
 import type { StructureState } from '../rooms/schema/SectorState.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 import type { TeleporterSubsystem } from './TeleporterSubsystem.js';

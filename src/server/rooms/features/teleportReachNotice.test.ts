@@ -11,7 +11,7 @@ vi.mock('../../teleport/TeleportBroker.js', () => ({
 const notifyTrade = vi.fn();
 vi.mock('../../push/PushNotifier.js', () => ({ pushNotifier: { notifyTrade: (...a: unknown[]) => notifyTrade(...a) } }));
 
-import { notifyUnpairedByReach } from './teleportMessages.js';
+import { notifyUnpairedByReach } from './teleportReachNotice.js';
 import { UNPAIRED_BY_REACH_TEXT } from '../../structures/teleportReachRestore.js';
 
 beforeEach(() => {

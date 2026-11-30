@@ -4,8 +4,9 @@
  * This family's drawings live only here; `kinds` is spread into `STYLE_C`
  * (structureStyleC.ts). Kind -> family: structureFamilies.ts.
  */
-import { GraphicsContext } from 'pixi.js';
+import { GraphicsContext, type Graphics } from 'pixi.js';
 import type { Rig } from '../../../core/articulation/rig.js';
+import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import {
   SHIPYARD_CLAMP_HALF_W, SHIPYARD_CLAMP_LEN, SHIPYARD_CLAMP_XS, SHIPYARD_CLAMP_Y, SHIPYARD_GANTRY_BOGIE,
   SHIPYARD_GANTRY_HALF_X, SHIPYARD_GANTRY_TRAVEL, SHIPYARD_HOIST_HALF, SHIPYARD_RAIL_Y, SHIPYARD_SLIP_HALF_W, SHIPYARD_SLIP_X0, SHIPYARD_SLIP_X1,
@@ -22,6 +23,7 @@ import {
 } from './structureStyleC.shipyardBuild.js';
 import { shipyardGaugeContext } from './structureStyleC.shipyardGauges.js';
 import { drawShipyardWedges } from './structureStyleC.shipyardWedges.js';
+import { NO_POWER_LAMP_DARK, noPowerLampCode } from './structureNoPowerLamps.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
@@ -118,8 +120,8 @@ function rivetRow(g: GraphicsContext, xa: number, ya: number, xb: number, yb: nu
 
 /** A side wall: a long gunmetal block, buttress ribs on its outer face, a
  *  hazard edge and work lamps on its inner (slip-side) face. `inner` is the
- *  inner face's Pixi y sign. */
-function wallContext(inner: 1 | -1): GraphicsContext {
+ *  inner face's Pixi y sign; `dark`: its lamps out (no power). */
+function wallContext(inner: 1 | -1, dark = false): GraphicsContext {
   const g = new GraphicsContext(), L = SHIPYARD_WALL_HALF_L, T = SHIPYARD_WALL_HALF_T;
   plate(g, -L, -T, 2 * L, 2 * T, SLAB);
   plate(g, -L + 10, -T + 8, 2 * L - 20, 2 * T - 16, SLAB_LIGHT);
@@ -131,7 +133,7 @@ function wallContext(inner: 1 | -1): GraphicsContext {
   rivetRow(g, -L + 16, -inner * (T - 14), L - 16, -inner * (T - 14), 18);
   for (const x of [-L + 50, 0, L - 50]) {
     g.circle(x, inner * (T - 10), 3.5);
-    _fill.color = LAMP_AMBER; _fill.alpha = 1; g.fill(_fill);
+    _fill.color = dark ? NO_POWER_LAMP_DARK : LAMP_AMBER; _fill.alpha = 1; g.fill(_fill);
   }
   return g;
 }
@@ -149,8 +151,9 @@ function clampContext(): GraphicsContext {
 
 /** The gantry bridge: an open crane-yellow truss across the frame (two
  *  chord girders, X-braced, open between them, so the hull printing on the
- *  slip below shows through), on a wheeled bogie over each rail. */
-function gantryContext(): GraphicsContext {
+ *  slip below shows through), on a wheeled bogie over each rail; `dark`:
+ *  its lamps out (no power). */
+function gantryContext(dark = false): GraphicsContext {
   const g = new GraphicsContext(), X = SHIPYARD_GANTRY_HALF_X, Y = SHIPYARD_RAIL_Y, c = X * 0.7, w = 7;
   for (const s of [-1, 1]) plate(g, s > 0 ? c - w : -c, -Y, w, 2 * Y, CRANE);
   for (let y = -Y; y < Y - 1; y += 40) {
@@ -160,7 +163,7 @@ function gantryContext(): GraphicsContext {
   for (const s of [-1, 1]) {
     plate(g, -X, s * Y - SHIPYARD_GANTRY_BOGIE, 2 * X, 2 * SHIPYARD_GANTRY_BOGIE, SLAB_DARK);
     for (const x of [-X + 7, X - 7]) { g.circle(x, s * Y, 5); _fill.color = SLAB_LIGHT; _fill.alpha = 1; g.fill(_fill); }
-    g.circle(0, s * (Y - 22), 3.5); _fill.color = LAMP_AMBER; g.fill(_fill);
+    g.circle(0, s * (Y - 22), 3.5); _fill.color = dark ? NO_POWER_LAMP_DARK : LAMP_AMBER; g.fill(_fill);
   }
   return g;
 }
@@ -203,6 +206,31 @@ export function shipyardPartContext(rig: Rig, i: number): GraphicsContext | null
   return ctx;
 }
 
+const darkCtx = new Map<string, GraphicsContext>();
+
+/** The no-power look of a frame part with work lamps (the side walls, the
+ *  gantry): its art with the lamps out; null for any other part. Shared,
+ *  built on first use. */
+export function shipyardDarkPartContext(id: string): GraphicsContext | null {
+  const hit = darkCtx.get(id);
+  if (hit !== undefined) return hit;
+  const ctx = id === 'wall-port' ? wallContext(1, true) : id === 'wall-stbd' ? wallContext(-1, true) : id === 'gantry' ? gantryContext(true) : null;
+  if (ctx !== null) darkCtx.set(id, ctx);
+  return ctx;
+}
+
+/** `partShow` for the shipyard frame: the build-sequence look, then the
+ *  frame's work lamps go out while the yard has no power (no-power look; the
+ *  body's lamps are structureNoPowerLamps.ts). Allocation-free. */
+function shipyardFramePartShow(rig: Rig, i: number, value: number, st: StructureRenderState | undefined, g: Graphics, sh: Graphics | null,
+  clipTicks: number): void {
+  shipyardPartShow(rig, i, value, st, g, sh, clipTicks);
+  const dark = shipyardDarkPartContext(rig.partIds[i]!);
+  if (dark === null) return;
+  const want = noPowerLampCode('shipyard', st, 0) !== 0 ? dark : shipyardPartContext(rig, i);
+  if (want !== null && g.context !== want) g.context = want;
+}
+
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
   shipyard,
@@ -211,5 +239,5 @@ export const kinds: StyleDrawerTable = {
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,
  *  structureRigLook.ts); rigs not listed draw from their part roles only. */
 export const rigs: RigDrawHookTable = {
-  'shipyard-frame': { partArt: shipyardPartContext, partShow: shipyardPartShow, rowClip: shipyardRowClip },
+  'shipyard-frame': { partArt: shipyardPartContext, partShow: shipyardFramePartShow, rowClip: shipyardRowClip },
 };

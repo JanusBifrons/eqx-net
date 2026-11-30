@@ -5,7 +5,7 @@
  * director's control tick (step 1), never the 60 Hz loop.
  */
 import { clampToSectorBounds } from '../../../shared-types/sectorBounds.js';
-import { spawnRoom } from '../spawnRoom.js';
+import type { HopRoom } from './HunterBotWarpController.js';
 import { serverLogEvent } from '../../debug/ServerEventLog.js';
 import { isEntrySector } from '../../../core/galaxy/galaxy.js';
 import {
@@ -32,6 +32,10 @@ function anchorJitter(botId: string): { x: number; y: number } {
 
 export interface HunterBotRespawnerDeps {
   rooms: ReadonlyMap<string, LivingWorldRoom>;
+  /** Cold sectors C10d — where a (re)spawn lands: the live rooms, then each
+   *  unloaded sector's stand-in (the director's `hopRooms`), so a respawn
+   *  into a cold sector parks there and never builds it. Default `rooms`. */
+  spawnRooms?: ReadonlyMap<string, HopRoom>;
   sectorKeys: string[];
   pool: HunterBotPool;
   squadPool: SquadPool;
@@ -45,6 +49,7 @@ export interface HunterBotRespawnerDeps {
 
 export class HunterBotRespawner implements DirectorActivity {
   private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
+  private readonly spawnRooms: ReadonlyMap<string, HopRoom>;
   private readonly sectorKeys: string[];
   private readonly pool: HunterBotPool;
   private readonly squadPool: SquadPool;
@@ -55,6 +60,7 @@ export class HunterBotRespawner implements DirectorActivity {
 
   constructor(deps: HunterBotRespawnerDeps) {
     this.rooms = deps.rooms;
+    this.spawnRooms = deps.spawnRooms ?? deps.rooms;
     this.sectorKeys = deps.sectorKeys;
     this.pool = deps.pool;
     this.squadPool = deps.squadPool;
@@ -149,8 +155,8 @@ export class HunterBotRespawner implements DirectorActivity {
       // (a living robot nexus), reinforcements spawn AT it instead of entering
       // from the galaxy edge.
       const anchor = this.hooks.respawnAnchor?.() ?? null;
-      if (anchor !== null && this.rooms.has(anchor.sectorKey)) {
-        const aRoom = this.rooms.get(anchor.sectorKey)!;
+      if (anchor !== null && this.spawnRooms.has(anchor.sectorKey)) {
+        const aRoom = this.spawnRooms.get(anchor.sectorKey)!;
         if (!aRoom.hasFreeSlot()) { rec.respawnAtMs = now; continue; }
         const j = anchorJitter(rec.botId);
         const ok = aRoom.spawnLivingWorldBot({
@@ -168,10 +174,10 @@ export class HunterBotRespawner implements DirectorActivity {
       }
       const goal = this.squadPool.respawnSectorFor(rec.botId);
       const sector =
-        goal !== null && this.rooms.has(goal) && isEntrySector(goal)
+        goal !== null && this.spawnRooms.has(goal) && isEntrySector(goal)
           ? goal
           : pickEntrySector(this.rng, this.sectorKeys);
-      const room = spawnRoom(this.rooms, sector);
+      const room = this.spawnRooms.get(sector);
       if (!room || !room.hasFreeSlot()) {
         rec.respawnAtMs = now; // keep retrying next tick
         continue;
