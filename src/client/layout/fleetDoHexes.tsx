@@ -100,8 +100,8 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     return choiceHexes('formation', 'Formation', formation, opts.setSub);
   }
 
-  // Nearness order (doHexLayout): Move under the thumb, then Stop, Clear (a
-  // ship has a Target), Stance, Patrol, More: six at most (DO_HEX_MAX).
+  // Nearness order (doHexLayout): Move under the thumb, then Stop, Stance,
+  // Patrol, More, then Clear (a ship has a Target): six at most (DO_HEX_MAX).
   const out: DoHex[] = [];
   if (move !== null) {
     out.push({
@@ -114,12 +114,6 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     out.push({
       key: 'stop', testId: 'do-hex-stop', icon: <EqxIcon name={stop.icon} />, word: 'Stop', tooltip: stop.tooltip,
       tone: 'neutral', onPress: stop.onPress,
-    });
-  }
-  if (clear !== null) {
-    out.push({
-      key: 'clear', testId: 'do-hex-clear', icon: <EqxIcon name={clear.icon} />, word: 'Clear', tooltip: clear.tooltip,
-      tone: 'neutral', onPress: clear.onPress,
     });
   }
   if (stance !== null) {
@@ -140,5 +134,12 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     key: 'more', testId: 'do-hex-more', icon: <EqxIcon name="orders" />, word: 'More', tooltip: 'More orders',
     tone: 'primary', onPress: opts.openMore,
   });
+  // Clear last: the free sixth cell, so no other hex moves when a Target is set.
+  if (clear !== null) {
+    out.push({
+      key: 'clear', testId: 'do-hex-clear', icon: <EqxIcon name={clear.icon} />, word: 'Clear', tooltip: clear.tooltip,
+      tone: 'neutral', onPress: clear.onPress,
+    });
+  }
   return out;
 }

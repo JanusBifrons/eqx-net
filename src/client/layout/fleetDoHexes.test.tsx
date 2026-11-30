@@ -21,9 +21,9 @@ describe('fleetDoHexes fits the honeycomb (ship intent)', () => {
     expect(keys([btn('move'), btn('stop'), order, stance])).toEqual(['move', 'stop', 'stance', 'patrol', 'more']);
   });
 
-  it('with a Target, Clear joins and everything still fits', () => {
+  it('with a Target, Clear takes the free sixth cell; no other hex moves', () => {
     const k = keys([btn('move'), btn('stop'), btn('clear'), order, stance]);
-    expect(k).toEqual(['move', 'stop', 'clear', 'stance', 'patrol', 'more']);
+    expect(k).toEqual(['move', 'stop', 'stance', 'patrol', 'more', 'clear']);
     expect(k.length).toBeLessThanOrEqual(DO_HEX_MAX);
   });
 });
