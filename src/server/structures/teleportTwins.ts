@@ -15,6 +15,7 @@
  */
 import { ALIEN_GATE_OWNER } from '../../core/galaxy/alienGates.js';
 import { linkEnds } from '../../core/bases/transitNetwork.js';
+import { isTeleporterKind, pairReachOk } from '../../shared-types/teleport.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 
@@ -40,7 +41,10 @@ export interface GateTwinHost {
 }
 
 /** v4 H — the teleporter at the other end of `rec.npcLink` (another sector's
- *  room, found through the broker; it carries the same link id). */
+ *  room, found through the broker; it carries the same link id). Teleporter
+ *  roles R4: the reach rule holds here too (`pairReachOk`, as `pair()`): a
+ *  twin whose pad kind does not fit the link (a small pad across sectors, or
+ *  a small/large mix) is never linked. */
 export function findLinkTwin(h: GateTwinHost, rec: StructureRecord): { sectorKey: string; uid: string } | null {
   const id = rec.npcLink;
   const sectorKey = h.sectorKey();
@@ -57,8 +61,12 @@ export function findLinkTwin(h: GateTwinHost, rec: StructureRecord): { sectorKey
     if (room === null) return null;
     candidates = room.structures();
   }
+  if (!isTeleporterKind(rec.kind)) return null;
+  const sameSector = ends[0].sector === ends[1].sector;
   for (const r of candidates) {
-    if (r !== rec && r.npcLink === id && r.uid !== undefined && r.isConstructed) return { sectorKey: there, uid: r.uid };
+    if (r === rec || r.npcLink !== id || r.uid === undefined || !r.isConstructed) continue;
+    if (!isTeleporterKind(r.kind) || !pairReachOk(rec.kind, r.kind, sameSector)) continue;
+    return { sectorKey: there, uid: r.uid };
   }
   return null;
 }

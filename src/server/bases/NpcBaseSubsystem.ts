@@ -44,7 +44,7 @@ import type { Logger } from 'pino';
 import type { StorageService } from '../cargo/StorageService.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
-import { matchSavedBase } from './savedBaseMatch.js';
+import { adoptPreR4LinkPads, matchSavedBase } from './savedBaseMatch.js';
 import { baseSiteAt, chooseBaseSite, deckExtent, deckSiteOnRock, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import { galaxyBasePlan, type GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
@@ -374,6 +374,8 @@ function seedSavedGalaxyBase(
     h.logger.warn({ sectorKey, baseId: plan.baseId, saved: saved.length }, 'npc base: saved pieces match no layout; seeding fresh');
     return null;
   }
+  // Teleporter roles R4: a pre-R4 save's small link pad becomes the plan's large one.
+  if (adoptPreR4LinkPads(grown.placements, saved, match) > 0) h.logger.info({ sectorKey, baseId: plan.baseId }, 'npc base: small link pad restored as a Large Teleporter');
   if (match.unmatched > 0) h.logger.warn({ sectorKey, baseId: plan.baseId, unmatched: match.unmatched }, 'npc base: saved pieces off the layout; dropped');
   const { rocks, soft } = rockSites(h);
   for (const i of baseSiteAt(match.at, ext, soft, SITE_MARGIN).overlapped) h.evictSwarmEntity(rocks[i]!, { broadcast: false, emitDestroyed: false });
