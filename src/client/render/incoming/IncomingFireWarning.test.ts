@@ -39,7 +39,7 @@ const { updateProjectileSprites } = await import('../pixi/projectileSpriteUpdate
 
 const W = 1280, H = 720;
 const { getWeapon } = await import('@core/combat/WeaponCatalogue');
-const { countdownLabel } = await import('./incomingFire.js');
+const { countdownLabel, shellMinScreenPx } = await import('./incomingFire.js');
 const XL = getWeapon('naval_xl') as { speed: number; maxTicks: number };
 /** Half the 16" shell's flight under the current range profile, in s and u. */
 const HALF_S = XL.maxTicks / 120;
@@ -205,8 +205,9 @@ describe('projectile updater — far naval shells keep a minimum on-screen size'
     const m = mirrorWith([['p', shell(-5_000, 0, XL.speed, 0)]]);
     updateProjectileSprites(m, ctx as never);
     const g = sprites.get('p') as { scale: { x: number } };
-    // 8 u dot × 0.03 px/u = 0.24 px → scaled to 3 px.
-    expect(8 * 0.03 * g.scale.x).toBeCloseTo(3, 6);
+    // 8 u dot × 0.03 px/u = 0.24 px → scaled to the 16" floor (6 px, by calibre).
+    expect(8 * 0.03 * g.scale.x).toBeCloseTo(shellMinScreenPx('naval_xl'), 6);
+    expect(shellMinScreenPx('naval_xl')).toBe(6);
     ctx.cameraScale = 1;
     updateProjectileSprites(m, ctx as never);
     expect(g.scale.x).toBe(1);
