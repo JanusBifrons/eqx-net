@@ -31,7 +31,7 @@ function deps(wrecks: WreckLineageView[], pieces: FakePiece[]): WreckLineageDeps
 
 const base = { killBlowDamage: 0, recentDamageRate: 0, snapChance: 0, algoVersion: FRACTURE_ALGO_VERSION, deathTick: 99 };
 const step1: WreckChildStep = { pieceIndex: 2, killX: 3, killY: -4, cutKind: 'slice', cutAng: 1234, extraCuts: [{ x: 1, y: 2, ang: 77, w: 0.5 }] };
-const step2: WreckChildStep = { pieceIndex: 0, killX: -1.5, killY: 2.25 };
+const step2: WreckChildStep = { pieceIndex: 0, killX: -1.5, killY: 2.25, snap: true };
 
 /** Ship lineage: root 40 (live pieces) → child 7 (DEAD: no pieces, one live
  *  child) → grandchild 300 (live pieces), plus child 41 (live) of the root.

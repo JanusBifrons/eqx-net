@@ -44,6 +44,10 @@ export interface WreckChildStep {
   /** v12 multi-cut: the other cutting beams that burned this piece (the
    *  child descriptor's `extraCuts`; only with a cut). */
   extraCuts?: ReadonlyArray<WreckExtraCut>;
+  /** A clean slice (railgun re-cut): the break is a clean snap along the
+   *  cut, two pieces and no cracks (`snapChance` 1; the child descriptor's
+   *  `snapChance` 1). Absent: the profile's own snap chance. */
+  snap?: true;
 }
 
 /** A root wreck and the breaks that led to one generation of children. */
@@ -69,39 +73,83 @@ export function wreckResplitOptions(source: ShipKindId | WreckSource): Destructi
  * exist or the kind never re-splits.
  */
 export function wreckChainFracture(chain: WreckChildChain): FracturePiece[] {
-  let pieces = wreckRootFracture(chain.root);
-  if (chain.steps.length === 0) return pieces;
+  const memo = FRACTURE_MEMO.get(chain);
+  if (memo !== undefined) return memo;
+  const pieces = chainFracture(chain);
+  FRACTURE_MEMO.set(chain, pieces);
+  return pieces;
+}
+
+/**
+ * Fracture memo (railgun re-cuts): a chain's last generation, kept per chain
+ * object. Chains are immutable; `wreckChainExtend` remembers each child
+ * chain's parent, so a deep chain fractures only its newest step instead of
+ * re-running every step from the root on each cut. The memo returns the
+ * same pieces the full walk would (pure, deterministic): callers must not
+ * mutate them. Weak maps: a chain no live wreck holds is collected.
+ */
+const FRACTURE_MEMO = new WeakMap<WreckChildChain, FracturePiece[]>();
+const CHAIN_PARENT = new WeakMap<WreckChildChain, WreckChildChain>();
+
+/** `chain` with one more step; its fracture reuses `chain`'s (memo). */
+export function wreckChainExtend(chain: WreckChildChain, step: WreckChildStep): WreckChildChain {
+  const next: WreckChildChain = { root: chain.root, steps: [...chain.steps, step] };
+  CHAIN_PARENT.set(next, chain);
+  return next;
+}
+
+function chainFracture(chain: WreckChildChain): FracturePiece[] {
+  const n = chain.steps.length;
+  if (n === 0) return wreckRootFracture(chain.root);
   const rs = wreckResplitOptions(wreckSourceOf(chain.root));
   if (rs === null) return [];
-  const o = rs.fracture;
+  const parent = CHAIN_PARENT.get(chain);
+  if (parent !== undefined && parent.steps.length === n - 1) {
+    return fractureStep(wreckChainFracture(parent), wreckChainSeedOf(chain), chain.steps[n - 1]!, rs);
+  }
+  let pieces = wreckRootFracture(chain.root);
   let seed = chain.root.seed >>> 0;
   for (const step of chain.steps) {
-    const parent = pieces[step.pieceIndex];
-    if (parent === undefined) return [];
     seed = wreckChildSeed(seed, step.pieceIndex);
-    const children = fractureHull({
-      hull: parent.outline.map((v) => [v.x, v.y] as const),
-      seed,
-      killPoint: { x: step.killX, y: step.killY },
-      // Fixed-count mode (no damage inputs): the cap is the target.
-      maxPieces: o.maxPieces,
-      snapChance: o.snapChance,
-      fanCracks: o.fanCracks,
-      farCrack: o.farCrack,
-      chunkyPieces: o.chunkyPieces,
-      chunkyMinWidthBeams: o.chunkyMinWidthBeams,
-      soundMinShare: o.soundMinShare,
-      sweepCuts: o.sweepCuts,
-      extraChunkChance: o.extraChunkChance,
-      jag: o.jag,
-      // Absent on every re-split profile today (children unchanged).
-      cutBurnMinShare: o.cutBurnMinShare,
-      cut: wreckFractureCut(step),
-      extraCuts: wreckFractureExtraCuts(step),
-    });
-    pieces = children.map((c) => inheritEdgeKinds(c, parent));
+    pieces = fractureStep(pieces, seed, step, rs);
+    if (pieces.length === 0) return pieces;
   }
   return pieces;
+}
+
+/** The seed of the chain's last generation (the root's with no steps). */
+function wreckChainSeedOf(chain: WreckChildChain): number {
+  let seed = chain.root.seed >>> 0;
+  for (const s of chain.steps) seed = wreckChildSeed(seed, s.pieceIndex);
+  return seed;
+}
+
+/** One break: piece `step.pieceIndex` of `pieces` fractured with `seed`. */
+function fractureStep(pieces: FracturePiece[], seed: number, step: WreckChildStep, rs: DestructionResplit): FracturePiece[] {
+  const parent = pieces[step.pieceIndex];
+  if (parent === undefined) return [];
+  const o = rs.fracture;
+  const children = fractureHull({
+    hull: parent.outline.map((v) => [v.x, v.y] as const),
+    seed,
+    killPoint: { x: step.killX, y: step.killY },
+    // Fixed-count mode (no damage inputs): the cap is the target.
+    maxPieces: o.maxPieces,
+    snapChance: step.snap === true ? 1 : o.snapChance,
+    fanCracks: o.fanCracks,
+    farCrack: o.farCrack,
+    chunkyPieces: o.chunkyPieces,
+    chunkyMinWidthBeams: o.chunkyMinWidthBeams,
+    soundMinShare: o.soundMinShare,
+    sweepCuts: o.sweepCuts,
+    extraChunkChance: o.extraChunkChance,
+    jag: o.jag,
+    // Absent on every re-split profile today (children unchanged).
+    cutBurnMinShare: o.cutBurnMinShare,
+    cut: wreckFractureCut(step),
+    extraCuts: wreckFractureExtraCuts(step),
+  });
+  return children.map((c) => inheritEdgeKinds(c, parent));
 }
 
 /** The chain's last generation as wreck-piece geometry, in the same shape

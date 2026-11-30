@@ -17,6 +17,7 @@ export const BATTLE_SECTOR_KEYS = [
   'battle-subcaps',
   'battle-mixed',
   'battle-railguns',
+  'battle-railguns-close',
 ] as const;
 export type BattleSectorKey = typeof BATTLE_SECTOR_KEYS[number];
 

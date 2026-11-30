@@ -80,7 +80,7 @@ to read just the base story).
 |---|---|
 | Base / living-world | `wave_dispatched` · `wave_incoming` · `base_ready` · `wave_repelled` |
 | Structures | `structure_placed` · `structure_built` · `structure_removed` · `structure_attacked` (throttled) · `structure_destroyed` · `base_destroyed` (derived, Capital) |
-| Combat / ships | `ship_destroyed` · `drone_destroyed` · `player_killed` (PvP) · `shield_broken` (player only) |
+| Combat / ships | `ship_destroyed` · `drone_destroyed` · `player_killed` (PvP) · `shield_broken` (player only) · `wreck_cut` (railgun slug cut a wreck piece; throttled) |
 | Lifecycle | `player_joined` · `player_left` · `transit_started` · `ship_lingered` · `ship_abandoned` |
 
 The exact per-variant fields are the discriminated union in
@@ -113,6 +113,7 @@ broadcast path.
 | `player_left` / `ship_lingered` | `LeaveHandler` |
 | `transit_started` | `TransitOrchestrator.commitTransit` |
 | `shield_broken` | `ShieldHullRouter` (player path only) |
+| `wreck_cut` | `WreckResplitter.auditCut` after a slug's cut spawns its halves (at most one line a second per room; `cuts` counts the cuts since the last line) |
 
 ## Querying — "what happened to my base?"
 

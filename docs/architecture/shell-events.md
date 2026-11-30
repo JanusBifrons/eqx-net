@@ -210,8 +210,13 @@ makes it a PASS-THROUGH shell:
   `MAX_PASS_HITS_PER_STEP` per step) at FULL damage, and carries on. It ends at
   the first target that survives a hit (`shell_end` as usual) or at the end
   of its flight (silent). A pooled per-shell victim list (`ProjectileRecord.hits`)
-  means it never hits one target twice. It skips capital wreck pieces (kind 4)
-  in `canHitSwarm`: "the slug ignores debris" (owner).
+  means it never hits one target twice. A capital wreck piece (kind 4) never
+  stops it either: the slug cuts the piece along its line at once (crack hold
+  or not, no wear) and flies on; the new pieces join its victim list, so it
+  never re-hits its own halves (owner 2026-11-30: "the second one should
+  split the split"; it replaces 2026-11-14 "the slug ignores debris"). A
+  piece too small to cut, or a rock piece, is flown through unchanged.
+  Lock: `wreckSlugCut.test.ts`, `ProjectilePipeline.passThrough.test.ts`.
 - **Wire.** No new message: the `shell_end` tuple gets an optional 6th
   element `continues: 1`. `ShellEventHub.onEnd(…, continues)` queues a pooled
   pass-through hit and does NOT retire the shell, so re-tests, keyframes and

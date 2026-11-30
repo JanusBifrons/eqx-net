@@ -120,7 +120,12 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
   'battle-subcaps': 'fighter',
   'battle-mixed': 'battleship',
   'battle-railguns': 'battleship-rail',
+  'battle-railguns-close': 'battleship-rail',
 };
+
+/** Test rooms that start INSIDE weapons range (no fly-in): the fight is on
+ *  at once. Every other battle starts apart. */
+export const BATTLE_STARTS_IN_RANGE: ReadonlySet<BattleSectorKey> = new Set<BattleSectorKey>(['battle-railguns-close']);
 
 /** Every battle room, by sector key (= room name). Distances: the battleship's
  *  guns reach ~38.7 km, a destroyer's ~16.6 km, a sub-cap's ~1.4-1.8 km. */
@@ -150,6 +155,13 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
   'battle-railguns': battleOpts('battle-railguns', 44_000,
     [cap('battleship-rail'), cap('destroyer'), cap('battleship-rail'), cap('destroyer')],
     [cap('battleship'), cap('battlecruiser'), cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('destroyer')]),
+  // Railgun test bed (owner 2026-11-30, testing railgun re-cuts): three rail
+  // battleships already inside railgun reach (~38.7 km) of a cruiser and
+  // destroyer line, 20 km off, so the first slugs fly at once and the wrecks
+  // sit in front of the next ones.
+  'battle-railguns-close': battleOpts('battle-railguns-close', 20_000,
+    [cap('battleship-rail'), cap('battleship-rail')],
+    [cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('light-cruiser'), cap('destroyer')]),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */
