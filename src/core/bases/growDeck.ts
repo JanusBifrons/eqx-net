@@ -97,8 +97,8 @@ export function deckHexesPerPlate(opts: GrowBaseOptions): number {
  *  so the hexes a plate leaves empty are spread round it. */
 const RING_ORDER = [0, 2, 4, 1, 3, 5] as const;
 /** Anchors whose solid parts fill their whole plate (the Capital's ring
- *  fortress): no building or road takes any of the plate's seven hexes. */
-const PLATE_FILLING_ANCHORS: ReadonlySet<string> = new Set(['capital']);
+ *  fortress, the Large Teleporter's plate chamber): no building or road takes any of the plate's seven hexes. */
+const PLATE_FILLING_ANCHORS: ReadonlySet<string> = new Set(['capital', 'teleporter_large']);
 
 const snap: DeckSnap = { x: 0, y: 0, q: 0, r: 0, rhombus: -1, rot: -1, slot: 'hex' };
 const pt: HexPoint = { x: 0, y: 0 };
@@ -163,10 +163,13 @@ export class DeckLayout {
    *  linked to every laid neighbour's anchor. An anchor whose parts fill the
    *  plate (`PLATE_FILLING_ANCHORS`) leaves none of its hexes free. Returns
    *  false (nothing left) when refused. */
-  layPlate(i: number, j: number, kind: GrownPlacement['kind'] = 'connector'): boolean {
+  layPlate(i: number, j: number, kind: GrownPlacement['kind'] = 'connector', link?: string, rotDeg?: number): boolean {
     plateCentreWorldInto(i, j, pt);
-    snapPlacementToDeck(kind, pt.x, pt.y, snap);
-    const a = this.B.tryPlace({ kind, x: snap.x, y: snap.y });
+    snapPlacementToDeck(kind, pt.x, pt.y, snap, rotDeg);
+    const p: GrownPlacement = { kind, x: snap.x, y: snap.y };
+    if (snap.rot !== 0) p.rot = snap.rot;
+    if (link !== undefined) p.link = link;
+    const a = this.B.tryPlace(p);
     if (a < 0) return false;
     let linked = this.laid.length === 0;
     for (const d of PLATE_DIRS) {
@@ -193,6 +196,23 @@ export class DeckLayout {
       if (this.laid.some((l) => l.i === p.i && l.j === p.j)) continue;
       if (skip?.(p.i, p.j) === true) continue;
       if (this.layPlate(p.i, p.j)) return true;
+    }
+    return false;
+  }
+
+  /** A plate-anchor building (`w`, the Large Teleporter: teleporter roles
+   *  R4) laying a fresh plate of its own: the nearest unlaid plate in
+   *  `PLATE_ORDER` that borders the deck and takes it, turned so its doorway
+   *  axis points away from the origin where it can. Does not advance the
+   *  connectors' `layNext` cursor (a plate it is refused stays open to them). */
+  layAnchorPlate(w: Want): boolean {
+    for (const p of PLATE_ORDER) {
+      if (this.laid.length >= DECK_MAX_PLATES) return false;
+      if (this.laid.some((l) => l.i === p.i && l.j === p.j)) continue;
+      if (!this.laid.some((l) => PLATE_DIRS.some((d) => l.i === p.i + d.i && l.j === p.j + d.j))) continue;
+      plateCentreWorldInto(p.i, p.j, pt);
+      orderTurns(true, pt.x, pt.y);
+      for (const t of turnOrder) if (this.layPlate(p.i, p.j, w.kind, w.link, t)) return true;
     }
     return false;
   }
@@ -354,6 +374,9 @@ function layDeckOnce(wants: readonly Want[], hexesPerPlate: number, guns: readon
     // plate never will, so it is left out rather than laying plate after plate.
     if (L.place(w, 0) < 0 && L.layNext()) L.place(w, L.laid.length - 1);
   }
+  // Plate buildings (a transit hub's Large Teleporter, teleporter roles R4)
+  // lay a plate of their own at the deck's edge, inside any fence.
+  for (const w of wants) if (w.kind === 'teleporter_large') L.layAnchorPlate(w);
   if (guns === null) return pass(null);
   // The plates the reserved roads run over (the earlier layout laid them).
   L.layPlatesUnder(reserved);

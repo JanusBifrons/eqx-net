@@ -339,8 +339,8 @@ export class TeleporterSubsystem {
         this.alienTimetable(rec, nowMs);
         continue;
       }
-      // v4 H — an NPC transit teleporter finds its partner by link id.
-      // R3/R4: not reach-checked yet (does not go through `pair()`).
+      // v4 H — an NPC transit teleporter finds its partner by link id
+      // (`findLinkTwin` applies the reach rule, teleporter roles R4).
       if (rec.npcLink !== undefined && rec.tpPartner === undefined) {
         const twin = this.h.findLinkTwin?.(rec) ?? null;
         if (twin === null) continue;
