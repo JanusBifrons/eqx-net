@@ -745,6 +745,30 @@ shield carrier for parked hulls. Commands go
 through `fleet/fleetCommands.ts`, whose network senders are plugged in at boot
 by `fleet/installFleetCommandSenders.ts`.
 
+### The intent readout (Command view, top centre)
+
+Ship intent S4 (owner-approved plan 2026-11-30). With own ships selected in
+Command, `components/IntentReadout.tsx` shows an `EqxPrompt` in the
+`top-center-prompt` Slot. Its words are built by the pure
+`fleet/intentReadout.ts`:
+
+- **COURSE**: "MOVING · 9.4 km" with a move order, "CLOSING TO RANGE" while
+  chasing its Target, "HOLDING RANGE" while attacking, else the activity.
+- **GUNS**: a verb, the Target, and when the guns are not firing, why. The why
+  is the server's fire-hold code for the group nearest to firing
+  (`FIRE_HOLD_REASONS`, recorded where the real gate refused, #15); it is never
+  worked out again on the client. Reload and lock timers are the sent seconds
+  counted down on game time (`fleetGroupSecsNow`, against the clock the
+  status handler hands `fleetStatus.ts` through `setFleetStatusClock`, #20).
+- **Pips**: one per weapon group (the kind's slot name), only when a ship has
+  two or more groups, coloured by that group's own state with its timer.
+
+Several ships show a summary first ("3 SHIPS · 2 FIRING · 1 RELOADING 12 s ▸");
+a tap steps through the ships one at a time and wraps. The readout re-reads
+the status rows and the mirror at 4 Hz (`INTENT_READOUT_TICK_MS`), never per
+frame. The hull you fly has no fleet row, so selecting only it shows nothing:
+its own HUD reports it.
+
 ### Fleet locks and Target lines (Command view)
 
 Fleet ships report their locks (owner decision 2026-11-28). Since ship
@@ -811,6 +835,13 @@ seen, so the owner sees why the line ended.
   keeps it for the whole fade, even after the server stops sending. A new
   Target ends it. The line fades `0.9·(1−t)`; the cross holds, then fades
   in its last half.
+- **Held while still drawn:** the server notes the Target gone about the
+  display delay (~1.2 s) before this client stops drawing it, so a stamped
+  fade was mostly over while the foe still looked alive. `FleetTargetMarks`
+  remembers each ship's last line target; if that Target still resolves (the
+  drawn pose) when the mark arrives, the mark is HELD: the line stays to the
+  Target, no cross. The full fade starts the frame it leaves the screen, or
+  after `TARGET_LOST_HOLD_MAX_MS` (3 s) at the latest.
 - Locks: `fleetStatusMessages.test.ts` "slot (16)", `FleetStatusStream.test.ts`
   "target-gone slot (16)", `fleetOverlayModel.test.ts` "gone-Target mark",
   `FleetOverlay.targets.test.ts`.

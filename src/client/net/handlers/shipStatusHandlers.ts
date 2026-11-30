@@ -10,6 +10,7 @@ import { ServerMessageSchemas } from '@shared-types/messages';
 import { useUIStore } from '../../state/store';
 import { applySelectionStats } from '../selectionStats.js';
 import { ingestFleetStatus } from '../../fleet/fleetStatusIngest.js';
+import { setFleetStatusClock } from '../../fleet/fleetStatus.js';
 
 /** What the ship-status handlers touch: the mirror (local ids + the level-up queue). */
 export interface ShipStatusHandlerCtx {
@@ -20,6 +21,8 @@ export interface ShipStatusHandlerCtx {
 
 export function registerShipStatusHandlers(room: Room, ctx: ShipStatusHandlerCtx): void {
   const mirror = ctx.mirror;
+  // The intent readout counts the group timers down on this clock (ship intent S4).
+  setFleetStatusClock(() => ctx.gameNow());
 
   /**
    * Phase 4 WS-B1 — a ship instance just levelled up. The PUBLIC badge for ALL

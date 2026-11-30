@@ -62,6 +62,7 @@ import { captureDeviceInfo } from './debug/deviceInfo';
 import { useMountLog } from './debug/useMountLog';
 import { useWarpOrchestration } from './useWarpOrchestration';
 import { WarpStatusChip } from './components/WarpPicker';
+import { IntentReadout } from './components/IntentReadout';
 import { PlacementFenceHint } from './components/PlacementFenceHint';
 import { PlacementLinkHint } from './components/PlacementLinkHint';
 import { TeleportWarning } from './components/TeleportWarning';
@@ -949,6 +950,8 @@ function GameSurface({
       <Slot anchor="top-center-prompt" order={3}><TeleportWarning /></Slot>
       <Slot anchor="top-center" order={3}><DisabledIndicator /></Slot>
       <Slot anchor="top-center-prompt" order={3}><WarpStatusChip /></Slot>
+      {/* Ship intent S4: Course + Guns for your selected ships in Command. */}
+      <Slot anchor="top-center-prompt" order={4}><IntentReadout /></Slot>
       {/* The Command speed telegraph rides the Orders panel (panels/OrdersPanel.tsx),
        *  never a slot over the map (a bar there swallowed move orders). */}
       {/* Living World P2 — trade toasts (escort prompt when red). */}

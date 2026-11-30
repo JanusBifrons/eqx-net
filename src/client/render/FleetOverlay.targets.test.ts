@@ -10,7 +10,7 @@ import type { FleetOverlayShip, RenderMirror } from '@core/contracts/IRenderer';
 import { FleetOverlay, type OrderFlash } from './FleetOverlay.js';
 import {
   MAX_TARGET_SEGMENTS, TARGET_DASH_PX, TARGET_END_TRIM_PX, TARGET_GAP_PX, TARGET_LINE_COLOUR,
-  TARGET_LINE_WIDTH, TARGET_LOST_COLOUR, TARGET_LOST_FADE_MS,
+  TARGET_LINE_WIDTH, TARGET_LOST_COLOUR, TARGET_LOST_FADE_MS, TARGET_LOST_HOLD_MAX_MS,
 } from './fleetTargetLines.js';
 
 vi.mock('pixi.js', () => {
@@ -75,7 +75,7 @@ describe('FleetOverlay Target lines', () => {
 
   it('firing: one solid 2 px red line, trimmed at both ends, plus an arrowhead at the Target', () => {
     const g = run(model(ship('hull-1', { targetId: 'enemy', targetFiring: true })), true, ['hull-1']);
-    expect(ov.lastTargetLines).toEqual({ firingLines: 1, waitingLines: 0, lostMarks: 0, segments: 2 });
+    expect(ov.lastTargetLines).toEqual({ firingLines: 1, waitingLines: 0, lostMarks: 0, heldLines: 0, segments: 2 });
     expect(g.moveTo).toHaveBeenCalledWith(TARGET_END_TRIM_PX, 0);
     const tip = 200 - TARGET_END_TRIM_PX;
     // The shaft and the arrowhead's first stroke both end at the tip.
@@ -92,7 +92,7 @@ describe('FleetOverlay Target lines', () => {
     ), true, ['hull-1', 'hull-2']);
     const span = 400 - 2 * TARGET_END_TRIM_PX;
     const dashes = Math.ceil(span / (TARGET_DASH_PX + TARGET_GAP_PX));
-    expect(ov.lastTargetLines).toEqual({ firingLines: 1, waitingLines: 1, lostMarks: 0, segments: 2 + dashes });
+    expect(ov.lastTargetLines).toEqual({ firingLines: 1, waitingLines: 1, lostMarks: 0, heldLines: 0, segments: 2 + dashes });
     const [solid, dashed] = g.stroke.mock.calls.map((c) => c[0] as Stroke);
     expect(dashed!.alpha).toBeLessThan(solid!.alpha);
   });
@@ -124,6 +124,49 @@ describe('FleetOverlay Target lines', () => {
     // ...then it is gone.
     run(model(ship('hull-1')), true, ['hull-1'], 1000 + TARGET_LOST_FADE_MS);
     expect(ov.lastTargetLines.lostMarks).toBe(0);
+  });
+
+  // Ship intent S3 stills review (2026-11-30): the server notes the Target
+  // gone ~1.2 s before this client stops drawing it, so the 2 s cross faded
+  // while the foe still looked alive. The mark waits for the foe to leave
+  // the screen (capped), keeping the line to it meanwhile.
+  it('a gone Target still drawn here holds the line, and the cross starts when it leaves the screen', () => {
+    const upd = (mir: RenderMirror, orders: Map<string, FleetOverlayShip>, now: number): G => {
+      ov.update(mir, new Set(['hull-1']), null, noFlash(), now, identity, null, orders, null, null, true);
+      return gfxOf(ov);
+    };
+    upd(m, model(ship('hull-1', { targetId: 'enemy', targetFiring: true })), 1000);
+    const gone = model(ship('hull-1', { lostX: 200, lostY: 0, lostAgeSecs: 0.4 }));
+    // The server says gone; 'enemy' is still in the mirror: no cross yet, the line stays.
+    upd(m, gone, 1100);
+    expect(ov.lastTargetLines.lostMarks).toBe(0);
+    expect(ov.lastTargetLines.heldLines).toBe(1);
+    upd(m, gone, 2300);
+    expect(ov.lastTargetLines.lostMarks).toBe(0);
+    // It leaves the mirror: the full fade starts NOW (cross at full strength).
+    const after = mirrorWith().ships;
+    after.delete('enemy');
+    const m2 = { ...m, ships: after } as unknown as RenderMirror;
+    const g = upd(m2, gone, 2400);
+    expect(ov.lastTargetLines.lostMarks).toBe(1);
+    expect({ ...(g.stroke.mock.calls.at(-1)![0] as Stroke) }).toMatchObject({ color: TARGET_LOST_COLOUR, alpha: 1 });
+    upd(m2, model(ship('hull-1')), 2400 + TARGET_LOST_FADE_MS * 0.9);
+    expect(ov.lastTargetLines.lostMarks).toBe(1);
+    upd(m2, model(ship('hull-1')), 2400 + TARGET_LOST_FADE_MS);
+    expect(ov.lastTargetLines.lostMarks).toBe(0);
+  });
+
+  it('a held mark starts its fade anyway after TARGET_LOST_HOLD_MAX_MS', () => {
+    const upd = (orders: Map<string, FleetOverlayShip>, now: number): void => {
+      ov.update(m, new Set(['hull-1']), null, noFlash(), now, identity, null, orders, null, null, true);
+    };
+    upd(model(ship('hull-1', { targetId: 'enemy' })), 1000);
+    const gone = model(ship('hull-1', { lostX: 200, lostY: 0, lostAgeSecs: 0 }));
+    upd(gone, 1100);
+    expect(ov.lastTargetLines.heldLines).toBe(1);
+    upd(gone, 1100 + TARGET_LOST_HOLD_MAX_MS);
+    expect(ov.lastTargetLines.heldLines).toBe(0);
+    expect(ov.lastTargetLines.lostMarks).toBe(1);
   });
 
   it('the mark starts at its sent age, and a new Target ends it', () => {
