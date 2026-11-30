@@ -29,13 +29,14 @@ export const FleetSpeedSchema = z.number().finite().min(0).max(1);
 
 /** Client → server: a one-off order (`FleetOrder`) for the given owned ships.
  *  `move` needs finite `x`,`y` (optional `speed`, `shape`); `attack` and `salvage` need `targetId`;
+ *  `stop` drops the Course and `clear` the Target (ship intent S1), each leaving the other;
  *  `speed` (needs `speed`) re-paces the ships' running Move orders: 0 halts
  *  them in place, keeping the destination. Strict. */
 export const FleetOrderSchema = z
   .object({
     type: z.literal('fleet_order'),
     shipIds: FleetShipIdsSchema,
-    kind: z.enum(['move', 'attack', 'stop', 'speed', 'salvage']),
+    kind: z.enum(['move', 'attack', 'stop', 'speed', 'salvage', 'clear']),
     x: FiniteSchema.optional(),
     y: FiniteSchema.optional(),
     targetId: z.string().min(1).max(64).optional(),

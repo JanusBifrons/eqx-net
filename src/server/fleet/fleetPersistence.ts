@@ -6,8 +6,9 @@
  * MODE with its data (guard post / patrol route / escort id / retreat point),
  * the STANCE, and SQUAD membership (`squads[]`: id, owner, leader, members,
  * squad mode, formation `shape`: formations F2b; absent or unknown = the
- * default, so an older save loads as a wedge). Direct orders (move / attack) are NOT persisted: an
- * order is a one-off the owner gave at a moment that has passed.
+ * default, so an older save loads as a wedge). The Course (move / stop / salvage) and the Target
+ * (attack) are NOT persisted: each is a one-off the owner gave at a moment that has passed, and an
+ * entity id does not survive a restart (a saved Target could name an unrelated new entity).
  *
  * Every field is OPTIONAL in the snapshot (additive, no schema-version bump):
  * a snapshot written before slice 9 hydrates with default orders. Hydrate

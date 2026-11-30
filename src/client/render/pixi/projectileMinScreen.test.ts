@@ -17,7 +17,7 @@ import type { ProjectileRenderState, RenderMirror } from '@core/contracts/IRende
 import type { ArtHandle, ArtService } from '../art/ArtService.js';
 import { FxProjectiles } from '../art/fx/FxWeapons.js';
 import { updateProjectileSprites } from './projectileSpriteUpdater.js';
-import { PROJECTILE_MIN_SCREEN_PX, PROJECTILE_MIN_SCREEN_WIDTH_PX } from '../incoming/incomingFire.js';
+import { PROJECTILE_MIN_SCREEN_PX, PROJECTILE_MIN_SCREEN_WIDTH_PX, SHELL_MIN_SCREEN_PX, shellMinScreenPx } from '../incoming/incomingFire.js';
 import { BeamSpritePool, type BeamView } from '../BeamSpritePool.js';
 import { BEAM_MIN_SCREEN_PX, LIVE_BEAM_STYLE, REMOTE_BEAM_STYLE } from '../beamStyles.js';
 
@@ -32,7 +32,8 @@ function fakeArt(): ArtService {
 }
 
 function mirrorWith(weaponId: string): RenderMirror {
-  const p: ProjectileRenderState = { x: 0, y: 0, vx: 900, vy: 0, ownerId: 'swarm-1', weaponId };
+  // `flown` well past any streak, so a shell is drawn at its full length.
+  const p: ProjectileRenderState = { x: 0, y: 0, vx: 900, vy: 0, ownerId: 'swarm-1', weaponId, flown: 1e9 };
   return { projectiles: new Map([['p', p]]) } as unknown as RenderMirror;
 }
 
@@ -94,4 +95,37 @@ describe('plain beams keep a minimum on-screen width at capital zoom', () => {
       expect(pool.coreAt(0)!.width).toBe(style.width);
     });
   }
+});
+
+/**
+ * Owner play test 2026-11-30 (battle-capitals): "All capital shells should be
+ * visible at full scale … somewhat distinguished by calibre". Every shell gets
+ * its calibre's floor, whoever fired it; the streak keeps its 10:1 shape.
+ */
+describe('far naval shells keep a minimum on-screen size by calibre', () => {
+  const CALIBRES = [['naval_s', 3], ['naval_m', 4], ['naval_l', 5], ['naval_xl', 6], ['naval_xxl', 6], ['naval_siege', 6]] as const;
+  for (const [id, px] of CALIBRES) {
+    it(`${id} is at least ${px} × ${px * 10} px at capital zoom (fx) and ${px} px across (classic)`, () => {
+      expect(shellMinScreenPx(id)).toBe(px);
+      const [head] = fxSprites(id, CAPITAL_ZOOM);
+      expect(head!.scale.y * CAPITAL_ZOOM).toBeCloseTo(px, 6);
+      expect(head!.scale.x * CAPITAL_ZOOM).toBeCloseTo(px * 10, 6);
+      const dot = run(id, CAPITAL_ZOOM, null).projectileSprites.get('p')!;
+      expect(8 * dot.scale.x * CAPITAL_ZOOM).toBeCloseTo(px, 6);
+    });
+  }
+
+  it('bigger calibres are drawn bigger far out', () => {
+    const w = CALIBRES.map(([id]) => fxSprites(id, CAPITAL_ZOOM)[0]!.scale.y);
+    for (let i = 1; i < w.length; i++) expect(w[i]!).toBeGreaterThanOrEqual(w[i - 1]! - 1e-9);
+    expect(w[3]!).toBeGreaterThan(w[0]!);
+  });
+
+  it('the railgun slug keeps the base floor', () => {
+    expect(shellMinScreenPx('railgun')).toBe(SHELL_MIN_SCREEN_PX);
+  });
+
+  it('close in, a shell is drawn at its true size', () => {
+    expect(fxSprites('naval_xl', 1)[0]!.scale.x).toBeCloseTo(fxSprites('naval_xl', 2)[0]!.scale.x, 9);
+  });
 });

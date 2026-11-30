@@ -4,7 +4,8 @@
  * left strip draws), so every order still goes through
  * `resolveFleetCommands` / the map pick exactly as the strip sends it.
  *
- * Owner-approved set: Stance, Attack, Move / More, Patrol, Stop.
+ * Owner-approved set: Stance, Attack, Move / More, Patrol, Stop. While a ship
+ * has a Target, Clear takes Patrol's cell (Patrol stays behind More) so More fits.
  * - Move: the builder's `move` button (arms the one-point move pick); the main
  *   action, thumb-nearest, lit while armed.
  * - Attack: the builder's Order fly-out picking Hunt (the order that attacks
@@ -73,7 +74,7 @@ function choiceHexes(
 /** The fleet builder's actions the do-hexes carry (Order -> Attack / Patrol /
  *  More, Move, Stance, Stop): the left strip leaves them out while these
  *  hexes draw (`LeftStripHost`). */
-export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop']);
+export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop', 'clear']);
 
 /** The leftovers with the Formation fly-out turned into one hex that opens
  *  the `formation` sub-set (its icon the current shape), not a tap-to-cycle
@@ -93,6 +94,7 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
   const stance = flyout(actions, 'stance');
   const move = button(actions, 'move');
   const stop = button(actions, 'stop');
+  const clear = button(actions, 'clear');
   if (opts.sub === 'stance' && stance !== null) return choiceHexes('stance', 'Stance', stance, opts.setSub);
   const formation = flyout(actions, 'formation');
   if (opts.sub === 'formation' && formation !== null) {
@@ -122,6 +124,12 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
       tone: 'neutral', onPress: stop.onPress,
     });
   }
+  if (clear !== null) {
+    out.push({
+      key: 'clear', testId: 'do-hex-clear', icon: <EqxIcon name={clear.icon} />, word: 'Clear', tooltip: clear.tooltip,
+      tone: 'neutral', onPress: clear.onPress,
+    });
+  }
   if (stance !== null) {
     const current = stance.options.find((o) => o.id === stance.value);
     out.push({
@@ -129,7 +137,9 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
       tooltip: stance.tooltip, tone: 'neutral', onPress: () => opts.setSub('stance'),
     });
   }
-  if (order !== null && order.options.some((o) => o.id === 'patrol')) {
+  // Clear (a ship has a Target) takes Patrol's cell so More still fits the
+  // honeycomb (DO_HEX_MAX); Patrol stays in the Orders panel behind More.
+  if (clear === null && order !== null && order.options.some((o) => o.id === 'patrol')) {
     out.push({
       key: 'patrol', testId: 'do-hex-patrol', icon: <EqxIcon name="patrol" />, word: 'Patrol',
       tooltip: 'Patrol: tap points for a route', tone: 'patrol', lit: order.value === 'patrol',

@@ -233,6 +233,7 @@ export class FleetCommandSubsystem {
    * Loose ships only: they form up and fly as a TEMPORARY squad (`formTemp`).
    */
   applyOrder(callerId: string, shipIds: readonly string[], order: FleetOrder): readonly string[] {
+    if (order.kind === 'attack') return this.setTarget(callerId, shipIds, order.targetId, order);
     const n = this.collect(callerId, shipIds);
     this.dissolveTempsOf(n);
     this.classifySquads(n);
@@ -254,6 +255,15 @@ export class FleetCommandSubsystem {
       this.hooks.orderIssued?.(movers[i]!.id, order);
     }
     movers.length = 0;
+    return this.accepted;
+  }
+
+  /** Ship intent S1: every owned ship in `shipIds` (a squad's members too) takes `targetId`
+   *  as its Target beside its Course (a moving ship keeps moving); null (Clear) drops it. */
+  setTarget(callerId: string, shipIds: readonly string[], targetId: string | null, order?: FleetOrder): readonly string[] {
+    const n = this.collect(callerId, shipIds);
+    for (let i = 0; i < n; i++) this.byId.get(this.accepted[i]!)!.orders.target = targetId;
+    if (order !== undefined) for (let i = 0; i < n; i++) this.hooks.orderIssued?.(this.accepted[i]!, order);
     return this.accepted;
   }
 

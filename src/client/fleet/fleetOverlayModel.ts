@@ -20,8 +20,9 @@ export function overlayShipFor(id: string, row: FleetStatusRow): FleetOverlayShi
     s.destX = row.orderX;
     s.destY = row.orderY;
   }
-  if (row.orderKind === 'attack' && row.targetId !== null) s.targetId = row.targetId;
-  const escort = row.escortId ?? (row.mode === 'escort' && row.targetId !== null ? row.targetId : undefined);
+  // The Target is its own slot (ship intent S1): drawn whatever the Course.
+  if (row.targetId !== null) s.targetId = row.targetId;
+  const escort = row.escortId;
   if (escort !== undefined && row.orderKind === undefined) s.escortId = escort;
   if (row.route !== undefined && row.route.length > 0 && row.orderKind === undefined) {
     s.route = row.route.map((p) => [p[0], p[1]] as [number, number]);

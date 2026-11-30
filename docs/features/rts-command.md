@@ -121,8 +121,12 @@ then ✓ (or Enter, or a right-click); undo drops the last point. For an escort,
 click the ship to escort. For a retreat, click the point, or press ✓ to go
 back to the post. ✕ or Escape cancels.
 
-An order (move, attack, stop) is a one-off on top of the mode. When the order
-is done, the ship goes back to its mode from where it is now.
+A ship holds two orders side by side: a **course** (move, stop) and a
+**target** (attack). Attacking a ship does not stop a moving ship: it flies on
+and fights the target on the way. Stop ends the course and keeps the target;
+**Clear** (shown while a selected ship has a target) drops the target and keeps
+the course. When the target dies, the stance decides what the ship fights next.
+When the course is done, the ship goes back to its mode from where it is now.
 
 ### Stances: when a ship opens fire
 

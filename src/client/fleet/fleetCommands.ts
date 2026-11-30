@@ -15,6 +15,8 @@ export interface FleetCommands {
   setMode(ids: readonly string[], mode: FleetMode, data?: SetModeParams): void;
   setStance(ids: readonly string[], stance: FleetStance): void;
   stop(ids: readonly string[]): void;
+  /** Clear (ship intent S1): drop the Target; the Course flies on. */
+  clearTarget(ids: readonly string[]): void;
   /** Command speed (the speed telegraph): re-pace the running Moves of
    *  `ids` to `fraction` of each ship's top speed (0 = halt in place). */
   setSpeed(ids: readonly string[], fraction: number): void;
@@ -33,6 +35,7 @@ const DEFAULTS: FleetCommands = {
   setMode: noop,
   setStance: noop,
   stop: noop,
+  clearTarget: noop,
   setSpeed: noop,
   salvage: noop,
   formSquad: noop,

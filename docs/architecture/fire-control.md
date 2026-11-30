@@ -573,6 +573,40 @@ Locks: `tests/integration/sectorRoom/lockAiFlownHull.test.ts`,
   sends `lock_cancel`. Reach is the group's fire reach `fcGroupReach` (locks reach the ship's longest gun, `shipLockRange`). See
   [contacts-overview.md](../features/contacts-overview.md).
 
+### Why a group holds fire (fire-hold reasons)
+
+Every refusal of the player fire gate (`PlayerFireResolver.fireCore`, which AI
+pilots' owned hulls go through too) records WHY, per shooter and weapon group,
+in `PlayerFireResolver.fireHolds` (`server/rooms/fireHoldLedger.ts`, a lazy map
+mutated in place, #14). The reasons are one append-only list,
+`shared-types/fireHold.ts` (`FIRE_HOLD_REASONS`), in gate order:
+
+| Reason | Where it is decided |
+|---|---|
+| `no_guns` | the group has no mounts |
+| `no_lock` | `fireAllowed` false: no LOCKED target (#19) |
+| `out_of_reach` / `off_bearing` | `FireControlLocks.mountFireHold`: the gate is still `mountFiresOn` (#15); `mountInReach` only names which half refused |
+| `line_blocked` | a held beam/railgun line (`BlockedLineHold`) |
+| `friendly_in_line` | an AI-flown hull's `hullLineBlocked` (`LineOfFireGate`) |
+| `reloading` | the group or per-mount reload; `readyTick` is the server tick it is ready |
+| `no_energy` | the shot costs more energy than the ship has |
+| `firing` | the shot went out |
+
+When no mount bears, the group's reason is the mount nearest to firing (the
+mount codes rise toward `firing`; the per-mount pass is
+`server/rooms/fireBearMask.ts`). `mountBearsOnLock` is `mountFireHold === firing`.
+
+**Playtest trace.** `FireHoldTrace` (`server/fleet/fireHoldTrace.ts`) runs on the
+fleet status timer (~2.5 Hz, off the physics tick) for every AI-flown ship: per
+lock group it pairs the ledger's reason with the group's best live lock stage
+(-1 none, 1 locking, 2 locked; released locks skipped) and logs a `fire_hold`
+server event (`/dev/events`, bucket `combat`) only when that pair changes:
+`{ship, group, reason, lockStage, target, readyInTicks}`. An answer older than
+`FIRE_HOLD_STALE_TICKS` (60 ticks, 1 s) reads `not_trying`: nothing pulled the
+trigger (no locked target, or the pilot holds fire). Locks:
+`PlayerFireResolver.turretReload.test.ts` ("records why a group holds fire"),
+`fireControlLocks.fireHold.test.ts`, `fireHoldTrace.test.ts`.
+
 ## Tests
 
 - Unit: `lockTime.test.ts`, `LockSubsystem.test.ts` (held/drain/resume, arc-aware

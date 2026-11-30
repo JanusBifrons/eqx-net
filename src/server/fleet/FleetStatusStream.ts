@@ -7,7 +7,9 @@
  * destination, the patrol route, the escort target and shield %, as compact
  * tuples (`shared-types/messages/fleetStatusMessages`), and what each ship
  * is locking / has locked (its fire-control lock groups, `lockGroups`;
- * Command view draws a line to each). Hull % is not sent
+ * Command view draws a line to each) and, per weapon group, its lock time
+ * left, why it holds fire and its reload left (`groupIntent`, ship intent
+ * S2b, `fleetGroupsSlot`). Hull % is not sent
  * (every client reads room-state `ShipState.health`); morale is not reported.
  *
  * Why a per-owner message, not a snapshot field (root invariant #16): the
@@ -22,6 +24,7 @@
  * tolerated: it is bounded by the owner's fleet and runs at 2 Hz.
  */
 import type { FleetCommandSubsystem, FleetShipStatus } from './FleetCommandSubsystem.js';
+import { fleetGroupsSlot, type FleetGroupsSlotDeps } from './fleetGroupsSlot.js';
 import {
   FLEET_STATUS_ACTIVITIES,
   FLEET_STATUS_MODES,
@@ -51,6 +54,12 @@ export interface FleetStatusStreamDeps {
    *  fleet names the ship the owner flies by shipInstanceId, the client by
    *  playerId). Absent ⇒ ids go out as-is. */
   wireShipId?(ownerId: string, id: string): string;
+  /** Ship intent S0: trace why `shipId`'s groups are or aren't firing
+   *  (`FireHoldTrace`), once per send. Absent ⇒ no trace. */
+  traceFireHolds?(shipId: string): void;
+  /** Ship intent S2b: per-group lock time / fire hold / reload (slot 15).
+   *  Absent ⇒ slot 15 not sent. Groups come from `lockGroups`. */
+  groupIntent?: FleetGroupsSlotDeps;
 }
 
 export class FleetStatusStream {
@@ -97,6 +106,7 @@ export class FleetStatusStream {
   }
 
   private encode(r: FleetShipStatus, ownerId: string): FleetStatusTuple {
+    this.deps.traceFireHolds?.(r.id);
     const orders = this.deps.fleet.ordersOf(r.id);
     const order = r.order;
     let route: number[] | null = null;
@@ -125,10 +135,15 @@ export class FleetStatusStream {
     ];
     // Appended (index 13): the panel shows shield next to hull. Index 14:
     // the ship's locks (Command view lock marks); 13 goes as null to reach it.
-    const locks = fleetLocksSlot(this.deps.lockGroups?.(r.id), (id) => this.wire(ownerId, id)!);
+    // Index 15: per weapon group, lock time / fire hold / reload (ship intent S2b).
+    const lockGroups = this.deps.lockGroups?.(r.id);
+    const locks = fleetLocksSlot(lockGroups, (id) => this.wire(ownerId, id)!);
+    const groups = this.deps.groupIntent === undefined ? null : fleetGroupsSlot(r.id, lockGroups, this.deps.groupIntent);
     if (shield !== null) t.push(Math.max(0, Math.min(100, Math.round(shield))));
-    else if (locks !== null) t.push(null);
+    else if (locks !== null || groups !== null) t.push(null);
     if (locks !== null) t.push(locks);
+    else if (groups !== null) t.push(null);
+    if (groups !== null) t.push(groups);
     return t;
   }
 }

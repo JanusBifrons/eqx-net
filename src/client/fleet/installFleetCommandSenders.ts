@@ -8,6 +8,7 @@
 import { setFleetCommands } from './fleetCommands.js';
 import {
   sendDisbandSquad,
+  sendFleetClearTarget,
   sendFleetOrder,
   sendFleetSpeed,
   sendFormSquad,
@@ -23,6 +24,7 @@ export function installFleetCommandSenders(): void {
     },
     setStance: (ids, stance) => { sendSetStance([...ids], stance); },
     stop: (ids) => { sendFleetOrder([...ids], { kind: 'stop' }); },
+    clearTarget: (ids) => { sendFleetClearTarget([...ids]); },
     setSpeed: (ids, fraction) => { sendFleetSpeed([...ids], fraction); },
     salvage: (ids, targetId) => { sendFleetOrder([...ids], { kind: 'salvage', targetId }); },
     formSquad: (ids) => { sendFormSquad([...ids]); },
