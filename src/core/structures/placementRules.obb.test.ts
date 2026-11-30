@@ -4,7 +4,7 @@
  * refused). Quarter turns keep the old rule (placementRules.test.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { keepClearBox, placementRejection } from './placementRules.js';
+import { placementRejection } from './placementRules.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { structureFootprintHalf } from '../../shared-types/structureKinds/outline.js';
 import type { GridObstacle } from './Grid.js';
