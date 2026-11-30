@@ -25,8 +25,9 @@ import { depositRangeOf, nearStorage, takesHoverDeposit } from './storageReach.j
 import { fittedModuleIds, holdCapacityOf, intakeRequest, isOperationalStorage, isStorage, sig, stockOf } from './storageHolds.js';
 import { cloneHold, emptyHold, extractRequested, holdWeight, isHoldEmpty, mergeInto, transferInto, type CargoRequest } from '../../core/cargo/hold.js';
 import type { HoldRecord, HoldStore } from './HoldStore.js';
-import { applyStoragePayload, storagePayload, tradeSnapshotOf, tradeTransferOver, type ColdTradeRecord, type TradeNetworkSnapshot, type TradeTransferResult, type TradeTransferSpec } from './tradeNetwork.js';
+import { applyStoragePayload, padRowUid, storagePayload, tradeSnapshotOf, tradeTransferOver, type ColdPadEnd, type ColdTradeRecord, type TradeNetworkSnapshot, type TradeTransferResult, type TradeTransferSpec } from './tradeNetwork.js';
 import { isNpcOwner } from '../../shared-types/relations.js';
+import { isFreeTeleporterKind, isTeleporterKind } from '../../shared-types/teleport.js';
 import { isShieldEmitterKind } from '../../core/structures/gateGeometry.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
 
@@ -378,7 +379,7 @@ export class StorageService {
   // Loading, unloading and the swap are each ONE atomic group.
 
   private padUid(rec: StructureRecord): string | null {
-    return rec.uid === undefined ? null : `tppad:${rec.uid}`;
+    return rec.uid === undefined ? null : padRowUid(rec.uid);
   }
 
   /** Add a pad's row (or its delete when empty) to a group. */
@@ -482,6 +483,16 @@ export class StorageService {
     this.d.holdStore.commit(puts, deletes, this.persist() || other.persist());
   }
 
+  /** Cold sectors D4 — the jump to a pad in an unloaded sector: this pad's
+   *  load lands there (`ColdPadEnd.arrive`) and its old load comes back, in
+   *  ONE group. */
+  padSwapCold(a: StructureRecord, far: ColdPadEnd): void {
+    const r = far.arrive(a.padHold);
+    a.padHold = r.back;
+    this.padOp(a, r.puts, r.deletes);
+    this.d.holdStore.commit(r.puts, r.deletes, true);
+  }
+
   /** A teleporter left the world: its pad hold spills; the row is deleted. */
   takePadForSpill(rec: StructureRecord): Hold | null {
     const uid = this.padUid(rec);
@@ -543,7 +554,10 @@ export class StorageService {
       if (r.uid !== undefined && isOperationalStorage(r)) {
         nets.set(r.uid, this.network(r).flatMap((m) => (m.uid === undefined ? [] : [m.uid])));
       }
-      if (isStorage(r) || isNpcOwner(r.owner) || isShieldEmitterKind(r.kind) || r.kind === 'freight_dock') structures.push({ ...r });
+      // D4 — a cargo pad and the storage it unloads into: a jump can land there.
+      const pad = r.uid !== undefined && isTeleporterKind(r.kind) && !isFreeTeleporterKind(r.kind);
+      if (pad) nets.set(r.uid!, this.networkFor(r).flatMap((m) => (m.uid === undefined ? [] : [m.uid])));
+      if (pad || isStorage(r) || isNpcOwner(r.owner) || isShieldEmitterKind(r.kind) || r.kind === 'freight_dock') structures.push({ ...r });
     }
     return { structures, nets };
   }

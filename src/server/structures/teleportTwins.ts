@@ -10,6 +10,8 @@
  * 2026-11-29). A pad, gate or link builds its twin's sector only while a
  * player's ship is aboard (`shipsOnPad` counts active player ships); an
  * empty pad firing on a rule, or an alien gate on its timetable, never does.
+ * D4: such a cargo pad jumps its load to the far pad's stand-in instead
+ * (`TeleporterHooks.coldFind`).
  */
 import { ALIEN_GATE_OWNER } from '../../core/galaxy/alienGates.js';
 import { linkEnds } from '../../core/bases/transitNetwork.js';
