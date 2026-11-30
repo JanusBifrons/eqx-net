@@ -6,8 +6,8 @@
  * (`gateHitParts`); any other kind is its `structureParts` (S2b: its true
  * outline, or its option-B parts once live), each split convex at load. The
  * outline sits inside the old footprint box, so a plain kind can only lose
- * hits the box gave, never gain one (`structureHitParity.test.ts`). The
- * physics collider (`structureHullPoints`) is a separate later slice.
+ * hits the box gave, never gain one (`structureHitParity.test.ts`). A live
+ * B kind's physics collider is its parts too (`structureColliderPolygons`, S8b).
  */
 import { isStructureKindId, DEFAULT_STRUCTURE_KIND, STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE, structureFootprintHalf, structureParts } from '../../shared-types/structureKinds.js';
 import { convexParts } from '../geometry/shipHullDecomp.js';
@@ -73,7 +73,8 @@ export function structureShapeParts(kind: string | null | undefined): Parts {
  * `structureClientLeaf`) and the nav obstacle, one answer for all three (#15):
  * a gate, pad or the Shipyard is its `gateColliderPolygons`; a kind whose
  * option-B shape is live (`STRUCTURE_B_SHAPES_LIVE`: the Capital's ring
- * fortress) is its convex `structureShapeParts`, so its gates are open; null
+ * fortress, the S8b freight dock) is its convex `structureShapeParts`, so its
+ * gates are open and a ship parks on the dock's open apron; null
  * ⇒ the footprint hull (`structureHullPoints`). `mirror` flips local x (the
  * winding kept CCW). Spawn time only, never per tick.
  */

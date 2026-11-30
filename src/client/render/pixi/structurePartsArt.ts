@@ -15,6 +15,7 @@
  */
 import { getStructureKind, isStructureKindId, structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
+import { craneBayFor } from '../../../core/articulation/craneRig.js';
 import { artFramePx, scalePts, type PolyOp, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
 import type { StructureVisual, StructureVisualOpts } from './structureVisuals.js';
 import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
@@ -44,6 +45,15 @@ export interface PartBox { readonly x0: number; readonly y0: number; readonly x1
 export function structureArtCoreScale(kindId: string | null | undefined): number {
   if (kindId == null || !isStructureKindId(kindId) || !STRUCTURE_B_SHAPES_LIVE.has(kindId)) return 1;
   return STRUCTURE_B_SHAPES[kindId]?.coreScale ?? 1;
+}
+
+/** The scale a kind's rig view draws at. A rig authored on the core art (the
+ *  power fans, panels, lit cells) scales with it (`structureArtCoreScale`);
+ *  a crane bay's rig (structure shapes S8b: the freight dock's two arms) is
+ *  authored in the parts frame, true units, the server's reach and grip
+ *  frame, so it draws at 1. */
+export function structureRigScale(kindId: string | null | undefined): number {
+  return kindId != null && craneBayFor(kindId) !== null ? 1 : structureArtCoreScale(kindId);
 }
 
 const BOXES = new Map<StructureKindId, readonly PartBox[]>();
@@ -89,16 +99,17 @@ const PARTS_DRAWERS = new WeakSet<StyleDrawer>();
  * Wrap a kind's core drawer: while the kind's B parts are live, the core art
  * is drawn at the catalogue footprint and scaled by `coreScale` (polygons,
  * rects, lamps, livery slots and bands alike), then `drawParts` adds the
- * parts. `drawUnder` (optional) draws first, under the core (links the core
- * covers: the Solar's spine and arms), on the plain ctx; the core is fitted
- * to its catalogue art frame. While not live it is the core drawer, unchanged.
+ * parts. `drawUnder` (optional) draws first, under the core, on the plain
+ * ctx with the part boxes (the Solar's spine and arms; the freight dock's
+ * plinth and tubs, which fit their own frame); the core is fitted to its
+ * catalogue art frame. While not live it is the core drawer, unchanged.
  */
-export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer, drawUnder?: StyleDrawer): StyleDrawer {
+export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, drawParts: PartsDrawer, drawUnder?: PartsDrawer): StyleDrawer {
   const drawer: StyleDrawer = (c) => {
     if (!STRUCTURE_B_SHAPES_LIVE.has(kind)) { drawCore(c); return; }
     const s = structureArtCoreScale(kind);
     const fp = getStructureKind(kind).footprint;
-    drawUnder?.(c);
+    drawUnder?.(c, partBoxesPx(kind));
     const p0 = c.polys.length, s0 = c.sigils.length, b0 = c.bands.length, r0 = c.rects?.length ?? 0;
     const lit = c.lit;
     drawCore({ ...c, W: fp.w, H: fp.h, frame: artFramePx(kind, c.styleId), lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });

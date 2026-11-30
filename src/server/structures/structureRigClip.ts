@@ -16,7 +16,7 @@ import { createRigPose, evaluateRig, type PlayingClip } from '../../core/articul
 import { twoBoneIkSolve } from '../../core/articulation/ikAdapter.js';
 import { rigClipIndex } from '../../core/articulation/rig.js';
 import { craneGripPoint } from '../../core/articulation/craneGrip.js';
-import { craneBayFor, rigForStructureKind } from '../../core/articulation/rigCatalogue.js';
+import { craneArmNearest, craneBayFor, rigForStructureKind, type CraneArm } from '../../core/articulation/rigCatalogue.js';
 import { structureWorldToLocal } from '../../shared-types/structureKinds/geometry.js';
 import { encodeRigClip, encodeRigHold, STRUCTURE_DEFAULTS as SD } from '../../shared-types/structureStateWire.js';
 import type { StructureState } from '../rooms/schema/SectorState.js';
@@ -106,13 +106,23 @@ export function worldToRigHost(rec: StructureRecord, wx: number, wy: number): { 
   return structureWorldToLocal(wx, wy, rec.x, rec.y, Math.cos(a), Math.sin(a), rec.mirror, { x: 0, y: 0 });
 }
 
+/** The arm of `rec`'s crane bay nearest world (wx, wy) (`craneArmNearest`):
+ *  the one that serves a ship parked there (S8b: the freight dock has two).
+ *  Null for a kind with no crane bay. Once per crane start (allocates). */
+export function craneArmAt(rec: StructureRecord, wx: number, wy: number): CraneArm | null {
+  const bay = craneBayFor(rec.kind);
+  if (bay === null) return null;
+  const local = worldToRigHost(rec, wx, wy);
+  return craneArmNearest(bay, local.x, local.y);
+}
+
 /** The crane's target for a ship of `kindId` parked at world (wx, wy) heading
  *  `wAngle` on `rec`'s crane bay: its grip point on the hull edge facing the
- *  crane (`craneGripPoint`), in `rec`'s host frame. Never the ship's centre:
+ *  serving arm (`arm`, default the nearest; `craneGripPoint`), in `rec`'s host frame. Never the ship's centre:
  *  the clamp head is lifted over every hull and would hide a small one for the
  *  whole hold. A kind with no crane bay gets the centre (`worldToRigHost`). */
 export function craneGripTarget(
-  rec: StructureRecord, wx: number, wy: number, wAngle: number, kindId: string | null | undefined,
+  rec: StructureRecord, wx: number, wy: number, wAngle: number, kindId: string | null | undefined, arm?: CraneArm,
 ): { x: number; y: number } {
   const local = worldToRigHost(rec, wx, wy);
   const bay = craneBayFor(rec.kind);
@@ -120,7 +130,7 @@ export function craneGripTarget(
   // A heading in the host frame; a mirror flip turns heading φ into −φ
   // (nose (−sin φ, cos φ) with x negated).
   const la = wAngle - ((rec.rot ?? 0) * Math.PI) / 180;
-  return craneGripPoint(bay, local.x, local.y, rec.mirror === true ? -la : la, kindId, local);
+  return craneGripPoint(arm ?? craneArmNearest(bay, local.x, local.y), local.x, local.y, rec.mirror === true ? -la : la, kindId, local);
 }
 
 /**

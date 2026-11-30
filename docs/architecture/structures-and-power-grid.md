@@ -655,7 +655,8 @@ stalled mid-travel at level 0. `structures/derivedWalls.ts` derives fence walls
 (`isPadChamberKind`) reuse this door machinery without being a gate type (no
 gate access, no shield emitter): towers and wall boxes in `PAD_BOXES` /
 `padChamberWalls`, blast doors on the `tp-doors` / `tp-doors-large` rig
-(rest open), driven from the jump cycle by `padDoors.ts` (shut for CLOSING and
+(rest open; on the one-hex chamber each leaf is three telescoping sections,
+`hexDoorSectionCentre`, that stack in the 71 u wall stub), driven from the jump cycle by `padDoors.ts` (shut for CLOSING and
 SEALED; never saved). Story: [teleporters](../features/teleporters.md).
 
 **Persistence.** The sector snapshot saves an optional `doorPos` / `doorClip`
