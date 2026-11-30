@@ -181,6 +181,8 @@ export interface StructureRenderState {
     padWeight: number;
     /** T4 — toll, credits per 1000 charge (0 = free). */
     toll: number;
+    /** R5 — locking on to this far sector (`tpLockOn`; 0 = not waiting). */
+    lockOn: number;
   };
   /** Owning playerId. Drives the inspector's "is this mine?" check AND the
    *  same-owner filter on connection / placement-preview lines — a cross-owner

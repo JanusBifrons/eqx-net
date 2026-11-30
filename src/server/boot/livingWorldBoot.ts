@@ -141,6 +141,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     const cold = isSectorColdEnabled()
       ? sectorColdOptions<SectorRoom>({
         deals: () => world.economyStore?.allDeals() ?? [],
+        teleporting: (k) => getTeleportBroker().room(k)?.teleporters.holdsSectorAwake() ?? false,
         onCold: (sectorKey) => serverLogEvent('sector_cold', { sectorKey, live: sleepRooms.size }),
       })
       : undefined;

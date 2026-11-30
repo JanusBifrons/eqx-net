@@ -2595,7 +2595,7 @@ export class SectorRoom extends Room<SectorState> {
       startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(), everyRealMs: realTimeEvery,
       armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick())),
         armPatches(), realTimeEvery(SELECTION_STATS_INTERVAL_MS, guarded('selection-stats-tick', () => { this.selectionStats.tick(); this.fleetHooks.fleetStatus.tick(); })), ...(this.cutField ? [this.cutField.armStep()] : [])],
-      canSleep: () => this.sectorKey !== null && this.clients.length === 0,
+      canSleep: () => this.sectorKey !== null && this.clients.length === 0 && !this.teleporters.holdsSectorAwake(), // R5: a jump keeps both sectors awake
       gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
     this.sectorSleep.start();

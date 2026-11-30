@@ -17,6 +17,9 @@ export interface ListedSectorRoom {
   readonly teleportRoom: TeleportRoom;
   /** C10a — what trade needs once the room is gone (`ColdSectorRoom`). */
   coldTrade?(): ColdTradeRecord;
+  /** Sector sleep (SectorRoom): whether it sleeps now; wake it (false). */
+  isSectorAsleep?(): boolean;
+  setSectorAsleep?(asleep: boolean): boolean;
 }
 
 let _list: SectorRoomList<ListedSectorRoom> | null = null;

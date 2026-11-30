@@ -207,6 +207,7 @@ export const STRUCTURE_DEFAULTS = {
   ammoFill: 0,
   fuelFill: 0,
   stunFill: 0,
+  tpLockOn: 0,
 } as const;
 
 /**
@@ -465,6 +466,8 @@ export interface StructureStateView {
   /** S10 — shield emitters: the longest stun left on any of its walls, of
    *  `SHIELD_WALL_STUN_MS` (`encodeGaugeSteps`); 0 = not stunned. */
   stunFill?: number;
+  /** R5 — a cross-sector jump locking on (`encodeLockOn`; 0 = not waiting). */
+  tpLockOn?: number;
   connTo: { readonly length: number; at(i: number): number | undefined };
   /** 0d slice 6 — per `connTo` entry, the packed socket pair
    *  (`encodeConnSock`). Optional so a row without it reads as no sockets. */

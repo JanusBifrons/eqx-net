@@ -244,6 +244,9 @@ export class StructureState extends Schema {
   @type('uint8') ammoFill?: number;
   @type('uint8') fuelFill?: number;
   @type('uint8') stunFill?: number;
+  /** Teleporter roles R5 — a jump between sectors waiting for its far sector
+   *  (`encodeLockOn`, shared-types/teleportLock.ts; 0 = not waiting). Appended. */
+  @type('uint16') tpLockOn?: number;
 }
 
 /** A proximity mine (Mine Layer). Static, so room state carries it: the join

@@ -8,7 +8,8 @@
  * - it holds no ship at all: no pending-join hull, no lingering (parked or
  *   AI-flown) player hull. Those stay in their room, so their sector stays warm;
  * - no seat is reserved (a warp or reconnect on its way in);
- * - no player trade deal there is still running or scheduled.
+ * - no player trade deal there is still running or scheduled;
+ * - no teleporter jump is in flight there or to there (teleporter roles R5).
  *
  * A convoy never keeps one: its legs and its dock trade run on the cold
  * sector's stand-in (`ColdSectorRoom`, C10a). Inbound director bots already
@@ -41,6 +42,8 @@ export interface SectorColdDeps {
   /** Every player trade deal (`EconomyStore.allDeals()`). */
   deals?: () => Iterable<TradeDeal>;
   afterMs?: number;
+  /** R5 — a teleporter jump holds the sector (`TeleporterSubsystem.holdsSectorAwake`). */
+  teleporting?: (sectorKey: string) => boolean;
   /** Told after a room is sent cold. */
   onCold?: (sectorKey: string) => void;
 }
@@ -53,6 +56,7 @@ function reservedSeatCount(room: ColdRoom): number {
 
 /** Whether anything outside the room still needs `sectorKey`. */
 export function sectorIsNeeded(sectorKey: string, deps: SectorColdDeps): boolean {
+  if (deps.teleporting?.(sectorKey) === true) return true;
   for (const d of deps.deals?.() ?? []) {
     if (d.sectorKey === sectorKey && isActiveDeal(d)) return true;
   }
