@@ -36,3 +36,9 @@ export function isDirectorBotId(id: string): boolean {
 export function isHaulerId(id: string): boolean {
   return id.startsWith(HAULER_ID_PREFIX);
 }
+
+/** A squad director's bot (drone or robot hunter): the ships a
+ *  `LivingWorldDirector` pool owns. Alloc-free. */
+export function isSquadBotId(id: string): boolean {
+  return id.startsWith(DRONE_BOT_ID_PREFIX) || id.startsWith(ROBOT_BOT_ID_PREFIX);
+}
