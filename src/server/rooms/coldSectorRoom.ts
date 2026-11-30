@@ -40,6 +40,7 @@ const GAME_TIMERS: ColdTimers = { set: gameSetTimeout, clear: (t) => gameClearTi
 import { parkBot, parkedBot, takeParkedBot } from './coldBotPark.js';
 import { ColdFights, type ColdTimers } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
+import { roomKeysOf } from './SectorRoomList.js';
 
 export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly byUid = new Map<string, StructureRecord>();
@@ -287,5 +288,11 @@ export function withColdRooms<A, B>(live: ReadonlyMap<string, A>, cold: Readonly
     entries, keys, values,
     forEach(fn, thisArg) { for (const [k, v] of entries()) fn.call(thisArg, v, k, this); },
     [Symbol.iterator]: entries,
+    // Lazy sectors: the sectors this map stands for are the live side's.
+    coveredKeys: () => {
+      const out = roomKeysOf(live);
+      for (const k of cold.keys()) if (!out.includes(k)) out.push(k);
+      return out;
+    },
   } as ReadonlyMap<string, A | B>;
 }
