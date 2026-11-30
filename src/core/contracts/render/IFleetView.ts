@@ -68,6 +68,13 @@ export interface FleetOverlayShip {
   /** Its fire-control locks (same id convention): Command view draws a
    *  thin own-fleet line to each, dashed while `locked` is false. */
   locks?: { targetId: string; locked: boolean }[];
+  /** Some weapon group is firing at the Target (ship intent S3: solid line). */
+  targetFiring?: boolean;
+  /** Its Target is gone (S3): last-seen point, game space, and the mark age
+   *  as sent (seconds); the overlay fades a cross there. */
+  lostX?: number;
+  lostY?: number;
+  lostAgeSecs?: number;
 }
 
 /** RTS slice 14b: what a map pick is for (`move`: tap rule T3, one point). */

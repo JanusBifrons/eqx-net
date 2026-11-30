@@ -1,12 +1,12 @@
 /**
  * Lock for FleetOverlay order lines (RTS slice 15a): for SELECTED ships only,
- * a line to the move destination, to the attack target's CURRENT pose
- * (resolved from the mirror), to the escorted ship, and the patrol loop; one
- * stroke per colour on the single Graphics; capped at MAX_ORDER_SEGMENTS.
+ * the Course (2 px green line to a ring at the move destination), the escort
+ * line and the patrol loop; one stroke on the single Graphics; capped at
+ * MAX_ORDER_SEGMENTS. Target lines are `fleetTargetLines` (FleetOverlay.targets).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { FleetOverlayShip, RenderMirror } from '@core/contracts/IRenderer';
-import { FleetOverlay, MAX_ORDER_SEGMENTS, resolveEntityPos, type OrderFlash } from './FleetOverlay.js';
+import { COURSE_LINE_WIDTH, DEST_RING_PX, FleetOverlay, MAX_ORDER_SEGMENTS, resolveEntityPos, type OrderFlash } from './FleetOverlay.js';
 
 vi.mock('pixi.js', () => {
   class FakeGraphics {
@@ -68,25 +68,23 @@ describe('FleetOverlay order lines', () => {
     return gfxOf(ov);
   };
 
-  it('draws a move line from the ship to its destination (pixi y-down) plus a dest dot', () => {
+  it('draws the Course: a 2 px line from the ship to a ring at its destination (pixi y-down)', () => {
     const g = run(['me'], orders({ ...base('me'), orderKind: 'move', destX: 100, destY: 50 }));
     expect(g.moveTo).toHaveBeenCalledWith(10, -20);
-    expect(g.lineTo).toHaveBeenCalledWith(100, -50);
-    expect(g.circle).toHaveBeenCalledWith(100, -50, expect.any(Number));
+    // The line stops at the ring's edge: DEST_RING_PX short of the point.
+    const [ex, ey] = g.lineTo.mock.calls[0]! as [number, number];
+    expect(Math.hypot(100 - ex, -50 - ey)).toBeCloseTo(DEST_RING_PX, 5);
+    // The ring is its own subpath (arcSubpath), never circle().
+    expect(g.moveTo).toHaveBeenCalledWith(100 + DEST_RING_PX, -50);
+    expect(g.circle).not.toHaveBeenCalled();
+    expect(g.stroke).toHaveBeenCalledTimes(1);
+    expect(g.stroke.mock.calls[0]![0]).toMatchObject({ width: COURSE_LINE_WIDTH, color: 0x7dff9a });
     expect(ov.lastOrderSegments).toBe(2);
   });
 
-  it("draws an attack line to the target's CURRENT mirror pose, stroked red", () => {
+  it('a Target is not an order line (it is the Command-view Target line)', () => {
     const g = run(['hull-1'], orders({ ...base('hull-1'), orderKind: 'attack', targetId: 'enemy' }));
-    expect(g.moveTo).toHaveBeenCalledWith(-5, -5);
-    expect(g.lineTo).toHaveBeenCalledWith(300, -40);
-    const colors = g.stroke.mock.calls.map((c) => (c[0] as { color: number }).color);
-    expect(colors).toContain(0xff5a4a);
-    expect(ov.lastOrderSegments).toBe(1);
-  });
-
-  it('skips an attack line whose target is not in the mirror', () => {
-    run(['me'], orders({ ...base('me'), orderKind: 'attack', targetId: 'gone' }));
+    expect(g.lineTo).not.toHaveBeenCalled();
     expect(ov.lastOrderSegments).toBe(0);
   });
 
@@ -110,13 +108,12 @@ describe('FleetOverlay order lines', () => {
     expect(ov.lastOrderSegments).toBe(0);
   });
 
-  it('uses one stroke per colour (friendly lines, attack lines)', () => {
+  it("uses one stroke for every ship's Course, escort and patrol lines", () => {
     const g = run(['me', 'hull-1'], orders(
       { ...base('me'), orderKind: 'move', destX: 100, destY: 50 },
-      { ...base('hull-1'), orderKind: 'attack', targetId: 'swarm-42' },
+      { ...base('hull-1'), escortId: 'me' },
     ));
-    // friendly lines + attack lines (no ship marker here, RTS Part A)
-    expect(g.stroke).toHaveBeenCalledTimes(2);
+    expect(g.stroke).toHaveBeenCalledTimes(1);
   });
 
   it('caps total segments at MAX_ORDER_SEGMENTS', () => {

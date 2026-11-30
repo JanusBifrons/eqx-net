@@ -32,6 +32,7 @@ export function ingestFleetStatus(raw: unknown, nowGameMs = 0): boolean {
     if (w.shieldPct !== undefined) row.shieldPct = w.shieldPct;
     if (w.locks !== undefined) row.locks = w.locks;
     if (w.groups !== undefined) { row.groups = w.groups; row.groupsAtMs = nowGameMs; }
+    if (w.targetLost !== undefined) row.targetLost = w.targetLost;
     rows.push(row);
   }
   applyFleetStatus(rows, { replace: true });

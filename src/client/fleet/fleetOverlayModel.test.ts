@@ -29,6 +29,21 @@ describe('fleetStatus slice-15a fields', () => {
   });
 });
 
+describe('fleetStatus gone-Target mark', () => {
+  beforeEach(() => resetFleetStatus());
+  it('only a new point bumps the version (the age ticks every send); dropping the mark does', () => {
+    applyFleetStatus([row('a', { targetLost: { x: 1, y: 2, ageSecs: 0 } })]);
+    const v = getFleetStatusVersion();
+    applyFleetStatus([row('a', { targetLost: { x: 1, y: 2, ageSecs: 0.5 } })]);
+    expect(getFleetStatusVersion()).toBe(v);
+    applyFleetStatus([row('a', { targetLost: { x: 3, y: 2, ageSecs: 0 } })]);
+    expect(getFleetStatusVersion()).toBe(v + 1);
+    applyFleetStatus([row('a')]);
+    expect(getFleetStatusVersion()).toBe(v + 2);
+    expect(getFleetStatus('a')!.targetLost).toBeUndefined();
+  });
+});
+
 describe('overlayShipFor', () => {
   it('maps squad + move destination', () => {
     expect(overlayShipFor('a', row('a', { squadId: 'sq', orderKind: 'move', orderX: 1, orderY: 2 })))
@@ -48,6 +63,16 @@ describe('overlayShipFor', () => {
     expect(overlayShipFor('a', row('a', { escortId: 'c' })).escortId).toBe('c');
     const ordered = overlayShipFor('a', row('a', { mode: 'patrol', route: [[0, 0], [1, 1]], orderKind: 'move', orderX: 9, orderY: 9 }));
     expect(ordered.route).toBeUndefined();
+  });
+  it('Target lines (ship intent S3): firing when any group fires, and the gone-Target mark', () => {
+    // Between shots the gate answers 'reloading' (it passed lock, reach, bearing
+    // and line first): the 2.5 Hz stream almost never samples the firing tick
+    // itself, so a reloading group IS a firing one (live stills, 2026-11-30).
+    expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1', hold: 'reloading' }] })).targetFiring).toBe(true);
+    expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1', hold: 'friendly_in_line' }, { id: 'g2', hold: 'no_energy' }] })).targetFiring).toBeUndefined();
+    expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1' }, { id: 'g2', hold: 'firing' }] })).targetFiring).toBe(true);
+    expect(overlayShipFor('a', row('a', { targetLost: { x: 4, y: -5, ageSecs: 0.5 } })))
+      .toMatchObject({ lostX: 4, lostY: -5, lostAgeSecs: 0.5 });
   });
   it('the model is structured-cloneable', () => {
     const s = overlayShipFor('a', row('a', { route: [[0, 0], [1, 1]] }));

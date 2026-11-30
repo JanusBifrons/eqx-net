@@ -745,13 +745,13 @@ shield carrier for parked hulls. Commands go
 through `fleet/fleetCommands.ts`, whose network senders are plugged in at boot
 by `fleet/installFleetCommandSenders.ts`.
 
-### Fleet lock marks (Command view)
+### Fleet locks and Target lines (Command view)
 
-Owner decision 2026-11-28: in Command view only, each of my AI-flown fleet
-ships shows what it is locking or has locked: a thin line in the own-fleet
-colour (`OWN_SHIP_COLOUR`) from the ship to each lock target, dashed and
-fainter while the lock builds, solid once it completes. Fly view is
-unchanged (the ship you fly has its own lock link, `AimFeedbackRenderer`).
+Fleet ships report their locks (owner decision 2026-11-28). Since ship
+intent S3 (owner-approved plan 2026-11-30) the Command view draws them only
+as each SELECTED own ship's **Target line**; the old white lock marks on
+every fleet ship are gone. Fly view is unchanged (the ship you fly has its
+own lock link, `AimFeedbackRenderer`).
 
 - **Data: the existing `fleet_status` stream, slot 14** (no new message,
   no snapshot field). Lock state is owner-private like the rest of the
@@ -768,18 +768,52 @@ unchanged (the ship you fly has its own lock link, `AimFeedbackRenderer`).
   every send carries the whole lock list, so a late joiner converges in one
   period (~2.5 Hz; the send-soon flush after a command also carries it).
 - **Client:** `fleetStatusIngest` → `fleetStatus.locks` (a lock change
-  bumps the version) → `fleetOverlayModel` puts `locks` on EVERY ship's
-  `FleetOverlayShip` (not only selected ones, no order needed) →
-  `FleetOverlay` draws them with `render/fleetLockMarks.ts` on its one
-  Graphics, under the order lines, one stroke per style, capped at
-  `MAX_LOCK_SEGMENTS` (256), alloc-free. Gate: `lockMarks` =
-  `CommandPointerRouter.enabled` (Command view), passed from
-  `drawFleetOverlay`.
+  bumps the version) → `fleetOverlayModel` puts `locks` on every ship's
+  `FleetOverlayShip`, plus `targetFiring` (any group's hold is `firing` or `reloading`: between shots the gate answers `reloading`, and the 2.5 Hz stream rarely samples the firing tick)
+  and the gone-Target mark (`lostX`/`lostY`/`lostAgeSecs`, slot 16).
+  `FleetOverlay` draws the Target lines with `render/fleetTargetLines.ts`
+  on its one Graphics, for selected ships only, gated on the Command view
+  (`commandView` = `CommandPointerRouter.enabled`):
+  - The line goes to the Target slot; with none, to a LOCKED lock (a
+    stance fight). An acquiring lock draws nothing.
+  - Red (`TARGET_LINE_COLOUR`, 2 px), solid with an arrowhead while a group
+    fires at it, dashed and fainter until then; trimmed
+    `TARGET_END_TRIM_PX` at both ends.
+  - One stroke per style, capped at `MAX_TARGET_SEGMENTS` (256), alloc-free.
+  - The Course (green, `COURSE_LINE_WIDTH` 2 px) ends in a
+    `DEST_RING_PX` ring drawn with `arcSubpath`. A Target is never an order
+    line, and the dotted tap preview is skipped when the focus is already
+    every selected ship's Target.
 - Locks: `fleetStatusMessages.test.ts` "fleet_status lock slot (14)",
   `FleetStatusStream.test.ts` "fleet locks (index 14)",
   `fleetLockMarks.contract.test.ts` (server pick id ↔ client `lockKeyFor`,
-  #15; wire → status → model), `FleetOverlay.locks.test.ts`,
+  #15; wire → status → model), `FleetOverlay.targets.test.ts`,
   `tests/integration/sectorRoom/fleetStatusLocks.test.ts` (real room).
+
+#### Target gone: slot 16 (ship intent S3)
+
+When a ship's Target dies or leaves, the line fades out over
+`FLEET_TARGET_LOST_FADE_SECS` (2 s) to an amber cross where it was last
+seen, so the owner sees why the line ended.
+
+- **Server:** the AI pilots note the Target's pose each tick
+  (`noteTargetSeen`). When it no longer resolves, `noteTargetLost` drops it
+  and keeps the last-seen point and server tick (`fleetShipOrders.ts`). A
+  Clear or a new Target (`setFleetTarget`) leaves no mark; a Target never
+  seen leaves none either.
+- **Wire:** `FleetStatusStream` sends slot 16 `[x, y, ageSecs]` while the
+  age is under the fade window (slots 13–15 go as `null` to reach it). It
+  is state, sent every period for the window (#16). The `serverTick` dep is
+  wired in `fleetRoomHooks.ts`; absent, no slot 16.
+- **Client:** `sameLost` compares the point only (the age ticks each send).
+  The overlay is UI, so the fade runs on real time: `FleetTargetMarks`
+  stamps a mark the first frame it sees a new point (start = now − age) and
+  keeps it for the whole fade, even after the server stops sending. A new
+  Target ends it. The line fades `0.9·(1−t)`; the cross holds, then fades
+  in its last half.
+- Locks: `fleetStatusMessages.test.ts` "slot (16)", `FleetStatusStream.test.ts`
+  "target-gone slot (16)", `fleetOverlayModel.test.ts` "gone-Target mark",
+  `FleetOverlay.targets.test.ts`.
 
 #### Per-group intent: slot 15 (ship intent S2b)
 
@@ -980,7 +1014,7 @@ physics worker.
   `wingmanMovesParkedHull`, `wingmanFights`, `wingmanBoost`, `pilotLedSquad`,
   `commandDefaultJoin`, `fleetWarp` (S3 hand-off), `teleporterAcross`.
 - Client units: `commandPointerRouter`, `tapAction`, `fleetSelection*`,
-  `FleetOverlay*` (`.locks`: fleet lock marks), `fleetLockMarks.contract`, `fleetPick`, `OrdersPanel`, `fleetStatusIngest`,
+  `FleetOverlay*` (`.targets`: Target lines), `fleetLockMarks.contract`, `fleetPick`, `OrdersPanel`, `fleetStatusIngest`,
   `gameRafLoop.orders`, `protocol`.
 - E2E: `tests/e2e/fleet-command.spec.ts` drives the whole loop in a browser
   (two parked hulls via a `newShip=1` rejoin; box-select, right-click move,
@@ -1092,3 +1126,4 @@ slice 12, §0).
 - 2026-11-28: Formation picker (formations F4): Move carries an optional shared `shape`; Command's touch do-hexes get a Formation hex behind More that opens the four shapes (owner plan: Wedge default).
 
 - 2026-11-28: Command view fleet lock marks: `fleet_status` slot 14 carries each AI-flown ship's locks (from the AI pilots' `LockSubsystem`); `FleetOverlay` draws a thin own-fleet line to each, dashed while acquiring, solid when locked (owner decision).
+- 2026-11-30: Ship intent S3: the white lock marks give way to red Target lines for selected own ships (solid + arrowhead while firing, dashed before); `fleet_status` slot 16 carries a gone Target's last-seen point, drawn as a 2 s fade to an amber cross; the Course line ends in a ring (owner-approved plan).

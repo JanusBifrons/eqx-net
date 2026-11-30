@@ -27,6 +27,14 @@ export function overlayShipFor(id: string, row: FleetStatusRow): FleetOverlayShi
   if (row.route !== undefined && row.route.length > 0 && row.orderKind === undefined) {
     s.route = row.route.map((p) => [p[0], p[1]] as [number, number]);
   }
+  if (row.groups !== undefined) {
+    // 'reloading' is between shots: the gate only reaches it once lock, reach,
+    // bearing and line all pass, and the 2.5 Hz stream rarely samples the
+    // firing tick itself.
+    for (const gr of row.groups) if (gr.hold === 'firing' || gr.hold === 'reloading') { s.targetFiring = true; break; }
+  }
+  const lost = row.targetLost;
+  if (lost !== undefined) { s.lostX = lost.x; s.lostY = lost.y; s.lostAgeSecs = lost.ageSecs; }
   // Every own fleet ship's locks (not only an attack order's target): the
   // Command view lock marks (FleetOverlay `drawLockMarks`).
   if (row.locks !== undefined && row.locks.length > 0) {

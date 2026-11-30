@@ -6,6 +6,7 @@ import {
   FLEET_STATUS_STANCES,
   FLEET_STATUS_MAX_LOCKS,
   FLEET_STATUS_MAX_GROUPS,
+  FLEET_TARGET_LOST_FADE_SECS,
   fleetGroupSecsNow,
   FleetStatusMessageSchema,
   decodeFleetStatusRow,
@@ -159,5 +160,26 @@ describe('fleet_status lock slot (14)', () => {
   it('fleetGroupSecsNow counts a sent time down and stops at 0', () => {
     expect(fleetGroupSecsNow(3, 1)).toBe(2);
     expect(fleetGroupSecsNow(3, 5)).toBe(0);
+  });
+});
+
+describe('fleet_status target-gone slot (16)', () => {
+  it('round-trips a gone Target mark, null-filling slots 13–15', () => {
+    const row: FleetStatusRowWire = {
+      id: 'h', mode: 'defend', stance: 'defensive', activity: 'idle', targetId: null,
+      targetLost: { x: 120, y: -40, ageSecs: 0.5 },
+    };
+    const t = encodeFleetStatusRow(row);
+    expect(t.slice(13, 16)).toEqual([null, null, null]);
+    const parsed = FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [t] });
+    expect(parsed.success).toBe(true);
+    expect(decodeFleetStatusRow(parsed.data!.s[0]!)).toEqual(row);
+  });
+
+  it('rejects an age past the fade window; a row without slot 16 has no mark', () => {
+    const base = encodeFleetStatusRow({ id: 'h', mode: 'defend', stance: 'defensive', activity: 'idle', targetId: null, shieldPct: 0, locks: [], groups: [] });
+    const late = [...base, [0, 0, FLEET_TARGET_LOST_FADE_SECS + 0.1]];
+    expect(FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [late] }).success).toBe(false);
+    expect(decodeFleetStatusRow(base).targetLost).toBeUndefined();
   });
 });

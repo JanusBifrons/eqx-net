@@ -45,6 +45,7 @@ import {
   setFleetMode,
   type FleetModeData,
   type FleetShipOrders,
+  setFleetTarget,
 } from './fleetShipOrders.js';
 import { DEFAULT_GROUP_MOVE_SHAPE, makeFleetSpreadScratch, spreadMoveSlots, type FleetFormationShape } from './fleetSpreadMove.js';
 import { fleetPaceSpeeds, paceGroupMove } from './fleetMovePace.js';
@@ -262,7 +263,7 @@ export class FleetCommandSubsystem {
    *  as its Target beside its Course (a moving ship keeps moving); null (Clear) drops it. */
   setTarget(callerId: string, shipIds: readonly string[], targetId: string | null, order?: FleetOrder): readonly string[] {
     const n = this.collect(callerId, shipIds);
-    for (let i = 0; i < n; i++) this.byId.get(this.accepted[i]!)!.orders.target = targetId;
+    for (let i = 0; i < n; i++) setFleetTarget(this.byId.get(this.accepted[i]!)!.orders, targetId);
     if (order !== undefined) for (let i = 0; i < n; i++) this.hooks.orderIssued?.(this.accepted[i]!, order);
     return this.accepted;
   }

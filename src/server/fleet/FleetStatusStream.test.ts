@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { FleetStatusStream, FLEET_STATUS_EVERY_N_FIRES } from './FleetStatusStream.js';
 import type { FleetShipStatus } from './FleetCommandSubsystem.js';
-import { makeFleetShipOrders, setFleetMode, type FleetModeData, type FleetShipOrders } from './fleetShipOrders.js';
+import { makeFleetShipOrders, noteTargetLost, noteTargetSeen, setFleetMode, setFleetTarget, type FleetModeData, type FleetShipOrders } from './fleetShipOrders.js';
 import { FleetStatusMessageSchema, decodeFleetStatusRow, type FleetStatusMessage } from '../../shared-types/messages/fleetStatusMessages.js';
 
 function status(id: string, over: Partial<FleetShipStatus> = {}): FleetShipStatus {
@@ -143,5 +143,65 @@ describe('FleetStatusStream fleet locks (index 14)', () => {
   it("maps a target through wireShipId (the names the owner's client knows)", () => {
     const { rows } = run({ h1: [{ l: [{ t: 'p:flown-sid', s: 2 }] }] }, 0);
     expect(rows[0]!.locks).toEqual([{ targetId: 'a', locked: true }]);
+  });
+});
+
+describe("FleetStatusStream target-gone slot (16)", () => {
+  function lostHarness(tick: { now: number }, o: FleetShipOrders, withTick = true) {
+    const sent: FleetStatusMessage[] = [];
+    const stream = new FleetStatusStream({
+      fleet: { statusFor: () => [status("h1")], ordersOf: () => o },
+      forEachSession: (cb) => cb("sess-a", "a"),
+      send: (_s, msg) => sent.push(msg),
+      ...(withTick ? { serverTick: () => tick.now } : {}),
+    });
+    return { stream, sent };
+  }
+
+  it("sends where a seen Target vanished, aged in seconds, only inside the fade window", () => {
+    const tick = { now: 600 };
+    const o = shipOrders();
+    setFleetTarget(o, "swarm-3");
+    noteTargetSeen(o, 50.4, -20.6);
+    noteTargetLost(o, 600);
+    expect(o.target).toBeNull();
+    const { stream, sent } = lostHarness(tick, o);
+    tick.now = 630; // half a second later
+    stream.sendAll();
+    const t = sent[0]!.s[0]!;
+    expect(t.slice(13, 16)).toEqual([null, null, null]);
+    expect(FleetStatusMessageSchema.safeParse(sent[0]).success).toBe(true);
+    expect(decodeFleetStatusRow(t).targetLost).toEqual({ x: 50, y: -21, ageSecs: 0.5 });
+    tick.now = 600 + 60 * 2; // the fade window is over
+    stream.sendAll();
+    expect(sent[1]!.s[0]!.length).toBe(13);
+  });
+
+  it("no mark: a Target never seen, a Clear, or no server tick dep", () => {
+    const tick = { now: 10 };
+    const never = shipOrders();
+    setFleetTarget(never, "swarm-3");
+    noteTargetLost(never, 10);
+    expect(never.targetLostTick).toBe(-1);
+    const cleared = shipOrders();
+    setFleetTarget(cleared, "swarm-3");
+    noteTargetSeen(cleared, 1, 2);
+    setFleetTarget(cleared, null);
+    expect(cleared.targetLostTick).toBe(-1);
+    const seen = shipOrders();
+    noteTargetSeen(seen, 1, 2);
+    noteTargetLost(seen, 10);
+    const { stream, sent } = lostHarness(tick, seen, false);
+    stream.sendAll();
+    expect(sent[0]!.s[0]!.length).toBe(13);
+  });
+
+  it("a new Target ends the mark", () => {
+    const o = shipOrders();
+    noteTargetSeen(o, 1, 2);
+    noteTargetLost(o, 10);
+    expect(o.targetLostTick).toBe(10);
+    setFleetTarget(o, "swarm-9");
+    expect(o.targetLostTick).toBe(-1);
   });
 });
