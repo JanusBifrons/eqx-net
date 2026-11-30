@@ -44,6 +44,10 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   /** C10c-2 — this sector's own bus: a dice kill says `ENTITY_DESTROYED` here,
    *  once, to the directors subscribed to this stand-in. */
   private readonly bus = new Bus();
+  /** D2 — a settle is queued for the end of the current task. */
+  private settleQueued = false;
+  /** The sector's rebuild started: its new room owns the ships. */
+  private retired = false;
 
   constructor(
     readonly sectorKey: string,
@@ -76,7 +80,8 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
 
   /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
    *  flew in with, parked until a player brings the room back. C10c-2: if it
-   *  meets ships its side attacks on sight, the dice settle the fight now. */
+   *  meets ships its side attacks on sight, the dice settle the fight (D2: at
+   *  the end of this task, `settleSoon`). */
   spawnLivingWorldBot(spec: {
     botId: string; kind: ShipKindId; x: number; y: number; vx?: number; vy?: number; health?: number; factionId?: string;
   }): boolean {
@@ -86,8 +91,24 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     };
     // D1 — a flagship fleet's side rides on the record (`unparkBots` attributes it).
     parkBot(this.sectorKey, { botId: spec.botId, carry, ...(spec.factionId !== undefined ? { factionId: spec.factionId } : {}) });
-    settleColdFights(this.sectorKey, this.bus, this.holds, this.now());
+    this.settleSoon();
     return true;
+  }
+
+  /** The sector's rebuild started (`ColdSectorSummary.retire`): no more dice here. */
+  retire(): void { this.retired = true; }
+
+  /** D2 — settle once the director's own spawn has finished (all in one
+   *  task): a world-event boss or a flagship is tagged (`markElite`) and its
+   *  escorts are parked before the first shot, so the whole group fights as
+   *  one, as it arrives in a loaded room. */
+  private settleSoon(): void {
+    if (this.settleQueued) return;
+    this.settleQueued = true;
+    queueMicrotask(() => {
+      this.settleQueued = false;
+      if (!this.retired) settleColdFights(this.sectorKey, this.bus, this.holds, this.now());
+    });
   }
 
   despawnLivingWorldBot(botId: string): BotCarry | null {

@@ -15,9 +15,12 @@
  *    death coin flip (`rollDeathLoss`), in ONE group with the row's delete.
  * A ship that flees or falls back keeps its hull and stays parked.
  *
- * Only ships whose directors watch the stand-in buses take part: squad
- * hunters and robots (`isSquadBotId`) and trade/convoy haulers. Elites,
- * events, patrols and flagships sit fights out until their directors do.
+ * Every parked ship takes part (D2): squad hunters and robots, haulers,
+ * elites, world-event ships, patrols and flagship fleets. Each director
+ * watches the stand-in buses, so it hears its own ship's death as it would in
+ * a loaded room (an elite's kill notice, an event cleared, a fleet's escorts
+ * breaking off). A patrol's owner is the room's patrol subsystem: a dead
+ * patrol is simply missing when the room is rebuilt.
  */
 import { cloneHold, emptyHold, holdBestTier, isHoldEmpty, mergeInto, rollDeathLoss } from '../../core/cargo/hold.js';
 import type { Bus } from '../../core/events/Bus.js';
@@ -28,13 +31,8 @@ import { podComponentIndex } from '../../shared-types/shipKinds/cargoPod.js';
 import type { HoldRecord, HoldStore } from '../cargo/HoldStore.js';
 import { rollHullLoot } from '../cargo/hullLoot.js';
 import { LOOT_POD_TTL_MS } from '../cargo/LootSubsystem.js';
-import { isHaulerId, isSquadBotId } from '../livingworld/directorBotIds.js';
 import { resolveFight, type FightShipInput } from '../livingworld/offscreenFight.js';
 import { parkedBots, takeParkedBot, type ParkedBot } from './coldBotPark.js';
-
-function fights(b: ParkedBot): boolean {
-  return b.elite === undefined && (isSquadBotId(b.botId) || isHaulerId(b.botId));
-}
 
 /** Settle every on-sight-hostile pair of sides parked in `sectorKey`, one
  *  fight per pair. Returns the ids destroyed. */
@@ -43,7 +41,6 @@ export function settleColdFights(sectorKey: string, bus: Bus, holds: HoldStore, 
   for (let guard = 0; guard < 16; guard++) {
     const bySide = new Map<NpcAllegianceId, ParkedBot[]>();
     for (const b of parkedBots(sectorKey)) {
-      if (!fights(b)) continue;
       const side = allegianceOfKind(b.carry.kind);
       const list = bySide.get(side);
       if (list === undefined) bySide.set(side, [b]); else list.push(b);
