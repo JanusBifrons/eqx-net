@@ -21,7 +21,8 @@
  *    with), so the room's field options (`cutFieldOpts` of the welcome's
  *    seed and clearings) must ride with it (`WreckRockSource.field`).
  *  - A structure source is its kind's socket outline (`structureSocketOutline`:
- *    the house outline, or a live option-B kind's parts hull; the edge players see, inside the footprint box
+ *    the house outline, or a live option-B kind's parts hull, made symmetric
+ *    about its x axis (`xSymmetricOutline`); the edge players see, inside the footprint box
  *    it collides with), y flipped into the Pixi-up frame exactly as
  *    `structureRenderVerts` draws it, at scale 1: what you see is what
  *    breaks. Its quarter-turn is the body's angle (the death pose), so the
@@ -48,6 +49,7 @@ import { fieldRockBody } from '../terrain/chunkStreamer.js';
 import { getStructureKind, structureFootprintHalf, structureSocketOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { destructionProfile } from '../../shared-types/shipScale/destructionProfile.js';
 import { structurePartScale } from './structureParting.js';
+import { convexHull } from '../../shared-types/shipKinds/composite/equinoxTransform.js';
 
 /** The descriptor's `parentKind` of a rock's wreck (not a ship kind). */
 export const ROCK_WRECK_PARENT_KIND = WRECK_ROCK_PARENT_KIND;
@@ -200,6 +202,20 @@ export function rockWreckSource(rock: WreckRockSource, field: ChunkOpts | null |
 
 const structureCache = new Map<StructureKindId, WreckSource>();
 
+/** The outline mirrored about its x axis when it is not already symmetric
+ *  there: the convex hull of it and its mirror. A piece's art is cut in a
+ *  frame Y-flipped against the drawn structure, so only an x-axis-symmetric
+ *  outline breaks where it is drawn (`wreckPieceArtHandle.test.ts`). A
+ *  parts-hull kind whose parts are lopsided top to bottom (the Solar) breaks
+ *  as that symmetric hull, inside its symmetric footprint box. */
+function xSymmetricOutline(verts: readonly { x: number; y: number }[]): readonly { x: number; y: number }[] {
+  const has = (x: number, y: number): boolean => verts.some((w) => Math.abs(w.x - x) < 1e-6 && Math.abs(w.y - y) < 1e-6);
+  if (verts.every((v) => has(v.x, -v.y))) return verts;
+  const pts: [number, number][] = [];
+  for (const v of verts) { pts.push([v.x, v.y]); pts.push([v.x, -v.y]); }
+  return convexHull(pts).map(([x, y]) => ({ x, y }));
+}
+
 type XY = { x: number; y: number };
 
 /** Keeps the side of `poly` where `s · (axis) <= lim` (one box edge). */
@@ -218,11 +234,11 @@ function clipHalf(poly: readonly XY[], axis: 'x' | 'y', s: 1 | -1, lim: number):
 }
 
 /** A kind's wreck outline (game Y-up): its socket outline
- *  (`structureSocketOutline`), clipped to the footprint box it collides
+ *  (`structureSocketOutline`, made x-symmetric by `xSymmetricOutline`), clipped to the footprint box it collides
  *  with (a no-op while the outline fits). */
 function structureWreckVerts(id: StructureKindId): XY[] {
   const { hw, hh } = structureFootprintHalf(id);
-  let p: readonly XY[] = structureSocketOutline(id);
+  let p: readonly XY[] = xSymmetricOutline(structureSocketOutline(id));
   p = clipHalf(p, 'x', 1, hw);
   p = clipHalf(p, 'x', -1, hw);
   p = clipHalf(p, 'y', 1, hh);

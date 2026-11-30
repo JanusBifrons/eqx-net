@@ -29,6 +29,8 @@ export interface BotRecord {
   respawnAtMs: number;
   /** Wall-clock the bot last arrived somewhere (arrival-cooldown anchor). */
   arrivedAtMs: number;
+  /** The far end of its latest hop; meaningful only while `in-transit`. */
+  hopTo?: string;
   controller: BotTransitController | null;
 }
 

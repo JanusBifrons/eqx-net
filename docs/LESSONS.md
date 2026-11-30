@@ -3507,3 +3507,21 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** `SectorRoom.onDispose` emits no death events, so director records outlive the room's ships.
 - **Fix:** cold sectors C4 parks a disposing room's director ships as data (`coldBotPark.ts`) and re-spawns them with the same ids in the next room of that key. See [living-world](architecture/living-world.md#ai-ships-in-a-cold-sector-cold-sectors-plan-c4).
 - **Rule:** anything a director tracks by id must survive a room rebuild; a dispose is not a death.
+
+## 2026-11-29 — Cold sectors: an alien gate's timetable would keep every sector warm
+- **Symptom (caught in review, never shipped):** warming a gate's cold twin whenever the gate fired would rebuild every neighbour within a few timetable cycles, so no sector would ever stay cold.
+- **Cause:** every sector has an alien gate on every neighbour edge, and gates fire on a timetable with or without anyone aboard.
+- **Fix:** a gate or NPC link pad builds its twin's sector only while a ship is aboard (`warmColdTwin`, `teleportTwins.ts`). See [living-world](architecture/living-world.md#getting-into-a-cold-sector-cold-sectors-plan-c7).
+- **Rule:** something that runs in every sector on its own must never warm a cold one; warm only on a real arrival, a player action or a spawn.
+
+## 2026-11-29 — Cold sectors: a private copy of the room map held every cold room alive
+- **Symptom:** with sectors going cold, memory did not drop. A heap snapshot held 107 `SectorRoom`s while about 10 were live.
+- **Cause:** two holders. `TradeDirector` keeps its own room map and never unregistered a disposed room. Every other director moved its `RoomBusSubs` on the list's add event but never dropped it on remove, and the listener closures on the old bus held the room (99 of the 107).
+- **Fix:** `followSectorRooms` (`tradeRoomFollow.ts`) follows the sector room list's add AND remove events; the directors' `roomChanged` runs on both, so a room that left drops its subscription. Heap after both: 9 `SectorRoom`s, the live count.
+- **Rule:** anything that copies rooms out of the room list follows `onRemove` as well as `onAdd`; measure a dispose with a heap snapshot, not with the room count.
+
+## 2026-11-29 — Cold sectors: director bots hopped forever into sectors that kept going cold
+- **Symptom:** idle CPU near a full core with cold sectors on; squads stuck in their entry sectors, starting and cancelling the same hop every few seconds.
+- **Cause:** three gaps in "what keeps a sector warm": a hop's cold far end was never built; the inbound registry keeps one entry per squad, so two members bound for different sectors overwrote each other; and the spooling bot's own source room counted as empty.
+- **Fix:** a hop builds its far end at spool start (`spawnRoom`), and `IncomingBanners.forEachInboundSector` visits both ends of every bot hop in flight (`squadHopCold.test.ts`).
+- **Rule:** before a sector may go cold, list every thing physically in it or on its way, including entities mid-spool; a director's "inbound" view is not the whole list.

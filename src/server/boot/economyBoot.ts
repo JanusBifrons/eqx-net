@@ -14,6 +14,10 @@ import { getSector } from '../../core/galaxy/galaxy.js';
 import { db } from '../db/Database.js';
 import type { WorldHandles } from './worldHandles.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { followColdRooms, followSectorRooms } from '../economy/tradeRoomFollow.js';
+import { withColdRooms } from '../rooms/coldSectorRoom.js';
+import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
+import type { ConvoyRoom } from '../economy/convoyRoom.js';
 
 /**
  * Boot step 6 — the economy: market, trade director, NPC-base convoys and the
@@ -36,18 +40,22 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   setStarterGrantEconomy(world.economyStore);
   // T2 (plan soft-leaping-truffle v3) — convoys between the galaxy's NPC bases.
   if (!isConvoysDisabled() && !isNpcBasesDisabled()) {
-    // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
-    const convoyRooms = getSectorRooms().view((k) => galaxyRooms.has(k) && getSector(k) !== undefined) as unknown as ReadonlyMap<string, SectorRoom>;
+    // A live view of the sector room list (`rooms/sectorRooms.ts`), never a
+    // copy, then the cold sectors' stand-ins (C10a: convoys run while unloaded).
+    const live = getSectorRooms().view((k) => galaxyRooms.has(k) && getSector(k) !== undefined) as unknown as ReadonlyMap<string, SectorRoom>;
+    const convoyRooms = withColdRooms<ConvoyRoom, ConvoyRoom>(live, getColdSectorSummary().rooms());
     world.convoyDirector = new ConvoyDirector(convoyRooms, getHoldStore(), undefined, undefined, { wallet: getWallet(), sink: getTradeSink });
     world.convoyDirector.start();
   }
-  // Cold-sectors C1b — a galaxy room re-created under its key (the dev
-  // reset) replaces the disposed one in trade and gets its bus subscriptions.
-  getSectorRooms().onAdd((key) => {
-    const room = galaxyRooms.get(key);
-    if (room) world.tradeDirector?.registerRoom(key, room);
-    world.convoyDirector?.roomJoined(key);
-  });
+  // Cold-sectors C1b — a galaxy room re-created under its key replaces the
+  // disposed one in trade and gets its bus subscriptions; a room that leaves
+  // (goes cold) leaves trade too (tradeRoomFollow.ts).
+  followSectorRooms(getSectorRooms(), () => world.tradeDirector, (key) => galaxyRooms.get(key));
+  getSectorRooms().onAdd((key) => { world.convoyDirector?.roomChanged(key); });
+  getSectorRooms().onRemove((key) => { world.convoyDirector?.roomChanged(key); });
+  getColdSectorSummary().tradeWith(getHoldStore);
+  getColdSectorSummary().onColdRoom((key) => { world.convoyDirector?.roomChanged(key); });
+  followColdRooms(getColdSectorSummary(), () => world.tradeDirector); // C10b: deals run while unloaded
   const store = world.economyStore;
   const director = world.tradeDirector;
   setEconomyRouteProvider({
