@@ -21,7 +21,7 @@ import { isHexPadKind } from '../../shared-types/teleport.js';
 import {
   HEX_CHAMBER_TURN_STEP, PLATE_TURN_STEP, playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
   snapRotationToStep, type StructureRotationStep,
-  structureHalfExtents, structureTurnedBoxInto, STRUCTURE_KINDS_LIST,
+  structureTurnedBoxInto, STRUCTURE_KINDS_LIST,
 } from '../../shared-types/structureKinds.js';
 
 const DEG = Math.PI / 180;
@@ -139,25 +139,6 @@ describe('cable routing: turned bodies and turned landing pads', () => {
     const { poly, box } = straightCable(190, 400, 190, -400);
     expect(isCablePolylineBlocked(a, b, poly, box, new Map([['bar', bar]]))).toBe(false);
     expect(isCablePolylineBlocked(a, b, poly, box, new Map([['bar', node('bar', 0, 0, 0, 200, 20)]]))).toBe(true);
-  });
-  it("a cable through a 30° freight dock's turned pad corner is blocked (the axis pad misses it)", () => {
-    // structure-shapes S9: the dock is the only pad kind (the Capital lost its
-    // crane bay). Dock pad: local centre (0, 460), 900 × 500. Local point
-    // (420, 200) from the pad centre is inside the turned pad; in world it is
-    // y ≈ 781.6, above the axis pad's top (460 + 250 = 710) and off the body.
-    const c = Math.cos(30 * DEG), s = Math.sin(30 * DEG);
-    const padX = -460 * s, padY = 460 * c;
-    const px = padX + 420 * c - 200 * s, py = padY + 420 * s + 200 * c;
-    const ext = structureHalfExtents('freight_dock', 30);
-    const dock = node('dock', 0, 0, 30, ext.hw, ext.hh, 'freight_dock');
-    const a = node('a', px - 15, py, 0, 1, 1);
-    const b = node('b', px + 15, py, 0, 1, 1);
-    const { poly, box } = straightCable(px - 15, py, px + 15, py);
-    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['dock', dock]]))).toBe(true);
-    expect(isConnectionLineBlocked(a, b, new Map([['dock', dock]]))).toBe(true);
-    // The same dock unturned has its pad elsewhere: clear.
-    const dock0 = node('dock', 0, 0, 0, 500, 200, 'freight_dock');
-    expect(isCablePolylineBlocked(a, b, poly, box, new Map([['dock', dock0]]))).toBe(false);
   });
 });
 

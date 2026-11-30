@@ -16,6 +16,7 @@ import { rebuildWreckPieces } from '../../../core/destruction/wreckDescriptorGeo
 import { FRACTURE_ALGO_VERSION } from '../../../core/destruction/fractureHull.js';
 import { structureBreaks, structureWreckSource } from '../../../core/destruction/wreckSource.js';
 import { STRUCTURE_KINDS_LIST } from '../../../shared-types/structureKinds.js';
+import { structureFootprintHalf } from '../../../shared-types/structureKinds/outline.js';
 import type { WreckPieceGeometry } from '../../../core/destruction/wreckPieces.js';
 import {
   WRECK_ROCK_PARENT_KIND, WRECK_STRUCTURE_PARENT_KIND, type WreckDescriptor,
@@ -23,10 +24,12 @@ import {
 
 const PPU = 0.5;
 
-/** A structure bake's shape (`gridFor` of its footprint box: symmetric, 2 u margin). */
+/** A structure bake's shape (`gridFor` of its footprint box: symmetric, 2 u
+ *  margin). A live option-B kind bakes its parts' box (`styleFootprint`:
+ *  `structureFootprintHalf`), so that is the box here too. */
 function structArt(kindId: string): StructArt {
-  const fp = STRUCTURE_KINDS_LIST.find((k) => k.id === kindId)!.footprint;
-  const w = Math.ceil((fp.w / 2 + 2) * 2 * PPU), h = Math.ceil((fp.h / 2 + 2) * 2 * PPU);
+  const { hw, hh } = structureFootprintHalf(kindId);
+  const w = Math.ceil((hw + 2) * 2 * PPU), h = Math.ceil((hh + 2) * 2 * PPU);
   const tex = new Texture({ source: new TextureSource({ width: w, height: h }) });
   return { tex, albedo: tex, w, h, density: PPU, navLights: [] };
 }

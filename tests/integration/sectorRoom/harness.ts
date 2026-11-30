@@ -142,6 +142,12 @@ export interface SectorTestHarness {
    *  `noteSectorEvent` fires only when shipPoseCache shows motion, which only
    *  happens after the physics worker applies an INPUT impulse. */
   sendThrust(room: ClientRoom<SectorState>): void;
+  /** Put `playerId`'s live ship at world (x, y), heading `angle`, at rest
+   *  (the worker's `SET_POSITION`); resolves once the server pose shows it
+   *  there. For a spot the join would nudge it off: the join keeps a fresh
+   *  hull its `spawnClearance` off every structure box, and a freight dock's
+   *  open apron lies inside that margin of the dock's box. */
+  placeShip(playerId: string, x: number, y: number, angle?: number): Promise<void>;
   /** Sleep real wall-clock (physics worker uses setImmediate scheduling
    *  in the worker thread; fake timers wouldn't reach it). PREFER
    *  `events.waitFor(...)` over blind `advance(N)` when waiting for a
@@ -472,6 +478,17 @@ export async function bootSectorTestServer(opts: {
         turnLeft: false,
         turnRight: false,
       });
+    },
+    async placeShip(playerId, x, y, angle = 0) {
+      const internals = (harness.getServerRoom() as unknown as SectorRoom)._internals;
+      internals.postToWorker({ type: 'SET_POSITION', entityId: playerId, x, y, angle, vx: 0, vy: 0, angvel: 0 });
+      const end = Date.now() + 3_000;
+      for (;;) {
+        const p = internals.playerPose(playerId);
+        if (p && Math.hypot(p.x - x, p.y - y) < 1) return;
+        if (Date.now() > end) throw new Error(`placeShip: ${playerId} never reached (${x}, ${y})`);
+        await new Promise((r) => setTimeout(r, 20));
+      }
     },
     async advance(ms) {
       await new Promise((r) => setTimeout(r, ms));
