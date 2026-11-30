@@ -15,6 +15,8 @@
 import { randomUUID } from 'node:crypto';
 import { Bus } from '../../core/events/Bus.js';
 import { holdBestTier } from '../../core/cargo/hold.js';
+import { ELITE_BOUNTY_CREDITS } from '../../shared-types/contracts.js';
+import { ELITE_HEALTH_MUL } from '../../shared-types/elites.js';
 import type { Hold } from '../../shared-types/goods.js';
 import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { podComponentIndex } from '../../shared-types/shipKinds/cargoPod.js';
@@ -28,18 +30,20 @@ import { npcBaseTrade } from '../economy/npcBaseTrade.js';
 import type { ConvoyRoom, NpcBaseTrade } from '../economy/convoyRoom.js';
 import type { TradeRoom } from '../economy/TradeDirector.js';
 import type { BotCarry } from '../livingworld/botTypes.js';
+import type { SpecialsRoom } from '../livingworld/LivingWorldRoom.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { gameNow } from '../time/gameTime.js';
 import { parkBot, parkedBot, takeParkedBot } from './coldBotPark.js';
+import { settleColdFights } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
 
-/** Nothing happens in a cold sector, so nothing is ever emitted here. */
-const QUIET_BUS = new Bus();
-
-export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
+export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly byUid = new Map<string, StructureRecord>();
   /** C10b — a parked ship's move order: where to, and when its pose was last moved. */
   private readonly legs = new Map<string, { x: number; y: number; at: number }>();
+  /** C10c-2 — this sector's own bus: a dice kill says `ENTITY_DESTROYED` here,
+   *  once, to the directors subscribed to this stand-in. */
+  private readonly bus = new Bus();
 
   constructor(
     readonly sectorKey: string,
@@ -50,11 +54,11 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
     for (const r of trade.structures) if (r.uid !== undefined) this.byUid.set(r.uid, r);
   }
 
-  eventBus(): Bus { return QUIET_BUS; }
+  eventBus(): Bus { return this.bus; }
   hasFreeSlot(): boolean { return true; }
   isSectorAsleep(): boolean { return true; }
   clearPointNear(x: number, y: number): { x: number; y: number } { return { x, y }; }
-  /** Nobody fights in a cold sector, and no player is there to tell. */
+  /** No player is there to defend or tell; NPC fights are dice (`settleColdFights`). */
   tradeBaseUnderAttack(): boolean { return false; }
   tradeNotify(): void { /* the player is elsewhere; their own room tells them */ }
 
@@ -70,12 +74,19 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
     this.legs.set(botId, { x, y, at: this.now() });
   }
 
-  spawnLivingWorldBot(spec: { botId: string; kind: ShipKindId; x: number; y: number }): boolean {
+  /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
+   *  flew in with, parked until a player brings the room back. C10c-2: if it
+   *  meets ships its side attacks on sight, the dice settle the fight now. */
+  spawnLivingWorldBot(spec: {
+    botId: string; kind: ShipKindId; x: number; y: number; vx?: number; vy?: number; health?: number; factionId?: string;
+  }): boolean {
     const carry: BotCarry = {
-      kind: spec.kind, health: getDroneMaxHealth(spec.kind) ?? 40,
-      x: spec.x, y: spec.y, vx: 0, vy: 0, angle: 0, angvel: 0,
+      kind: spec.kind, health: spec.health ?? getDroneMaxHealth(spec.kind) ?? 40,
+      x: spec.x, y: spec.y, vx: spec.vx ?? 0, vy: spec.vy ?? 0, angle: 0, angvel: 0,
     };
-    parkBot(this.sectorKey, { botId: spec.botId, carry });
+    // D1 — a flagship fleet's side rides on the record (`unparkBots` attributes it).
+    parkBot(this.sectorKey, { botId: spec.botId, carry, ...(spec.factionId !== undefined ? { factionId: spec.factionId } : {}) });
+    settleColdFights(this.sectorKey, this.bus, this.holds, this.now());
     return true;
   }
 
@@ -83,6 +94,42 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom {
     this.legs.delete(botId);
     return takeParkedBot(this.sectorKey, botId)?.carry ?? null;
   }
+
+  /** D1 — a flagship's wander course: the same paced leg as a move order. */
+  setBotFlockLeaderCourse(botId: string, x: number, y: number): void {
+    this.setBotMoveTarget(botId, x, y);
+  }
+
+  /** D1 — a fleet's in-sector warp: the ship is at its drop point at once
+   *  (its spool and run are seconds against a fleet's minutes of dwell). */
+  warpBot(botId: string, x: number, y: number): boolean {
+    const c = parkedBot(this.sectorKey, botId)?.carry;
+    if (c === undefined) return false;
+    this.legs.delete(botId);
+    c.angle = Math.atan2(y - c.y, x - c.x);
+    c.x = x; c.y = y; c.vx = 0; c.vy = 0;
+    return true;
+  }
+
+  /** D1 — an elite, a world-event boss or a flagship: the tag rides on the
+   *  parked record (`unparkBots` puts it back on the ship) and the hull fills
+   *  to the boosted max, as `SectorRoom.markElite` does. */
+  markElite(botId: string, name: string, healthMul = ELITE_HEALTH_MUL, bounty = ELITE_BOUNTY_CREDITS): boolean {
+    const p = parkedBot(this.sectorKey, botId);
+    if (p === undefined) return false;
+    const maxHealth = (getDroneMaxHealth(p.carry.kind) ?? 40) * healthMul;
+    p.elite = { name, maxHealth, bounty };
+    p.carry.health = maxHealth;
+    return true;
+  }
+
+  /** D1 — a world event's reward: a loot pod row, as a trade drop. */
+  dropEventLoot(hold: Hold, x: number, y: number): void {
+    this.tradeDropAt(hold, x, y);
+  }
+
+  /** D1 — no player is here to read a notice; the live rooms show it. */
+  broadcastWorldNotice(): void { /* nobody here */ }
 
   getBotPose(botId: string): { x: number; y: number; angle: number } | null {
     const c = parkedBot(this.sectorKey, botId)?.carry;
