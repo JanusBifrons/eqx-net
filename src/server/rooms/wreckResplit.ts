@@ -180,10 +180,16 @@ export class WreckResplitter {
    * (the hit goes on to shove it): no pose, over this tick's split budget
    * (it splits on a later hit), or no salvage hook (it stops wearing).
    * Runs once per split, so it may allocate.
+   *
+   * `cut` set: a pass-through slug's cut (owner 2026-11-30), not wear. It
+   * splits along the slug's line or leaves the piece untouched (false, never
+   * a pod, wear unchanged); the new pieces' ids are pushed onto `cut` so the
+   * slug never hits its own halves.
    */
   wornOut(
     id: string, k: PieceKnock, wreckId: number, w: LiveWreck,
     hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId | undefined,
+    cut?: string[],
   ): boolean {
     const tick = this.d.serverTick();
     if (tick !== this.splitTick) {
@@ -197,6 +203,7 @@ export class WreckResplitter {
     const parent = wreckChainPiece(w.chain, k.index);
     const rs = wreckResplitOptions(src);
     if (parent === undefined || rs === null) {
+      if (cut !== undefined) return false;
       k.integrity = Number.POSITIVE_INFINITY;
       return false;
     }
@@ -211,8 +218,9 @@ export class WreckResplitter {
       // v12: several beams' cuts may leave more children than one fracture's
       // cap; the FIFO must still hold them all.
       if (plan.children.length >= 2 && fifo.length - 1 + plan.children.length <= cap
-        && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick)) return true;
+        && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick, cut)) return true;
     }
+    if (cut !== undefined) return false; // too small or no room: left as it is
     // A rock piece never becomes a pod (owner 2026-11-17): too small to
     // split, it stays a piece (a chunk to tractor home) and stops wearing.
     if (this.d.dropSalvage === undefined || w.ore !== undefined) {
@@ -231,7 +239,7 @@ export class WreckResplitter {
    *  a sliver of a piece; all of them pods: the parent just leaves (true). */
   private spawnChildren(
     id: string, k: PieceKnock, wreckId: number, w: LiveWreck,
-    plan: ReturnType<typeof planWreckResplit>, fifo: string[], tick: number,
+    plan: ReturnType<typeof planWreckResplit>, fifo: string[], tick: number, cut?: string[],
   ): boolean {
     const src = w.src;
     const [childId, serial] = this.h.newWreck();
@@ -261,6 +269,7 @@ export class WreckResplitter {
       src, ...(w.ore !== undefined ? { ore: w.ore } : {}),
     }, w);
     relayWreckPieces(this.d, id, r);
+    if (cut !== undefined) for (const c of ids) cut.push(c);
     this.h.dropPiece(id, fifo);
     return true;
   }

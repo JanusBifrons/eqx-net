@@ -1597,8 +1597,8 @@ export class SectorRoom extends Room<SectorState> {
       swarmRegistry: this.swarmRegistry,
       lingeringSlots: this.lingeringSlots,
       lingeringShip: (sid) => this.state.ships.get(sid),
-      applyDamage: (targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId) =>
-        this.applyDamage(targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId),
+      applyDamage: (targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId, passHits) =>
+        this.applyDamage(targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId, passHits),
       wallBlocksProjectile: (x, y, sx, sy, damage) => {
         if (!this.shieldWalls.blockProjectile(x, y, sx, sy, damage, this.gameClock.now())) return false;
         this.broadcastWallHit('bolt');
@@ -2964,13 +2964,13 @@ export class SectorRoom extends Room<SectorState> {
    *  destroyed the target (the router's own `destroyed` result). */
   private applyDamage(
     targetId: string, shooterId: string, damage: number, hitX?: number, hitY?: number, dirX?: number, dirY?: number,
-    weaponId?: WeaponId,
+    weaponId?: WeaponId, passHits?: string[],
   ): boolean {
     // A hit on a wreck piece knocks and wears it, one on a rock wears it (rock cut). Only hits
     // that know their point AND direction; missiles push by splash, rams by contact.
     if (this.capitalWrecks !== null && damage > 0 && hitX !== undefined && hitY !== undefined
       && dirX !== undefined && dirY !== undefined) {
-      this.capitalWrecks.onWreckHit(targetId, hitX, hitY, dirX, dirY, damage, weaponId, shooterId);
+      this.capitalWrecks.onWreckHit(targetId, hitX, hitY, dirX, dirY, damage, weaponId, shooterId, passHits); // a slug cut adds its pieces
     }
     // Phase 4 warp travel: a ship on its run is out of the world (an NPC's too, W2a).
     if (this.warpTravel.isTravelling(targetId)) return false;

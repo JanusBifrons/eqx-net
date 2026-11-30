@@ -2722,7 +2722,7 @@ may drift back into the beam and take it: that is fine.
   `passDebris` hit path, `isDebris`, the line-of-fire `passWrecks`). All
   removed: a follow-through pulse is an ordinary shot and shows full length
   only because nothing is left in its line. Wreck pieces block every weapon
-  but the railgun slug.
+  but the railgun slug, which cuts each piece it crosses and flies on.
 - **Every heavy beam on the hull at its death cuts its own gap.** Two
   turrets of one ship pulse together on lines a few units apart (a lance
   battlecruiser's main-1 and main-2, ~18 u apart on a frigate): their 63 u
@@ -3081,7 +3081,7 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 #### Capital wrecks
 
 - **Break-up ON by default** (`capitalWrecks` / `subcapWrecks`, owner 2026-11-14): a room opts out with `false`, env `EQX_*_WRECKS=0` forces it off (`wreckSwitchOn`); one death effect per ship (a breaking kind never sheds scrap). Hit tracking is pooled (#14). Test trigger: `test_kill_capitals`, room `wreck-test`.
-- **Wreck pieces (kind 4) block every weapon but the railgun slug:** a new weapon or hit path must handle kind 4 and pass its shot direction (knock-back). A heavy beam after a kill shines through the gap the kill burned ("Burned gap"), never past the pieces. Locks: `wreckOverkillKnockback.test.ts`, `wreckRigidHold.test.ts`.
+- **Wreck pieces (kind 4) block every weapon but the railgun slug, which cuts each battle piece it crosses at once (`onWreckHit` → `WreckResplitter.wornOut(…, cut)`; its children join the slug's victim list; too small: untouched, never a pod; lock `wreckSlugCut.test.ts`):** a new weapon or hit path must handle kind 4 and pass its shot direction (knock-back). A heavy beam after a kill shines through the gap the kill burned ("Burned gap"), never past the pieces. Locks: `wreckOverkillKnockback.test.ts`, `wreckRigidHold.test.ts`.
 - **Snapshots carry wreck deltas only:** never the whole list, never vertices; every piece removal reaches `pieceGone`. Locks: `SnapshotBroadcaster.wreckDeltas.test.ts`, `wreckWireConvergence.test.ts`, `wreckLateJoiner.test.ts`.
 - Detail: [capital-destruction.md](../../docs/architecture/capital-destruction.md#server-implementation-notes).
 
