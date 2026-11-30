@@ -32,9 +32,11 @@ import type { TradeRoom } from '../economy/TradeDirector.js';
 import type { BotCarry } from '../livingworld/botTypes.js';
 import type { SpecialsRoom } from '../livingworld/LivingWorldRoom.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
-import { gameNow } from '../time/gameTime.js';
+import { gameClearTimer, gameNow, gameSetTimeout, type GameTimer } from '../time/gameTime.js';
+
+const GAME_TIMERS: ColdTimers = { set: gameSetTimeout, clear: (t) => gameClearTimer(t as GameTimer) };
 import { parkBot, parkedBot, takeParkedBot } from './coldBotPark.js';
-import { settleColdFights } from './coldSectorFights.js';
+import { ColdFights, type ColdTimers } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
 
 export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
@@ -46,15 +48,17 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly bus = new Bus();
   /** D2 — a settle is queued for the end of the current task. */
   private settleQueued = false;
-  /** The sector's rebuild started: its new room owns the ships. */
-  private retired = false;
+  /** D3 — this sector's dice fights, played out on game time. */
+  private readonly fights: ColdFights;
 
   constructor(
     readonly sectorKey: string,
     private readonly trade: ColdTradeRecord,
     private readonly holds: HoldStore,
     private readonly now: () => number = gameNow,
+    timers: ColdTimers = GAME_TIMERS,
   ) {
+    this.fights = new ColdFights(sectorKey, this.bus, holds, now, timers);
     for (const r of trade.structures) if (r.uid !== undefined) this.byUid.set(r.uid, r);
   }
 
@@ -80,8 +84,8 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
 
   /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
    *  flew in with, parked until a player brings the room back. C10c-2: if it
-   *  meets ships its side attacks on sight, the dice settle the fight (D2: at
-   *  the end of this task, `settleSoon`). */
+   *  meets ships its side attacks on sight, the dice settle the fight (D2: from
+   *  the end of this task, `settleSoon`; D3: over the fight's own time). */
   spawnLivingWorldBot(spec: {
     botId: string; kind: ShipKindId; x: number; y: number; vx?: number; vy?: number; health?: number; factionId?: string;
   }): boolean {
@@ -96,7 +100,7 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   }
 
   /** The sector's rebuild started (`ColdSectorSummary.retire`): no more dice here. */
-  retire(): void { this.retired = true; }
+  retire(): void { this.fights.retire(); }
 
   /** D2 — settle once the director's own spawn has finished (all in one
    *  task): a world-event boss or a flagship is tagged (`markElite`) and its
@@ -107,7 +111,7 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     this.settleQueued = true;
     queueMicrotask(() => {
       this.settleQueued = false;
-      if (!this.retired) settleColdFights(this.sectorKey, this.bus, this.holds, this.now());
+      this.fights.poke();
     });
   }
 
