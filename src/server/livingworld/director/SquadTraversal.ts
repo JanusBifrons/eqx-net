@@ -9,6 +9,7 @@
 import { serverLogEvent } from '../../debug/ServerEventLog.js';
 import { BotTransitController } from '../BotTransitController.js';
 import { nextHopToward } from '../population.js';
+import { spawnRoom } from '../spawnRoom.js';
 import type { LivingWorldRoom } from '../LivingWorldRoom.js';
 import type { BotRecord, HunterBotPool } from './HunterBotPool.js';
 import type { HunterBotWarpController } from './HunterBotWarpController.js';
@@ -184,7 +185,12 @@ export class SquadTraversal {
   ): void {
     const fromRoom = this.rooms.get(from);
     if (!fromRoom) return;
+    // Cold sectors C8: a hop is a director spawn at its far end. A cold
+    // destination starts its build now and is live by the spool's end; until
+    // then a hop there failed at commit and was retried forever.
+    spawnRoom(this.rooms, to);
     rec.state = 'in-transit';
+    rec.hopTo = to;
     const ctrl = new BotTransitController(rec.botId, fromRoom.eventBus(), spoolMs);
     rec.controller = ctrl;
     fromRoom.eventBus().emit('BOT_TRANSIT_STARTED', {

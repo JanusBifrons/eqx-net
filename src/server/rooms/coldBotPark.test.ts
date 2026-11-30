@@ -1,8 +1,8 @@
 /**
  * Cold sectors C4 — a disposed sector's AI ships come back in the rebuilt room
  * with the same ids, where they were, with their hull, elite tag and faction.
- * Patrols (re-spawned by their base) and convoy haulers (dropped by the
- * ConvoyDirector) are not parked.
+ * Patrols (re-spawned by their base) are not parked; convoy haulers are (their
+ * convoy runs on the cold sector's stand-in, C10a).
  */
 import { describe, it, expect } from 'vitest';
 import { LivingWorldBotHooks, type LivingWorldBotHooksDeps } from './LivingWorldBotHooks.js';
@@ -55,11 +55,11 @@ describe('cold sectors C4: AI ships leave as data', () => {
     a.hooks.spawnLivingWorldBot({ botId: 'patrol-base1-0', kind: 'patrol-fighter', x: 0, y: 0 });
     a.hooks.spawnLivingWorldBot({ botId: 'hauler-convoy-3', kind: 'trader-hauler', x: 0, y: 0 });
 
-    expect(a.hooks.parkBots()).toBe(3);
+    expect(a.hooks.parkBots()).toBe(4);
 
     const b = room('galaxy-c4');
-    expect(b.hooks.unparkBots()).toBe(3);
-    expect(b.spawned.sort()).toEqual(['elite-2', 'flagship-0-lead', 'lwbot-1']);
+    expect(b.hooks.unparkBots()).toBe(4);
+    expect(b.spawned.sort()).toEqual(['elite-2', 'flagship-0-lead', 'hauler-convoy-3', 'lwbot-1']);
     const lw = b.registry.get('lwbot-1')!;
     const base = slotBase(lw.slot);
     expect([b.sab[base + SLOT_X_OFF], b.sab[base + SLOT_Y_OFF], b.sab[base + SLOT_VX_OFF]]).toEqual([120, -40, 3]);
