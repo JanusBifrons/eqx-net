@@ -286,8 +286,8 @@ describe('cold sectors C5a: an NPC base keeps its saved state across a rebuild',
   });
 
   it('a link teleporter never takes a saved partner (it re-pairs by link id)', () => {
-    const rec = { id: 't', kind: 'teleporter', owner: 'npc:traders:b0', npcLink: 'L1', minerals: 0 } as unknown as StructureRecord;
-    const row = { entityId: 't', owner: rec.owner, kind: 'teleporter', x: 0, y: 0, health: 1, isConstructed: true, constructionProgress: 1, teleport: { partner: { sectorKey: 'x', uid: 'stale' } } } as unknown as SectorSnapshotStructure;
+    const rec = { id: 't', kind: 'teleporter_large', owner: 'npc:traders:b0', npcLink: 'L1', minerals: 0 } as unknown as StructureRecord;
+    const row = { entityId: 't', owner: rec.owner, kind: 'teleporter_large', x: 0, y: 0, health: 1, isConstructed: true, constructionProgress: 1, teleport: { partner: { sectorKey: 'x', uid: 'stale' } } } as unknown as SectorSnapshotStructure;
     applySavedStructureFields(rec, row, storageOf(new Map()));
     expect(rec.tpPartner).toBeUndefined();
   });

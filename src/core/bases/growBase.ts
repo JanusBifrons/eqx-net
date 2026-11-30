@@ -82,8 +82,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  40→41 (structure shapes A-freight): the freight dock takes its option-B parts (island, tubs, crane bases), so every base with a dock lays out differently.
  *  41→42 (structure shapes A-teleporter): the teleporter's and transit pad's walls end at their corner towers (their parts change, their footprint box does not), so bases with one re-grow.
  *  42→43 (structure shapes S7b): the Large Teleporter becomes the plate chamber (2120×2120 → 3347×3638), so bases with one re-grow.
- *  43→44 (structure shapes S3): the storage + light production kinds take their option-B footprints (first keyed 35, then 39, re-keyed onto p10). */
-export const BASE_GROWTH_VERSION = 44;
+ *  43→44 (structure shapes S3): the storage + light production kinds take their option-B footprints (first keyed 35, then 39, re-keyed onto p10).
+ *  44→45 (teleporter roles R4): a transit link's pad is a Large Teleporter laying its own plate at the deck's edge (was a small pad in a hex slot), so every base ending a link re-grows. */
+export const BASE_GROWTH_VERSION = 45;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
@@ -241,8 +242,9 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
   const rnd = seededRandom(seed ^ 0x5bd1e995);
   const { wants, spent } = planBuild(profile, features, rnd, seededRandom(seed ^ DEFENCE_STREAM));
   // v4 H — one teleporter per transit link this base ends (outside the budget:
-  // the network needs both ends). R3/R4: small pads, though links cross sectors.
-  for (const id of profile.links ?? []) wants.push({ kind: 'teleporter', link: id });
+  // the network needs both ends). Teleporter roles R4: links cross sectors, so
+  // each is a Large Teleporter on a plate of its own (`layAnchorPlate`).
+  for (const id of profile.links ?? []) wants.push({ kind: 'teleporter_large', link: id });
   // Sector control — a heart garrison's Territory Lock (outside the budget too).
   if (profile.territoryLock === true) wants.push({ kind: 'territory_lock' });
   const huge = wants.filter((w) => HUGE.has(w.kind));

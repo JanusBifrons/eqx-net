@@ -9,6 +9,17 @@ import { galaxyBasePlan, transitNetwork, transitRouteHops } from './galaxyBases.
 import { growBase, TIER_MAX_STRUCTURES } from './growBase.js';
 import { LINK_HOP_COST, TRANSIT_HUB_BASE_ID, linkEnds, routeHops } from './transitNetwork.js';
 import { NPC_STRUCTURES_PER_SECTOR_MAX } from '../../shared-types/structureBudgets.js';
+import { pairReachOk } from '../../shared-types/teleport.js';
+import { deckBaseOriginInto } from './growDeck.js';
+import { DECK_HEX_SIZE, plateOfHexInto } from '../hex/plates.js';
+import { pixelToAxialInto } from '../hex/hex.js';
+
+/** "i,j" of the deck plate under (x, y). */
+function plateAt(x: number, y: number): string {
+  const h = pixelToAxialInto(x, y, DECK_HEX_SIZE, { q: 0, r: 0 });
+  const p = plateOfHexInto(h.q, h.r, { i: 0, j: 0 });
+  return `${p.i},${p.j}`;
+}
 
 describe('transit network (v4 H)', () => {
   const net = transitNetwork();
@@ -45,14 +56,27 @@ describe('transit network (v4 H)', () => {
     }
   });
 
-  it('both ends grow a teleporter tagged with the link', () => {
+  it('both ends grow a Large Teleporter tagged with the link, on a plate of its own (R4)', () => {
     for (const l of net.links) {
       for (const end of [l.a, l.b]) {
         const base = galaxyBasePlan(end.sector).find((b) => b.baseId === end.baseId)!;
         const grown = growBase(base.profile, base.seed, getSector(end.sector)!.features); // bases are deck-only
         const tagged = grown.placements.filter((p) => p.link === l.id);
         expect(tagged.length, `${l.id} at ${end.sector}`).toBe(1);
-        expect(tagged[0]!.kind).toBe('teleporter');
+        const pad = tagged[0]!;
+        // Teleporter roles R4: links cross sectors, so the pad is the large one.
+        expect(pad.kind).toBe('teleporter_large');
+        expect(pairReachOk('teleporter_large', 'teleporter_large', false)).toBe(true);
+        // It sits legally (the generator placed it through `placementRejection`):
+        // on a plate centre (it anchors that plate), and nothing else stands
+        // on the plate it fills (seam fence posts sit on its edge).
+        const c = deckBaseOriginInto(pad.x, pad.y, { x: 0, y: 0 });
+        expect(Math.hypot(c.x - pad.x, c.y - pad.y)).toBeLessThan(1);
+        const padPlate = plateAt(pad.x, pad.y);
+        for (const p of grown.placements) {
+          if (p === pad || p.kind === 'shield_pylon' || p.kind === 'shield_gate') continue;
+          expect(plateAt(p.x, p.y), `${p.kind} on the pad's plate`).not.toBe(padPlate);
+        }
       }
     }
   });

@@ -55,7 +55,7 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
 
 describe('growBase on the deck (base platforms 23)', () => {
   it('bumps the growth version', () => {
-    expect(BASE_GROWTH_VERSION).toBe(44); // S3: storage + light production option-B footprints
+    expect(BASE_GROWTH_VERSION).toBe(45); // R4: transit link pads are Large Teleporters
   });
 
   // Slice 25: the same invariants hold for a dense (asteroid-field) base.

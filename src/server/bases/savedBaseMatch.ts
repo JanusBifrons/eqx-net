@@ -6,6 +6,7 @@
  * seeder re-places only the survivors, on the grown graph's explicit edges.
  */
 import type { GrownPlacement } from '../../core/bases/growBuilder.js';
+import { getStructureKind } from '../../shared-types/structureKinds.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 
 export interface SavedBaseMatch {
@@ -38,4 +39,33 @@ export function matchSavedBase(placements: readonly GrownPlacement[], saved: rea
     if (best === null || rows.size > best.rows.size) best = { at, rows, unmatched: saved.length - rows.size };
   }
   return best !== null && best.rows.size > 0 ? best : null;
+}
+
+/** The kind a transit link's pad was grown as before teleporter roles R4. */
+const PRE_R4_LINK_PAD = 'teleporter';
+
+/**
+ * Teleporter roles R4 — a base saved before link pads became Large
+ * Teleporters still has its SMALL link pad, which matches no placement (and
+ * the new large pad no saved row, so it would count as destroyed). Each
+ * link placement left without a row adopts one unmatched saved small pad:
+ * the large pad is placed where the plan puts it, with the old pad's saved
+ * state (rules, charge, toll, pad hold) and the same share of its health.
+ * A link pad destroyed before the save left no row, so it stays gone.
+ * Mutates `match` (its rows and unmatched count); returns how many adopted.
+ */
+export function adoptPreR4LinkPads(placements: readonly GrownPlacement[], saved: readonly SectorSnapshotStructure[], match: SavedBaseMatch): number {
+  const used = new Set<SectorSnapshotStructure>(match.rows.values());
+  const old = saved.filter((r) => r.kind === PRE_R4_LINK_PAD && !used.has(r));
+  let n = 0;
+  placements.forEach((p, i) => {
+    if (p.link === undefined || p.kind === PRE_R4_LINK_PAD || match.rows.has(i)) return;
+    const r = old[n];
+    if (r === undefined) return;
+    const share = r.health / getStructureKind(PRE_R4_LINK_PAD).maxHealth;
+    match.rows.set(i, { ...r, kind: p.kind, health: Math.max(1, Math.round(share * getStructureKind(p.kind).maxHealth)) });
+    n++;
+  });
+  match.unmatched -= n;
+  return n;
 }
