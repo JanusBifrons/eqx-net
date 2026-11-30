@@ -835,6 +835,13 @@ seen, so the owner sees why the line ended.
   keeps it for the whole fade, even after the server stops sending. A new
   Target ends it. The line fades `0.9·(1−t)`; the cross holds, then fades
   in its last half.
+- **Held while still drawn:** the server notes the Target gone about the
+  display delay (~1.2 s) before this client stops drawing it, so a stamped
+  fade was mostly over while the foe still looked alive. `FleetTargetMarks`
+  remembers each ship's last line target; if that Target still resolves (the
+  drawn pose) when the mark arrives, the mark is HELD: the line stays to the
+  Target, no cross. The full fade starts the frame it leaves the screen, or
+  after `TARGET_LOST_HOLD_MAX_MS` (3 s) at the latest.
 - Locks: `fleetStatusMessages.test.ts` "slot (16)", `FleetStatusStream.test.ts`
   "target-gone slot (16)", `fleetOverlayModel.test.ts` "gone-Target mark",
   `FleetOverlay.targets.test.ts`.

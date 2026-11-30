@@ -147,7 +147,7 @@ export class FleetOverlay {
   /** Target preview dots drawn in the last update (test/diag hook). */
   lastTargetDots = 0;
   /** Target lines drawn in the last update (test/diag hook). */
-  readonly lastTargetLines: TargetLineCounts = { firingLines: 0, waitingLines: 0, lostMarks: 0, segments: 0 };
+  readonly lastTargetLines: TargetLineCounts = { firingLines: 0, waitingLines: 0, lostMarks: 0, heldLines: 0, segments: 0 };
   private readonly _lostMarks = new FleetTargetMarks();
 
   /** Pose lookup for every line end: the drawn pose (built once, #14). */
@@ -192,8 +192,9 @@ export class FleetOverlay {
     lines.firingLines = 0;
     lines.waitingLines = 0;
     lines.lostMarks = 0;
+    lines.heldLines = 0;
     lines.segments = 0;
-    this._lostMarks.note(orders, nowMs);
+    this._lostMarks.note(orders, nowMs, mirror, this._resolve);
     const wantTargets = commandView && anyTargetLines(selected, orders, this._lostMarks);
     if (!wantTargets && !hasOrders && !targetLine && box === null && !flashLive && hold === null && routeCount === 0) {
       if (g.visible) {
