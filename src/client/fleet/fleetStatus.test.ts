@@ -55,6 +55,19 @@ describe('fleetStatus singleton', () => {
     const r = getFleetStatus('a')!;
     for (const k of ['x', 'y', 'vx', 'vy', 'angle']) expect(k in r).toBe(false);
   });
+
+  it('ship intent S2b: a countdown-only change refreshes groups in place; a hold change bumps the version', () => {
+    applyFleetStatus([row('a', { groups: [{ id: 'g1', lockSecs: 3 }], groupsAtMs: 1000 })]);
+    const v = getFleetStatusVersion();
+    applyFleetStatus([row('a', { groups: [{ id: 'g1', lockSecs: 2.6 }], groupsAtMs: 1400 })]);
+    expect(getFleetStatusVersion()).toBe(v);
+    expect(getFleetStatus('a')?.groups?.[0]?.lockSecs).toBe(2.6);
+    expect(getFleetStatus('a')?.groupsAtMs).toBe(1400);
+    applyFleetStatus([row('a', { groups: [{ id: 'g1', lockSecs: 0 }], groupsAtMs: 1800 })]);
+    expect(getFleetStatusVersion()).toBe(v + 1); // lock completed
+    applyFleetStatus([row('a', { groups: [{ id: 'g1', lockSecs: 0, hold: 'reloading', readySecs: 1 }], groupsAtMs: 2200 })]);
+    expect(getFleetStatusVersion()).toBe(v + 2); // now holding
+  });
 });
 
 describe('describeActivity', () => {

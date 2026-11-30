@@ -48,7 +48,7 @@ export interface FleetRoomHooksHost {
   aiController(): Pick<AiController, 'markHostile' | 'noteDamage'>;
   wingmen(): Pick<WingmanPilots, 'hostileActorOf'>;
   /** The AI pilots' lock subsystem (keyed by shipInstanceId): the status carries each hull's locks. */
-  wingmanLocks(): Pick<LockSubsystem, 'wireFor'>;
+  wingmanLocks(): Pick<LockSubsystem, 'wireFor' | 'lockSecsLeft'>;
   /** The fire gate's last answer per (ship, group): the `fire_hold` trace. */
   fireHolds(): Pick<FireHoldLedger, 'of'>;
   getActiveShip(playerId: string): ShipState | undefined;
@@ -108,6 +108,12 @@ export class FleetRoomHooks {
       },
       lockGroups: (id) => this.h.wingmanLocks().wireFor(id),
       traceFireHolds: (id) => this.fireHoldTrace.note(id, this.h.wingmanLocks().wireFor(id)),
+      // Ship intent S2b: per-group lock time, fire hold and reload (slot 15).
+      groupIntent: {
+        lockSecsLeft: (shipId, groupId) => this.h.wingmanLocks().lockSecsLeft(shipId, groupId),
+        fireHold: (shipId, groupId) => this.h.fireHolds().of(shipId, groupId),
+        serverTick: () => this.h.serverTick(),
+      },
       send: (sessionId, msg) => {
         const client = this.h.clients().find((c) => c.sessionId === sessionId);
         try { client?.send('fleet_status', msg); } catch { /* closing */ }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FIRE_HOLD_REASONS, type FireHoldReason } from '../fireHold.js';
 
 /**
  * RTS command layer, slice 7 — the owner-only `fleet_status` stream.
@@ -98,6 +99,19 @@ export function pickIdForLockKey(key: string): string | null {
 /** One lock a fleet ship holds or is building: [target pick id, stage code]. */
 const FleetLockTupleSchema = z.tuple([z.string().min(1).max(64), z.number().int().min(0).max(FLEET_LOCK_STAGE_LOCKED)]);
 
+/** Most weapon groups one ship reports in slot 15. */
+export const FLEET_STATUS_MAX_GROUPS = 8;
+
+/** One weapon group's intent (slot 15): [groupId, lockSecsLeft|null,
+ *  holdCode|null, readySecs|null]. Times are seconds LEFT at send time (game
+ *  time); the client counts them down locally (`fleetGroupSecsNow`). */
+const FleetGroupTupleSchema = z.tuple([
+  z.string().min(1).max(32),
+  z.number().finite().min(0).max(3600).nullable(),
+  z.number().int().min(0).max(FIRE_HOLD_REASONS.length - 1).nullable(),
+  z.number().finite().min(0).max(3600).nullable(),
+]);
+
 /**
  * One ship. Order:
  *  0 id, 1 mode idx, 2 stance idx, 3 activity idx, 4 targetId|null,
@@ -108,7 +122,10 @@ const FleetLockTupleSchema = z.tuple([z.string().min(1).max(64), z.number().int(
  *  optional so an older sender still parses; null = unknown, sent only to
  *  reach slot 14), 14 locks: [targetPickId, stageCode][] | null (appended
  *  2026-11-28: what the ship is locking / has locked, from its fire-control
- *  locks; Command view draws a line to each, `FleetOverlay`).
+ *  locks; Command view draws a line to each, `FleetOverlay`), 15 groups:
+ *  [groupId, lockSecsLeft|null, holdCode|null, readySecs|null][] | null
+ *  (ship intent S2b: per weapon group, seconds to its lock, why it holds fire
+ *  as a `FIRE_HOLD_REASONS` index (null = not trying), seconds to reloaded).
  *
  * RTS Part A (owner decision): hull % comes from room-state
  * `ShipState.health` (synced for every ship, copied onto the mirror by
@@ -133,6 +150,7 @@ const FleetStatusTupleSchema = z.tuple([
   z.array(z.number().finite()).max(32).nullable(),
   z.number().int().min(0).max(100).nullable().optional(),
   z.array(FleetLockTupleSchema).max(FLEET_STATUS_MAX_LOCKS).nullable().optional(),
+  z.array(FleetGroupTupleSchema).max(FLEET_STATUS_MAX_GROUPS).nullable().optional(),
 ]);
 
 export const FleetStatusMessageSchema = z
@@ -156,7 +174,11 @@ export interface FleetLockWire {
 /** The lock groups shape the server's `LockSubsystem.wireFor` returns (structural). */
 export interface FleetLockGroupsView {
   readonly length: number;
-  readonly [i: number]: { readonly l: ReadonlyArray<{ readonly t: string; readonly s: number; readonly r?: 1 }> };
+  readonly [i: number]: {
+    /** Weapon group id (slot 15 keys on it; the lock slot ignores it). */
+    readonly id?: string;
+    readonly l: ReadonlyArray<{ readonly t: string; readonly s: number; readonly r?: 1 }>;
+  };
 }
 
 /**
@@ -206,6 +228,24 @@ export interface FleetStatusRowWire {
   route?: [number, number][];
   /** Its fire-control locks (absent: none, or an older sender). */
   locks?: FleetLockWire[];
+  /** Per weapon group: lock time left, fire-hold reason, reload left (absent: none, or an older sender). */
+  groups?: FleetGroupWire[];
+}
+
+/** A decoded weapon group's intent (slot 15). Seconds are as SENT; count down with `fleetGroupSecsNow`. */
+export interface FleetGroupWire {
+  id: string;
+  /** Seconds to the lock completing; 0 once locked; absent = no lock building. */
+  lockSecs?: number;
+  /** Why it holds fire (`FIRE_HOLD_REASONS`; 'firing' when it fires); absent = not trying. */
+  hold?: FireHoldReason;
+  /** Seconds to reloaded (with hold 'reloading'). */
+  readySecs?: number;
+}
+
+/** A sent countdown `secs`, `elapsedSecs` (game time) after it arrived; never below 0. */
+export function fleetGroupSecsNow(secs: number, elapsedSecs: number): number {
+  return secs > elapsedSecs ? secs - elapsedSecs : 0;
 }
 
 /** Encode one decoded row (tests / reference; the server fills tuples in place). */
@@ -230,11 +270,19 @@ export function encodeFleetStatusRow(r: FleetStatusRowWire): FleetStatusTuple {
     r.escortId ?? null,
     route,
   ];
-  if (r.shieldPct !== undefined || r.locks !== undefined) t.push(r.shieldPct ?? null);
+  const more = r.locks !== undefined || r.groups !== undefined;
+  if (r.shieldPct !== undefined || more) t.push(r.shieldPct ?? null);
   if (r.locks !== undefined) {
     const l: [string, number][] = [];
     for (const k of r.locks) l.push([k.targetId, k.locked ? FLEET_LOCK_STAGE_LOCKED : 1]);
     t.push(l);
+  } else if (r.groups !== undefined) t.push(null);
+  if (r.groups !== undefined) {
+    const g: [string, number | null, number | null, number | null][] = [];
+    for (const k of r.groups) {
+      g.push([k.id, k.lockSecs ?? null, k.hold === undefined ? null : FIRE_HOLD_REASONS.indexOf(k.hold), k.readySecs ?? null]);
+    }
+    t.push(g);
   }
   return t;
 }
@@ -242,7 +290,7 @@ export function encodeFleetStatusRow(r: FleetStatusRowWire): FleetStatusTuple {
 /** Decode one validated tuple. */
 export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
   // Slots 5 and 6 are retired (hull, morale): ignored.
-  const [id, mode, stance, activity, targetId, , , squadId, order, ox, oy, escortId, route, shieldPct, locks] = t;
+  const [id, mode, stance, activity, targetId, , , squadId, order, ox, oy, escortId, route, shieldPct, locks, groups] = t;
   const row: FleetStatusRowWire = {
     id,
     mode: FLEET_STATUS_MODES[mode]!,
@@ -265,6 +313,17 @@ export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
     const out: FleetLockWire[] = [];
     for (const [targetId, stage] of locks) out.push({ targetId, locked: stage === FLEET_LOCK_STAGE_LOCKED });
     row.locks = out;
+  }
+  if (groups !== undefined && groups !== null && groups.length > 0) {
+    const out: FleetGroupWire[] = [];
+    for (const [gid, lockSecs, hold, readySecs] of groups) {
+      const g: FleetGroupWire = { id: gid };
+      if (lockSecs !== null) g.lockSecs = lockSecs;
+      if (hold !== null) g.hold = FIRE_HOLD_REASONS[hold]!;
+      if (readySecs !== null) g.readySecs = readySecs;
+      out.push(g);
+    }
+    row.groups = out;
   }
   return row;
 }

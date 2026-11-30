@@ -5,6 +5,8 @@ import {
   FLEET_STATUS_ORDERS,
   FLEET_STATUS_STANCES,
   FLEET_STATUS_MAX_LOCKS,
+  FLEET_STATUS_MAX_GROUPS,
+  fleetGroupSecsNow,
   FleetStatusMessageSchema,
   decodeFleetStatusRow,
   fleetLocksSlot,
@@ -131,5 +133,31 @@ describe('fleet_status lock slot (14)', () => {
     expect(fleetLocksSlot(undefined)).toBeNull();
     expect(fleetLocksSlot([{ l: [{ t: 's:2', s: 2, r: 1 as const }] }])).toBeNull();
     expect(fleetLocksSlot([{ l: [{ t: 'p:sid', s: 2 }] }], (id) => `w-${id}`)).toEqual([['w-sid', 2]]);
+  });
+
+  it('slot 15 (ship intent S2b): per-group lock / hold / reload round-trips, even with no shield or locks', () => {
+    const row: FleetStatusRowWire = {
+      id: 'h', mode: 'hunt', stance: 'aggressive', activity: 'attacking', targetId: 'swarm-3',
+      groups: [{ id: 'g1', lockSecs: 2.5, hold: 'reloading', readySecs: 1.2 }, { id: 'g2' }, { id: 'g3', lockSecs: 0, hold: 'line_blocked' }],
+    };
+    const t = encodeFleetStatusRow(row);
+    expect(t[13]).toBeNull();
+    expect(t[14]).toBeNull();
+    const parsed = FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [t] });
+    expect(parsed.success).toBe(true);
+    expect(decodeFleetStatusRow(parsed.data!.s[0]!)).toEqual(row);
+  });
+
+  it('slot 15 rejects an unknown hold code, too many groups; a row without it still parses', () => {
+    const base = encodeFleetStatusRow({ id: 'h', mode: 'defend', stance: 'defensive', activity: 'idle', targetId: null, shieldPct: 0, locks: [] });
+    expect(FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [base] }).success).toBe(true);
+    expect(FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [[...base, [['g', null, 99, null]]]] }).success).toBe(false);
+    const many = Array.from({ length: FLEET_STATUS_MAX_GROUPS + 1 }, (_, i) => [`g${i}`, null, null, null]);
+    expect(FleetStatusMessageSchema.safeParse({ type: 'fleet_status', s: [[...base, many]] }).success).toBe(false);
+  });
+
+  it('fleetGroupSecsNow counts a sent time down and stops at 0', () => {
+    expect(fleetGroupSecsNow(3, 1)).toBe(2);
+    expect(fleetGroupSecsNow(3, 5)).toBe(0);
   });
 });

@@ -78,6 +78,9 @@ export interface LockEntry {
    *  piece's, kept through its cuts and pods, so the lock moves on to the
    *  next live piece of it instead of ending (server lockSplit.ts); -1 none. */
   root: number;
+  /** Seconds to LOCKED at the last step's rate (`stepLock`): 0 once locked,
+   *  Infinity while it can't lock or is draining. Read by the Command readout. */
+  secsLeft: number;
 }
 
 export const LOCK_TRACK = { commit: 0, held: 1, released: 2 } as const;
@@ -86,7 +89,7 @@ export type LockTrack = 0 | 1 | 2;
 export type LockEvent = 'none' | 'commit' | 'locked' | 'dropped';
 
 export function newLock(target: string, hostile: boolean, track: LockTrack = LOCK_TRACK.commit): LockEntry {
-  return { target, stage: hostile ? 'acquiring' : 'failsafe', progress: 0, lostFor: 0, track, auto: false, flags: 0, root: -1 };
+  return { target, stage: hostile ? 'acquiring' : 'failsafe', progress: 0, lostFor: 0, track, auto: false, flags: 0, root: -1, secsLeft: Infinity };
 }
 
 /**
@@ -104,6 +107,7 @@ export function stepLock(
 ): LockEvent {
   // Released before it finished: drain back to 0 (`decayMul`× the build
   // rate), then drop. A failsafe drained to 0 did no harm.
+  e.secsLeft = Infinity;
   if (e.track === LOCK_TRACK.released && e.stage !== 'locked') {
     const secs = e.stage === 'failsafe' ? failsafeSecs : lockSecs;
     const rate = Number.isFinite(secs) ? decayMul / Math.max(1e-6, secs) : 2;
@@ -123,8 +127,10 @@ export function stepLock(
     if (e.progress >= 1) {
       e.stage = 'acquiring';
       e.progress = 0;
+      e.secsLeft = lockSecs;
       return 'commit';
     }
+    e.secsLeft = (1 - e.progress) * failsafeSecs + lockSecs;
     return 'none';
   }
   if (e.stage === 'acquiring') {
@@ -132,8 +138,12 @@ export function stepLock(
     if (e.progress >= 1) {
       e.stage = 'locked';
       e.progress = 1;
+      e.secsLeft = 0;
       return 'locked';
     }
+    e.secsLeft = (1 - e.progress) * lockSecs;
+    return 'none';
   }
+  e.secsLeft = 0; // locked
   return 'none';
 }
