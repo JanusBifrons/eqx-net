@@ -2340,7 +2340,7 @@ export class SectorRoom extends Room<SectorState> {
       sabU32: this.sabU32,
       solar: () => this.solar,
       landingPoint: (id, x, y, kind) => this.landingPoint(id, x, y, kind), warpTargetFor: (k, fx, fy, tx, ty, out) => this.warpRoute.targetFor(k, fx, fy, tx, ty, out),
-      postToWorker: (cmd) => this.postToWorker(cmd),
+      postToWorker: (cmd) => this.postToWorker(cmd), ownedHulls: () => this.snapshotRestore.parkedHulls(), settleOwnedHull: (p) => this.snapshotRestore.settleParkedHull(p), // lazy sectors S4
       playerToSlot: this.playerToSlot,
       getActiveShip: (pid) => this.getActiveShip(pid),
       swarmHealth: this.shieldHullRouter.swarmHealth,
@@ -3251,7 +3251,7 @@ export class SectorRoom extends Room<SectorState> {
     swarmHealth: () => this.swarmHealth, loot: () => this.loot, sabF32: () => this.sabF32, swarmSpawner: () => this.swarmSpawner,
     freeSlots: () => this.freeSlots, sectorKey: () => this.sectorKey, serverTick: () => this.serverTick, wingmen: () => this.wingmen,
     structureRegistry: this.structureRegistry, swarmRegistry: this.swarmRegistry, lingeringSlots: this.lingeringSlots,
-    lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, snapshotRing: this.snapshotRing,
+    lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, playerToSlot: () => this.playerToSlot, snapshotRing: this.snapshotRing,
     fleet: this.fleet, logger, structureGridTick: () => this.structureGridTick(), teleporters: () => this.teleporters, notifyUnpaired: notifyUnpairedByReach,
     shipHullMax: (kindMax, alloc, id) => this.shipHullMax(kindMax, alloc, id), postToWorker: (cmd) => this.postToWorker(cmd),
     applyStatMulToWorker: (bodyKey, alloc) => this.shipProgression.applyStatMulToWorker(bodyKey, alloc),

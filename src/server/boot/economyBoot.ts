@@ -53,7 +53,7 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   followSectorRooms(getSectorRooms(), () => world.tradeDirector, (key) => galaxyRooms.get(key));
   getSectorRooms().onAdd((key) => { world.convoyDirector?.roomChanged(key); });
   getSectorRooms().onRemove((key) => { world.convoyDirector?.roomChanged(key); });
-  getColdSectorSummary().tradeWith(getHoldStore);
+  getColdSectorSummary().tradeWith(getHoldStore, (id) => { getPlayerShipStore().delete(id); }); // S4: a dice death
   getColdSectorSummary().onColdRoom((key) => { world.convoyDirector?.roomChanged(key); });
   followColdRooms(getColdSectorSummary(), () => world.tradeDirector); // C10b: deals run while unloaded
   const store = world.economyStore;

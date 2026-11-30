@@ -431,7 +431,7 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 
 **Persistence and roster** ([persistence-and-migrations](../../docs/architecture/persistence-and-migrations.md)):
 - The `dbWorker` is the sole DB writer; every write goes through `IPersistenceSink` (CRITICAL or VOLATILE lane); the main thread opens the DB read-only. On Windows dev, stop the server with `POST /dev/shutdown`.
-- Reconnect and transit arrival both restore from the roster (`PlayerShipStore`) through the one `onJoin` shipId-restore path; there is no `LimboStore`. A lingering hull stays until combat, respawn-evict or abandon.
+- Reconnect and transit arrival both restore from the roster (`PlayerShipStore`) through the one `onJoin` shipId-restore path; there is no `LimboStore`. A lingering hull stays until combat, respawn-evict or abandon. The sector save's `lingeringHulls[]` holds both displaced hulls and hulls whose pilot logged off (lazy sectors S4), so a hull never keeps its sector loaded: it parks with the AI ships ([living-world](living-world.md#ai-ships-in-a-cold-sector-cold-sectors-plan-c4)) and comes back from the save.
 - Persistence is opt-out per kind in `SectorPersistence.persist()`: structures, scrap and lingering hulls persist; projectiles never; drones belong to the director. Re-derive adjacency and scrap colliders on hydrate; never key on entity ids across a restart.
 - Bumping `CURRENT_SCHEMA_VERSION` tears down and reseeds every sector. New `player_ships` columns go through the idempotent `PLAYER_SHIPS_MIGRATIONS`; JSON columns parse defensively.
 - A PR that edits numeric fields in `SHIP_KINDS` bumps `SHIP_KIND_CATALOGUE_VERSION` by 1; a mount-layout change needs its own migration story.

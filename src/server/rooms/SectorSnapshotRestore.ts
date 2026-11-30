@@ -37,6 +37,7 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
 import type { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
+import type { ParkedBot } from './coldBotPark.js';
 import { plateAnchorsFirst } from '../../core/hex/plateSet.js';
 import type { WingmanPilots } from './features/wingmanPilots.js';
 import type { WorkerCmd } from './PhysicsWorkerProxy.js';
@@ -67,6 +68,8 @@ export interface SectorSnapshotRestoreHost {
   lingeringSlots: Map<string, number>;
   lingeringPoseCache: Map<string, ShipPhysicsState>;
   ownerlessShips: Map<string, ReturnType<typeof setTimeout> | null>;
+  /** Lazy sectors S4 — a logged-off pilot's hull keeps its slot here (by playerId). */
+  playerToSlot(): ReadonlyMap<string, number>;
   snapshotRing: Pick<SnapshotRing, 'registerEntity'>;
   fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip'>;
   logger: Pick<Logger, 'warn' | 'error'>;
@@ -171,13 +174,16 @@ export class SectorSnapshotRestore {
 
   /** Phase 5 (persistence v5) — the lingering hulls to persist: the in-world
    *  disconnected / fresh-spawn-displaced ships. Identity is the shipInstanceId
-   *  (= roster shipId); pose is the per-tick lingering cache; identity + health +
-   *  shield come from the schema entry. */
+   *  (= roster shipId); pose is the per-tick lingering cache (a displaced or
+   *  AI-flown hull) or, lazy sectors S4, the pilot's own slot (a hull its pilot
+   *  logged off from, LeaveHandler's linger); identity + health + shield come
+   *  from the schema entry. A pending-join hull is not lingering (no
+   *  `ownerlessShips` marker) and is never saved here. */
   *lingeringHulls(): Iterable<SectorSnapshotLingeringHull> {
-    for (const [shipInstanceId] of this.h.lingeringSlots) {
+    for (const shipInstanceId of this.lingeringIds()) {
       const ship = this.h.state().ships.get(shipInstanceId);
-      if (ship === undefined || !ship.alive) continue;
-      const pose = this.h.lingeringPoseCache.get(shipInstanceId);
+      if (ship === undefined || !ship.alive || ship.isActive) continue;
+      const pose = this.lingeringPose(shipInstanceId, ship.playerId);
       if (pose === undefined) continue;
       // RTS slice 9 — the wingman's standing job rides with the hull.
       const job = this.h.fleet.exportShip(shipInstanceId);
@@ -196,6 +202,61 @@ export class SectorSnapshotRestore {
         shieldDown: ship.shield <= 0,
       };
     }
+  }
+
+  /** Every lingering hull id once: the displaced ones, then the ones whose
+   *  pilot logged off (marked in `ownerlessShips`, slot kept by playerId). */
+  private *lingeringIds(): Iterable<string> {
+    for (const [id] of this.h.lingeringSlots) yield id;
+    for (const [id] of this.h.ownerlessShips) if (!this.h.lingeringSlots.has(id)) yield id;
+  }
+
+  /** S4 — a lingering hull's live pose: the displaced hull's cache, else its
+   *  logged-off pilot's slot. */
+  private lingeringPose(shipInstanceId: string, playerId: string): ShipPhysicsState | undefined {
+    const cached = this.h.lingeringPoseCache.get(shipInstanceId);
+    if (this.h.lingeringSlots.has(shipInstanceId)) return cached;
+    const slot = this.h.playerToSlot().get(playerId);
+    if (slot === undefined) return undefined;
+    const f = this.h.sabF32();
+    const b = slotBase(slot);
+    return { x: f[b + SLOT_X_OFF]!, y: f[b + SLOT_Y_OFF]!, vx: f[b + SLOT_VX_OFF]!, vy: f[b + SLOT_VY_OFF]!, angle: f[b + SLOT_ANGLE_OFF]!, angvel: f[b + SLOT_ANGVEL_OFF]! };
+  }
+
+  /** Lazy sectors S4 — the disposing room's player-owned hulls, parked with
+   *  the AI ships (`coldBotPark.ts`): the same hulls the save keeps, so a
+   *  rebuild restores each from the save and takes its pose and hull back from
+   *  the park (`settleParkedHull`). Players aren't special (owner, 2026-11-30). */
+  parkedHulls(): ParkedBot[] {
+    const out: ParkedBot[] = [];
+    for (const r of this.lingeringHulls()) {
+      out.push({
+        botId: r.shipInstanceId, owner: r.playerId,
+        carry: { kind: r.kind as ShipKindId, health: r.health, x: r.x, y: r.y, vx: r.vx, vy: r.vy, angle: r.angle, angvel: r.angvel },
+      });
+    }
+    return out;
+  }
+
+  /** Lazy sectors S4 — a parked hull's time away: the hull the save restored
+   *  takes the park's pose and hull (a dice fight may have hurt it). One that
+   *  died there was never restored (its roster row went with it). */
+  settleParkedHull(p: ParkedBot): boolean {
+    const slot = this.h.lingeringSlots.get(p.botId);
+    const ship = this.h.state().ships.get(p.botId);
+    if (slot === undefined || ship === undefined) {
+      serverLogEvent('cold_hull_not_restored', { shipInstanceId: p.botId, sectorKey: this.h.sectorKey() });
+      return false;
+    }
+    const c = p.carry;
+    const f = this.h.sabF32();
+    const b = slotBase(slot);
+    f[b + SLOT_X_OFF] = c.x; f[b + SLOT_Y_OFF] = c.y; f[b + SLOT_VX_OFF] = c.vx; f[b + SLOT_VY_OFF] = c.vy;
+    f[b + SLOT_ANGLE_OFF] = c.angle; f[b + SLOT_ANGVEL_OFF] = c.angvel;
+    this.h.lingeringPoseCache.set(p.botId, { x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, angvel: c.angvel });
+    this.h.postToWorker({ type: 'SET_POSITION', entityId: `linger-${p.botId}`, x: c.x, y: c.y, angle: c.angle, vx: c.vx, vy: c.vy, angvel: c.angvel });
+    ship.health = Math.max(1, Math.min(ship.maxHealth, c.health));
+    return true;
   }
 
   /**

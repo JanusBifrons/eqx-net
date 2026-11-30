@@ -138,7 +138,7 @@ describe('cold sectors C10a: the summary keeps a stand-in until a rebuild starts
     const list = new SectorRoomList<ListedSectorRoom>();
     let starting: ((key: string) => void) | null = null;
     const summary = new ColdSectorSummary(list, (fn) => { starting = fn; });
-    summary.tradeWith(() => t.holdStore);
+    summary.tradeWith(() => t.holdStore, () => {});
     const changes: string[] = [];
     summary.onColdRoom((k) => changes.push(k));
     const room = { teleportRoom: { structures: () => [] }, coldTrade: () => t.svc.coldTrade() } as unknown as ListedSectorRoom;
