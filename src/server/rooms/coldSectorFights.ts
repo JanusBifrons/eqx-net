@@ -25,11 +25,16 @@
  * a loaded room (an elite's kill notice, an event cleared, a fleet's escorts
  * breaking off). A patrol's owner is the room's patrol subsystem: a dead
  * patrol is simply missing when the room is rebuilt.
+ *
+ * Lazy sectors S4 — a logged-off player's hull fights too, on the PLAYERS
+ * side (owner, 2026-11-30: players aren't special). Its death deletes its
+ * roster row, as a death in a loaded room does, so the rebuilt room's restore
+ * skips it and its owner's next join is a fresh spawn.
  */
 import { cloneHold, emptyHold, holdBestTier, isHoldEmpty, mergeInto, rollDeathLoss } from '../../core/cargo/hold.js';
 import type { Bus } from '../../core/events/Bus.js';
 import { fnv1a32, stream } from '../../core/random/rng.js';
-import { isOnSightHostile, type NpcAllegianceId } from '../../shared-types/allegiances.js';
+import { isOnSightHostile, PLAYERS_SIDE, type AllegianceSide } from '../../shared-types/allegiances.js';
 import { allegianceOfKind } from '../../shared-types/shipKinds.js';
 import { podComponentIndex } from '../../shared-types/shipKinds/cargoPod.js';
 import type { HoldRecord, HoldStore } from '../cargo/HoldStore.js';
@@ -58,9 +63,9 @@ export interface ColdFightPlan {
  *  resolved with the dice and paced (`pacedFightMs`) from `now`. Null when
  *  nothing there attacks anything on sight. No side effects. */
 export function planColdFight(sectorKey: string, now: number): ColdFightPlan | null {
-  const bySide = new Map<NpcAllegianceId, ParkedBot[]>();
+  const bySide = new Map<AllegianceSide, ParkedBot[]>();
   for (const b of parkedBots(sectorKey)) {
-    const side = allegianceOfKind(b.carry.kind);
+    const side: AllegianceSide = b.owner !== undefined ? PLAYERS_SIDE : allegianceOfKind(b.carry.kind);
     const list = bySide.get(side);
     if (list === undefined) bySide.set(side, [b]); else list.push(b);
   }
@@ -96,6 +101,9 @@ export class ColdFights {
     private readonly holds: HoldStore,
     private readonly now: () => number,
     private readonly timers: ColdTimers,
+    /** S4 — an owned hull died: its roster row goes (a loaded room's death;
+     *  the boot passes the roster delete, `ColdSectorSummary.tradeWith`). */
+    private readonly hullLost: (shipInstanceId: string) => void = () => {},
   ) {}
 
   /** A fight is being played out. */
@@ -145,6 +153,7 @@ export class ColdFights {
     const b = takeParkedBot(this.sectorKey, id);
     if (b === undefined) return false;
     spill(b, this.sectorKey, this.holds, now);
+    if (b.owner !== undefined) this.hullLost(id);
     this.bus.emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: id });
     return true;
   }
@@ -154,7 +163,7 @@ function input(b: ParkedBot): FightShipInput {
   return { id: b.botId, kind: b.carry.kind, hull: b.carry.health, ...(b.elite ? { maxHull: b.elite.maxHealth } : {}) };
 }
 
-function hostilePair(bySide: ReadonlyMap<NpcAllegianceId, ParkedBot[]>): [ParkedBot[], ParkedBot[]] | null {
+function hostilePair(bySide: ReadonlyMap<AllegianceSide, ParkedBot[]>): [ParkedBot[], ParkedBot[]] | null {
   for (const [sa, a] of bySide) {
     for (const [sb, b] of bySide) {
       if (sa !== sb && isOnSightHostile(sa, sb)) return [a, b];

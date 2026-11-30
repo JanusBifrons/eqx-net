@@ -62,9 +62,14 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     private readonly holds: HoldStore,
     private readonly now: () => number = gameNow,
     timers: ColdTimers = GAME_TIMERS,
+    /** Lazy sectors S4 — a parked player hull died in the dice: its roster row goes. */
+    hullLost: (shipInstanceId: string) => void = () => {},
   ) {
-    this.fights = new ColdFights(sectorKey, this.bus, holds, now, timers);
+    this.fights = new ColdFights(sectorKey, this.bus, holds, now, timers, hullLost);
     for (const r of trade.structures) if (r.uid !== undefined) this.byUid.set(r.uid, r);
+    // Lazy sectors S4 — what was parked as the room went (a logged-off
+    // player's hull among robots) fights now, as it would have stayed loaded.
+    this.settleSoon();
   }
 
   eventBus(): Bus { return this.bus; }
