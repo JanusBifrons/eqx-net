@@ -107,19 +107,19 @@ export const railRecut: Shot = {
   endsWithRun: true,
   async startWhen(ctx) {
     await artSettled(ctx);
-    await ctx.sleep(1500);
     await ctx.spectate();
-    // The lines start inside railgun reach, 20 km apart either side of x = 0:
-    // hold over the middle (ships off screen are not streamed) until an
-    // enemy ship has been hit (one broadside takes a ship from healthy to dead, so
-    // waiting for a low hull never fires), then film from there.
+    // The lines start inside railgun reach, 20 km apart either side of x = 0,
+    // and the first broadside kills (and cuts) the heavy cruiser within
+    // seconds: hold over the middle (ships off screen are not streamed) only
+    // until the heavy cruiser is streamed, then film at once, so its killing
+    // broadside and the cuts after it are in the take.
     await ctx.cinema.play([hold(0, 0, ctx.page.viewportSize()!.width / 30_000, 0)]);
     await ctx.page.waitForFunction(() => {
       const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
-      let low = false;
-      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind !== undefined && (e.healthFrac ?? 1) < 0.95) low = true; });
-      return low;
-    }, undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no ship hit in 180 s; filming anyway'));
+      let seen = false;
+      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind === 'heavy-cruiser') seen = true; });
+      return seen;
+    }, undefined, { timeout: 60_000, polling: 50 }).catch(() => ctx.log('  [rail-recut] no heavy cruiser in 60 s; filming anyway'));
   },
   async run(ctx) {
     const t0 = Date.now();
