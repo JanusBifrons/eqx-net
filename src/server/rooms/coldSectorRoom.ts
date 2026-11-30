@@ -14,17 +14,19 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Bus } from '../../core/events/Bus.js';
-import { holdBestTier } from '../../core/cargo/hold.js';
+import { cloneHold, emptyHold, holdBestTier, isHoldEmpty, transferInto } from '../../core/cargo/hold.js';
 import { ELITE_BOUNTY_CREDITS } from '../../shared-types/contracts.js';
 import { ELITE_HEALTH_MUL } from '../../shared-types/elites.js';
 import type { Hold } from '../../shared-types/goods.js';
 import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { podComponentIndex } from '../../shared-types/shipKinds/cargoPod.js';
 import { LOOT_POD_TTL_MS } from '../cargo/LootSubsystem.js';
+import { holdCapacityOf } from '../cargo/storageHolds.js';
+import { isFreeTeleporterKind, isTeleporterKind } from '../../shared-types/teleport.js';
 import type { HoldRecord, HoldStore } from '../cargo/HoldStore.js';
 import {
-  applyStoragePayload, storagePayload, tradeSnapshotOf, tradeTransferOver,
-  type ColdTradeRecord, type TradeNetworkSnapshot, type TradeTransferResult, type TradeTransferSpec,
+  applyStoragePayload, padRowUid, storagePayload, tradeSnapshotOf, tradeTransferOver,
+  type ColdPadEnd, type ColdTradeRecord, type TradeNetworkSnapshot, type TradeTransferResult, type TradeTransferSpec,
 } from '../cargo/tradeNetwork.js';
 import { npcBaseTrade } from '../economy/npcBaseTrade.js';
 import type { ConvoyRoom, NpcBaseTrade } from '../economy/convoyRoom.js';
@@ -41,6 +43,8 @@ import { getDroneMaxHealth } from './droneKindHelpers.js';
 
 export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly byUid = new Map<string, StructureRecord>();
+  /** D4 — the cargo pads' ends, by uid. */
+  private readonly padEnds = new Map<string, ColdPadEnd>();
   /** C10b — a parked ship's move order: where to, and when its pose was last moved. */
   private readonly legs = new Map<string, { x: number; y: number; at: number }>();
   /** C10c-2 — this sector's own bus: a dice kill says `ENTITY_DESTROYED` here,
@@ -187,11 +191,50 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     if (net === null) return null;
     return tradeTransferOver(net, ownerId, spec, {
       holdStore: this.holds, sectorKey: this.sectorKey, persist: true,
-      rowOf: (rec) => (rec.uid === undefined ? null : {
-        holderUid: rec.uid, holderType: 'structure', ownerId: rec.owner,
-        sectorKey: this.sectorKey, x: rec.x, y: rec.y, hold: storagePayload(rec), expiresAt: null,
-      }),
+      rowOf: (rec) => this.storageRow(rec),
     });
+  }
+
+  /** D4 — a cargo pad here, as its partner's jump sees it; null when `uid`
+   *  is no cargo pad recorded at unload. */
+  coldPad(uid: string): ColdPadEnd | null {
+    const known = this.padEnds.get(uid);
+    if (known !== undefined) return known;
+    const pad = this.byUid.get(uid);
+    if (pad === undefined || !isTeleporterKind(pad.kind) || isFreeTeleporterKind(pad.kind)) return null;
+    const end: ColdPadEnd = { rec: pad, arrive: (incoming) => this.padArrive(pad, uid, incoming) };
+    this.padEnds.set(uid, end); // read on every rule check (`link`): built once
+    return end;
+  }
+
+  /** D4 — a jump lands `incoming` on the pad: it unloads at once into the
+   *  pad's storage (as the live pad's arrival pulse does, `padUnload`), what
+   *  does not fit waits on the pad, and the pad's old load goes back. */
+  private padArrive(pad: StructureRecord, uid: string, incoming: Hold | undefined): ReturnType<ColdPadEnd['arrive']> {
+    const rowUid = padRowUid(uid);
+    const row = this.holds.get(rowUid);
+    const left = incoming === undefined ? emptyHold() : cloneHold(incoming);
+    const puts: HoldRecord[] = [];
+    const deletes: string[] = [];
+    for (const m of this.trade.nets.get(uid) ?? []) {
+      if (isHoldEmpty(left)) break;
+      const rec = this.fresh(m);
+      if (rec === null || rec.owner !== pad.owner) continue;
+      if (isHoldEmpty(transferInto((rec.hold ??= emptyHold()), left, holdCapacityOf(rec)).moved)) continue;
+      const r = this.storageRow(rec);
+      if (r !== null) puts.push(r);
+    }
+    if (!isHoldEmpty(left)) {
+      puts.push({ holderUid: rowUid, holderType: 'fitted', ownerId: pad.owner, sectorKey: this.sectorKey, x: pad.x, y: pad.y, hold: left, expiresAt: null });
+    } else if (row !== undefined) deletes.push(rowUid);
+    return { back: row === undefined ? undefined : cloneHold(row.hold), puts, deletes };
+  }
+
+  private storageRow(rec: StructureRecord): HoldRecord | null {
+    return rec.uid === undefined ? null : {
+      holderUid: rec.uid, holderType: 'structure', ownerId: rec.owner,
+      sectorKey: this.sectorKey, x: rec.x, y: rec.y, hold: storagePayload(rec), expiresAt: null,
+    };
   }
 
   /** A loot pod row at (x, y); the rebuilt room spawns it with the rest of
@@ -211,14 +254,20 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     if (members === undefined || this.byUid.get(uid)?.owner !== owner) return null;
     const out: StructureRecord[] = [];
     for (const m of members) {
-      const base = this.byUid.get(m);
-      if (base === undefined) continue;
-      const rec: StructureRecord = { ...base, hold: undefined, minerals: 0 };
-      const row = this.holds.get(m);
-      if (row !== undefined) applyStoragePayload(rec, row.hold);
-      out.push(rec);
+      const rec = this.fresh(m);
+      if (rec !== null) out.push(rec);
     }
     return out;
+  }
+
+  /** A fresh copy of the structure `uid`, stock from its HoldStore row. */
+  private fresh(uid: string): StructureRecord | null {
+    const base = this.byUid.get(uid);
+    if (base === undefined) return null;
+    const rec: StructureRecord = { ...base, hold: undefined, minerals: 0 };
+    const row = this.holds.get(uid);
+    if (row !== undefined) applyStoragePayload(rec, row.hold);
+    return rec;
   }
 }
 

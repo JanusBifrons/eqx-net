@@ -327,6 +327,20 @@ firing on a rule builds nothing) (`warmColdTwin` in
 timetable fire finds it. Locks: `coldTeleporters.test.ts`,
 `teleportTwins.test.ts`.
 
+**Cargo pads to an unloaded sector (D4).** A player's cargo pad fired by its
+rules with nobody aboard still jumps when its partner's sector is unloaded,
+without loading it. The far pad and the storage it unloads into are recorded
+at unload (`StorageService.coldTrade`); the near pad's `link` falls back
+to the stand-in's pad (`coldFind` → `ColdSectorRoom.coldPad`, a
+`PartnerLink` with `cold` set) whose subsystem end does nothing, so the
+cycle, charge (by hops) and near toll run on the near end alone. At the swap
+(`swapAcross` → `StorageService.padSwapCold`) the load unloads at once into
+the far storage (as the live arrival pulse would), what does not fit waits on
+the far pad's row, and the far pad's old load comes back, in one hold group.
+Ships on the near pad stay; with a player aboard the pad builds the far sector
+instead and fires once it is live. Locks: `coldPadArrive.test.ts`,
+`coldPadJump.test.ts`.
+
 **Director spawns.** No director spawn builds a sector (C10d; C8's
 `spawnRoom` warm-on-spawn is gone). A squad respawn lands through
 `withColdRooms` (`HunterBotRespawner.spawnRooms`), so a respawn into an
