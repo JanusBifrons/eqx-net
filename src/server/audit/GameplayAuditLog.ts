@@ -82,6 +82,9 @@ export type AuditEvent =
   // ── Combat / ships ──────────────────────────────────────────────────
   | (AuditEventBase & { event: 'ship_destroyed'; playerId: string; attackerId?: string; attackerKind?: string })
   | (AuditEventBase & { event: 'drone_destroyed'; attackerId?: string })
+  /** A railgun slug cut a wreck piece (throttled: one line a second at most;
+   *  `cuts` = slug cuts since the last line, this one included). */
+  | (AuditEventBase & { event: 'wreck_cut'; wreckKind: string; weaponId: string; pieces: number; cuts: number })
   | (AuditEventBase & { event: 'player_killed'; victim: string; killer: string })
   | (AuditEventBase & { event: 'shield_broken'; entityId: string; owner?: string })
   // ── Game time scale (per sector) ─────────────────────────────────────

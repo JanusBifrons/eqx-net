@@ -30,6 +30,7 @@ import { relayPieceSplit } from './lockSplit.js';
 /** What the capital-wreck wiring reads from the room. */
 export interface CapitalWreckRoomHost {
   serverTick: () => number;
+  sectorKey: () => string | null;
   swarmRegistry: SwarmEntityRegistry;
   wreckKindAllowed: (kindId: string) => boolean;
   getActiveShip: (playerId: string) => ShipState | undefined;
@@ -69,6 +70,7 @@ export interface CapitalWreckRoomHost {
 export function buildCapitalWrecks(h: CapitalWreckRoomHost): CapitalWreckSubsystem {
   return new CapitalWreckSubsystem({
     serverTick: () => h.serverTick(),
+    sectorKey: () => h.sectorKey(),
     wreckKindOf: (id) => {
       const rec = h.swarmRegistry.get(id);
       if (rec?.kind === SWARM_KIND_STRUCTURE) return h.structures.structureWreckSourceOf(id);

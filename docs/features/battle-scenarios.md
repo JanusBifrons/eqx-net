@@ -28,10 +28,12 @@ so the fleet is yours to command.
 | `battle-subcaps` | you + 6 fighters, 3 heavies, 2 gunships, 2 missile frigates | 8 fighters, 2 interceptors, 4 heavies, 3 gunships, 2 missile frigates | `fighter` | 8 km |
 | `battle-mixed` | you + heavy cruiser, destroyer; a wing of 6 fighters, 3 heavies, 2 gunships 4 km ahead | battleship, heavy cruiser, destroyer; a wing of 7 fighters, 3 heavies, 2 gunships, 2 missile frigates 4 km ahead | `battleship` | 46 km |
 | `battle-railguns` | you + a second rail battleship, 2 destroyers | battleship, battlecruiser, heavy + light cruiser, 2 destroyers | `battleship-rail` | 44 km |
+| `battle-railguns-close` | you + 2 rail battleships | heavy cruiser, 2 light cruisers, 2 destroyers | `battleship-rail` | 20 km (already in railgun range) |
 
 Each side is a north-south line, every hull nose north, so the fleets start
 side-on. Your hull sits in the gap in the middle of your line. Each gap is a
-little past the longest gun on the field (a battleship reaches ~38.7 km).
+little past the longest gun on the field (a battleship reaches ~38.7 km),
+except `battle-railguns-close`, a test bed that starts inside railgun reach.
 A unit test checks that no ship reaches any enemy at the start and that first
 contact comes within 30 s at full closing speed.
 
@@ -73,6 +75,10 @@ sectors. Lock: `battleRooms.test.ts`.
 - **2026-11-30.** `battle-railguns`: the owner wanted to try railgun
   capitals; you fly a rail battleship with a second one and a destroyer screen
   against an ordinary naval capital line.
+- **2026-11-30.** `battle-railguns-close`: the owner wanted railgun re-cuts
+  easy to test, with the ships already in range; three rail battleships start
+  20 km from a cruiser and destroyer line (unit test: every own ship reaches
+  every enemy at the start).
 - **2026-11-30.** Owner play test: "the other ships aren't firing". Joined
   in Command view, neither line ever fired: the `aggro` mark reached only
   pilots flying. It now reaches every pilot in the room.

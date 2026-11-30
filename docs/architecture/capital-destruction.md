@@ -1005,6 +1005,23 @@ Wreck pieces now wear down and break again. Pure numbers in
   kill point in the hull's 1× frame, the weapon's `killCut`: heavy beam,
   railgun and mining laser cut their own line), its pieces spawned through
   the same `spawnPiece` as a death, the parent piece removed.
+- **Railgun re-cuts are clean slices.** A pass-through slug cuts each piece
+  it crosses at once (no wear, inside the crack hold too) as a clean snap
+  along its line: the step's `snap` flag (`snapChance` 1 on the child
+  descriptor; 0 for every other child, so older wrecks rebuild unchanged and
+  no fracture version bump), two pieces and no cracks. A cut over the tick's
+  split budget is held one tick (`WreckKickQueue.pushCut`); a battle wreck's
+  cut runs into a full FIFO and the oldest pieces go after. Saves keep the
+  flag (`wreckLineageRecord` step `snap`).
+- **Fracture memo.** `wreckChainFracture` keeps each chain's last
+  generation in a weak map, and a child chain made by `wreckChainExtend`
+  remembers its parent, so a deep chain (a railgun cutting the cut) runs
+  only its newest step's fracture, never every step from the root. The memo
+  gives exactly the full walk's pieces (`wreckChildren.memo.test.ts`); the
+  client's descriptor rebuild (`resolveChildWreckPieces`) caches each
+  descriptor's chain object, so a new child extends its parent's chain and
+  the memo holds there too. Measured on desktop: a first clean cut 0.13 ms,
+  a deeper re-cut 0.004–0.03 ms (a full walk from the root was ~0.4 ms).
 - **Placement.** Every piece's body frame is the dead hull's scaled frame
   translated to its centroid (never turned), so the server finds the dead
   hull's virtual origin under the live piece (`O = P − R(θ)·(cx, cy)`), maps
@@ -2722,7 +2739,7 @@ may drift back into the beam and take it: that is fine.
   `passDebris` hit path, `isDebris`, the line-of-fire `passWrecks`). All
   removed: a follow-through pulse is an ordinary shot and shows full length
   only because nothing is left in its line. Wreck pieces block every weapon
-  but the railgun slug.
+  but the railgun slug, which cuts each piece it crosses and flies on.
 - **Every heavy beam on the hull at its death cuts its own gap.** Two
   turrets of one ship pulse together on lines a few units apart (a lance
   battlecruiser's main-1 and main-2, ~18 u apart on a frigate): their 63 u
@@ -3081,7 +3098,7 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 #### Capital wrecks
 
 - **Break-up ON by default** (`capitalWrecks` / `subcapWrecks`, owner 2026-11-14): a room opts out with `false`, env `EQX_*_WRECKS=0` forces it off (`wreckSwitchOn`); one death effect per ship (a breaking kind never sheds scrap). Hit tracking is pooled (#14). Test trigger: `test_kill_capitals`, room `wreck-test`.
-- **Wreck pieces (kind 4) block every weapon but the railgun slug:** a new weapon or hit path must handle kind 4 and pass its shot direction (knock-back). A heavy beam after a kill shines through the gap the kill burned ("Burned gap"), never past the pieces. Locks: `wreckOverkillKnockback.test.ts`, `wreckRigidHold.test.ts`.
+- **Wreck pieces (kind 4) block every weapon but the railgun slug, which cuts each battle piece it crosses at once (`onWreckHit` → `WreckResplitter.wornOut(…, cut)`; its children join the slug's victim list; too small: untouched, never a pod; lock `wreckSlugCut.test.ts`):** a new weapon or hit path must handle kind 4 and pass its shot direction (knock-back). A heavy beam after a kill shines through the gap the kill burned ("Burned gap"), never past the pieces. Locks: `wreckOverkillKnockback.test.ts`, `wreckRigidHold.test.ts`.
 - **Snapshots carry wreck deltas only:** never the whole list, never vertices; every piece removal reaches `pieceGone`. Locks: `SnapshotBroadcaster.wreckDeltas.test.ts`, `wreckWireConvergence.test.ts`, `wreckLateJoiner.test.ts`.
 - Detail: [capital-destruction.md](../../docs/architecture/capital-destruction.md#server-implementation-notes).
 
