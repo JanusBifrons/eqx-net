@@ -33,7 +33,6 @@
  * `flagships`) so a restart resumes each fleet where it was.
  */
 import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
-import { spawnRoom } from './spawnRoom.js';
 import { z } from 'zod';
 import { regionHeart, sectorController } from '../../core/galaxy/control.js';
 import { GALAXY_FACTIONS, getFaction } from '../../core/galaxy/galaxy.js';
@@ -48,7 +47,7 @@ import { CAPITAL_STYLE_VARIANTS } from '../../shared-types/shipKinds/capitals/in
 import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { FLAGSHIP_BOT_ID_PREFIX } from './directorBotIds.js';
-import type { LivingWorldRoom } from './LivingWorldRoom.js';
+import type { SpecialsRoom } from './LivingWorldRoom.js';
 import type { Rng } from './population.js';
 import { gameNow } from '../time/gameTime.js';
 import { clearReach, clearSpot, fleetClearance, pocketStation } from './flagshipStation.js';
@@ -248,7 +247,7 @@ export class FlagshipDirector {
   private readonly routes: HeldSectorRoutes;
 
   constructor(
-    private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
+    private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
     private readonly opts: FlagshipDirectorOptions = {},
   ) {
     this.rng = opts.rng ?? Math.random;
@@ -360,7 +359,7 @@ export class FlagshipDirector {
   /** Spawn the flagship on `site`'s rim and the escorts round it. False when
    *  the room is full (the fleet retries next tick). */
   private spawnFleetAt(f: Fleet, sectorKey: string, site: SectorSite, kind: ShipKindId, name: string): boolean {
-    const room = spawnRoom(this.rooms, sectorKey);
+    const room = this.rooms.get(sectorKey); // D1: an unloaded sector's stand-in too
     if (!room || !room.hasFreeSlot()) return false;
     const a = this.rng() * Math.PI * 2;
     // On the rim, moved clear of structures by the fleet's footprint (#18).
@@ -387,7 +386,7 @@ export class FlagshipDirector {
 
   /** Escorts hold stations round the flagship, turned with its heading;
    *  refreshed every control tick (a capital moves slowly). */
-  private formUp(room: LivingWorldRoom, f: Fleet): void {
+  private formUp(room: SpecialsRoom, f: Fleet): void {
     const lead = room.getBotPose(f.leadId);
     if (!lead) return;
     for (let i = 0; i < f.escorts.length; i++) {
@@ -463,7 +462,7 @@ export class FlagshipDirector {
    *  the radius reaches a pocket radius past the escort's station
    *  (`escortRing`). Who counts as hostile stays the existing rules' call
    *  (allegiance stance, retaliation, faction escalation); none is added. */
-  private guardPocket(f: Fleet, room: LivingWorldRoom, lead: { x: number; y: number }): void {
+  private guardPocket(f: Fleet, room: SpecialsRoom, lead: { x: number; y: number }): void {
     if (!room.setBotGuardPost || f.sectorKey === null) return;
     if (f.guardSiteSector !== f.sectorKey || f.guardSitePocket !== f.pocketId) {
       // The pocket changed (spawn or warp): look it up once.
@@ -480,7 +479,7 @@ export class FlagshipDirector {
   }
 
   /** Warp the whole fleet to another pocket (or a gate, to leave). */
-  private move(f: Fleet, room: LivingWorldRoom, lead: { x: number; y: number; angle: number }, nowMs: number): void {
+  private move(f: Fleet, room: SpecialsRoom, lead: { x: number; y: number; angle: number }, nowMs: number): void {
     const sites = sectorSites(f.sectorKey!);
     const hop = (f.moves + 1) % FLEET_SECTOR_HOP_EVERY === 0;
     let dest: SectorSite | undefined;
@@ -522,7 +521,7 @@ export class FlagshipDirector {
   }
 
   /** Warp the escorts to their places round the flagship's drop point. */
-  private sendEscorts(f: Fleet, room: LivingWorldRoom): void {
+  private sendEscorts(f: Fleet, room: SpecialsRoom): void {
     const drop = f.escortDrop;
     f.escortDrop = null;
     if (drop === null) return;
@@ -534,7 +533,7 @@ export class FlagshipDirector {
   }
 
   /** Cross into the neighbouring system: leave this room, arrive at its gate facing back. */
-  private crossTo(f: Fleet, from: LivingWorldRoom, toKey: string, nowMs: number): void {
+  private crossTo(f: Fleet, from: SpecialsRoom, toKey: string, nowMs: number): void {
     const to = this.rooms.get(toKey);
     const fromKey = f.sectorKey!;
     f.leavingFor = null;

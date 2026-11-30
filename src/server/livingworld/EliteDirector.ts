@@ -17,7 +17,6 @@
  * notices are accelerators only (#16).
  */
 import { sectorSpace, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
-import { spawnRoom } from './spawnRoom.js';
 import { pocketCentre } from '../../core/galaxy/sectorSites.js';
 import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
@@ -26,7 +25,7 @@ import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
-import type { LivingWorldRoom } from './LivingWorldRoom.js';
+import type { SpecialsRoom } from './LivingWorldRoom.js';
 import type { Rng } from './population.js';
 import { gameNow } from '../time/gameTime.js';
 
@@ -88,7 +87,7 @@ export class EliteDirector {
   private generation = 0;
 
   constructor(
-    private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
+    private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
     private readonly opts: EliteDirectorOptions = {},
   ) {
     this.rng = opts.rng ?? Math.random;
@@ -153,7 +152,7 @@ export class EliteDirector {
   private spawn(slot: EliteSlot, nowMs: number): void {
     const sectorKey = this.pickSector(slot);
     if (sectorKey === null) return;
-    const room = spawnRoom(this.rooms, sectorKey);
+    const room = this.rooms.get(sectorKey); // D1: an unloaded sector's stand-in too
     if (!room || !room.hasFreeSlot()) return;
     const kind = this.opts.kind ?? ELITE_KINDS[Math.floor(this.rng() * ELITE_KINDS.length)]!;
     const id = `${ELITE_ID_PREFIX}${this.generation++}`;
