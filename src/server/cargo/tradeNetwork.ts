@@ -158,8 +158,25 @@ export function tradeTransferOver<R extends TradeNetRecord>(
  *  re-read at every use. */
 export interface ColdTradeRecord {
   /** Copies of the structures trade planning reads (storage, NPC bases,
-   *  fence emitters, Freight Docks). */
+   *  fence emitters, Freight Docks; D4: cargo pads). */
   structures: readonly StructureRecord[];
-  /** Each operational storage's network by uid: member uids, itself first. */
+  /** Each operational storage's network by uid: member uids, itself first.
+   *  D4: a cargo pad's uid maps to the storage it unloads into. */
   nets: ReadonlyMap<string, readonly string[]>;
+}
+
+/** A teleporter pad's hold row. */
+export function padRowUid(uid: string): string {
+  return `tppad:${uid}`;
+}
+
+/** Cold sectors D4 — a cargo pad in an unloaded sector, as its partner's jump
+ *  sees it (`ColdSectorRoom.coldPad`). */
+export interface ColdPadEnd {
+  /** The pad as recorded at unload (its place, for the jump charge). */
+  rec: StructureRecord;
+  /** The jump lands `incoming` here: it unloads into the pad's storage
+   *  network (what does not fit stays on the pad) and the pad's old load goes
+   *  back. The rows to write go in ONE group with the near pad's. */
+  arrive(incoming: Hold | undefined): { back: Hold | undefined; puts: HoldRecord[]; deletes: string[] };
 }
