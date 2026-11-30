@@ -143,7 +143,7 @@ Some of today's surfaces still exist while the UI-language refactor runs. New wo
 | Factions, ship look | Faction panel (drill-down to Ship look). |
 | Settings, profile, account, logout, debug | Cog panel. The display name is a field; logout confirms inline; Developer is a drill-down. Cog › Display has a Full screen switch and "Install as app". |
 | Full screen | The first tap in a touch browser goes full screen. |
-| A selected ship, fleet or building | Who hexes on the left (Command) + world tag; its actions (stance, attack, move, More, Clear…) are do hexes, bottom-right. |
+| A selected ship, fleet or building | Who hexes on the left (Command) + world tag; its actions (stance, hunt or attack, move, More, Clear…) are do hexes, bottom-right. |
 | Selection details (bars, inspector sections) | Details panel, from the do hexes' More. Building settings use Power / Production / Manage on a segmented control there. |
 | Fleet orders, stance, speed, ship list | Orders panel, from the fleet do hexes' More (or the who hexes' "?"), ending in Apply. |
 | Placing a building, picking route points | Do hexes (Place/confirm under the thumb, Cancel in the far corner). |

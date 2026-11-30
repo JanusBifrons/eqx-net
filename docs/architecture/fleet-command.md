@@ -468,6 +468,16 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
     resolves (`entityPoseInto`: dead, despawned, left) is set to null and the
     owner's status is sent soon; the Course runs on untouched. The status
     wire's `targetId` is the Target, its order kind the Course.
+  - **After the Target:** the stance picks what next (the brain's usual pick:
+    Aggressive / Hunt take a hostile on sight, Defensive answers attackers or
+    goes back to its post, Hold fire picks nothing). The Target is not saved
+    across a restart, like the Course (an entity id does not survive one).
+  - **Guns hold their bearing:** a fleet hull's gun with no target keeps its
+    angle instead of slewing home (`tickWingmanFire` passes `holdBearing` to
+    `WeaponMountTicker.tickHull`, the one aim path, #12). The client only reads
+    the snapshot `mountAngles` for these hulls; a piloted hull (server
+    `tickPlayer`, client `fcTickMountAngles`) still slews home. Lock:
+    `tests/unit/fleetGunsHoldBearing.test.ts`.
   - **Hand-over gap:** while the ordered target's pilot is in the
     take-controls handshake it is not in the brain's candidates for a few
     ticks; the hull's locks stay on the ordered target (it still resolves)

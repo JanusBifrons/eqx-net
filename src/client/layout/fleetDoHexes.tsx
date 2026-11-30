@@ -4,11 +4,12 @@
  * left strip draws), so every order still goes through
  * `resolveFleetCommands` / the map pick exactly as the strip sends it.
  *
- * Owner-approved set: Stance, Attack, Move / More, Patrol, Stop.
+ * Owner-approved set: Stance, Hunt, Move / More, Patrol, Stop (Clear while a ship has a Target).
  * - Move: the builder's `move` button (arms the one-point move pick); the main
  *   action, thumb-nearest, lit while armed.
- * - Attack: the builder's Order fly-out picking Hunt (the order that attacks
- *   enemies today); lit while the fleet is hunting.
+ * - Hunt: the builder's Order fly-out picking the Hunt mode (seek out enemies
+ *   nearby); lit while the fleet is hunting. Named for what it sets: an attack
+ *   on one target is the target set's Attack (ship intent S1).
  * - Patrol: the Order fly-out picking Patrol (starts the route pick); lit while
  *   patrolling.
  * - Stop: the builder's `stop` button.
@@ -70,7 +71,7 @@ function choiceHexes(
   return out;
 }
 
-/** The fleet builder's actions the do-hexes carry (Order -> Attack / Patrol /
+/** The fleet builder's actions the do-hexes carry (Order -> Hunt / Patrol /
  *  More, Move, Stance, Stop): the left strip leaves them out while these
  *  hexes draw (`LeftStripHost`). */
 export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop', 'clear']);
@@ -100,8 +101,8 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     return choiceHexes('formation', 'Formation', formation, opts.setSub);
   }
 
-  // Nearness order (doHexLayout): Move under the thumb, then Attack, Stop,
-  // Stance, Patrol, More, so the rows read "Stance Attack Move / More Patrol Stop".
+  // Nearness order (doHexLayout): Move under the thumb, then Hunt, Stop,
+  // Stance, Patrol, More, so the rows read "Stance Hunt Move / More Patrol Stop".
   const out: DoHex[] = [];
   if (move !== null) {
     out.push({
@@ -112,8 +113,8 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
   }
   if (order !== null && order.options.some((o) => o.id === 'hunt')) {
     out.push({
-      key: 'attack', testId: 'do-hex-attack', icon: <EqxIcon name="hunt" />, word: 'Attack',
-      tooltip: 'Attack: hunt enemies nearby', tone: 'danger', lit: order.value === 'hunt',
+      key: 'hunt', testId: 'do-hex-hunt', icon: <EqxIcon name="hunt" />, word: 'Hunt',
+      tooltip: 'Hunt: seek out enemies nearby', tone: 'danger', lit: order.value === 'hunt',
       onPress: () => order.onPick('hunt'),
     });
   }

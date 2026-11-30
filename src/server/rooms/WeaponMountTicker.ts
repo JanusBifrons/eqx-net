@@ -426,9 +426,10 @@ export class WeaponMountTicker {
    * `tickPlayer`). `id` keys both `playerMountAngles` and the
    * `aimTargetFor` dep: a pilot's playerId, or (RTS slice 5) an AI-flown
    * lingering hull's shipInstanceId, so a wingman's turrets aim exactly as a
-   * pilot's do. Alloc-free once the angle array exists.
+   * pilot's do. `holdBearing` (an AI-flown fleet hull, ship intent S1): a
+   * gun with no target keeps its bearing instead of slewing home. Alloc-free.
    */
-  tickHull(id: string, ship: ShipState, pose: { x: number; y: number; angle: number }): void {
+  tickHull(id: string, ship: ShipState, pose: { x: number; y: number; angle: number }, holdBearing = false): void {
     const d = this.deps;
     const t = this._fcTarget;
     // WS-B3 — the angle index space is the FULL per-instance list
@@ -445,7 +446,7 @@ export class WeaponMountTicker {
     for (let i = 0; i < mounts.length; i++) {
       const mount = mounts[i]!;
       if (!d.aimTargetFor || !d.aimTargetFor(id, mount.id, t)) {
-        angles[i] = rotateMountToward(angles[i]!, 0, mount, DT_SEC);
+        if (!holdBearing) angles[i] = rotateMountToward(angles[i]!, 0, mount, DT_SEC);
         continue;
       }
       const mx = pose.x + (mount.localX * cosA - mount.localY * sinA);

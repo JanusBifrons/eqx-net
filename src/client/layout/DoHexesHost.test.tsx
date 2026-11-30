@@ -1,6 +1,6 @@
 /**
  * Selection-HUD S2b: the do-hexes host. Command with own ships selected shows
- * Stance, Attack, Move / More, Patrol, Stop in the bottom-right honeycomb (each
+ * Stance, Hunt, Move / More, Patrol, Stop in the bottom-right honeycomb (each
  * an icon + a word); every order goes through the fleet command seam like the
  * left strip; Stance swaps the honeycomb to the stance choices; hidden while a
  * right panel is open, in Fly, in Build and with nothing of mine selected.
@@ -69,11 +69,11 @@ describe('do-hexes host (S2b)', () => {
     expect(screen.getByTestId('do-hexes').closest('[data-anchor="bottom-right"]')).not.toBeNull();
   });
 
-  it('the rows read "Stance Attack Move / More Patrol Stop", Move under the thumb', () => {
+  it('the rows read "Stance Hunt Move / More Patrol Stop", Move under the thumb', () => {
     mount();
     select(['a']);
     expect(cellOf('do-hex-move')).toBe('0');
-    expect(cellOf('do-hex-attack')).toBe('1');
+    expect(cellOf('do-hex-hunt')).toBe('1');
     expect(cellOf('do-hex-stop')).toBe('2');
     expect(cellOf('do-hex-stance')).toBe('3');
     expect(cellOf('do-hex-patrol')).toBe('4');
@@ -98,7 +98,7 @@ describe('do-hexes host (S2b)', () => {
   it('Attack sends Hunt, Stop stops, through the fleet command seam', () => {
     mount();
     select(['a', 'b']);
-    fireEvent.click(screen.getByTestId('do-hex-attack'));
+    fireEvent.click(screen.getByTestId('do-hex-hunt'));
     expect(cmd.setMode).toHaveBeenCalledWith(['a', 'b'], 'hunt');
     fireEvent.click(screen.getByTestId('do-hex-stop'));
     expect(cmd.stop).toHaveBeenCalledWith(['a', 'b']);
@@ -132,7 +132,7 @@ describe('do-hexes host (S2b)', () => {
     applyFleetStatus([row('a', { mode: 'hunt' }), row('b', { mode: 'hunt' })]);
     mount();
     select(['a', 'b']);
-    expect(screen.getByTestId('do-hex-attack').getAttribute('data-lit')).toBe('true');
+    expect(screen.getByTestId('do-hex-hunt').getAttribute('data-lit')).toBe('true');
     expect(screen.getByTestId('do-hex-patrol').getAttribute('data-lit')).toBe('false');
   });
 
