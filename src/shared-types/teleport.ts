@@ -70,6 +70,8 @@ export interface PadSpec {
   readonly post: number;
   /** Number of posts round the pad (0: the Ancients' gate, redesign A3). */
   readonly posts: number;
+  /** Teleporter roles R1: where its partner may be (`pairReachRefusal`). */
+  readonly reach: PadReach;
 }
 
 /**
@@ -88,15 +90,54 @@ export interface PadSpec {
  * 430 doorway in each door petal's end.
  */
 export const PAD_SPECS: Readonly<Record<TeleporterKind, PadSpec>> = Object.freeze({
-  teleporter: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 400, post: HEX_TOWER_SIDE, posts: 6 },
-  teleporter_large: { padRadius: FLOWER_CHAMBER_FLOOR, floor: 'flower', doorHalf: FLOWER_CHAMBER_DOOR_HALF, padCapacity: 4000, post: FLOWER_CHAMBER_WALL, posts: 8 },
+  teleporter: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 400, post: HEX_TOWER_SIDE, posts: 6, reach: 'sector' },
+  teleporter_large: { padRadius: FLOWER_CHAMBER_FLOOR, floor: 'flower', doorHalf: FLOWER_CHAMBER_DOOR_HALF, padCapacity: 4000, post: FLOWER_CHAMBER_WALL, posts: 8, reach: 'galaxy' },
   // v4 A — bigger than a small pad; no hold (alien gates carry ships only).
   // Redesign A3 — no posts: its inner ring seals it (`alienGateSeal.ts`); it
   // rides everyone inside that round seal (`isRoundPadKind`), not this floor.
-  alien_gate: { padRadius: 640, floor: 'square', doorHalf: 320, padCapacity: 0, post: 100, posts: 0 },
+  alien_gate: { padRadius: 640, floor: 'square', doorHalf: 320, padCapacity: 0, post: 100, posts: 0, reach: 'galaxy' },
   // W1b — the small pad's chamber; ships only.
-  pocket_pad: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 0, post: HEX_TOWER_SIDE, posts: 6 },
+  pocket_pad: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 0, post: HEX_TOWER_SIDE, posts: 6, reach: 'sector' },
 });
+
+// ── Reach (teleporter roles R1) ─────────────────────────────────────────────
+
+/**
+ * Where a pad's partner may be: 'sector' = only a pad in the SAME sector (the
+ * small teleporter, the pocket pads); 'galaxy' = only a pad in ANOTHER sector
+ * (the large teleporter, the Ancients' gate).
+ */
+export type PadReach = 'sector' | 'galaxy';
+
+export function padReach(kind: TeleporterKind): PadReach {
+  return PAD_SPECS[kind].reach;
+}
+
+/** Why a pair breaks the reach rule (the client may word it; R2). */
+export type PairReachRefusal = 'sector_only' | 'galaxy_only' | 'reach_mismatch';
+
+/** The default player-facing line for each refusal. */
+export const PAIR_REACH_TEXT: Readonly<Record<PairReachRefusal, string>> = Object.freeze({
+  sector_only: 'Small teleporters only link within this sector',
+  galaxy_only: 'Large teleporters only link to another sector',
+  reach_mismatch: 'Small and large teleporters cannot link to each other',
+});
+
+/**
+ * THE reach rule, called by every pairing path: both pads have the same
+ * reach, and `sameSector` matches it. Null = allowed; else why not, from
+ * pad `a`'s side (the one being paired).
+ */
+export function pairReachRefusal(a: TeleporterKind, b: TeleporterKind, sameSector: boolean): PairReachRefusal | null {
+  const ra = PAD_SPECS[a].reach;
+  if (ra === 'sector' && !sameSector) return 'sector_only';
+  if (ra === 'galaxy' && sameSector) return 'galaxy_only';
+  return PAD_SPECS[b].reach === ra ? null : 'reach_mismatch';
+}
+
+export function pairReachOk(a: TeleporterKind, b: TeleporterKind, sameSector: boolean): boolean {
+  return pairReachRefusal(a, b, sameSector) === null;
+}
 
 /** S7 — a pad kind whose floor is the one-hex chamber (`floor: 'hex'`). */
 export function isHexPadKind(kind: string | null | undefined): kind is 'teleporter' | 'pocket_pad' {

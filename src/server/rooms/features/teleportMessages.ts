@@ -46,6 +46,8 @@ import {
   padIrisSpanLocal,
   padPushHalf,
   PAD_SPECS,
+  PAIR_REACH_TEXT,
+  pairReachRefusal,
   SetTeleportRulesSchema,
   SetTeleportTollSchema,
   TeleportCandidatesQuerySchema,
@@ -97,9 +99,17 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
     const rec = ownTeleporter(client, msg.entityId);
     if (rec) act(rec, msg, client);
   });
+  // Roles R1 — the reach rule (`pairReachRefusal`): true (and a notice to
+  // the sender) when pad `a` may not pair with `b`.
+  const reachRefused = (client: Client, a: string, b: string, sameSector: boolean): boolean => {
+    const why = isTeleporterKind(a) && isTeleporterKind(b) ? pairReachRefusal(a, b, sameSector) : null;
+    if (why === null) return false;
+    try { client.send('notice', { type: 'notice', text: PAIR_REACH_TEXT[why] }); } catch { /* socket closing */ }
+    return true;
+  };
   tpMessage('teleport_pair', TeleportPairSchema, (rec, msg, client) => {
     const other = ownTeleporter(client, msg.partnerEntityId);
-    if (other) h.teleporters().pair(rec, other);
+    if (other && !reachRefused(client, rec.kind, other.kind, true)) h.teleporters().pair(rec, other);
   });
   // T3 — the sender's other teleporters, here and in every other sector.
   // Any teleporter (yours or someone else's, for a pair request): it lists
@@ -112,12 +122,12 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
     const items: Array<{ sectorKey: string; uid: string; label: string }> = [];
     const here = h.sectorKey() ?? '';
     for (const r of h.teleportRoom().ownTeleporters(me)) {
-      if (r === rec || r.uid === undefined) continue;
+      if (r === rec || r.uid === undefined || !isTeleporterKind(r.kind) || pairReachRefusal(rec.kind, r.kind, true) !== null) continue;
       const km = (Math.hypot(r.x - rec.x, r.y - rec.y) / 1000).toFixed(1);
       items.push({ sectorKey: here, uid: r.uid, label: `${getStructureKind(r.kind).displayName} · ${km} km` });
     }
     for (const { sectorKey, uid, kind } of getTeleportBroker().ownTeleporters(me)) {
-      if (sectorKey === here || crossesSeal(here, sectorKey)) continue;
+      if (sectorKey === here || crossesSeal(here, sectorKey) || !isTeleporterKind(kind) || pairReachRefusal(rec.kind, kind, false) !== null) continue;
       const where = getSector(sectorKey)?.name ?? 'another sector';
       items.push({ sectorKey, uid, label: `${getStructureKind(kind).displayName} · ${where}` });
     }
@@ -149,6 +159,8 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
       ? h.teleporters().byUid(msg.uid)
       : getTeleportBroker().find(msg.sectorKey, msg.uid)?.rec ?? getTeleportBroker().coldTeleporter(msg.sectorKey, msg.uid);
     if (!mine || mine.owner !== pid || !mine.isConstructed) return;
+    // Roles R1 — refuse now, so the other owner never sees a doomed prompt.
+    if (reachRefused(client, mine.kind, target.kind, msg.sectorKey === here)) return;
     const id = randomUUID();
     getTeleportBroker().addRequest({
       id, targetSector: here, targetUid: target.uid, toOwner: target.owner,
@@ -167,20 +179,23 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
     // Cold sectors C7: either end may be in a cold sector; it is built first.
     void Promise.all([broker.findOrWarm(req.targetSector, req.targetUid), broker.findOrWarm(req.fromSector, req.fromUid)]).then(([target, from]) => {
       if (!target || !from || target.rec.owner !== pid || from.rec.owner !== req.fromOwner) return;
+      if (reachRefused(client, target.rec.kind, from.rec.kind, req.targetSector === req.fromSector)) return;
       target.room.teleporters.pair(target.rec, from.rec, from.room.teleporters, true);
     });
   });
 
-  tpMessage('teleport_pair_remote', TeleportPairRemoteSchema, (rec, msg) => {
+  tpMessage('teleport_pair_remote', TeleportPairRemoteSchema, (rec, msg, client) => {
     if (msg.sectorKey === (h.sectorKey() ?? '')) {
       const other = h.teleporters().byUid(msg.uid);
-      if (other && other.isConstructed) h.teleporters().pair(rec, other);
+      if (other && other.isConstructed && !reachRefused(client, rec.kind, other.kind, true)) h.teleporters().pair(rec, other);
       return;
     }
     if (crossesSeal(h.sectorKey(), msg.sectorKey)) return;
+    if (reachRefused(client, rec.kind, rec.kind, false)) return; // a small pad: refused before warming the far side
     // Cold sectors C7: a partner in a cold sector is built first.
     void getTeleportBroker().findOrWarm(msg.sectorKey, msg.uid).then((f) => {
-      if (f && f.rec.owner === rec.owner && h.structureRegistry.get(rec.id) === rec) h.teleporters().pair(rec, f.rec, f.room.teleporters);
+      if (!f || f.rec.owner !== rec.owner || h.structureRegistry.get(rec.id) !== rec) return;
+      if (!reachRefused(client, rec.kind, f.rec.kind, false)) h.teleporters().pair(rec, f.rec, f.room.teleporters);
     });
   });
   tpMessage('teleport_unpair', TeleportUnpairSchema, (rec) => h.teleporters().unpair(rec));

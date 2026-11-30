@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALIEN_GATE_INTERVAL_MS, PAD_SPECS, TELEPORTER_KINDS, alienGateOffsetMs, isPadChamberKind, isPolyPadKind, nextAlienGateJumpMs, onPad, padDoorwayHalf,
-  padHalfExtent, padIrisSpanCount, padPostCenters, padPostHalf, padPostNormals, padPushDir,
+  padHalfExtent, padIrisSpanCount, padReach, pairReachOk, pairReachRefusal, padPostCenters, padPostHalf, padPostNormals, padPushDir,
 } from './teleport.js';
 import { SHIP_KINDS_LIST } from './shipKinds/catalogueOrder.js';
 import { tuningFor } from './shipScale/lookup.js';
@@ -198,5 +198,30 @@ describe('teleporter chamber (redesign T1)', () => {
   it('with no doorAngle and not round the push is the open square-pad push', () => {
     expect(padPushDir(0, 0, 640, 620, 10, 30, out)).toBe(true);
     expect(out).toEqual({ x: -1, y: 0 });
+  });
+});
+
+describe('pad reach (teleporter roles R1)', () => {
+  it('small and pocket pads reach their own sector; large pads and gates reach other sectors', () => {
+    expect(padReach('teleporter')).toBe('sector');
+    expect(padReach('pocket_pad')).toBe('sector');
+    expect(padReach('teleporter_large')).toBe('galaxy');
+    expect(padReach('alien_gate')).toBe('galaxy');
+  });
+
+  it('a small pad pairs only in the same sector', () => {
+    expect(pairReachOk('teleporter', 'teleporter', true)).toBe(true);
+    expect(pairReachRefusal('teleporter', 'teleporter', false)).toBe('sector_only');
+  });
+
+  it('a large pad pairs only with another sector', () => {
+    expect(pairReachOk('teleporter_large', 'teleporter_large', false)).toBe(true);
+    expect(pairReachRefusal('teleporter_large', 'teleporter_large', true)).toBe('galaxy_only');
+  });
+
+  it('both pads need the same reach', () => {
+    expect(pairReachRefusal('teleporter', 'teleporter_large', true)).toBe('reach_mismatch');
+    expect(pairReachRefusal('teleporter_large', 'teleporter', false)).toBe('reach_mismatch');
+    expect(pairReachOk('pocket_pad', 'pocket_pad', true)).toBe(true);
   });
 });

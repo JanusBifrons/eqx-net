@@ -36,6 +36,7 @@ import {
   jumpDistance,
   nextAlienGateJumpMs,
   PAD_SPECS,
+  pairReachOk,
   TP_PHASE,
   type TeleportRules,
 } from '../../shared-types/teleport.js';
@@ -209,11 +210,13 @@ export class TeleporterSubsystem {
 
   /** Pair with one of the same owner's teleporters, here or (T3) in another
    *  sector's room (`otherSys`). `consented` (T4): both owners agreed, so the
-   *  two may belong to different owners. */
+   *  two may belong to different owners. Roles R1: the pads' reach must fit
+   *  (`pairReachOk`; a handler words the refusal first). */
   pair(a: StructureRecord, b: StructureRecord, otherSys: TeleporterSubsystem = this, consented = false): boolean {
     if (a === b || !isTeleporterKind(a.kind) || !isTeleporterKind(b.kind)) return false;
     if (!consented && a.owner !== b.owner) return false;
     if (a.uid === undefined || b.uid === undefined) return false;
+    if (!pairReachOk(a.kind, b.kind, otherSys.here() === this.here())) return false;
     if (this.busy(a) || otherSys.busy(b)) return false;
     this.unpair(a);
     otherSys.unpair(b);
@@ -337,6 +340,7 @@ export class TeleporterSubsystem {
         continue;
       }
       // v4 H — an NPC transit teleporter finds its partner by link id.
+      // R3/R4: not reach-checked yet (does not go through `pair()`).
       if (rec.npcLink !== undefined && rec.tpPartner === undefined) {
         const twin = this.h.findLinkTwin?.(rec) ?? null;
         if (twin === null) continue;

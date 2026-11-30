@@ -31,7 +31,7 @@ import {
   STRUCTURE_TARGET_NONE,
   STRUCTURE_DEFAULTS as SD,
 } from '../../shared-types/structureStateWire.js';
-import { DEFAULT_TELEPORT_RULES, isTeleporterKind } from '../../shared-types/teleport.js';
+import { DEFAULT_TELEPORT_RULES, isTeleporterKind, padReach } from '../../shared-types/teleport.js';
 import { shipScrapGroups } from '../../core/geometry/shipScrapGroups.js';
 import { LATTICE_MAX_N, buildStructureLattice } from '../../core/structures/structureLattice.js';
 import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
@@ -303,9 +303,10 @@ export function seedStructureScenario(h: StructureScenarioHost, roomOpts: Struct
         break;
       }
     }
-    // v4 T1 — pair the seeded teleporters in order (1st with 2nd, …).
+    // v4 T1 — pair the seeded teleporters in order (1st with 2nd, …). Roles
+    // R1: one room seeds one sector, so only in-sector (small) pads pair here.
     if (roomOpts.pairTeleporters === true) {
-      const tps = [...h.structureRegistry.all()].filter((r) => r.owner === owner && isTeleporterKind(r.kind));
+      const tps = [...h.structureRegistry.all()].filter((r) => r.owner === owner && isTeleporterKind(r.kind) && padReach(r.kind) === 'sector');
       for (let i = 0; i + 1 < tps.length; i += 2) h.teleporters().pair(tps[i]!, tps[i + 1]!);
       if (roomOpts.teleportShipBoards === true) {
         for (const t of tps) t.tpRules = { ...DEFAULT_TELEPORT_RULES, shipBoards: true };

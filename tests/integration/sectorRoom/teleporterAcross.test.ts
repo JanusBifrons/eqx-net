@@ -2,8 +2,9 @@
  * v4 T3 — teleporters across sectors, with two real galaxy rooms in one
  * process (the teleport broker reaches the other room's teleporters).
  *
- * Each sector has the same base, a Capital and a Teleporter laid on the deck
- * (deck only 7h), owned by one player.
+ * Each sector has the same base, a Capital on the deck and a Large Teleporter
+ * anchoring the next plate (teleporter roles R1: only large pads link
+ * across sectors; small ones are refused), owned by one player.
  *  - The candidates reply lists the far teleporter by sector name.
  *  - `teleport_pair_remote` pairs them both ways.
  *  - The capacitor fills to the cross-sector charge (hops × hop distance).
@@ -20,14 +21,22 @@ import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { getPlayerShipStore } from '../../../src/server/db/PersistenceWorker.js';
 import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 import { padPoint } from '../../../src/server/rooms/teleportTestLayout.js';
+import { plateCentreWorldInto } from '../../../src/core/hex/plates.js';
 
 const OWNER = 'face0000-0000-4000-8000-000000000002';
 const OTHER = 'face0000-0000-4000-8000-000000000003';
 const A = 'sol-prime';
 const B = 'vega-reach';
-const LAYOUT = [{ kind: 'capital' }, { kind: 'teleporter' }];
-/** The laid pad (the same in both sectors); points on it in its own frame (local +y is the door axis). */
-const PAD_POSE = prebuiltPoses(LAYOUT).find((p) => p.kind === 'teleporter')!;
+/** The Large Teleporter anchors its own plate two out from the Capital's,
+ *  powered through a connector plate between (hand poses: the deck layout has
+ *  no plate slot for a large pad, and the Capital's neighbour plates refuse
+ *  its chamber as an overlap). */
+const plate = (i: number): { x: number; y: number } => plateCentreWorldInto(i, 0, { x: 0, y: 0 });
+const LAYOUT = [{ kind: 'capital', ...plate(0) }, { kind: 'connector', ...plate(-1) }, { kind: 'teleporter_large', ...plate(-2), rot: 0 }];
+/** Small pads: in-sector only, so refused across sectors. */
+const SMALL_LAYOUT = [{ kind: 'capital' }, { kind: 'teleporter' }];
+/** The pad (the same in both sectors); points on it in its own frame (local +y is the door axis). */
+const PAD_POSE = prebuiltPoses(LAYOUT).find((p) => p.kind === 'teleporter_large')!;
 const PAD = { x: PAD_POSE.x, y: PAD_POSE.y, rot: PAD_POSE.rot ?? 0 };
 const onPad = (ly: number): { x: number; y: number } => padPoint(PAD, 0, ly);
 
@@ -51,8 +60,8 @@ describe('SectorRoom integration — teleporters across sectors (v4 T3)', () => 
     const roomB = harness.getRoom(B) as SectorRoom;
     const ia = roomA._internals;
     const ib = roomB._internals;
-    const tpA = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
-    const tpB = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
+    const tpA = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter_large')!;
+    const tpB = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter_large')!;
     const eid = ia.swarmRegistry.get(tpA.id)!.entityId;
 
     const client = await harness.connectActive(OWNER, A, { shipKind: 'fighter', spawnX: onPad(-50).x, spawnY: onPad(-50).y });
@@ -150,8 +159,8 @@ describe('SectorRoom integration — pairing with another owner (v4 T4)', () => 
     });
     const ia = (harness.getRoom(A) as SectorRoom)._internals;
     const ib = (harness.getRoom(B) as SectorRoom)._internals;
-    const mine = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
-    const theirs = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
+    const mine = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter_large')!;
+    const theirs = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter_large')!;
 
     // The other owner is online in their sector; I visit it and ask.
     const them = await harness.connectActive(OTHER, B, { shipKind: 'fighter' });
@@ -182,8 +191,8 @@ describe('SectorRoom integration — pairing with another owner (v4 T4)', () => 
     });
     const ia = (harness.getRoom(A) as SectorRoom)._internals;
     const ib = (harness.getRoom(B) as SectorRoom)._internals;
-    const mine = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
-    const theirs = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
+    const mine = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter_large')!;
+    const theirs = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter_large')!;
     const them = await harness.connectActive(OTHER, B, { shipKind: 'fighter' });
     const prompts: Array<{ requestId: string }> = [];
     them.onMessage('teleport_pair_request', (m: { requestId: string }) => prompts.push(m));
@@ -195,5 +204,50 @@ describe('SectorRoom integration — pairing with another owner (v4 T4)', () => 
     them.send('teleport_pair_answer', { type: 'teleport_pair_answer', requestId: prompts[0]!.requestId, accept: true });
     await harness.waitUntil(() => theirs.tpPartner?.uid === mine.uid, 3000, 'paired');
     expect(mine.tpPartner).toEqual({ sectorKey: B, uid: theirs.uid });
+  });
+});
+
+describe('SectorRoom integration — small pads stay in their sector (teleporter roles R1)', () => {
+  let harness: LivingWorldTestHarness;
+  afterEach(async () => {
+    if (harness) await harness.cleanup();
+  });
+
+  it('a far small pad is not a candidate; pairing and asking across sectors are refused with a notice', { timeout: 30_000 }, async () => {
+    harness = await bootLivingWorldTestServer({
+      sectors: [A, B],
+      botCount: 0,
+      bases: [
+        { sector: A, structures: SMALL_LAYOUT, owner: OWNER },
+        { sector: B, structures: SMALL_LAYOUT, owner: OTHER },
+      ],
+    });
+    const ia = (harness.getRoom(A) as SectorRoom)._internals;
+    const ib = (harness.getRoom(B) as SectorRoom)._internals;
+    const mine = [...ia.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
+    const theirs = [...ib.structureRegistry.all()].find((r) => r.kind === 'teleporter')!;
+    const them = await harness.connectActive(OTHER, B, { shipKind: 'fighter' });
+    const prompts: unknown[] = [];
+    them.onMessage('teleport_pair_request', (m: unknown) => prompts.push(m));
+    const me = await harness.connectActive(OWNER, B, { shipKind: 'fighter' });
+    const notices: string[] = [];
+    me.onMessage('notice', (m: { text: string }) => notices.push(m.text));
+    const replies: Array<{ items: Array<{ sectorKey: string }> }> = [];
+    me.onMessage('teleport_candidates', (m: { items: Array<{ sectorKey: string }> }) => replies.push(m));
+    const theirEid = ib.swarmRegistry.get(theirs.id)!.entityId;
+
+    // The candidates for their small pad leave out my small pad in A.
+    me.send('teleport_candidates', { type: 'teleport_candidates', entityId: theirEid });
+    await harness.waitUntil(() => replies.length > 0, 3000, 'candidates reply');
+    expect(replies[0]!.items.some((c) => c.sectorKey === A)).toBe(false);
+
+    // Asking is refused at request time: no prompt reaches the other owner.
+    me.send('teleport_pair_request', { type: 'teleport_pair_request', entityId: theirEid, sectorKey: A, uid: mine.uid });
+    await harness.waitUntil(() => notices.length > 0, 3000, 'refusal notice');
+    expect(notices[0]).toBe('Small teleporters only link within this sector');
+    await harness.advance(150);
+    expect(prompts).toHaveLength(0);
+    expect(mine.tpPartner).toBeUndefined();
+    expect(theirs.tpPartner).toBeUndefined();
   });
 });
