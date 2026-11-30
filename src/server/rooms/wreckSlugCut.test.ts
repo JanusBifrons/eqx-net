@@ -90,6 +90,23 @@ describe('railgun slug cuts wreck at once', () => {
     }
   });
 
+  it('a deep re-cut chain rebuilds the same pieces from the descriptor cache as from fresh descriptors (#15)', () => {
+    const a = make();
+    for (let i = 0; i < 6; i++) { slug(a.sys, a.spawned.get(a.byMass()[0]!)!); a.nextTick(); }
+    const live = new Map(a.sys.descriptors().map((d) => [d.wreckId, d]));
+    const kids = [...live.values()].filter((d) => d.parentWreck !== undefined);
+    expect(kids.length).toBeGreaterThanOrEqual(3);
+    // Warm the cache parent first (as the client meets them), then compare
+    // each child with a rebuild from deep copies (no cache entry).
+    for (const d of kids) resolveChildWreckPieces(d, (w) => live.get(w));
+    const copies = new Map([...live].map(([k, d]) => [k, structuredClone(d)]));
+    for (const d of kids) {
+      const cached = resolveChildWreckPieces(d, (w) => live.get(w));
+      const fresh = resolveChildWreckPieces(copies.get(d.wreckId)!, (w) => copies.get(w));
+      expect(JSON.stringify(cached)).toBe(JSON.stringify(fresh));
+    }
+  });
+
   it('each slug cut writes a wreck_cut audit line, at most one a second (the next counts the swallowed ones)', () => {
     const lines: AuditEvent[] = [];
     setAuditSink((e) => lines.push(e));
@@ -151,7 +168,7 @@ describe('railgun slug cuts wreck at once', () => {
     expect(WRECK_RESPLITS_PER_TICK).toBe(2);
     // ... bolt 3 crosses a half bolt 1 made: held, not lost.
     const half = a.byMass()[0]!;
-    console.log("DBG", a.spawned.get(half)!.mass, a.sys.pieceIntegrity(half), slug(a.sys, a.spawned.get(half)!), a.live.has(half), a.sys.descriptors().length);
+    expect(slug(a.sys, a.spawned.get(half)!), 'bolt 3 hits').toBe(true);
     expect(a.live.has(half), 'over budget: not cut this tick').toBe(true);
     const before = a.sys.descriptors().length;
     a.nextTick();
