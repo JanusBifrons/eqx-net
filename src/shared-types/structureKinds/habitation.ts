@@ -77,7 +77,7 @@ export const TELEPORTER: StructureKind = {
   id: 'teleporter',
   displayName: 'Teleporter',
   description:
-    'A pad paired with one partner. A jump swaps whatever sits on both pads (ships and cargo). Charges from spare power; the charge depends on distance.',
+    'Links to another small teleporter in this sector. A jump swaps whatever sits on both pads (ships and cargo). Charges from spare power; the charge depends on distance.',
   radius: 793, // bounding circle of the 1199×1038 footprint
   footprint: { w: 1199, h: 1038 },
   deckSlot: 'hex',
@@ -98,7 +98,7 @@ export const TELEPORTER_LARGE: StructureKind = {
   id: 'teleporter_large',
   displayName: 'Large Teleporter',
   description:
-    'A massive pad paired with one partner, sized for the largest hulls. A jump swaps whatever sits on both pads. Charges from spare power.',
+    'Links to a large teleporter in another sector. Sized for the largest hulls; a jump swaps whatever sits on both pads. Charges from spare power.',
   radius: 2472, // bounding circle of the 3347×3638 footprint
   footprint: { w: 3347, h: 3638 },
   deckSlot: 'plate',
