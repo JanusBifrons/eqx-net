@@ -1417,7 +1417,7 @@ export class SectorRoom extends Room<SectorState> {
       malformed: this.malformed,
       // RTS slice 5: a wingman's hull (shipInstanceId) gates on its own locks.
       fireAllowed: (pid, slotId) => this.fireLocks.locksFor(pid).hasLocked(pid, slotId),
-      mountBearsOnLock: (pid, mountId, k, ox, oy, angle, weaponId, size) => this.fireLocks.mountBearsOnLock(pid, mountId, k, ox, oy, angle, weaponId, size),
+      mountFireHold: (pid, mountId, k, ox, oy, angle, weaponId, size) => this.fireLocks.mountFireHold(pid, mountId, k, ox, oy, angle, weaponId, size),
       hullLineBlocked: (sid, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(sid, fx, fy, dx, dy, weaponId, svx, svy, size),
       fireTractor: (pid, m) => this.forceFields.renewTractor(pid, m, lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, m.id), this.swarmRegistry)),
     });
@@ -3954,7 +3954,7 @@ export class SectorRoom extends Room<SectorState> {
     lingeringSlots: this.lingeringSlots, spectateParkedHull: this.spectateParkedHull, sabF32: () => this.sabF32,
     serverTick: () => this.serverTick, sectorKey: () => this.sectorKey, aiController: () => this.aiController,
     wingmen: () => this.wingmen, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry,
-    displaceActiveHullToLingering: (pid) => this.pilotSwap.displaceActiveHullToLingering(pid), wingmanLocks: () => this.wingmanLocks,
+    displaceActiveHullToLingering: (pid) => this.pilotSwap.displaceActiveHullToLingering(pid), wingmanLocks: () => this.wingmanLocks, fireHolds: () => this.playerFireResolver.fireHolds,
   });
   // ── Phase 4 WS-A2 — same-sector instant pilot swap (`features/pilotSwap.ts`) ──
   private readonly pilotSwap: PilotSwap = new PilotSwap({

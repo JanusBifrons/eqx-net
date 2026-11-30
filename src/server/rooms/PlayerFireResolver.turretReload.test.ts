@@ -5,6 +5,7 @@ import { resolveSlotMounts } from '../../shared-types/shipKinds/slots.js';
 import { getWeapon } from '../../core/combat/WeaponCatalogue.js';
 import type { ShipState } from './schema/SectorState.js';
 import type { Client } from 'colyseus';
+import { FIRE_HOLD_REASONS } from '../../shared-types/fireHold.js';
 
 /**
  * PR 1d slice 4 — a capital's turrets fire independently: each on its OWN
@@ -18,6 +19,8 @@ function harness(kindId = 'destroyer'): {
   fired: string[];
   acks: Array<{ shot: string; rejected: boolean }>;
   ship: ShipState;
+  resolver: PlayerFireResolver;
+  gate: { allowed: boolean };
 } {
   const kind = getShipKind(kindId);
   const main = resolveSlotMounts(kind, 'main');
@@ -25,6 +28,7 @@ function harness(kindId = 'destroyer'): {
   const acks: Array<{ shot: string; rejected: boolean }> = [];
   const fired: string[] = [];
   const bearing = new Set<string>();
+  const gate = { allowed: true };
   let now = 100;
   const deps: PlayerFireResolverDeps = {
     sabF32: new Float32Array(0),
@@ -32,8 +36,8 @@ function harness(kindId = 'destroyer'): {
     sessionToPlayer: new Map([['sess', 'p1']]),
     getActiveShip: (pid) => (pid === 'p1' ? ship : undefined),
     lastFireClientTick: new Map(),
-    fireAllowed: () => true,
-    mountBearsOnLock: (_p, mountId) => bearing.has(mountId),
+    fireAllowed: () => gate.allowed,
+    mountFireHold: (_p, mountId) => (bearing.has(mountId) ? 0 : 4),
     snapshotRing: { getPoseAt: () => ({ x: 0, y: 0, vx: 0, vy: 0, angle: 0 }) },
     shipPoseCache: new Map([['p1', { x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0 } as never]]),
     playerToSlot: new Map<string, number>(),
@@ -63,7 +67,7 @@ function harness(kindId = 'destroyer'): {
     now = tick;
     resolver.resolve(client, { type: 'fire', tick, clientShotId: shot, weapon: 'hitscan', dirAngle: 0, slotId: 'main' });
   };
-  return { fire, bearing, fired, acks, ship };
+  return { fire, bearing, fired, acks, ship, resolver, gate };
 }
 
 const rejected = (acks: Array<{ shot: string; rejected: boolean }>, shot: string): boolean =>
@@ -124,5 +128,33 @@ describe('PlayerFireResolver — a slow gun fires its first shot at once', () =>
     // …and then reloads as usual.
     h.fire(101, 'again');
     expect(rejected(h.acks, 'again')).toBe(true);
+  });
+});
+
+describe('PlayerFireResolver — records why a group holds fire (ship intent S0)', () => {
+  const reason = (h: ReturnType<typeof harness>): string | undefined => {
+    const e = h.resolver.fireHolds.of('p1', 'main');
+    return e === undefined ? undefined : FIRE_HOLD_REASONS[e.code];
+  };
+  const cd = getWeapon(getShipKind('destroyer').mounts!.find((m) => m.id === 'main-1')!.weaponId).cooldownTicks;
+
+  it('names each refusal where the gate refuses, and a shot as firing', () => {
+    const h = harness();
+    h.gate.allowed = false;
+    h.fire(100, 'a');
+    expect(reason(h)).toBe('no_lock');
+    h.gate.allowed = true;
+    h.fire(101, 'b'); // no mount bears (the stub answers off_bearing)
+    expect(reason(h)).toBe('off_bearing');
+    h.bearing.add('main-1');
+    h.fire(102, 'c');
+    expect(reason(h)).toBe('firing');
+    h.fire(110, 'd');
+    expect(reason(h)).toBe('reloading');
+    expect(h.resolver.fireHolds.of('p1', 'main')!.readyTick).toBe(102 + cd);
+    h.ship.energy = 0;
+    h.fire(102 + cd, 'e');
+    expect(reason(h)).toBe('no_energy');
+    expect(h.fired).toEqual(['main-1']);
   });
 });

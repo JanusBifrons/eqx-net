@@ -13,7 +13,7 @@ import type { AiController } from '../../../core/ai/AiController.js';
 import type { GameClock } from '../../../core/clock/GameClock.js';
 import { fillFireTargetShape, fillRangeShape, mountFiresOn, newFireTargetShape, type FireTargetShape } from '../../../core/combat/fireControlBearing.js';
 import { isTerrainLockKind, swarmLockEligible } from '../../../core/combat/lockState.js';
-import { mayBeInReach, mountsReachTarget, weaponIdReach, type MountRangeTarget } from '../../../core/combat/mountReach.js';
+import { mayBeInReach, mountInReach, mountsReachTarget, weaponIdReach, type MountRangeTarget } from '../../../core/combat/mountReach.js';
 import { mountPriority, targetClassOfKind, STRUCTURE_TARGET_CLASS } from '../../../core/combat/mountTargeting.js';
 import type { WeaponId } from '../../../core/combat/WeaponCatalogue.js';
 import type { AiEntityPoseOut } from '../../../core/contracts/IAiBehaviour.js';
@@ -33,6 +33,7 @@ import { NpcLockSubsystem } from '../NpcLockSubsystem.js';
 import { tractorLineClear, type TractorLineHost } from '../tractorLineOfSight.js';
 import type { ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { ShipState } from '../schema/SectorState.js';
+import { FIRE_HOLD, type FireHoldCode } from '../../../shared-types/fireHold.js';
 
 /** Empty mount list for a kind with none (fire-range test; #14). */
 const NO_FIRE_MOUNTS: ReadonlyArray<WeaponMount> = [];
@@ -374,19 +375,31 @@ export class FireControlLocks {
   }
 
   /**
-   * Fire control: true when the mount may fire at its group's lock: the
-   * target's hit shape is within the mount's own weapon reach, measured from
-   * the mount, and its barrel bears on it (shared `mountFiresOn`, the same
-   * call as the client's fire passes, #15). A turret clamped at its arc
-   * limit with the target outside the arc fails, so it can't fire. `size`: the mount's (mining reach, `weaponIdReach`).
-   * A beam or slug also holds once its line to the lock has been blocked for the tolerance (`lineHeld`).
+   * Fire control: why the mount may not fire at its group's lock, or
+   * `FIRE_HOLD.firing` when it may. It may when the target's hit shape is
+   * within the mount's own weapon reach, measured from the mount, and its
+   * barrel bears on it (shared `mountFiresOn`, the same call as the client's
+   * fire passes, #15; its reach half, `mountInReach`, names which refused).
+   * A turret clamped at its arc limit with the target outside the arc
+   * fails, so it can't fire. `size`: the
+   * mount's (mining reach, `weaponIdReach`). A beam or slug also holds once
+   * its line to the lock has been blocked for the tolerance (`lineHeld`).
    */
-  mountBearsOnLock(pid: string, mountId: string, mountIdx: number, ox: number, oy: number, angle: number, weaponId: WeaponId, size: WeaponMount['size']): boolean {
+  mountFireHold(pid: string, mountId: string, mountIdx: number, ox: number, oy: number, angle: number, weaponId: WeaponId, size: WeaponMount['size']): FireHoldCode {
     // A wingman's locks live in `wingmanLocks` and resolve as its owner (RTS).
     const key = this.locksFor(pid).aimKeyFor(pid, mountId);
-    if (key === null || !this.resolveLockTarget(this.lockOwner(pid), key, this._lockTarget)) return false;
-    if (!mountFiresOn(weaponId, weaponIdReach(weaponId, size), ox, oy, angle, this._lockTarget)) return false;
-    return !this.h.lineHeld(pid, mountIdx, weaponId, ox, oy, this._lockTarget.x, this._lockTarget.y, pid, this._lockTargetId);
+    if (key === null || !this.resolveLockTarget(this.lockOwner(pid), key, this._lockTarget)) return FIRE_HOLD.noLock;
+    const t = this._lockTarget;
+    const reach = weaponIdReach(weaponId, size);
+    // The gate is `mountFiresOn` itself; its reach half only names a refusal.
+    if (!mountFiresOn(weaponId, reach, ox, oy, angle, t)) return mountInReach(t.x - ox, t.y - oy, reach, t) ? FIRE_HOLD.offBearing : FIRE_HOLD.outOfReach;
+    if (this.h.lineHeld(pid, mountIdx, weaponId, ox, oy, t.x, t.y, pid, this._lockTargetId)) return FIRE_HOLD.lineBlocked;
+    return FIRE_HOLD.firing;
+  }
+
+  /** `mountFireHold` as a yes/no: the mount may fire at its group's lock. */
+  mountBearsOnLock(pid: string, mountId: string, mountIdx: number, ox: number, oy: number, angle: number, weaponId: WeaponId, size: WeaponMount['size']): boolean {
+    return this.mountFireHold(pid, mountId, mountIdx, ox, oy, angle, weaponId, size) === FIRE_HOLD.firing;
   }
 
   /** Turret aim: the pose of the mount's group lock target (false = none). */

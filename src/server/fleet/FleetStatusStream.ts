@@ -51,6 +51,9 @@ export interface FleetStatusStreamDeps {
    *  fleet names the ship the owner flies by shipInstanceId, the client by
    *  playerId). Absent ⇒ ids go out as-is. */
   wireShipId?(ownerId: string, id: string): string;
+  /** Ship intent S0: trace why `shipId`'s groups are or aren't firing
+   *  (`FireHoldTrace`), once per send. Absent ⇒ no trace. */
+  traceFireHolds?(shipId: string): void;
 }
 
 export class FleetStatusStream {
@@ -97,6 +100,7 @@ export class FleetStatusStream {
   }
 
   private encode(r: FleetShipStatus, ownerId: string): FleetStatusTuple {
+    this.deps.traceFireHolds?.(r.id);
     const orders = this.deps.fleet.ordersOf(r.id);
     const order = r.order;
     let route: number[] | null = null;
