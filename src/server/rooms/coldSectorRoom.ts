@@ -37,7 +37,7 @@ import type { StructureRecord } from '../structures/StructureRegistry.js';
 import { gameClearTimer, gameNow, gameSetTimeout, type GameTimer } from '../time/gameTime.js';
 
 const GAME_TIMERS: ColdTimers = { set: gameSetTimeout, clear: (t) => gameClearTimer(t as GameTimer) };
-import { parkBot, parkedBot, takeParkedBot } from './coldBotPark.js';
+import { parkBot, parkedBot, parkedBots, takeParkedBot } from './coldBotPark.js';
 import { ColdFights, type ColdTimers } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
 import { roomKeysOf } from './SectorRoomList.js';
@@ -46,8 +46,9 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly byUid = new Map<string, StructureRecord>();
   /** D4 — the cargo pads' ends, by uid. */
   private readonly padEnds = new Map<string, ColdPadEnd>();
-  /** C10b — a parked ship's move order: where to, and when its pose was last moved. */
-  private readonly legs = new Map<string, { x: number; y: number; at: number }>();
+  /** C10b — a parked ship's move order: where to, when its pose was last
+   *  moved, and its speed (a fraction of top speed; S4b a fleet Move's). */
+  private readonly legs = new Map<string, { x: number; y: number; at: number; speed: number }>();
   /** C10c-2 — this sector's own bus: a dice kill says `ENTITY_DESTROYED` here,
    *  once, to the directors subscribed to this stand-in. */
   private readonly bus = new Bus();
@@ -89,7 +90,7 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     this.getBotPose(botId);
     const leg = this.legs.get(botId);
     if (leg !== undefined && leg.x === x && leg.y === y) return;
-    this.legs.set(botId, { x, y, at: this.now() });
+    this.legs.set(botId, { x, y, at: this.now(), speed: 1 });
   }
 
   /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
@@ -110,7 +111,12 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   }
 
   /** The sector's rebuild started (`ColdSectorSummary.retire`): no more dice here. */
-  retire(): void { this.fights.retire(); }
+  retire(): void {
+    // S4b — every leg is flown up to now first: the rebuilt room takes the
+    // pose from the park, so a ship is where its time away put it.
+    for (const id of this.legs.keys()) this.getBotPose(id);
+    this.fights.retire();
+  }
 
   /** D2 — settle once the director's own spawn has finished (all in one
    *  task): a world-event boss or a flagship is tagged (`markElite`) and its
@@ -121,8 +127,19 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     this.settleQueued = true;
     queueMicrotask(() => {
       this.settleQueued = false;
+      this.adoptMoveOrders();
       this.fights.poke();
     });
+  }
+
+  /** Lazy sectors S4b — a hull parked with a running fleet Move (`moveTo`)
+   *  flies it on as a leg, at that order's speed. The room parks its ships
+   *  after it made this stand-in, so this runs in the first settle. */
+  private adoptMoveOrders(): void {
+    for (const b of parkedBots(this.sectorKey)) {
+      const m = b.moveTo;
+      if (m !== undefined && !this.legs.has(b.botId)) this.legs.set(b.botId, { x: m.x, y: m.y, at: this.now(), speed: m.speed });
+    }
   }
 
   despawnLivingWorldBot(botId: string): BotCarry | null {
@@ -175,7 +192,7 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
       const dx = leg.x - c.x;
       const dy = leg.y - c.y;
       const d = Math.hypot(dx, dy);
-      const step = Math.min(d, (getShipKind(c.kind).maxSpeed * Math.max(0, now - leg.at)) / 1000);
+      const step = Math.min(d, (getShipKind(c.kind).maxSpeed * leg.speed * Math.max(0, now - leg.at)) / 1000);
       if (d > 0) { c.x += (dx / d) * step; c.y += (dy / d) * step; c.angle = Math.atan2(dy, dx); }
       leg.at = now;
     }
