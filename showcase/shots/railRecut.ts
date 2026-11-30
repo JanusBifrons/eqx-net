@@ -35,17 +35,15 @@ async function family(ctx: ShotContext, want: number | null): Promise<{ root: nu
   return ctx.page.evaluate((want) => {
     const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
     if (!m) return { why: 'no mirror' };
-    const rootOf = (id: number): number => {
-      let cur = id;
-      for (let i = 0; i < 64; i++) { const p = m.wrecks.get(cur)?.parentWreck; if (p === undefined) return cur; cur = p; }
-      return cur;
-    };
+    // No named helper in here (tsx's `__name`, docs/LESSONS.md): each walk
+    // to the root wreck is written inline.
     const count = new Map<number, { n: number; sx: number; sy: number }>();
     let pieces = 0;
     m.swarm.forEach((e) => {
       if (e.kind !== 4 || e.wreckId === undefined) return;
       pieces++;
-      const r = rootOf(e.wreckId);
+      let r = e.wreckId;
+      for (let i = 0; i < 64; i++) { const p = m.wrecks.get(r)?.parentWreck; if (p === undefined) break; r = p; }
       const c = count.get(r) ?? { n: 0, sx: 0, sy: 0 };
       c.n++; c.sx += e.x; c.sy += e.y; count.set(r, c);
     });
@@ -53,7 +51,13 @@ async function family(ctx: ShotContext, want: number | null): Promise<{ root: nu
     if (r === null) { let best = 0; count.forEach((c, id) => { if (c.n > best) { best = c.n; r = id; } }); }
     if (r === null) return { why: `wrecks ${m.wrecks.size}, wreck pieces in view ${pieces}` };
     let recuts = 0, allRecuts = 0;
-    m.wrecks.forEach((w, id) => { if (w.parentWreck !== undefined) { allRecuts++; if (rootOf(id) === r) recuts++; } });
+    m.wrecks.forEach((w, id) => {
+      if (w.parentWreck === undefined) return;
+      allRecuts++;
+      let cur = id;
+      for (let i = 0; i < 64; i++) { const p = m.wrecks.get(cur)?.parentWreck; if (p === undefined) break; cur = p; }
+      if (cur === r) recuts++;
+    });
     const c = count.get(r)!;
     return { root: r, kind: m.wrecks.get(r)?.parentKind ?? 'battleship', x: c.sx / c.n, y: c.sy / c.n, recuts, allRecuts };
   }, want).catch((e: unknown) => ({ why: String(e) }));
