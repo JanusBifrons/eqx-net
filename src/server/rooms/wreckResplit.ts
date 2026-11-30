@@ -30,6 +30,10 @@ import { wreckSourceOf, type WreckSource } from '../../core/destruction/wreckSou
 import { WEAPONS, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
 import { asteroidYieldWeightPerUnit } from '../../shared-types/asteroidResources.js';
 import { SALVAGE_POD_MAX_WEIGHT } from '../../shared-types/worldEvents.js';
+import { auditEvent } from '../audit/GameplayAuditLog.js';
+
+/** Fewest server ticks between two `wreck_cut` audit lines (1 s at 60 Hz). */
+const WRECK_CUT_AUDIT_TICKS = 60;
 
 /** A live piece's pose and motion (world). */
 export interface WreckPiecePose {
@@ -175,7 +179,25 @@ export class WreckResplitter {
   private splitTick = -1;
   private splitsThisTick = 0;
 
+  /** Slug cuts since the last `wreck_cut` line, and that line's tick. */
+  private cutsSinceAudit = 0;
+  private lastCutAuditTick = -Infinity;
+
   constructor(private readonly d: CapitalWreckDeps, private readonly h: WreckResplitHost) {}
+
+  /** One slug cut made: an audit line, at most one a second (a broadside
+   *  is several cuts; the next line counts the ones it swallowed). */
+  private auditCut(w: LiveWreck, weaponId: WeaponId | undefined, pieces: number, tick: number): void {
+    this.cutsSinceAudit++;
+    if (tick - this.lastCutAuditTick < WRECK_CUT_AUDIT_TICKS) return;
+    const src = w.src;
+    auditEvent({
+      event: 'wreck_cut', sector: this.d.sectorKey?.() ?? undefined,
+      wreckKind: src.ship ?? (src.rock !== null ? 'rock' : 'structure'), weaponId: weaponId ?? 'unknown', pieces, cuts: this.cutsSinceAudit,
+    });
+    this.cutsSinceAudit = 0;
+    this.lastCutAuditTick = tick;
+  }
 
   /**
    * Piece `id` of wreck `wreckId` is worn out. Big enough (`wreckCanResplit`)
@@ -236,6 +258,7 @@ export class WreckResplitter {
       if (plan.children.length >= 2 && (evicts || fifo.length - 1 + plan.children.length <= cap)
         && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick, cut)) {
         if (evicts) this.h.enforceCap(capital);
+        if (cut !== undefined) this.auditCut(w, weaponId, plan.children.length, tick);
         return true;
       }
     }

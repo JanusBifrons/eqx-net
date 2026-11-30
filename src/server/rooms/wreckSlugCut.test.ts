@@ -5,7 +5,8 @@
  * the slug so it never re-hits its own halves. A piece too small to cut is
  * left as it is (never a pod). The kill slice itself is not on this path.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { clearAuditRing, setAuditSink, type AuditEvent } from '../audit/GameplayAuditLog.js';
 import { CapitalWreckSubsystem, type WreckPieceSpawn } from './CapitalWreckSubsystem.js';
 import { wreckCrackTicks } from '../../shared-types/wreckTiming.js';
 import { WRECK_RESPLITS_PER_TICK } from '../../core/destruction/wreckIntegrity.js';
@@ -38,7 +39,7 @@ function make(skipHold = true, kind: ShipKindId = 'battleship') {
   sys.onDeath('cap', kind, { x: 1000, y: -500, vx: 0, vy: 0, angle: 0.7, angvel: 0 }, 10_000);
   if (skipHold) tick += 10_000; else tick += 1;
   const byMass = () => [...live].sort((a, b) => spawned.get(b)!.mass - spawned.get(a)!.mass);
-  return { sys, spawned, live, drops, byMass, nextTick: () => { tick++; } };
+  return { sys, spawned, live, drops, byMass, nextTick: (n = 1) => { tick += n; } };
 }
 
 /** A railgun slug crossing piece `s` through its centre along +x. */
@@ -47,6 +48,7 @@ function slug(sys: CapitalWreckSubsystem, s: WreckPieceSpawn, passHits?: string[
 }
 
 describe('railgun slug cuts wreck at once', () => {
+  afterEach(() => { setAuditSink(null); clearAuditRing(); });
   it('one slug cuts a big fresh piece along its line (no wear needed): the parent leaves, two children name it', () => {
     const a = make();
     const id = a.byMass()[0]!;
@@ -86,6 +88,22 @@ describe('railgun slug cuts wreck at once', () => {
         expect(rebuilt!.some((g) => g.index === sp.pieceIndex && Math.abs(g.mass - sp.mass) < 1e-6)).toBe(true);
       }
     }
+  });
+
+  it('each slug cut writes a wreck_cut audit line, at most one a second (the next counts the swallowed ones)', () => {
+    const lines: AuditEvent[] = [];
+    setAuditSink((e) => lines.push(e));
+    const a = make();
+    const [p0, p1] = a.byMass();
+    slug(a.sys, a.spawned.get(p0!)!);
+    slug(a.sys, a.spawned.get(p1!)!);
+    const cuts = () => lines.filter((e) => e.event === 'wreck_cut') as Extract<AuditEvent, { event: 'wreck_cut' }>[];
+    expect(cuts().length, 'two cuts in one tick: one line').toBe(1);
+    expect(cuts()[0]).toMatchObject({ wreckKind: 'battleship', weaponId: 'railgun', pieces: 2, cuts: 1 });
+    a.nextTick(60);
+    slug(a.sys, a.spawned.get(a.byMass()[0]!)!);
+    expect(cuts().length).toBe(2);
+    expect(cuts()[1]!.cuts, 'the swallowed cut is counted').toBe(2);
   });
 
   it('cuts inside the crack hold too (bolts 2 and 3 of a broadside)', () => {

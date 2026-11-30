@@ -123,6 +123,8 @@ export interface CapitalWreckDeps {
   ownerOf?: (targetId: string) => string | undefined;
   /** World position of an entity (the attacker fallback), or null. */
   positionOf: (id: string) => Vec2 | null;
+  /** The room's sector (audit lines); null on engineering rooms. Optional. */
+  sectorKey?: () => string | null;
   /** Spawn one wreck body; false = no free slot. */
   spawnPiece: (spec: WreckPieceSpawn) => boolean;
   /** Open / close a worker batch (`PhysicsWorkerProxy.beginBatch`): every
