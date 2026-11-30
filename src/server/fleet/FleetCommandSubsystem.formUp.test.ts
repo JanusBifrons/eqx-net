@@ -181,13 +181,25 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     expect(got.sort()).toEqual(want);
   });
 
+  it('an Attack is a Target beside the Move: the temporary squad flies on (ship intent S1)', () => {
+    const h = fourMixed();
+    h.sys.applyOrder('alice', ['f1', 'g', 'd', 'f2'], { kind: 'move', x: GOAL_X, y: 0 });
+    h.sys.refreshSquads();
+    const sq = h.sys.squadOf('g');
+    h.sys.applyOrder('alice', ['g'], { kind: 'attack', targetId: 'enemy' });
+    h.sys.refreshSquads();
+    expect(h.sys.ordersOf('g')!.target).toBe('enemy');
+    for (const id of ['f1', 'g', 'd', 'f2']) expect(h.sys.squadOf(id), id).toBe(sq);
+    expect(h.sys.ordersOf('d')!.order?.kind, 'the leader keeps its Move').toBe('move');
+  });
+
   it('dissolves when a new order replaces the Move; the others carry on to their slots', () => {
     const h = fourMixed();
     h.sys.applyOrder('alice', ['f1', 'g', 'd', 'f2'], { kind: 'move', x: GOAL_X, y: 0 });
     h.sys.refreshSquads();
-    h.sys.applyOrder('alice', ['g'], { kind: 'attack', targetId: 'enemy' });
+    h.sys.applyOrder('alice', ['g'], { kind: 'stop' });
     for (const id of ['f1', 'g', 'd', 'f2']) expect(h.sys.squadOf(id), id).toBeNull();
-    expect(h.sys.ordersOf('g')!.order).toEqual({ kind: 'attack', targetId: 'enemy' });
+    expect(h.sys.ordersOf('g')!.order).toEqual({ kind: 'stop' });
     expect(h.sys.ordersOf('f1')!.order?.kind).toBe('move');
     expect(h.sys.ordersOf('f2')!.order?.kind).toBe('move');
     expect(h.sys.ordersOf('d')!.order?.kind, 'the leader keeps its Move').toBe('move');

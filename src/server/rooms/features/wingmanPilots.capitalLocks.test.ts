@@ -41,7 +41,7 @@ function setup() {
   const cancel = locks.cancelLock.bind(locks);
   locks.cancelLock = (id, gid, key) => { cancels.push(gid); cancel(id, gid, key); };
   locks.enable(HULL, false, 'manual'); // as `attachWingman`
-  const orders = { mode: 'defend', stance: 'defensive', order: null as null | { kind: 'attack'; targetId: string } };
+  const orders = { mode: 'defend', stance: 'defensive', order: null as null | { kind: 'move'; x: number; y: number }, target: null as string | null };
   const brain = { target: null as string | null, getTargetId(): string | null { return this.target; }, setKeptLockTarget(): void {} };
   const recs = new Map([['d1', { id: 'd1', kind: 1, entityId: 1 }], ['d2', { id: 'd2', kind: 1, entityId: 2 }]]);
   const host = {
@@ -106,7 +106,7 @@ describe('an AI-flown capital locks like its owner\'s AUTO groups (2026-11-28)',
     const t = setup();
     t.brain.target = 'd1';
     t.step();
-    t.orders.order = { kind: 'attack', targetId: 'd2' };
+    t.orders.target = 'd2';
     t.brain.target = 'd2';
     t.step();
     for (const g of t.locks.wireFor(HULL)!) expect(g.l.map((l) => l.t)).toEqual(['s:2']);

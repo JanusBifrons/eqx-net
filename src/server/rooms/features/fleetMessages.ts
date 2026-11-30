@@ -46,7 +46,7 @@ export interface FleetMessageHost extends ParsedMessageHost {
   sessionToPlayer(): ReadonlyMap<string, string>;
   /** Count one fleet command for `sessionId`; false = over this tick's cap (drop it). */
   fleetMsgAllowed(sessionId: string): boolean;
-  fleet: Pick<FleetCommandSubsystem, 'applyOrder' | 'ownerOfAttached' | 'setMoveSpeed' | 'setMode' | 'setStance' | 'formSquad' | 'disbandSquad'>;
+  fleet: Pick<FleetCommandSubsystem, 'applyOrder' | 'setTarget' | 'ownerOfAttached' | 'setMoveSpeed' | 'setMode' | 'setStance' | 'formSquad' | 'disbandSquad'>;
   fleetTransit(): Pick<TransitOrchestrator, 'fleetCommandIssued'> | null;
   fleetStatusSoon: Pick<FleetStatusSoon, 'request'>;
   serverTick(): number;
@@ -125,6 +125,8 @@ export function registerFleetMessages(h: FleetMessageHost): RoomFeature {
       h.fleetTransit()?.fleetCommandIssued(pid, r.guards, true);
       accepted = r.salvagers;
     }
+    // Clear (ship intent S1): drop the Target only; the Course flies on.
+    else if (d.kind === 'clear') accepted = h.fleet.setTarget(pid, d.shipIds, null);
     else accepted = h.fleet.applyOrder(pid, d.shipIds, FLEET_STOP_ORDER);
     // RTS fleet warp: a new order to a spooling ship takes it out of the warp.
     h.fleetTransit()?.fleetCommandIssued(pid, accepted, false);

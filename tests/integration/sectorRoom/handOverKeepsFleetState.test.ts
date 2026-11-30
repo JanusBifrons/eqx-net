@@ -67,8 +67,7 @@ describe('SectorRoom integration — a ship changing hands keeps its fleet state
     return -1;
   };
   const orderTarget = (hull: string): string | null => {
-    const o = room()._internals.fleet.ordersOf(hull)?.order ?? null;
-    return o !== null && o.kind === 'attack' ? o.targetId : null;
+    return room()._internals.fleet.ordersOf(hull)?.target ?? null;
   };
 
   it('A\'s AI-flown ship keeps attacking B\'s ship while B lets go of its controls and takes them back', { timeout: 40_000 }, async () => {

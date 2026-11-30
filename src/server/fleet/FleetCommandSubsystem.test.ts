@@ -207,12 +207,12 @@ describe('FleetCommandSubsystem', () => {
     const a1 = st.find((s) => s.id === 'a1')!;
     expect(a1).toMatchObject({
       mode: 'defend', stance: 'defensive', activity: 'chasing', targetId: 'swarm-7',
-      order: { kind: 'attack', targetId: 'swarm-7' }, squadId: null,
+      order: null, squadId: null,
     });
     const a2 = st.find((s) => s.id === 'a2')!;
     expect(a2).toMatchObject({ stance: 'aggressive', order: null, targetId: null, activity: 'idle' });
-    // The order done (the room completes it): the status follows.
-    clearFleetOrder(sys.ordersOf('a1')!);
+    // The target gone (the room drops it): the status follows.
+    sys.ordersOf('a1')!.target = null;
     const after = sys.statusFor('alice').find((s) => s.id === 'a1')!;
     expect(after.order).toBeNull();
     expect(after.targetId).toBeNull();
@@ -224,7 +224,7 @@ describe('FleetCommandSubsystem', () => {
     add('a1', 'alice');
     sys.applyOrder('alice', ['a1'], { kind: 'attack', targetId: 'bob' });
     sys.shipKeyMoved('bob', 'bob-hull');
-    expect(sys.ordersOf('a1')!.order).toEqual({ kind: 'attack', targetId: 'bob-hull' });
+    expect(sys.ordersOf('a1')!.target).toBe('bob-hull');
     expect(sys.statusFor('alice')[0]!.targetId).toBe('bob-hull');
   });
 });

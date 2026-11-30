@@ -5,8 +5,11 @@
  * (`SectorRoom.applyHullMode` / `applyHullStance` / the fleet hooks).
  *
  *  - MODE: the standing job (defend / patrol / hunt / escort / retreat).
- *  - ORDER: a one-off on top (move / attack / stop). When it is done the mode
- *    resumes from where the ship is (`clearFleetOrder`).
+ *  - ORDER (the Course): a one-off on top (move / stop / salvage). When it
+ *    is done the mode resumes from where the ship is (`clearFleetOrder`).
+ *  - TARGET: the ship it was told to attack, held beside the Course (ship
+ *    intent S1): an Attack never stops a moving ship, Stop leaves the Target
+ *    and Clear leaves the Course. Dropped when the target is gone.
  *  - STANCE: when the ship may open fire.
  *  - The mode's data: the guard post (defend / hunt), the retreat point, the
  *    escort target and the patrol route (packed `x0, y0, x1, y1, ...`,
@@ -39,7 +42,10 @@ export interface FleetModeData {
 export interface FleetShipOrders {
   mode: FleetMode;
   stance: FleetStance;
+  /** The Course: move / stop / salvage (an attack is the Target). */
   order: FleetOrder | null;
+  /** The Target: the ship it attacks (any id the room resolves), or null. */
+  target: string | null;
   /** Defend / Hunt post; null ⇒ where the hull is now. */
   guardPostX: number | null;
   guardPostY: number | null;
@@ -65,6 +71,7 @@ export function makeFleetShipOrders(passRadius: number, x: number, y: number): F
     mode: 'defend',
     stance: 'defensive',
     order: null,
+    target: null,
     guardPostX: x,
     guardPostY: y,
     retreatPointX: null,
@@ -165,16 +172,16 @@ export function stepFleetPatrol(o: FleetShipOrders, x: number, y: number): numbe
   return o.routeIdx;
 }
 
-/** The ship an attack order names, or null. */
+/** The ship it was told to attack (its Target), or null. */
 export function fleetOrderTarget(o: FleetShipOrders): string | null {
-  return o.order !== null && o.order.kind === 'attack' ? o.order.targetId : null;
+  return o.target;
 }
 
 /** A ship this record names changed key (playerId <-> shipInstanceId): an
- *  attack order follows it. Escort ids are always shipInstanceIds, so they
+ *  Target follows it. Escort ids are always shipInstanceIds, so they
  *  never move. Rare (a hand-over), never per tick. */
 export function fleetOrderKeyMoved(o: FleetShipOrders, from: string, to: string): void {
-  if (fleetOrderTarget(o) === from) o.order = { kind: 'attack', targetId: to };
+  if (o.target === from) o.target = to;
 }
 
 /** The data of the current mode (persistence), or null when it has none. */
