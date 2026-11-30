@@ -199,6 +199,7 @@ test('GPU-lit look: every wreck piece draws the dead ship\'s art through the lit
 // ~3,300) at ~280/s (~12 s): ~30 s. The old 40 x 0.5 s loop (~20 s) only
 // passed when the dice gave a small nearest piece. 1.5x for a loaded runner.
 const RESPLIT_BUDGET_MS = 45_000;
+// (probe: does this spec pass on main?)
 test('beams wear a wreck piece until it re-splits; the children are drawn', async ({ page }) => {
   // Setup (<= 45 s join + <= 15 s break-up) + the re-split budget + the draw wait.
   test.setTimeout(150_000);
