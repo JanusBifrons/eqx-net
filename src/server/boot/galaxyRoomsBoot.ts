@@ -1,15 +1,24 @@
 import { matchMaker } from 'colyseus';
 import type { Logger } from 'pino';
 import type { SectorRoom } from '../rooms/SectorRoom.js';
-import { galaxySectorsToBoot } from '../rooms/galaxyBoot.js';
+import { galaxySectorsToBoot, isLazyGalaxyBoot } from '../rooms/galaxyBoot.js';
 import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
 import { shouldRegisterSandboxRoom } from '../rooms/testRoomGating.js';
 import { SANDBOX_ROOM_NAME } from '../rooms/testRooms/sandboxRoom.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { liveRoomListing } from '../rooms/sectorWarmup.js';
+import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
+import { getTeleportBroker } from '../teleport/TeleportBroker.js';
+import { getHoldStore, getPlayerShipStore } from '../db/PersistenceWorker.js';
+import { db } from '../db/Database.js';
+import { gameSetTimeout } from '../time/gameTime.js';
+import { runFirstBuilds, seedColdNotes } from './lazyGalaxyBoot.js';
 
 /**
- * Boot step 4 — eagerly create the galaxy rooms (and the E2E wave room when
- * armed). Returns the sector-key → room map the directors run over: a LIVE
+ * Boot step 4 — the galaxy sectors (and the E2E wave room when armed). Normal
+ * play builds none: each starts unloaded from its save's note, and one with no
+ * usable note is built once in the background (lazy sectors S3,
+ * `lazyGalaxyBoot.ts`). `EQX_GALAXY_SECTORS` names sectors to build here. Returns the sector-key → room map the directors run over: a LIVE
  * view of the sector room list (`rooms/sectorRooms.ts`) holding the keys made
  * here, so a room re-created later (the dev reset) replaces the old one. A sealed
  * room created here (the sandbox) goes into `sealedRooms` when given: no
@@ -17,16 +26,29 @@ import { getSectorRooms } from '../rooms/sectorRooms.js';
  */
 export async function createGalaxyRooms(deps: { logger: Logger; sealedRooms?: Map<string, SectorRoom> }): Promise<ReadonlyMap<string, SectorRoom>> {
   const { logger } = deps;
-  // Phase 8 — eagerly instantiate each galaxy room so they hydrate from
-  // snapshots at boot (not on first traveller) and so future transit
-  // reservations always find a live destination. Sequential await: the
-  // matchmaker doesn't love parallel `create` calls during boot.
+  // Sequential await: the matchmaker doesn't love parallel `create` calls during boot.
   const bootKeys = new Set<string>();
-  // EQX_GALAXY_SECTORS (memory, 2026-11-07): which sectors boot eagerly. Unset
-  // = all (normal play). A test or showcase server that only uses test rooms
-  // boots none; a sector left out still starts on demand when someone joins.
+  // The cold stand-ins trade over the boot's HoldStore; made before any note
+  // is seeded so a sector known from its save trades and takes hops at once.
+  getColdSectorSummary().tradeWith(getHoldStore, (id) => { getPlayerShipStore().delete(id); }); // S4: a dice death
+  if (isLazyGalaxyBoot()) {
+    for (const s of GALAXY_SECTORS) bootKeys.add(s.key);
+    const unbuilt = seedColdNotes([...bootKeys], {
+      loadRow: (key) => db
+        .prepare('SELECT snapshot FROM game_snapshots WHERE sector_id = ? ORDER BY created_at DESC LIMIT 1')
+        .get(key) as { snapshot: string } | undefined,
+      recordNote: (key, note) => { getColdSectorSummary().recordNote(key, note); getTeleportBroker().recordNote(key, note); },
+    });
+    logger.info({ sectors: bootKeys.size, firstBuilds: unbuilt }, 'lazy sectors: no galaxy room built at boot');
+    void runFirstBuilds(unbuilt, {
+      build: (key) => liveRoomListing(`galaxy-${key}`),
+      wait: (ms) => new Promise<void>((resolve) => { gameSetTimeout(resolve, ms); }),
+      failed: (key, err) => { logger.error({ err, sectorKey: key }, 'lazy sectors: first build failed'); },
+    });
+  }
+  // EQX_GALAXY_SECTORS: which sectors a test or showcase server builds here.
   const bootSectors = galaxySectorsToBoot(GALAXY_SECTORS.map((s) => s.key));
-  if (bootSectors.length !== GALAXY_SECTORS.length) logger.info({ sectors: bootSectors }, 'EQX_GALAXY_SECTORS: booting a subset of the galaxy');
+  if (bootSectors.length > 0) logger.info({ sectors: bootSectors }, 'EQX_GALAXY_SECTORS: booting a subset of the galaxy');
   for (const sector of GALAXY_SECTORS) {
     if (!bootSectors.includes(sector.key)) continue;
     try {

@@ -110,12 +110,12 @@ describe('lazy sectors S2: a sector known only from its save', () => {
   it('is on the map with a trade stand-in, the same as a room that just left', () => {
     const holds = { get: () => undefined } as unknown as HoldStore;
     const fromSave = new ColdSectorSummary(new SectorRoomList<ListedSectorRoom>(), () => undefined);
-    fromSave.tradeWith(() => holds);
+    fromSave.tradeWith(() => holds, () => {});
     fromSave.recordNote(KEY, readColdNote(row())!);
 
     const list = new SectorRoomList<ListedSectorRoom>();
     const fromUnload = new ColdSectorSummary(list, () => undefined);
-    fromUnload.tradeWith(() => holds);
+    fromUnload.tradeWith(() => holds, () => {});
     const room = { teleportRoom: { structures: () => STRUCTS } as unknown as TeleportRoom, coldTrade: () => TRADE };
     list.add(KEY, room);
     list.remove(KEY, room);
