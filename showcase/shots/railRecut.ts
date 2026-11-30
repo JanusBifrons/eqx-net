@@ -30,7 +30,8 @@ interface Target { id: number; kind: string; x: number; y: number; hp: number }
 interface Family { root: number; kind: string; x: number; y: number; recuts: number; allRecuts: number }
 
 /** The followed enemy ship `want` while it is still alive, else the enemy
- *  ship (swarm, not a wreck piece) with the least hull left; null for none. */
+ *  ship (swarm, not a wreck piece), cruisers first, with the least hull
+ *  left; null for none. */
 async function weakest(ctx: ShotContext, want: number | null): Promise<Target | null> {
   return ctx.page.evaluate((want) => {
     // No named helper in here (tsx's `__name`, docs/LESSONS.md).
@@ -42,7 +43,10 @@ async function weakest(ctx: ShotContext, want: number | null): Promise<Target | 
       if (e.kind === 4 || e.shipKind === undefined || e.healthFrac === undefined) return;
       const t: Target = { id, kind: e.shipKind, x: e.x, y: e.y, hp: e.healthFrac };
       if (id === want) kept = t;
-      if (best === null || t.hp < (best as Target).hp) best = t;
+      // Cruisers first (a bigger hull is crossed by more slugs), then the
+      // least hull left.
+      const big = e.shipKind !== 'destroyer', bBig = best !== null && (best as Target).kind !== 'destroyer';
+      if (best === null || (big && !bBig) || (big === bBig && t.hp < (best as Target).hp)) best = t;
     });
     return kept ?? best;
   }, want).catch(() => null);
@@ -97,7 +101,7 @@ export const railRecut: Shot = {
   viewport: 'phone-landscape',
   target: { room: 'battle-railguns-close', params: { shipKind: 'battleship-rail', art: 'machined', fx: 'new', touchviz: 1 } },
   hud: 'full',
-  durationMs: 100_000,
+  durationMs: 155_000,
   endsWithRun: true,
   async startWhen(ctx) {
     await artSettled(ctx);
@@ -105,14 +109,15 @@ export const railRecut: Shot = {
     await ctx.spectate();
     // The lines start inside railgun reach, 20 km apart either side of x = 0:
     // hold over the middle (ships off screen are not streamed) until an
-    // enemy ship is below 35 % hull, then film from there.
+    // enemy ship has been hit (one broadside takes a ship from healthy to dead, so
+    // waiting for a low hull never fires), then film from there.
     await ctx.cinema.play([hold(0, 0, ctx.page.viewportSize()!.width / 30_000, 0)]);
     await ctx.page.waitForFunction(() => {
       const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
       let low = false;
-      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind !== undefined && (e.healthFrac ?? 1) < 0.35) low = true; });
+      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind !== undefined && (e.healthFrac ?? 1) < 0.95) low = true; });
       return low;
-    }, undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no ship below 35 % hull in 180 s; filming anyway'));
+    }, undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no ship hit in 180 s; filming anyway'));
   },
   async run(ctx) {
     const t0 = Date.now();
@@ -127,7 +132,7 @@ export const railRecut: Shot = {
     // Follow a ship until it dies, then its wreck until it goes quiet.
     let ship: Target | null = null, wreck: Family | null = null, lastRecuts = 0;
     let quietSince = Date.now(), n = 0, kills = 0, lastWhy = 0;
-    while (Date.now() - t0 < 95_000) {
+    while (Date.now() - t0 < 150_000) {
       if (wreck === null) {
         const t = await weakest(ctx, ship?.id ?? null);
         if (ship !== null && t !== null && t.id === ship.id) {
