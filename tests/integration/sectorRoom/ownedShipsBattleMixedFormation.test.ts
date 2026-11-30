@@ -35,7 +35,7 @@
  * the battleship, along ~0).
  *
  * Boots the battle room's own scene script (the pilot's line + the enemy
- * line) at 4x game speed.
+ * line, its hostile marks left out) at 4x game speed.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -54,6 +54,13 @@ const SCALE = 4;
 const OPTS = BATTLE_ROOMS['battle-mixed'];
 const BX = OPTS.defaultSpawnX!;
 const BY = OPTS.defaultSpawnY!;
+/** The room's own scene minus its hostile marks: a Move and formation test,
+ *  not a fight. The enemy line stays on the field but never turns on the
+ *  pilot (the aggro mark reaches a parked pilot in Command view, so with it
+ *  the squad would break off to fight before it reached its slots). */
+const PEACEFUL_SCENE = OPTS.sceneScript!
+  .filter((s) => s.action !== 'aggro')
+  .map((s) => (s.action === 'spawn' ? { ...s, hostile: false } : s));
 /** The Move is 3.5 km: inside the battleship's own `wingmanArrive`. */
 const MOVE_U = 3500;
 /** Game seconds the group gets to form up and arrive. */
@@ -104,7 +111,7 @@ describe('SectorRoom integration — battle-mixed: battleship + fighters, Line a
   beforeEach(async () => {
     harness = await bootSectorTestServer({
       sectorKey: 'battle-mixed', droneCount: 0, testMode: true, asteroidConfig: [], persistSector: false,
-      timeScale: SCALE, sceneScript: OPTS.sceneScript,
+      timeScale: SCALE, sceneScript: PEACEFUL_SCENE,
     });
   }, 15_000);
 

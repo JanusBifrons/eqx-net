@@ -218,8 +218,14 @@ At real-scale ranges a 16" shell flies up to ~30 s from a gun far off screen.
   red chevron on the radar track, pointing at the soonest group's shells,
   with its countdown just inside it. Same track and HUD-blocked intervals as
   every other icon, so it never sits on a HUD widget (mobile or desktop).
-- **Far shell size.** `projectileSpriteUpdater` draws naval shells at least
-  `SHELL_MIN_SCREEN_PX` (3 px) wide at any zoom.
+- **Far shell size.** `projectileSpriteUpdater` draws every naval shell at
+  least its calibre's floor wide at any zoom (`shellMinScreenPx`): 5" 3 px,
+  8" 4 px, 12" 5 px, 16" and up 6 px; the `?fx=new` streak keeps its 10:1
+  shape (a 16" shell is at least 6 × 60 px), the classic dot is that wide.
+  The same rule for every shell, whoever fired it at whoever (owner play test
+  2026-11-30: shells exchanged between other ships read as "not firing").
+  The railgun slug keeps `SHELL_MIN_SCREEN_PX` (3 px). Lock:
+  `projectileMinScreen.test.ts`.
 - **Far bolt, tracer and beam size.** The same floor covers every other
   projectile: bolts and tracers (the `?fx=new` `FxProjectiles` views and the
   classic sprites) are drawn at least `PROJECTILE_MIN_SCREEN_PX` (2.5 px)
@@ -287,7 +293,7 @@ Moved verbatim from `src/client/CLAUDE.md`, which keeps the short form of each r
 ### Incoming naval fire
 
 - `render/incoming/IncomingFireWarning.ts` marks naval shells on course for the local ship (fall-point reticle + countdown) and hands its groups to `HaloRadar.setIncoming`, which points a red chevron at off-screen guns. Derived from `mirror.projectiles` only (#16), renderer state only (#2), alloc-free (#14).
-- The danger radius is `shipTuning(kind).incomingFireRadius` (#18) plus the gun's splash; don't hard-code one. Far naval shells are drawn at least `SHELL_MIN_SCREEN_PX` wide. Story: `docs/architecture/off-screen-indicators.md` §7.
+- The danger radius is `shipTuning(kind).incomingFireRadius` (#18) plus the gun's splash; don't hard-code one. Far naval shells are drawn at least their calibre's `shellMinScreenPx` wide. Story: `docs/architecture/off-screen-indicators.md` §7.
 
 ## History
 

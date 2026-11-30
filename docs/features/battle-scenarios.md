@@ -47,7 +47,9 @@ no new system:
   pilot (hunt, aggressive). Command them like any fleet.
 - **The enemy** is `spawn` steps marked hostile. A hostile mark is forgotten
   after ~30 s without a hit, so a repeating `aggro` step re-marks each enemy
-  group every 20 s for 10 minutes and they keep closing.
+  group every 20 s for 10 minutes and they keep closing. The mark covers
+  every pilot in the room, flying or parked in Command view, so a commander
+  gets the same battle as a pilot (lock: `battleCapitalsShellsFire.test.ts`).
 - **Sealed** like the [sandbox](sandbox.md) (`sealedSectors.ts`): never saved,
   no exits, no real credits, and its ships never reach your real Hangar.
 
@@ -71,3 +73,6 @@ sectors. Lock: `battleRooms.test.ts`.
 - **2026-11-30.** `battle-railguns`: the owner wanted to try railgun
   capitals; you fly a rail battleship with a second one and a destroyer screen
   against an ordinary naval capital line.
+- **2026-11-30.** Owner play test: "the other ships aren't firing". Joined
+  in Command view, neither line ever fired: the `aggro` mark reached only
+  pilots flying. It now reaches every pilot in the room.

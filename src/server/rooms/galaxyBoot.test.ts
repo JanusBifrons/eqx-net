@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { galaxySectorsToBoot } from './galaxyBoot';
+import { galaxySectorsToBoot, isLazyGalaxyBoot } from './galaxyBoot';
 
 describe('galaxySectorsToBoot (EQX_GALAXY_SECTORS)', () => {
   const all = ['sol-prime', 'vega-reach', 'lyra-fringe'];
-  it('boots every sector by default', () => {
-    expect(galaxySectorsToBoot(all, {})).toEqual(all);
-    expect(galaxySectorsToBoot(all, { EQX_GALAXY_SECTORS: '' })).toEqual(all);
+  it('builds no sector by default (lazy sectors S3)', () => {
+    // Lazy sectors S3: unset builds none at boot; every sector starts unloaded.
+    expect(galaxySectorsToBoot(all, {})).toEqual([]);
+    expect(galaxySectorsToBoot(all, { EQX_GALAXY_SECTORS: '' })).toEqual([]);
+    expect(isLazyGalaxyBoot({})).toBe(true);
+    expect(isLazyGalaxyBoot({ EQX_GALAXY_SECTORS: ' ' })).toBe(true);
+    expect(isLazyGalaxyBoot({ EQX_GALAXY_SECTORS: 'none' })).toBe(false);
+    expect(isLazyGalaxyBoot({ EQX_GALAXY_SECTORS: 'sol-prime' })).toBe(false);
   });
   it('boots none for a test-room-only server', () => {
     expect(galaxySectorsToBoot(all, { EQX_GALAXY_SECTORS: 'none' })).toEqual([]);

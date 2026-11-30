@@ -127,8 +127,6 @@ and fights the target on the way. Stop ends the course and keeps the target;
 **Clear** (shown while a selected ship has a target) drops the target and keeps
 the course. When the target dies, the stance decides what the ship fights next.
 When the course is done, the ship goes back to its mode from where it is now.
-The fleet's **Hunt** hex sets the Hunt mode (seek out enemies nearby); the
-**Attack** hex on a tapped target attacks that one target.
 
 ### Stances: when a ship opens fire
 

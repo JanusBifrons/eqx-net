@@ -141,10 +141,11 @@ export async function devResetSectorHandler(req: Request, res: Response): Promis
     }
   }
 
-  // Step 3: re-create galaxy sectors so they hydrate from the now-empty DB
-  // (they're eagerly created at boot; disposing them above leaves a hole
-  // that has to be re-filled). Engineering rooms aren't pre-created, so
-  // they'll lazy-spawn on next join naturally.
+  // Step 3: re-create galaxy sectors so they reseed from the now-empty DB.
+  // The dispose above recorded each sector's old note (cold summary,
+  // teleport broker); the rebuild replaces it and writes a fresh one, then
+  // the room goes cold again once empty, as a first build does at boot
+  // (lazy sectors S3). Engineering rooms are never pre-created.
   let recreated = 0;
   if (isGalaxyReset) {
     const recreateKeys =
