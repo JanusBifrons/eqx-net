@@ -52,7 +52,7 @@ import { CABLE_NO_SOCKET, linkReachBoxAdd, linkReachBoxStart, makeCableSocketPic
 import { ghostPlateReachBoxAdd } from './placementDeckSnap.js';
 import { makeCableReseat } from '../../../core/structures/socketReseat.js';
 import { DECK_LINK_NONE, deckLinkKind } from '../../../core/structures/deckLinks.js';
-import { drawMines, drawNoPowerBolt, drawStatusBar } from './structureStatusMarks.js';
+import { drawMines, drawNoPowerChip, drawStatusBar } from './structureStatusMarks.js';
 import { hasBodyStatus } from './structureSocketNubs.js';
 import { visitDerivedWalls, type DerivedWallVisitor } from '../../structures/derivedWalls.js';
 import {
@@ -510,14 +510,13 @@ export class ConnectorRenderer {
       // structure that ACTUALLY DRAWS POWER. Gated to CONSUMERS (powerConsumption
       // > 0): a connector (0 draw) / solar / capital / battery never shows it —
       // the user's "connectors don't drain power yet show the no-power icon, and
-      // EVERY structure shows it" report. The glyph is now a red LIGHTNING BOLT
-      // with a slash (clearer it's about POWER, not a generic "disabled" ring).
-      // Immediate-mode, zero-alloc.
+      // EVERY structure shows it" report. The mark is a small red power-symbol
+      // chip, fixed size on screen (drawNoPowerChip). Immediate-mode, zero-alloc.
       const consumesPower =
         a.shipKind !== undefined &&
         isStructureKindId(a.shipKind) &&
         getStructureKind(a.shipKind).powerConsumption > 0;
-      if (st.built && st.powered === false && consumesPower) drawNoPowerBolt(g, ax, ay, a.radius, scale);
+      if (st.built && st.powered === false && consumesPower) drawNoPowerChip(g, ax, ay, a.shipKind!, a.angle, scale, nowMs);
     }
 
     // Prune build anchors for structures that have completed or disappeared
