@@ -299,8 +299,20 @@ directors find their ships where they left them.
 - testMode rooms do not park. The park is in memory only: a server restart
   re-spawns ships the way it always has. Angle is not kept.
 - A ship that cannot re-spawn logs `cold_bot_lost`.
+- Lazy sectors S4: a logged-off player's hull is an AI ship like any other
+  (owner: players aren't special). It never keeps its sector loaded
+  (`roomCanGoCold` asks about clients and reserved seats only). It parks
+  tagged with its `owner` (`SectorSnapshotRestore.parkedHulls`), fights the
+  dice on the PLAYERS side, and a death there spills its hold and deletes its
+  roster row (`ColdSectorSummary.tradeWith`'s `hullLost`). The save keeps it
+  too (`lingeringHulls` now includes a hull whose pilot logged off), so a
+  rebuild restores it from the save as an AI-flown lingering hull and takes
+  its pose and hull from the park (`settleParkedHull`); its owner returns
+  through the one `onJoin` shipId-restore path. A stand-in settles its
+  fights as soon as it is made, not only on the next arrival. Not counted as
+  a drone on the galaxy map.
 
-Locks: `coldBotPark.test.ts`.
+Locks: `coldBotPark.test.ts`, `coldPlayerHulls.test.ts`.
 
 ### Getting into a cold sector (cold-sectors plan C7)
 

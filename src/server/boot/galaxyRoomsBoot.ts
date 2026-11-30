@@ -9,7 +9,7 @@ import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { liveRoomListing } from '../rooms/sectorWarmup.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
-import { getHoldStore } from '../db/PersistenceWorker.js';
+import { getHoldStore, getPlayerShipStore } from '../db/PersistenceWorker.js';
 import { db } from '../db/Database.js';
 import { gameSetTimeout } from '../time/gameTime.js';
 import { runFirstBuilds, seedColdNotes } from './lazyGalaxyBoot.js';
@@ -30,7 +30,7 @@ export async function createGalaxyRooms(deps: { logger: Logger; sealedRooms?: Ma
   const bootKeys = new Set<string>();
   // The cold stand-ins trade over the boot's HoldStore; made before any note
   // is seeded so a sector known from its save trades and takes hops at once.
-  getColdSectorSummary().tradeWith(getHoldStore);
+  getColdSectorSummary().tradeWith(getHoldStore, (id) => { getPlayerShipStore().delete(id); }); // S4: a dice death
   if (isLazyGalaxyBoot()) {
     for (const s of GALAXY_SECTORS) bootKeys.add(s.key);
     const unbuilt = seedColdNotes([...bootKeys], {

@@ -134,6 +134,11 @@ export interface LivingWorldBotHooksDeps {
   patrols: Pick<PatrolSubsystem, 'attachShip' | 'factionOf'>;
   /** testMode P2 trigger: robot raiders met per incoming hauler (0 = off). */
   testHaulerRaiders: () => number;
+  /** Lazy sectors S4 — the room's player-owned hulls to park with the AI
+   *  ships (`SectorSnapshotRestore.parkedHulls`), and a parked one's time away
+   *  settled onto the hull the save restored (`settleParkedHull`). */
+  ownedHulls?: () => ParkedBot[];
+  settleOwnedHull?: (p: ParkedBot) => boolean;
 }
 
 /** Reused by `warpBot` (#14). */
@@ -397,6 +402,8 @@ export class LivingWorldBotHooks {
       const factionId = d.patrols.factionOf(id);
       bots.push({ botId: id, carry: this.carryOf(rec), ...(factionId !== undefined ? { factionId } : {}), ...(rec.elite ? { elite: { ...rec.elite } } : {}) });
     }
+    // S4 — a logged-off player's hull parks like any AI ship.
+    for (const h of d.ownedHulls?.() ?? []) bots.push(h);
     parkBots(key, bots);
     return bots.length;
   }
@@ -409,6 +416,8 @@ export class LivingWorldBotHooks {
     if (key === null) return 0;
     let n = 0;
     for (const p of takeParkedBots(key)) {
+      // S4 — an owned hull came back with the save; it takes the park's pose and hull.
+      if (p.owner !== undefined) { if (d.settleOwnedHull?.(p) === true) n++; continue; }
       const c = p.carry;
       const ok = this.spawnLivingWorldBot({ botId: p.botId, kind: c.kind, x: c.x, y: c.y, vx: c.vx, vy: c.vy, health: c.health, ...(p.factionId !== undefined ? { factionId: p.factionId } : {}) });
       if (!ok) { serverLogEvent('cold_bot_lost', { botId: p.botId, sectorKey: key }); continue; }
