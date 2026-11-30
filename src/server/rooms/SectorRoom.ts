@@ -189,6 +189,7 @@ import { LeaveHandler } from './LeaveHandler.js';
 import { JoinHandler } from './join/JoinHandler.js';
 import { TeleportTolls } from './features/teleportTolls.js';
 import { TeleportPadRiders, buildTeleporters, holdAlienGatesSealed } from './features/teleportMessages.js';
+import { notifyUnpairedByReach } from './features/teleportReachNotice.js';
 import { WingmanPilots } from './features/wingmanPilots.js';
 import { FleetRoomHooks } from './features/fleetRoomHooks.js';
 import { PilotSwap } from './features/pilotSwap.js';
@@ -3251,7 +3252,7 @@ export class SectorRoom extends Room<SectorState> {
     freeSlots: () => this.freeSlots, sectorKey: () => this.sectorKey, serverTick: () => this.serverTick, wingmen: () => this.wingmen,
     structureRegistry: this.structureRegistry, swarmRegistry: this.swarmRegistry, lingeringSlots: this.lingeringSlots,
     lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, snapshotRing: this.snapshotRing,
-    fleet: this.fleet, logger, structureGridTick: () => this.structureGridTick(),
+    fleet: this.fleet, logger, structureGridTick: () => this.structureGridTick(), teleporters: () => this.teleporters, notifyUnpaired: notifyUnpairedByReach,
     shipHullMax: (kindMax, alloc, id) => this.shipHullMax(kindMax, alloc, id), postToWorker: (cmd) => this.postToWorker(cmd),
     applyStatMulToWorker: (bodyKey, alloc) => this.shipProgression.applyStatMulToWorker(bodyKey, alloc),
   });

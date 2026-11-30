@@ -36,19 +36,24 @@ import type { SnapshotRing } from '../lagcomp/SnapshotRing.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
 import type { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
-import type { StructureRegistry } from '../structures/StructureRegistry.js';
+import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
 import { plateAnchorsFirst } from '../../core/hex/plateSet.js';
 import type { WingmanPilots } from './features/wingmanPilots.js';
 import type { WorkerCmd } from './PhysicsWorkerProxy.js';
 import { ShipState } from './schema/SectorState.js';
 import type { SectorSnapshotLingeringHull, SectorSnapshotScrap, SectorSnapshotStructure } from './SectorSnapshot.js';
 import { applySavedStructureFields } from './savedStructureFields.js';
+import { dropUnreachableSavedPairs } from '../structures/teleportReachRestore.js';
+import type { TeleporterSubsystem } from '../structures/TeleporterSubsystem.js';
 
 /** What the snapshot rows and restores need from the room; getters read the live field. */
 export interface SectorSnapshotRestoreHost {
   state(): { ships: MapSchema<ShipState> };
   structurePlacement(): Pick<StructurePlacementSubsystem, 'place'>;
   storage(): Pick<StorageService, 'restore' | 'restorePad' | 'restoreSlot'>;
+  /** Roles R3 — a restored pair that breaks the reach rule is unpaired. */
+  teleporters(): Pick<TeleporterSubsystem, 'link' | 'unpair'>;
+  notifyUnpaired(owner: string): void;
   swarmHealth(): Map<string, number>;
   loot(): Pick<LootSubsystem, 'isPod'>;
   sabF32(): Float32Array;
@@ -84,6 +89,7 @@ export class SectorSnapshotRestore {
    */
   restoreStructures(rows: readonly SectorSnapshotStructure[]): void {
     let restored = 0;
+    const pads: StructureRecord[] = [];
     // Base platforms slice 9: plate-anchor connectors come back FIRST, so the
     // derived plate set exists before the buildings that sit on it (stable).
     for (const r of plateAnchorsFirst(rows)) {
@@ -99,9 +105,12 @@ export class SectorSnapshotRestore {
       }
       const rec = this.h.structureRegistry.get(id);
       if (rec) applySavedStructureFields(rec, r, this.h.storage());
+      if (rec?.tpPartner !== undefined) pads.push(rec);
       this.h.swarmHealth().set(id, r.health);
       restored += 1;
     }
+    // Teleporter roles R3 — once every pad is back, drop rule-breaking saved pairs.
+    if (pads.length > 0) dropUnreachableSavedPairs(this.h.teleporters(), pads, this.h.sectorKey() ?? '', (o) => this.h.notifyUnpaired(o));
     if (restored > 0) {
       this.h.structureRegistry.topologyDirty = true;
       // One pulse re-forms the connection web (auto-connect sweep) + powers the

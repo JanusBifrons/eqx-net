@@ -16,6 +16,8 @@ A teleporter pairs with exactly **one** partner. Select your teleporter, and the
 
 T1 pairs teleporters in the same sector. T3 adds other sectors, and T4 adds other owners' teleporters by mutual agreement.
 
+**Reach (teleporter roles):** a small Teleporter links only to another small one in the same sector; a Large Teleporter links only to another large one in a different sector. A saved pair that breaks this rule (made before the rule existed) is unpaired when its sector loads, and the owner is told: a HUD notice if they are online, else a push to their devices.
+
 ## Charge
 
 Each end has its own capacitor. It fills **only from the grid's spare power**: whatever is left after the batteries are topped up. It never drains your batteries, so turrets and fences keep their reserve.
@@ -181,6 +183,7 @@ Moved verbatim from `src/client/CLAUDE.md`, which keeps the short form of each r
   - **When it is asked and settled:** the subsystem's `onArmed` hook → `offerToll` (prompts riders on that pad, skipping friends and allies; a remembered Always/Never answers at once); `answerToll` pays at once; the swap calls `onTollSettle` for both ends → `settleToll` costs non-payers standing or records a hostile act. A late answer is ignored and logged.
   - **Payment** goes wallet → wallet for a player owner, or into the owner faction's treasury (`EconomyStore.creditTreasury`, persisted). Remembered answers are `EconomyStore.tollPref`.
   - **Pairing with another owner:** `teleport_pair_request` → `TeleportBroker.addRequest` + a prompt to the owner (`sendToPlayer` reaches them in any room) → `teleport_pair_answer`; only the owner of the asked teleporter can accept. `pair(…, consented=true)` skips the same-owner check.
+- **Roles R3 — saved pairs obey the reach rule.** `SectorSnapshotRestore.restoreStructures` re-attaches saved partners (`applySavedStructureFields`), then `dropUnreachableSavedPairs` (`structures/teleportReachRestore.ts`) checks each restored pad with `pairReachOk`: by both kinds when the partner is reachable (here, or a live room via the broker), else by the pad's own reach. A failing pair goes through `TeleporterSubsystem.unpair` (clears the far back-link when reachable); the owner is told by `notifyUnpairedByReach` (`features/teleportMessages.ts`): the HUD `notice` via `TeleportBroker.sendToPlayer` (any room), else `pushNotifier.notifyTrade`. NPC link pads (`npcLink`) are skipped (`findLinkTwin`). Locks: `SectorSnapshotRestore.teleportReach.test.ts`, `teleportReachNotice.test.ts`.
 - Lock: `tests/integration/sectorRoom/teleporter.test.ts`. Story: [docs/features/teleporters.md](../features/teleporters.md).
 
 ### Server rules in full (moved from src/server/CLAUDE.md)
@@ -199,3 +202,4 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 
 - **Teleporter redesign (2026-11-25):** the pad used to be an open square ringed by posts, and a dashed shield iris closed round its edge on a fixed 4 s timer. Now the Teleporter, Large Teleporter and Transit Pad are walled chambers with blast doors at each end on the gatehouse door machinery (T1–T3), so closing follows power and waits for both pads' doors; the chamber got its style C art (T4–T5). The Ancients' gate became the Astrolabe and seals with its inner ring ([alien-gates](alien-gates.md#history)).
 - **Telescoping doors (structure shapes D1, 2026-11-28):** the one-hex chamber's short wall stubs (71 u) could not take a 160 u leaf, so each leaf became three nested sections that stack in the stub (owner's pick on the structure-shapes board, 0b · A). The Large Teleporter keeps one-piece leaves.
+- **Teleporter roles (2026-11-30):** small pads became in-sector only and large pads between sectors only (R1 refuses new rule-breaking pairs; R4 made NPC hub link pads large). R3 migrates old saves: a saved pair that breaks the rule is unpaired on load and the owner is notified.
