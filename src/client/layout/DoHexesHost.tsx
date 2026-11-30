@@ -69,7 +69,7 @@ import { canManageBuildings } from '../structures/buildingManagement.js';
 import { sendStructureAction, sendUpgradeStructure } from '../structures/structureActionsClient.js';
 import { DECONSTRUCT_HOLD_MS, useManageData } from '../components/StructureManageActions.js';
 import { useHoldPress } from '../components/useHoldPress.js';
-import { leftoverHex, tacticalHex, useLeftoverActions, useMoreMenu, withLeftovers } from './doHexLeftovers.js';
+import { tacticalHex, useLeftoverActions, useMoreMenu, withLeftovers } from './doHexLeftovers.js';
 
 const CELL_CLASS = 'eqx-do-hex-cell';
 /** Only the clipped hex button takes a touch, never its cell's square box. */
@@ -252,14 +252,9 @@ function FleetHexes({ touch, rendererRef }: SetProps): JSX.Element | null {
     return <><DoHexGrid hexes={withLeftovers([], left.extras, more, 'Details')} label="Selection" set="focus" />{left.loot}</>;
   }
   const tactical = tacticalHex(tacticalOn, (on) => setTactical('command', on));
-  // Formation (2+ ships) is pinned behind More, even with a free cell, and opens
-  // its own sub-set (formations F4); a tap closes More first.
-  const opened = withFormationOpener(left.extras, setSub);
-  const formation = opened.filter((x) => x.key === 'formation').map(leftoverHex)
-    .filter((h): h is NonNullable<typeof h> => h !== null)
-    .map((h) => ({ ...h, onPress: () => { more.setOpen(false); h.onPress(); } }));
-  const extras = opened.filter((x) => x.key !== 'formation');
-  const hexes = sub === null ? withLeftovers(own, extras, more, 'Orders', [...formation, tactical]) : own;
+  // Formation (2+ ships) sits behind More and opens its own sub-set (formations F4).
+  const extras = withFormationOpener(left.extras, setSub);
+  const hexes = sub === null ? withLeftovers(own, extras, more, 'Orders', [tactical]) : own;
   const menu = hexes[0]?.key === 'more-panel';
   return (
     <>

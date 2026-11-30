@@ -4,11 +4,12 @@
  * left strip draws), so every order still goes through
  * `resolveFleetCommands` / the map pick exactly as the strip sends it.
  *
- * Set: Move, Stop, Stance, Patrol, More, plus Clear while a ship has a Target.
- * No Hunt hex: Hunt is a standing behaviour (the Orders panel behind More, with
- * Patrol / Defend / Escort / Retreat), never a direct order (owner 2026-11-30).
+ * Owner-approved set: Stance, Attack, Move / More, Patrol, Stop. While a ship
+ * has a Target, Clear takes Patrol's cell (Patrol stays behind More) so More fits.
  * - Move: the builder's `move` button (arms the one-point move pick); the main
  *   action, thumb-nearest, lit while armed.
+ * - Attack: the builder's Order fly-out picking Hunt (the order that attacks
+ *   enemies today); lit while the fleet is hunting.
  * - Patrol: the Order fly-out picking Patrol (starts the route pick); lit while
  *   patrolling.
  * - Stop: the builder's `stop` button.
@@ -70,7 +71,7 @@ function choiceHexes(
   return out;
 }
 
-/** The fleet builder's actions the do-hexes carry (Order -> Patrol /
+/** The fleet builder's actions the do-hexes carry (Order -> Attack / Patrol /
  *  More, Move, Stance, Stop): the left strip leaves them out while these
  *  hexes draw (`LeftStripHost`). */
 export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop', 'clear']);
@@ -100,8 +101,8 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     return choiceHexes('formation', 'Formation', formation, opts.setSub);
   }
 
-  // Nearness order (doHexLayout): Move under the thumb, then Stop, Stance,
-  // Patrol, More, then Clear (a ship has a Target): six at most (DO_HEX_MAX).
+  // Nearness order (doHexLayout): Move under the thumb, then Attack, Stop,
+  // Stance, Patrol, More, so the rows read "Stance Attack Move / More Patrol Stop".
   const out: DoHex[] = [];
   if (move !== null) {
     out.push({
@@ -110,10 +111,23 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
       state: move.active === true ? 'armed' : 'idle',
     });
   }
+  if (order !== null && order.options.some((o) => o.id === 'hunt')) {
+    out.push({
+      key: 'attack', testId: 'do-hex-attack', icon: <EqxIcon name="hunt" />, word: 'Attack',
+      tooltip: 'Attack: hunt enemies nearby', tone: 'danger', lit: order.value === 'hunt',
+      onPress: () => order.onPick('hunt'),
+    });
+  }
   if (stop !== null) {
     out.push({
       key: 'stop', testId: 'do-hex-stop', icon: <EqxIcon name={stop.icon} />, word: 'Stop', tooltip: stop.tooltip,
       tone: 'neutral', onPress: stop.onPress,
+    });
+  }
+  if (clear !== null) {
+    out.push({
+      key: 'clear', testId: 'do-hex-clear', icon: <EqxIcon name={clear.icon} />, word: 'Clear', tooltip: clear.tooltip,
+      tone: 'neutral', onPress: clear.onPress,
     });
   }
   if (stance !== null) {
@@ -123,7 +137,9 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
       tooltip: stance.tooltip, tone: 'neutral', onPress: () => opts.setSub('stance'),
     });
   }
-  if (order !== null && order.options.some((o) => o.id === 'patrol')) {
+  // Clear (a ship has a Target) takes Patrol's cell so More still fits the
+  // honeycomb (DO_HEX_MAX); Patrol stays in the Orders panel behind More.
+  if (clear === null && order !== null && order.options.some((o) => o.id === 'patrol')) {
     out.push({
       key: 'patrol', testId: 'do-hex-patrol', icon: <EqxIcon name="patrol" />, word: 'Patrol',
       tooltip: 'Patrol: tap points for a route', tone: 'patrol', lit: order.value === 'patrol',
@@ -134,12 +150,5 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     key: 'more', testId: 'do-hex-more', icon: <EqxIcon name="orders" />, word: 'More', tooltip: 'More orders',
     tone: 'primary', onPress: opts.openMore,
   });
-  // Clear last: the free sixth cell, so no other hex moves when a Target is set.
-  if (clear !== null) {
-    out.push({
-      key: 'clear', testId: 'do-hex-clear', icon: <EqxIcon name={clear.icon} />, word: 'Clear', tooltip: clear.tooltip,
-      tone: 'neutral', onPress: clear.onPress,
-    });
-  }
   return out;
 }

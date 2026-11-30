@@ -17,13 +17,15 @@ const opts = { sub: null, setSub: noop, openMore: noop };
 const keys = (a: StripAction[]): string[] => fleetDoHexes(a, opts).map((h) => h.key);
 
 describe('fleetDoHexes fits the honeycomb (ship intent)', () => {
-  it('no Target: Move, Stop, Stance, Patrol, More; no Hunt hex (Hunt is a standing behaviour behind More)', () => {
-    expect(keys([btn('move'), btn('stop'), order, stance])).toEqual(['move', 'stop', 'stance', 'patrol', 'more']);
+  it('no Target: Move, Attack, Stop, Stance, Patrol, More', () => {
+    expect(keys([btn('move'), btn('stop'), order, stance])).toEqual(['move', 'attack', 'stop', 'stance', 'patrol', 'more']);
   });
 
-  it('with a Target, Clear takes the free sixth cell; no other hex moves', () => {
+  it('with a Target, Clear takes Patrol\'s cell so More stays (Patrol is in the Orders panel)', () => {
     const k = keys([btn('move'), btn('stop'), btn('clear'), order, stance]);
-    expect(k).toEqual(['move', 'stop', 'stance', 'patrol', 'more', 'clear']);
     expect(k.length).toBeLessThanOrEqual(DO_HEX_MAX);
+    expect(k).toContain('clear');
+    expect(k).toContain('more');
+    expect(k).not.toContain('patrol');
   });
 });
