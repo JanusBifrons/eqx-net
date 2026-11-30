@@ -135,8 +135,12 @@ export function gunsLine(s: IntentShipInput): IntentLine {
     return { label: 'GUNS', text: h.named ? withName(h.text) : h.text, tone: 'warn' };
   }
   if (lock > 0) return { label: 'GUNS', text: withName(`LOCKING ${secsText(lock)}`), tone: 'warn' };
-  if (r.targetId === null && name === undefined) return { label: 'GUNS', text: 'GUNS RESTING · no target', tone: 'mute' };
-  return { label: 'GUNS', text: withName('WAITING'), tone: 'mute' };
+  if (r.targetId === null && name === undefined) return { label: 'GUNS', text: 'RESTING · no target', tone: 'mute' };
+  // No fresh fire-gate answer: the guns are not pulling the trigger. Say
+  // what the locks say (a fact), never a guessed why.
+  const lockOn = r.targetId !== null ? r.locks?.find((l) => l.targetId === r.targetId) : r.locks?.find((l) => l.locked);
+  if (lockOn?.locked === true) return { label: 'GUNS', text: withName('LOCKED'), tone: 'warn' };
+  return { label: 'GUNS', text: withName('NO LOCK'), tone: 'warn' };
 }
 
 /** One pip per weapon group, coloured by its own state; none for one group. */

@@ -44,7 +44,12 @@ describe('intent readout: the Guns row', () => {
   });
 
   it('rests with no target and nothing locked', () => {
-    expect(gunsLine(ship({ targetId: null, activity: 'guarding' }, { targetName: undefined })).text).toBe('GUNS RESTING · no target');
+    expect(gunsLine(ship({ targetId: null, activity: 'guarding' }, { targetName: undefined })).text).toBe('RESTING · no target');
+  });
+
+  it('not pulling the trigger: says what the locks say, never a vague "waiting"', () => {
+    expect(gunsLine(ship({ groups: [{ id: 'rail' }], locks: [{ targetId: 'swarm-1', locked: true }] })).text).toBe('LOCKED · Fighter');
+    expect(gunsLine(ship({ groups: [{ id: 'rail' }] })).text).toBe('NO LOCK · Fighter');
   });
 });
 
