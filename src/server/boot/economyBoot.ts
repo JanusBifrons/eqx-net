@@ -53,7 +53,7 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   followSectorRooms(getSectorRooms(), () => world.tradeDirector, (key) => galaxyRooms.get(key));
   getSectorRooms().onAdd((key) => { world.convoyDirector?.roomChanged(key); });
   getSectorRooms().onRemove((key) => { world.convoyDirector?.roomChanged(key); });
-  getColdSectorSummary().tradeWith(getHoldStore);
+  // The stand-ins trade over the HoldStore from boot step 4 (`createGalaxyRooms`, lazy sectors S3).
   getColdSectorSummary().onColdRoom((key) => { world.convoyDirector?.roomChanged(key); });
   followColdRooms(getColdSectorSummary(), () => world.tradeDirector); // C10b: deals run while unloaded
   const store = world.economyStore;

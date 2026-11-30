@@ -44,6 +44,11 @@ import { controlOpposes, countsForControl, fillSectorPresence, ROBOT_SIDE } from
 import { liveEntrySectors, type Rng } from './population.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import type { LivingWorldRoom, SectorLiveCounts } from './LivingWorldRoom.js';
+
+/** What the territory reads from a sector: a live room, or (lazy sectors S3)
+ *  an unloaded sector's stand-in, which parks the nexus and its harvesters. */
+export type TerritoryRoom = Pick<LivingWorldRoom, 'eventBus' | 'hasFreeSlot' | 'spawnLivingWorldBot' | 'despawnLivingWorldBot' | 'getBotPose' | 'setBotMoveTarget'>
+  & Partial<Pick<LivingWorldRoom, 'bankHold' | 'holdWeight' | 'mineAsteroid' | 'nearestHauler' | 'nearestLootPod' | 'nearestOreAsteroid' | 'nearestPlayerStorage' | 'raidStorage' | 'liveCounts' | 'recentCombat' | 'sideStructuresHitWithin'>>;
 import { gameNow } from '../time/gameTime.js';
 import type { PersistedSectorControl } from './DirectorPersistence.js';
 import { SectorControlHistory } from './sectorControlHistory.js';
@@ -170,7 +175,7 @@ export class RobotTerritory {
   private robotCountsNow: ReadonlyMap<string, number> | null = null;
 
   constructor(
-    private readonly rooms: ReadonlyMap<string, LivingWorldRoom>,
+    private readonly rooms: ReadonlyMap<string, TerritoryRoom>,
     private readonly robotCounts: () => ReadonlyMap<string, number>,
     private readonly opts: RobotTerritoryOptions = {},
   ) {
@@ -382,7 +387,7 @@ export class RobotTerritory {
   }
 
   private pickNexusSector(avoid: string | null): string {
-    const keys = [...this.rooms.keys()];
+    const keys = roomKeysOf(this.rooms);
     const entries = liveEntrySectors(keys).filter((k) => k !== avoid);
     const pool = entries.length > 0 ? entries : keys;
     return pool[Math.floor(this.rng() * pool.length)] ?? keys[0] ?? '';

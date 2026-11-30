@@ -100,7 +100,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       });
       // Living World P3 — robot territory + nexus + every side's sector control.
       // Built first so its meter rides the director's state row (restored in start()).
-      const territory = new RobotTerritory(galaxyRooms, () => world.robotDirector?.activeBotCountsBySector() ?? EMPTY_COUNTS);
+      // Lazy sectors S3: an unloaded sector takes the nexus as a parked ship.
+      const territory = new RobotTerritory(withColdRooms(galaxyRooms, getColdSectorSummary().rooms()), () => world.robotDirector?.activeBotCountsBySector() ?? EMPTY_COUNTS);
       world.robotDirector = new LivingWorldDirector(galaxyRooms, {
         ...directorOpts,
         ...ROBOT_DIRECTOR_OPTIONS,
@@ -255,6 +256,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     getColdSectorSummary().onColdRoom((key) => {
       world.livingWorldDirector?.roomChanged(key);
       world.robotDirector?.roomChanged(key);
+      world.robotTerritory?.roomChanged(key);
       world.flagshipDirector?.roomChanged(key);
       world.eliteDirector?.roomChanged(key);
       world.eventDirector?.roomChanged(key);

@@ -446,5 +446,5 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 - Persistence is opt-out per kind in `SectorPersistence.persist()`: structures, scrap and lingering hulls persist; projectiles never; drones belong to the director. Re-derive adjacency and scrap colliders on hydrate; never key on entity ids across a restart.
 - Bumping `CURRENT_SCHEMA_VERSION` tears down and reseeds every sector. New `player_ships` columns go through the idempotent `PLAYER_SHIPS_MIGRATIONS`; JSON columns parse defensively.
 - A PR that edits numeric fields in `SHIP_KINDS` bumps `SHIP_KIND_CATALOGUE_VERSION` by 1; a mount-layout change needs its own migration story.
-- Galaxy sectors are created eagerly at boot and simulate with no players; the broadcast loop skips an empty room.
+- Boot builds no galaxy sector (lazy sectors S3, `boot/lazyGalaxyBoot.ts`): each sector starts cold, known from the unloaded note in its last save (`readColdNote`), and loads when something needs it (`liveRoomListing`). A sector with no usable note (no save, or another schema or structure catalogue) gets one background first build, `FIRST_BUILD_GAP_MS` apart, then goes cold once empty. `EQX_GALAXY_SECTORS` set to a list still builds those rooms eagerly. A loaded room with no players keeps simulating; the broadcast loop skips it.
 
