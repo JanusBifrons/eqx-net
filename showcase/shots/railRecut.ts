@@ -9,34 +9,54 @@ import { artSettled } from './capitals.js';
 /**
  * Railgun re-cuts (plan railgun-wreck-cuts S6): after a slug kills and slices
  * a ship, the later slugs (bolts 2 and 3 of a broadside, the other rail
- * battleship's shots, wreck in front of a target) cut the wreck again: the
- * first hit splits it, the next splits the split.
+ * battleships' shots) cut the wreck again: the first hit splits it, the next
+ * splits the split.
  *
  * The `battle-railguns-close` test bed (rail battleships start inside railgun
  * reach of a cruiser line), untouched: the pilot joins as its rail
  * battleship and spectates (a free camera needs spectator mode); its fleet
- * (two more rail battleships) fights on its own. Filming
- * starts at the first wreck; the camera holds on that ship's wreck family
- * while later slugs cross it. The log counts re-cut wrecks (descriptors with
- * a `parentWreck`). `EQX_SHOT_STILLS=<dir>` also saves stills.
+ * fights on its own. The camera sits close on the most damaged enemy ship
+ * BEFORE it dies, so the killing broadside and the cuts after it are on
+ * screen, then stays on that ship's wreck while later slugs cross it, then
+ * moves to the next most damaged ship. The log counts re-cut wrecks
+ * (descriptors with a `parentWreck`). `EQX_SHOT_STILLS=<dir>` saves stills.
  */
 
 interface WreckView { parentKind: string; parentWreck?: number }
-interface MirrorView {
-  swarm: Map<number, { kind: number; x: number; y: number; wreckId?: number }>;
-  wrecks: Map<number, WreckView>;
+interface SwarmView { kind: number; x: number; y: number; wreckId?: number; shipKind?: string; healthFrac?: number }
+interface MirrorView { swarm: Map<number, SwarmView>; wrecks: Map<number, WreckView> }
+
+interface Target { id: number; kind: string; x: number; y: number; hp: number }
+interface Family { root: number; kind: string; x: number; y: number; recuts: number; allRecuts: number }
+
+/** The followed enemy ship `want` while it is still alive, else the enemy
+ *  ship (swarm, not a wreck piece) with the least hull left; null for none. */
+async function weakest(ctx: ShotContext, want: number | null): Promise<Target | null> {
+  return ctx.page.evaluate((want) => {
+    // No named helper in here (tsx's `__name`, docs/LESSONS.md).
+    const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
+    if (!m) return null;
+    let best: Target | null = null;
+    let kept: Target | null = null;
+    m.swarm.forEach((e, id) => {
+      if (e.kind === 4 || e.shipKind === undefined || e.healthFrac === undefined) return;
+      const t: Target = { id, kind: e.shipKind, x: e.x, y: e.y, hp: e.healthFrac };
+      if (id === want) kept = t;
+      if (best === null || t.hp < (best as Target).hp) best = t;
+    });
+    return kept ?? best;
+  }, want).catch(() => null);
 }
 
-/** The followed wreck family (by root wreck id): the one asked for while it
- *  still has pieces in view, else the family with the most pieces in view.
- *  Its centre, the root's kind, and how many re-cuts it (and every wreck) has
- *  had so far. `why` says what was missing when there is none. */
-async function family(ctx: ShotContext, want: number | null): Promise<{ root: number; kind: string; x: number; y: number; recuts: number; allRecuts: number } | { why: string }> {
-  return ctx.page.evaluate((want) => {
-    const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
-    if (!m) return { why: 'no mirror' };
+/** The wreck family (by root wreck id) whose pieces in view sit nearest
+ *  (x, y): its centre, root kind and re-cut count. `why` says what was
+ *  missing when there is none. */
+async function family(ctx: ShotContext, x: number, y: number): Promise<Family | { why: string }> {
+  return ctx.page.evaluate(([x, y]) => {
     // No named helper in here (tsx's `__name`, docs/LESSONS.md): each walk
     // to the root wreck is written inline.
+    const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
+    if (!m) return { why: 'no mirror' };
     const count = new Map<number, { n: number; sx: number; sy: number }>();
     let pieces = 0;
     m.swarm.forEach((e) => {
@@ -47,8 +67,8 @@ async function family(ctx: ShotContext, want: number | null): Promise<{ root: nu
       const c = count.get(r) ?? { n: 0, sx: 0, sy: 0 };
       c.n++; c.sx += e.x; c.sy += e.y; count.set(r, c);
     });
-    let r: number | null = want !== null && count.has(want) ? want : null;
-    if (r === null) { let best = 0; count.forEach((c, id) => { if (c.n > best) { best = c.n; r = id; } }); }
+    let r: number | null = null, bestD = Infinity;
+    count.forEach((c, id) => { const d = Math.hypot(c.sx / c.n - x, c.sy / c.n - y); if (d < bestD) { bestD = d; r = id; } });
     if (r === null) return { why: `wrecks ${m.wrecks.size}, wreck pieces in view ${pieces}` };
     let recuts = 0, allRecuts = 0;
     m.wrecks.forEach((w, id) => {
@@ -60,7 +80,7 @@ async function family(ctx: ShotContext, want: number | null): Promise<{ root: nu
     });
     const c = count.get(r)!;
     return { root: r, kind: m.wrecks.get(r)?.parentKind ?? 'battleship', x: c.sx / c.n, y: c.sy / c.n, recuts, allRecuts };
-  }, want).catch((e: unknown) => ({ why: String(e) }));
+  }, [x, y] as const).catch((e: unknown) => ({ why: String(e) }));
 }
 
 const hold = (x: number, y: number, zoom: number, smoothMs: number): CameraCue => ({ atMs: 0, smoothMs, shot: { kind: 'hold', x, y, zoom } });
@@ -84,11 +104,15 @@ export const railRecut: Shot = {
     await ctx.sleep(1500);
     await ctx.spectate();
     // The lines start inside railgun reach, 20 km apart either side of x = 0:
-    // hold over the middle so the first wreck's pieces are in view (pieces
-    // off screen are not streamed), then follow it from the first kill.
+    // hold over the middle (ships off screen are not streamed) until an
+    // enemy ship is below 60 % hull, then film from there.
     await ctx.cinema.play([hold(0, 0, ctx.page.viewportSize()!.width / 30_000, 0)]);
-    await ctx.page.waitForFunction(() => ((globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror.wrecks.size ?? 0) > 0,
-      undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no wreck in 180 s; filming anyway'));
+    await ctx.page.waitForFunction(() => {
+      const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
+      let low = false;
+      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind !== undefined && (e.healthFrac ?? 1) < 0.6) low = true; });
+      return low || (m?.wrecks.size ?? 0) > 0;
+    }, undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no ship below 60 % hull in 180 s; filming anyway'));
   },
   async run(ctx) {
     const t0 = Date.now();
@@ -99,34 +123,49 @@ export const railRecut: Shot = {
       if (dir) await ctx.page.screenshot({ path: join(dir, `${name}.png`) }).catch((e: unknown) => mark(`still ${name} failed: ${String(e)}`));
     };
     const vw = ctx.page.viewportSize()!.width;
-    let root: number | null = null, lastWhy = 0, lastRecuts = -1, zoom = 0, quietSince = Date.now(), n = 0;
+    const zoomFor = (kind: string): number => vw / (getShipKind(kind as ShipKindId).radius * 4);
+    // Follow a ship until it dies, then its wreck until it goes quiet.
+    let ship: Target | null = null, wreck: Family | null = null, lastRecuts = 0;
+    let quietSince = Date.now(), n = 0, kills = 0, lastWhy = 0;
     while (Date.now() - t0 < 95_000) {
-      const f = await family(ctx, root);
-      if ('why' in f) {
-        if (Date.now() - lastWhy > 5000) { mark(`no wreck to follow: ${f.why}`); lastWhy = Date.now(); }
+      if (wreck === null) {
+        const t = await weakest(ctx, ship?.id ?? null);
+        if (ship !== null && t !== null && t.id === ship.id) {
+          ship = t;
+          await ctx.cinema.play([hold(t.x, t.y, zoomFor(t.kind), 400)]);
+        } else if (ship !== null) {
+          // The followed ship is gone: it died here. Stay on its wreck.
+          kills++;
+          mark(`the ${ship.kind} died; following its wreck`);
+          await ctx.sleep(300);
+          const f = await family(ctx, ship.x, ship.y);
+          ship = null;
+          if ('why' in f) { mark(`no wreck where it died: ${f.why}`); continue; }
+          wreck = f; lastRecuts = f.recuts; quietSince = Date.now();
+          mark(`re-cuts on this wreck so far: ${f.recuts} (all wrecks ${f.allRecuts})`);
+          await still(`${++n}-kill-${f.kind}-recuts-${f.recuts}`);
+        } else if (t !== null) {
+          ship = t;
+          mark(`following the ${t.kind} #${t.id} at ${(t.hp * 100).toFixed(0)} % hull`);
+          await ctx.cinema.play([hold(t.x, t.y, zoomFor(t.kind), 900)]);
+        } else if (Date.now() - lastWhy > 5000) { mark('no enemy ship in view'); lastWhy = Date.now(); }
       } else {
-        if (root !== f.root) {
-          root = f.root;
-          const r = getShipKind(f.kind as ShipKindId).radius;
-          zoom = vw / (r * 7);
-          mark(`following the ${f.kind} wreck (#${f.root}) at zoom ${zoom.toFixed(4)}`);
-          await ctx.cinema.play([hold(f.x, f.y, zoom, 900)]);
-          await ctx.sleep(1000);
-          await still(`0-first-wreck-${f.kind}`);
-        } else {
-          await ctx.cinema.play([hold(f.x, f.y, zoom, 1600)]);
-        }
+        const f = await family(ctx, wreck.x, wreck.y);
+        if ('why' in f) { mark(`wreck lost: ${f.why}`); wreck = null; continue; }
+        wreck = f;
+        await ctx.cinema.play([hold(f.x, f.y, zoomFor(f.kind), 1200)]);
         if (f.recuts !== lastRecuts) {
-          if (lastRecuts >= 0) { quietSince = Date.now(); await ctx.sleep(700); await still(`${++n}-recut-${f.recuts}`); }
+          quietSince = Date.now(); lastRecuts = f.recuts;
           mark(`re-cuts: this wreck ${f.recuts}, all wrecks ${f.allRecuts}`);
-          lastRecuts = f.recuts;
+          await ctx.sleep(500); await still(`${++n}-recut-${f.recuts}`);
         }
+        // Quiet for a while: on to the next most damaged ship.
+        if (Date.now() - quietSince > 8000) { mark(`wreck quiet at ${f.recuts} re-cuts; next ship`); wreck = null; }
       }
-      // Done once this wreck has been re-cut a few times and gone quiet.
-      if (lastRecuts >= 3 && Date.now() - quietSince > 12_000) break;
-      await ctx.sleep(400);
+      if (kills >= 3 && wreck === null) break;
+      await ctx.sleep(150);
     }
     await still('9-end');
-    mark(`end: ${lastRecuts} re-cuts on the followed wreck`);
+    mark(`end: ${kills} kills filmed`);
   },
 };
