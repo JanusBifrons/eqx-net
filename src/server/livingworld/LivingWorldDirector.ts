@@ -207,7 +207,7 @@ export class LivingWorldDirector {
       waveMaxAttackMs: this.opts.waveMaxAttackMs,
     });
     const shared = { rooms: this.rooms, sectorKeys: this.sectorKeys, pool: this.pool, squadPool: this.squadPool, rng: this.rng, opts: this.opts };
-    this.respawner = new HunterBotRespawner({ ...shared, hooks: this.hooks, lastShedAtMs: () => this.lastShedAtMs });
+    this.respawner = new HunterBotRespawner({ ...shared, spawnRooms: hopRooms, hooks: this.hooks, lastShedAtMs: () => this.lastShedAtMs });
     this.herding = new SquadHerding({ ...shared, advanceMembersTowardGoal: (sq) => this.advanceMembersTowardGoal(sq) });
     this.activities = [this.herding];
     this.incoming = new IncomingBanners({ rooms: this.rooms, pool: this.pool, squadPool: this.squadPool, herding: this.herding, opts: this.opts });

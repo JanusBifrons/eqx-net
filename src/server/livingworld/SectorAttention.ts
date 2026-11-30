@@ -8,10 +8,13 @@
  * - recent presence: the `playerStickyMs` occupancy hysteresis, moved here
  *   from the retired `HunterBotDistribution` (same window, no new knob), so a
  *   mobile reconnect flap never puts a sector to sleep;
- * - arrivals: every director's `IncomingRegistry` (squad hops AND player
- *   transits, which stay registered until the arrival's join handshake, so
- *   the seat-reservation window is covered);
- * - fights: `room.recentCombat()` (the galaxy map's "fighting here" window).
+ * - arrivals: the player transits in every director's `IncomingRegistry`
+ *   (registered until the arrival's join handshake, so the seat-reservation
+ *   window is covered).
+ *
+ * Only a player keeps a sector awake (owner, 2026-11-29; cold sectors C10d):
+ * an AI hop lands on the cold stand-in as a parked ship (C10c), and an AI
+ * fight with no player present goes to the dice (`settleColdFights`).
  *
  * Named "attention", not "idle": `rooms/sectorIdleEvaluator` already owns
  * "idle" (snapshot suppression). S2 only LOGS the answer; S3 acts on it
@@ -21,11 +24,11 @@
 import type { LivingWorldRoom } from './LivingWorldRoom.js';
 
 /** Why a sector is awake, strongest first; null = nothing needs it. */
-export type AttentionReason = 'players' | 'recent-players' | 'inbound' | 'combat';
+export type AttentionReason = 'players' | 'recent-players' | 'inbound';
 
 export interface SectorAttentionDeps {
-  rooms: ReadonlyMap<string, Pick<LivingWorldRoom, 'playerCount' | 'recentCombat'>>;
-  /** Visit the destination of every live inbound entry, for each director. */
+  rooms: ReadonlyMap<string, Pick<LivingWorldRoom, 'playerCount'>>;
+  /** Visit the destination of every inbound player transit, for each director. */
   forEachInboundSector: (visit: (destSectorKey: string) => void) => void;
   /** The occupancy hysteresis window (`LivingWorldOptions.playerStickyMs`). */
   playerStickyMs: number;
@@ -93,7 +96,7 @@ export class SectorAttention {
 
   private reasonFor(
     key: string,
-    room: Pick<LivingWorldRoom, 'playerCount' | 'recentCombat'>,
+    room: Pick<LivingWorldRoom, 'playerCount'>,
     nowMs: number,
   ): AttentionReason | null {
     if (room.playerCount() > 0) {
@@ -102,8 +105,6 @@ export class SectorAttention {
     }
     const seen = this.playerSeenAtMs.get(key);
     if (seen !== undefined && nowMs - seen < this.deps.playerStickyMs) return 'recent-players';
-    if (this.inbound.has(key)) return 'inbound';
-    if ((room.recentCombat?.() ?? null) !== null) return 'combat';
-    return null;
+    return this.inbound.has(key) ? 'inbound' : null;
   }
 }

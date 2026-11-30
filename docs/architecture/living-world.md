@@ -147,10 +147,13 @@ answers "does this sector need full attention?" per galaxy sector, built
 1. `players`: `room.playerCount() > 0` (active, alive, non-lingering);
 2. `recent-players`: a player was seen within `playerStickyMs` (covers a
    mobile reconnect flap);
-3. `inbound`: any director's `IncomingRegistry` has an entry heading
-   there (squad hops and player transits, which stay registered until the
-   arrival's join handshake);
-4. `combat`: `room.recentCombat()` (the galaxy map's "fighting here" window).
+3. `inbound`: a player transit in any director's `IncomingRegistry` is
+   heading there (registered until the arrival's join handshake).
+
+Only a player keeps a sector awake (owner, 2026-11-29; cold-sectors C10d).
+An AI hop heading there does not (it lands on the cold stand-in as a parked
+ship, C10c), and neither does a fight with no player present (it goes to the
+dice, C10c-2).
 
 No reason ⇒ the sector could sleep; an unknown sector is always awake.
 It ticks first on the drone director's ~1.5 s control loop (never the
@@ -317,19 +320,20 @@ finds it. Accepting a pair, or pairing with a cold pad, warms through
 `findOrWarm` first. Alien and NPC link twins (`findAlienTwin`,
 `findLinkTwin`) need the far room live to find their partner. Every sector
 has an alien gate on every neighbour edge, so a gate that warmed its twin on
-its timetable would keep the whole galaxy warm: a gate or link pad builds its
-cold twin's sector only while a ship is aboard (`warmColdTwin` in
+its timetable would keep the whole galaxy warm: a pad, gate or link builds its
+cold twin's sector only while a player's ship is aboard (C10d; an empty pad
+firing on a rule builds nothing) (`warmColdTwin` in
 [teleportTwins.ts](../../src/server/structures/teleportTwins.ts)); the next
 timetable fire finds it. Locks: `coldTeleporters.test.ts`,
 `teleportTwins.test.ts`.
 
-**Director spawns.** Every director spawn site (squad respawns, elites,
-flagship fleets, world events, and the far end of every squad hop) reads its room through `spawnRoom`
-([spawnRoom.ts](../../src/server/livingworld/spawnRoom.ts)): a cold sector
-starts its build and the spawn retries on the next control tick, as it already
-did for a full room. A squad hop starts its far sector building when the
-spool begins, so the room is live at commit (`squadHopCold.test.ts`). A plain
-read of a missing room never warms it.
+**Director spawns.** No director spawn builds a sector (C10d; C8's
+`spawnRoom` warm-on-spawn is gone). A squad respawn lands through
+`withColdRooms` (`HunterBotRespawner.spawnRooms`), so a respawn into an
+unloaded entry sector parks there. Elites, flagship fleets and world events
+spawn only into loaded sectors and retry on the next control tick, as they
+already did for a full room; spawning them on stand-ins is a follow-up.
+Lock: `squadHopCold.test.ts`.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
@@ -348,12 +352,9 @@ unloaded as soon as it is empty, with the warp's loading time covering the
 rebuild) goes cold through `room.disconnect()` once nothing needs it: a galaxy
 key, never sealed; no ship in the room at all (pending-join or lingering
 player hulls stay in their room, so their sector stays warm); no reserved
-seat; no running or scheduled trade deal there. Convoys no longer keep a
-sector loaded (C10a, below).
-Inbound director bots already keep a sector awake, and so does each end of
-a bot hop in flight (`IncomingBanners.forEachInboundSector`): the spooling
-bot sits in its source room until commit, and the registry's one entry per
-squad cannot hold two members bound for different sectors. A room sent cold is skipped
+seat. Only a player keeps a sector loaded (owner, 2026-11-29, C10d): convoys
+(C10a), player trade deals (C10b) and AI hops (C10c) all run on the cold
+stand-in, so none of them keeps a room. A room sent cold is skipped
 until it leaves the list, and a rebuilt one under the same key starts afresh.
 The directors follow the list's add and remove events (`roomChanged`). Kill
 switch: `EQX_SECTOR_COLD=0` (sleep stays on). Logged as `sector_cold`.
@@ -418,8 +419,7 @@ rooms only, except the death listener (below).
   an entry sector.
 - A hop OUT of one starts its spool on the stand-in and departs from the park
   (`despawnLivingWorldBot` takes it).
-- No hop rebuilds a sector that has a stand-in. `spawnRoom` still starts a
-  build for a sector with neither a room nor a stand-in (never unloaded yet).
+- No hop rebuilds a sector (C10d): only a player loads one.
 
 Locks: `coldHop.test.ts`, `squadHopCold.test.ts`.
 

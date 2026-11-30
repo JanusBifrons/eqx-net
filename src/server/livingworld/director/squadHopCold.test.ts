@@ -1,7 +1,7 @@
 /**
- * Cold sectors C8 (found measuring C9): a squad hop into a cold sector builds
- * that sector during the spool. Before, the commit found no room, the hop
- * failed and the squad retried every control tick forever.
+ * Cold sectors C10d: an AI hop never builds a sector and never keeps one
+ * awake; only a player loads a sector (owner, 2026-11-29). The hop lands on
+ * the cold stand-in as a parked ship (C10c, coldHop.test.ts).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -40,13 +40,13 @@ describe('cold sectors C8: a squad hop into a cold sector', () => {
   const hop = nextHopToward(from, goal)!;
   const rec = (): BotRecord => ({ botId: 'b1', kind: 'fighter', sectorKey: from, state: 'active', respawnAtMs: 0, arrivedAtMs: 0, controller: null } as BotRecord);
 
-  it('starts the far sector building while the spool runs', () => {
+  it('an AI hop never builds the far sector (C10d: only a player loads one)', () => {
     expect(hop).toBeTruthy();
     const r = rec();
     const t = traversal(new Map([[from, liveRoom]]), r);
     t.advanceMembersTowardGoal({ botIds: ['b1'], sectorKey: goal });
     expect(r.state).toBe('in-transit');
-    expect(warmed).toEqual([hop]);
+    expect(warmed).toEqual([]);
     r.controller?.dispose();
   });
 
@@ -62,8 +62,8 @@ describe('cold sectors C8: a squad hop into a cold sector', () => {
   });
 });
 
-describe('cold sectors C8: every hop in flight keeps both ends warm', () => {
-  it('two members of one squad hopping to different sectors: both far ends and both near ends count', () => {
+describe('cold sectors C10d: only an inbound player keeps a sector awake', () => {
+  it('AI hops in flight count for neither end', () => {
     const a: BotRecord = { botId: 'a', kind: 'fighter', sectorKey: 'x', state: 'active', respawnAtMs: 0, arrivedAtMs: 0, controller: null };
     const b: BotRecord = { ...a, botId: 'b', sectorKey: 'y' };
     const squad = { squadId: 'sq', kind: 'fighter', botIds: ['a', 'b'], sectorKey: 'goal', targetFactionId: null };
@@ -82,11 +82,6 @@ describe('cold sectors C8: every hop in flight keeps both ends warm', () => {
     }
     const seen = new Set<string>();
     banners.forEachInboundSector((k) => seen.add(k));
-    expect([...seen].sort()).toEqual(['p', 'q', 'x', 'y']);
-    a.state = 'active';
-    b.state = 'active';
-    seen.clear();
-    banners.forEachInboundSector((k) => seen.add(k));
-    expect(seen.has('p') || seen.has('x') || seen.has('y')).toBe(false); // landed: only the registry's entry is left
+    expect([...seen]).toEqual([]);
   });
 });

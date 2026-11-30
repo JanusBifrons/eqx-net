@@ -137,11 +137,10 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
     // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
     const sleepRooms = getSectorRooms().view((k) => galaxyRooms.has(k) || sealedRooms.has(k)) as unknown as ReadonlyMap<string, SectorRoom>;
-    // Cold sectors C8: an empty sleeping galaxy sector nothing needs is
+    // Cold sectors C8: an empty sleeping galaxy sector (no player, no seat) is
     // disposed (EQX_SECTOR_COLD=0 is the kill switch; sectorCold.ts).
     const cold = isSectorColdEnabled()
       ? sectorColdOptions<SectorRoom>({
-        deals: () => world.economyStore?.allDeals() ?? [],
         onCold: (sectorKey) => serverLogEvent('sector_cold', { sectorKey, live: sleepRooms.size }),
       })
       : undefined;
