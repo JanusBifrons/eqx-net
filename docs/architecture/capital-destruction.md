@@ -1018,7 +1018,10 @@ Wreck pieces now wear down and break again. Pure numbers in
   remembers its parent, so a deep chain (a railgun cutting the cut) runs
   only its newest step's fracture, never every step from the root. The memo
   gives exactly the full walk's pieces (`wreckChildren.memo.test.ts`); the
-  client's descriptor rebuild walks the chain once per wreck and caches it.
+  client's descriptor rebuild (`resolveChildWreckPieces`) caches each
+  descriptor's chain object, so a new child extends its parent's chain and
+  the memo holds there too. Measured on desktop: a first clean cut 0.13 ms,
+  a deeper re-cut 0.004–0.03 ms (a full walk from the root was ~0.4 ms).
 - **Placement.** Every piece's body frame is the dead hull's scaled frame
   translated to its centroid (never turned), so the server finds the dead
   hull's virtual origin under the live piece (`O = P − R(θ)·(cx, cy)`), maps
