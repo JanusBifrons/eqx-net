@@ -92,7 +92,7 @@ const DECK_BASES_SCENE: PerfScene = {
   title: 'Two fenced NPC bases on hex decks: plates and the hex-edge fence ring',
   room: { sceneScript: [{ atMs: 20_000, action: 'end' }] },
   prebuiltLayout: 'deck-bases',
-  spawn: { x: 7505, y: 0 },
+  spawn: { x: 7475, y: 0 }, // DECK_BASES_OPTS default spawn (S3 footprints move the gap)
   camera: { x: 10_800, y: 3200, zoom: 0.25 },
   durationMs: 20_000,
   minSwarm: 0,

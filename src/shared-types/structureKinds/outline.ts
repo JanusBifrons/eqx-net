@@ -348,6 +348,18 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // collider (`gateColliderParts`) also reads.
   teleporter: { gamePolys: HEX_CHAMBER_PARTS },
   pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
+  // S3, storage + light production.
+storage_vault: { coreScale: 1.128, boxes: [[-464, -213, -310, -58], [-500, -249, -274, -22], [-464, 58, -310, 213], [-500, 22, -274, 249], [-193, 300, 193, 435], [-233, -406, 233, -339], [145, -416, 233, -329]] },
+  cargo_bay: { coreScale: 0.816, boxes: [[142, -18, 261, 18], [261, -36, 309, 36], [-261, -18, -142, 18], [-309, -36, -261, 36], [-59, -190, 59, -142]] },
+  habitat_module: { coreScale: 0.696, boxes: [[137, -57, 262, 57], [-216, -40, -137, 40], [273, -34, 330, 34]] },
+  tower_module: { coreScale: 0.949, boxes: [[-251, -17, -125, 17], [137, -57, 262, 57], [273, -34, 330, 34]] },
+  gas_collector: { coreScale: 1.952, boxes: [[345, -63, 492, 63], [214, 214, 366, 366], [-63, 345, 63, 492], [-366, 214, -214, 366], [-492, -63, -345, 63], [-366, -366, -214, -214], [-63, -492, 63, -345], [214, -366, 366, -214]] },
+  refinery: { coreScale: 1.438, boxes: [[-468, -137, -312, 137], [317, -200, 463, -54], [281, -236, 500, -17], [317, 54, 463, 200], [281, 17, 500, 236]] },
+  smelter: { coreScale: 1.556, boxes: [[-140, -460, 140, -320], [330, -80, 470, 80], [-500, -120, -330, 120]] },
+  silicon_works: { coreScale: 1.822, boxes: [[-188, -468, -41, -323], [41, -468, 188, -323], [-500, -166, -333, 166], [-458, -104, -375, 104], [333, -104, 500, 104]] },
+  hydroponics: { coreScale: 0.6, boxes: [[-252, -46, -160, 46], [-273, -67, -139, 67], [160, -46, 252, 46], [139, -67, 273, 67]] },
+  fabricator: { coreScale: 1.214, boxes: [[-125, -479, 125, -333], [333, -166, 500, 166], [-146, 333, 146, 458], [-489, -125, -386, 125]] },
+  research_lab: { coreScale: 1.429, boxes: [[-500, -92, -316, 92], [-163, 327, 163, 459], [-123, 342, -20, 444], [20, 342, 123, 444], [358, -143, 459, 143]] },
   // S7b — the Large Teleporter's plate chamber: the seven-hex deck plate's
   // flower, walls on its keep line, eight towers on the petal tips, a doorway
   // at each end. THE one source is `FLOWER_CHAMBER_PARTS` (`teleportPadFloor.ts`).
@@ -423,9 +435,19 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   // deck fence post, and its 656 u arms would block the gates and roads at
   // the plate corners.
   'laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock',
+  // S3, storage + light production.
+  'storage_vault', 'cargo_bay', 'habitat_module', 'tower_module',
+  'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
   // SCAP, the Capital's ring fortress.
   'capital',
 ]);
+
+/** Is the kind's option-B shape live (`STRUCTURE_B_SHAPES_LIVE`)? The one
+ *  test the fittings (cable sockets, placement ghost, build hologram) read to
+ *  switch from the outline to `structureParts`. Unknown kind ⇒ false. */
+export function isBShapeLive(kindId: string | null | undefined): boolean {
+  return kindId != null && isStructureKindId(kindId) && STRUCTURE_B_SHAPES_LIVE.has(kindId);
+}
 
 type StructurePart = readonly Readonly<OutlinePoint>[];
 

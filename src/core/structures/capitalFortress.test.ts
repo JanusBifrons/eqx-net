@@ -108,7 +108,7 @@ describe('the Capital ring fortress (structure shapes SCAP)', () => {
     const c = structureColliderPolygons('capital')!;
     expect(c).toEqual(structureShapeParts('capital').map((p) => p.map((v) => ({ x: v.x, y: v.y }))));
     for (const p of structureColliderPolygons('capital', true)!) expect(area(p)).toBeGreaterThan(0);
-    expect(structureColliderPolygons('cargo_bay')).toBeNull();
+    expect(structureColliderPolygons('shield_pylon')).toBeNull(); // a kind with no option-B shape (S3 made cargo_bay live)
   });
 
   it('sits wholly on its own deck plate at the plate centre, at every turn the deck allows', () => {

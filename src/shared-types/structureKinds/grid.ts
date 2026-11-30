@@ -51,7 +51,7 @@ export const CARGO_BAY: StructureKind = {
   id: 'cargo_bay',
   displayName: 'Cargo Bay',
   description: 'A forward drop-off. Fly close to deposit loot; it joins your base storage network.',
-  radius: 189, // bounding circle of the 320×200 footprint
+  radius: 363, // bounding circle of the option-B parts (618×380; `structureFootprintHalf`)
   footprint: { w: 320, h: 200 },
   deckSlot: 'small',
   maxHealth: 900,

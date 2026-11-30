@@ -22,8 +22,8 @@ export interface ParityTarget {
   readonly fp?: readonly [number, number];
 }
 
-/** A plain (non-gate) kind with a non-square footprint (360 × 240). */
-export const PLAIN_KIND = 'habitat_module';
+/** A plain (non-gate) kind with a non-square footprint (400 × 300) that keeps its outline (no option-B shape). */
+export const PLAIN_KIND = 'munitions_works';
 
 const H = DOOR_POS_MAX / 2;
 export const PARITY_TARGETS: readonly ParityTarget[] = [

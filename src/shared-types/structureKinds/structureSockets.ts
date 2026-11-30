@@ -200,10 +200,13 @@ function isPadKind(id: string): id is TeleporterKind {
 }
 
 /** Rule 4b's kinds: live option-B kinds whose style C art draws every part
- *  (A-power, A-heavy). A family joins once its drawer fills its parts. */
+ *  (A-power, A-heavy, S3). A family joins once its drawer fills its parts. */
 export const PART_FACE_SOCKET_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>([
   'reactor', 'battery_bank', 'battery',
   'miner', 'reclaimer', 'assembly_plant', 'ore_processing_complex', 'deep_core_rig',
+  // S3, storage + light production.
+  'storage_vault', 'cargo_bay', 'habitat_module', 'tower_module',
+  'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
 ]);
 
 /** Rule 4b: studs on the outer faces of a live option-B kind's parts. */

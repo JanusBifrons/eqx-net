@@ -33,10 +33,11 @@ describe('Builder links (0d slice 5)', () => {
   it('refuses a placement on the curved cable even off the straight centre line', () => {
     const B = new Builder();
     const hub = B.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    // (Off to the side, so the hydroponics' edge socket bends the cable well
+    // (Off to the side, so the munitions works' edge socket bends the cable well
     // clear of the straight line. A Solar no longer works here: its option-B
-    // box reaches past its sockets, so it cannot sit close enough to curve.)
-    const sol = B.tryPlace({ kind: 'hydroponics', x: 600, y: 450 });
+    // box reaches past its sockets, so it cannot sit close enough to curve;
+    // the hydroponics went live in S3.)
+    const sol = B.tryPlace({ kind: 'munitions_works', x: 600, y: 450 });
     expect(B.tryLink(sol, hub)).toBe(true);
     const [sa, sb] = B.edgeSockets[0]!;
     const poly = new Float64Array(CABLE_CURVE_FLOATS);
@@ -53,7 +54,7 @@ describe('Builder links (0d slice 5)', () => {
     // Without the link the same spot is free, so the cable is what refuses it.
     const free = new Builder();
     free.tryPlace({ kind: 'connector', x: 0, y: 0 });
-    free.tryPlace({ kind: 'hydroponics', x: 600, y: 450 });
+    free.tryPlace({ kind: 'munitions_works', x: 600, y: 450 });
     expect(free.tryPlace({ kind: 'connector', x: bx, y: by })).toBeGreaterThanOrEqual(0);
     expect(B.tryPlace({ kind: 'connector', x: bx, y: by })).toBe(-1);
   });

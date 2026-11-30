@@ -26,7 +26,9 @@
  *    it collides with), y flipped into the Pixi-up frame exactly as
  *    `structureRenderVerts` draws it, at scale 1: what you see is what
  *    breaks. Its quarter-turn is the body's angle (the death pose), so the
- *    source is per kind (`structureWreckSource`).
+ *    source is per kind (`structureWreckSource`). The outline is clipped to
+ *    that footprint box (`structureFootprintHalf`): an option-B footprint
+ *    can be shallower than the house outline on one axis.
  *
  * Not hot-loop code: read at a break or a spawn; a rock source allocates once
  * per rock (shape, radius, id) on first use.
@@ -44,7 +46,7 @@ import {
 } from '../../shared-types/messages/wreckDescriptor.js';
 import { rocksInChunk, unpackRockKey, type ChunkOpts } from '../terrain/fieldLayout.js';
 import { fieldRockBody } from '../terrain/chunkStreamer.js';
-import { getStructureKind, structureSocketOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { getStructureKind, structureFootprintHalf, structureSocketOutline, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { destructionProfile } from '../../shared-types/shipScale/destructionProfile.js';
 import { structurePartScale } from './structureParting.js';
 import { convexHull } from '../../shared-types/shipKinds/composite/equinoxTransform.js';
@@ -214,6 +216,35 @@ function xSymmetricOutline(verts: readonly { x: number; y: number }[]): readonly
   return convexHull(pts).map(([x, y]) => ({ x, y }));
 }
 
+type XY = { x: number; y: number };
+
+/** Keeps the side of `poly` where `s · (axis) <= lim` (one box edge). */
+function clipHalf(poly: readonly XY[], axis: 'x' | 'y', s: 1 | -1, lim: number): XY[] {
+  const out: XY[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const da = s * a[axis] - lim, db = s * b[axis] - lim;
+    if (da <= 0) out.push(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+      const t = da / (da - db);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+
+/** A kind's wreck outline (game Y-up): its socket outline
+ *  (`structureSocketOutline`, made x-symmetric by `xSymmetricOutline`), clipped to the footprint box it collides
+ *  with (a no-op while the outline fits). */
+function structureWreckVerts(id: StructureKindId): XY[] {
+  const { hw, hh } = structureFootprintHalf(id);
+  let p: readonly XY[] = xSymmetricOutline(structureSocketOutline(id));
+  p = clipHalf(p, 'x', 1, hw);
+  p = clipHalf(p, 'x', -1, hw);
+  p = clipHalf(p, 'y', 1, hh);
+  return clipHalf(p, 'y', -1, hh);
+}
+
 /** A structure kind's source (memoised per kind). Area from its outline;
  *  mass `STRUCTURE_WRECK_DENSITY` × area; "max hull" the kind's catalogue
  *  `maxHealth` (base, unlevelled: the integrity scale of its pieces);
@@ -223,7 +254,7 @@ export function structureWreckSource(ref: WreckStructureRef): WreckSource {
   let s = structureCache.get(ref.k);
   if (s !== undefined) return s;
   const kind = getStructureKind(ref.k);
-  const verts = xSymmetricOutline(structureSocketOutline(kind.id));
+  const verts = structureWreckVerts(kind.id);
   // Game Y-up → the fracture's Pixi-up frame (`structureRenderVerts`' flip).
   const outline: Array<readonly [number, number]> = [];
   let r2 = 0;

@@ -52,7 +52,7 @@ export const STORAGE_VAULT: StructureKind = {
   id: 'storage_vault',
   displayName: 'Storage Vault',
   description: 'Holds as much as eight Cargo Bays; part of the base storage network. A leaf node.',
-  radius: 289, // bounding circle of the 480×320 footprint
+  radius: 663, // bounding circle of the option-B parts (1000×870; `structureFootprintHalf`)
   footprint: { w: 480, h: 320 },
   deckSlot: 'hex',
   maxHealth: 4000,

@@ -112,6 +112,7 @@ export function withCoreParts(kind: StructureKindId, drawCore: StyleDrawer, draw
     drawUnder?.(c, partBoxesPx(kind));
     const p0 = c.polys.length, s0 = c.sigils.length, b0 = c.bands.length, r0 = c.rects?.length ?? 0;
     const lit = c.lit;
+    // The core fits its own art frame (never a part's: it is scaled after).
     drawCore({ ...c, W: fp.w, H: fp.h, frame: artFramePx(kind, c.styleId), lit: (x, y, r, col) => lit(x * s, y * s, r * s, col) });
     for (let i = p0; i < c.polys.length; i++) {
       const p = c.polys[i]!;

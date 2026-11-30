@@ -15,7 +15,7 @@ export const HABITAT_MODULE: StructureKind = {
   id: 'habitat_module',
   displayName: 'Habitat Module',
   description: 'Housing. Its residents use provisions and consumer goods from base storage and pay you taxes. A leaf node.',
-  radius: 217, // bounding circle of the 360×240 footprint
+  radius: 352, // bounding circle of the option-B parts + house outline (660×240; `structureFootprintHalf`)
   footprint: { w: 360, h: 240 },
   deckSlot: 'small',
   maxHealth: 1500,
@@ -33,7 +33,7 @@ export const TOWER_MODULE: StructureKind = {
   id: 'tower_module',
   displayName: 'Residential Spire',
   description: 'A residential spire. Wealthier residents use more consumer goods from base storage and pay more taxes. A leaf node.',
-  radius: 170, // bounding circle of the 240×240 footprint
+  radius: 352, // bounding circle of the option-B parts + house outline (660×240; `structureFootprintHalf`)
   footprint: { w: 240, h: 240 },
   deckSlot: 'small',
   maxHealth: 2200,

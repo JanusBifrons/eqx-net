@@ -217,10 +217,10 @@ describe('pickEntityAt — structure pick box reads the shared footprint', () =>
   });
 
   it('a non-live kind keeps its catalogue footprint box', () => {
-    expect(STRUCTURE_B_SHAPES_LIVE.has('cargo_bay')).toBe(false);
-    const { w, h } = getStructureKind('cargo_bay').footprint;
-    expect(pickEntityAt(w / 2 - 1, 0, at('cargo_bay'), 0)).toEqual(HIT);
-    expect(pickEntityAt(w / 2 + 1, 0, at('cargo_bay'), 0)).toBeNull();
-    expect(pickEntityAt(0, h / 2 + 1, at('cargo_bay'), 0)).toBeNull();
+    expect(STRUCTURE_B_SHAPES_LIVE.has('shield_pylon')).toBe(false);
+    const { w, h } = getStructureKind('shield_pylon').footprint;
+    expect(pickEntityAt(w / 2 - 1, 0, at('shield_pylon'), 0)).toEqual(HIT);
+    expect(pickEntityAt(w / 2 + 1, 0, at('shield_pylon'), 0)).toBeNull();
+    expect(pickEntityAt(0, h / 2 + 1, at('shield_pylon'), 0)).toBeNull();
   });
 });

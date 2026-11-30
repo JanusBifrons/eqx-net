@@ -87,8 +87,12 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  first keyed 25, moved to 30 in the structure-shapes rechain).
  *  →31 (structure shapes S7b): TELEPORTER_LARGE becomes the plate chamber,
  *  2120×2120 → 3347×3638 (`STRUCTURE_KIND_WIPES[31]`).
- *  18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 31;
+ *  →32 (structure shapes S3 storage + light production): the storage and
+ *  light production kinds take their option-B parts and footprints; the
+ *  ones whose box grows could overlap on restore (`STRUCTURE_KIND_WIPES[32]`;
+ *  first keyed 19, moved to 32 in the structure-shapes rechain, so 19 wipes
+ *  nothing). 18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 32;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

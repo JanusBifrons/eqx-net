@@ -130,8 +130,11 @@ export {
  *  outer hull is the hex cut at the corner towers (`endAtTowers`, as their
  *  walls), so their break-up input changed (algorithm unchanged).
  *  v23 (structure shapes S7b): the Large Teleporter's outer hull follows its
- *  plate chamber parts, so its break-up input changed (algorithm unchanged). */
-export const FRACTURE_ALGO_VERSION = 23;
+ *  plate chamber parts, so its break-up input changed (algorithm unchanged).
+ *  v24 (structure shapes S3): the storage + light production kinds' outer
+ *  hull follows their option-B parts, clipped to the footprint box, so their
+ *  break-up input changed (algorithm unchanged). */
+export const FRACTURE_ALGO_VERSION = 24;
 /** v12: most `extraCuts` a fracture applies (more are ignored): with the
  *  main cut, four beams' lines at most. */
 export const FRACTURE_MAX_EXTRA_CUTS = 3;

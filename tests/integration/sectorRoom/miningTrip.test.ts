@@ -79,8 +79,11 @@ describe('SectorRoom integration — the mining trip', () => {
     const int = (): SectorRoom['_internals'] => room._internals;
     const ship = [...room.state.ships.values()].find((s) => s.playerId === pid)!;
     expect(ship.kind).toBe('mining-skiff');
+    // The join keeps a fresh hull its spawn clearance off every structure box
+    // (the option-B Cargo Bay's reaches 190 u out): park it on the spot, heading kept.
+    await harness.placeShip(pid, SHIP.x, SHIP.y, int().playerPose(pid)!.angle);
     const pose = int().playerPose(pid)!;
-    expect(Math.hypot(pose.x - BAY.x, pose.y - BAY.y), 'the skiff spawns (unnudged) within unloading range of the bay').toBeLessThan(DEPOSIT_RANGE);
+    expect(Math.hypot(pose.x - BAY.x, pose.y - BAY.y), 'the skiff is parked within unloading range of the bay').toBeLessThan(DEPOSIT_RANGE);
     const all = [...int().structureRegistry.all()];
     const bay = all.find((r) => r.kind === 'cargo_bay')!;
     const refinery = all.find((r) => r.kind === 'refinery')!;

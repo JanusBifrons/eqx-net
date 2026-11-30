@@ -16,6 +16,8 @@ import { BODY_STATUS_HOOKS } from './structureStyleC.js';
 import { structureStyleDrawer } from './structureStyles.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { LAMP_AMBER, insidePoly, outlinePx, polyEdgeDist } from './structureStyleKit.js';
+import { footprintFramePx, structureArtCoreScale } from './structurePartsArt.js';
+import { PART_GAUGE_LEVELS } from './structurePartsGauges.js';
 import { PROD_STATE } from '../../../shared-types/production.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 
@@ -27,6 +29,15 @@ const KINDS = [
 function row(prodState: number | undefined, built = true, powered = true): StructureRenderState {
   return { powered, netPower: 1, connTo: [], connSockSelf: [], built, buildPct: built ? 1 : 0.3, deconstructPct: 0, prodState };
 }
+
+/** A live option-B kind's art fits its footprint box; others their outline. */
+const isLive = (id: string): boolean => structureArtCoreScale(id) !== 1;
+const artFrame = (id: string) => (isLive(id) ? footprintFramePx(id) : outlinePx(id, 'c'));
+/** The work code: the lab's live hook packs its part gauges' level under it (`withPartGauges`). */
+const workCode = (id: 'gas_collector' | 'research_lab', st: StructureRenderState | undefined): number => {
+  const code = bodyStatusCode(id, st);
+  return id === 'research_lab' && isLive(id) ? Math.floor(code / (PART_GAUGE_LEVELS + 1)) : code;
+};
 
 interface Ins { action: string; data: { style: { color: number; alpha: number } } }
 
@@ -46,11 +57,12 @@ describe('light production: gas collector and research lab', () => {
   it('each kind is registered in the style table and the body-status hooks', () => {
     for (const { id } of KINDS) {
       expect(typeof kinds[id], id).toBe('function');
-      expect(familyKinds[id], id).toBe(kinds[id]);
-      expect(structureStyleDrawer('c', id), id).toBe(kinds[id]);
+      // A live option-B kind's family entries wrap these (`withCoreParts`, `coreScaledStatus`).
+      if (!isLive(id)) expect(familyKinds[id], id).toBe(kinds[id]);
+      expect(structureStyleDrawer('c', id), id).toBe(familyKinds[id]);
       expect(hasBodyStatus(id), id).toBe(true);
-      expect(familyStatus[id], id).toBe(status[id]);
-      expect(BODY_STATUS_HOOKS[id], id).toBe(status[id]);
+      if (!isLive(id)) expect(familyStatus[id], id).toBe(status[id]);
+      expect(BODY_STATUS_HOOKS[id], id).toBe(familyStatus[id]);
     }
     expect(kinds.gas_collector).not.toBe(kinds.research_lab);
     expect(kinds.gas_collector).not.toBe(familyKinds.refinery);
@@ -77,12 +89,14 @@ describe('light production: gas collector and research lab', () => {
         const v = buildStructureVisual(id, { accent: 0x9b7bff, style: 'c', livery: true, powered: live });
         expect(v.polys!.length, id).toBeGreaterThan(60);
         expect(v.rects, id).toEqual([]);
-        const out = outlinePx(id, 'c');
+        const out = artFrame(id);
         for (const p of v.polys!) for (const [x, y] of p.pts) expect(polyEdgeDist(out, x, y), `${id} ${x},${y}`).toBeGreaterThan(-0.5);
         for (const l of v.lights) expect(insidePoly(out, l.x, l.y), id).toBe(true);
         for (const s of v.sigils ?? []) expect(polyEdgeDist(out, s.x, s.y), id).toBeGreaterThan(s.r);
         expect(v.sigils!.length, id).toBeGreaterThan(0);
-        expect(v.polys!.filter((p) => p.mat === 'glow' && p.color === SLIT_DEAD), id).toHaveLength(slits.length);
+        const dead = v.polys!.filter((p) => p.mat === 'glow' && p.color === SLIT_DEAD).length;
+        if (isLive(id)) expect(dead, id).toBeGreaterThanOrEqual(slits.length); // parts may bake their own dead glass
+        else expect(dead, id).toBe(slits.length);
         expect(live ? v.lights.length > 0 : v.lights.length === 0, `${id} lamps ${live}`).toBe(true);
       }
     }
@@ -90,11 +104,11 @@ describe('light production: gas collector and research lab', () => {
 
   it('code from the row: running = working, starved = starved, else dark', () => {
     for (const { id } of KINDS) {
-      expect(bodyStatusCode(id, row(PROD_STATE.running)), id).toBe(WORK_ON);
-      expect(bodyStatusCode(id, row(PROD_STATE.starved)), id).toBe(WORK_STARVED);
-      expect(bodyStatusCode(id, row(PROD_STATE.none)), id).toBe(WORK_DARK);
-      expect(bodyStatusCode(id, row(PROD_STATE.running, true, false)), id).toBe(WORK_DARK);
-      expect(bodyStatusCode(id, undefined), id).toBe(WORK_DARK);
+      expect(workCode(id, row(PROD_STATE.running)), id).toBe(WORK_ON);
+      expect(workCode(id, row(PROD_STATE.starved)), id).toBe(WORK_STARVED);
+      expect(workCode(id, row(PROD_STATE.none)), id).toBe(WORK_DARK);
+      expect(workCode(id, row(PROD_STATE.running, true, false)), id).toBe(WORK_DARK);
+      expect(workCode(id, undefined), id).toBe(WORK_DARK);
     }
   });
 

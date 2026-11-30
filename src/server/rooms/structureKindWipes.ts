@@ -73,6 +73,9 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   30: ['freight_dock'],
   // →31 (structure shapes S7b): the plate chamber, 2120×2120 → 3347×3638.
   31: ['teleporter_large'],
+  // →32 (structure shapes S3): storage + light production take their option-B
+  // footprints; every one grows on at least one axis (first keyed 19).
+  32: ['storage_vault', 'cargo_bay', 'gas_collector', 'smelter', 'refinery', 'silicon_works', 'fabricator', 'research_lab', 'habitat_module', 'tower_module', 'hydroponics'],
 });
 
 export interface StructureMigration<T> {

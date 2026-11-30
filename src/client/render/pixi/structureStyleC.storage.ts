@@ -16,11 +16,16 @@ import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { unpoweredCode } from './structureStyleC.fences.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { coreScaledStatus, withPartGauges } from './structurePartsGauges.js';
+import {
+  HABITAT_GAUGES, SPIRE_GAUGES, VAULT_GAUGES, cargoBayParts, habitatParts, spireParts, storageVaultParts,
+} from './structureStyleC.storageParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 'v3';
+export const version = 'v3-b1';
 
 /** Cargo hold containers, in fill order (bottom row first, left to right;
  *  +y is down): centres in the 320 x 200 drawing. Each has a fill strip on
@@ -351,20 +356,29 @@ function drawSpireDark(g: GraphicsContext, code: number, kind: StructureKindId):
 
 /** This family's live body state (`BodyStatusHook`, drawn on the socket-nub
  *  overlay, structureSocketNubs.ts): the fill gauges from the row's
- *  `fillPct`, and the crew modules' windows dark with no power. */
+ *  `fillPct`, and the crew modules' windows dark with no power. Live B parts
+ *  add their gauges (`withPartGauges`): the vault's tank rings show the fill,
+ *  the crew modules' bars the upkeep cycle (`prodFrac`). */
 export const status: BodyStatusHookTable = {
-  habitat_module: { code: unpoweredCode, draw: drawHabitatDark } satisfies BodyStatusHook,
-  tower_module: { code: unpoweredCode, draw: drawSpireDark } satisfies BodyStatusHook,
-  storage_vault: { code: vaultCode, draw: drawVaultFill } satisfies BodyStatusHook,
-  cargo_bay: { code: bayCode, draw: drawBayFill } satisfies BodyStatusHook,
+  habitat_module: withPartGauges('habitat_module',
+    coreScaledStatus('habitat_module', { code: unpoweredCode, draw: drawHabitatDark } satisfies BodyStatusHook),
+    (st) => st.prodFrac ?? 0, HABITAT_GAUGES),
+  tower_module: withPartGauges('tower_module',
+    coreScaledStatus('tower_module', { code: unpoweredCode, draw: drawSpireDark } satisfies BodyStatusHook),
+    (st) => st.prodFrac ?? 0, SPIRE_GAUGES),
+  storage_vault: withPartGauges('storage_vault',
+    coreScaledStatus('storage_vault', { code: vaultCode, draw: drawVaultFill } satisfies BodyStatusHook),
+    (st) => (st.fillPct ?? 0) / 100, VAULT_GAUGES),
+  cargo_bay: coreScaledStatus('cargo_bay', { code: bayCode, draw: drawBayFill } satisfies BodyStatusHook),
 };
 
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
-  cargo_bay: cargoHold,
-  storage_vault: storageVault,
-  habitat_module: habitat,
-  tower_module: spire,
+  // A live option-B shape: the core art scaled onto the core part, the parts around it (structurePartsArt.ts).
+  cargo_bay: withCoreParts('cargo_bay', cargoHold, cargoBayParts),
+  storage_vault: withCoreParts('storage_vault', storageVault, storageVaultParts),
+  habitat_module: withCoreParts('habitat_module', habitat, habitatParts),
+  tower_module: withCoreParts('tower_module', spire, spireParts),
 };
 
 /** This family's rig drawing hooks, by rig id (`RigDrawHook`,

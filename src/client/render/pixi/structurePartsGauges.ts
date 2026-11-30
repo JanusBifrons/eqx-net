@@ -15,14 +15,20 @@
  * kind's existing status hook (the reclaimer's work glow) by packing both
  * codes into one; that hook's core-art drawing is scaled by `coreScale`,
  * like the core art itself (structurePartsArt.ts).
+ *
+ * The box-parts kinds (storage, light production: structure shapes S3) light
+ * their part gauges (`gaugeLayout`, `ringSegs`, structurePartsKit.ts) through
+ * `withPartGauges`, and keep their core overlay on the scaled core art with
+ * `coreScaledStatus` (both below).
  */
 import type { GraphicsContext } from 'pixi.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
 import type { PolyOp } from './structureStyleKit.js';
-import { partsCtx } from './structurePartsKit.js';
+import { boxMid, boxShort, gaugeLayout, partsCtx, ringSegs } from './structurePartsKit.js';
 import { HEAVY_POLY_PARTS } from './structurePartsArt.heavy.js';
-import { hasPartsArt, structureArtCoreScale } from './structurePartsArt.js';
+import { hasPartsArt, partBoxesPx, structureArtCoreScale, type PartBox } from './structurePartsArt.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
 import type { BodyStatusHook, BodyStatusHookTable } from './structureSocketNubs.js';
 
 /** A gauge window's glass, px (the kind's Pixi frame). */
@@ -124,4 +130,78 @@ export function withPartsGauges(table: BodyStatusHookTable): BodyStatusHookTable
     if (partsGaugeWindows(kind).length > 0) out[kind] = gaugeHook(table[kind]);
   }
   return out;
+}
+
+// ── Box parts: the core-scaled status and live part gauges (structure shapes S3) ─
+
+/** A kind's live body-status overlay drawn on its core art: scaled by the
+ *  kind's core scale (`structureArtCoreScale`) about the centre, the same
+ *  scale `withCoreParts` gives the baked core. Built once at module load. */
+export function coreScaledStatus(kind: StructureKindId, hook: BodyStatusHook): BodyStatusHook {
+  const s = structureArtCoreScale(kind);
+  if (s === 1) return hook;
+  return {
+    code: hook.code,
+    draw: (g: GraphicsContext, code: number, k: StructureKindId) => {
+      g.save().scale(s, s);
+      hook.draw(g, code, k);
+      g.restore();
+    },
+  };
+}
+
+/** How many steps a live part gauge shows (the status code's resolution). */
+export const PART_GAUGE_LEVELS = 8;
+
+/** A gauge on part `part` that the live overlay lights: a segmented bar
+ *  (`gaugeLayout`), a ring (`ringSegs`) or a dial needle. */
+export interface PartGaugeSpec { readonly part: number; readonly shape: 'bar' | 'ring' | 'dial'; readonly color: number }
+
+const _gfill = { color: 0, alpha: 0 };
+
+function litPartGauge(g: GraphicsContext, b: PartBox, spec: PartGaugeSpec, f: number): void {
+  _gfill.color = spec.color; _gfill.alpha = 0.9;
+  if (spec.shape === 'bar') {
+    const L = gaugeLayout(b), lit = f > 0 ? Math.max(1, Math.round(f * L.n)) : 0;
+    for (let j = 0; j < lit; j++) { g.rect(L.segs[4 * j]!, L.segs[4 * j + 1]!, L.segs[4 * j + 2]!, L.segs[4 * j + 3]!); g.fill(_gfill); }
+  } else if (spec.shape === 'ring') {
+    const segs = ringSegs(b), lit = f > 0 ? Math.max(1, Math.round(f * segs.length)) : 0;
+    for (let j = 0; j < lit; j++) { g.poly(segs[j] as number[]); g.fill(_gfill); }
+  } else {
+    // The dial's needle sweeps 270° clockwise from lower left.
+    const [cx, cy] = boxMid(b), r = boxShort(b) * 0.36, a = (3 * Math.PI) / 4 + f * 1.5 * Math.PI;
+    const ux = Math.cos(a), uy = Math.sin(a), w = 3;
+    g.poly([cx - uy * w, cy + ux * w, cx + ux * r - uy * w, cy + uy * r + ux * w, cx + ux * r + uy * w, cy + uy * r - ux * w, cx + uy * w, cy - ux * w]);
+    g.fill(_gfill);
+  }
+}
+
+/**
+ * A kind's live status with its part gauges: the base hook (if any, e.g. a
+ * work glow from `coreScaledStatus`) plus gauges on its parts lit from the
+ * row by `read` (0..1, real data: plan v4 #7) in `PART_GAUGE_LEVELS` steps.
+ * Code = base code × (levels + 1) + level; the gauges sit on the parts, so
+ * they draw unscaled. While the kind's B parts are not live: the base hook.
+ * Built once at module load; `code` allocates nothing.
+ */
+export function withPartGauges(
+  kind: StructureKindId, base: BodyStatusHook | undefined,
+  read: (st: StructureRenderState) => number, specs: readonly PartGaugeSpec[],
+): BodyStatusHook | undefined {
+  if (!STRUCTURE_B_SHAPES_LIVE.has(kind)) return base;
+  const Q = PART_GAUGE_LEVELS;
+  return {
+    code: (k, st, tick, id) => {
+      const b = base === undefined ? 0 : base.code(k, st, tick, id);
+      const v = st === undefined || !st.built ? 0 : read(st);
+      return b * (Q + 1) + (v > 0 ? Math.min(Q, Math.max(1, Math.round(v * Q))) : 0);
+    },
+    draw: (g, code, k) => {
+      const b = Math.floor(code / (Q + 1)), level = code % (Q + 1);
+      if (b !== 0 && base !== undefined) base.draw(g, b, k);
+      if (level === 0) return;
+      const boxes = partBoxesPx(kind);
+      for (const s of specs) if (boxes[s.part] !== undefined) litPartGauge(g, boxes[s.part]!, s, level / Q);
+    },
+  };
 }
