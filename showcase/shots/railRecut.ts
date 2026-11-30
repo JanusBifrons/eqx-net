@@ -12,9 +12,10 @@ import { artSettled } from './capitals.js';
  * battleship's shots, wreck in front of a target) cut the wreck again: the
  * first hit splits it, the next splits the split.
  *
- * The real `battle-railguns` fight, untouched: the pilot joins as its rail
+ * The `battle-railguns-close` test bed (rail battleships start inside railgun
+ * reach of a cruiser line), untouched: the pilot joins as its rail
  * battleship and spectates (a free camera needs spectator mode); its fleet
- * (the other rail battleship and the destroyers) fights on its own. Filming
+ * (two more rail battleships) fights on its own. Filming
  * starts at the first wreck; the camera holds on that ship's wreck family
  * while later slugs cross it. The log counts re-cut wrecks (descriptors with
  * a `parentWreck`). `EQX_SHOT_STILLS=<dir>` also saves stills.
@@ -64,7 +65,7 @@ export const railRecut: Shot = {
   reel: false,
   server: 'lean',
   viewport: 'phone-landscape',
-  target: { room: 'battle-railguns', params: { shipKind: 'battleship-rail', art: 'machined', fx: 'new', touchviz: 1 } },
+  target: { room: 'battle-railguns-close', params: { shipKind: 'battleship-rail', art: 'machined', fx: 'new', touchviz: 1 } },
   hud: 'full',
   durationMs: 100_000,
   endsWithRun: true,
@@ -72,9 +73,12 @@ export const railRecut: Shot = {
     await artSettled(ctx);
     await ctx.sleep(1500);
     await ctx.spectate();
-    // The lines close for a while before the first kill; film from it.
+    // The lines start inside railgun reach, 20 km apart either side of x = 0:
+    // hold over the middle so the first wreck's pieces are in view (pieces
+    // off screen are not streamed), then follow it from the first kill.
+    await ctx.cinema.play([hold(0, 0, ctx.page.viewportSize()!.width / 30_000, 0)]);
     await ctx.page.waitForFunction(() => ((globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror.wrecks.size ?? 0) > 0,
-      undefined, { timeout: 300_000, polling: 200 }).catch(() => ctx.log('  [rail-recut] no wreck in 300 s; filming anyway'));
+      undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no wreck in 180 s; filming anyway'));
   },
   async run(ctx) {
     const t0 = Date.now();
