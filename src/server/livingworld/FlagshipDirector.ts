@@ -51,6 +51,7 @@ import type { SpecialsRoom } from './LivingWorldRoom.js';
 import type { Rng } from './population.js';
 import { gameNow } from '../time/gameTime.js';
 import { clearReach, clearSpot, fleetClearance, pocketStation } from './flagshipStation.js';
+import { roomKeysOf } from '../rooms/SectorRoomList.js';
 
 /** A destroyed fleet's replacement arrives this long after, at its power's
  *  heart (or the nearest sector the power still holds). */
@@ -255,7 +256,7 @@ export class FlagshipDirector {
     this.respawnMs = opts.respawnMs ?? FLEET_RESPAWN_MS;
     this.dwellMs = opts.dwellMs ?? FLEET_DWELL_MS;
     this.holderOf = opts.holderOf ?? defaultHolderOf;
-    this.routes = new HeldSectorRoutes(rooms.keys(), this.holderOf);
+    this.routes = new HeldSectorRoutes(roomKeysOf(rooms), this.holderOf);
     const restored = parseFlagshipState(opts.restore)?.fleets ?? [];
     for (const factionId of opts.powers ?? REGION_POWER_IDS) {
       this.fleets.push({

@@ -47,6 +47,7 @@ import type { LivingWorldRoom, SectorLiveCounts } from './LivingWorldRoom.js';
 import { gameNow } from '../time/gameTime.js';
 import type { PersistedSectorControl } from './DirectorPersistence.js';
 import { SectorControlHistory } from './sectorControlHistory.js';
+import { roomKeysOf } from '../rooms/SectorRoomList.js';
 
 /** The running meter, so a room can ask who holds its sector (the Territory
  *  Lock placement rule) without a director reference. Set in `start()`. */
@@ -178,8 +179,10 @@ export class RobotTerritory {
     this.nexusRespawnMs = opts.nexusRespawnMs ?? NEXUS_RESPAWN_MS;
     this.harvesterRespawnMs = opts.harvesterRespawnMs ?? HARVESTER_RESPAWN_MS;
     this.lastTickMs = this.now();
-    this.controlHistory = new SectorControlHistory(rooms.keys());
-    for (const key of rooms.keys()) this.control.set(key, freshMultiControl(sectorController(key)));
+    // Every sector the map stands for, loaded or not (lazy sectors).
+    const keys = roomKeysOf(rooms);
+    this.controlHistory = new SectorControlHistory(keys);
+    for (const key of keys) this.control.set(key, freshMultiControl(sectorController(key)));
     for (let i = 0; i < HARVESTERS_PER_NEXUS; i++) {
       this.harvesters.set(`${HARVESTER_ID_PREFIX}${i}`, { alive: false, sectorKey: null, respawnAtMs: 0, mining: false });
     }
@@ -317,7 +320,7 @@ export class RobotTerritory {
    *  A side that no longer counts for control (the Ancients) is dropped. */
   restoreControl(entries: readonly PersistedSectorControl[]): void {
     for (const e of entries) {
-      if (!this.rooms.has(e.sectorKey)) continue;
+      if (!this.control.has(e.sectorKey)) continue;
       const shares = new Map<string, number>();
       for (const [side, v] of e.shares) {
         if (countsForControl(side)) shares.set(side, Math.min(CONTROL_MAX, Math.max(0, v)));

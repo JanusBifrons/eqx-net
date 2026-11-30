@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import type { Logger } from 'pino';
 import { Bus } from '../../core/events/Bus.js';
 import { RobotTerritory } from './RobotTerritory.js';
+import { SectorRoomList } from '../rooms/SectorRoomList.js';
 import type { FactionPresenceMap } from './factionPresence.js';
 import type { LivingWorldRoom, SectorLiveCounts } from './LivingWorldRoom.js';
 import {
@@ -203,5 +204,16 @@ describe('RobotTerritory — sector control persists across a restart', () => {
     expect(s.holder).toBeNull();
     expect([...s.shares.keys()]).toEqual(['alice']);
     t.stop();
+  });
+
+  it('keeps the saved control of a sector that is not loaded (lazy sectors)', () => {
+    // The directors' map stands for every sector; only sol-prime is loaded.
+    const list = new SectorRoomList<LivingWorldRoom>();
+    list.add('sol-prime', mockRoom(() => new Map()));
+    const rooms = list.viewOf(new Set(SECTORS));
+    const t = new RobotTerritory(rooms, () => new Map(), { nowMs: () => 0, nexusSector: '__none__' });
+    t.restoreControl([{ sectorKey: 'orion-belt', holder: 'alice', shares: [['alice', 87.5]] }]);
+    expect(t.sectorOwner('orion-belt')?.factionId).toBe('alice');
+    expect(t.saveControl().find((e) => e.sectorKey === 'orion-belt')?.holder).toBe('alice');
   });
 });
