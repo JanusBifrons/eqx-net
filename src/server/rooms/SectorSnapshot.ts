@@ -11,6 +11,7 @@
  */
 
 import type { FleetSavedModeData, FleetSavedShip, FleetSavedSquad } from '../fleet/fleetPersistence.js';
+import type { StructureKindId } from '../../shared-types/structureKinds.js';
 
 // v3 (Phase 5 2026-06-14): structures FULLY persisted + reconstructed.
 // v4 (Phase 5 2026-06-14): SCRAP persists too.
@@ -183,6 +184,28 @@ export interface SectorSnapshotLingeringHull {
   squadId?: string;
 }
 
+/** A teleporter in a cold sector: what pairing and listings need. */
+export interface ColdTeleporter {
+  uid: string;
+  kind: StructureKindId;
+  owner: string;
+  isConstructed: boolean;
+}
+
+/** Lazy sectors S2 — a sector's unloaded note (`sectorColdNote.ts`). */
+export interface SectorColdNote {
+  /** Structures per owner, `[owner, count]` (the counts sum to the total). */
+  owners: Array<[string, number]>;
+  teleporters: ColdTeleporter[];
+  /** The trade record (`StorageService.coldTrade`), holds left out; absent
+   *  on a room with none. */
+  trade?: {
+    /** `StructureRecord` copies (typed loosely here: no import cycle). */
+    structures: object[];
+    nets: Array<[string, string[]]>;
+  };
+}
+
 export interface SectorSnapshotPayload {
   schemaVersion: number;
   /** Campaign 6.2 (v7) — the `STRUCTURE_KIND_CATALOGUE_VERSION` live when this
@@ -218,6 +241,10 @@ export interface SectorSnapshotPayload {
    *  so hydrate evicts a seeded one it lacks (it broke). Absent on an old
    *  save: missing rocks respawn as before. */
   rosterRocksComplete?: true;
+  /** Lazy sectors S2 — what the galaxy knows of this sector while it is
+   *  unloaded, as of this save (`readColdNote`). Optional, additive (no
+   *  version bump); only read when the save's versions match the live ones. */
+  coldNote?: SectorColdNote;
 }
 
 /**
