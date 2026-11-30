@@ -335,8 +335,11 @@ unloaded entry sector parks there. Elites, flagship fleets and world events
 on an unloaded sector the stand-in parks the ship with its elite tag and side
 (`markElite`, `factionId`), paces its roams as legs, puts a fleet's in-sector
 warp straight at its drop point, and drops an event's loot as a pod row. A
-rebuild gives the ships back tagged (`unparkBots`). They sit out the dice for
-now. Locks: `squadHopCold.test.ts`, `coldSpecials.test.ts`.
+rebuild gives the ships back tagged (`unparkBots`). D2: every parked ship
+takes part in the dice (`settleColdFights`), elites on their boosted hull; the
+stand-in settles at the end of the spawning task (`settleSoon`), so a boss is
+tagged and its escort parked before the first roll, and a retired stand-in
+rolls nothing. Locks: `squadHopCold.test.ts`, `coldSpecials.test.ts`.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):

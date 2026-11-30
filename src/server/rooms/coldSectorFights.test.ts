@@ -25,6 +25,9 @@ function carry(kind: string, health?: number): BotCarry {
   return { kind: kind as BotCarry['kind'], health: health ?? getShipKind(kind).maxHealth, x: 10, y: 20, vx: 0, vy: 0, angle: 0, angvel: 0 };
 }
 
+/** D2 — a stand-in settles at the end of the task (`settleSoon`). */
+const settled = (): Promise<void> => new Promise((r) => { queueMicrotask(r); });
+
 function setup() {
   const holds = new HoldStore({ persistence: () => SINK });
   const room = new ColdSectorRoom(KEY, { structures: [], nets: new Map() }, holds, () => 5000);
@@ -36,10 +39,11 @@ function setup() {
 describe('cold sectors C10c-2: dice fights in an unloaded sector', () => {
   afterEach(() => { takeParkedBots(KEY); });
 
-  it('a robot arriving among drones fights them: the dead leave the park, each said once', () => {
+  it('a robot arriving among drones fights them: the dead leave the park, each said once', async () => {
     const t = setup();
     for (let i = 0; i < 4; i++) parkBot(KEY, { botId: `lwbot-${i}`, carry: carry('fighter') });
     t.room.spawnLivingWorldBot({ botId: 'rbot-1', kind: 'robot-square', x: 0, y: 0 });
+    await settled();
     expect(t.dead.length).toBeGreaterThan(0);
     expect(new Set(t.dead).size).toBe(t.dead.length);
     for (const id of t.dead) expect(parkedBot(KEY, id)).toBeUndefined();
@@ -47,43 +51,68 @@ describe('cold sectors C10c-2: dice fights in an unloaded sector', () => {
     // One side is gone: a second settle finds nothing to fight.
     const before = t.dead.length;
     t.room.spawnLivingWorldBot({ botId: 'lwbot-late', kind: 'fighter', x: 0, y: 0 });
+    await settled();
     const sides = new Set(parkedBots(KEY).map((b) => getShipKind(b.carry.kind).allegiance ?? 'drones'));
     expect(sides.size === 1 || t.dead.length > before).toBe(true);
   });
 
-  it('the same ships and time give the same fight', () => {
-    const run = (): string[] => {
+  it('the same ships and time give the same fight', async () => {
+    const run = async (): Promise<string[]> => {
       const t = setup();
       for (let i = 0; i < 3; i++) parkBot(KEY, { botId: `lwbot-${i}`, carry: carry('fighter') });
       t.room.spawnLivingWorldBot({ botId: 'rbot-1', kind: 'robot-square', x: 0, y: 0 });
+      await settled();
       const out = [...t.dead, ...parkedBots(KEY).map((b) => `${b.botId}:${b.carry.health}`)];
       takeParkedBots(KEY);
       return out;
     };
-    expect(run()).toEqual(run());
+    expect(await run()).toEqual(await run());
   });
 
-  it('drones and a drone arriving never fight (same side)', () => {
+  it('drones and a drone arriving never fight (same side)', async () => {
     const t = setup();
     parkBot(KEY, { botId: 'lwbot-0', carry: carry('fighter', 7) });
     t.room.spawnLivingWorldBot({ botId: 'lwbot-1', kind: 'fighter', x: 0, y: 0 });
+    await settled();
     expect(t.dead).toEqual([]);
     expect(parkedBot(KEY, 'lwbot-0')?.carry.health).toBe(7);
   });
 
-  it('an elite sits the fight out until its director watches stand-ins', () => {
+  it('D2: an elite and a flagship escort fight too, the elite on its boosted hull', async () => {
     const t = setup();
-    parkBot(KEY, { botId: 'elite-0', carry: carry('fighter'), elite: { name: 'X', maxHealth: 999, bounty: 1 } });
+    parkBot(KEY, { botId: 'elite-0', carry: carry('fighter', 400), elite: { name: 'X', maxHealth: 400, bounty: 1 } });
+    parkBot(KEY, { botId: 'flagship-0-e0', carry: carry('fighter'), factionId: 'core' });
     t.room.spawnLivingWorldBot({ botId: 'rbot-1', kind: 'robot-square', x: 0, y: 0 });
-    expect(t.dead).toEqual([]);
-    expect(parkedBot(KEY, 'elite-0')).toBeDefined();
+    await settled();
+    const touched = (id: string, hull: number): boolean => t.dead.includes(id) || (parkedBot(KEY, id)?.carry.health ?? 0) < hull;
+    expect(touched('elite-0', 400) || touched('flagship-0-e0', getShipKind('fighter').maxHealth) || t.dead.includes('rbot-1')).toBe(true);
   });
 
-  it('a hauler killed by a robot spills its cargo as one pod row: cargo plus its loot roll, as a live kill', () => {
+  it('D2: a spawn group fights once, after its director has tagged it', async () => {
+    const t = setup();
+    for (let i = 0; i < 3; i++) parkBot(KEY, { botId: `rbot-${i}`, carry: carry('robot-square') });
+    t.room.spawnLivingWorldBot({ botId: 'event-0-boss', kind: 'fighter', x: 0, y: 0 });
+    expect(t.room.markElite('event-0-boss', 'Boss', 50)).toBe(true);
+    expect(t.dead).toEqual([]); // nothing until the task ends
+    await settled();
+    expect(t.dead).not.toContain('event-0-boss');
+  });
+
+  it('a retired stand-in rolls no dice', async () => {
+    const t = setup();
+    for (let i = 0; i < 4; i++) parkBot(KEY, { botId: `lwbot-${i}`, carry: carry('fighter') });
+    t.room.spawnLivingWorldBot({ botId: 'rbot-1', kind: 'robot-square', x: 0, y: 0 });
+    t.room.retire();
+    await settled();
+    expect(t.dead).toEqual([]);
+  });
+
+  it('a hauler killed by a robot spills its cargo as one pod row: cargo plus its loot roll, as a live kill', async () => {
     const t = setup();
     t.holds.put({ holderUid: 'hauler-convoy-1', holderType: 'hauler', ownerId: null, sectorKey: KEY, x: null, y: null, hold: { goods: { alloy: 40 }, blueprints: [] }, expiresAt: null });
     parkBot(KEY, { botId: 'hauler-convoy-1', carry: carry('hauler', 1) });
     for (let i = 0; i < 3; i++) t.room.spawnLivingWorldBot({ botId: `rbot-${i}`, kind: 'robot-square', x: 0, y: 0 });
+    await settled();
     expect(t.dead).toContain('hauler-convoy-1');
     expect(t.holds.get('hauler-convoy-1')).toBeUndefined();
     const pods = t.holds.inSector(KEY, 'pod');
@@ -96,7 +125,7 @@ describe('cold sectors C10c-2: dice fights in an unloaded sector', () => {
     }
   });
 
-  it('a director subscribed over the merged map hears a dice kill once', () => {
+  it('a director subscribed over the merged map hears a dice kill once', async () => {
     const t = setup();
     const heard: string[] = [];
     const subs = new RoomBusSubs((bus) => {
@@ -108,6 +137,7 @@ describe('cold sectors C10c-2: dice fights in an unloaded sector', () => {
     subs.start(withColdRooms(new Map(), new Map([[KEY, t.room], [other.sectorKey, other]])));
     for (let i = 0; i < 4; i++) parkBot(KEY, { botId: `lwbot-${i}`, carry: carry('fighter') });
     t.room.spawnLivingWorldBot({ botId: 'rbot-1', kind: 'robot-square', x: 0, y: 0 });
+    await settled();
     expect(heard).toEqual(t.dead);
     subs.stop();
   });
