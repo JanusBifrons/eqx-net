@@ -17,6 +17,7 @@ import { lockLineHolds } from '../../core/combat/lockLine.js';
 import { LockPicker } from './lockPick.js';
 import { lockSalvageFlags, refreshLockSalvage, type LockSalvageDeps } from './lockSalvage.js';
 import { isSalvageWeapon } from '../../core/combat/salvageTargeting.js';
+import { syncLockWire, writeLockWire } from './lockWire.js';
 import { groupArcs, groupGeometry, shipGroups } from './lockGroups.js';
 export { groupArcs, groupGeometry };
 import { mountInReach, mountWeaponReach, shipLockRange } from '../../core/combat/mountReach.js';
@@ -272,7 +273,7 @@ export class LockSubsystem {
       for (const g of p.groups) {
         let hit = false;
         for (const e of g.locks) if (e.target === fromKey) { e.target = toKey; hit = true; }
-        if (hit) this.syncWireShape(g);
+        if (hit) syncLockWire(g);
       }
     }
   }
@@ -284,7 +285,7 @@ export class LockSubsystem {
       const c = { d: this.deps, ship: this.deps.shipOf(playerId), playerId };
       for (const g of p.groups) {
         const split = splitGroupLocks(g, fromKey, pieceKeys, pieceKeys.length, c);
-        if (rekeyUnworkable(g, c) || split) this.syncWireShape(g);
+        if (rekeyUnworkable(g, c) || split) syncLockWire(g);
       }
     }
   }
@@ -350,7 +351,7 @@ export class LockSubsystem {
     for (const e of g.locks) {
       if (e.target !== key) continue;
       e.track = LOCK_TRACK.commit; // e.g. a draining held lock: now it runs to completion
-      this.syncWireShape(g);
+      syncLockWire(g);
       return true;
     }
     if (!this.deps.resolveTarget(playerId, key, this.target)) return false;
@@ -364,7 +365,7 @@ export class LockSubsystem {
     this.makeRoom(g);
     g.locks.push(entry);
     g.wire.l.push({ t: key, s: LOCK_STAGE_CODE[entry.stage], p: 0 });
-    this.syncWireShape(g);
+    syncLockWire(g);
     return true;
   }
 
@@ -398,7 +399,7 @@ export class LockSubsystem {
       this.makeRoom(g);
       g.locks.push(newLock(key, this.target.hostile || this.target.terrain, LOCK_TRACK.held));
     }
-    this.syncWireShape(g);
+    syncLockWire(g);
   }
 
   /** Does `key` lie on the pilot's lock line along `bearing`? (Fills `this.target`.) */
@@ -433,7 +434,7 @@ export class LockSubsystem {
       e.progress = 1;
       e.lostFor = 0;
       e.flags = lockSalvageFlags(this.deps, this.deps.shipOf(playerId), playerId, key);
-      this.syncWireShape(g);
+      syncLockWire(g);
       n++;
     }
     return n;
@@ -458,7 +459,7 @@ export class LockSubsystem {
       const i = g.locks.findIndex((e) => e.target === key);
       if (i >= 0) g.locks.splice(i, 1);
     }
-    this.syncWireShape(g);
+    syncLockWire(g);
   }
 
   setMode(playerId: string, groupId: string, mode: GroupMode): void {
@@ -477,7 +478,7 @@ export class LockSubsystem {
         const e = g.locks[i]!;
         if (e.auto && e.stage !== 'locked') { g.locks.splice(i, 1); removed = true; }
       }
-      if (removed) this.syncWireShape(g);
+      if (removed) syncLockWire(g);
     }
   }
 
@@ -551,6 +552,16 @@ export class LockSubsystem {
     return p.wire;
   }
 
+  /** Seconds until group `groupId` completes its soonest building lock at the
+   *  current rate (0: one is LOCKED; Infinity: none building). Status stream only. */
+  lockSecsLeft(playerId: string, groupId: string): number {
+    let best = Infinity;
+    for (const g of this.players.get(playerId)?.groups ?? []) {
+      if (g.id === groupId) for (const e of g.locks) if (e.secsLeft < best) best = e.secsLeft;
+    }
+    return best;
+  }
+
   /** Advance every lock by one lock step. Call every 6 server ticks. */
   step(): void {
     for (const [playerId, p] of this.players) {
@@ -590,7 +601,7 @@ export class LockSubsystem {
         if (!e.auto) continue;
         if (this.deps.resolveTarget(playerId, e.target, this.target) && this.inFireRange(g, LOCK_TUNING.reachSlack)) continue;
         g.locks.splice(i, 1);
-        this.syncWireShape(g);
+        syncLockWire(g);
       }
     }
     // Auto groups acquire their own target when idle.
@@ -641,8 +652,8 @@ export class LockSubsystem {
         removed = true;
       }
     }
-    if (removed || g.wire.l.length !== g.locks.length) this.syncWireShape(g);
-    else for (let i = 0; i < g.locks.length; i++) this.writeWire(g.wire.l[i]!, g.locks[i]!);
+    if (removed || g.wire.l.length !== g.locks.length) syncLockWire(g);
+    else for (let i = 0; i < g.locks.length; i++) writeLockWire(g.wire.l[i]!, g.locks[i]!);
   }
 
   /** Lock time (s) of `this.target` for group `g` from `this.shooter` (both
@@ -661,23 +672,4 @@ export class LockSubsystem {
     e.stage = 'locked'; e.progress = 1; e.lostFor = 0;
   }
 
-  private writeWire(w: WireLock, e: LockEntry): void {
-    w.t = e.target;
-    w.s = LOCK_STAGE_CODE[e.stage];
-    w.p = Math.round(Math.max(0, Math.min(1, e.progress)) * 100);
-    if (e.track === LOCK_TRACK.released && e.stage !== 'locked') w.r = 1;
-    else if (w.r !== undefined) delete w.r;
-    if (e.lostFor > 0) w.c = 1;
-    else if (w.c !== undefined) delete w.c;
-    if (e.flags !== 0) w.f = e.flags;
-    else if (w.f !== undefined) delete w.f;
-  }
-
-  /** Re-shape a group's wire list to match its locks (only on add/remove). */
-  private syncWireShape(g: GroupState): void {
-    const l = g.wire.l;
-    while (l.length > g.locks.length) l.pop();
-    while (l.length < g.locks.length) l.push({ t: '', s: 0, p: 0 });
-    for (let i = 0; i < g.locks.length; i++) this.writeWire(l[i]!, g.locks[i]!);
-  }
 }

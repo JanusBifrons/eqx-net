@@ -1105,6 +1105,7 @@ export class ColyseusGameClient {
     holdBlastWithHit: (x: number, y: number, r: number): boolean => this._navalHitHold.holdBlastWithHit(x, y, r),
     transitInstr: this.transitInstr,
     now: (): number => this.clock.now(),
+    gameNow: (): number => this.gameClock.now(),
     isDisposed: (): boolean => this.disposed,
     serverTickAtWelcome: (): number => this.serverTickAtWelcome,
     welcomePerfNow: (): number => this.welcomePerfNow,

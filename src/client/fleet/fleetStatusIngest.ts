@@ -8,8 +8,8 @@ import { FleetStatusMessageSchema, decodeFleetStatusRow } from '@shared-types/me
 import { applyFleetStatus, type FleetStatusUpdate } from './fleetStatus.js';
 
 /** Apply one raw `fleet_status` message. False (and nothing changes) when it
- *  fails validation. */
-export function ingestFleetStatus(raw: unknown): boolean {
+ *  fails validation. `nowGameMs` (game clock) stamps the group countdowns. */
+export function ingestFleetStatus(raw: unknown, nowGameMs = 0): boolean {
   const parsed = FleetStatusMessageSchema.safeParse(raw);
   if (!parsed.success) return false;
   // 2 Hz, bounded by the owner's fleet: the row objects are the singleton's input.
@@ -31,6 +31,7 @@ export function ingestFleetStatus(raw: unknown): boolean {
     if (w.escortId !== undefined) row.escortId = w.escortId;
     if (w.shieldPct !== undefined) row.shieldPct = w.shieldPct;
     if (w.locks !== undefined) row.locks = w.locks;
+    if (w.groups !== undefined) { row.groups = w.groups; row.groupsAtMs = nowGameMs; }
     rows.push(row);
   }
   applyFleetStatus(rows, { replace: true });

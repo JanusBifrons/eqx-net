@@ -14,6 +14,8 @@ import { ingestFleetStatus } from '../../fleet/fleetStatusIngest.js';
 /** What the ship-status handlers touch: the mirror (local ids + the level-up queue). */
 export interface ShipStatusHandlerCtx {
   readonly mirror: RenderMirror;
+  /** Stamps the fleet status group countdowns (game time, #20). */
+  gameNow(): number;
 }
 
 export function registerShipStatusHandlers(room: Room, ctx: ShipStatusHandlerCtx): void {
@@ -57,7 +59,7 @@ export function registerShipStatusHandlers(room: Room, ctx: ShipStatusHandlerCtx
   // RTS slice 7 — the owner-only fleet status stream (~2 Hz, the whole owned
   // fleet each time) → the `fleet/fleetStatus` singleton the panel polls.
   room.onMessage('fleet_status', (raw: unknown) => {
-    ingestFleetStatus(raw);
+    ingestFleetStatus(raw, ctx.gameNow());
   });
 
   // Phase 4 WS-B1 — a ship instance levelled up (public, D13). Defensive zod

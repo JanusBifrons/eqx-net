@@ -11,7 +11,7 @@
  * (`selection.ids`) live in Zustand (#2). No positions here either.
  */
 import { useEffect, useState } from 'react';
-import type { FleetActivity, FleetMode, FleetStance } from '@shared-types/messages/fleetStatusMessages';
+import type { FleetActivity, FleetGroupWire, FleetMode, FleetStance } from '@shared-types/messages/fleetStatusMessages';
 
 export type FleetOrderKind = 'move' | 'attack' | 'stop' | 'salvage';
 
@@ -39,6 +39,12 @@ export interface FleetStatusRow {
   escortId?: string;
   /** What the ship is locking / has locked (pick ids; Command view lock marks). */
   locks?: readonly FleetShipLock[];
+  /** Per weapon group: lock time left, why it holds fire, reload left (ship
+   *  intent S2b). Seconds are as SENT at {@link groupsAtMs}: count down with
+   *  `fleetGroupSecsNow(secs, (gameNow - groupsAtMs) / 1000)`. */
+  groups?: readonly FleetGroupWire[];
+  /** Game-clock ms the `groups` arrived. */
+  groupsAtMs?: number;
 }
 
 /** One fire-control lock of a fleet ship (the wire's `FleetLockWire`). */
@@ -73,7 +79,13 @@ export function applyFleetStatus(updates: readonly FleetStatusUpdate[], opts?: {
   }
   for (const u of updates) {
     const prev = rows.get(u.id);
-    if (prev && sameRow(prev, u)) continue;
+    if (prev && sameRow(prev, u)) {
+      // Only the countdowns moved: refresh them in place, no version bump
+      // (readers count down from `groupsAtMs` between sends).
+      prev.groups = u.groups;
+      prev.groupsAtMs = u.groupsAtMs;
+      continue;
+    }
     rows.set(u.id, {
       mode: u.mode,
       stance: u.stance,
@@ -87,6 +99,7 @@ export function applyFleetStatus(updates: readonly FleetStatusUpdate[], opts?: {
       ...(u.route !== undefined ? { route: u.route } : {}),
       ...(u.escortId !== undefined ? { escortId: u.escortId } : {}),
       ...(u.locks !== undefined ? { locks: u.locks } : {}),
+      ...(u.groups !== undefined ? { groups: u.groups, groupsAtMs: u.groupsAtMs ?? 0 } : {}),
     });
     changed = true;
   }
@@ -106,8 +119,24 @@ function sameRow(a: FleetStatusRow, b: FleetStatusRow): boolean {
     a.orderY === b.orderY &&
     a.escortId === b.escortId &&
     sameRoute(a.route, b.route) &&
-    sameLocks(a.locks, b.locks)
+    sameLocks(a.locks, b.locks) &&
+    sameGroups(a.groups, b.groups)
   );
+}
+
+/** Same groups in the same state: ids, hold reason, whether a lock / reload
+ *  is counting. The seconds themselves count down and are not compared. */
+function sameGroups(a: readonly FleetGroupWire[] | undefined, b: readonly FleetGroupWire[] | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (x.id !== y.id || x.hold !== y.hold) return false;
+    if ((x.lockSecs === undefined) !== (y.lockSecs === undefined) || (x.lockSecs === 0) !== (y.lockSecs === 0)) return false;
+    if ((x.readySecs === undefined) !== (y.readySecs === undefined)) return false;
+  }
+  return true;
 }
 
 function sameLocks(a: readonly FleetShipLock[] | undefined, b: readonly FleetShipLock[] | undefined): boolean {

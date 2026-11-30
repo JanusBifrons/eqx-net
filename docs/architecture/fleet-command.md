@@ -781,6 +781,31 @@ unchanged (the ship you fly has its own lock link, `AimFeedbackRenderer`).
   #15; wire → status → model), `FleetOverlay.locks.test.ts`,
   `tests/integration/sectorRoom/fleetStatusLocks.test.ts` (real room).
 
+#### Per-group intent: slot 15 (ship intent S2b)
+
+The Command readout says, per weapon group, how long until it locks, why it
+is holding fire and how long until it is reloaded. That rides the same
+stream, appended at **slot 15**: up to `FLEET_STATUS_MAX_GROUPS` (8)
+`[groupId, lockSecsLeft|null, holdCode|null, readySecs|null]` tuples
+(`fleet/fleetGroupsSlot.ts`; slots 13 and 14 go as `null` to reach it).
+
+- **Lock time** is the group's soonest lock, `LockSubsystem.lockSecsLeft`,
+  the `LockEntry.secsLeft` the shared `stepLock` keeps (failsafe time left
+  plus the lock time, 0 once locked, Infinity while unlockable or draining).
+  No second timer.
+- **Hold** is the fire gate's own last answer from the `FireHoldLedger`
+  (`FIRE_HOLD_REASONS`, `shared-types/fireHold.ts`), so the readout can
+  never disagree with the gate (#15). An answer older than
+  `FIRE_HOLD_STALE_TICKS` goes as `null`: nothing pulled the trigger.
+- **Ready time** is sent only for `reloading`.
+- Times are game-time seconds LEFT at send time, rounded to 0.1 s; the
+  client stamps the arrival with `gameClock.now()` (`groupsAtMs`) and counts
+  down with `fleetGroupSecsNow`. A countdown-only change refreshes the row in
+  place without a version bump; a hold change, a lock completing or a reload
+  starting bumps it.
+- Locks: `fleetStatusMessages.test.ts` "slot 15", `fleetGroupsSlot.test.ts`,
+  `lockState.test.ts` "secsLeft", `fleetStatus.test.ts` "ship intent S2b".
+
 ### Parked hulls on screen
 
 A wingman-flown hull is a remote moving ship (root invariant #12): its
