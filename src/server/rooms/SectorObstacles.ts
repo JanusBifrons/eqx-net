@@ -165,14 +165,16 @@ export class SectorObstacles implements HullSink, WallSink {
    *  parts, `gateWorldAxisBoxes`: the gate's posts, a chamber's walls turned
    *  with the pad). `solidParts`: a kind placed by its parts
    *  (`STRUCTURE_PLACE_BY_PARTS`, the Capital's ring fortress) gives its solid
-   *  collider parts too, not its whole plate: what a ship really hits. */
-  structureBoxes(solidParts = false): SiteBox[] {
+   *  collider parts too, not its whole plate: what a ship really hits.
+   *  `'all'`: EVERY kind with collider parts gives its parts (a ship restored
+   *  from the save on a dock's open apron stays on the bay, `joinFreshSpawn`). */
+  structureBoxes(solidParts: boolean | 'all' = false): SiteBox[] {
     const out = this.boxes;
     this.byPartsIds.clear();
     let n = 0;
     for (const r of this.src.structures.all()) {
-      if (solidParts && STRUCTURE_PLACE_BY_PARTS.has(r.kind)) {
-        const b = solidPartBoxes(r);
+      const b = solidParts === 'all' || (solidParts && STRUCTURE_PLACE_BY_PARTS.has(r.kind)) ? solidPartBoxes(r) : NO_BOXES;
+      if (b.length > 0) {
         for (let i = 0; i + 3 < b.length; i += 4) n = this.pushBox(n, r.x + b[i]!, r.y + b[i + 1]!, b[i + 2]!, b[i + 3]!);
         this.byPartsIds.add(r.id);
       } else if (isTeleporterKind(r.kind)) {

@@ -215,12 +215,14 @@ export function joinFreshSpawn(
     // 2026-11-12: a heavy cruiser joining the capital line-up was nudged off
     // a structure straight into the NPC heavy cruiser. Explicit spawnX/Y keep
     // their exact placement (tests set up collisions on purpose), and a
-    // resumed hull comes back where it really is.
+    // resumed hull comes back where it really is: only a structure's solid
+    // parts move it (a ship saved on a dock's open apron stays on the bay).
     const explicit = parsed.success && (parsed.data.spawnX !== undefined || parsed.data.spawnY !== undefined);
     const hulls = explicit || resumedFromStore ? NO_SITE_CIRCLES : d.obstacles.hullCircles(playerId);
     if (d.structureRegistry.size > 0 || hulls.length > 0) {
-      const boxes = d.obstacles.structureBoxes();
-      const clear = nearestClearPoint(spawnX, spawnY, boxes, tuningFor(chosenKind).spawnClearance, 6000, hulls, hullExtent(chosenKind));
+      const boxes = d.obstacles.structureBoxes(resumedFromStore ? 'all' : false);
+      const clearance = resumedFromStore ? hullExtent(chosenKind) : tuningFor(chosenKind).spawnClearance;
+      const clear = nearestClearPoint(spawnX, spawnY, boxes, clearance, 6000, hulls, hullExtent(chosenKind));
       spawnX = clear.x;
       spawnY = clear.y;
     }
