@@ -2,7 +2,7 @@
 
 <!-- showcase-exempt: play-test rooms for feeling out battles, not a feature of the game world -->
 
-Five ready-made battles for feeling out how a fight plays, as a pilot or as a
+Six ready-made battles for feeling out how a fight plays, as a pilot or as a
 commander. No bases, no turrets, no rocks: two fleets in empty space.
 
 ## Why
@@ -27,6 +27,7 @@ so the fleet is yours to command.
 | `battle-subcaps-vs-caps` | you + 7 fighters, 4 heavies, 4 gunships, 2 missile frigates | battleship, heavy + light cruiser, 2 destroyers | `fighter` | 40 km |
 | `battle-subcaps` | you + 6 fighters, 3 heavies, 2 gunships, 2 missile frigates | 8 fighters, 2 interceptors, 4 heavies, 3 gunships, 2 missile frigates | `fighter` | 8 km |
 | `battle-mixed` | you + heavy cruiser, destroyer; a wing of 6 fighters, 3 heavies, 2 gunships 4 km ahead | battleship, heavy cruiser, destroyer; a wing of 7 fighters, 3 heavies, 2 gunships, 2 missile frigates 4 km ahead | `battleship` | 46 km |
+| `battle-railguns` | you + a second rail battleship, 2 destroyers | battleship, battlecruiser, heavy + light cruiser, 2 destroyers | `battleship-rail` | 44 km |
 
 Each side is a north-south line, every hull nose north, so the fleets start
 side-on. Your hull sits in the gap in the middle of your line. Each gap is a
@@ -67,3 +68,6 @@ sectors. Lock: `battleRooms.test.ts`.
 - **2026-11-27.** First five rooms. The owner's brief: capitals against
   capitals, capitals against sub-caps, many sub-caps, and mixed fleets,
   nowhere near any base, "just pulling into weapons range now".
+- **2026-11-30.** `battle-railguns`: the owner wanted to try railgun
+  capitals; you fly a rail battleship with a second one and a destroyer screen
+  against an ordinary naval capital line.
