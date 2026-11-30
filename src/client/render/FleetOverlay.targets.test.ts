@@ -136,6 +136,20 @@ describe('FleetOverlay Target lines', () => {
     expect(ov.lastTargetLines.waitingLines).toBe(1);
   });
 
+  // Owner phone report (2026-11-30): marks ran ahead of what they framed. A
+  // swarm packet writes the NEWEST pose into the mirror between frames; the
+  // line must end on the DRAWN sprite (drawnPose.ts).
+  it('ends on the drawn sprites, not a fresher mirror pose', () => {
+    // Drawn: hull-1 at game (0, 50), the drone at game (0, -250).
+    const sprites = new Map([['hull-1', { x: 0, y: -50 }], ['swarm-7', { x: 0, y: 250 }]]);
+    const drawnOv = new FleetOverlay({ addChild: vi.fn() } as never, sprites);
+    drawnOv.update(m, new Set(['hull-1']), null, noFlash(), 1000, identity, null,
+      model(ship('hull-1', { targetId: 'swarm-7', targetFiring: true })), null, null, true);
+    const g = gfxOf(drawnOv);
+    expect(g.moveTo).toHaveBeenCalledWith(0, -50 + TARGET_END_TRIM_PX);
+    expect(g.lineTo).toHaveBeenCalledWith(0, 250 - TARGET_END_TRIM_PX);
+  });
+
   it('skips unknown targets and ships, and stays under MAX_TARGET_SEGMENTS', () => {
     run(model(ship('hull-1', { targetId: 'gone' }), ship('ghost', { targetId: 'enemy' })), true, ['hull-1', 'ghost']);
     expect(ov.lastTargetLines.segments).toBe(0);

@@ -38,6 +38,7 @@ import { LevelUpIconManager } from '../../LevelUpIcons.js';
 import { HealthBarManager } from '../../HealthBars.js';
 import { LabelManager } from '../../Labels.js';
 import { SelectionBracket } from '../../SelectionBracket.js';
+import type { DrawnSprites } from '../../drawnPose.js';
 import { AimFeedbackRenderer } from '../../AimFeedbackRenderer.js';
 import { HoverBracket } from '../../HoverBracket.js';
 import { FleetOverlay } from '../../FleetOverlay.js';
@@ -346,6 +347,8 @@ export interface OverlayDeps {
   halo: HaloRadar;
   hudCtx: HudDrainCtx;
   cleanWorld: boolean;
+  /** The renderer's entity sprites (keyed like the selection ids). */
+  sprites: DrawnSprites;
 }
 
 export interface Overlays {
@@ -362,7 +365,8 @@ export function buildOverlays(deps: OverlayDeps): Overlays {
   deps.incomingFire.init(deps.camera);
   deps.helmMarker.init(deps.camera);
   // RTS command view: selection rings / drag box / order flash, screen space.
-  const fleetOverlay = new FleetOverlay(deps.app.stage);
+  // Both overlays frame the DRAWN sprites, not the (fresher) mirror (drawnPose.ts).
+  const fleetOverlay = new FleetOverlay(deps.app.stage, deps.sprites);
   deps.halo.init(deps.camera);
   deps.halo.setIncoming(deps.incomingFire);
   // Damage numbers attach to the world (pan with camera, anchored at
@@ -376,7 +380,7 @@ export function buildOverlays(deps: OverlayDeps): Overlays {
   // THE selection marker (Item B4; RTS Part A): one 4-corner bracket per
   // selected entity, screen space on the stage like the fleet overlay, drawn
   // in the ticker after the camera tick (`drawFleetOverlay`).
-  const selectionBracket = new SelectionBracket(deps.app.stage);
+  const selectionBracket = new SelectionBracket(deps.app.stage, deps.sprites);
   const hoverBracket = new HoverBracket(deps.world);
   const aimFeedback = new AimFeedbackRenderer(deps.world);
   return { fleetOverlay, labels, selectionBracket, hoverBracket, aimFeedback };

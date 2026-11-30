@@ -5,7 +5,8 @@ import type { FleetPickState } from './input/fleetPick.js';
 import { traceRoute, routeDots } from './routeLine.js';
 import { arcSubpath } from './arcSubpath.js';
 import { MOVE_ORDER_COLOUR } from './orderMarkerColours.js';
-import { drawTargetLine, targetLineWanted } from './selectionTargetLine.js';
+import { drawTargetLine, targetLineWanted, type ResolvePosFn } from './selectionTargetLine.js';
+import { drawnPoseInto, type DrawnSprites } from './drawnPose.js';
 import { anyTargetLines, drawFleetTargetLines, FleetTargetMarks, type TargetLineCounts } from './fleetTargetLines.js';
 
 /**
@@ -50,11 +51,15 @@ export const MAX_ORDER_SEGMENTS = 256;
 /**
  * Game-space pose of an entity by pick id (playerId / shipInstanceId /
  * `swarm-<n>`) into `out`; false when unknown. Alloc-free (the swarm id is
- * parsed by hand, no substring).
+ * parsed by hand, no substring). With `drawn` (the renderer's sprites) a
+ * known entity that has a sprite resolves to its DRAWN pose (`drawnPose.ts`).
  */
-export function resolveEntityPos(mirror: RenderMirror, id: string, out: { x: number; y: number }): boolean {
+export function resolveEntityPos(mirror: RenderMirror, id: string, out: { x: number; y: number }, drawn?: DrawnSprites): boolean {
   const ship = mirror.ships.get(id);
-  if (ship !== undefined) { out.x = ship.x; out.y = ship.y; return true; }
+  if (ship !== undefined) {
+    if (!drawnPoseInto(drawn, id, out)) { out.x = ship.x; out.y = ship.y; }
+    return true;
+  }
   if (mirror.swarm !== undefined && id.length > 6 && id.startsWith('swarm-')) {
     let n = 0;
     for (let i = 6; i < id.length; i++) {
@@ -63,7 +68,10 @@ export function resolveEntityPos(mirror: RenderMirror, id: string, out: { x: num
       n = n * 10 + c;
     }
     const sw = mirror.swarm.get(n);
-    if (sw !== undefined) { out.x = sw.x; out.y = sw.y; return true; }
+    if (sw !== undefined) {
+      if (!drawnPoseInto(drawn, id, out)) { out.x = sw.x; out.y = sw.y; }
+      return true;
+    }
   }
   return false;
 }
@@ -142,7 +150,12 @@ export class FleetOverlay {
   readonly lastTargetLines: TargetLineCounts = { firingLines: 0, waitingLines: 0, lostMarks: 0, segments: 0 };
   private readonly _lostMarks = new FleetTargetMarks();
 
-  constructor(parent: Container) {
+  /** Pose lookup for every line end: the drawn pose (built once, #14). */
+  private readonly _resolve: ResolvePosFn;
+
+  /** @param drawn the renderer's sprites: lines end on the drawn pose (`drawnPose.ts`). */
+  constructor(parent: Container, drawn?: DrawnSprites) {
+    this._resolve = (m, id, out) => resolveEntityPos(m, id, out, drawn);
     this.gfx = new Graphics();
     this.gfx.visible = false;
     parent.addChild(this.gfx);
@@ -197,10 +210,10 @@ export class FleetOverlay {
     this._segments = 0;
     if (hasOrders) this.drawOrders(g, mirror, selected, orders, project);
     if (wantTargets) {
-      drawFleetTargetLines(g, mirror, selected, orders!, this._lostMarks, nowMs, resolveEntityPos, project, lines);
+      drawFleetTargetLines(g, mirror, selected, orders!, this._lostMarks, nowMs, this._resolve, project, lines);
     }
     this.lastOrderSegments = this._segments;
-    if (targetLine) this.lastTargetDots = drawTargetLine(g, mirror, selected, focusId!, resolveEntityPos, project, s);
+    if (targetLine) this.lastTargetDots = drawTargetLine(g, mirror, selected, focusId!, this._resolve, project, s);
 
     if (box !== null) {
       const x = Math.min(box.x0, box.x1);
@@ -264,7 +277,7 @@ export class FleetOverlay {
       if (this._segments >= MAX_ORDER_SEGMENTS) break;
       const o = orders.get(id);
       if (o === undefined) continue;
-      if (!resolveEntityPos(mirror, id, pos)) continue;
+      if (!this._resolve(mirror, id, pos)) continue;
       project(pos.x, -pos.y, from);
       if (o.destX !== undefined && o.destY !== undefined) {
         project(o.destX, -o.destY, to);
@@ -279,7 +292,7 @@ export class FleetOverlay {
         arcSubpath(g, to.x, to.y, DEST_RING_PX, 0, Math.PI * 2);
         this._segments += 2;
       }
-      if (o.escortId !== undefined && this._segments < MAX_ORDER_SEGMENTS && resolveEntityPos(mirror, o.escortId, pos)) {
+      if (o.escortId !== undefined && this._segments < MAX_ORDER_SEGMENTS && this._resolve(mirror, o.escortId, pos)) {
         project(pos.x, -pos.y, to);
         g.moveTo(from.x, from.y).lineTo(to.x, to.y);
         this._segments++;

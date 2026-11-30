@@ -85,6 +85,31 @@ describe('SelectionBracket', () => {
     expect(bracket.lastMarker).toEqual({ x: 5, y: -7 }); // pixiY = -gameY
   });
 
+  // Phone bug (owner, 2026-11-30): "the selection box is leading the thing
+  // its selected". A swarm packet decoded in `onMessage` writes the server's
+  // NEWEST pose into the drone's `entry.x/y` between frames, while the drone
+  // sprite still shows the delayed drawn pose; the bracket (drawn in the
+  // ticker) read the entry and ran ahead. It must frame the DRAWN sprite.
+  it('frames the drawn sprite, not a fresher mirror pose (drone and ship)', () => {
+    const sprites = new Map<string, { x: number; y: number }>([
+      ['swarm-42', { x: 100, y: -200 }], // drawn at game (100, 200)
+      ['a', { x: -30, y: 40 }], // drawn at game (-30, -40)
+    ]);
+    const b = new SelectionBracket({ addChild: vi.fn() } as never, sprites);
+    // The packet already moved the entry 60 u ahead of the drawn drone.
+    const m = mirror({
+      swarm: new Map([[42, { x: 160, y: 240, radius: 20, kind: 1 }]]) as never,
+      ships: new Map([['a', ship(0, 0)]]) as never,
+    });
+    b.draw(m, new Set(), 'swarm-42', project, 1);
+    expect(b.lastMarker).toEqual({ x: 100, y: -200 });
+    b.draw(m, new Set(['a']), null, project, 1);
+    expect(b.lastMarker).toEqual({ x: -30, y: 40 });
+    // No sprite yet (its first frame): the mirror pose.
+    b.draw(mirror({ swarm: new Map([[9, { x: 5, y: 7, radius: 20, kind: 1 }]]) as never }), new Set(), 'swarm-9', project, 1);
+    expect(b.lastMarker).toEqual({ x: 5, y: -7 });
+  });
+
   it('skips ids that left the mirror; hides when none resolve', () => {
     bracket.draw(mirror({}), new Set(['gone']), null, project, 1);
     expect(bracket.lastMarkerCount).toBe(0);

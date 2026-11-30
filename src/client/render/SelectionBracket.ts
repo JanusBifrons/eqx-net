@@ -5,6 +5,7 @@ import { isStructureKindId, structureFootprintHalf } from '../../shared-types/st
 import { orientedBoxBoundsInto, structureTurnedBoxInto } from '../../shared-types/structureKinds/geometry.js';
 import { interpolateSwarmPose, type InterpolatedPose } from '../net/swarmInterpolation';
 import { mainThreadNowMs } from './mainThreadNow.js';
+import { drawnPoseInto, type DrawnSprites } from './drawnPose.js';
 
 /**
  * THE selection marker (structures follow-up Item B4; RTS Part A: one
@@ -72,12 +73,15 @@ export function structureBoxInto(shipKind: string, angle: number, out: { hw: num
  *  structure is its quarter-turn catalogue footprint box, like the pick. */
 export interface SelectableTarget { x: number; y: number; r: number; hw: number; hh: number }
 
-/** Game-space pose + half extents of a selectable entity into `out`; false when gone. */
-export function resolveSelectable(mirror: RenderMirror, id: string, out: SelectableTarget): boolean {
+/** Game-space pose + half extents of a selectable entity into `out`; false when gone.
+ *  With `drawn` (the renderer's sprites) the centre is the DRAWN pose once the
+ *  entity has a sprite (`drawnPose.ts`); the mirror still gives the size. */
+export function resolveSelectable(mirror: RenderMirror, id: string, out: SelectableTarget, drawn?: DrawnSprites): boolean {
   const ship = mirror.ships.get(id);
   if (ship !== undefined) {
     out.x = ship.x;
     out.y = ship.y;
+    drawnPoseInto(drawn, id, out);
     out.r = getShipKind(ship.kind)?.radius ?? SHIP_FALLBACK_RADIUS;
     out.hw = out.r;
     out.hh = out.r;
@@ -102,6 +106,7 @@ export function resolveSelectable(mirror: RenderMirror, id: string, out: Selecta
     out.x = lerped.x;
     out.y = lerped.y;
   }
+  drawnPoseInto(drawn, id, out);
   out.r = sw.radius;
   if (sw.kind === 2 && sw.shipKind !== undefined && isStructureKindId(sw.shipKind)) {
     structureBoxInto(sw.shipKind, sw.angle, out);
@@ -129,7 +134,8 @@ export class SelectionBracket {
   lastMarkerId: string | null = null;
   readonly lastMarker = { x: NaN, y: NaN };
 
-  constructor(parent: Container) {
+  /** @param drawn the renderer's sprites: brackets frame the drawn pose (`drawnPose.ts`). */
+  constructor(parent: Container, private readonly drawn?: DrawnSprites) {
     this.gfx = new Graphics();
     this.gfx.visible = false;
     parent.addChild(this.gfx);
@@ -179,7 +185,7 @@ export class SelectionBracket {
   /** Queue the 4 corners for `id` (screen px); false when it can't be resolved. */
   private bracket(mirror: RenderMirror, id: string, project: BracketProjectFn, zoom: number, index: number): boolean {
     const t = this._t;
-    if (!resolveSelectable(mirror, id, t)) return false;
+    if (!resolveSelectable(mirror, id, t, this.drawn)) return false;
     const s = this._s;
     project(t.x, -t.y, s);
     const hw = bracketHalfPx(t.hw, zoom);

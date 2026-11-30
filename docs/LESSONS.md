@@ -3530,3 +3530,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** a mock-based integration test (teleporter roles R5) passed alone and failed beside other files.
 - **Cause:** the integration config runs `isolate: false` (one shared module graph for every file), so a `vi.mock` in one file never replaces a module another file already loaded.
 - **Rule:** in `tests/integration/` inject slowness or failure through the game's own seams (take a room off `getSectorRooms()` and put it back on a `gameClock.after` delay), never module mocks. In unit tests, `getSectorRooms().clear()` also wipes the broker singleton's listeners: remove rooms one by one.
+
+## 2026-11-30 — Overlay marks ran ahead of the ships they framed
+- **Symptom:** on a phone, the Command selection bracket (and Target lines) sat ahead of a moving drone.
+- **Cause:** the WS `swarm` message decodes inline and writes the NEWEST pose into `mirror.swarm` between frames; sprites were placed earlier in the frame, and the ticker overlays read the mirror after that.
+- **Rule:** anything drawn in the Pixi ticker that marks an entity reads its DRAWN sprite pose (`render/drawnPose.ts`), never the mirror pose; the mirror only gives size.
