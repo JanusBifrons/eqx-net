@@ -769,7 +769,7 @@ own lock link, `AimFeedbackRenderer`).
   period (~2.5 Hz; the send-soon flush after a command also carries it).
 - **Client:** `fleetStatusIngest` → `fleetStatus.locks` (a lock change
   bumps the version) → `fleetOverlayModel` puts `locks` on every ship's
-  `FleetOverlayShip`, plus `targetFiring` (any group's hold is `firing`)
+  `FleetOverlayShip`, plus `targetFiring` (any group's hold is `firing` or `reloading`: between shots the gate answers `reloading`, and the 2.5 Hz stream rarely samples the firing tick)
   and the gone-Target mark (`lostX`/`lostY`/`lostAgeSecs`, slot 16).
   `FleetOverlay` draws the Target lines with `render/fleetTargetLines.ts`
   on its one Graphics, for selected ships only, gated on the Command view

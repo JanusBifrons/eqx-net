@@ -65,7 +65,11 @@ describe('overlayShipFor', () => {
     expect(ordered.route).toBeUndefined();
   });
   it('Target lines (ship intent S3): firing when any group fires, and the gone-Target mark', () => {
-    expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1', hold: 'reloading' }] })).targetFiring).toBeUndefined();
+    // Between shots the gate answers 'reloading' (it passed lock, reach, bearing
+    // and line first): the 2.5 Hz stream almost never samples the firing tick
+    // itself, so a reloading group IS a firing one (live stills, 2026-11-30).
+    expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1', hold: 'reloading' }] })).targetFiring).toBe(true);
+    expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1', hold: 'friendly_in_line' }, { id: 'g2', hold: 'no_energy' }] })).targetFiring).toBeUndefined();
     expect(overlayShipFor('a', row('a', { targetId: 's', groups: [{ id: 'g1' }, { id: 'g2', hold: 'firing' }] })).targetFiring).toBe(true);
     expect(overlayShipFor('a', row('a', { targetLost: { x: 4, y: -5, ageSecs: 0.5 } })))
       .toMatchObject({ lostX: 4, lostY: -5, lostAgeSecs: 0.5 });
