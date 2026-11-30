@@ -13,12 +13,13 @@
  *
  * Footprints come from the structure catalogue (collider + placement + LOS).
  */
-import { isStructureKindId } from '../../../shared-types/structureKinds.js';
+import { getStructureKind, isStructureKindId } from '../../../shared-types/structureKinds.js';
 import { PAD_SPECS, isPolyPadKind, padChamberParts, padPostCenters, padPostHalf } from '../../../shared-types/teleport.js';
 import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
 import { styleArtFootprint, structureStyleDrawer } from './structureStyles.js';
 import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
 import { drawTerritoryLock } from './territoryLockLook.js';
+import { setLampPlanSource } from './structureNoPowerLamps.js';
 import {
   box, DECK, gatePost, GLASS, gunBattery, hash, hazard, RED, shieldSpan, slab, STEEL, STEEL_DARK, STEEL_LIGHT, WARM,
   type LightOp, type RectOp,
@@ -670,3 +671,6 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
   if (opts.built === false) for (const r of rects) r.alpha *= 0.45;
   return withRectCoreParts(kindId, opts, livery ? { rects, lights, footprint: fp, sigils, bands } : { rects, lights, footprint: fp });
 }
+
+// The default no-power lamps (structureNoPowerLamps.ts) read each kind's lamps from its powered style-C plan.
+setLampPlanSource((kind) => buildStructureVisual(kind, { accent: getStructureKind(kind).color, omitSpans: true, style: 'c', powered: true }).lights);
