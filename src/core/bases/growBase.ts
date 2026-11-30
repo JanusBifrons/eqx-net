@@ -26,6 +26,7 @@ import { BASE_PRICES } from '../../shared-types/economy.js';
 import { expectedDraw, summariseGrown, type GrownBase } from './grownSummary.js';
 import { deckFencePieces, deckHexesPerPlate, layDeckBase, type GrowBaseOptions } from './growDeck.js';
 import { powerShareCost } from './powerShareCost.js';
+import { linkEnds } from './transitNetwork.js';
 import { roleUnits, type Want } from './roleUnits.js';
 import { seededRandom, type BaseProfile, type BaseTier } from './baseProfile.js';
 import type { SectorFeature } from '../galaxy/galaxy.js';
@@ -238,13 +239,21 @@ function balanced(profile: BaseProfile, seed: number, features: readonly SectorF
   return out;
 }
 
+/** The pad kind that ends transit link `id` (teleporter roles R4, the reach
+ *  rule): large across sectors, small when both ends share one sector. */
+export function linkPadKind(id: string): 'teleporter' | 'teleporter_large' {
+  const ends = linkEnds(id);
+  return ends !== null && ends[0].sector === ends[1].sector ? 'teleporter' : 'teleporter_large';
+}
+
 function growOnce(profile: BaseProfile, seed: number, features: readonly SectorFeature[], extraSolars: number, deck: number): GrownBase {
   const rnd = seededRandom(seed ^ 0x5bd1e995);
   const { wants, spent } = planBuild(profile, features, rnd, seededRandom(seed ^ DEFENCE_STREAM));
   // v4 H — one teleporter per transit link this base ends (outside the budget:
-  // the network needs both ends). Teleporter roles R4: links cross sectors, so
-  // each is a Large Teleporter on a plate of its own (`layAnchorPlate`).
-  for (const id of profile.links ?? []) wants.push({ kind: 'teleporter_large', link: id });
+  // the network needs both ends). Teleporter roles R4: a link that crosses
+  // sectors is a Large Teleporter on a plate of its own (`layAnchorPlate`);
+  // one whose ends share a sector (the hub showcase room) is a small pad.
+  for (const id of profile.links ?? []) wants.push({ kind: linkPadKind(id), link: id });
   // Sector control — a heart garrison's Territory Lock (outside the budget too).
   if (profile.territoryLock === true) wants.push({ kind: 'territory_lock' });
   const huge = wants.filter((w) => HUGE.has(w.kind));

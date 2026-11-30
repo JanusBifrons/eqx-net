@@ -46,6 +46,7 @@ import { armCycle, rulesSayFire, stepCycle, trackBoarding, type CycleDoors, type
 import type { DoorSegment } from '../../core/structures/doorMotion.js';
 import type { PadDoorDriver } from './padDoorDriver.js';
 import type { StorageService } from '../cargo/StorageService.js';
+import type { ColdPadEnd } from '../cargo/tradeNetwork.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 import type { Logger } from 'pino';
 import { ALIEN_GATE_OWNER, alienGateCandidates, type AlienGateSite } from '../../core/galaxy/alienGates.js';
@@ -59,13 +60,25 @@ import type { StructurePlacementSubsystem } from './StructurePlacementSubsystem.
 import { warmColdTwin } from './teleportTwins.js';
 export { findAlienTwin, findLinkTwin, type GateTwinHost } from './teleportTwins.js';
 
+/** What a jump asks of its far end's subsystem. */
+export type PartnerEnd = Pick<TeleporterSubsystem, 'busy' | 'setPhase' | 'settleToll' | 'doorsShut' | 'doorsStalled' | 'changed'>;
+
+/** Cold sectors D4 — an unloaded sector's pad: nothing runs there, its cycle
+ *  is the near end's alone. */
+const COLD_END: PartnerEnd = {
+  busy: () => false, setPhase: () => {}, settleToll: () => {},
+  doorsShut: () => true, doorsStalled: () => false, changed: () => {},
+};
+
 /** A teleporter's partner, local or in another sector's room. */
 export interface PartnerLink {
   rec: StructureRecord;
-  sys: TeleporterSubsystem;
+  sys: PartnerEnd;
   /** 0 in the same sector; the hop count across sectors. */
   hops: number;
   remote: boolean;
+  /** D4 — the partner is a cargo pad in an unloaded sector. */
+  cold?: ColdPadEnd;
 }
 
 export interface TeleporterHooks {
@@ -88,6 +101,9 @@ export interface TeleporterHooks {
   remoteFind?(sectorKey: string, uid: string): { rec: StructureRecord; sys: TeleporterSubsystem } | null;
   /** T3 — hops from this sector to another (Infinity when unreachable). */
   hopsTo?(sectorKey: string): number;
+  /** D4 — a cargo pad in an unloaded sector (null when that sector is live,
+   *  sealed off, or has no such pad). */
+  coldFind?(sectorKey: string, uid: string): ColdPadEnd | null;
   /** v4 A — the twin of an alien gate, in its neighbour's room (null until
    *  that room is up). */
   findAlienTwin?(rec: StructureRecord): { sectorKey: string; uid: string } | null;
@@ -141,7 +157,11 @@ export class TeleporterSubsystem {
       const r = this.byUid(p.uid);
       return r ? { rec: r, sys: this, hops: 0, remote: false } : null;
     }
-    const found = this.h.remoteFind?.(p.sectorKey, p.uid) ?? null;
+    let found: { rec: StructureRecord; sys: PartnerEnd; cold?: ColdPadEnd } | null = this.h.remoteFind?.(p.sectorKey, p.uid) ?? null;
+    if (found === null && !isFreeTeleporterKind(rec.kind)) {
+      const cold = this.h.coldFind?.(p.sectorKey, p.uid) ?? null;
+      if (cold !== null) found = { rec: cold.rec, sys: COLD_END, cold };
+    }
     if (found === null) return null;
     const hops = this.h.hopsTo?.(p.sectorKey) ?? Infinity;
     return Number.isFinite(hops) ? { ...found, hops, remote: true } : null;
@@ -210,7 +230,7 @@ export class TeleporterSubsystem {
   unpair(a: StructureRecord): void {
     const l = this.link(a);
     if (l !== null && l.rec.tpPartner?.uid === a.uid) {
-      l.sys.clearPartner(l.rec);
+      if (l.sys instanceof TeleporterSubsystem) l.sys.clearPartner(l.rec); // D4: a cold end keeps its record
       if (l.sys !== this) l.sys.changed();
     }
     this.clearPartner(a);
@@ -255,8 +275,11 @@ export class TeleporterSubsystem {
   /** Fire now (Manual, or a rule). Needs a present, idle partner, power and charge. */
   fire(rec: StructureRecord, nowMs: number): boolean {
     const l = this.link(rec);
-    if (l === null) warmColdTwin(rec, this.here(), this.h.shipsOnPad(rec)); // cold sectors C7: build a cold far side on use
-    if (l === null || this.busy(rec) || l.sys.busy(l.rec)) return false;
+    // Cold sectors C7: a player aboard builds a cold far side (D4: an empty
+    // cargo pad jumps to it unloaded, `swapAcross`).
+    const aboard = this.h.shipsOnPad(rec);
+    if (l === null || l.cold !== undefined) warmColdTwin(rec, this.here(), aboard);
+    if (l === null || (l.cold !== undefined && aboard > 0) || this.busy(rec) || l.sys.busy(l.rec)) return false;
     const free = isFreeTeleporterKind(rec.kind); // alien gates + transit pads: no grid, no charge
     if (!rec.isConstructed || (!free && (!this.h.isPowered(rec) || !this.isCharged(rec)))) return false;
     armCycle(this.cycle, nowMs, this.scaleFor(rec));
@@ -435,7 +458,7 @@ export class TeleporterSubsystem {
     this.h.padDoors?.remove(rec.id);
     const l = this.link(rec);
     if (l !== null && l.rec.tpPartner?.uid === rec.uid) {
-      l.sys.clearPartner(l.rec);
+      if (l.sys instanceof TeleporterSubsystem) l.sys.clearPartner(l.rec); // D4: a cold end keeps its record
       l.sys.changed();
     }
   }

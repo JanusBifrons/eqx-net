@@ -14,8 +14,6 @@ import { GATE_SPAN_THICKNESS } from '../../../core/structures/gateGeometry.js';
 import type { ForceFieldSubsystem } from '../ForceFieldSubsystem.js';
 import type { TeleportTolls } from './teleportTolls.js';
 import { getTeleportBroker, type RiderBatch, type TeleportRoom } from '../../teleport/TeleportBroker.js';
-import { pushNotifier } from '../../push/PushNotifier.js';
-import { UNPAIRED_BY_REACH_TEXT } from '../../structures/teleportReachRestore.js';
 import type { MapSchema } from '@colyseus/schema';
 import type { ShipState } from '../schema/SectorState.js';
 import type { ShipPhysicsState } from '../../../core/physics/World.js';
@@ -33,6 +31,7 @@ import type { StorageService } from '../../cargo/StorageService.js';
 import { padAngle, type PadDoors } from '../../structures/padDoors.js';
 import { getSector } from '../../../core/galaxy/galaxy.js';
 import { crossesSeal } from '../sealedSectors.js';
+import { getColdSectorSummary } from '../../livingworld/director/coldSectorSummary.js';
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 import { isNpcOwner, relationOf, type RelationContext } from '../../../shared-types/relations.js';
 import {
@@ -218,7 +217,7 @@ export function registerTeleportMessages(h: TeleportMessageHost): RoomFeature {
 export interface TeleportRiderHost {
   sectorKey(): string | null;
   teleportRoom(): TeleportRoom;
-  storage(): Pick<StorageService, 'padSwapAcross'>;
+  storage(): Pick<StorageService, 'padSwapAcross' | 'padSwapCold'>;
   playerToSlot(): ReadonlyMap<string, number>;
   playerToSession(): ReadonlyMap<string, string>;
   lingeringSlots: ReadonlyMap<string, number>;
@@ -260,6 +259,11 @@ export class TeleportPadRiders {
   /** The jump across sectors: the pad holds trade in one group, then both
    *  pads' riders are collected BEFORE either side is sent (nobody rides twice). */
   swapAcross(a: StructureRecord, link: PartnerLink): void {
+    if (link.cold !== undefined) { // D4: an unloaded far end takes the cargo; ships stay
+      this.h.storage().padSwapCold(a, link.cold);
+      serverLogEvent('teleport_swap_cold', { from: this.h.sectorKey() ?? '', to: a.tpPartner?.sectorKey ?? '' });
+      return;
+    }
     const other = a.tpPartner ? getTeleportBroker().room(a.tpPartner.sectorKey) : null;
     if (other === null || crossesSeal(this.h.sectorKey(), other.sectorKey)) return;
     this.h.storage().padSwapAcross(a, other.storage, link.rec);
@@ -520,6 +524,8 @@ export function buildTeleporters(h: TeleporterBuildHost): { teleporters: Telepor
       return f && f.room !== teleportRoom ? { rec: f.rec, sys: f.room.teleporters } : null;
     },
     hopsTo: (sk) => h.padRiders.hopsToSector(sk),
+    // Cold sectors D4 — a cargo pad in an unloaded sector, on its stand-in.
+    coldFind: (sk, uid) => (crossesSeal(sectorKey, sk) || getTeleportBroker().room(sk) !== null ? null : getColdSectorSummary().rooms().get(sk)?.coldPad(uid) ?? null),
     findAlienTwin: (rec) => findAlienTwin(gateTwinHost, rec),
     findLinkTwin: (rec) => findLinkTwin(gateTwinHost, rec),
     // T4 — tolls: offered at arming, settled at the swap.
@@ -578,12 +584,4 @@ export function holdAlienGatesSealed(reg: StructureRegistry, tp: TeleporterSubsy
     if (!isAlienGateKind(rec.kind) || rec.tpInitiator === true) continue;
     tp.setPhase(rec, sealed ? TP_PHASE.SEALED : TP_PHASE.IDLE, 0);
   }
-}
-
-/** Teleporter roles R3 — tell `owner` a saved pair was dropped: the HUD notice
- *  if they are in any live room, else a push to their offline devices (the
- *  break-in pattern: online notice, offline push). */
-export function notifyUnpairedByReach(owner: string): void {
-  const sent = getTeleportBroker().sendToPlayer(owner, 'notice', { type: 'notice', text: UNPAIRED_BY_REACH_TEXT });
-  if (!sent) pushNotifier.notifyTrade(owner, 'Teleporter unpaired', UNPAIRED_BY_REACH_TEXT, 'teleporter-unpaired');
 }
