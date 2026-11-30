@@ -206,3 +206,13 @@ export interface LivingWorldRoom {
    *  the base inside its window; otherwise null / absent. */
   testWaveArrival?(): { x: number; y: number } | null;
 }
+
+/** Cold sectors D1 — the room calls the elite, world-event and flagship
+ *  directors make. A cold sector's stand-in (`ColdSectorRoom`) answers them
+ *  too, so a special spawns into an unloaded sector as a parked record and the
+ *  directors see it there through `withColdRooms`. */
+export type SpecialsRoom = Pick<LivingWorldRoom,
+  | 'eventBus' | 'hasFreeSlot' | 'spawnLivingWorldBot' | 'despawnLivingWorldBot'
+  | 'getBotPose' | 'setBotMoveTarget' | 'setBotFlockLeaderCourse'
+  | 'markElite' | 'dropEventLoot' | 'broadcastWorldNotice' | 'setBotGuardPost'
+  | 'clearPointNear' | 'warpBot' | 'botWarpPhase'>;
