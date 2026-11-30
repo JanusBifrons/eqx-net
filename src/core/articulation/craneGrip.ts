@@ -12,20 +12,20 @@
  * result into the targeted clip's target, so every side poses the same arm.
  */
 import { shipRayHit } from '../combat/shipHitShape.js';
-import type { CraneBay } from './rigCatalogue.js';
 
 /**
  * The grip point on a ship of `kindId` whose centre is at host-frame
- * (lx, ly), heading `la` (host frame, rad), served by `bay`: the first
- * contact of the ray from the crane pivot toward the ship's centre with its
+ * (lx, ly), heading `la` (host frame, rad), served by the crane arm pivoted
+ * at `pivot` (a `CraneArm`; a `CraneBay` stands for its first arm): the first
+ * contact of the ray from that pivot toward the ship's centre with its
  * hull (the hull polygon, never a shield bubble: the clamp grips metal).
  * Falls back to the centre when the ray finds no hull (the pivot inside it).
  * Writes `out` and returns it; allocation-free.
  */
 export function craneGripPoint<T extends { x: number; y: number }>(
-  bay: CraneBay, lx: number, ly: number, la: number, kindId: string | null | undefined, out: T,
+  pivot: { readonly pivotX: number; readonly pivotY: number }, lx: number, ly: number, la: number, kindId: string | null | undefined, out: T,
 ): T {
-  const px = bay.pivotX, py = bay.pivotY;
+  const px = pivot.pivotX, py = pivot.pivotY;
   const dist = Math.hypot(lx - px, ly - py);
   out.x = lx;
   out.y = ly;

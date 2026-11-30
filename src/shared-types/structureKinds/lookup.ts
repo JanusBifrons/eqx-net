@@ -80,8 +80,13 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  Lock take their option-B parts and footprints (several times larger), so
  *  a saved one could overlap on restore (`STRUCTURE_KIND_WIPES[29]`; first keyed
  *  22, moved to 29 in the structure-shapes rechain, so 22 wipes nothing).
+ *  →30 (structure shapes A-freight): FREIGHT_DOCK loses its `keepClear` pad
+ *  and goes option B (island, tubs, two cranes, hex apron); its footprint is
+ *  the parts' bbox. A saved dock (or a structure on its old pad) could
+ *  overlap on restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[30]`;
+ *  first keyed 25, moved to 30 in the structure-shapes rechain).
  *  18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 29;
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 30;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

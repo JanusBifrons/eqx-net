@@ -30,9 +30,9 @@
  *      cut-corner edges get no socket (owner: "drop corner studs"), except on
  *      a shield pylon, which takes any side.
  *   4b. A live option-B kind whose style art is drawn on its parts
- *      (`SOCKET_HULL_KINDS`: the Shipyard and the Solar): the edges are
- *      those of the parts' outer hull (the shape the player sees: a socket
- *      on the old core box would face into a part),
+ *      (`SOCKET_HULL_KINDS`: the Shipyard, the Solar and the Freight
+ *      Dock): the edges are those of the parts' outer hull (the shape the
+ *      player sees: a socket on the old core box would face into a part),
  *      and a kind with a launch face (`SOCKET_FREE_FACES`, the Shipyard's
  *      bow, where hulls leave the slipway) gets none on that face. A kind in
  *      `PART_FACE_SOCKET_KINDS` (parts with gaps between them: the power
@@ -250,7 +250,7 @@ export const SOCKET_FREE_FACES: Partial<Record<StructureKindId, { readonly nx: n
  *  Capital's fortress, which links over the deck) keep their house-look
  *  outline, where their art meets it (the stud audit,
  *  `structureSocketArtEdge.test.ts`). */
-export const SOCKET_HULL_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'solar']);
+export const SOCKET_HULL_KINDS: ReadonlySet<StructureKindId> = new Set<StructureKindId>(['shipyard', 'solar', 'freight_dock']);
 
 /** The edge loop sockets sit on (CCW, game space): the house-look outline, or
  *  for a live `SOCKET_HULL_KINDS` kind the outer hull of its parts (rule 4b). */
