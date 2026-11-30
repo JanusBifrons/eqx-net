@@ -80,8 +80,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  38→39 (structure shapes A-heavy): the miner and reclaimer shrink to 0.89 (deck margin); the assembly plant and deep core rig grow wider.
  *  39→40 (structure shapes S6): the turrets + defence kinds take their option-B footprints, so every base with a gun lays out differently.
  *  40→41 (structure shapes A-freight): the freight dock takes its option-B parts (island, tubs, crane bases), so every base with a dock lays out differently.
- *  41→42 (structure shapes A-teleporter): the teleporter's and transit pad's walls end at their corner towers (their parts change, their footprint box does not), so bases with one re-grow. */
-export const BASE_GROWTH_VERSION = 42;
+ *  41→42 (structure shapes A-teleporter): the teleporter's and transit pad's walls end at their corner towers (their parts change, their footprint box does not), so bases with one re-grow.
+ *  42→43 (structure shapes S7b): the Large Teleporter becomes the plate chamber (2120×2120 → 3347×3638), so bases with one re-grow. */
+export const BASE_GROWTH_VERSION = 43;
 
 /**
  * Most structures a base of each tier may have (fence included). Measured

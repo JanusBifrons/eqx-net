@@ -11,9 +11,13 @@
  * `padChamberWalls` (the collider, T1), the doorway is `padDoorwayHalf`, the
  * door line is the leaf rig's centre line (wall band). Every size detail
  * scales with the tower side (`PAD_SPECS.post`), so the drawer is generic
- * over chamber kinds. The HEX chamber (`isHexPadKind`, S7) draws its walls
- * and stubs from its collider parts instead (`HEX_CHAMBER_PARTS`,
- * structureStyleC.transport.hexChamber.ts) and clips its floor plates to the hex.
+ * over chamber kinds. The POLYGON chambers (`isPolyPadKind`: the one-hex
+ * chamber, S7, and the Large Teleporter's plate chamber, S7b) draw their walls
+ * and stubs from their collider parts instead (`padChamberParts`,
+ * structureStyleC.transport.hexChamber.ts, one code path for both) and clip
+ * their floor plates to their floor; their towers are `padPostHalf` × 2
+ * square (the plate chamber's outgrow its wall band) and face
+ * `padPostNormals`.
  *
  * The door leaves are NOT baked: they are the `tp-doors` rig's slide leaves,
  * drawn with the gatehouse leaf art (`doorLeafContext`). The baked walls
@@ -39,7 +43,8 @@ import type { BodyStatusHook } from './structureSocketNubs.js';
 import { hexChamberWalls, hexFloorPlates, hexSigils, hexWalls, type HexChamberWalls } from './structureStyleC.transport.hexChamber.js';
 import type { StructureKindId } from '../../../shared-types/structureKinds.js';
 import {
-  PAD_SPECS, TP_PHASE, isFreeTeleporterKind, isHexPadKind, isPadChamberKind, padDoorwayHalf, padHalfExtent, padPostCenters,
+  PAD_SPECS, TP_PHASE, isFreeTeleporterKind, isPadChamberKind, isPolyPadKind, padDoorwayHalf, padHalfExtent, padPostCenters,
+  padPostHalf, padPostNormals,
   type TeleporterKind,
 } from '../../../shared-types/teleport.js';
 
@@ -94,6 +99,11 @@ interface ChamberGeom {
   /** Detail scale: 1 on the 800 pads (tower side 80). */
   readonly k: number;
   readonly towers: readonly Pt[];
+  /** Tower side (the post, but the plate chamber's towers are bigger than
+   *  its wall band, `padPostHalf`) and each tower's outward unit normal
+   *  (its cable socket face, `padPostNormals`), Pixi frame. */
+  readonly towerSide: number;
+  readonly towerNormals: readonly Pt[];
   /** Wall boxes [x0, y0, x1, y1]; `side` = a side wall (long along y). */
   readonly walls: ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number; side: boolean }>;
   readonly ring: readonly Pt[][];
@@ -103,7 +113,7 @@ interface ChamberGeom {
   readonly coils: readonly Pt[][][];
   readonly lens: readonly Pt[];
   readonly halo: readonly Pt[];
-  /** A HEX chamber's walls (`isHexPadKind`; S7): the collider parts. Then
+  /** A polygon chamber's walls (`isPolyPadKind`; S7, S7b): the collider parts. Then
    *  `walls` is empty and `wallStrips` run along the slanted walls. */
   readonly hex?: HexChamberWalls;
 }
@@ -120,7 +130,9 @@ export function chamberGeom(kind: TeleporterKind): ChamberGeom {
   const { padRadius: r, post } = PAD_SPECS[kind];
   const h = padHalfExtent(kind), band = h - post / 2, door = padDoorwayHalf(kind), k = post / 80;
   const towers = padPostCenters(kind).map(([x, y]) => [x, -y] as const);
-  const hex = isHexPadKind(kind) ? hexChamberWalls(post, r, k) : undefined;
+  const towerSide = 2 * padPostHalf(kind);
+  const towerNormals = padPostNormals(kind).map(([x, y]) => [x, -y] as const);
+  const hex = isPolyPadKind(kind) ? hexChamberWalls(kind, k) : undefined;
   const walls = hex !== undefined ? [] : padChamberWalls(kind).map((b) => ({
     x0: b.cx - b.hw, x1: b.cx + b.hw, y0: -b.cy - b.hh, y1: -b.cy + b.hh, side: b.hh > b.hw,
   }));
@@ -139,9 +151,9 @@ export function chamberGeom(kind: TeleporterKind): ChamberGeom {
     const a = inner + s * 10 * k, b = inner + s * 16 * k;
     return rect(Math.min(a, b), w.y0 + 12 * k, Math.max(a, b), w.y1 - 12 * k);
   });
-  const coils = towers.map(([x, y]) => ringSegs(x, y, post * 0.22, post * 0.32, COIL_SEGS, 0.03));
+  const coils = towers.map(([x, y]) => ringSegs(x, y, towerSide * 0.22, towerSide * 0.32, COIL_SEGS, 0.03));
   const g: ChamberGeom = {
-    r, post, h, band, door, k, towers, walls, ring, chevrons, doorStrips, wallStrips, coils,
+    r, post, h, band, door, k, towers, towerSide, towerNormals, walls, ring, chevrons, doorStrips, wallStrips, coils,
     lens: ngon(0, 0, r * 0.09, 24), halo: ngon(0, 0, r * 0.3, 32), ...(hex !== undefined ? { hex } : {}),
   };
   geoms.set(kind, g);
@@ -160,7 +172,7 @@ function floor(c: StyleCtx, g: ChamberGeom): void {
   const { r, h, door, k } = g;
   poly(c, g.hex !== undefined ? g.hex.floor : rect(-r, -r, r, r), DECK, 'metal', 0, 0.5);
   const n = Math.max(4, Math.round((2 * r) / 160)), s = (2 * r) / n, rand = rng(c.seed * 7919 + 41);
-  if (g.hex !== undefined) hexFloorPlates(c, r, k, n, () => mixColor(FLOOR, DECK, 0.15 + 0.3 * rand()));
+  if (g.hex !== undefined) hexFloorPlates(c, g.hex, r, k, n, () => mixColor(FLOOR, DECK, 0.15 + 0.3 * rand()));
   else for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       const tone = mixColor(FLOOR, DECK, 0.15 + 0.3 * rand());
@@ -229,21 +241,21 @@ function walls(c: StyleCtx, g: ChamberGeom): void {
  *  charge coil in its housing (the coil track baked dim; the overlay fills
  *  it with the charge). */
 function towers(c: StyleCtx, g: ChamberGeom): void {
-  const { post, k } = g;
+  const { towerSide: post, k } = g;
   const half = post / 2, cut = post * 0.32;
   // The cable socket sits on each tower's outer face (padSocketsFor), so the
   // raised block stands back TOWER_LIP from the chamber's outer edge: a low
-  // plinth at the full tower box carries the socket, never the armour. A hex
-  // chamber's socket faces straight out from the centre (the corner's radial),
-  // so there the block stands back on the side that radial mostly faces.
-  const lip = TOWER_LIP * k, edge = g.h - 0.5, hex = isHexPadKind(c.kindId);
+  // plinth at the full tower box carries the socket, never the armour. A polygon
+  // chamber's socket faces its tower's normal (`padPostNormals`: the hex corner's radial),
+  // so there the block stands back on the side that normal mostly faces.
+  const lip = TOWER_LIP * k, edge = g.h - 0.5, polyChamber = g.hex !== undefined;
   for (let i = 0; i < g.towers.length; i++) {
     const [x, y] = g.towers[i]!;
     poly(c, chamferBox(x - half, y - half, post, post, cut), SLAB_DARK, 'metal', 4, 1);
     let x0 = x - half + (x - half <= -edge ? lip : 0), x1 = x + half - (x + half >= edge ? lip : 0);
     let y0 = y - half + (y - half <= -edge ? lip : 0), y1 = y + half - (y + half >= edge ? lip : 0);
-    if (hex) {
-      const l = Math.hypot(x, y), nx = x / l, ny = y / l; // the socket is at the centre + n × half
+    if (polyChamber) {
+      const [nx, ny] = g.towerNormals[i]!; // the socket is at the centre + n × half
       if (Math.abs(nx) >= Math.abs(ny)) { if (nx > 0) x1 = x + nx * half - lip; else x0 = x + nx * half + lip; }
       else if (ny > 0) y1 = y + ny * half - lip; else y0 = y + ny * half + lip;
     }
@@ -268,7 +280,7 @@ export function chamber(c: StyleCtx): void {
   emitter(c, g);
   walls(c, g);
   towers(c, g);
-  if (c.livery && g.hex !== undefined) hexSigils(c, g.hex, g.band, g.post);
+  if (c.livery && g.hex !== undefined) hexSigils(c, g.hex, g.post);
   else if (c.livery) for (const s of [-1, 1]) c.sigils.push({ x: s * g.band, y: 0, r: g.post * 0.3 });
 }
 
@@ -346,7 +358,7 @@ function drawChamber(g: GraphicsContext, code: number, kind: StructureKindId): v
     for (let i = 0; i < segs; i++) fillPts(g, coil[i]!, lit ? COIL_VIOLET : COIL_DIM, lit ? 0.95 : 0.8);
   }
   if (hot) {
-    for (const [x, y] of geo.towers) fillPts(g, ngon(x, y, geo.post * 0.45, 16), COIL_VIOLET, 0.22);
+    for (const [x, y] of geo.towers) fillPts(g, ngon(x, y, geo.towerSide * 0.45, 16), COIL_VIOLET, 0.22);
     fillPts(g, geo.halo, COIL_VIOLET, 0.18);
   }
   if (lit) fillPts(g, geo.lens, COIL_VIOLET, hot ? 1 : 0.35 + (0.6 * q) / COIL_STEPS);

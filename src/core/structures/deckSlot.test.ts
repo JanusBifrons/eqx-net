@@ -21,10 +21,10 @@
 import { describe, expect, it } from 'vitest';
 import { STRUCTURE_KINDS_LIST } from '../../shared-types/structureKinds/catalogueOrder.js';
 import type { StructureKind } from '../../shared-types/structureKinds/types.js';
-import { HEX_CHAMBER_OUTER, isHexPadKind } from '../../shared-types/teleport.js';
+import { FLOWER_CHAMBER_KEEP, FLOWER_CHAMBER_OUTLINE, HEX_CHAMBER_OUTER, isHexPadKind } from '../../shared-types/teleport.js';
 import { snapPlacementToDeck } from './deckPlacement.js';
 import { deckSlotOutline, rhombusCentroidInto, type DeckSnap } from '../hex/deckSnap.js';
-import { deckHexCentreInto, isPlateCentreHex } from '../hex/plates.js';
+import { DECK_HEX_FLAT, deckHexCentreInto, isPlateCentreHex } from '../hex/plates.js';
 
 type P = readonly [number, number];
 type Slot = StructureKind['deckSlot'];
@@ -113,6 +113,9 @@ function slotRoom(k: StructureKind, slot: Slot): number {
   // S7: the hex chamber's hull is a hex (inradius HEX_CHAMBER_OUTER), set on
   // the deck at its 30° step, flat side to flat side; its box would poke out.
   if (isHexPadKind(k.id)) return polyRoom(hexAt(0, 0).map(([x, y]) => [x * HEX_CHAMBER_OUTER / (FLAT / 2), y * HEX_CHAMBER_OUTER / (FLAT / 2)] as const), e);
+  // P10: the plate chamber's hull is the plate's flower on its keep line, set
+  // at its 90° step (doorways on the plate's ±x petals); its box would poke out.
+  if (k.id === 'teleporter_large') return polyRoom(FLOWER_CHAMBER_OUTLINE.map((p) => [-p.y, p.x] as const), e);
   return Math.max(boxRoom(w / 2, h / 2, e), boxRoom(h / 2, w / 2, e));
 }
 
@@ -154,6 +157,11 @@ const SHORT_TURNED: readonly string[] = [];
 const FENCE_KINDS: readonly string[] = ['shield_pylon', 'shield_gate'];
 
 describe('deckSlot (base platforms)', () => {
+  it('the plate chamber sits on the plate’s keep line (P10: 131 u)', () => {
+    expect(DECK_HEX_FLAT).toBe(FLAT); // the chamber's plate is the deck's plate
+    expect(slotRoom(STRUCTURE_KINDS_LIST.find((k) => k.id === 'teleporter_large')!, 'plate')).toBeCloseTo(FLOWER_CHAMBER_KEEP, 6);
+  });
+
   it('the slot shapes measure as designed', () => {
     expect(slotRoom({ footprint: { w: 1e-6, h: 1e-6 } } as StructureKind, 'hex')).toBeCloseTo(FLAT / 2, 3);
     expect(slotRoom({ footprint: { w: 1e-6, h: 1e-6 } } as StructureKind, 'small')).toBeCloseTo(FLAT / 4, 3);

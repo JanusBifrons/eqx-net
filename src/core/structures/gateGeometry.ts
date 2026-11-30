@@ -28,7 +28,7 @@ import {
   GATE_POSTS,
   GATE_W,
 } from '../../shared-types/structureKinds/gatePosts.js';
-import { HEX_CHAMBER_PARTS, PAD_SPECS, TELEPORTER_KINDS, isHexPadKind, isPadChamberKind, isTeleporterKind, padPostCenters } from '../../shared-types/teleport.js';
+import { PAD_SPECS, TELEPORTER_KINDS, isPadChamberKind, isPolyPadKind, isTeleporterKind, padChamberParts, padPostCenters } from '../../shared-types/teleport.js';
 import { padChamberWalls } from './padChamber.js';
 import { structureLocalToWorld } from '../../shared-types/structureKinds/geometry.js';
 import { structureParts } from '../../shared-types/structureKinds/outline.js';
@@ -114,12 +114,12 @@ const AIRLOCK_BOXES: readonly LocalBox[] = Object.freeze([
  *  (`isPadChamberKind`, `padChamberWalls`) also has solid walls, all but the
  *  two doorways. The Ancients' gate has no posts (redesign A3): an EMPTY list,
  *  so nothing at it is solid (its body has no collider, `createObstacleBody`)
- *  until its inner ring seals as iris walls (`padIrisSpanLocal`). The hex
- *  chamber (`isHexPadKind`, S7) is not boxes: its parts are polygons
- *  (`HEX_CHAMBER_PARTS`, `gateColliderParts`). */
+ *  until its inner ring seals as iris walls (`padIrisSpanLocal`). The hex and
+ *  plate chambers (`isPolyPadKind`, S7 / P10) are not boxes: their parts are
+ *  polygons (`padChamberParts`, `gateColliderParts`). */
 const PAD_BOXES: Readonly<Record<string, readonly LocalBox[]>> = Object.freeze(
   Object.fromEntries(
-    TELEPORTER_KINDS.filter((k) => !isHexPadKind(k)).map((k) => {
+    TELEPORTER_KINDS.filter((k) => !isPolyPadKind(k)).map((k) => {
       const towers = padPostCenters(k).map(([cx, cy]) => ({ cx, cy, hw: PAD_SPECS[k].post / 2, hh: PAD_SPECS[k].post / 2 }));
       return [k, Object.freeze(isPadChamberKind(k) ? [...towers, ...padChamberWalls(k)] : towers)];
     }),
@@ -151,8 +151,8 @@ export function shipyardSlipFits(hullKind: string): boolean {
 
 /** The solid collider parts of a gate (its posts and walls), a box-built
  *  teleporter pad (its posts) or the Shipyard (all but its slipway), as local
- *  boxes. null ⇒ not box-built: the structure is its footprint box, or a hex
- *  chamber pad, whose parts are polygons (`gateColliderParts`). */
+ *  boxes. null ⇒ not box-built: the structure is its footprint box, or a
+ *  polygon chamber pad, whose parts are polygons (`gateColliderParts`). */
 export function gateColliderBoxes(kind: string | null | undefined): readonly LocalBox[] | null {
   const t = gateTypeOf(kind);
   if (t === 'gate') return GATE_BOXES;
@@ -225,8 +225,9 @@ export function emitterAnchor(
  * Axis boxes of a gate's solid parts, as flat `[offsetX, offsetY, halfW,
  * halfH, ...]` relative to the structure centre. A box-built kind: `angle`
  * is snapped to the nearest quarter turn (the boxes are exact there, never a
- * bound). The hex chamber (`isHexPadKind`, S7; turns in 60° steps from 30°):
- * each polygon part's world bound at the true `angle`, a slanted wall cut
+ * bound). A polygon chamber (`isPolyPadKind`: the hex chamber, S7, and the
+ * plate chamber, P10; turns in 60° steps from 30°): each polygon part's
+ * world bound at the true `angle`, a slanted wall cut
  * into strips first so its bound does not cover the floor beside it (ships
  * still land on the floor). For axis-box readers only (the landing
  * clear-point search, `SectorObstacles`, built once per turn, it allocates);
@@ -235,7 +236,8 @@ export function emitterAnchor(
  * centre's local x first (build mirror, as `structureLocalToWorld`).
  */
 export function gateWorldAxisBoxes(kind: string | null | undefined, angle: number, mirror?: boolean): Float32Array | null {
-  if (isHexPadKind(kind)) return hexWorldAxisBoxes(angle);
+  const poly = padChamberParts(kind);
+  if (poly !== null) return polyWorldAxisBoxes(poly, angle);
   const boxes = gateColliderBoxes(kind);
   if (!boxes) return null;
   const q = ((Math.round(angle / (Math.PI / 2)) % 4) + 4) % 4;
@@ -252,10 +254,9 @@ export function gateWorldAxisBoxes(kind: string | null | undefined, angle: numbe
   return out;
 }
 
-/** `gateWorldAxisBoxes` for the hex chamber: every part's turned bound
+/** `gateWorldAxisBoxes` for a polygon chamber: every part's turned bound
  *  (symmetric about both axes, so the mirror changes nothing). */
-function hexWorldAxisBoxes(angle: number): Float32Array {
-  const parts = HEX_CHAMBER_PARTS;
+function polyWorldAxisBoxes(parts: readonly Part[], angle: number): Float32Array {
   const qt = angle / (Math.PI / 2), q = Math.round(qt);
   const exact = Math.abs(qt - q) < 1e-9, qm = ((q % 4) + 4) % 4;
   const c = exact ? (qm === 0 ? 1 : qm === 2 ? -1 : 0) : Math.cos(angle);
@@ -325,15 +326,16 @@ const PART_CACHE = new Map<string, readonly [readonly Part[], readonly Part[]]>(
 /**
  * The solid collider parts of a gate, pad or the Shipyard (`gateColliderBoxes`)
  * as CCW POLYGONS in the kind frame, frozen and shared (never mutate). Every
- * part is a rectangle bar the Shipyard's wedges and the hex chamber's
- * (`HEX_CHAMBER_PARTS`); the physics body, weapon hits and line of sight
+ * part is a rectangle bar the Shipyard's wedges and a polygon chamber's
+ * (`padChamberParts`); the physics body, weapon hits and line of sight
  * all read these. `mirror` flips local x (build mirror; the Shipyard's parts
  * are lopsided), the winding kept CCW. null ⇒ the structure is its footprint.
  */
 export function gateColliderParts(kind: string | null | undefined, mirror?: boolean): readonly Part[] | null {
-  // S7: the hex chamber's parts are polygons, symmetric about both axes, so a
+  // S7 / P10: a polygon chamber's parts, symmetric about both axes, so a
   // mirror changes nothing. The same source as its B shape (`outline.ts`).
-  if (isHexPadKind(kind)) return HEX_CHAMBER_PARTS;
+  const poly = padChamberParts(kind);
+  if (poly !== null) return poly;
   const boxes = gateColliderBoxes(kind);
   if (!boxes) return null;
   let e = PART_CACHE.get(kind!);

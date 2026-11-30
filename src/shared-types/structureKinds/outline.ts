@@ -4,7 +4,7 @@
 import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './lookup.js';
 import type { StructureKindId } from './types.js';
 import { CAPITAL_FORTRESS_PARTS, CAPITAL_FORTRESS_ZONES } from './capitalFortress.js';
-import { HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
+import { FLOWER_CHAMBER_PARTS, HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
 // A structure's FORM is an OUTLINE polygon inside its footprint box: never a
@@ -348,6 +348,10 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   // collider (`gateColliderParts`) also reads.
   teleporter: { gamePolys: HEX_CHAMBER_PARTS },
   pocket_pad: { gamePolys: HEX_CHAMBER_PARTS },
+  // S7b — the Large Teleporter's plate chamber: the seven-hex deck plate's
+  // flower, walls on its keep line, eight towers on the petal tips, a doorway
+  // at each end. THE one source is `FLOWER_CHAMBER_PARTS` (`teleportPadFloor.ts`).
+  teleporter_large: { gamePolys: FLOWER_CHAMBER_PARTS },
   // S6, turrets + defence (`fp11.json`; turret, the gates, the other coastal
   // guns, aa_quad_40mm and siege_gun_80cm keep their outline as one part).
   // Every box after a kind's fp11 boxes is a NECK: the design's mount plates
@@ -409,6 +413,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
+  // S7b, the Large Teleporter's plate chamber.
+  'teleporter_large',
   // S8b, the freight dock (its crane bay is the apron, two arms).
   'freight_dock',
   // S2c / A-power, the power family; A-solar, the Solar.

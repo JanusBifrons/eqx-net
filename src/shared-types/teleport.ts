@@ -11,11 +11,19 @@
 import { z } from 'zod';
 import { GOOD_IDS } from './goods.js';
 import { ALIEN_GATE_SEAL_APOTHEM, ALIEN_GATE_SEAL_SPANS, alienGateSealSpan } from './alienGateSeal.js';
-import { HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_TOWER_CENTERS, HEX_TOWER_SIDE, onHexFloor, type PadFloor } from './teleportPadFloor.js';
+import {
+  FLOWER_CHAMBER_DOOR_HALF, FLOWER_CHAMBER_FLOOR, FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS,
+  FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS,
+  HEX_TOWER_SIDE, onFlowerFloor, onHexFloor, type PadFloor,
+  FLOWER_DOOR_LINE, HEX_DOOR_LINE, chamberDoorSectionCentre, chamberDoorSectionLen,
+} from './teleportPadFloor.js';
 
-// The pad floors, the hex chamber, the closing push and the arrival turn live
-// in `teleportPadFloor.ts` (S7, the 600-line cap); re-exported here.
+// The pad floors, the hex and plate chambers, the closing push and the arrival
+// turn live in `teleportPadFloor.ts` (S7, the 600-line cap); re-exported here.
 export {
+  FLOWER_CHAMBER_DOOR_HALF, FLOWER_CHAMBER_FLOOR, FLOWER_CHAMBER_FLOOR_POLY, FLOWER_CHAMBER_KEEP, FLOWER_CHAMBER_OUTLINE,
+  FLOWER_CHAMBER_PARTS, FLOWER_CHAMBER_WALL, FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE,
+  flowerFloorHalfWidth, onFlowerFloor, FLOWER_DOOR_LINE,
   HEX_CHAMBER_DOOR_HALF, HEX_CHAMBER_FLOOR, HEX_CHAMBER_OUTER, HEX_CHAMBER_PARTS, HEX_TOWER_CENTERS, HEX_TOWER_RING,
   HEX_TOWER_SIDE, PAD_PUSH_ACCEL, endAtTowers, PAD_PUSH_MARGIN, hexFloorHalfWidth, onHexFloor, padArrivalOffsetInto, padPushDir,
   type PadFloor,
@@ -44,7 +52,9 @@ export function isFreeTeleporterKind(kind: string | null | undefined): kind is '
 
 export interface PadSpec {
   /** Size of the open floor: a ship whose centre is on it rides. A `square`
-   *  floor's half side; a `hex` floor's inradius (the wall band's inner face). */
+   *  floor's half side; a `hex` floor's inradius (the wall band's inner face);
+   *  a `flower` floor's reach along the doorway axis (the door wall's inner
+   *  face; the floor itself is `FLOWER_CHAMBER_FLOOR_POLY`). */
   readonly padRadius: number;
   /** The floor's shape (`teleportPadFloor.ts`): `onPad`, the push and the
    *  towers read it. */
@@ -53,8 +63,10 @@ export interface PadSpec {
   readonly doorHalf: number;
   /** Weight the pad's own hold carries. */
   readonly padCapacity: number;
-  /** Side of each corner post (the solid parts; ships enter between them).
-   *  The Ancients' gate has none; its value only pads `padHalfExtent`. */
+  /** Side of each corner post (the solid parts; ships enter between them),
+   *  and the wall band (`padHalfExtent` = padRadius + post). The plate
+   *  chamber's towers are bigger than its band (`padPostHalf`). The Ancients'
+   *  gate has none; its value only pads `padHalfExtent`. */
   readonly post: number;
   /** Number of posts round the pad (0: the Ancients' gate, redesign A3). */
   readonly posts: number;
@@ -68,11 +80,16 @@ export interface PadSpec {
  * `teleportPadFloor.ts`): floor inradius 439, walls out to the 519 keep line
  * (`padHalfExtent` = padRadius + post), six corner towers, a 320 doorway in
  * each flat ±y side. The doorway is explicit (`doorHalf`), no longer half the
- * pad. The large pad stays the square chamber until its own slice.
+ * pad.
+ *
+ * Structure shapes P10: the large pad is the PLATE chamber (`floor:
+ * 'flower'`): the same chamber with its walls on a whole deck plate's keep
+ * line (1819 u out along the doorway axis), 8 towers at the petal tips and a
+ * 430 doorway in each door petal's end.
  */
 export const PAD_SPECS: Readonly<Record<TeleporterKind, PadSpec>> = Object.freeze({
   teleporter: { padRadius: HEX_CHAMBER_FLOOR, floor: 'hex', doorHalf: HEX_CHAMBER_DOOR_HALF, padCapacity: 400, post: HEX_TOWER_SIDE, posts: 6 },
-  teleporter_large: { padRadius: 900, floor: 'square', doorHalf: 450, padCapacity: 4000, post: 160, posts: 8 },
+  teleporter_large: { padRadius: FLOWER_CHAMBER_FLOOR, floor: 'flower', doorHalf: FLOWER_CHAMBER_DOOR_HALF, padCapacity: 4000, post: FLOWER_CHAMBER_WALL, posts: 8 },
   // v4 A — bigger than a small pad; no hold (alien gates carry ships only).
   // Redesign A3 — no posts: its inner ring seals it (`alienGateSeal.ts`); it
   // rides everyone inside that round seal (`isRoundPadKind`), not this floor.
@@ -84,6 +101,36 @@ export const PAD_SPECS: Readonly<Record<TeleporterKind, PadSpec>> = Object.freez
 /** S7 — a pad kind whose floor is the one-hex chamber (`floor: 'hex'`). */
 export function isHexPadKind(kind: string | null | undefined): kind is 'teleporter' | 'pocket_pad' {
   return isTeleporterKind(kind) && PAD_SPECS[kind].floor === 'hex';
+}
+
+/** A chamber whose solid parts are polygons, not boxes: the hex chamber and
+ *  the plate chamber (P10, `floor: 'flower'`). They turn by
+ *  `HEX_CHAMBER_TURN_STEP` and their parts are `padChamberParts`. */
+export function isPolyPadKind(kind: string | null | undefined): kind is 'teleporter' | 'teleporter_large' | 'pocket_pad' {
+  return isTeleporterKind(kind) && (PAD_SPECS[kind].floor === 'hex' || PAD_SPECS[kind].floor === 'flower');
+}
+
+/** A polygon chamber's solid parts (`HEX_CHAMBER_PARTS`,
+ *  `FLOWER_CHAMBER_PARTS`; kind frame, convex, CCW, frozen), else null. THE
+ *  one source for the B shape and the collider. */
+export function padChamberParts(kind: string | null | undefined): ReadonlyArray<ReadonlyArray<Readonly<{ x: number; y: number }>>> | null {
+  if (!isTeleporterKind(kind)) return null;
+  const f = PAD_SPECS[kind].floor;
+  return f === 'hex' ? HEX_CHAMBER_PARTS : f === 'flower' ? FLOWER_CHAMBER_PARTS : null;
+}
+
+/** A polygon chamber's door-section length (`chamberDoorSectionLen`). */
+export function padDoorSectionLen(kind: TeleporterKind): number {
+  return chamberDoorSectionLen(PAD_SPECS[kind].doorHalf);
+}
+
+/** Centre of telescoping section `i` of a polygon chamber's right leaf of the
+ *  +y doorway, shut or open, kind frame (`chamberDoorSectionCentre`): on the
+ *  wall band's centre line, open stacked beside the doorway (the plate
+ *  chamber: in the flat-side corner, where the door wall meets the next). */
+export function padDoorSectionCentre(kind: TeleporterKind, i: number, open: boolean): { x: number; y: number } {
+  const line = PAD_SPECS[kind].floor === 'flower' ? FLOWER_DOOR_LINE : HEX_DOOR_LINE;
+  return chamberDoorSectionCentre(PAD_SPECS[kind].doorHalf, line, i, open);
 }
 
 // ── Charge ──────────────────────────────────────────────────────────────────
@@ -250,12 +297,13 @@ export function isPadChamberKind(kind: string | null | undefined): kind is 'tele
 /**
  * Half-width of a chamber's doorway (local x; the doorways are the local ±y
  * ends): the pad's explicit `doorHalf`. 320 wide on the small pads (the
- * biggest non-capital hull, a cruiser, is 260 across with its shield) and 900
- * on the large pad; no capital fits on either pad. A ship-scale test checks
- * every hull against it (invariant #18). On the square chamber it is half the
- * pad side, so an open leaf (half the doorway long) slides wholly into the
- * stub beside the doorway. On the hex chamber that stub is only 71 u, so each
- * leaf is three telescoping sections that stack in it (`hexDoorSectionCentre`).
+ * biggest non-capital hull, a cruiser, is 260 across with its shield) and 430
+ * on the large pad (S7b: the plate chamber); no capital fits through either.
+ * A ship-scale test checks every hull against it (invariant #18). The stub
+ * beside a doorway is short (71 u on the hex chamber, 38 u at the floor on
+ * the plate chamber), so each leaf is three telescoping sections that stack
+ * in it (`padDoorSectionCentre`; on the plate chamber in the flat-side
+ * corner, where the door wall turns into the next wall).
  */
 export function padDoorwayHalf(kind: TeleporterKind): number {
   return PAD_SPECS[kind].doorHalf;
@@ -268,6 +316,10 @@ interface PostLayout {
   readonly pts: ReadonlyArray<readonly [number, number]>;
   readonly normals: readonly Normal[];
 }
+
+/** The plate chamber's towers (`FLOWER_TOWER_CENTERS`), each facing out
+ *  along its petal tip's bisector. */
+const FLOWER_POSTS: PostLayout = Object.freeze({ pts: FLOWER_TOWER_CENTERS, normals: FLOWER_TOWER_NORMALS });
 
 /** The Ancients' gate has no posts (redesign A3). */
 const NO_POSTS: PostLayout = Object.freeze({ pts: Object.freeze([]), normals: Object.freeze([]) });
@@ -287,6 +339,7 @@ const HEX_POSTS: PostLayout = Object.freeze({
  *  floor: the six corners (`HEX_TOWER_CENTERS`), each facing out radially. */
 function chamberLayout(k: TeleporterKind, h: number): PostLayout {
   if (PAD_SPECS[k].floor === 'hex') return HEX_POSTS;
+  if (PAD_SPECS[k].floor === 'flower') return FLOWER_POSTS;
   const perWall = Math.max(0, Math.round((PAD_SPECS[k].posts - 4) / 2));
   const step = (2 * h) / (perWall + 1);
   const pts: Array<readonly [number, number]> = [[-h, -h], [h, -h]];
@@ -320,6 +373,12 @@ export function padPostCenters(kind: TeleporterKind): ReadonlyArray<readonly [nu
   return POST_LAYOUT[kind].pts;
 }
 
+/** Half a post's side: its socket face's distance from its centre (the
+ *  plate chamber's towers, `FLOWER_TOWER_SIDE`, are bigger than its band). */
+export function padPostHalf(kind: TeleporterKind): number {
+  return (PAD_SPECS[kind].floor === 'flower' ? FLOWER_TOWER_SIDE : PAD_SPECS[kind].post) / 2;
+}
+
 /** The pad is its floor inside the walls, in the pad's local frame: the
  *  square |dx|, |dy| ≤ padRadius, or the flat-top hex of inradius padRadius
  *  (`floor: 'hex'`). A chamber turned by `angle` (rad) turns its floor too.
@@ -336,6 +395,7 @@ export function onPad(kind: TeleporterKind, cx: number, cy: number, x: number, y
     dx = lx;
   }
   if (PAD_SPECS[kind].floor === 'hex') return onHexFloor(r, dx, dy);
+  if (PAD_SPECS[kind].floor === 'flower') return onFlowerFloor(dx, dy);
   return Math.abs(dx) <= r && Math.abs(dy) <= r;
 }
 

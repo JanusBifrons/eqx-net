@@ -14,7 +14,7 @@
  * Footprints come from the structure catalogue (collider + placement + LOS).
  */
 import { isStructureKindId } from '../../../shared-types/structureKinds.js';
-import { PAD_SPECS, isHexPadKind, padPostCenters } from '../../../shared-types/teleport.js';
+import { PAD_SPECS, isPolyPadKind, padChamberParts, padPostCenters, padPostHalf } from '../../../shared-types/teleport.js';
 import { mixColor, styleFootprint, type PolyOp, type Pts } from './structureStyleKit.js';
 import { styleArtFootprint, structureStyleDrawer } from './structureStyles.js';
 import { partsArtFootprint, withRectCoreParts } from './structurePartsArt.js';
@@ -540,11 +540,21 @@ export function buildStructureVisual(kindId: string, opts: StructureVisualOpts):
       // v4 A — the Ancients' gate: the same pad, with glowing monolith posts
       // that are always lit (it needs no grid) and a bright centre glyph.
       const alien = kindId === 'alien_gate';
-      const post = PAD_SPECS[kindId].post;
+      const post = 2 * padPostHalf(kindId); // the plate chamber's towers outgrow its wall band
       const pad = PAD_SPECS[kindId].padRadius;
+      // The plate chamber's towers sit inside its walls: a faint floor over the
+      // wall parts' box keeps this plan spanning the collider (render == collision).
+      const parts = PAD_SPECS[kindId].floor === 'flower' ? padChamberParts(kindId) : null;
+      if (parts !== null) {
+        let fx0 = Infinity, fx1 = -Infinity, fy0 = Infinity, fy1 = -Infinity;
+        for (const poly of parts) for (const p of poly) {
+          fx0 = Math.min(fx0, p.x); fx1 = Math.max(fx1, p.x); fy0 = Math.min(fy0, p.y); fy1 = Math.max(fy1, p.y);
+        }
+        box(rects, fx0, fy0, fx1 - fx0, fy1 - fy0, mixColor(accent, STEEL_DARK, 0.9), 0.25);
+      }
       // Faint guide squares on the open pad (decoration only, not solid).
       for (let ring = 0; ring < 3; ring++) {
-        const rr = pad * (1 - ring * 0.3) * (isHexPadKind(kindId) ? 0.72 : 1); // a square inside the hex floor
+        const rr = pad * (1 - ring * 0.3) * (isPolyPadKind(kindId) ? 0.72 : 1); // a square inside the hex or plate floor
         box(rects, -rr, -rr, rr * 2, rr * 2, mixColor(accent, STEEL_DARK, 0.82 - ring * 0.08), 0.35);
       }
       for (const [cx, cy] of padPostCenters(kindId)) {

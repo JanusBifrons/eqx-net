@@ -37,7 +37,6 @@ import { isNpcOwner, relationOf, type RelationContext } from '../../../shared-ty
 import {
   isAlienGateKind,
   isFreeTeleporterKind,
-  isHexPadKind,
   isPadChamberKind,
   isRoundPadKind,
   isTeleporterKind,
@@ -532,7 +531,7 @@ export function buildTeleporters(h: TeleporterBuildHost): { teleporters: Telepor
       // A chamber pushes only along its doorway axis (`padPushDir` doorAngle).
       const doorAngle = isPadChamberKind(rec.kind) ? padAngle(rec) : undefined;
       // The Ancients' gate pushes along the radius at its round seal (A3).
-      h.forceFields.set(`tpfield-${rec.id}`, { kind: 'pad', cx: rec.x, cy: rec.y, half: padPushHalf(rec.kind), active, doorAngle, round: isRoundPadKind(rec.kind), hex: isHexPadKind(rec.kind) });
+      h.forceFields.set(`tpfield-${rec.id}`, { kind: 'pad', cx: rec.x, cy: rec.y, half: padPushHalf(rec.kind), active, doorAngle, round: isRoundPadKind(rec.kind), floor: PAD_SPECS[rec.kind].floor });
     },
   });
   // v4 T3 — the broker reaches this room's teleporters from other sectors (through the sector room list, `rooms/sectorRooms.ts`).

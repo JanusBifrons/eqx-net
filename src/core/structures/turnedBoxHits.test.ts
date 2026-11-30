@@ -17,7 +17,7 @@ import { fillWarpStructureFootprint } from '../galaxy/warpTarget.js';
 import { CABLE_CURVE_SEGMENTS, isCablePolylineBlocked } from './cableCurve.js';
 import { edgeDistance, isConnectionLineBlocked, type GridNode } from './Grid.js';
 import { gateColliderBoxes } from './gateGeometry.js';
-import { isHexPadKind } from '../../shared-types/teleport.js';
+import { isPolyPadKind } from '../../shared-types/teleport.js';
 import {
   HEX_CHAMBER_TURN_STEP, PLATE_TURN_STEP, playerRoomRotationStep, playerStructureRotationStep, pointInOrientedBox, snapPlayerStructureRotation,
   snapRotationToStep, type StructureRotationStep,
@@ -166,10 +166,10 @@ describe('warp line vs a turned structure', () => {
 });
 
 describe('quarter-turn-only kinds (gates, doors, teleporters)', () => {
-  it('the step table gives a quarter turn to exactly the kinds with gate part boxes, 60° from 30° to the hex chambers, 30° to the rest', () => {
+  it('the step table gives a quarter turn to exactly the kinds with gate part boxes, 60° from 30° to the hex and plate chambers, 30° to the rest', () => {
     for (const k of STRUCTURE_KINDS_LIST) {
       const step = playerStructureRotationStep(k.id);
-      if (isHexPadKind(k.id)) { expect([k.id, step]).toEqual([k.id, HEX_CHAMBER_TURN_STEP]); continue; }
+      if (isPolyPadKind(k.id)) { expect([k.id, step]).toEqual([k.id, HEX_CHAMBER_TURN_STEP]); continue; }
       // The live ring fortress fills its hex plate: it turns by the plate's 60°.
       if (k.id === 'capital') { expect(step).toBe(PLATE_TURN_STEP); continue; }
       expect([k.id, step.stepDeg === 90]).toEqual([k.id, gateColliderBoxes(k.id) !== null]);

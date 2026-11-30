@@ -85,8 +85,10 @@ export const STRUCTURE_KINDS: Record<StructureKindId, StructureKind> = Object.fr
  *  the parts' bbox. A saved dock (or a structure on its old pad) could
  *  overlap on restore, so its rows are wiped (`STRUCTURE_KIND_WIPES[30]`;
  *  first keyed 25, moved to 30 in the structure-shapes rechain).
+ *  →31 (structure shapes S7b): TELEPORTER_LARGE becomes the plate chamber,
+ *  2120×2120 → 3347×3638 (`STRUCTURE_KIND_WIPES[31]`).
  *  18, 19, 22 and 24 are the sibling structure-shapes slices' bumps. */
-export const STRUCTURE_KIND_CATALOGUE_VERSION = 30;
+export const STRUCTURE_KIND_CATALOGUE_VERSION = 31;
 // Gates (SHIELD_GATE, SHIELD_AIRLOCK) were APPENDED without a bump: a bump
 // discards every saved structure on the next boot (SectorPersistence's version
 // gate), and appending a kind leaves every existing record — and so every saved

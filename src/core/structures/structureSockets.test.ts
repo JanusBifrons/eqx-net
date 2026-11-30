@@ -14,7 +14,9 @@ import {
 import { GATE_POSTS, AIRLOCK_POSTS } from '../../shared-types/structureKinds/gatePosts.js';
 import { STRUCTURE_CONNECTIONS_PER_LEVEL, STRUCTURE_LEVEL_CAP, effectiveStructureMaxConnections, structureLinksBoundBySockets } from '../leveling/structureLevel.js';
 import { emitterAnchor, gateTypeOf } from './gateGeometry.js';
-import { TELEPORTER_KINDS, isHexPadKind } from '../../shared-types/teleport.js';
+import {
+  FLOWER_TOWER_CENTERS, FLOWER_TOWER_NORMALS, FLOWER_TOWER_SIDE, TELEPORTER_KINDS, isHexPadKind, padHalfExtent,
+} from '../../shared-types/teleport.js';
 import { PART_FACE_SOCKET_KINDS } from '../../shared-types/structureKinds/structureSockets.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
@@ -206,16 +208,15 @@ describe('teleporter chamber sockets (redesign T1)', () => {
     expect(s.ny).toBeCloseTo(e[3]!, 9);
   };
 
-  it('large teleporter: one stud per tower outer face, none on a doorway', () => {
-    const w = 980 / 3;
-    const want = [
-      [-980, -1060, 0, -1], [1060, -980, 1, 0], [1060, -w, 1, 0], [1060, w, 1, 0],
-      [980, 1060, 0, 1], [-1060, 980, -1, 0], [-1060, w, -1, 0], [-1060, -w, -1, 0],
-    ];
+  it('large teleporter (S7b plate chamber): one socket per tower, on its hull along the petal tip, none on a doorway', () => {
     const got = structureSockets('teleporter_large');
-    expect(got.length).toBe(want.length);
-    got.forEach((s, i) => near(s, want[i]!));
-    for (const s of got) if (s.ny !== 0) expect(Math.abs(s.x)).toBeGreaterThanOrEqual(450);
+    expect(got.length).toBe(FLOWER_TOWER_CENTERS.length);
+    got.forEach((s, i) => {
+      const [tx, ty] = FLOWER_TOWER_CENTERS[i]!, [nx, ny] = FLOWER_TOWER_NORMALS[i]!;
+      const k = FLOWER_TOWER_SIDE / 2; // centre + n × half the tower (the hex chamber's rule)
+      near(s, [tx + nx * k, ty + ny * k, nx, ny]);
+      expect(Math.abs(s.y)).toBeLessThan(padHalfExtent('teleporter_large') - 600); // far from the doorway ends
+    });
   });
 
   it('small teleporter and transit pad (S7 hex chamber): one socket on each corner tower, facing out', () => {
