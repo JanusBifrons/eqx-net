@@ -47,6 +47,9 @@ import { getWeaponObject } from '../../core/combat/weapons/index.js';
 import type { WeaponFireContext, WeaponFireSink } from '../../core/combat/weapons/Weapon.js';
 import { clampFireTick, NEVER_FIRED } from '../../core/combat/fireTemporal.js';
 import { canAfford, spendEnergy, resolveSlotEnergyCost } from '../../core/combat/Energy.js';
+import { FIRE_HOLD, type FireHoldCode } from '../../shared-types/fireHold.js';
+import { FireHoldLedger } from './fireHoldLedger.js';
+import { groupBearMask, type BearMaskOut } from './fireBearMask.js';
 import { deriveStatMultipliers } from '../../core/leveling/shipStats.js';
 import {
   SLOT_X_OFF,
@@ -124,10 +127,11 @@ export interface PlayerFireResolverDeps {
    *  only at a LOCKED target. The room always supplies it; absent only in
    *  resolver unit harnesses that test geometry, not the gate. */
   fireAllowed?: (playerId: string, slotId: string | undefined) => boolean;
-  /** Fire control: does this mount's barrel (world origin + world angle) bear on
-   *  its group's lock target? A turret parked at its arc limit never does, so it
-   *  never fires out of its arc (`size`: the mount's, mining reach; a beam or slug also holds on a blocked line, mount `mountIdx`). Absent only in resolver unit harnesses. */
-  mountBearsOnLock?: (playerId: string, mountId: string, mountIdx: number, ox: number, oy: number, angle: number, weaponId: WeaponId, size: WeaponMount['size']) => boolean;
+  /** Fire control: may this mount's barrel (world origin + world angle) fire at
+   *  its group's lock target? `FIRE_HOLD.firing` when it may, else why not. A
+   *  turret parked at its arc limit never may, so it never fires out of its arc
+   *  (`size`: the mount's, mining reach; a beam or slug also holds on a blocked line, mount `mountIdx`). Absent only in resolver unit harnesses. */
+  mountFireHold?: (playerId: string, mountId: string, mountIdx: number, ox: number, oy: number, angle: number, weaponId: WeaponId, size: WeaponMount['size']) => FireHoldCode;
   /** RTS Part B: the AI pilot's line of fire for a `fireHull` shot only (the
    *  room's one `LineOfFireGate`): true holds this barrel's `weaponId`
    *  shot (mount size `size`), from its muzzle (fx, fy) along unit (dx, dy),
@@ -240,6 +244,9 @@ export class PlayerFireResolver implements WeaponFireSink {
   private readonly _lastFireByGroup = new Map<string, Map<string, number>>();
   /** Per-(shooter, mount) fire tick: capital turrets reload one by one. */
   private readonly _lastFireByMount = new Map<string, Map<string, number>>();
+  /** The fire gate's last answer per (shooter, group): fired or why not. */
+  readonly fireHolds = new FireHoldLedger();
+  private readonly _bear: BearMaskOut = { near: FIRE_HOLD.firing };
   /** Quad AA: which barrel of each mount fires next (per shooter). */
   private readonly aaBarrel = new Map<string, Uint8Array>();
   private _shooterId = '';
@@ -336,6 +343,13 @@ export class PlayerFireResolver implements WeaponFireSink {
     client.send('hit_ack', ack);
   }
 
+  /** A gate refused group `groupKey`: record why, reject, spend nothing. */
+  private hold(shooterId: string, groupKey: string, code: FireHoldCode, tick: number, readyTick = 0): false {
+    this.fireHolds.record(shooterId, groupKey, code, tick, readyTick);
+    this.sendAck(false, true);
+    return false;
+  }
+
   private fireCore(
     shooterId: string,
     ship: ShipState,
@@ -356,7 +370,11 @@ export class PlayerFireResolver implements WeaponFireSink {
     // WS-B3 — the FIRING set is the active slot's mounts PLUS every activated
     // latent mount; un-upgraded ⇒ exactly the active slot (byte-identical).
     const slotMounts = d.resolveInstanceFireMounts(ship, slotId);
-    if (slotMounts.length === 0) return false;
+    const groupKey = slotId ?? '';
+    if (slotMounts.length === 0) {
+      this.fireHolds.record(shooterId, groupKey, FIRE_HOLD.noGuns, serverTick);
+      return false;
+    }
 
     // Slot-level cooldown gate. The slot fires as ONE synchronised trigger,
     // so the whole trigger is rejected unless the slot is off cooldown — the
@@ -371,50 +389,21 @@ export class PlayerFireResolver implements WeaponFireSink {
       const c = getWeapon(slotMounts[i]!.weaponId).cooldownTicks;
       if (c > slotCooldown) slotCooldown = c;
     }
-    if (d.fireAllowed && !d.fireAllowed(shooterId, slotId)) {
-      // No lock for this group: refuse without spending its cooldown.
-      this.sendAck(false, true);
-      return false;
-    }
+    // No lock for this group: refuse without spending its cooldown.
+    if (d.fireAllowed && !d.fireAllowed(shooterId, slotId)) return this.hold(shooterId, groupKey, FIRE_HOLD.noLock, serverTick);
     // Fire control: only mounts aimed at their lock fire. None ⇒ refuse, and
     // spend neither cooldown nor energy (the turret is still slewing, or the
     // target is outside every mount's arc).
     let bearMask = -1;
-    if (d.fireAllowed && d.mountBearsOnLock) {
-      const pose = this.livePose(shooterId);
-      const angles = d.playerMountAngles.get(shooterId);
-      const inst = d.resolveInstanceMounts(ship);
-      bearMask = 0;
-      if (pose) {
-        for (let mIdx = 0; mIdx < slotMounts.length && mIdx < 31; mIdx++) {
-          const mount = slotMounts[mIdx]!;
-          let k = mIdx;
-          for (let j = 0; j < inst.length; j++) if (inst[j]!.id === mount.id) { k = j; break; }
-          const a = pose.angle + mount.baseAngle + (angles?.[k] ?? 0);
-          const o = d.mountWorldOrigin(pose.x, pose.y, pose.angle, mount);
-          const ox = o.x, oy = o.y;
-          if (!d.mountBearsOnLock(shooterId, mount.id, k, ox, oy, a, mount.weaponId, mount.size)) continue;
-          // An AI-flown hull's barrel holds while a friendly is on its line
-          // (the AI pilots' one line-of-fire gate); a pilot's never does.
-          if (this._hullShot && d.hullLineBlocked) {
-            const dx = -Math.sin(a), dy = Math.cos(a);
-            const mz = shipShotMuzzle(shipKind, mount);
-            if (d.hullLineBlocked(shooterId, ox + dx * mz, oy + dy * mz, dx, dy, mount.weaponId, pose.vx, pose.vy, mount.size)) continue;
-          }
-          bearMask |= 1 << mIdx;
-        }
-      }
-      if (bearMask === 0) {
-        this.sendAck(false, true);
-        return false;
-      }
+    if (d.fireAllowed && d.mountFireHold) {
+      bearMask = groupBearMask(d, d.mountFireHold, shooterId, ship, shipKind, slotMounts, this.livePose(shooterId), this._hullShot, this._bear);
+      if (bearMask === 0) return this.hold(shooterId, groupKey, this._bear.near, serverTick);
     }
     // Capital turrets fire independently (PR 1d slice 4): each mount on its
     // OWN weapon reload, as soon as it bears on its target, instead of the
     // whole group waiting out one group cooldown. A multi-barrel turret is
     // still one mount, so its barrels still fire together.
     const perMount = bearMask !== -1 && hasTurretFireControl(shipKind);
-    const groupKey = slotId ?? '';
     let groupTicks = this._lastFireByGroup.get(shooterId);
     let mountTicks = this._lastFireByMount.get(shooterId);
     // The scalar is deleted on leave/death/transit — drop the stale maps.
@@ -430,38 +419,34 @@ export class PlayerFireResolver implements WeaponFireSink {
       const fallback = mountTicks && mountTicks.size > 0 ? NEVER_FIRED : (d.lastFireClientTick.get(shooterId) ?? NEVER_FIRED);
       let fired = 0;
       let bearing = 0;
+      let ready = Infinity; // the soonest bearing mount's ready tick (claim clock)
       for (let mIdx = 0; mIdx < slotMounts.length && mIdx < 31; mIdx++) {
         if ((bearMask & (1 << mIdx)) === 0) continue;
         bearing++;
         const mount = slotMounts[mIdx]!;
         const last = mountTicks?.get(mount.id) ?? fallback;
-        if (tick - last < getWeapon(mount.weaponId).cooldownTicks) bearMask &= ~(1 << mIdx);
-        else fired++;
+        const cd = getWeapon(mount.weaponId).cooldownTicks;
+        if (tick - last < cd) {
+          bearMask &= ~(1 << mIdx);
+          if (last + cd < ready) ready = last + cd;
+        } else fired++;
       }
-      if (bearing === 0 || fired === 0) {
-        this.sendAck(false, true);
-        return false;
-      }
+      if (bearing === 0 || fired === 0) return this.hold(shooterId, groupKey, FIRE_HOLD.reloading, serverTick, serverTick + ready - tick);
       // A partial salvo pays its share of the group's energy cost.
       slotEnergyCost = (slotEnergyCost * fired) / Math.min(slotMounts.length, 31);
     } else {
       const lastFireCt = groupTicks && groupTicks.size > 0
         ? (groupTicks.get(groupKey) ?? NEVER_FIRED)
         : (d.lastFireClientTick.get(shooterId) ?? NEVER_FIRED);
-      if (tick - lastFireCt < slotCooldown) {
-        this.sendAck(false, true);
-        return false;
-      }
+      if (tick - lastFireCt < slotCooldown) return this.hold(shooterId, groupKey, FIRE_HOLD.reloading, serverTick, serverTick + lastFireCt + slotCooldown - tick);
     }
 
     // Energy gate (weapons/energy/AI overhaul §3.1). The slot trigger drains
     // its cost ONCE (not per mount). Reject — WITHOUT consuming the cooldown,
     // so a depleted ship keeps trying and fires the instant it can afford —
     // when the pool is short. Drain atomically on a successful gate.
-    if (!canAfford(ship.energy, slotEnergyCost)) {
-      this.sendAck(false, true);
-      return false;
-    }
+    if (!canAfford(ship.energy, slotEnergyCost)) return this.hold(shooterId, groupKey, FIRE_HOLD.noEnergy, serverTick);
+    this.fireHolds.record(shooterId, groupKey, FIRE_HOLD.firing, serverTick);
     if (!groupTicks) {
       groupTicks = new Map(); // once per shooter, not per fire
       this._lastFireByGroup.set(shooterId, groupTicks);

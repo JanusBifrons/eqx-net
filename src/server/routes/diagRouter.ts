@@ -116,6 +116,8 @@ const BUCKETS: Record<string, string> = {
   fire: 'combat',
   fireRejected: 'combat',
   fire_received: 'combat',
+  // Ship intent S0: why an AI-flown ship's weapon group holds fire, on change.
+  fire_hold: 'combat',
   // Missile lifecycle diagnostics (2026-05-27 — missile-frigate smoke).
   // `missile_spawned` carries the lock-at-launch result (lockedTargetId
   // null vs hostileCandidateCount distinguishes "no candidates in range"

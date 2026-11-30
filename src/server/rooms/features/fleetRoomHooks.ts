@@ -24,6 +24,8 @@ import { hullExtent } from '../join/joinConstants.js';
 import type { ShipState } from '../schema/SectorState.js';
 import type { WingmanPilots } from './wingmanPilots.js';
 import type { LockSubsystem } from '../LockSubsystem.js';
+import type { FireHoldLedger } from '../fireHoldLedger.js';
+import { FireHoldTrace } from '../../fleet/fireHoldTrace.js';
 
 /** RTS fleet commands per session per tick (all five kinds together). The
  *  client sends one per click / key / panel button; a flood beyond this is
@@ -47,6 +49,8 @@ export interface FleetRoomHooksHost {
   wingmen(): Pick<WingmanPilots, 'hostileActorOf'>;
   /** The AI pilots' lock subsystem (keyed by shipInstanceId): the status carries each hull's locks. */
   wingmanLocks(): Pick<LockSubsystem, 'wireFor'>;
+  /** The fire gate's last answer per (ship, group): the `fire_hold` trace. */
+  fireHolds(): Pick<FireHoldLedger, 'of'>;
   getActiveShip(playerId: string): ShipState | undefined;
   swarmRegistry: Pick<SwarmEntityRegistry, 'get'>;
   displaceActiveHullToLingering(playerId: string): void;
@@ -76,6 +80,13 @@ export class FleetRoomHooks {
     if (pid !== undefined) this.fleetStatus.sendTo(sessionId, pid);
   };
 
+  /** Ship intent S0: logs why each AI-flown ship's groups hold fire. */
+  private readonly fireHoldTrace = new FireHoldTrace({
+    fireHold: (shipId, groupId) => this.h.fireHolds().of(shipId, groupId),
+    serverTick: () => this.h.serverTick(),
+    log: serverLogEvent,
+  });
+
   /** Build the `fleet_status` stream (called from `onCreate`, beside the
    *  selection-stats subsystem whose timer it rides). */
   createFleetStatus(): void {
@@ -96,6 +107,7 @@ export class FleetRoomHooks {
         return max > 0 ? (s.shield / max) * 100 : null;
       },
       lockGroups: (id) => this.h.wingmanLocks().wireFor(id),
+      traceFireHolds: (id) => this.fireHoldTrace.note(id, this.h.wingmanLocks().wireFor(id)),
       send: (sessionId, msg) => {
         const client = this.h.clients().find((c) => c.sessionId === sessionId);
         try { client?.send('fleet_status', msg); } catch { /* closing */ }
