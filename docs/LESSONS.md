@@ -3525,3 +3525,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** three gaps in "what keeps a sector warm": a hop's cold far end was never built; the inbound registry keeps one entry per squad, so two members bound for different sectors overwrote each other; and the spooling bot's own source room counted as empty.
 - **Fix:** a hop builds its far end at spool start (`spawnRoom`), and `IncomingBanners.forEachInboundSector` visits both ends of every bot hop in flight (`squadHopCold.test.ts`).
 - **Rule:** before a sector may go cold, list every thing physically in it or on its way, including entities mid-spool; a director's "inbound" view is not the whole list.
+
+## 2026-11-30 — `vi.mock` does nothing in integration tests
+- **Symptom:** a mock-based integration test (teleporter roles R5) passed alone and failed beside other files.
+- **Cause:** the integration config runs `isolate: false` (one shared module graph for every file), so a `vi.mock` in one file never replaces a module another file already loaded.
+- **Rule:** in `tests/integration/` inject slowness or failure through the game's own seams (take a room off `getSectorRooms()` and put it back on a `gameClock.after` delay), never module mocks. In unit tests, `getSectorRooms().clear()` also wipes the broker singleton's listeners: remove rooms one by one.
