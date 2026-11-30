@@ -14,6 +14,8 @@ import { GATE_SPAN_THICKNESS } from '../../../core/structures/gateGeometry.js';
 import type { ForceFieldSubsystem } from '../ForceFieldSubsystem.js';
 import type { TeleportTolls } from './teleportTolls.js';
 import { getTeleportBroker, type RiderBatch, type TeleportRoom } from '../../teleport/TeleportBroker.js';
+import { pushNotifier } from '../../push/PushNotifier.js';
+import { UNPAIRED_BY_REACH_TEXT } from '../../structures/teleportReachRestore.js';
 import type { MapSchema } from '@colyseus/schema';
 import type { ShipState } from '../schema/SectorState.js';
 import type { ShipPhysicsState } from '../../../core/physics/World.js';
@@ -576,4 +578,12 @@ export function holdAlienGatesSealed(reg: StructureRegistry, tp: TeleporterSubsy
     if (!isAlienGateKind(rec.kind) || rec.tpInitiator === true) continue;
     tp.setPhase(rec, sealed ? TP_PHASE.SEALED : TP_PHASE.IDLE, 0);
   }
+}
+
+/** Teleporter roles R3 — tell `owner` a saved pair was dropped: the HUD notice
+ *  if they are in any live room, else a push to their offline devices (the
+ *  break-in pattern: online notice, offline push). */
+export function notifyUnpairedByReach(owner: string): void {
+  const sent = getTeleportBroker().sendToPlayer(owner, 'notice', { type: 'notice', text: UNPAIRED_BY_REACH_TEXT });
+  if (!sent) pushNotifier.notifyTrade(owner, 'Teleporter unpaired', UNPAIRED_BY_REACH_TEXT, 'teleporter-unpaired');
 }
