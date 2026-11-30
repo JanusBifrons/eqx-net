@@ -191,6 +191,7 @@ instant. A room with any connected client refuses to sleep (a pending-join
 hull is not in `playerCount()` yet and activates in `update()`); `onJoin`
 wakes the room before the join handshake. The sector snapshot is saved on
 the way down, because the tick-counted save does not run while asleep.
+A teleporter jump between sectors holds both ends awake and warm for its whole cycle, from arming to the doors reopening (`TeleporterSubsystem.holdsSectorAwake` in `canSleep` and the cold check's `teleporting` dep; [teleporters](../features/teleporters.md#the-jump-cycle)).
 A `sector_sleep` event (`/dev/events?tag=sector_sleep`) reports each switch
 with the asleep count.
 

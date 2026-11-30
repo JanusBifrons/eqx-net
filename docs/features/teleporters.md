@@ -4,11 +4,11 @@ Plan `soft-leaping-truffle` v4. T1 (this page's first section) is the structure,
 
 ## What a teleporter is
 
-A **Teleporter** is a walled chamber (teleporter redesign, the "Through-pass" look): a square floor deck with a tower at each corner, solid side walls, and a doorway at each end closed by a pair of sliding blast doors. Ships fly in and out through the doorways only.
-- **Small:** 800 × 800 u, pad (floor) radius 320, four towers, doorways 320 wide. It fits a squad of small ships plus one medium or large hull squeezed in.
-- **Large:** 2120 × 2120 u, pad radius 900, eight towers (the corners plus two along each side wall), doorways 900 wide. It is sized for capital ships to come.
+A **Teleporter** is a walled chamber: a floor deck ringed by towers and solid walls, with a doorway at each end closed by sliding blast doors. Ships fly in and out through the doorways only. The two sizes do different jobs:
+- **Small (Teleporter):** a one-hex chamber: floor inradius 439 u, walls out to the 519 u keep line, six corner towers, a 320 u doorway in each flat side. It fits a squad of small ships plus one medium or large hull squeezed in. **It links only within its own sector.**
+- **Large (Large Teleporter):** the same chamber grown over a whole deck plate, filling its petals: walls about 1 819 u out along the doorway axis, eight towers at the petal tips, a 430 u doorway at the end of each door petal. It is sized for capital ships. **It links only to another sector.**
 
-A doorway is half the floor's side (`padDoorwayHalf`), so each open door leaf slides wholly into the wall beside it. The doors stand open between jumps. The Transit Pad ([warp-to](warp-to.md#transit-pads-rare)) is the same 800 chamber. Both sizes are player-buildable from a packed item (`pack_teleporter` on a Fabricator, `pack_teleporter_large` on an Assembly Plant) and appear under **Build ▸ Transport**.
+Each kind's doorway width is on its pad spec (`doorHalf`, `PAD_SPECS`); open, each door leaf slides into the wall beside it. The doors stand open between jumps. The Transit Pad ([warp-to](warp-to.md#transit-pads-rare)) is the same one-hex chamber. Both sizes are player-buildable from a packed item (`pack_teleporter` on a Fabricator, `pack_teleporter_large` on an Assembly Plant) and appear under **Build ▸ Transport**.
 
 ## Pairing
 
@@ -40,13 +40,15 @@ Both pads run it together, like train doors closing:
 
 | Phase | Length | What happens |
 |---|---|---|
-| Armed | 5 s | Everyone on either pad is warned |
+| Armed | 5 s | Everyone on either pad is warned. A jump to another sector stays armed until the far sector is loaded and awake (below) |
 | Doors closing | until shut | Both doorways' blast doors slide shut; a gentle push moves anyone straddling a doorway fully in or out |
 | Sealed | 3 s | The doors are shut and the pad charges up |
 | Swap | — | Both pads trade contents |
 | Open | 2 s | The doors slide open again |
 
 **Doors follow power,** like the gatehouse doors: at full power a door takes `DOOR_TRAVEL_S` (3 s) to cross; on a weak grid it moves slower, and a moving door draws full power. Closing ends only when BOTH pads' doors are fully shut, so the swap waits on the slower end. If a pad loses all power mid-close, the jump is cancelled and both pads reopen (no swap, no charge spent). A free pad with no grid (the Transit Pad) always runs at full speed. The Ancients' gate has no doors: its closing phase is timed and its inner ring seals instead ([alien-gates](alien-gates.md)).
+
+**Locking on (jumps between sectors).** Pressing Fire on a Large Teleporter also starts loading the far sector and wakes it if it is asleep, and both sectors stay awake until the jump ends. The pad charges for at least the normal 5 s (`TP_GALAXY_MIN_CHARGE_MS`, game time). If the far sector is still not ready by then, the panel says **Locking on to <sector>…** and the pad keeps waiting. Today loading takes a fraction of a second, so the full cycle stays about 11 s; a slower load in future just stretches the wait. If the far sector never comes up within about 60 s (`TP_GALAXY_LOCK_CAP_MS`), the jump is called off: nothing moves, the charge is kept, and the owner and the pilots on the pad get a notice. A toll already paid stays paid.
 
 The inspector shows the phase. Room state carries it (`tpPhase`), so a late joiner sees a jump in progress.
 
