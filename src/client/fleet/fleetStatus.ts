@@ -11,7 +11,7 @@
  * (`selection.ids`) live in Zustand (#2). No positions here either.
  */
 import { useEffect, useState } from 'react';
-import type { FleetActivity, FleetGroupWire, FleetMode, FleetStance } from '@shared-types/messages/fleetStatusMessages';
+import type { FleetActivity, FleetGroupWire, FleetMode, FleetStance, FleetTargetLostWire } from '@shared-types/messages/fleetStatusMessages';
 
 export type FleetOrderKind = 'move' | 'attack' | 'stop' | 'salvage';
 
@@ -45,6 +45,8 @@ export interface FleetStatusRow {
   groups?: readonly FleetGroupWire[];
   /** Game-clock ms the `groups` arrived. */
   groupsAtMs?: number;
+  /** Its Target is gone (ship intent S3): last-seen point, age as sent. */
+  targetLost?: FleetTargetLostWire;
 }
 
 /** One fire-control lock of a fleet ship (the wire's `FleetLockWire`). */
@@ -100,6 +102,7 @@ export function applyFleetStatus(updates: readonly FleetStatusUpdate[], opts?: {
       ...(u.escortId !== undefined ? { escortId: u.escortId } : {}),
       ...(u.locks !== undefined ? { locks: u.locks } : {}),
       ...(u.groups !== undefined ? { groups: u.groups, groupsAtMs: u.groupsAtMs ?? 0 } : {}),
+      ...(u.targetLost !== undefined ? { targetLost: u.targetLost } : {}),
     });
     changed = true;
   }
@@ -120,8 +123,15 @@ function sameRow(a: FleetStatusRow, b: FleetStatusRow): boolean {
     a.escortId === b.escortId &&
     sameRoute(a.route, b.route) &&
     sameLocks(a.locks, b.locks) &&
-    sameGroups(a.groups, b.groups)
+    sameGroups(a.groups, b.groups) &&
+    sameLost(a.targetLost, b.targetLost)
   );
+}
+
+/** Same gone-Target mark (the point only: its age ticks every send). */
+function sameLost(a: FleetTargetLostWire | undefined, b: FleetTargetLostWire | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.x === b.x && a.y === b.y;
 }
 
 /** Same groups in the same state: ids, hold reason, whether a lock / reload

@@ -23,13 +23,14 @@
  * Off the physics tick (a UI timer), so the per-send tuple allocation is
  * tolerated: it is bounded by the owner's fleet and runs at 2 Hz.
  */
-import type { FleetCommandSubsystem, FleetShipStatus } from './FleetCommandSubsystem.js';
+import type { FleetCommandSubsystem, FleetShipOrders, FleetShipStatus } from './FleetCommandSubsystem.js';
 import { fleetGroupsSlot, type FleetGroupsSlotDeps } from './fleetGroupsSlot.js';
 import {
   FLEET_STATUS_ACTIVITIES,
   FLEET_STATUS_MODES,
   FLEET_STATUS_ORDERS,
   FLEET_STATUS_STANCES,
+  FLEET_TARGET_LOST_FADE_SECS,
   fleetLocksSlot,
   type FleetLockGroupsView,
   type FleetStatusMessage,
@@ -60,7 +61,13 @@ export interface FleetStatusStreamDeps {
   /** Ship intent S2b: per-group lock time / fire hold / reload (slot 15).
    *  Absent ⇒ slot 15 not sent. Groups come from `lockGroups`. */
   groupIntent?: FleetGroupsSlotDeps;
+  /** Ship intent S3: the server tick, to age a gone Target's mark (slot 16).
+   *  Absent ⇒ slot 16 not sent. */
+  serverTick?(): number;
 }
+
+/** Server ticks per second (the fixed 60 Hz step). */
+const TICKS_PER_SEC = 60;
 
 export class FleetStatusStream {
   private fires = 0;
@@ -139,11 +146,23 @@ export class FleetStatusStream {
     const lockGroups = this.deps.lockGroups?.(r.id);
     const locks = fleetLocksSlot(lockGroups, (id) => this.wire(ownerId, id)!);
     const groups = this.deps.groupIntent === undefined ? null : fleetGroupsSlot(r.id, lockGroups, this.deps.groupIntent);
+    // Index 16: the Target is gone (ship intent S3), for its fade window.
+    const lost = orders === null ? null : this.targetLostSlot(orders);
     if (shield !== null) t.push(Math.max(0, Math.min(100, Math.round(shield))));
-    else if (locks !== null || groups !== null) t.push(null);
+    else if (locks !== null || groups !== null || lost !== null) t.push(null);
     if (locks !== null) t.push(locks);
-    else if (groups !== null) t.push(null);
+    else if (groups !== null || lost !== null) t.push(null);
     if (groups !== null) t.push(groups);
+    else if (lost !== null) t.push(null);
+    if (lost !== null) t.push(lost);
     return t;
+  }
+
+  /** Slot 16 while a gone Target's mark is inside its fade window, else null. */
+  private targetLostSlot(o: FleetShipOrders): [number, number, number] | null {
+    if (o.targetLostTick < 0 || this.deps.serverTick === undefined) return null;
+    const age = (this.deps.serverTick() - o.targetLostTick) / TICKS_PER_SEC;
+    if (age < 0 || age >= FLEET_TARGET_LOST_FADE_SECS) return null;
+    return [Math.round(o.targetLostX), Math.round(o.targetLostY), Math.round(age * 100) / 100];
   }
 }

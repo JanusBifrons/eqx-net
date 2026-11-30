@@ -46,6 +46,15 @@ export interface FleetShipOrders {
   order: FleetOrder | null;
   /** The Target: the ship it attacks (any id the room resolves), or null. */
   target: string | null;
+  /** Where the Target was last seen (ship intent S3), for the "target gone"
+   *  mark; NaN until it has been seen. */
+  targetSeenX: number;
+  targetSeenY: number;
+  /** Where the Target vanished and the server tick it did (-1: none). Feeds
+   *  fleet_status slot 16 for `FLEET_TARGET_LOST_FADE_SECS`. */
+  targetLostX: number;
+  targetLostY: number;
+  targetLostTick: number;
   /** Defend / Hunt post; null ⇒ where the hull is now. */
   guardPostX: number | null;
   guardPostY: number | null;
@@ -72,6 +81,11 @@ export function makeFleetShipOrders(passRadius: number, x: number, y: number): F
     stance: 'defensive',
     order: null,
     target: null,
+    targetSeenX: Number.NaN,
+    targetSeenY: 0,
+    targetLostX: 0,
+    targetLostY: 0,
+    targetLostTick: -1,
     guardPostX: x,
     guardPostY: y,
     retreatPointX: null,
@@ -175,6 +189,33 @@ export function stepFleetPatrol(o: FleetShipOrders, x: number, y: number): numbe
 /** The ship it was told to attack (its Target), or null. */
 export function fleetOrderTarget(o: FleetShipOrders): string | null {
   return o.target;
+}
+
+/** Give the ship a new Target, or none (Clear): no "target gone" mark for
+ *  the old one, and none for the new one until it has been seen. */
+export function setFleetTarget(o: FleetShipOrders, id: string | null): void {
+  if (o.target === id) return;
+  o.target = id;
+  o.targetSeenX = Number.NaN;
+  o.targetLostTick = -1;
+}
+
+/** The Target is alive at (x, y) this tick (ship intent S3). */
+export function noteTargetSeen(o: FleetShipOrders, x: number, y: number): void {
+  o.targetSeenX = x;
+  o.targetSeenY = y;
+}
+
+/** The Target is gone (dead or left the sector): drop it and keep where it
+ *  was last seen and when, for the owner's fading "target gone" mark. A
+ *  Clear is not this: it drops the Target without a mark. */
+export function noteTargetLost(o: FleetShipOrders, tick: number): void {
+  o.target = null;
+  if (Number.isNaN(o.targetSeenX)) return; // never seen: no place to mark
+  o.targetLostX = o.targetSeenX;
+  o.targetLostY = o.targetSeenY;
+  o.targetLostTick = tick;
+  o.targetSeenX = Number.NaN;
 }
 
 /** A ship this record names changed key (playerId <-> shipInstanceId): an

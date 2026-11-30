@@ -114,6 +114,7 @@ export class FleetRoomHooks {
         fireHold: (shipId, groupId) => this.h.fireHolds().of(shipId, groupId),
         serverTick: () => this.h.serverTick(),
       },
+      serverTick: () => this.h.serverTick(),
       send: (sessionId, msg) => {
         const client = this.h.clients().find((c) => c.sessionId === sessionId);
         try { client?.send('fleet_status', msg); } catch { /* closing */ }

@@ -3,9 +3,10 @@ import type { FleetOverlayShip, RenderMirror } from '@core/contracts/IRenderer';
 import type { BoxRect, HoldArmed } from './input/commandPointerRouter.js';
 import type { FleetPickState } from './input/fleetPick.js';
 import { traceRoute, routeDots } from './routeLine.js';
+import { arcSubpath } from './arcSubpath.js';
 import { MOVE_ORDER_COLOUR } from './orderMarkerColours.js';
 import { drawTargetLine, targetLineWanted } from './selectionTargetLine.js';
-import { anyFleetLocks, drawFleetLockMarks, type LockMarkCounts } from './fleetLockMarks.js';
+import { anyTargetLines, drawFleetTargetLines, FleetTargetMarks, type TargetLineCounts } from './fleetTargetLines.js';
 
 /**
  * Command-view fleet overlay (RTS stream slice 13a).
@@ -15,13 +16,14 @@ import { anyFleetLocks, drawFleetLockMarks, type LockMarkCounts } from './fleetL
  *  - the drag-selection box (screen px),
  *  - a short-lived flash at the latest order point,
  *  - an expanding ring at a touch held long enough to draw a box (slice 12),
- *  - order lines for SELECTED ships (slice 15a): to the move destination, to
- *    the attack target's current pose, to the escorted ship, and the patrol
+ *  - order lines for SELECTED ships (slice 15a): the Course (green, 2 px, a
+ *    ring at the move destination), to the escorted ship, and the patrol
  *    route loop; capped at {@link MAX_ORDER_SEGMENTS} per frame,
  *  - the dashed target preview from the selection to a focus outside it
  *    (selection HUD S7, `selectionTargetLine.ts`),
- *  - Command view only: a thin own-fleet line from EVERY fleet ship to what
- *    it is locking (dashed) or has locked (solid) (`fleetLockMarks.ts`).
+ *  - Command view only: each SELECTED ship's Target line (red; solid with an
+ *    arrowhead while firing, dashed until then, a fading amber cross when
+ *    the Target is gone) (`fleetTargetLines.ts`, ship intent S3).
  * Nothing is created per ship. Hidden when there is nothing to draw.
  * Selected ships themselves are marked by `SelectionBracket` (RTS Part A:
  * one selection, one marker style); this overlay draws no ship marker.
@@ -39,8 +41,9 @@ const HOLD_RING_R0 = 18;
 const HOLD_RING_GROW = 14;
 const HOLD_COLOR = 0x7dff9a;
 const ORDER_LINE_COLOR = MOVE_ORDER_COLOUR;
-const ATTACK_LINE_COLOR = 0xff5a4a;
-const DEST_DOT_PX = 3;
+/** Course line and destination ring (ship intent S3). */
+export const COURSE_LINE_WIDTH = 2;
+export const DEST_RING_PX = 6;
 /** Draw-cost guard: order segments (lines + dest dots) per frame. */
 export const MAX_ORDER_SEGMENTS = 256;
 
@@ -108,6 +111,17 @@ function drawNumber(g: Graphics, n: number, x: number, y: number): void {
   }
 }
 
+const COURSE_STROKE = { width: COURSE_LINE_WIDTH, color: ORDER_LINE_COLOR, alpha: 0.9 };
+
+/** The focus is already every selected ship's Target: the preview adds nothing. */
+function focusIsEveryTarget(
+  selected: ReadonlySet<string>, focusId: string | null, orders: ReadonlyMap<string, FleetOverlayShip> | null,
+): boolean {
+  if (focusId === null || orders === null || selected.size === 0) return false;
+  for (const id of selected) if (orders.get(id)?.targetId !== focusId) return false;
+  return true;
+}
+
 export type ProjectFn =(pixiWorldX: number, pixiWorldY: number, out: { x: number; y: number }) => void;
 
 export class FleetOverlay {
@@ -124,8 +138,9 @@ export class FleetOverlay {
   lastPickPoints = 0;
   /** Target preview dots drawn in the last update (test/diag hook). */
   lastTargetDots = 0;
-  /** Fleet lock marks drawn in the last update (test/diag hook). */
-  readonly lastLockMarks: LockMarkCounts = { lockedLines: 0, acquiringLines: 0, segments: 0 };
+  /** Target lines drawn in the last update (test/diag hook). */
+  readonly lastTargetLines: TargetLineCounts = { firingLines: 0, waitingLines: 0, lostMarks: 0, segments: 0 };
+  private readonly _lostMarks = new FleetTargetMarks();
 
   constructor(parent: Container) {
     this.gfx = new Graphics();
@@ -148,8 +163,8 @@ export class FleetOverlay {
     pick: FleetPickState | null = null,
     /** The selection focus (S7 target preview), or null. */
     focusId: string | null = null,
-    /** Command view is on: draw the fleet lock marks (Fly view never does). */
-    lockMarks = false,
+    /** Command view is on: draw the Target lines (Fly view never does). */
+    commandView = false,
   ): void {
     const g = this.gfx;
     const flashAge = flash.t0 < 0 ? Infinity : nowMs - flash.t0;
@@ -158,14 +173,16 @@ export class FleetOverlay {
     const routeCount = pick !== null && pick.kind === 'patrol' ? pick.count : 0;
     this.lastPickPoints = routeCount;
     const hasOrders = orders !== null && orders.size > 0 && selected.size > 0;
-    const targetLine = targetLineWanted(selected, focusId, mirror.localGroups);
+    const targetLine = targetLineWanted(selected, focusId, mirror.localGroups) && !focusIsEveryTarget(selected, focusId, orders);
     this.lastTargetDots = 0;
-    const marks = this.lastLockMarks;
-    marks.lockedLines = 0;
-    marks.acquiringLines = 0;
-    marks.segments = 0;
-    const wantLocks = lockMarks && anyFleetLocks(orders);
-    if (!wantLocks && !hasOrders && !targetLine && box === null && !flashLive && hold === null && routeCount === 0) {
+    const lines = this.lastTargetLines;
+    lines.firingLines = 0;
+    lines.waitingLines = 0;
+    lines.lostMarks = 0;
+    lines.segments = 0;
+    this._lostMarks.note(orders, nowMs);
+    const wantTargets = commandView && anyTargetLines(selected, orders, this._lostMarks);
+    if (!wantTargets && !hasOrders && !targetLine && box === null && !flashLive && hold === null && routeCount === 0) {
       if (g.visible) {
         g.clear();
         g.visible = false;
@@ -177,13 +194,10 @@ export class FleetOverlay {
     g.visible = true;
     const s = this._scratch;
 
-    // Under the order lines, so a selected ship's order reads on top.
-    if (wantLocks) drawFleetLockMarks(g, mirror, orders!, resolveEntityPos, project, marks);
     this._segments = 0;
-    if (hasOrders) {
-      // Two passes, one stroke each: friendly lines, then attack lines.
-      this.drawOrders(g, mirror, selected, orders, project, false);
-      this.drawOrders(g, mirror, selected, orders, project, true);
+    if (hasOrders) this.drawOrders(g, mirror, selected, orders, project);
+    if (wantTargets) {
+      drawFleetTargetLines(g, mirror, selected, orders!, this._lostMarks, nowMs, resolveEntityPos, project, lines);
     }
     this.lastOrderSegments = this._segments;
     if (targetLine) this.lastTargetDots = drawTargetLine(g, mirror, selected, focusId!, resolveEntityPos, project, s);
@@ -241,7 +255,6 @@ export class FleetOverlay {
     selected: ReadonlySet<string>,
     orders: ReadonlyMap<string, FleetOverlayShip>,
     project: ProjectFn,
-    attack: boolean,
   ): void {
     const from = this._from;
     const to = this._scratch;
@@ -253,17 +266,17 @@ export class FleetOverlay {
       if (o === undefined) continue;
       if (!resolveEntityPos(mirror, id, pos)) continue;
       project(pos.x, -pos.y, from);
-      if (attack) {
-        if (o.targetId === undefined || !resolveEntityPos(mirror, o.targetId, pos)) continue;
-        project(pos.x, -pos.y, to);
-        g.moveTo(from.x, from.y).lineTo(to.x, to.y);
-        this._segments++;
-        continue;
-      }
       if (o.destX !== undefined && o.destY !== undefined) {
         project(o.destX, -o.destY, to);
-        g.moveTo(from.x, from.y).lineTo(to.x, to.y);
-        g.circle(to.x, to.y, DEST_DOT_PX);
+        // Stop at the ring's edge; the ring is its own subpath (arcSubpath).
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const len = Math.hypot(dx, dy);
+        if (len > DEST_RING_PX + 1) {
+          const k = (len - DEST_RING_PX) / len;
+          g.moveTo(from.x, from.y).lineTo(from.x + dx * k, from.y + dy * k);
+        }
+        arcSubpath(g, to.x, to.y, DEST_RING_PX, 0, Math.PI * 2);
         this._segments += 2;
       }
       if (o.escortId !== undefined && this._segments < MAX_ORDER_SEGMENTS && resolveEntityPos(mirror, o.escortId, pos)) {
@@ -286,7 +299,7 @@ export class FleetOverlay {
       }
     }
     if (this._segments > start) {
-      g.stroke({ width: 1, color: attack ? ATTACK_LINE_COLOR : ORDER_LINE_COLOR, alpha: 0.55 });
+      g.stroke(COURSE_STROKE);
     }
   }
 

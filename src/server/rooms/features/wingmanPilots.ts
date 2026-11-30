@@ -17,7 +17,7 @@ import { PLAYERS_SIDE } from '../../../shared-types/allegiances.js';
 import { SWARM_KIND_DRONE } from '../../../shared-types/swarmWireFormat.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF, SLOT_VX_OFF, SLOT_VY_OFF, SLOT_ANGLE_OFF, SLOT_ANGVEL_OFF } from '../../../shared-types/sabLayout.js';
 import { pilotKindFor, type FleetCommandSubsystem, type FleetPose, type FleetShipOrders } from '../../fleet/FleetCommandSubsystem.js';
-import { clearFleetOrder, defendAt, stepFleetPatrol } from '../../fleet/fleetShipOrders.js';
+import { clearFleetOrder, defendAt, noteTargetLost, noteTargetSeen, stepFleetPatrol } from '../../fleet/fleetShipOrders.js';
 import { followSquadLeader } from '../../fleet/squadFollowSlot.js';
 import type { SwarmEntityRecord, SwarmEntityRegistry } from '../../net/SwarmEntityRegistry.js';
 import type { TransitOrchestrator } from '../../transit/TransitOrchestrator.js';
@@ -499,8 +499,9 @@ export class WingmanPilots {
       const hb = this.h.aiController().getBehaviour(sid);
       let ordered: string | null = null;
       if (w.target !== null) {
-        if (this.entityPoseInto(w.target, this.wingmanTargetPose)) ordered = w.target;
-        else { w.target = null; this.h.fleetStatusSoonFor(fleet.ownerAt(i)); }
+        const tp = this.wingmanTargetPose;
+        if (this.entityPoseInto(w.target, tp)) { ordered = w.target; noteTargetSeen(w, tp.x, tp.y); }
+        else { noteTargetLost(w, this.h.serverTick()); this.h.fleetStatusSoonFor(fleet.ownerAt(i)); }
       }
       if (o !== null && o.kind === 'salvage') { // travel, lineage, finish (`wingmanSalvageOrder.ts`)
         const st = this.salvageOrder.step(sid, ship.kind, w, hb, pose.x, pose.y, this.hold);

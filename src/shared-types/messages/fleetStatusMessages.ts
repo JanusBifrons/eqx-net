@@ -112,6 +112,18 @@ const FleetGroupTupleSchema = z.tuple([
   z.number().finite().min(0).max(3600).nullable(),
 ]);
 
+/** Ship intent S3: how long a gone Target's mark (slot 16) lasts: the
+ *  server sends it this long after the Target vanished, the client fades the
+ *  line out over it and draws a cross where it was last seen. Game seconds. */
+export const FLEET_TARGET_LOST_FADE_SECS = 2;
+
+/** Slot 16: [x, y, ageSecs] where the Target was last seen and how long ago it vanished. */
+const FleetTargetLostSchema = z.tuple([
+  z.number().finite(),
+  z.number().finite(),
+  z.number().finite().min(0).max(FLEET_TARGET_LOST_FADE_SECS),
+]);
+
 /**
  * One ship. Order:
  *  0 id, 1 mode idx, 2 stance idx, 3 activity idx, 4 targetId|null,
@@ -125,7 +137,10 @@ const FleetGroupTupleSchema = z.tuple([
  *  locks; Command view draws a line to each, `FleetOverlay`), 15 groups:
  *  [groupId, lockSecsLeft|null, holdCode|null, readySecs|null][] | null
  *  (ship intent S2b: per weapon group, seconds to its lock, why it holds fire
- *  as a `FIRE_HOLD_REASONS` index (null = not trying), seconds to reloaded).
+ *  as a `FIRE_HOLD_REASONS` index (null = not trying), seconds to reloaded),
+ *  16 targetLost: [x, y, ageSecs] | null (ship intent S3: its Target is gone,
+ *  dead or left, last seen at x, y, ageSecs ago; sent for
+ *  `FLEET_TARGET_LOST_FADE_SECS` after, so the owner sees why the line ended).
  *
  * RTS Part A (owner decision): hull % comes from room-state
  * `ShipState.health` (synced for every ship, copied onto the mirror by
@@ -151,6 +166,7 @@ const FleetStatusTupleSchema = z.tuple([
   z.number().int().min(0).max(100).nullable().optional(),
   z.array(FleetLockTupleSchema).max(FLEET_STATUS_MAX_LOCKS).nullable().optional(),
   z.array(FleetGroupTupleSchema).max(FLEET_STATUS_MAX_GROUPS).nullable().optional(),
+  FleetTargetLostSchema.nullable().optional(),
 ]);
 
 export const FleetStatusMessageSchema = z
@@ -230,6 +246,15 @@ export interface FleetStatusRowWire {
   locks?: FleetLockWire[];
   /** Per weapon group: lock time left, fire-hold reason, reload left (absent: none, or an older sender). */
   groups?: FleetGroupWire[];
+  /** Its Target is gone: where it was last seen and how long ago (game seconds, as SENT). */
+  targetLost?: FleetTargetLostWire;
+}
+
+/** A decoded "target gone" mark (slot 16). */
+export interface FleetTargetLostWire {
+  x: number;
+  y: number;
+  ageSecs: number;
 }
 
 /** A decoded weapon group's intent (slot 15). Seconds are as SENT; count down with `fleetGroupSecsNow`. */
@@ -270,27 +295,29 @@ export function encodeFleetStatusRow(r: FleetStatusRowWire): FleetStatusTuple {
     r.escortId ?? null,
     route,
   ];
-  const more = r.locks !== undefined || r.groups !== undefined;
+  const lost = r.targetLost;
+  const more = r.locks !== undefined || r.groups !== undefined || lost !== undefined;
   if (r.shieldPct !== undefined || more) t.push(r.shieldPct ?? null);
   if (r.locks !== undefined) {
     const l: [string, number][] = [];
     for (const k of r.locks) l.push([k.targetId, k.locked ? FLEET_LOCK_STAGE_LOCKED : 1]);
     t.push(l);
-  } else if (r.groups !== undefined) t.push(null);
+  } else if (r.groups !== undefined || lost !== undefined) t.push(null);
   if (r.groups !== undefined) {
     const g: [string, number | null, number | null, number | null][] = [];
     for (const k of r.groups) {
       g.push([k.id, k.lockSecs ?? null, k.hold === undefined ? null : FIRE_HOLD_REASONS.indexOf(k.hold), k.readySecs ?? null]);
     }
     t.push(g);
-  }
+  } else if (lost !== undefined) t.push(null);
+  if (lost !== undefined) t.push([lost.x, lost.y, lost.ageSecs]);
   return t;
 }
 
 /** Decode one validated tuple. */
 export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
   // Slots 5 and 6 are retired (hull, morale): ignored.
-  const [id, mode, stance, activity, targetId, , , squadId, order, ox, oy, escortId, route, shieldPct, locks, groups] = t;
+  const [id, mode, stance, activity, targetId, , , squadId, order, ox, oy, escortId, route, shieldPct, locks, groups, lost] = t;
   const row: FleetStatusRowWire = {
     id,
     mode: FLEET_STATUS_MODES[mode]!,
@@ -325,5 +352,6 @@ export function decodeFleetStatusRow(t: FleetStatusTuple): FleetStatusRowWire {
     }
     row.groups = out;
   }
+  if (lost !== undefined && lost !== null) row.targetLost = { x: lost[0], y: lost[1], ageSecs: lost[2] };
   return row;
 }
