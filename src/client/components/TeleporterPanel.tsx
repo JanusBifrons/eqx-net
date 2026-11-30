@@ -4,8 +4,8 @@
  * (structures come from room state, #16) at a few Hz while mounted.
  *
  *  - charge (% of the jump's charge) and the jump cycle phase;
- *  - Pair with another of your teleporters here (listed by kind and distance,
- *    never ids), Unpair, Fire;
+ *  - Pair with another of your teleporters (small: this sector only; large:
+ *    another sector only; listed by kind and distance, never ids), Unpair, Fire;
  *  - firing rules: when charged / when a ship boards;
  *  - the pad hold: load a good from base storage, or unload it all.
  */
@@ -33,7 +33,10 @@ import {
   TP_RULE_CHARGED,
   TP_RULE_TOLL_HOSTILE,
   isTeleporterKind,
+  padReach,
+  type PadReach,
   type TeleportRules,
+  type TeleporterKind,
 } from '../../shared-types/teleport';
 import { GOOD_DEFS, GOOD_IDS, type GoodId } from '../../shared-types/goods';
 
@@ -51,6 +54,26 @@ const BTN_OFF_SX = { ...BTN_SX, opacity: 0.4, cursor: 'default' };
 const CHIP_ON_SX = { ...BTN_SX, backgroundColor: 'rgba(120,90,230,0.85)' };
 const SELECT_STYLE = { fontSize: 10, background: '#1b1530', color: '#efeaff', border: '1px solid #6b5aa8', borderRadius: 3 } as const;
 
+/** Teleporter roles R2 — what to build when there is nothing to pair with,
+ *  by the pad's reach (small: this sector; large: another sector). */
+export const NO_PARTNER_TEXT: Readonly<Record<PadReach, string>> = Object.freeze({
+  sector: 'Build a second small teleporter in this sector to link them.',
+  galaxy: 'Build a large teleporter in another sector to link them.',
+});
+
+/** The same, on someone else's pad (unknown kind: the old general line). */
+export const FOREIGN_NO_PARTNER_TEXT: Readonly<Record<PadReach, string>> = Object.freeze({
+  sector: 'Build a small teleporter of your own in this sector to link with this one.',
+  galaxy: 'Build a large teleporter of your own in another sector to link with this one.',
+});
+
+function foreignNoPartnerText(entityId: number): string {
+  const kind = getGameClient()?.mirror?.swarm?.get(entityId)?.shipKind;
+  return kind !== undefined && isTeleporterKind(kind)
+    ? FOREIGN_NO_PARTNER_TEXT[padReach(kind)]
+    : 'Build a teleporter of your own to pair with this one.';
+}
+
 const PHASE_LABEL: Readonly<Record<number, string>> = {
   [TP_PHASE.IDLE]: 'Ready',
   [TP_PHASE.ARMED]: 'Departing soon',
@@ -60,7 +83,7 @@ const PHASE_LABEL: Readonly<Record<number, string>> = {
 };
 
 interface View {
-  kind: string;
+  kind: TeleporterKind;
   phase: number;
   chargePct: number;
   partner: number;
@@ -114,7 +137,7 @@ export const TeleporterPanel = memo(function TeleporterPanel({ entityId }: { ent
   const paired = view.partner !== -1;
   const idle = view.phase === TP_PHASE.IDLE;
   const canFire = paired && idle && view.chargePct >= 100;
-  const cap = PAD_SPECS[view.kind as keyof typeof PAD_SPECS].padCapacity;
+  const cap = PAD_SPECS[view.kind].padCapacity;
   const rules: TeleportRules = {
     ...DEFAULT_TELEPORT_RULES,
     whenCharged: (view.rules & TP_RULE_CHARGED) !== 0,
@@ -147,7 +170,7 @@ export const TeleporterPanel = memo(function TeleporterPanel({ entityId }: { ent
         ) : candidates === null ? (
           <span>Looking for your other teleporters…</span>
         ) : candidates.length === 0 ? (
-          <span>Build a second teleporter (here or in another sector) to pair.</span>
+          <span data-testid="tp-no-partner">{NO_PARTNER_TEXT[padReach(view.kind)]}</span>
         ) : (
           candidates.map((c) => (
             <Box key={`${c.sectorKey}/${c.uid}`} component="span" sx={BTN_SX} data-testid="tp-pair-option" onClick={() => sendTeleportPairRemote(entityId, c.sectorKey, c.uid)}>
@@ -224,7 +247,7 @@ export const ForeignTeleporterPanel = memo(function ForeignTeleporterPanel({ ent
       ) : candidates === null ? (
         <span>Looking for your teleporters…</span>
       ) : candidates.length === 0 ? (
-        <span>Build a teleporter of your own to pair with this one.</span>
+        <span data-testid="tp-no-partner">{foreignNoPartnerText(entityId)}</span>
       ) : (
         <Box sx={ROW_SX}>
           <span>Ask to pair with:</span>
