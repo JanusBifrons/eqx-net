@@ -27,30 +27,36 @@ interface MirrorView {
   wrecks: Map<number, WreckView>;
 }
 
-/** The family of the first root wreck: its centre, the root's kind, and how
- *  many re-cuts it (and every wreck) has had so far. */
-async function family(ctx: ShotContext, root: number | null): Promise<{ root: number; kind: string; x: number; y: number; recuts: number; allRecuts: number } | null> {
+/** The followed wreck family (by root wreck id): the one asked for while it
+ *  still has pieces in view, else the family with the most pieces in view.
+ *  Its centre, the root's kind, and how many re-cuts it (and every wreck) has
+ *  had so far. `why` says what was missing when there is none. */
+async function family(ctx: ShotContext, want: number | null): Promise<{ root: number; kind: string; x: number; y: number; recuts: number; allRecuts: number } | { why: string }> {
   return ctx.page.evaluate((want) => {
     const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
-    if (!m || m.wrecks.size === 0) return null;
-    let r = want;
-    if (r === null || !m.wrecks.has(r)) {
-      r = null;
-      m.wrecks.forEach((w, id) => { if (r === null && w.parentWreck === undefined) r = id; });
-    }
-    if (r === null) return null;
+    if (!m) return { why: 'no mirror' };
     const rootOf = (id: number): number => {
       let cur = id;
       for (let i = 0; i < 64; i++) { const p = m.wrecks.get(cur)?.parentWreck; if (p === undefined) return cur; cur = p; }
       return cur;
     };
+    const count = new Map<number, { n: number; sx: number; sy: number }>();
+    let pieces = 0;
+    m.swarm.forEach((e) => {
+      if (e.kind !== 4 || e.wreckId === undefined) return;
+      pieces++;
+      const r = rootOf(e.wreckId);
+      const c = count.get(r) ?? { n: 0, sx: 0, sy: 0 };
+      c.n++; c.sx += e.x; c.sy += e.y; count.set(r, c);
+    });
+    let r: number | null = want !== null && count.has(want) ? want : null;
+    if (r === null) { let best = 0; count.forEach((c, id) => { if (c.n > best) { best = c.n; r = id; } }); }
+    if (r === null) return { why: `wrecks ${m.wrecks.size}, wreck pieces in view ${pieces}` };
     let recuts = 0, allRecuts = 0;
     m.wrecks.forEach((w, id) => { if (w.parentWreck !== undefined) { allRecuts++; if (rootOf(id) === r) recuts++; } });
-    let n = 0, sx = 0, sy = 0;
-    m.swarm.forEach((e) => { if (e.kind === 4 && e.wreckId !== undefined && rootOf(e.wreckId) === r) { n++; sx += e.x; sy += e.y; } });
-    if (n === 0) return null;
-    return { root: r, kind: m.wrecks.get(r)!.parentKind, x: sx / n, y: sy / n, recuts, allRecuts };
-  }, root).catch(() => null);
+    const c = count.get(r)!;
+    return { root: r, kind: m.wrecks.get(r)?.parentKind ?? 'battleship', x: c.sx / c.n, y: c.sy / c.n, recuts, allRecuts };
+  }, want).catch((e: unknown) => ({ why: String(e) }));
 }
 
 const hold = (x: number, y: number, zoom: number, smoothMs: number): CameraCue => ({ atMs: 0, smoothMs, shot: { kind: 'hold', x, y, zoom } });
@@ -89,10 +95,12 @@ export const railRecut: Shot = {
       if (dir) await ctx.page.screenshot({ path: join(dir, `${name}.png`) }).catch((e: unknown) => mark(`still ${name} failed: ${String(e)}`));
     };
     const vw = ctx.page.viewportSize()!.width;
-    let root: number | null = null, lastRecuts = -1, zoom = 0, quietSince = Date.now(), n = 0;
+    let root: number | null = null, lastWhy = 0, lastRecuts = -1, zoom = 0, quietSince = Date.now(), n = 0;
     while (Date.now() - t0 < 95_000) {
       const f = await family(ctx, root);
-      if (f) {
+      if ('why' in f) {
+        if (Date.now() - lastWhy > 5000) { mark(`no wreck to follow: ${f.why}`); lastWhy = Date.now(); }
+      } else {
         if (root !== f.root) {
           root = f.root;
           const r = getShipKind(f.kind as ShipKindId).radius;
