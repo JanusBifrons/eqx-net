@@ -20,7 +20,7 @@ export const TERRITORY_LOCK: StructureKind = {
   id: 'territory_lock',
   displayName: 'Territory Lock',
   description: 'Locks a sector your side holds: nobody can take it while this stands. One per sector. A leaf node.',
-  radius: 250, // bounding circle of the 400×300 footprint
+  radius: 614, // bounding circle of the option-B parts (858×876; `structureFootprintHalf`)
   footprint: { w: 400, h: 300 },
   deckSlot: 'hex',
   maxHealth: 4000,

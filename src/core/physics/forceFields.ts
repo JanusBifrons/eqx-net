@@ -35,6 +35,9 @@ export interface PadForceField {
   /** A round pad (the Ancients' gate, redesign A3): `half` is its seal's
    *  radius and the push runs along the radius (`padPushDir` round). */
   round?: boolean;
+  /** A hex chamber (`isHexPadKind`, S7): `half` is the floor's inradius and
+   *  the doorway test takes the floor's width at the ship (`padPushDir` hex). */
+  hex?: boolean;
 }
 
 /** Most beam-line bodies one tractor carries (fixed capacity, #14). */
@@ -104,10 +107,10 @@ export const FORCE_FIELD_MASS_SCALED: Readonly<Record<ForceFieldKind, boolean>> 
 export function storeForceField(prev: ForceField | undefined, src: ForceField): ForceField {
   if (src.kind === 'pad') {
     if (prev !== undefined && prev.kind === 'pad') {
-      prev.cx = src.cx; prev.cy = src.cy; prev.half = src.half; prev.active = src.active; prev.doorAngle = src.doorAngle; prev.round = src.round;
+      prev.cx = src.cx; prev.cy = src.cy; prev.half = src.half; prev.active = src.active; prev.doorAngle = src.doorAngle; prev.round = src.round; prev.hex = src.hex;
       return prev;
     }
-    return { kind: 'pad', cx: src.cx, cy: src.cy, half: src.half, active: src.active, doorAngle: src.doorAngle, round: src.round };
+    return { kind: 'pad', cx: src.cx, cy: src.cy, half: src.half, active: src.active, doorAngle: src.doorAngle, round: src.round, hex: src.hex };
   }
   const t: TractorForceField = prev !== undefined && prev.kind === 'tractor'
     ? prev
@@ -206,7 +209,7 @@ function applyPad(f: PadForceField, bodies: ReadonlyMap<string, ForceFieldBody>,
     // TODO: alloc-debt — Rapier's translation() returns a fresh vector; this
     // runs only during a pad's ~4 s closing phase.
     const t = b.translation();
-    if (!padPushDir(f.cx, f.cy, f.half, t.x, t.y, rec.kind.radius, _padDir, f.doorAngle, f.round === true)) continue;
+    if (!padPushDir(f.cx, f.cy, f.half, t.x, t.y, rec.kind.radius, _padDir, f.doorAngle, f.round === true, f.hex === true)) continue;
     // massScaled: mass × accel × dt; else force × dt (heavy bodies barely move).
     const j = massScaled ? b.mass() * PAD_PUSH_ACCEL * dt : PAD_PUSH_ACCEL * dt;
     _impulse.x = _padDir.x * j;

@@ -26,7 +26,6 @@
  * never re-builds within the pulse budget) AND the turret never heals.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { SCENARIO } from '../../../src/server/rooms/scenarioLayouts.js';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { getStructureKind } from '../../../src/shared-types/structureKinds.js';
 import {
@@ -44,13 +43,10 @@ describe('SectorRoom integration — Capital Upgrade does not hang / brick the g
   it('upgrades the CAPITAL to level 2 AND keeps funding a damaged turret during the build', async () => {
     harness = await bootSectorTestServer({
       asteroidConfig: [],
-      // Capital (the bank + the structure we upgrade) + a Connector relay + a
-      // Turret leaf (the SECOND structure that must keep getting funded).
-      prebuiltStructures: [
-        { kind: 'capital', x: 0, y: 0, rot: 180 }, // crane bay pad south, clear of the +y relay
-        { kind: 'connector', ...SCENARIO.connectorN },
-        { kind: 'turret', x: 170, y: 420 }, // beside the N relay (phase V footprints)
-      ],
+      // Laid on the deck: the Capital (the bank + the structure we upgrade) on
+      // the origin plate + a Turret leaf (the SECOND structure that must keep
+      // getting funded) on the next plate, cabled through its Connector anchor.
+      prebuiltStructures: [{ kind: 'capital' }, { kind: 'turret' }],
       prebuiltStructuresOwner: OWNER_UUID,
     });
     await harness.connectAs(OWNER_UUID);

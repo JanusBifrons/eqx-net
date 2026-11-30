@@ -13,7 +13,7 @@ import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { perfSceneById } from '../../../src/shared-types/perf/perfScenes.js';
 import { perfRoomOptions } from '../../../src/server/rooms/perfRooms.js';
-import { BASE_LOOP_AT, BASE_LOOP_OPTS } from '../../../src/server/rooms/baseLoopLayout.js';
+import { BASE_LOOP_OPTS, BASE_LOOP_POSES } from '../../../src/server/rooms/baseLoopLayout.js';
 import { PROD_STATE } from '../../../src/shared-types/production.js';
 import { ALIEN_GATE_OWNER } from '../../../src/core/galaxy/alienGates.js';
 
@@ -37,7 +37,7 @@ describe('SectorRoom integration: the base-loop perf scene', () => {
     expect(gates[0]!.owner).toBe(ALIEN_GATE_OWNER);
     expect([gates[0]!.x, gates[0]!.y]).toEqual([BASE_LOOP_OPTS.testAlienGate.x, BASE_LOOP_OPTS.testAlienGate.y]);
     const structures = all.filter((r) => r.kind !== 'alien_gate');
-    expect(structures).toHaveLength(BASE_LOOP_OPTS.prebuiltStructures.length);
+    expect(structures).toHaveLength(BASE_LOOP_POSES.length);
     expect(structures.every((r) => r.owner === pilot)).toBe(true);
     const yard = structures.find((r) => r.kind === 'shipyard')!;
     expect(yard.prodState).toBe(PROD_STATE.running);
@@ -47,8 +47,14 @@ describe('SectorRoom integration: the base-loop perf scene', () => {
     expect(b!.tpPartner?.uid).toBe(a!.uid);
     expect(a!.tpCharge ?? 0).toBeGreaterThan(0);
     expect(b!.tpCharge ?? 0).toBeGreaterThan(0);
-    // A shot down across the wall line (pylons at y -1450, x ±350) is blocked.
-    const blocked = int.blockShotAtWall(BASE_LOOP_AT.x, BASE_LOOP_AT.y - 1300, 0, -1, 400, 1);
+    // A shot across the wall line between two linked fence pylons is blocked.
+    const pylons = structures.filter((r) => r.kind === 'shield_pylon');
+    const pair = pylons.flatMap((a) => pylons.filter((b) => a !== b && int.structureRegistry.hasConnection(a.id, b.id)).map((b) => [a, b] as const))[0]!;
+    const [p, q] = pair;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    const nx = -(q.y - p.y) / len, ny = (q.x - p.x) / len;
+    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+    const blocked = int.blockShotAtWall(mx - 200 * nx, my - 200 * ny, nx, ny, 400, 1);
     expect(blocked).not.toBeNull();
     expect(int.lingeringSlots.size).toBe(3);
   });

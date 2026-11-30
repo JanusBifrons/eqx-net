@@ -14,6 +14,7 @@ import type { LivingWorldRoom } from '../../../src/server/livingworld/LivingWorl
 import { TERRITORY_LOCK_COST } from '../../../src/shared-types/structureKinds.js';
 import { CONSTRUCTION_PULSE_AMOUNT } from '../../../src/core/structures/structureGridConstants.js';
 import { LOCK_NOT_HELD_REASON, LOCK_TAKEN_REASON } from '../../../src/server/structures/territoryLockRules.js';
+import { deckSpot, siteAnchor, siteHex } from '../../../src/server/structures/deckScene.testutil.js';
 
 const KEY = 'orion-belt';
 
@@ -55,23 +56,26 @@ describe('SectorRoom integration — Territory Lock (sector control)', () => {
     };
     const locks = () => [...reg.all()].filter((s) => s.kind === 'territory_lock');
 
-    await placeOne('capital', 0, 0);
+    // Every room is a deck room: the Capital fills plate (0, 0); the relay
+    // anchors the next plate and the locks stand on its hexes.
+    const at = deckSpot(0, 0), relayAt = siteAnchor(), lockAt = siteHex(0), lock2At = siteHex(1);
+    await placeOne('capital', at.x, at.y);
     const cap = [...reg.all()].find((s) => s.kind === 'capital')!;
     // A Capital links only to a Connector: the lock hangs off this relay.
-    await placeOne('connector', 400, 0);
+    await placeOne('connector', relayAt.x, relayAt.y);
 
     // 1. Neutral sector: refused, with the reason.
     expect(territory.controlState(KEY)!.holder).toBeNull();
-    await placeOne('territory_lock', 700, 0);
+    await placeOne('territory_lock', lockAt.x, lockAt.y);
     expect(locks()).toHaveLength(0);
     await noticeOf(LOCK_NOT_HELD_REASON);
 
     // 2. The player's side takes the sector (restored held: a capital alone is slow).
     const side = cap.owner; // the account-bound player id
     territory.restoreControl([{ sectorKey: KEY, holder: side, shares: [[side, 100]] }]);
-    await placeOne('territory_lock', 700, 0);
+    await placeOne('territory_lock', lockAt.x, lockAt.y);
     expect(locks()).toHaveLength(1);
-    await placeOne('territory_lock', -700, 0);
+    await placeOne('territory_lock', lock2At.x, lock2At.y);
     expect(locks()).toHaveLength(1);
     await noticeOf(LOCK_TAKEN_REASON);
 

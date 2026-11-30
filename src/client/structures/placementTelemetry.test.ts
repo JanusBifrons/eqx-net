@@ -21,7 +21,7 @@ function mirror(): RenderMirror {
   return { swarm: new Map(), structures: new Map(), localPlayerId: 'me' } as unknown as RenderMirror;
 }
 function preview(plates: number[], kind = 'connector'): Preview {
-  return { kind, x: 0, y: 0, angle: 0, deck: true, deckOwner: 'me', deckPlates: plates };
+  return { kind, x: 0, y: 0, angle: 0, deckOwner: 'me', deckPlates: plates };
 }
 
 describe('build_ghost telemetry', () => {

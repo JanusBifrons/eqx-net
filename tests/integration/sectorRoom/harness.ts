@@ -72,6 +72,7 @@ import type {
 } from '../../../src/core/contracts/IPersistenceSink.js';
 import type { SnapshotMessage } from '../../../src/shared-types/messages.js';
 import type { Hold } from '../../../src/shared-types/goods.js';
+import type { PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
 
 /** A Capital is placed only from its packed crate (in the hold or storage).
  *  Join `initialCargo` that carries `n` crates (one per Capital the pilot
@@ -166,8 +167,6 @@ export async function bootSectorTestServer(opts: {
   sectorKey?: string;
   droneCount?: number;
   testMode?: boolean;
-  /** Base-platforms prototype room flag (`state.deck`, testMode only). */
-  deck?: boolean;
   /** GEP P4 — deterministic structure placement (kind=2 swarm entities, seeded
    *  into swarmHealth so they're damageable). testMode-only; forwarded to the
    *  `structurePoses` room option. */
@@ -176,8 +175,9 @@ export async function bootSectorTestServer(opts: {
    *  CLAUDE.md bespoke trigger). testMode-only; forwarded to the room's
    *  `dronePoses` option. */
   dronePoses?: ReadonlyArray<{ kind: string; x: number; y: number; angle?: number; vx?: number; vy?: number; hullExposed?: boolean }>;
-  /** Structures plan (Phase 3-5) — pre-built, auto-connected scenario grid. */
-  prebuiltStructures?: ReadonlyArray<{ kind: string; x: number; y: number; rot?: number; gateAccess?: 'allies' | 'owner' | 'open' }>;
+  /** Structures plan (Phase 3-5) — pre-built, auto-connected scenario grid:
+   *  hand poses, or kinds laid on the deck (`prebuiltPoses`). */
+  prebuiltStructures?: ReadonlyArray<PrebuiltEntry>;
   /** Owner the prebuilt scenario structures belong to (default `scenario`). Set
    *  to the joining playerId so an owner-gated action (Upgrade, WS-B4) applies. */
   prebuiltStructuresOwner?: string;
@@ -310,7 +310,6 @@ export async function bootSectorTestServer(opts: {
     sectorKey: opts.sectorKey,
     droneCount: opts.droneCount ?? 0,
     testMode: opts.testMode ?? true,
-    deck: opts.deck,
     structurePoses: opts.structurePoses,
     dronePoses: opts.dronePoses,
     prebuiltStructures: opts.prebuiltStructures,
@@ -569,9 +568,13 @@ export async function bootLivingWorldTestServer(opts: {
   galaxyBases?: boolean;
   bases?: ReadonlyArray<{
     sector: string;
-    structures: ReadonlyArray<{ kind: string; x: number; y: number }>;
+    /** Hand poses, or kinds laid on the deck (`prebuiltPoses`). */
+    structures: ReadonlyArray<PrebuiltEntry>;
     owner: string;
   }>;
+  /** Extra room options per sector key, laid over the defaults (e.g. a test
+   *  room's exported option object). */
+  roomOptions?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }): Promise<LivingWorldTestHarness> {
   const sink = new CaptureSink();
   setPersistence(sink);
@@ -614,6 +617,7 @@ export async function bootLivingWorldTestServer(opts: {
       ...(base
         ? { prebuiltStructures: base.structures, prebuiltStructuresOwner: base.owner, asteroidConfig: [] }
         : {}),
+      ...(opts.roomOptions?.[key] ?? {}),
     });
   }
   await gameServer.listen(port);

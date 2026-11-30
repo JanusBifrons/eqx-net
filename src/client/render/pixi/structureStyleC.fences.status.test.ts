@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Container, GraphicsContext } from 'pixi.js';
 import { bodyStatusCode, hasBodyStatus, socketNubContext, socketNubsOf, updateSocketNubs } from './structureSocketNubs.js';
 import { status } from './structureStyleC.fences.js';
+import { structureArtCoreScale } from './structurePartsArt.js';
 import { DEFAULT_EDGE_LOOK, edgePost } from './connectorEdgeLook.js';
 import { getStructureKind, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
@@ -68,9 +69,11 @@ describe('fences: pylon and lock lights dark unpowered', () => {
 
   it('the lock darkens every light: fin heads out to the outer fins, slots and hub', () => {
     const fp = getStructureKind('territory_lock').footprint;
-    const k = Math.min(fp.w / 400, fp.h / 300);
+    const k = Math.min(fp.w / 400, fp.h / 300) * structureArtCoreScale('territory_lock');
     const { colors, ctx } = fills('territory_lock', 1);
-    expect(colors.length).toBe(12 + 2 + 1); // 12 fin heads, 2 tower slots, the hub
+    // 3 emitter parts (the live B shape, structureStyleC.defenceParts.ts),
+    // 12 fin heads, 2 tower slots, the hub.
+    expect(colors.length).toBe(3 + 12 + 2 + 1);
     expect(ctx.bounds.maxX).toBeGreaterThanOrEqual(172 * k);
     expect(ctx.bounds.minX).toBeLessThanOrEqual(-172 * k);
     expect(ctx.bounds.maxY).toBeGreaterThanOrEqual(112 * k); // the inner fins' heads

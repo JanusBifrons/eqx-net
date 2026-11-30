@@ -84,7 +84,7 @@ describe('deck placement snap parity (client ghost == server placed point)', () 
     it(`${kind}: deck ON places exactly at the ghost's snapped point`, () => {
       for (const [x, y] of POINTS) {
         const r = rig(true);
-        const ghost = snapGhostToDeck({ kind, x: 0, y: 0, angle: 0, deck: true }, x, y);
+        const ghost = snapGhostToDeck({ kind, x: 0, y: 0, angle: 0 }, x, y);
         expect(ghost).not.toBeNull();
         const gx = ghost!.x, gy = ghost!.y;
         const placed = r.place(kind, x, y);
@@ -111,7 +111,7 @@ describe('deck placement snap parity (client ghost == server placed point)', () 
         rhombusCentroidInto(hexC.x, hexC.y, k, p);
         for (const playerRot of [0, 90, 150]) {
           const r = rig(true);
-          const ghost = snapGhostToDeck({ kind, x: 0, y: 0, angle: (playerRot * Math.PI) / 180, deck: true }, p.x + 9, p.y - 4);
+          const ghost = snapGhostToDeck({ kind, x: 0, y: 0, angle: (playerRot * Math.PI) / 180 }, p.x + 9, p.y - 4);
           expect(ghost!.rhombus).toBe(k);
           const gx = ghost!.x, gy = ghost!.y, grot = ghost!.rot;
           const placed = r.place(kind, p.x + 9, p.y - 4, playerRot);
@@ -129,7 +129,7 @@ describe('deck placement snap parity (client ghost == server placed point)', () 
     const hexC = deckHexCentreInto(2, 1, { x: 0, y: 0 });
     for (const playerRot of [0, 15, 31, 95, 181, 299, 359]) {
       const r = rig(true);
-      const ghost = snapGhostToDeck({ kind: 'road', x: 0, y: 0, angle: (playerRot * Math.PI) / 180, deck: true }, hexC.x + 40, hexC.y - 25, { structures: new Map(), swarm: new Map() });
+      const ghost = snapGhostToDeck({ kind: 'road', x: 0, y: 0, angle: (playerRot * Math.PI) / 180 }, hexC.x + 40, hexC.y - 25, { structures: new Map(), swarm: new Map() });
       const gx = ghost!.x, gy = ghost!.y, grot = ghost!.rot;
       const placed = r.place('road', hexC.x + 40, hexC.y - 25, playerRot);
       expect(placed, `road at ${playerRot}`).not.toBeNull();
@@ -149,7 +149,7 @@ describe('deck placement snap parity (client ghost == server placed point)', () 
         expect(r.placement.place('player-1', kind as never, nx, ny, { rot: 0, deck: true }), `${kind} ${i}`).not.toBeNull();
         // The client's mirror copy of it.
         const world = { structures: new Map([[7, {} as never]]), swarm: new Map([[7, { shipKind: kind, x: nx, y: ny } as never]]) };
-        const ghost = snapGhostToDeck({ kind: 'road', x: 0, y: 0, angle: 0, deck: true }, hexC.x, hexC.y, world);
+        const ghost = snapGhostToDeck({ kind: 'road', x: 0, y: 0, angle: 0 }, hexC.x, hexC.y, world);
         const grot = ghost!.rot;
         const placed = r.place('road', hexC.x, hexC.y, 0);
         expect(placed, `road beside ${kind} ${i}`).not.toBeNull();
@@ -161,14 +161,13 @@ describe('deck placement snap parity (client ghost == server placed point)', () 
     }
   });
 
-  it('deck OFF: neither side snaps', () => {
+  it('deck OFF: the server does not snap (the client is always on the deck)', () => {
     const r = rig(false);
-    expect(snapGhostToDeck({ kind: 'connector', x: 0, y: 0, angle: 0, deck: false }, 137, -412)).toBeNull();
     expect(r.place('connector', 137, -412)).toEqual({ x: 137, y: -412, rot: 0 });
   });
 
   it('the pending (sent) ghost is never re-snapped', () => {
-    expect(snapGhostToDeck({ kind: 'connector', x: 0, y: 0, angle: 0, deck: true, pending: true }, 137, -412)).toBeNull();
+    expect(snapGhostToDeck({ kind: 'connector', x: 0, y: 0, angle: 0, pending: true }, 137, -412)).toBeNull();
   });
 
   it('place() itself never snaps (NPC seeding, restore, scenarios)', () => {

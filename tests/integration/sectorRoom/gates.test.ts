@@ -3,9 +3,12 @@
  * access setting admits, and the open state reaches clients through room state
  * (#16: a late joiner reads it from the join payload, never from an event).
  *
- * Layout: Capital (0,0) → Connector (0,-380) → Shield Gate (0,-900). The
- * Capital's 50 power covers the gate's 30. A ship spawned at (0,-1150) sits in
- * the gate's approach zone (300 u either side of the gap).
+ * Layout: the gate-test base laid on the hex deck (`GATE_TEST_PREBUILT`): the
+ * Capital and Solars inside a fence whose laid gates are powered. The test
+ * gate is the fence's first gate (`GATE_TEST.openGate`'s pose; its access is
+ * set per test). A ship spawned just outside it on its passage axis
+ * (`gateApproach`) sits in the gate's approach zone (300 u either side of
+ * the gap); shots and rays run along that axis.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -17,23 +20,29 @@ import { GATE_APPROACH_DEPTH } from '../../../src/core/structures/gateGeometry.j
 import { structureHalfExtents } from '../../../src/shared-types/structureKinds.js';
 import { DEFAULT_SHIP_KIND } from '../../../src/shared-types/shipKinds.js';
 import { tuningFor } from '../../../src/shared-types/shipScale/lookup.js';
+import { GATE_TEST, GATE_TEST_PREBUILT, gateApproach } from '../../../src/server/rooms/gateTestLayout.js';
 
 // Spawn in the approach zone but clear of the gate box (the join nudges a
 // ship out of any structure by its kind's spawn clearance, which grows with
 // the ship scale). Derived, so the layout holds at any scale.
-const GATE_Y = -900;
+const GATE = GATE_TEST.openGate;
 const SPAWN_LY = structureHalfExtents('shield_gate').hh + tuningFor(DEFAULT_SHIP_KIND).spawnClearance + 10;
 
 // Joins keep a requested playerId only when it is a UUID.
 const OWNER = '6a7e0000-0000-4000-8000-0000000000a1';
 
+/** The gate-test base with the test gate's access (none = the default). The
+ *  laid poses do not depend on access, so the gate stays at `GATE`. */
 function base(gateAccess?: 'allies' | 'owner' | 'open') {
-  return [
-    { kind: 'capital', x: 0, y: 0 },
-    { kind: 'connector', x: 0, y: -380 },
-    { kind: 'shield_gate', x: 0, y: GATE_Y, ...(gateAccess ? { gateAccess } : {}) },
-  ];
+  let first = true;
+  return GATE_TEST_PREBUILT.map((p) => {
+    if (p.kind !== 'shield_gate' || !first) return { ...p };
+    first = false;
+    return { kind: p.kind, ...(gateAccess ? { gateAccess } : {}) };
+  });
 }
+/** A point `d` u along the gate's passage axis from its centre (< 0: outside). */
+const along = (d: number): { x: number; y: number } => ({ x: GATE.x + GATE.in.x * d, y: GATE.y + GATE.in.y * d });
 
 describe('SectorRoom integration — Shield Gate opens on approach (phase V gates)', () => {
   let harness: SectorTestHarness;
@@ -53,14 +62,14 @@ describe('SectorRoom integration — Shield Gate opens on approach (phase V gate
       asteroidConfig: [],
       prebuiltStructures: base(gateAccess),
       prebuiltStructuresOwner: OWNER,
-      defaultSpawnX: 0,
-      defaultSpawnY: GATE_Y - SPAWN_LY,
+      defaultSpawnX: gateApproach(GATE, SPAWN_LY).x,
+      defaultSpawnY: gateApproach(GATE, SPAWN_LY).y,
     });
     // The room exists once a client joins. A pending (not yet active) hull never
     // opens a gate, so this observer leaves the gate untouched.
     const observer = await harness.connectAs(randomUUID());
     const internals = harness.getServerRoom()!._internals;
-    const gate = [...internals.structureRegistry.all()].find((r) => r.kind === 'shield_gate')!;
+    const gate = [...internals.structureRegistry.all()].find((r) => r.kind === 'shield_gate' && Math.hypot(r.x - GATE.x, r.y - GATE.y) < 1)!;
     expect(gate, 'the gate was seeded').toBeDefined();
     return { internals, gate, observer };
   }
@@ -72,21 +81,22 @@ describe('SectorRoom integration — Shield Gate opens on approach (phase V gate
     // but the shut leaves block the shot and the gate takes the hit (10b).
     await harness.advance(300);
     expect(internals.gateMask(gate.id)).toBe(0);
-    expect(internals.blockShotAtWall(0, -1100, 0, 1, 400, 1)).toBeNull();
-    expect(internals.rayHit(0, -1100, 0, 1, 400, '')?.id).toBe(gate.id);
-    const shotY = GATE_Y - structureHalfExtents('shield_gate').hh - 20;
+    const ray = along(-200); // 200 u outside, 400 u through the gap
+    expect(internals.blockShotAtWall(ray.x, ray.y, GATE.in.x, GATE.in.y, 400, 1)).toBeNull();
+    expect(internals.rayHit(ray.x, ray.y, GATE.in.x, GATE.in.y, 400, '')?.id).toBe(gate.id);
+    const shot = along(-(structureHalfExtents('shield_gate').hh + 20));
     const hp0 = internals.swarmHealth.get(gate.id)!;
-    internals.spawnTestProjectile('door-tester', 0, shotY, 0, 2000, 'laser', 10);
+    internals.spawnTestProjectile('door-tester', shot.x, shot.y, GATE.in.x * 2000, GATE.in.y * 2000, 'laser', 10);
     await harness.advance(200);
     expect(internals.swarmHealth.get(gate.id)!, 'a shut door takes the hit').toBeLessThan(hp0);
 
     await harness.connectActive(OWNER);
     await harness.advance(500);
     expect(internals.gateMask(gate.id)).toBe(GATE_OPEN_A);
-    expect(internals.blockShotAtWall(0, -1100, 0, 1, 400, 1)).toBeNull();
+    expect(internals.blockShotAtWall(ray.x, ray.y, GATE.in.x, GATE.in.y, 400, 1)).toBeNull();
     // Fully open (3 s of travel): the leaves sit in the towers, the gap is clear.
     await harness.advance(3500);
-    expect(internals.rayHit(0, -1100, 0, 1, 400, '')?.id).not.toBe(gate.id);
+    expect(internals.rayHit(ray.x, ray.y, GATE.in.x, GATE.in.y, 400, '')?.id).not.toBe(gate.id);
     // The client sees it in room state (door slice 9: the door row heads open).
     const entityId = String(internals.swarmRegistry.get(gate.id)!.entityId);
     const row = observer.state.structures.get(entityId) as unknown as StructureStateView | undefined;

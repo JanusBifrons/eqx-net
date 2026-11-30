@@ -4,14 +4,23 @@
  */
 import { DOCK_DEPOSIT_RANGE, craneBayFor, onStructureCraneBay } from '../../core/articulation/rigCatalogue.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
+import { CAPITAL_KEEP_RADIUS } from '../../shared-types/structureKinds/capitalFortress.js';
+import { STRUCTURE_B_SHAPES_LIVE } from '../../shared-types/structureKinds/outline.js';
 
 /** Hold within this distance of your own hover drop-off to deposit. */
 export const DEPOSIT_RANGE = 400;
+/** The Capital's drop zone (structure shapes SCAP): its keep is solid out to
+ *  ~575 u, so a ship hovers in the yard inside the ring wall, within
+ *  `DEPOSIT_RANGE` of the keep's corners (~975 u from the centre; the wall
+ *  starts at ~1151 u). Ships fly in through the three gates. */
+export const CAPITAL_DEPOSIT_RANGE = Math.ceil(CAPITAL_KEEP_RADIUS + DEPOSIT_RANGE);
 /** Reach around storage of `kindId` (hover deposit; with the crane bay,
  *  `nearStorage` for module install, cargo access, repair): a freight dock's
  *  covers its whole landing pad
- *  (`DOCK_DEPOSIT_RANGE`, rigCatalogue.ts); other storage uses `DEPOSIT_RANGE`. */
+ *  (`DOCK_DEPOSIT_RANGE`, rigCatalogue.ts); the Capital's covers its yard
+ *  (`CAPITAL_DEPOSIT_RANGE`); other storage uses `DEPOSIT_RANGE`. */
 export function depositRangeOf(kindId: string): number {
+  if (kindId === 'capital' && STRUCTURE_B_SHAPES_LIVE.has('capital')) return CAPITAL_DEPOSIT_RANGE;
   return kindId === 'freight_dock' ? Math.max(DEPOSIT_RANGE, DOCK_DEPOSIT_RANGE) : DEPOSIT_RANGE;
 }
 /** Is world point (x, y) "at" structure `rec` for install, repair and

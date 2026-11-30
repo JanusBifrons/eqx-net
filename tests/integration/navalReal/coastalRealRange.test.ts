@@ -8,14 +8,16 @@
  * sets the env before any module loads; the main integration config excludes
  * this folder because its single shared worker builds the catalogue once).
  *
- * The battery is the coastal-duel showcase's; the battleship sits due north of
- * the 16" barbette, inside its ±72° arc. `lockTimeCapS: 1` skips the long
- * heavy-gun lock (this test is about reach and flight, not lock time).
+ * The battery is the coastal-duel showcase's, laid on the deck; the battleship
+ * sits dead ahead of the laid 16" barbette (its facing: rotation 0 = +y),
+ * inside its ±72° arc. `lockTimeCapS: 1` skips the long heavy-gun lock (this
+ * test is about reach and flight, not lock time).
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { matchMaker } from 'colyseus';
 import { bootSectorTestServer, type SectorTestHarness } from '../sectorRoom/harness.js';
 import { SHOWCASE_COASTAL_DUEL_OPTS, SHOWCASE_PILOT_ID } from '../../../src/server/rooms/showcaseRooms.js';
+import { COASTAL_DUEL_POSES, laidPose } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
 import type { DamageEvent } from '../../../src/shared-types/messages.js';
 import type { SectorRoom } from '../../../src/server/rooms/SectorRoom.js';
 import { getWeapon, weaponAutoFireRange } from '../../../src/core/combat/WeaponCatalogue.js';
@@ -36,9 +38,11 @@ describe.runIf(NAVAL_RANGE === 'real')('real naval ranges — a 16" barbette vs 
     expect(getStructureKind('coastal_barbette_16in').weaponRange).toBeGreaterThan(38_000);
 
     const opts = structuredClone(SHOWCASE_COASTAL_DUEL_OPTS) as unknown as Record<string, unknown>;
-    const barbettePose = (opts['prebuiltStructures'] as Array<{ kind: string; x: number; y: number }>)
-      .find((s) => s.kind === 'coastal_barbette_16in')!;
-    opts['dronePoses'] = [{ kind: 'battleship', x: barbettePose.x, y: barbettePose.y + RANGE, angle: Math.PI / 2 }];
+    // The barbette as the room lays it (on its bastion plate), and the
+    // battleship dead ahead of it: facing (-sin rot, cos rot).
+    const barbettePose = laidPose(COASTAL_DUEL_POSES, 'coastal_barbette_16in');
+    const rot = ((barbettePose.rot ?? 0) * Math.PI) / 180;
+    opts['dronePoses'] = [{ kind: 'battleship', x: barbettePose.x - Math.sin(rot) * RANGE, y: barbettePose.y + Math.cos(rot) * RANGE, angle: rot + Math.PI / 2 }];
     opts['lockTimeCapS'] = 1;
     harness = await bootSectorTestServer(opts as Parameters<typeof bootSectorTestServer>[0]);
     const cr = await harness.connectActive(SHOWCASE_PILOT_ID, { shipKind: 'fighter', initialHull: 1_000_000, noselfdmg: 1 });

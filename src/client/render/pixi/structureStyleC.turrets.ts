@@ -24,12 +24,14 @@ import { rigSlotContext, type RigDrawHookTable } from './structureRigLook.js';
 import type { BodyStatusHookTable } from './structureSocketNubs.js';
 import { turretHatchLitContext, turretHatchPartContext } from './structureStyleC.turrets.hatch.js';
 import type { StructureRenderState } from '../../../core/contracts/IRenderer.js';
+import { withCoreParts } from './structurePartsArt.js';
+import { ammoStatus, autocannonParts, boltParts } from './structureStyleC.defenceParts.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. It carries the heavy
  *  file's own version, so a change there re-bakes this family too. */
-export const version = `t2${heavy.version}`;
+export const version = `t2-b1${heavy.version}`;
 
 export { TURRET_WELL };
 
@@ -101,14 +103,14 @@ function autocannonTurret(c: StyleCtx): void {
 /** This family's style C drawers (kinds not listed keep today's art). */
 export const kinds: StyleDrawerTable = {
   turret: beamTurret,
-  laser_bolt_turret: boltTurret,
-  autocannon_turret: autocannonTurret,
+  laser_bolt_turret: withCoreParts('laser_bolt_turret', boltTurret, boltParts),
+  autocannon_turret: withCoreParts('autocannon_turret', autocannonTurret, autocannonParts),
   ...heavy.kinds,
 };
 
 /** This family's live body state (`BodyStatusHook`): the heavy file's
- *  mine-layer lamps. */
-export const status: BodyStatusHookTable = { ...heavy.status };
+ *  mine-layer lamps and ammo gauges, the autocannon's ring ammo gauges. */
+export const status: BodyStatusHookTable = { ...heavy.status, autocannon_turret: ammoStatus };
 
 /** The pop-up turret's riser lamps light on a built, powered row (the rig's
  *  `running` hook), like the pad's trim lamps (`c.live`). */

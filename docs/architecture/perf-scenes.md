@@ -231,13 +231,15 @@ The client draw cost of a fully loaded old battlefield (macro-terrain F3, wreck 
 
 ## The base-flow scene (`base-flow`, structure restyle)
 
-A small player base that pulses about once a second, so cables actually flow: a Capital (rot 90), 4 Miners on rocks, 12 Solars and 6 connectors, 21 cables (`scenarioLayouts.BASE_FLOW_OPTS`). The `teleport-raid` citadel sends no `grid_pulse`, so cable flow never draws there. The scene exists only on the restyle stream, so `--base origin/main` is INVALID (the base arm has no such room). Compare on one commit instead:
+A small player base that pulses about once a second, so cables actually flow: a Capital, 4 Miners on rocks and 11 Solars, laid on the hex deck by the base generator (`scenarioLayouts.BASE_FLOW_OPTS`; each rock sits 500 u out the back of its Miner's hex). The `teleport-raid` citadel sends no `grid_pulse`, so cable flow never draws there. The scene exists only on the restyle stream, so `--base origin/main` is INVALID (the base arm has no such room). Compare on one commit instead:
 
 ```
 pnpm perf:scenes --scenes base-flow --reps 4 --base HEAD --base-params fx=classic
 ```
 
 The socket cables, nubs and charge cells follow `fx=new` (`restyleLook.ts`), not `restyle=`, so `fx=classic` is the arm without them. It also drops the rest of the new effects, which are already the player default on main.
+
+**Layout change (structure shapes S2c).** The layout gained 5 connectors for the option-B Solar footprints (one more relay on each Miner spur, three more on the east spine) and its rocks moved outboard of the Miners, so compare from the new baseline, never against a reading taken before it.
 
 **Reading (2026-11-20, 4 reps).**
 - **Desktop** (ff8dca33d):
@@ -262,7 +264,7 @@ A real phone timing is still owed before the stream's PR.
 
 ## The base-loop scene (`base-loop`, Sunday base loop)
 
-The base a player builds in the Sunday loop, owned by the pilot (the first joiner adopts it, `PREBUILT_ADOPT_OWNER`), in sol-prime's belt clearing (`galaxyField`, so the cut field streams around it): a Capital, 3 Solars, 4 connectors, a Shipyard building an Interceptor, a Refinery, a Cargo Bay, a Turret and two Shield Pylons with their wall up (`scenarioLayouts.BASE_LOOP_OPTS`). The pilot's Mining Skiff and two Interceptors are parked beside it (scene `fleet` steps, hold fire). A prebuilt entry's `recipe` puts a processor on that recipe with a junk blueprint copy in its slot, so the Shipyard is building from the start (a 40-pulse cycle, longer than the 30 s window). Since teleporter redesign T6 (2026-11-25) it also has a powered, paired Teleporter pair on a relay east of the Shipyard and an Ancients' gate beyond them (room option `testAlienGate`), and the camera sits 1,100 u further east so the gate is on a sideways phone's screen. `tests/integration/sectorRoom/baseLoopScene.test.ts` checks the scene really stages all that. The no-field arm: `--base HEAD --base-env EQX_SCENE_GALAXY_FIELD=0`. Readings before T6 are of the old layout and camera, so they do not compare with later ones.
+The base a player builds in the Sunday loop, owned by the pilot (the first joiner adopts it, `PREBUILT_ADOPT_OWNER`), a fenced deck base laid by the base generator in sol-prime's centre clearing (r 7500, the one clearing the fenced deck fits; `galaxyField`, so the cut field streams around it): a Capital, 12 Solars (the fence's pylons draw most of the power), a Shipyard building an Interceptor, a Refinery, a Cargo Bay, the shield fence with its wall up and a Turret on a bastion outside it (`baseLoopLayout.BASE_LOOP_OPTS`). The pilot's Mining Skiff and two Interceptors are parked inside the fence (scene `fleet` steps, hold fire). A prebuilt entry's `recipe` puts a processor on that recipe with a junk blueprint copy in its slot, so the Shipyard is building from the start (a 40-pulse cycle, longer than the 30 s window). Since teleporter redesign T6 (2026-11-25) it also has a powered, paired Teleporter pair and an Ancients' gate past the fence (room option `testAlienGate`), both on a sideways phone's screen (`baseLoopLayout.test.ts`). `tests/integration/sectorRoom/baseLoopScene.test.ts` checks the scene really stages all that. The no-field arm: `--base HEAD --base-env EQX_SCENE_GALAXY_FIELD=0`. Readings before T6, and before the deck layout (deck only s4: a far bigger base, camera zoom 0.125), are of old layouts and cameras, so they do not compare with later ones.
 
 ```
 pnpm perf:scenes --scenes base-loop --head-only --reps 4 --device phone-proxy --cpu-rate 2
@@ -284,12 +286,12 @@ Within budget. Ledger: `perf/ledger/2026-11-21T09-50-14-654Z-5c526aade-phone-pro
 
 **Teleporter redesign T6 A/B (2026-11-25, phone-proxy, 16 reps per arm, `--no-load-gate`: the phone-host game server was busy).** Base = origin/main b75c96589 plus this layout (5809ce3b1); head = the T2–A3 stack plus the layout (11a840871), so both arms play the same pads and gate and only their looks differ. **GREEN**: frame p95 16.7 → 16.8 ms, hitches 4.9 → 5.9 a minute (×1.21, p = 0.48), render p95 1.35 → 1.3 ms, tick p95 0.43 → 0.44 ms, tick p99 0.59 → 0.68 ms, display objects 1,492 → 1,255. The first 8 reps alone were INCONCLUSIVE on hitches (host-noise reps on both arms); 8 more appended settled it. Ledger: `perf/ledger/2026-11-25T18-41-40-765Z-11a840871-phone-proxy.json`.
 
-## The deck-bases scenes (`deck-bases`, `deck-bases-rows`, base platforms)
+## The deck-bases scene (`deck-bases`, base platforms)
 
-The cost of the hex-edge fence ring on NPC deck bases (about twice the pylons of the old straight-row fence). Both scenes take the `?room=deck-bases` pair (`testRooms/deckBasesRoom.ts`: two Traders refinery settlements, seed 7, sparse at the origin and dense to the east, both fenced) through `prebuiltLayout: 'deck-bases'`, which leaves the deck flag out. `deck-bases` sets `room.deck` (hex plates and the ring; the flag is honoured only in testMode, which every perf room has); `deck-bases-rows` does not (the comparison arm: the same bases with the straight-row fence). Both hold zoom 0.25 over the dense base's north-west fence at (10 800, 3 200) for 20 s: a sideways phone sees 19 ring pylons and gates there on the deck and 13 row ones off it (whole pair: 103 vs 56). The pilot idles in the gap between the bases. `soak` scenes, so name them; compare the two heads, not a base and head:
+The cost of the hex-edge fence ring on NPC deck bases. The scene takes the `?room=deck-bases` pair (`testRooms/deckBasesRoom.ts`: two Traders refinery settlements, seed 7, sparse at the origin and dense to the east, both fenced) through `prebuiltLayout: 'deck-bases'`. It holds zoom 0.25 over the dense base's north-west fence at (10 800, 3 200) for 20 s: a sideways phone sees 19 ring pylons and gates there (whole pair: 103). The pilot idles in the gap between the bases. The old `deck-bases-rows` comparison arm (the same bases off the deck, straight-row fence) is gone: every room is a deck room (deck only 9). A `soak` scene, so name it:
 
 ```
-pnpm perf:scenes --scenes deck-bases,deck-bases-rows --head-only --reps 4 --device phone-proxy
+pnpm perf:scenes --scenes deck-bases --reps 4 --device phone-proxy
 ```
 
 ## Adding a scene

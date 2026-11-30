@@ -10,6 +10,14 @@ import { RendererInputController } from './rendererInputController.js';
 import type { Camera } from '../worker/Camera';
 import type { RendererFeedback } from '@core/contracts/IRenderer';
 import type { RenderMirror } from '@core/contracts/render/RenderMirror';
+import { snapGhostToDeck } from './placementDeckSnap.js';
+
+/** Every room is a deck room: the ghost parks on the deck slot under the point. */
+function expectGhostAt(ctl: RendererInputController, x: number, y: number): void {
+  const s = snapGhostToDeck({ kind: 'solar', x: 0, y: 0, angle: 0 }, x, y)!;
+  expect(ctl._placementChosenX).toBe(s.x);
+  expect(ctl._placementChosenY).toBe(s.y);
+}
 
 function setup() {
   const camera = {
@@ -50,9 +58,8 @@ describe('RendererInputController: build-mode touch', () => {
     ctl.forwardPointerEvent(ev('pointermove', 180, 140, 16));
     ctl.forwardPointerEvent(ev('pointermove', 260, 200, 32));
     ctl.forwardPointerEvent(ev('pointerup', 260, 200, 48));
-    // Game space is Y-up: the ghost parks where the finger lifted.
-    expect(ctl._placementChosenX).toBe(260);
-    expect(ctl._placementChosenY).toBe(-200);
+    // Game space is Y-up: the ghost parks where the finger lifted (on its deck slot).
+    expectGhostAt(ctl, 260, -200);
     expect(feedback.helmCourseSeq).toBe(0);
     expect(feedback.orderSeq).toBe(0);
     // Touch never commits on lift: Confirm is the banner's job.
@@ -63,13 +70,14 @@ describe('RendererInputController: build-mode touch', () => {
   });
 
   it('a one-finger drag on empty space pans the camera and leaves the ghost', () => {
+    // Clear of the Solar ghost's reach (radius 667 + a finger's slop) round screen (100, 100).
     const { ctl, camera, feedback } = setup();
-    ctl.forwardPointerEvent(ev('pointerdown', 500, 400, 0));
-    ctl.forwardPointerEvent(ev('pointermove', 520, 400, 16)); // past the tap threshold, before the hold
-    ctl.forwardPointerEvent(ev('pointermove', 600, 420, 32));
-    ctl.forwardPointerEvent(ev('pointerup', 600, 420, 48));
-    expect(camera.onPointerDown).toHaveBeenCalledWith(1, 500, 400, 0);
-    expect(camera.onPointerMove).toHaveBeenCalledWith(1, 600, 420);
+    ctl.forwardPointerEvent(ev('pointerdown', 1100, 900, 0));
+    ctl.forwardPointerEvent(ev('pointermove', 1120, 900, 16)); // past the tap threshold, before the hold
+    ctl.forwardPointerEvent(ev('pointermove', 1200, 920, 32));
+    ctl.forwardPointerEvent(ev('pointerup', 1200, 920, 48));
+    expect(camera.onPointerDown).toHaveBeenCalledWith(1, 1100, 900, 0);
+    expect(camera.onPointerMove).toHaveBeenCalledWith(1, 1200, 920);
     expect(camera.onPointerUp).toHaveBeenCalledTimes(1);
     expect(ctl._placementChosenX).toBe(100);
     expect(ctl._placementChosenY).toBe(-100);
@@ -82,8 +90,7 @@ describe('RendererInputController: build-mode touch', () => {
     const { ctl, camera, feedback } = setup();
     ctl.forwardPointerEvent(ev('pointerdown', 40, 260, 0));
     ctl.forwardPointerEvent(ev('pointerup', 40, 260, 30));
-    expect(ctl._placementChosenX).toBe(40);
-    expect(ctl._placementChosenY).toBe(-260);
+    expectGhostAt(ctl, 40, -260);
     expect(camera.onPointerDown).not.toHaveBeenCalled();
     expect(feedback.helmCourseSeq).toBe(0);
     expect(feedback.orderSeq).toBe(0);
@@ -91,12 +98,13 @@ describe('RendererInputController: build-mode touch', () => {
   });
 
   it('a two-finger pinch off the ghost goes to the camera', () => {
+    // Both fingers clear of the Solar ghost's reach round screen (100, 100).
     const { ctl, camera } = setup();
-    ctl.forwardPointerEvent(ev('pointerdown', 500, 400, 0));
-    ctl.forwardPointerEvent({ ...ev('pointerdown', 700, 400, 5), pointerId: 2 });
-    ctl.forwardPointerEvent({ ...ev('pointermove', 760, 400, 20), pointerId: 2 });
+    ctl.forwardPointerEvent(ev('pointerdown', 1100, 900, 0));
+    ctl.forwardPointerEvent({ ...ev('pointerdown', 1300, 900, 5), pointerId: 2 });
+    ctl.forwardPointerEvent({ ...ev('pointermove', 1360, 900, 20), pointerId: 2 });
     expect(camera.onPointerDown).toHaveBeenCalledTimes(2);
-    expect(camera.onPointerMove).toHaveBeenCalledWith(2, 760, 400);
+    expect(camera.onPointerMove).toHaveBeenCalledWith(2, 1360, 900);
     expect(ctl._placementChosenX).toBe(100);
   });
 
@@ -105,7 +113,7 @@ describe('RendererInputController: build-mode touch', () => {
     ctl.forwardPointerEvent(ev('pointermove', 500, 400, 0, 'mouse'));
     ctl.forwardPointerEvent(ev('pointerdown', 500, 400, 10, 'mouse'));
     ctl.forwardPointerEvent(ev('pointerup', 500, 400, 20, 'mouse'));
-    expect(ctl._placementChosenX).toBe(500);
+    expectGhostAt(ctl, 500, -400);
     expect(feedback.placementConfirmSeq).toBe(1);
     expect(camera.onPointerDown).not.toHaveBeenCalled();
   });
