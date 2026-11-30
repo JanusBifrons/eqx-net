@@ -73,7 +73,7 @@ export interface SectorSnapshotRestoreHost {
   playerToSlot(): ReadonlyMap<string, number>;
   playerToSession(): ReadonlyMap<string, string>;
   snapshotRing: Pick<SnapshotRing, 'registerEntity'>;
-  fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip'>;
+  fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip' | 'ordersOf' | 'applyOrder'>;
   logger: Pick<Logger, 'warn' | 'error'>;
   structureGridTick(): void;
   shipHullMax(kindMax: number, alloc: CoreStatAlloc | undefined, shipInstanceId: string): number;
@@ -237,9 +237,12 @@ export class SectorSnapshotRestore {
   parkedHulls(): ParkedBot[] {
     const out: ParkedBot[] = [];
     for (const r of this.lingeringHulls()) {
+      // S4b — a running Move order goes with it (direct orders are not in the save).
+      const o = this.h.fleet.ordersOf(r.shipInstanceId)?.order;
       out.push({
         botId: r.shipInstanceId, owner: r.playerId,
         carry: { kind: r.kind as ShipKindId, health: r.health, x: r.x, y: r.y, vx: r.vx, vy: r.vy, angle: r.angle, angvel: r.angvel },
+        ...(o?.kind === 'move' ? { moveTo: { x: o.x, y: o.y, speed: o.speed ?? 1 } } : {}),
       });
     }
     return out;
@@ -263,6 +266,10 @@ export class SectorSnapshotRestore {
     this.h.lingeringPoseCache.set(p.botId, { x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, angvel: c.angvel });
     this.h.postToWorker({ type: 'SET_POSITION', entityId: `linger-${p.botId}`, x: c.x, y: c.y, angle: c.angle, vx: c.vx, vy: c.vy, angvel: c.angvel });
     ship.health = Math.max(1, Math.min(ship.maxHealth, c.health));
+    // S4b — its Move order goes on (one that arrived ends at once: the hull
+    // then takes up its job from where it is, as a finished Move does).
+    const m = p.moveTo;
+    if (m !== undefined && p.owner !== undefined) this.h.fleet.applyOrder(p.owner, [p.botId], { kind: 'move', x: m.x, y: m.y, speed: m.speed });
     return true;
   }
 

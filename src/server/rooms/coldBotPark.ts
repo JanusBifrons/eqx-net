@@ -33,6 +33,10 @@ export interface ParkedBot {
   /** Lazy sectors S4 — a player-owned hull: its owner's playerId (the
    *  PLAYERS side in a dice fight); `botId` is its shipInstanceId. */
   owner?: string;
+  /** Lazy sectors S4b — the hull's running fleet Move order: the stand-in
+   *  flies it as a paced leg (`ColdSectorRoom`); the rebuilt room re-issues it
+   *  (`settleParkedHull`), so one that arrived resumes its job from there. */
+  moveTo?: { x: number; y: number; speed: number };
 }
 
 const parked = new Map<string, ParkedBot[]>();
