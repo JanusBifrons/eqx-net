@@ -77,7 +77,7 @@ describe('RoomBusSubs', () => {
     const old = room();
     list.add('alpha', old);
     const director = new EventDirector(list.viewOf(new Set(['alpha'])) as unknown as ReadonlyMap<string, LivingWorldRoom>);
-    const stop = list.onAdd((key) => director.roomJoined(key));
+    const stop = list.onAdd((key) => director.roomChanged(key));
     director.start();
     const oldOff = vi.spyOn(old.bus, 'off');
     // The dev reset: dispose, then re-create under the same key.
@@ -89,6 +89,22 @@ describe('RoomBusSubs', () => {
     expect(oldOff).toHaveBeenCalledWith('BOT_DESPAWNED', expect.any(Function));
     expect(freshOn).toHaveBeenCalledWith('ENTITY_DESTROYED', expect.any(Function));
     expect(freshOn).toHaveBeenCalledWith('BOT_DESPAWNED', expect.any(Function));
+    director.stop();
+    stop();
+  });
+
+  it('a room that leaves the list drops its subscription (cold sector)', () => {
+    const list = new SectorRoomList<ReturnType<typeof room>>();
+    const old = room();
+    list.add('alpha', old);
+    const director = new EventDirector(list.viewOf(new Set(['alpha'])) as unknown as ReadonlyMap<string, LivingWorldRoom>);
+    const stop = list.onRemove((key) => director.roomChanged(key));
+    director.start();
+    const oldOff = vi.spyOn(old.bus, 'off');
+    list.remove('alpha', old);
+    // The listener closures held the disposed room alive (found measuring C9).
+    expect(oldOff).toHaveBeenCalledWith('ENTITY_DESTROYED', expect.any(Function));
+    expect(oldOff).toHaveBeenCalledWith('BOT_DESPAWNED', expect.any(Function));
     director.stop();
     stop();
   });

@@ -18,6 +18,11 @@
  * 60 s save does not run while asleep, and again every `SLEEP_RESAVE_MS` of
  * real time while it sleeps: a save older than 24 h is thrown away on boot
  * (`SNAPSHOT_STALENESS_MS`), which would wipe a long-sleeping sector.
+ *
+ * Cold (cold sectors C8): a sector asleep for `SectorColdOptions.afterMs`
+ * that nothing else needs is disposed outright (`sectorCold.ts` says what
+ * may keep it); its things live on in the save and the directors' records,
+ * and the next arrival or spawn builds it again.
  */
 import type { GameTimer } from '../../core/clock/GameClock.js';
 import type { WorkerCmd as WorkerCommand } from './PhysicsWorkerProxy.js';
@@ -56,28 +61,46 @@ export interface SleepableRoom {
   setSectorAsleep(asleep: boolean): boolean;
 }
 
+/** Cold sectors C8: when an asleep room is disposed (see `sectorCold.ts`). */
+export interface SectorColdOptions<R> {
+  /** Game ms a room stays asleep before it goes cold (0 = at once). */
+  afterMs: number;
+  /** False while anything still needs the room (seats, hulls, convoys, deals). */
+  canGoCold(sectorKey: string, room: R): boolean;
+  /** Dispose the room; it leaves the room list on its own once disposed. */
+  goCold(sectorKey: string, room: R): void;
+}
+
 /**
  * Applies the attention answer to every galaxy room on each control tick.
  * Re-applied every tick (not only on attention changes), so a sleep a room
  * refused (a client was still connected) is retried once it can sleep.
  */
-export class SectorSleepDriver {
+export class SectorSleepDriver<R extends SleepableRoom = SleepableRoom> {
   /** sectorKey → asleep, as of the last apply. */
   private readonly state = new Map<string, boolean>();
   /** sectorKey → asleep, as last reported. */
   private readonly reported = new Map<string, boolean>();
+  /** sectorKey → game time it was first seen asleep (cold step). */
+  private readonly asleepSince = new Map<string, number>();
+  /** Rooms already sent cold (still listed until their dispose lands). */
+  private readonly goneCold = new WeakSet<R>();
 
   constructor(
-    private readonly rooms: ReadonlyMap<string, SleepableRoom>,
+    private readonly rooms: ReadonlyMap<string, R>,
     private readonly onSwitch?: (sectorKey: string, asleep: boolean, asleepCount: number) => void,
+    private readonly cold?: SectorColdOptions<R>,
   ) {}
 
-  apply(isAwake: (sectorKey: string) => boolean): void {
+  /** `now` is game time, read only by the cold step. */
+  apply(isAwake: (sectorKey: string) => boolean, now = 0): void {
     let count = 0;
     for (const [key, room] of this.rooms) {
+      if (this.goneCold.has(room)) continue;
       const asleep = room.setSectorAsleep(!isAwake(key));
       if (asleep) count++;
       this.state.set(key, asleep);
+      if (this.cold !== undefined) this.coldStep(key, room, asleep, now);
     }
     // Second pass so each report carries the tick's final asleep count.
     for (const [key, asleep] of this.state) {
@@ -85,6 +108,19 @@ export class SectorSleepDriver {
       this.reported.set(key, asleep);
       this.onSwitch?.(key, asleep, count);
     }
+  }
+
+  private coldStep(key: string, room: R, asleep: boolean, now: number): void {
+    const cold = this.cold!;
+    if (!asleep) { this.asleepSince.delete(key); return; }
+    const since = this.asleepSince.get(key) ?? now;
+    this.asleepSince.set(key, since);
+    if (now - since < cold.afterMs || !cold.canGoCold(key, room)) return;
+    this.goneCold.add(room);
+    this.asleepSince.delete(key);
+    this.state.delete(key);
+    this.reported.delete(key);
+    cold.goCold(key, room);
   }
 
   /** Whether `sectorKey` was asleep after the last apply. */

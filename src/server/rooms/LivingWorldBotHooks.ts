@@ -48,7 +48,7 @@ import type { ShipState } from './schema/SectorState.js';
 import type { PatrolSubsystem } from '../bases/PatrolSubsystem.js';
 import type { FactionId } from '../../shared-types/factions.js';
 import { npcOwner } from '../../shared-types/relations.js';
-import { CONVOY_HAULER_ID_PREFIX, PATROL_BOT_ID_PREFIX, isDirectorBotId, isHaulerId } from '../livingworld/directorBotIds.js';
+import { PATROL_BOT_ID_PREFIX, isDirectorBotId, isHaulerId } from '../livingworld/directorBotIds.js';
 import { parkBots, takeParkedBots, type ParkedBot } from './coldBotPark.js';
 
 /** Hostility ledger surface — markHostile is the only call we make. */
@@ -383,8 +383,8 @@ export class LivingWorldBotHooks {
 
   /** Cold sectors C4 — the room is being disposed: park every director ship
    *  here as data (`coldBotPark.ts`) for the next room of this key. Patrols
-   *  re-spawn from their base; convoy haulers are dropped by the ConvoyDirector
-   *  when their room goes (a convoy's sector is kept warm). No events: the
+   *  re-spawn from their base; convoy haulers park too (their convoy runs on
+   *  the cold sector's stand-in, `ColdSectorRoom`). No events: the
    *  directors keep their records, the ships are only away. */
   parkBots(): number {
     const d = this.deps;
@@ -393,7 +393,7 @@ export class LivingWorldBotHooks {
     const bots: ParkedBot[] = [];
     for (const rec of d.swarmRegistry.all()) {
       const id = rec.id;
-      if (!isDirectorBotId(id) || id.startsWith(PATROL_BOT_ID_PREFIX) || id.startsWith(CONVOY_HAULER_ID_PREFIX)) continue;
+      if (!isDirectorBotId(id) || id.startsWith(PATROL_BOT_ID_PREFIX)) continue;
       const factionId = d.patrols.factionOf(id);
       bots.push({ botId: id, carry: this.carryOf(rec), ...(factionId !== undefined ? { factionId } : {}), ...(rec.elite ? { elite: { ...rec.elite } } : {}) });
     }

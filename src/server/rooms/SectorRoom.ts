@@ -19,7 +19,7 @@ import {
 } from '../identity/PlayerSessionRegistry.js';
 import { isHaulerId } from '../livingworld/directorBotIds.js';
 import { getTradeSink } from '../economy/tradeSink.js';
-import type { TradeNetworkSnapshot, TradeTransferResult, TradeTransferSpec } from '../cargo/StorageService.js';
+import type { ColdTradeRecord, TradeNetworkSnapshot, TradeTransferResult, TradeTransferSpec } from '../cargo/StorageService.js';
 import type { TradeNotice } from '../../shared-types/economy.js';
 import { SectorState, ShipState } from './schema/SectorState.js';
 import type { MineFieldSubsystem } from '../structures/MineFieldSubsystem.js';
@@ -253,7 +253,7 @@ import { WarpTravelTracker } from './warpTravel.js';
 import { WarpRouteCheck } from './warpRouteCheck.js';
 // checkBackpressure now used inside SnapshotBroadcaster.ts + SwarmBroadcaster.ts
 import { saveSnapshot, saveSnapshotLanded } from '../stats/StatsService.js';
-import { sectorSaveLanded, trackSectorSave } from './sectorSaveBarrier.js';
+import { sectorBuildStarting, trackSectorSave } from './sectorSaveBarrier.js';
 import { db } from '../db/Database.js';
 import { SectorSnapshotRestore } from './SectorSnapshotRestore.js';
 import { getPlayerShipStore, getHoldStore, getWallet, getLabBoard, terrainRecordStoreFor } from '../db/PersistenceWorker.js';
@@ -1255,7 +1255,7 @@ export class SectorRoom extends Room<SectorState> {
       getActiveShip: (pid) => this.getActiveShip(pid),
       workerEntryPath: WORKER_TS_PATH, sab: this.sab, logger, playerToSlot: () => this.playerToSlot, sectorKey: () => this.sectorKey,
     });
-    await Promise.all([this.physicsWorkerProxy.start(), sectorSaveLanded((options as SectorRoomOptions | undefined)?.sectorKey)]); // C6: the last room's save first
+    await Promise.all([this.physicsWorkerProxy.start(), sectorBuildStarting((options as SectorRoomOptions | undefined)?.sectorKey)]); // C6/C10a: last save first
 
     // gameServer.define()'s 3rd arg flows into onCreate(options). test-sector
     // passes { testMode: true, asteroidConfig: [] } to run with no obstacles.
@@ -4193,9 +4193,8 @@ export class SectorRoom extends Room<SectorState> {
 
   // ── Living World P2 — TradeRoom hooks (driven by the TradeDirector) ──────
 
-  tradeSnapshot(ownerId: string, networkUid: string): TradeNetworkSnapshot | null {
-    return this.storage.tradeSnapshot(ownerId, networkUid);
-  }
+  tradeSnapshot(ownerId: string, networkUid: string): TradeNetworkSnapshot | null { return this.storage.tradeSnapshot(ownerId, networkUid); }
+  coldTrade(): ColdTradeRecord { return this.storage.coldTrade(); }
 
   /** T2 — this room's NPC bases for convoy planning (`npcBaseTrade.ts`). */
   npcBaseTrade(): NpcBaseTrade[] { return npcBaseTrade(this.structureRegistry, this.storage); }

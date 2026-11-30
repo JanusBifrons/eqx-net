@@ -125,7 +125,7 @@ export {
  *  their option-B parts, so their break-up input changed (algorithm unchanged).
  *  v21 (structure shapes A-freight): the freight dock's outer hull follows its
  *  option-B parts (island, tubs, crane bases), so its break-up input changed
- *  (algorithm unchanged).
+ *  (algorithm unchanged); the Solar breaks as its x-symmetric parts hull.
  *  v22 (structure shapes A-teleporter): the teleporter's and transit pad's
  *  outer hull is the hex cut at the corner towers (`endAtTowers`, as their
  *  walls), so their break-up input changed (algorithm unchanged). */

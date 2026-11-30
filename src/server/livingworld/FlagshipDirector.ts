@@ -33,6 +33,7 @@
  * `flagships`) so a restart resumes each fleet where it was.
  */
 import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
+import { spawnRoom } from './spawnRoom.js';
 import { z } from 'zod';
 import { regionHeart, sectorController } from '../../core/galaxy/control.js';
 import { GALAXY_FACTIONS, getFaction } from '../../core/galaxy/galaxy.js';
@@ -275,11 +276,12 @@ export class FlagshipDirector {
     this.busSubs.stop();
   }
 
-  /** A room joined the sector room list under `sectorKey` (the dev reset
-   *  re-created it): move the bus subscription onto it (cold-sectors C1b). */
-  roomJoined(sectorKey: string): void {
+  /** The sector room list changed under `sectorKey`: move the bus
+   *  subscription onto the room there, or drop it when the room left (a
+   *  cold sector), so a disposed room is not held alive (cold-sectors C9). */
+  roomChanged(sectorKey: string): void {
     const room = this.rooms.get(sectorKey);
-    if (room) this.busSubs.add(sectorKey, room);
+    if (room) this.busSubs.add(sectorKey, room); else this.busSubs.remove(sectorKey);
   }
 
   /** Control-tick step: spawn due fleets, move the living ones. */
@@ -358,7 +360,7 @@ export class FlagshipDirector {
   /** Spawn the flagship on `site`'s rim and the escorts round it. False when
    *  the room is full (the fleet retries next tick). */
   private spawnFleetAt(f: Fleet, sectorKey: string, site: SectorSite, kind: ShipKindId, name: string): boolean {
-    const room = this.rooms.get(sectorKey);
+    const room = spawnRoom(this.rooms, sectorKey);
     if (!room || !room.hasFreeSlot()) return false;
     const a = this.rng() * Math.PI * 2;
     // On the rim, moved clear of structures by the fleet's footprint (#18).
