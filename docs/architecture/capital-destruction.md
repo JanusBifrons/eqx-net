@@ -1005,6 +1005,12 @@ Wreck pieces now wear down and break again. Pure numbers in
   kill point in the hull's 1× frame, the weapon's `killCut`: heavy beam,
   railgun and mining laser cut their own line), its pieces spawned through
   the same `spawnPiece` as a death, the parent piece removed.
+- **Fracture memo.** `wreckChainFracture` keeps each chain's last
+  generation in a weak map, and a child chain made by `wreckChainExtend`
+  remembers its parent, so a deep chain (a railgun cutting the cut) runs
+  only its newest step's fracture, never every step from the root. The memo
+  gives exactly the full walk's pieces (`wreckChildren.memo.test.ts`); the
+  client's descriptor rebuild walks the chain once per wreck and caches it.
 - **Placement.** Every piece's body frame is the dead hull's scaled frame
   translated to its centroid (never turned), so the server finds the dead
   hull's virtual origin under the live piece (`O = P − R(θ)·(cx, cy)`), maps

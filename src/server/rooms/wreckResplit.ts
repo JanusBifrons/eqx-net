@@ -19,7 +19,7 @@
  * hot-loop code); allocates freely.
  */
 import { hullLocalCutAngle, wreckBodyParams, wreckBreakKicks } from '../../core/destruction/wreckPieces.js';
-import { wreckChildGeometry, wreckChildSeed, wreckResplitOptions, type WreckChildChain, type WreckChildStep } from '../../core/destruction/wreckChildren.js';
+import { wreckChainExtend, wreckChildGeometry, wreckChildSeed, wreckResplitOptions, type WreckChildChain, type WreckChildStep } from '../../core/destruction/wreckChildren.js';
 import { wreckCanResplit, wreckHullArea, wreckPieceIntegrity, wreckSalvageQty, WRECK_RESPLITS_PER_TICK } from '../../core/destruction/wreckIntegrity.js';
 import type { BurnLines } from '../../core/destruction/burnLines.js';
 import { FRACTURE_ALGO_VERSION } from '../../core/destruction/fractureHull.js';
@@ -92,7 +92,7 @@ export function planWreckResplit(
     const extra = burn?.extraCuts(tick, step.killX, step.killY, step.cutAng, step.cutW ?? 0);
     if (extra !== undefined) step.extraCuts = extra;
   }
-  const next: WreckChildChain = { root: chain.root, steps: [...chain.steps, step] };
+  const next = wreckChainExtend(chain, step);
   const geom = wreckChildGeometry(next);
   if (geom.length < 2) return { step, chain: next, children: [] };
   // A swept cut (rocks, `sweepCuts`) leaves no burned gap on the beam's line.

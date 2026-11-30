@@ -384,8 +384,10 @@ export class CapitalWreckSubsystem {
     // once, crack hold or not, no wear; too small to cut, it is left as is.
     // A rock piece is only flown through (field debris stays as it was).
     if (w !== undefined && wreckId !== undefined && weaponId !== undefined && shotPassesThrough(weaponId)) {
-      this.d.beginBatch?.();
-      if (w.src.rock === null) try { this.slugCut(id, hitX, hitY, dirX, dirY, weaponId, passHits ?? CUT_SINK); } finally { this.d.endBatch?.(); }
+      if (w.src.rock === null) {
+        this.d.beginBatch?.();
+        try { this.slugCut(id, hitX, hitY, dirX, dirY, weaponId, passHits ?? CUT_SINK); } finally { this.d.endBatch?.(); }
+      }
       CUT_SINK.length = 0;
       return true;
     }
