@@ -17,11 +17,11 @@ interface FakeRoom extends ColdRoom {
   reservedSeats: Record<string, unknown>;
 }
 
-function room(ships = 0): FakeRoom {
+function room(clients = 0): FakeRoom {
   const r: FakeRoom = {
     asleepWanted: false,
     disposed: 0,
-    state: { ships: { size: ships } },
+    clients: { length: clients },
     reservedSeats: {},
     setSectorAsleep: (a) => (r.asleepWanted = a),
     disconnect: async () => { r.disposed++; },
@@ -94,13 +94,19 @@ describe('cold sectors C8: what keeps a sector warm', () => {
     expect(roomCanGoCold(KEY, room())).toBe(true);
   });
 
-  it('a ship in the room, a reserved seat, a sealed or unknown key keep it', () => {
+  it('a connected client, a reserved seat, a sealed or unknown key keep it', () => {
     expect(roomCanGoCold(KEY, room(1))).toBe(false);
     const r = room();
     r.reservedSeats['s1'] = {};
     expect(roomCanGoCold(KEY, r)).toBe(false);
     expect(roomCanGoCold(SANDBOX_SECTOR_KEY, room())).toBe(false);
     expect(roomCanGoCold('test-room-x', room())).toBe(false);
+  });
+
+  it('ships never keep it: a logged-off hull parks with the AI ships (lazy sectors S4)', () => {
+    // The room is asked about clients only; the hull's park and save are
+    // locked in coldPlayerHulls.test.ts.
+    expect(roomCanGoCold(KEY, room(0))).toBe(true);
   });
 
   it('a running deal there never keeps it: only a player does (owner, 2026-11-29)', () => {

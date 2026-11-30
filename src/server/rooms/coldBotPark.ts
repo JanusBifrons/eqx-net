@@ -12,6 +12,13 @@
  *
  * In memory only: a server restart re-spawns ships the way it always has
  * (each director's own restore).
+ *
+ * Lazy sectors S4 — a logged-off player's ship is an AI ship like any other
+ * (owner, 2026-11-30: "players aren't special"): it parks here too, tagged
+ * with its `owner`, keyed by its shipInstanceId, and fights the same dice.
+ * Its record lives in the roster and the sector save, so a rebuilt room
+ * restores it from the save and takes only its pose and hull from the park
+ * (`SectorSnapshotRestore.settleParkedHull`).
  */
 import type { BotCarry } from '../livingworld/botTypes.js';
 import type { FactionId } from '../../shared-types/factions.js';
@@ -23,6 +30,9 @@ export interface ParkedBot {
   factionId?: FactionId;
   /** The elite tag (`markElite`): name, boosted max hull, bounty. */
   elite?: { name: string; maxHealth: number; bounty: number };
+  /** Lazy sectors S4 — a player-owned hull: its owner's playerId (the
+   *  PLAYERS side in a dice fight); `botId` is its shipInstanceId. */
+  owner?: string;
 }
 
 const parked = new Map<string, ParkedBot[]>();
@@ -33,9 +43,12 @@ export function parkBots(sectorKey: string, bots: ParkedBot[]): void {
   else parked.set(sectorKey, bots);
 }
 
-/** How many ships a cold sector has parked (the galaxy map's drone count). */
+/** How many AI drones a cold sector has parked (the galaxy map's drone
+ *  count; player-owned hulls are not drones). */
 export function parkedBotCount(sectorKey: string): number {
-  return parked.get(sectorKey)?.length ?? 0;
+  let n = 0;
+  for (const b of parked.get(sectorKey) ?? []) if (b.owner === undefined) n++;
+  return n;
 }
 
 /** The rebuilt room takes its ships back (once; the park is then empty). */

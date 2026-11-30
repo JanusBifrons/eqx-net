@@ -5,11 +5,13 @@
  *
  * A room goes cold only when all of these hold:
  * - it is a galaxy sector, never a sealed one (the sandbox is never rebuilt);
- * - it holds no ship at all: no pending-join hull, no lingering (parked or
- *   AI-flown) player hull. Those stay in their room, so their sector stays warm;
+ * - no client is connected (a pending join is a client);
  * - no seat is reserved (a warp or reconnect on its way in).
  *
- * Only a player keeps a sector loaded (owner, 2026-11-29). A convoy or a
+ * Only a player keeps a sector loaded (owner, 2026-11-29). Lazy sectors S4: a
+ * logged-off player's hull does not (owner, 2026-11-30: players aren't
+ * special); it parks with the AI ships (`coldBotPark.ts`) and the save keeps
+ * it (`SectorSnapshotRestore.lingeringHulls`). A convoy or a
  * player's trade deal never keeps one: its legs and its dock trade run on the
  * cold sector's stand-in (`ColdSectorRoom`, C10a/C10b), and AI ships hop
  * through it as parked records (C10c). Going cold is `room.disconnect()`, the same
@@ -32,7 +34,7 @@ export const SECTOR_COLD_AFTER_MS = 0;
 
 /** What the cold check reads from a room. */
 export interface ColdRoom {
-  state: { ships: { size: number } };
+  clients: { length: number };
   disconnect(): Promise<unknown>;
 }
 
@@ -50,7 +52,7 @@ function reservedSeatCount(room: ColdRoom): number {
 
 export function roomCanGoCold(sectorKey: string, room: ColdRoom): boolean {
   if (isSealedSectorKey(sectorKey) || getSector(sectorKey) === undefined) return false;
-  return room.state.ships.size === 0 && reservedSeatCount(room) === 0;
+  return room.clients.length === 0 && reservedSeatCount(room) === 0;
 }
 
 /** The driver's cold options for the live server. */

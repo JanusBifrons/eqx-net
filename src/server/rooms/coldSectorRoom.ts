@@ -40,6 +40,7 @@ const GAME_TIMERS: ColdTimers = { set: gameSetTimeout, clear: (t) => gameClearTi
 import { parkBot, parkedBot, takeParkedBot } from './coldBotPark.js';
 import { ColdFights, type ColdTimers } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
+import { roomKeysOf } from './SectorRoomList.js';
 
 export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly byUid = new Map<string, StructureRecord>();
@@ -61,9 +62,14 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     private readonly holds: HoldStore,
     private readonly now: () => number = gameNow,
     timers: ColdTimers = GAME_TIMERS,
+    /** Lazy sectors S4 — a parked player hull died in the dice: its roster row goes. */
+    hullLost: (shipInstanceId: string) => void = () => {},
   ) {
-    this.fights = new ColdFights(sectorKey, this.bus, holds, now, timers);
+    this.fights = new ColdFights(sectorKey, this.bus, holds, now, timers, hullLost);
     for (const r of trade.structures) if (r.uid !== undefined) this.byUid.set(r.uid, r);
+    // Lazy sectors S4 — what was parked as the room went (a logged-off
+    // player's hull among robots) fights now, as it would have stayed loaded.
+    this.settleSoon();
   }
 
   eventBus(): Bus { return this.bus; }
@@ -287,5 +293,11 @@ export function withColdRooms<A, B>(live: ReadonlyMap<string, A>, cold: Readonly
     entries, keys, values,
     forEach(fn, thisArg) { for (const [k, v] of entries()) fn.call(thisArg, v, k, this); },
     [Symbol.iterator]: entries,
+    // Lazy sectors: the sectors this map stands for are the live side's.
+    coveredKeys: () => {
+      const out = roomKeysOf(live);
+      for (const k of cold.keys()) if (!out.includes(k)) out.push(k);
+      return out;
+    },
   } as ReadonlyMap<string, A | B>;
 }

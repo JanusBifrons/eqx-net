@@ -1940,7 +1940,7 @@ export class SectorRoom extends Room<SectorState> {
       // RTS slice 9 — wingman squads (hydrate runs this after the hulls).
       fleetSquads: () => this.fleet.exportSquads(),
       restoreFleetSquads: (rows) => { this.fleet.restoreSquads(rows); },
-      saveRow: (key, payload) => saveSnapshot(key, payload), saveRowLanded: (key, payload) => saveSnapshotLanded(key, payload),
+      saveRow: (key, payload) => saveSnapshot(key, payload), saveRowLanded: (key, payload) => saveSnapshotLanded(key, payload), coldTrade: () => this.storage.coldTrade(), // lazy sectors S2
       loadRow: (key) =>
         db
           .prepare(
@@ -2324,7 +2324,7 @@ export class SectorRoom extends Room<SectorState> {
       if (twa && Number.isFinite(twa.x) && Number.isFinite(twa.y)) this.testWaveArrivalPose = { x: twa.x, y: twa.y };
       this.waveNeedsOwner = roomOpts.waveNeedsOwner === true;
     }
-    if ((this.testMode || isSealedSectorKey(this.sectorKey)) && roomOpts.sceneScript !== undefined) ({ runner: this.sceneRunner, tickRing: this.sceneTickRing, workerRing: this.sceneWorkerRing } = initSceneScript({ perfSource: this, serverTick: () => this.serverTick, sectorKey: () => this.sectorKey, playerToSlot: () => this.playerToSlot, swarmSpawner: () => this.swarmSpawner, swarmRegistry: this.swarmRegistry, swarmHealth: () => this.swarmHealth, swarmShield: () => this.swarmShield, swarmShieldLastDmg: () => this.swarmShieldLastDmg, aiController: () => this.aiController, broadcast: (t, m) => this.broadcast(t, m), spawnLivingWorldBot: (spec) => this.spawnLivingWorldBot(spec), snapshotRestore: this.snapshotRestore, lingeringSlots: this.lingeringSlots, fleet: this.fleet, capitalWrecks: () => this.capitalWrecks, rigSceneHooks: () => this.rigs.rigScene.sceneHooks() }, roomOpts.sceneScript)); // testMode, or a sealed sector (battle rooms: fixed options, battleRooms.ts)
+    if ((this.testMode || isSealedSectorKey(this.sectorKey)) && roomOpts.sceneScript !== undefined) ({ runner: this.sceneRunner, tickRing: this.sceneTickRing, workerRing: this.sceneWorkerRing } = initSceneScript({ perfSource: this, serverTick: () => this.serverTick, sectorKey: () => this.sectorKey, playerToSlot: () => this.playerToSlot, pilots: () => this.sessionToPlayer.values(), swarmSpawner: () => this.swarmSpawner, swarmRegistry: this.swarmRegistry, swarmHealth: () => this.swarmHealth, swarmShield: () => this.swarmShield, swarmShieldLastDmg: () => this.swarmShieldLastDmg, aiController: () => this.aiController, broadcast: (t, m) => this.broadcast(t, m), spawnLivingWorldBot: (spec) => this.spawnLivingWorldBot(spec), snapshotRestore: this.snapshotRestore, lingeringSlots: this.lingeringSlots, fleet: this.fleet, capitalWrecks: () => this.capitalWrecks, rigSceneHooks: () => this.rigs.rigScene.sceneHooks() }, roomOpts.sceneScript)); // testMode, or a sealed sector (battle rooms: fixed options, battleRooms.ts)
     // Phase-1 issue 5 — scrap-stress seed: a dense corridor of free-floating
     // scrap ahead of spawn for the fly-through reconciliation E2E.
     if (this.testMode && (roomOpts.scenarioScrapCount ?? 0) > 0) {
@@ -2340,7 +2340,7 @@ export class SectorRoom extends Room<SectorState> {
       sabU32: this.sabU32,
       solar: () => this.solar,
       landingPoint: (id, x, y, kind) => this.landingPoint(id, x, y, kind), warpTargetFor: (k, fx, fy, tx, ty, out) => this.warpRoute.targetFor(k, fx, fy, tx, ty, out),
-      postToWorker: (cmd) => this.postToWorker(cmd),
+      postToWorker: (cmd) => this.postToWorker(cmd), ownedHulls: () => this.snapshotRestore.parkedHulls(), settleOwnedHull: (p) => this.snapshotRestore.settleParkedHull(p), // lazy sectors S4
       playerToSlot: this.playerToSlot,
       getActiveShip: (pid) => this.getActiveShip(pid),
       swarmHealth: this.shieldHullRouter.swarmHealth,
@@ -3251,7 +3251,7 @@ export class SectorRoom extends Room<SectorState> {
     swarmHealth: () => this.swarmHealth, loot: () => this.loot, sabF32: () => this.sabF32, swarmSpawner: () => this.swarmSpawner,
     freeSlots: () => this.freeSlots, sectorKey: () => this.sectorKey, serverTick: () => this.serverTick, wingmen: () => this.wingmen,
     structureRegistry: this.structureRegistry, swarmRegistry: this.swarmRegistry, lingeringSlots: this.lingeringSlots,
-    lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, snapshotRing: this.snapshotRing,
+    lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, playerToSlot: () => this.playerToSlot, playerToSession: () => this.playerToSession, snapshotRing: this.snapshotRing,
     fleet: this.fleet, logger, structureGridTick: () => this.structureGridTick(), teleporters: () => this.teleporters, notifyUnpaired: notifyUnpairedByReach,
     shipHullMax: (kindMax, alloc, id) => this.shipHullMax(kindMax, alloc, id), postToWorker: (cmd) => this.postToWorker(cmd),
     applyStatMulToWorker: (bodyKey, alloc) => this.shipProgression.applyStatMulToWorker(bodyKey, alloc),

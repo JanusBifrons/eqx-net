@@ -62,6 +62,7 @@ import {
   type LivingWorldHooks,
 } from './LivingWorldOptions.js';
 import { gameNow, gameSetInterval, gameClearTimer, type GameTimer } from '../time/gameTime.js';
+import { roomKeysOf } from '../rooms/SectorRoomList.js';
 
 // Re-export the room type so existing imports from this module keep working.
 export type { LivingWorldRoom } from './LivingWorldRoom.js';
@@ -161,7 +162,7 @@ export class LivingWorldDirector {
     } = {},
   ) {
     this.rooms = rooms;
-    this.sectorKeys = [...rooms.keys()];
+    this.sectorKeys = roomKeysOf(rooms);
     this.opts = { ...DEFAULT_LIVING_WORLD_OPTIONS, ...options };
     this.rng = options.rng ?? Math.random;
     this.nowMs = options.nowMs ?? gameNow;
