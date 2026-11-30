@@ -572,7 +572,7 @@ export class WingmanPilots {
       const ship = this.h.state().ships.get(sid);
       const pose = this.h.lingeringPoseCache.get(sid);
       if (!ship?.alive || !pose) continue;
-      this.h.mountTicker().tickHull(sid, ship, pose);
+      this.h.mountTicker().tickHull(sid, ship, pose, true); // guns hold their bearing (ship intent S1)
       const groups = this.h.wingmanLocks().wireFor(sid);
       if (groups === undefined) continue;
       let guns = hasTurretFireControl(getShipKind(ship.kind));

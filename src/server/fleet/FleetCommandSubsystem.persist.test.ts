@@ -58,6 +58,9 @@ describe('FleetCommandSubsystem persistence (slice 9)', () => {
     a.sys.setMode('alice', ['r1'], 'retreat', { x: -900, y: 900 });
     a.sys.setMode('alice', ['h1'], 'hunt', { x: 1, y: 2 });
     a.sys.applyOrder('alice', ['h1'], { kind: 'move', x: 5000, y: 0 }); // not persisted
+    // Nor the Target (ship intent S1): entity ids do not survive a restart, so a
+    // saved one could name an unrelated new entity. Like the Course, it is not saved.
+    a.sys.applyOrder('alice', ['h1'], { kind: 'attack', targetId: 'swarm-9' });
     const sq = a.sys.formSquad('alice', ['s1', 's2'])!;
     a.sys.setMode('alice', ['s1', 's2'], 'defend', { x: 77, y: 88 }); // squad-wide
 
@@ -67,6 +70,7 @@ describe('FleetCommandSubsystem persistence (slice 9)', () => {
     expect(ships.find((s) => s.id === 'p1')).toMatchObject({ mode: 'patrol', stance: 'aggressive', modeData: { route: ROUTE } });
     expect(ships.find((s) => s.id === 's1')).toMatchObject({ squadId: sq.squadId });
     expect(JSON.stringify(ships)).not.toContain('5000'); // no order
+    expect(JSON.stringify(ships)).not.toContain('swarm-9'); // no Target
 
     // A fresh boot: the hulls come back with default orders.
     const b = harness();
@@ -86,7 +90,7 @@ describe('FleetCommandSubsystem persistence (slice 9)', () => {
     const r1 = b.sys.ordersOf('r1')!;
     expect([r1.mode, r1.retreatPointX, r1.retreatPointY]).toEqual(['retreat', -900, 900]);
     const h1 = b.sys.ordersOf('h1')!;
-    expect([h1.mode, h1.guardPostX, h1.order]).toEqual(['hunt', 1, null]);
+    expect([h1.mode, h1.guardPostX, h1.order, h1.target]).toEqual(['hunt', 1, null, null]);
 
     const restored = b.sys.squad(sq.squadId)!;
     expect(restored).toMatchObject({ ownerId: 'alice', leaderId: 's1', memberIds: ['s1', 's2'], mode: 'defend' });
