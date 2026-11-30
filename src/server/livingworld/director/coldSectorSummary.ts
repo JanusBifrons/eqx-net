@@ -16,6 +16,7 @@ import type { SectorRoomList } from '../../rooms/SectorRoomList.js';
 import type { ListedSectorRoom } from '../../rooms/sectorRooms.js';
 import { ColdSectorRoom } from '../../rooms/coldSectorRoom.js';
 import { onSectorBuildStarting } from '../../rooms/sectorSaveBarrier.js';
+import { coldNoteOf, coldNoteStructureCount, coldTradeOfNote, type SectorColdNote } from '../../rooms/sectorColdNote.js';
 import type { HoldStore } from '../../cargo/HoldStore.js';
 
 export interface ColdSector {
@@ -38,20 +39,16 @@ export class ColdSectorSummary {
     buildStarting: (fn: (key: string) => void) => void = onSectorBuildStarting,
   ) {
     list.onAdd((key) => { this.cold.delete(key); this.retire(key); });
-    list.onRemove((key, room) => { this.record(key, room); });
+    list.onRemove((key, room) => { this.recordNote(key, coldNoteOf(room.teleportRoom.structures(), room.coldTrade?.())); });
     buildStarting((key) => { this.retire(key); });
   }
 
-  private record(key: string, room: ListedSectorRoom): void {
+  /** Lazy sectors S2 — know sector `key` as unloaded from its note: at unload
+   *  (the room's own note) or from its last save (a sector never loaded). */
+  recordNote(key: string, note: SectorColdNote): void {
     if (isSealedSectorKey(key) || !getSector(key)) return;
-    const owners = new Map<string, number>();
-    let structures = 0;
-    for (const r of room.teleportRoom.structures()) {
-      structures++;
-      owners.set(r.owner, (owners.get(r.owner) ?? 0) + 1);
-    }
-    this.cold.set(key, { structures, owners });
-    const trade = room.coldTrade?.();
+    this.cold.set(key, { structures: coldNoteStructureCount(note), owners: new Map(note.owners) });
+    const trade = coldTradeOfNote(note);
     if (trade === undefined || this.holds === null) return;
     this.standIns.set(key, new ColdSectorRoom(key, trade, this.holds(), undefined, undefined, this.hullLost));
     this.changed(key);
