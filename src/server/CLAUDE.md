@@ -53,7 +53,7 @@ How each subsystem works (and its history) is in the "Server notes" section of t
 **Persistence and roster** ([persistence-and-migrations](../../docs/architecture/persistence-and-migrations.md#server-implementation-notes)):
 - The `dbWorker` is the sole DB writer via `IPersistenceSink`; the main thread opens the DB read-only. Stop a Windows dev server with `POST /dev/shutdown`.
 - Reconnect and transit arrival restore from the roster through the one `onJoin` shipId-restore path. Persistence is opt-out per kind (`SectorPersistence.persist()`); never key on entity ids across a restart.
-- A schema bump reseeds every sector; new `player_ships` columns use `PLAYER_SHIPS_MIGRATIONS`. Editing `SHIP_KINDS` numbers bumps `SHIP_KIND_CATALOGUE_VERSION`. A `STRUCTURE_KIND_CATALOGUE_VERSION` bump lists its changed kinds in `STRUCTURE_KIND_WIPES`. Sectors are created eagerly at boot.
+- A schema bump reseeds every sector; new `player_ships` columns use `PLAYER_SHIPS_MIGRATIONS`. Editing `SHIP_KINDS` numbers bumps `SHIP_KIND_CATALOGUE_VERSION`. A `STRUCTURE_KIND_CATALOGUE_VERSION` bump lists its changed kinds in `STRUCTURE_KIND_WIPES`. Boot builds no galaxy sector: each starts cold from its save's note.
 
 **Transit** ([travel-state](../../docs/architecture/travel-state.md), [configurable-arrival](../../docs/features/configurable-arrival.md)):
 - During the spool the ship stays in the source room, damageable; its destruction aborts the transit. Commit reads the SAB pose, not the schema. Engineering rooms (`sectorKey === null`) have no transit or linger.
@@ -128,7 +128,7 @@ How each subsystem works (and its history) is in the "Server notes" section of t
 ## Fire control: lock-to-fire is universal (root invariant #19)
 
 - **Every player is tracked** by `LockSubsystem` from join to leave. A group fires only with a LOCKED target and only mounts passing `mountFiresOn` (reach + bearing); none ⇒ `hit_ack { rejected }`, nothing spent.
-- **Player mounts aim only at their group's lock**, else home (an AI-flown fleet hull holds its bearing). Every self-chosen target ranks by `mountPriority`. Player and NPC share ONE `lockSeconds` path (no per-pilot flag). `lock_track` is verified with `lockLineHolds`.
+- **Player mounts aim only at their group's lock**, else home (an AI-flown fleet hull holds its bearing). Every self-chosen target ranks by `mountPriority`. Player and NPC share ONE `lockSeconds` path. `lock_track` is verified with `lockLineHolds`.
 - **Lock range = the locker's longest weapon max range (`shipLockRange`), batteries too.** Locks and attacks keep hostility alive, never create it. Tests use the lock triggers, never a fire bypass.
 - **NPC drones, NPC capital turrets and structure turrets fire only with a completed lock**; their range is per mount to the target's hull via `mountInReach`. An AI shot leaves its drawn barrel. Spectating doesn't dodge a fight.
 - Full text and locks: [fire-control.md](../../docs/architecture/fire-control.md#server-implementation-notes).

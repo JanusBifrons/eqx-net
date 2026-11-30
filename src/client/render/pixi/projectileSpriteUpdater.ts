@@ -25,7 +25,7 @@ import {
   buildProjectileGfx,
   buildPulseOrbGfx,
 } from './spriteBuilders.js';
-import { minScreenSizeMul, minStreakSizeMul, SHELL_MIN_SCREEN_PX } from '../incoming/incomingFire.js';
+import { minScreenSizeMul, minStreakSizeMul, shellMinScreenPx } from '../incoming/incomingFire.js';
 
 /** The classic dot's diameter (`buildProjectileGfx`): what the min-size
  *  floor measures (FxProjectiles shells: `fxShellWidth`). */
@@ -48,7 +48,7 @@ export interface ProjectileSpriteCtx {
    *  B3); null or not ready = today's shapes. */
   fx?: FxProjectiles | null;
   /** Camera scale (px per u) this frame: far naval shells are drawn at least
-   *  `SHELL_MIN_SCREEN_PX` wide (a 6 u shell is ~0.2 px at a battleship's
+   *  `shellMinScreenPx` wide, by calibre (a 6 u shell is ~0.2 px at a battleship's
    *  zoom-out floor); bolts and tracers keep `PROJECTILE_MIN_SCREEN_PX` long
    *  and `PROJECTILE_MIN_SCREEN_WIDTH_PX` wide (`minStreakSizeMul`). Absent = 1. */
   cameraScale?: number;
@@ -90,11 +90,11 @@ export function updateProjectileSprites(
     ps.visible = style === null;
     if (style) {
       let size = (style === 'shell' || style === 'slug') && isWeaponId(proj.weaponId) ? shellSize(proj.weaponId) : 1;
-      if (naval) size *= minScreenSizeMul(fxShellWidth(style) * size, camScale, SHELL_MIN_SCREEN_PX);
+      if (naval) size *= minScreenSizeMul(fxShellWidth(style) * size, camScale, shellMinScreenPx(proj.weaponId));
       else if (style === 'bolt' || style === 'tracer') size = minStreakSizeMul(fxStreakLen(style), fxStreakWidth(style), camScale);
       fx!.draw(projId, style, proj.x, proj.y, proj.vx, proj.vy, proj.alpha ?? 1, size, proj.flown);
     } else if (naval) {
-      ps.scale.set(minScreenSizeMul(CLASSIC_DOT_DIAMETER, camScale, SHELL_MIN_SCREEN_PX));
+      ps.scale.set(minScreenSizeMul(CLASSIC_DOT_DIAMETER, camScale, shellMinScreenPx(proj.weaponId)));
     } else if (!proj.beam && proj.weaponId !== 'pulse-orb') {
       // Classic bolts and dots: the same floor as the fx bolts and tracers.
       ps.scale.set(isBoltWeapon(proj.weaponId)

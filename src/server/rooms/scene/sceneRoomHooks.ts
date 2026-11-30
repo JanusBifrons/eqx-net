@@ -27,6 +27,8 @@ export interface SceneRoomHost {
   serverTick(): number;
   sectorKey(): string | null;
   playerToSlot(): ReadonlyMap<string, number>;
+  /** Every pilot connected to the room, flying or parked (Command view). */
+  pilots(): Iterable<string>;
   swarmSpawner(): Pick<SwarmSpawner, 'spawnDrone' | 'spawnAsteroid'>;
   swarmRegistry: Pick<SwarmEntityRegistry, 'get'>;
   swarmHealth(): Map<string, number>;
@@ -69,7 +71,9 @@ export function initSceneScript(host: SceneRoomHost, raw: unknown): SceneRoomPar
       const rec = host.swarmRegistry.get(id);
       if (!rec) return;
       const tick = host.serverTick();
-      for (const playerId of host.playerToSlot().keys()) {
+      // Every pilot in the room, flying or parked (Command view): a parked
+      // pilot is still a pilot, and their side is still the enemy's.
+      for (const playerId of host.pilots()) {
         host.aiController().markHostile(rec.id, playerId, tick);
         host.broadcast('bot_aggro', { type: 'bot_aggro', botEntityId: `swarm-${rec.entityId}`, targetPlayerId: playerId, tick });
       }

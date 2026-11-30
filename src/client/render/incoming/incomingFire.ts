@@ -146,8 +146,28 @@ export function groupShellPasses(
   return g;
 }
 
-/** Fewest CSS px a far naval shell is drawn wide (it is never sub-pixel). */
+/** Fewest CSS px a far naval shell is drawn wide (it is never sub-pixel):
+ *  the smallest calibre's floor, and the railgun slug's. */
 export const SHELL_MIN_SCREEN_PX = 3;
+
+/**
+ * Fewest CSS px a far naval shell is drawn wide, by calibre (owner play test
+ * 2026-11-30: "All capital shells should be visible at full scale … somewhat
+ * distinguished by calibre"). The fx streak keeps its 10:1 shape, so a 16"
+ * shell is at least 6 × 60 px. Every shell, whoever fired it at whoever.
+ */
+const SHELL_MIN_SCREEN_PX_BY_WEAPON: Readonly<Record<string, number>> = {
+  naval_s: 3, // 5"
+  naval_m: 4, // 8"
+  naval_l: 5, // 12"
+  naval_xl: 6, // 16"
+  naval_xxl: 6, // 40.6 cm
+  naval_siege: 6,
+};
+
+export function shellMinScreenPx(weaponId: string | undefined): number {
+  return (weaponId !== undefined ? SHELL_MIN_SCREEN_PX_BY_WEAPON[weaponId] : undefined) ?? SHELL_MIN_SCREEN_PX;
+}
 
 /**
  * Scale multiplier that keeps something `worldSize` u across at least
