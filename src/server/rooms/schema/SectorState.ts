@@ -245,7 +245,7 @@ export class StructureState extends Schema {
   @type('uint8') fuelFill?: number;
   @type('uint8') stunFill?: number;
   /** Teleporter roles R5 — a jump between sectors waiting for its far sector
-   *  (`encodeLockOn`, shared-types/teleportLock.ts; 0 = not waiting). Appended. */
+   *  (`encodeLockOn`, core/galaxy/teleportLock.ts; 0 = not waiting). Appended. */
   @type('uint16') tpLockOn?: number;
 }
 

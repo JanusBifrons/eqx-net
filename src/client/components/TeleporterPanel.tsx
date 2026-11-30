@@ -38,7 +38,7 @@ import {
   type TeleportRules,
   type TeleporterKind,
 } from '../../shared-types/teleport';
-import { lockOnSectorName, lockingOnText } from '../../shared-types/teleportLock';
+import { lockOnSectorName, lockingOnText } from '../../core/galaxy/teleportLock';
 import { GOOD_DEFS, GOOD_IDS, type GoodId } from '../../shared-types/goods';
 
 const POLL_MS = 250;

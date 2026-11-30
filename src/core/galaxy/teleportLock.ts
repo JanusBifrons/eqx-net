@@ -5,7 +5,7 @@
  * not waiting), so the panel can name it (#16: from the snapshot). Both
  * sides read the words from here (#15).
  */
-import { GALAXY_SECTORS } from '../core/galaxy/galaxy.js';
+import { GALAXY_SECTORS } from './galaxy.js';
 
 const SECTOR_CODE = new Map<string, number>();
 for (let i = 0; i < GALAXY_SECTORS.length; i++) SECTOR_CODE.set(GALAXY_SECTORS[i]!.key, i + 1);

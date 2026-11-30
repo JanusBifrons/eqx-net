@@ -17,7 +17,7 @@
  * it waits (the cancel notice is a one-off).
  */
 import { TP_GALAXY_LOCK_CAP_MS, TP_PHASE } from '../../shared-types/teleport.js';
-import { lockFailedText } from '../../shared-types/teleportLock.js';
+import { lockFailedText } from '../../core/galaxy/teleportLock.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import { warmColdTwin } from './teleportTwins.js';

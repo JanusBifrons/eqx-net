@@ -17,7 +17,7 @@ import { TeleporterSubsystem, type TeleporterHooks } from './TeleporterSubsystem
 import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 import { getSectorRooms, type ListedSectorRoom } from '../rooms/sectorRooms.js';
 import { TELEPORT_HOP_DISTANCE_U, TP_GALAXY_LOCK_CAP_MS, TP_GALAXY_MIN_CHARGE_MS, TP_PHASE, jumpCharge } from '../../shared-types/teleport.js';
-import { lockFailedText } from '../../shared-types/teleportLock.js';
+import { lockFailedText } from '../../core/galaxy/teleportLock.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import type { TeleportRoom } from '../teleport/teleportRoom.js';
 import type { StructureRecord } from './StructureRegistry.js';
