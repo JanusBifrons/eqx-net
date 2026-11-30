@@ -111,6 +111,35 @@ export class TeleportBroker {
     return this.find(sectorKey, uid);
   }
 
+  /** Teleporter roles R5 — a cold far end that is known: its jump can arm and
+   *  lock on while the sector loads. Alloc-free (read by `required`). */
+  hasColdTeleporter(sectorKey: string, uid: string): boolean {
+    if (this.rooms.has(sectorKey)) return false;
+    const list = this.cold.get(sectorKey);
+    if (list === undefined) return false;
+    for (let i = 0; i < list.length; i++) if (list[i]!.uid === uid) return true;
+    return false;
+  }
+
+  /** R5 — the sector's room is listed and not asleep. */
+  isAwake(sectorKey: string): boolean {
+    const r = this.rooms.get(sectorKey);
+    return r !== undefined && r.isSectorAsleep?.() !== true;
+  }
+
+  /** R5 — wake a listed, sleeping room (a jump is locking on to it). */
+  wake(sectorKey: string): void {
+    const r = this.rooms.get(sectorKey);
+    if (r?.isSectorAsleep?.() === true) r.setSectorAsleep?.(false);
+  }
+
+  /** R5 — a jump from another listed room is in flight to `sectorKey` (arming,
+   *  locking on or running), so that sector must stay loaded and awake. */
+  isJumpTarget(sectorKey: string): boolean {
+    for (const { teleportRoom: room } of this.rooms.values()) if (room.teleporters.jumpsTo(sectorKey)) return true;
+    return false;
+  }
+
   room(sectorKey: string): TeleportRoom | null {
     return this.rooms.get(sectorKey)?.teleportRoom ?? null;
   }

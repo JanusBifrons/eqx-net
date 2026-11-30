@@ -18,6 +18,7 @@ import {
   TP_RULE_LOADED,
   TP_RULE_TOLL_HOSTILE,
 } from '../../shared-types/teleport.js';
+import { encodeLockOn } from '../../core/galaxy/teleportLock.js';
 import type { StructureState } from '../rooms/schema/SectorState.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 import type { TeleporterSubsystem } from './TeleporterSubsystem.js';
@@ -60,6 +61,9 @@ export function writeTeleporterRow(
   if ((st.tpKeepQty ?? SD.tpKeepQty) !== kq) st.tpKeepQty = kq;
   const w = rec.padHold ? Math.min(65535, Math.round(holdWeight(rec.padHold))) : 0;
   if ((st.padWeight ?? SD.padWeight) !== w) st.padWeight = w;
+  // R5 — the far sector while a jump between sectors locks on.
+  const lock = rec.tpLockOn === undefined ? 0 : encodeLockOn(rec.tpLockOn);
+  if ((st.tpLockOn ?? SD.tpLockOn) !== lock) st.tpLockOn = lock;
 }
 
 /** Storage fill gauge: a storage structure's (`holdCapacity` > 0) hold

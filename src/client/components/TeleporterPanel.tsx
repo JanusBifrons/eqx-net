@@ -38,6 +38,7 @@ import {
   type TeleportRules,
   type TeleporterKind,
 } from '../../shared-types/teleport';
+import { lockOnSectorName, lockingOnText } from '../../core/galaxy/teleportLock';
 import { GOOD_DEFS, GOOD_IDS, type GoodId } from '../../shared-types/goods';
 
 const POLL_MS = 250;
@@ -91,6 +92,8 @@ interface View {
   padWeight: number;
   toll: number;
   tollHostile: boolean;
+  /** R5 — locking on to this far sector (`tpLockOn`; 0 = not waiting). */
+  lockOn: number;
   x: number;
   y: number;
 }
@@ -104,14 +107,14 @@ function readView(entityId: number): View | null {
   const t = st.teleport;
   return {
     kind, phase: t.phase, chargePct: t.chargePct, partner: t.partner, rules: t.rules, padWeight: t.padWeight,
-    toll: t.toll, tollHostile: (t.rules & TP_RULE_TOLL_HOSTILE) !== 0, x: sw.x, y: sw.y,
+    toll: t.toll, tollHostile: (t.rules & TP_RULE_TOLL_HOSTILE) !== 0, lockOn: t.lockOn, x: sw.x, y: sw.y,
   };
 }
 
 function sameView(a: View | null, b: View | null): boolean {
   if (a === null || b === null) return a === b;
   return a.phase === b.phase && a.chargePct === b.chargePct && a.partner === b.partner && a.rules === b.rules
-    && a.padWeight === b.padWeight && a.toll === b.toll && a.tollHostile === b.tollHostile;
+    && a.padWeight === b.padWeight && a.toll === b.toll && a.tollHostile === b.tollHostile && a.lockOn === b.lockOn;
 }
 
 export const TeleporterPanel = memo(function TeleporterPanel({ entityId }: { entityId: number }): JSX.Element | null {
@@ -149,7 +152,7 @@ export const TeleporterPanel = memo(function TeleporterPanel({ entityId }: { ent
 
   return (
     <Box sx={ROOT_SX} data-testid="tp-panel" data-phase={view.phase} data-charge-pct={view.chargePct} data-paired={paired ? 1 : 0}>
-      <Box sx={TITLE_SX}>TELEPORTER · {PHASE_LABEL[view.phase] ?? ''}</Box>
+      <Box sx={TITLE_SX} data-testid="tp-status">TELEPORTER · {view.lockOn > 0 ? lockingOnText(lockOnSectorName(view.lockOn)) : (PHASE_LABEL[view.phase] ?? '')}</Box>
       <Box data-testid="tp-charge">{`CHARGE ${view.chargePct}%`}</Box>
       <Box sx={BAR_SX}>
         <Box sx={{ height: '100%', width: `${view.chargePct}%`, backgroundColor: '#9b7bff' }} />

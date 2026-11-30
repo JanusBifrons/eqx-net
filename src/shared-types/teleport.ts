@@ -211,6 +211,11 @@ export type TpPhase = 0 | 1 | 2 | 3 | 4;
 
 /** How long each phase lasts (ms), before any test speed-up. */
 export const TP_PHASE_MS: Readonly<Record<1 | 2 | 3 | 4, number>> = Object.freeze({ 1: 5000, 2: 4000, 3: 3000, 4: 2000 });
+/** Teleporter roles R5 — a jump between sectors charges (ARMED) at least this
+ *  long, and on until the far sector is loaded and awake ("Locking on"). */
+export const TP_GALAXY_MIN_CHARGE_MS = 5000;
+/** R5 — a jump still locking on this long after arming is cancelled. */
+export const TP_GALAXY_LOCK_CAP_MS = 60_000;
 
 // ── Alien gates (v4 A) ──────────────────────────────────────────────────────
 

@@ -3,13 +3,14 @@
  * to a partner in an unloaded sector without loading it: its cycle runs on
  * the near end alone and the swap goes to the far pad's stand-in
  * (`PartnerLink.cold`). With a player aboard it builds the far sector instead
- * (C10d), so the pilot always arrives in a live room.
+ * (C10d) and locks on until it is up (teleporter roles R5), so the pilot
+ * always arrives in a live room.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const warmed: string[] = [];
 vi.mock('../teleport/TeleportBroker.js', () => ({
-  getTeleportBroker: () => ({ warm: (k: string) => warmed.push(k) }),
+  getTeleportBroker: () => ({ warm: (k: string) => warmed.push(k), wake: () => undefined }),
 }));
 
 import { TeleporterSubsystem, type PartnerLink, type TeleporterHooks } from './TeleporterSubsystem.js';
@@ -58,12 +59,16 @@ describe('cold sectors D4: a rule-fired cargo pad and an unloaded partner', () =
     expect(t.pad.tpPhase).toBe(TP_PHASE.IDLE);
     expect(t.pad.tpArrived).toBe(true); // the far pad's old load unloads here
     expect(warmed).toEqual([]);
+    expect(t.pad.tpLockOn).toBeUndefined(); // R5: never waits on a sector nobody needs loaded
   });
 
-  it('with a player aboard it builds the far sector and waits for it', () => {
+  it('with a player aboard it builds the far sector and locks on until it is up (R5)', () => {
     const t = setup(1);
-    expect(t.sys.fire(t.pad, 1_000)).toBe(false);
-    expect(warmed).toEqual(['far']);
+    expect(t.sys.fire(t.pad, 1_000)).toBe(true);
+    expect(warmed[0]).toBe('far');
+    t.sys.update(1_010); // past the (scaled) minimum charge, far sector still unloaded
+    expect(t.pad.tpPhase).toBe(TP_PHASE.ARMED);
+    expect(t.pad.tpLockOn).toBeDefined();
     expect(t.swaps).toEqual([]);
   });
 });

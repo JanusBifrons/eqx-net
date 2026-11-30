@@ -84,6 +84,10 @@ export interface StructureRecord {
   tpPhaseEndsAtMs?: number;
   /** True on the end that fired (it spends the charge at the swap). */
   tpInitiator?: boolean;
+  /** Teleporter roles R5 — a jump between sectors: when it armed (game ms), and
+   *  the far sector while it waits past its charge for that sector ("Locking on"). */
+  tpArmedAtMs?: number;
+  tpLockOn?: string;
   /** When a ship first sat on the pad (for "when a ship boards"). */
   tpBoardedSinceMs?: number;
   /** Ships left on the pad by the last cycle (not boarders; `trackBoarding`). */

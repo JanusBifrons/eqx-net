@@ -37,6 +37,8 @@ import {
   nextAlienGateJumpMs,
   PAD_SPECS,
   pairReachOk,
+  TELEPORT_HOP_DISTANCE_U,
+  TP_GALAXY_MIN_CHARGE_MS,
   TP_PHASE,
   type TeleportRules,
 } from '../../shared-types/teleport.js';
@@ -50,7 +52,6 @@ import type { ColdPadEnd } from '../cargo/tradeNetwork.js';
 import type { StructureRecord, StructureRegistry } from './StructureRegistry.js';
 import type { Logger } from 'pino';
 import { ALIEN_GATE_OWNER, alienGateCandidates, type AlienGateSite } from '../../core/galaxy/alienGates.js';
-import { pocketPadPair, POCKET_PAD_OWNER } from '../../core/galaxy/sectorSites.js';
 import { SECTOR_PLAYABLE_HALF_EXTENT } from '../../shared-types/sectorBounds.js';
 import { SLOT_X_OFF, SLOT_Y_OFF, slotBase } from '../../shared-types/sabLayout.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
@@ -58,7 +59,10 @@ import type { SwarmEntityRecord, SwarmEntityRegistry } from '../net/SwarmEntityR
 import type { AlienGateGuard } from './AlienGateGuard.js';
 import type { StructurePlacementSubsystem } from './StructurePlacementSubsystem.js';
 import { warmColdTwin } from './teleportTwins.js';
+import { cancelLockOn, lockOnStep } from './galaxyJumpLock.js';
+import { getTeleportBroker } from '../teleport/TeleportBroker.js';
 export { findAlienTwin, findLinkTwin, type GateTwinHost } from './teleportTwins.js';
+export { seedPocketPads } from './pocketPadSeed.js';
 
 /** What a jump asks of its far end's subsystem. */
 export type PartnerEnd = Pick<TeleporterSubsystem, 'busy' | 'setPhase' | 'settleToll' | 'doorsShut' | 'doorsStalled' | 'changed'>;
@@ -129,11 +133,30 @@ export class TeleporterSubsystem {
   private readonly cycle: CycleState = { phase: TP_PHASE.IDLE, phaseEndsAtMs: 0 };
   /** Reused door input for `stepCycle` (chamber pads). */
   private readonly doors: CycleDoors = { shut: false, stalled: false };
+  /** R5 — this room's pads in a cycle (any phase but IDLE): they hold the room awake. */
+  private readonly inCycle = new Set<StructureRecord>();
 
   constructor(private readonly h: TeleporterHooks) {}
 
-  private here(): string {
+  here(): string {
     return this.h.sectorKey() ?? '';
+  }
+
+  /** This room's sector key ('' for an engineering room). */
+  sectorKeyHere(): string {
+    return this.here();
+  }
+
+  /** R5 — a jump fired here is in flight to `sectorKey` (another sector). */
+  jumpsTo(sectorKey: string): boolean {
+    for (const r of this.inCycle) if (r.tpInitiator === true && r.tpPartner?.sectorKey === sectorKey && sectorKey !== this.here()) return true;
+    return false;
+  }
+
+  /** R5 — a jump keeps this sector awake: one of its pads is in a cycle, or a
+   *  jump from another sector is locking on to it (SectorSleep `canSleep`). */
+  holdsSectorAwake(): boolean {
+    return this.inCycle.size > 0 || getTeleportBroker().isJumpTarget(this.here());
   }
 
   /** The partner when it is in THIS sector and still exists. */
@@ -172,8 +195,17 @@ export class TeleporterSubsystem {
   required(rec: StructureRecord): number {
     if (isFreeTeleporterKind(rec.kind)) return 0;
     const l = this.link(rec);
-    if (l === null) return 0;
+    if (l === null) return this.coldRequired(rec);
     return jumpCharge(jumpDistance(l.hops, rec.x, rec.y, l.rec.x, l.rec.y));
+  }
+
+  /** R5 — a far end in a cold sector still has a known price (hops only), so
+   *  the pad charges and can fire, and the press loads that sector. */
+  private coldRequired(rec: StructureRecord): number {
+    const p = rec.tpPartner;
+    if (p === undefined || p.sectorKey === this.here() || !getTeleportBroker().hasColdTeleporter(p.sectorKey, p.uid)) return 0;
+    const hops = this.h.hopsTo?.(p.sectorKey) ?? Infinity;
+    return Number.isFinite(hops) && hops > 0 ? jumpCharge(hops * TELEPORT_HOP_DISTANCE_U) : 0;
   }
 
   isCharged(rec: StructureRecord): boolean {
@@ -246,6 +278,8 @@ export class TeleporterSubsystem {
     delete r.tpPartner;
     r.tpPhase = TP_PHASE.IDLE;
     r.tpInitiator = false;
+    delete r.tpLockOn;
+    this.inCycle.delete(r);
     this.applyPhaseEffects(r);
   }
 
@@ -262,6 +296,7 @@ export class TeleporterSubsystem {
   setPhase(r: StructureRecord, phase: TeleportPhaseValue, endsAtMs: number): void {
     r.tpPhase = phase;
     r.tpPhaseEndsAtMs = endsAtMs;
+    if (phase === TP_PHASE.IDLE) this.inCycle.delete(r); else this.inCycle.add(r);
     this.applyPhaseEffects(r);
     if (phase === TP_PHASE.ARMED) this.h.onArmed?.(r);
     this.h.onChanged();
@@ -279,14 +314,28 @@ export class TeleporterSubsystem {
     // cargo pad jumps to it unloaded, `swapAcross`).
     const aboard = this.h.shipsOnPad(rec);
     if (l === null || l.cold !== undefined) warmColdTwin(rec, this.here(), aboard);
-    if (l === null || (l.cold !== undefined && aboard > 0) || this.busy(rec) || l.sys.busy(l.rec)) return false;
+    // R5: with riders the far sector loads first, so a cold stand-in never joins; the pad locks on.
+    const joined = l !== null && (l.cold === undefined || aboard === 0) ? l : null;
     const free = isFreeTeleporterKind(rec.kind); // alien gates + transit pads: no grid, no charge
+    // R5: a built pad whose far end is in a cold sector arms anyway and locks on while it loads.
+    if (l === null && (free || this.coldRequired(rec) === 0)) return false;
+    if (this.busy(rec) || (joined !== null && joined.sys.busy(joined.rec))) return false;
     if (!rec.isConstructed || (!free && (!this.h.isPowered(rec) || !this.isCharged(rec)))) return false;
-    armCycle(this.cycle, nowMs, this.scaleFor(rec));
+    const scale = this.scaleFor(rec);
+    armCycle(this.cycle, nowMs, scale);
+    const far = rec.tpPartner?.sectorKey ?? '';
+    if (far !== this.here()) {
+      // R5: between sectors the charge is its own row; the far room wakes now.
+      this.cycle.phaseEndsAtMs = nowMs + TP_GALAXY_MIN_CHARGE_MS * scale;
+      rec.tpArmedAtMs = nowMs;
+      getTeleportBroker().wake(far);
+    }
     rec.tpInitiator = true;
-    l.rec.tpInitiator = false;
     this.setPhase(rec, this.cycle.phase, this.cycle.phaseEndsAtMs);
-    l.sys.setPhase(l.rec, this.cycle.phase, this.cycle.phaseEndsAtMs);
+    if (joined !== null) {
+      joined.rec.tpInitiator = false;
+      joined.sys.setPhase(joined.rec, this.cycle.phase, this.cycle.phaseEndsAtMs);
+    }
     return true;
   }
 
@@ -397,6 +446,13 @@ export class TeleporterSubsystem {
     const l = this.link(a);
     this.cycle.phase = a.tpPhase ?? TP_PHASE.IDLE;
     this.cycle.phaseEndsAtMs = a.tpPhaseEndsAtMs ?? nowMs;
+    const far = a.tpPartner?.sectorKey;
+    if (this.cycle.phase === TP_PHASE.ARMED && far !== undefined && far !== this.here()) {
+      // R5: a jump between sectors charges on until the far sector is up.
+      const step = lockOnStep(this, a, l, far, nowMs, this.scaleFor(a), this.h.shipsOnPad(a));
+      if (step === 'cancel') cancelLockOn(this, a, l, far);
+      if (step !== 'go') return;
+    }
     if (l === null) {
       // The partner vanished mid-cycle: stand down.
       a.tpInitiator = false;
@@ -454,6 +510,7 @@ export class TeleporterSubsystem {
   /** A teleporter left the world: its partner (here or elsewhere) is unpaired. */
   onRemoved(rec: StructureRecord): void {
     if (!isTeleporterKind(rec.kind)) return;
+    this.inCycle.delete(rec);
     if (rec.tpIrisSpawned === true) this.h.removeIris?.(rec);
     this.h.padDoors?.remove(rec.id);
     const l = this.link(rec);
@@ -533,52 +590,6 @@ export function seedAlienGates(h: NpcGateSeedHost, sectorKey: string, sites: rea
     h.swarmHealth().delete(placed);
     h.gateGuard.addGate(rec);
   }
-  h.rebuildStructuresSlice();
-}
-
-/**
- * Wrap-up W1b — the system's transit pads: home and one other pocket, if
- * this system has a pair at all (`pocketPadPair`, rare by design). Neutral
- * (Traders-owned), free (no charge, no grid), fire when a ship boards, no
- * toll. Each takes the nearest free spot to its ideal centre. Not persisted
- * (NPC-owned): every boot regenerates them.
- */
-export function seedPocketPads(h: NpcGateSeedHost, sectorKey: string): void {
-  const pair = pocketPadPair(sectorKey);
-  if (pair === null) return;
-  const half = getStructureKind('pocket_pad').footprint.w / 2;
-  const placeNear = (x: number, y: number): StructureRecord | null => {
-    for (let ring = 0; ring < 8; ring++) {
-      const steps = ring === 0 ? 1 : ring * 8;
-      for (let k = 0; k < steps; k++) {
-        const t = (k / steps) * Math.PI * 2;
-        const cx = Math.round(x + Math.cos(t) * ring * half * 2.5), cy = Math.round(y + Math.sin(t) * ring * half * 2.5);
-        let blocked = false;
-        for (const r of h.structureRegistry.all()) {
-          if (Math.abs(r.x - cx) < half + (r.halfW ?? r.radius) && Math.abs(r.y - cy) < half + (r.halfH ?? r.radius)) { blocked = true; break; }
-        }
-        if (blocked) continue;
-        const id = h.structurePlacement().place(POCKET_PAD_OWNER, 'pocket_pad', cx, cy, { skipAutoConnect: true });
-        if (id !== null) return h.structureRegistry.get(id) ?? null;
-      }
-    }
-    return null;
-  };
-  const a = placeNear(pair.ax, pair.ay);
-  const b = a === null ? null : placeNear(pair.bx, pair.by);
-  if (a === null || b === null) {
-    h.logger.warn({ sectorKey, to: pair.b.id }, 'pocket pads: no free spot; pads skipped');
-    if (a !== null) h.structurePlacement().remove(POCKET_PAD_OWNER, a.id);
-    h.rebuildStructuresSlice();
-    return;
-  }
-  for (const rec of [a, b]) {
-    rec.isConstructed = true;
-    rec.constructionProgress = rec.constructionCost;
-    rec.tpRules = { ...DEFAULT_TELEPORT_RULES, shipBoards: true };
-    h.swarmHealth().delete(rec.id);
-  }
-  h.teleporters().pair(a, b);
   h.rebuildStructuresSlice();
 }
 
