@@ -331,9 +331,12 @@ timetable fire finds it. Locks: `coldTeleporters.test.ts`,
 `spawnRoom` warm-on-spawn is gone). A squad respawn lands through
 `withColdRooms` (`HunterBotRespawner.spawnRooms`), so a respawn into an
 unloaded entry sector parks there. Elites, flagship fleets and world events
-spawn only into loaded sectors and retry on the next control tick, as they
-already did for a full room; spawning them on stand-ins is a follow-up.
-Lock: `squadHopCold.test.ts`.
+(D1) read their rooms through `withColdRooms` too (the `SpecialsRoom` calls):
+on an unloaded sector the stand-in parks the ship with its elite tag and side
+(`markElite`, `factionId`), paces its roams as legs, puts a fleet's in-sector
+warp straight at its drop point, and drops an event's loot as a pod row. A
+rebuild gives the ships back tagged (`unparkBots`). They sit out the dice for
+now. Locks: `squadHopCold.test.ts`, `coldSpecials.test.ts`.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
