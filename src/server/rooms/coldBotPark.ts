@@ -68,3 +68,9 @@ export function takeParkedBot(sectorKey: string, botId: string): ParkedBot | und
   if (list.length === 0) parked.delete(sectorKey);
   return bot;
 }
+
+/** Cold sectors C10c-2 — the ships parked in a cold sector, read in place
+ *  (a dice fight writes their hull back to `carry`). */
+export function parkedBots(sectorKey: string): readonly ParkedBot[] {
+  return parked.get(sectorKey) ?? [];
+}
