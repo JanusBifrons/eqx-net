@@ -1,6 +1,6 @@
 /**
- * Cold sectors C8: a teleporter builds its far end's cold sector only when it
- * is used. An empty alien gate on its timetable never keeps a neighbour warm.
+ * Cold sectors C8/C10d: a teleporter builds its far end's cold sector only
+ * when a player's ship is aboard. An empty pad or gate never keeps a neighbour warm.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -10,7 +10,6 @@ vi.mock('../teleport/TeleportBroker.js', () => ({
 }));
 
 import { warmColdTwin } from './teleportTwins.js';
-import { spawnRoom } from '../livingworld/spawnRoom.js';
 import type { StructureRecord } from './StructureRegistry.js';
 
 const rec = (r: Partial<StructureRecord>) => r as StructureRecord;
@@ -26,8 +25,11 @@ describe('cold sectors C8: warming a teleporter far end', () => {
     expect(warmed).toEqual(['b']);
   });
 
-  it('a built pad warms its partner sector when it fires, ships aboard or not', () => {
-    warmColdTwin(rec({ kind: 'teleporter', tpPartner: { sectorKey: 'c', uid: 'u' } as StructureRecord['tpPartner'] }), 'a', 0);
+  it('a built pad warms its partner sector only with a player aboard (C10d)', () => {
+    const pad = rec({ kind: 'teleporter', tpPartner: { sectorKey: 'c', uid: 'u' } as StructureRecord['tpPartner'] });
+    warmColdTwin(pad, 'a', 0);
+    expect(warmed).toEqual([]);
+    warmColdTwin(pad, 'a', 1);
     expect(warmed).toEqual(['c']);
   });
 
@@ -38,14 +40,3 @@ describe('cold sectors C8: warming a teleporter far end', () => {
   });
 });
 
-describe('cold sectors C8: a director spawn into a cold sector', () => {
-  beforeEach(() => { warmed.length = 0; });
-
-  it('a missing room starts its build and returns nothing (the spawn retries)', () => {
-    const rooms = new Map([['live', 1]]);
-    expect(spawnRoom(rooms, 'live')).toBe(1);
-    expect(warmed).toEqual([]);
-    expect(spawnRoom(rooms, 'cold')).toBeUndefined();
-    expect(warmed).toEqual(['cold']);
-  });
-});

@@ -1,15 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { SectorAttention, type AttentionChange } from './SectorAttention.js';
 
-function room(players = 0, combat = false) {
-  return {
-    players,
-    combat,
-    playerCount() { return this.players; },
-    recentCombat() {
-      return this.combat ? { shipsDestroyed: 1, structuresDestroyed: 0, lastAtMs: 0 } as never : null;
-    },
-  };
+function room(players = 0) {
+  return { players, playerCount() { return this.players; } };
 }
 
 function setup() {
@@ -45,7 +38,7 @@ describe('SectorAttention', () => {
     expect(att.reasonOf('a')).toBeNull();
   });
 
-  it('an inbound squad or player keeps the destination awake', () => {
+  it('an inbound player keeps the destination awake', () => {
     const { inbound, att } = setup();
     inbound.push('b', 'b');
     att.tick(0);
@@ -55,11 +48,11 @@ describe('SectorAttention', () => {
     expect(att.reasonOf('b')).toBeNull();
   });
 
-  it('a recent fight keeps the sector awake', () => {
-    const { rooms, att } = setup();
-    rooms.get('c')!.combat = true;
+  it('a recent fight with no player there lets the sector sleep: the dice settle it (C10d)', () => {
+    const rooms = new Map([['c', { playerCount: () => 0, recentCombat: () => ({ shipsDestroyed: 1 }) as never }]]);
+    const att = new SectorAttention({ rooms, forEachInboundSector: () => {}, playerStickyMs: 30_000 });
     att.tick(0);
-    expect(att.reasonOf('c')).toBe('combat');
+    expect(att.reasonOf('c')).toBeNull();
   });
 
   it('an unknown sector is never asleep', () => {

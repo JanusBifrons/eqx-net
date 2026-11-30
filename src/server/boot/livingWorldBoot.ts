@@ -24,6 +24,7 @@ import { isSectorColdEnabled, sectorColdOptions } from '../rooms/sectorCold.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -136,11 +137,10 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     const sealedRooms = deps.sealedRooms ?? new Map<string, SectorRoom>();
     // A live view of the sector room list (`rooms/sectorRooms.ts`), never a copy.
     const sleepRooms = getSectorRooms().view((k) => galaxyRooms.has(k) || sealedRooms.has(k)) as unknown as ReadonlyMap<string, SectorRoom>;
-    // Cold sectors C8: an empty sleeping galaxy sector nothing needs is
+    // Cold sectors C8: an empty sleeping galaxy sector (no player, no seat) is
     // disposed (EQX_SECTOR_COLD=0 is the kill switch; sectorCold.ts).
     const cold = isSectorColdEnabled()
       ? sectorColdOptions<SectorRoom>({
-        deals: () => world.economyStore?.allDeals() ?? [],
         onCold: (sectorKey) => serverLogEvent('sector_cold', { sectorKey, live: sleepRooms.size }),
       })
       : undefined;
@@ -246,6 +246,12 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     };
     getSectorRooms().onAdd(roomChanged);
     getSectorRooms().onRemove(roomChanged);
+    // C10c-2 — the squad directors also hear a dice kill in an unloaded
+    // sector: their bus subscription follows its stand-in.
+    getColdSectorSummary().onColdRoom((key) => {
+      world.livingWorldDirector?.roomChanged(key);
+      world.robotDirector?.roomChanged(key);
+    });
     logger.info(
       {
         sectors: galaxyRooms.size,
