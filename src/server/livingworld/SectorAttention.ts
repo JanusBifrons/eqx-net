@@ -14,7 +14,7 @@
  *
  * Only a player keeps a sector awake (owner, 2026-11-29; cold sectors C10d):
  * an AI hop lands on the cold stand-in as a parked ship (C10c), and an AI
- * fight with no player present goes to the dice (`settleColdFights`).
+ * fight with no player present goes to the dice (`ColdFights`).
  *
  * Named "attention", not "idle": `rooms/sectorIdleEvaluator` already owns
  * "idle" (snapshot suppression). S2 only LOGS the answer; S3 acts on it

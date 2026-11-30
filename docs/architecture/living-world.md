@@ -336,10 +336,14 @@ on an unloaded sector the stand-in parks the ship with its elite tag and side
 (`markElite`, `factionId`), paces its roams as legs, puts a fleet's in-sector
 warp straight at its drop point, and drops an event's loot as a pod row. A
 rebuild gives the ships back tagged (`unparkBots`). D2: every parked ship
-takes part in the dice (`settleColdFights`), elites on their boosted hull; the
+takes part in the dice (`ColdFights`), elites on their boosted hull; the
 stand-in settles at the end of the spawning task (`settleSoon`), so a boss is
 tagged and its escort parked before the first roll, and a retired stand-in
-rolls nothing. Locks: `squadHopCold.test.ts`, `coldSpecials.test.ts`.
+rolls nothing. D3: a fight takes its paced time (`pacedFightMs`, at least a
+minute): it is rolled at the start, each loss lands (pod row, `ENTITY_DESTROYED`)
+at its round's game time and the survivors' damage at the end; one fight at a
+time per sector, and a fight with losses looks for the next when it ends. A
+rebuild mid-fight keeps the losses so far and leaves the rest to the live room. Locks: `squadHopCold.test.ts`, `coldSpecials.test.ts`.
 
 **Galaxy map and "my structures".** A galaxy room that leaves leaves a
 summary ([coldSectorSummary.ts](../../src/server/livingworld/director/coldSectorSummary.ts)):
