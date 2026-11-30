@@ -41,7 +41,7 @@ function setup() {
     // Test stand-in for a completed lock (instantLock): every held lock is LOCKED.
     hasLocked: (id: string, gid: string) => (groups.get(id)?.find((g) => g.id === gid)?.l.length ?? 0) > 0,
   };
-  const orders = { mode: 'defend', stance: 'defensive', order: null as Order };
+  const orders = { mode: 'defend', stance: 'defensive', order: null as Order, target: null as string | null };
   const brain = { target: null as string | null, getTargetId(): string | null { return this.target; }, setKeptLockTarget(): void {} };
   const swarm = new Map<number, { id: string; entityId: number; kind: number; shipKind?: string; radius?: number }>([
     [7, { id: 'scrap-7', entityId: 7, kind: SWARM_KIND_SCRAP, shipKind: 'havok', radius: 300 }],

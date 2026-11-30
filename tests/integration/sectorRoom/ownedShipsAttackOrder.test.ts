@@ -65,14 +65,13 @@ describe('SectorRoom integration — the Attack order (RTS Part B slice 8)', () 
     }
     expect(hit, 'the ordered ship damaged the neutral drone').toBe(true);
     expect(internals.aiBrainOf(sid)?.getTargetId?.()).toBe('d');
-    const o = internals.fleet.ordersOf(sid)!.order;
-    expect(o?.kind).toBe('attack');
+    expect(internals.fleet.ordersOf(sid)!.target, 'the attack is the ship Target').toBe('d');
 
     // Finish it (trigger: one big hit from the ship through the room's damage
     // choke point, the death path any kill runs); the order completes.
     for (let i = 0; i < 10 && internals.swarmHealth.has('d'); i++) internals.applyDamage('d', sid, 1_000_000);
-    for (let i = 0; i < 20 && internals.fleet.ordersOf(sid)!.order !== null; i++) await harness.advance(100);
-    expect(internals.fleet.ordersOf(sid)!.order, 'the order completed when its target died').toBeNull();
+    for (let i = 0; i < 20 && internals.fleet.ordersOf(sid)!.target !== null; i++) await harness.advance(100);
+    expect(internals.fleet.ordersOf(sid)!.target, 'the Target cleared when it died').toBeNull();
     expect(internals.fleet.ordersOf(sid)!.mode, 'the ship is back on its mode').toBe('defend');
     expect(internals.aiBrainOf(sid)?.getOrderedTarget?.() ?? null).toBeNull();
 

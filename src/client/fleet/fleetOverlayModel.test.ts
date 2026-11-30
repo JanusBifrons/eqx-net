@@ -38,12 +38,13 @@ describe('overlayShipFor', () => {
     expect(overlayShipFor('a', row('a', { orderKind: 'attack', targetId: 'swarm-3' })))
       .toEqual({ id: 'a', squadId: null, orderKind: 'attack', targetId: 'swarm-3' });
   });
-  it('a hunt target without an attack order is not an order line', () => {
-    expect(overlayShipFor('a', row('a', { mode: 'hunt', targetId: 'swarm-3' }))).toEqual({ id: 'a', squadId: null, orderKind: null });
+  it('the Target draws beside a Move: its own slot (ship intent S1)', () => {
+    const s = overlayShipFor('a', row('a', { targetId: 'swarm-3', orderKind: 'move', orderX: 9, orderY: 8 }));
+    expect(s).toMatchObject({ targetId: 'swarm-3', destX: 9, destY: 8, orderKind: 'move' });
+    expect(overlayShipFor('a', row('a', { mode: 'hunt' }))).toEqual({ id: 'a', squadId: null, orderKind: null });
   });
   it('patrol route and escort show only while no direct order runs', () => {
     expect(overlayShipFor('a', row('a', { mode: 'patrol', route: [[0, 0], [1, 1]] })).route).toEqual([[0, 0], [1, 1]]);
-    expect(overlayShipFor('a', row('a', { mode: 'escort', targetId: 'b' })).escortId).toBe('b');
     expect(overlayShipFor('a', row('a', { escortId: 'c' })).escortId).toBe('c');
     const ordered = overlayShipFor('a', row('a', { mode: 'patrol', route: [[0, 0], [1, 1]], orderKind: 'move', orderX: 9, orderY: 9 }));
     expect(ordered.route).toBeUndefined();

@@ -67,6 +67,11 @@ export function sendFleetOrder(shipIds: string[], order: FleetOrder): boolean {
   return dispatchFleet({ type: 'fleet_order', shipIds, kind: 'stop' });
 }
 
+/** Clear (ship intent S1): drop the ships' Target; their Course flies on. */
+export function sendFleetClearTarget(shipIds: string[]): boolean {
+  return dispatchFleet({ type: 'fleet_order', shipIds, kind: 'clear' });
+}
+
 /** Optional per-mode parameters for {@link sendSetMode}. */
 export interface SetModeParams {
   route?: [number, number][];

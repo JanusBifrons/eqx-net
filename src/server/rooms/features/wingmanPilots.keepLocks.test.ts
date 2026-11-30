@@ -28,7 +28,7 @@ function fakeLocks() {
 
 function setup() {
   const locks = fakeLocks();
-  const orders = { mode: 'defend', stance: 'defensive', order: null as null | { kind: 'attack'; targetId: string } };
+  const orders = { mode: 'defend', stance: 'defensive', order: null as null | { kind: 'move'; x: number; y: number }, target: null as string | null };
   const brain = {
     target: null as string | null,
     kept: null as string | null,
@@ -98,7 +98,7 @@ describe('tickWingmanTargets keeps held locks (capital S2)', () => {
     t.handOver('p:tA', null);
     t.pilots.tickWingmanTargets();
     expect(t.brain.kept).toBe('tA');
-    t.orders.order = { kind: 'attack', targetId: 'tC' };
+    t.orders.target = 'tC';
     t.pilots.tickWingmanTargets();
     expect(t.brain.kept).toBeNull();
     t.orders.order = null;
@@ -115,7 +115,7 @@ describe('tickWingmanTargets keeps held locks (capital S2)', () => {
   it('an attack order retargets every group', () => {
     const t = setup();
     t.handOver('p:tA', 'p:tB');
-    t.orders.order = { kind: 'attack', targetId: 'tC' };
+    t.orders.target = 'tC';
     t.brain.target = 'tC';
     t.pilots.tickWingmanTargets();
     expect(t.keys()).toEqual([['p:tC'], ['p:tC']]);

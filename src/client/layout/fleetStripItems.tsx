@@ -8,7 +8,8 @@
  *   (`fleet/fleetCommands.ts` via `resolveFleetCommands`): Defend / Hunt send
  *   `setMode` at once; Patrol / Escort / Retreat start the map pick
  *   (`setFleetPick`), exactly like the panel's buttons; Stance → `setStance`;
- *   Stop → `stop`; Move (tap rule T3) arms a one-point `move` map pick:
+ *   Stop → `stop` (the Course); Clear → `clearTarget` (the Target, shown only
+ *   while a selected ship holds one); Move (tap rule T3) arms a one-point `move` map pick:
  *   the next map tap sends a move order there (the right-click path).
  * - The shown value comes from the selection's fleet status
  *   (`useFleetSelectionView`, the panel's source); a mixed or unreported
@@ -84,6 +85,7 @@ export function useFleetStripItems(): StripAction[] {
   };
   const onStance = (s: FleetStance): void => resolveFleetCommands().setStance(ids, s);
   const onStop = (): void => resolveFleetCommands().stop(ids);
+  const onClear = (): void => resolveFleetCommands().clearTarget(ids);
   // A second tap disarms: the pressed state is the player's only cue a pick is waiting.
   const onMove = (): void => setPick(moveArmed ? null : 'move');
 
@@ -101,6 +103,10 @@ export function useFleetStripItems(): StripAction[] {
     { kind: 'flyout', key: 'stance', value: stance, emptyIcon: MIXED, options: STANCE_OPTIONS, onPick: onStance,
       tooltip: `Stance: ${stance === null ? 'mixed' : STANCE_LABELS[stance]}`, testId: 'left-strip-stance' },
     { kind: 'button', key: 'stop', icon: 'stop', tooltip: 'Stop', onPress: onStop, testId: 'left-strip-stop' },
+    // Ship intent S1: Stop drops the Course, Clear the Target (only while one is held).
+    ...(view.hasTarget
+      ? [{ kind: 'button' as const, key: 'clear', icon: 'cancel' as const, tooltip: 'Clear target', onPress: onClear, testId: 'left-strip-clear' }]
+      : []),
     ...formation,
   ];
 }

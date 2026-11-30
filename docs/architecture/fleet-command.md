@@ -164,7 +164,8 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   mode becomes Defend there (the old wingman rule). Decision: a retreating
   ship also shoots what is in front of it; it never turns to fight, so the
   retreat is not slowed. `stop` → `stopAt`: brake along the course and guard
-  the halt spot. An attack that replaces a Move holds where the hull is.
+  the halt spot. An attack never touches the Course: a moving ship keeps
+  moving (ship intent S1).
   `applyHullMode` leaves a travelling Move alone (the mode applies when it
   completes) and re-issues it on attach.
   - **Completion** (`completeHullTravel`, in `tickWingmanTargets` next to the
@@ -449,18 +450,24 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   fights. Locks: `ownedShipsPatrol.test.ts` (3 points visited in order,
   looping), `HostileDroneBehaviour.patrol.test.ts`, `stepRoute.test.ts`,
   e2e `fleet-command.spec.ts` "the server reports the ships patrolling".
-- **Attack (slice 8):** `syncHullOrder` hands the wingman store's attack
-  target to the brain (`setOrderedTarget`, a swarm ship by its record id)
-  on the order and again from `tickWingmanTargets` (~10 Hz), so a
-  replaced order, a whole-squad command (members' orders cleared) or a
+- **Attack = the Target slot (slice 8, ship intent S1):** a ship holds a
+  Course (`order`: move / stop / salvage) and a Target (`target`) side by
+  side. `applyOrder` reroutes an `attack` to `FleetCommandSubsystem.setTarget`,
+  which sets only `target` on every accepted ship (whole-squad members too,
+  no squad dissolve) and leaves the Course alone. `stop` drops the Course
+  only; the new `clear` kind (`fleet_order { kind: 'clear' }`, the strip /
+  hex Clear button shown while a selected ship has a Target) drops the Target
+  only. `syncHullTarget` hands `target` to the brain (`setOrderedTarget`, a
+  swarm ship by its record id) on the order and again from
+  `tickWingmanTargets` (~10 Hz), so a replaced target or a
   re-keyed target (`shipKeyMoved`) follows with no extra hook. The target
   gets PRIORITY inside the brain's usual pick, not an override
   ([ai-pilots](ai-pilots.md) "Player-owned ships"). The guard post is left
   as it was, so when the order ends the ship goes back to its post / mode.
-  - **Completion:** in `tickWingmanTargets` an attack order whose target no
-    longer resolves (`entityPoseInto`: dead, despawned, left) is cleared
-    (`clearOrder`) and the owner's status is sent soon: the status shows the
-    ship's mode again.
+  - **Completion:** in `tickWingmanTargets` a Target that no longer
+    resolves (`entityPoseInto`: dead, despawned, left) is set to null and the
+    owner's status is sent soon; the Course runs on untouched. The status
+    wire's `targetId` is the Target, its order kind the Course.
   - **Hand-over gap:** while the ordered target's pilot is in the
     take-controls handshake it is not in the brain's candidates for a few
     ticks; the hull's locks stay on the ordered target (it still resolves)
@@ -509,7 +516,9 @@ side, §0). What the owner tells the ship is its fleet ORDERS
 
 - **Mode** (`defend`, `patrol`, `escort`, `hunt`, `retreat`): what it does with
   no order.
-- **Order** (`move`, `stop`, `attack`): a one-off on top of the mode; when it
+- **Target** (`attack` sets it, `clear` drops it): who to fight, beside the
+  Course; see Attack above.
+- **Order / Course** (`move`, `stop`, salvage): a one-off on top of the mode; when it
   completes the mode resumes from where the ship is now. `stop` brakes to a
   halt and guards the spot; a `move`
   of several ships to one point gives each its own slot of a formation shape
@@ -572,7 +581,7 @@ rate-limited per session per tick by `fleetMsgAllowed`):
 |---|---|
 | `command` | Leave the ship you fly (alias of `spectate`: it parks and gets a wingman). |
 | `pilot_ship { shipId }` | Take a parked ship's controls (same-sector instant swap). |
-| `fleet_order { shipIds, kind, x?, y?, targetId?, speed? }` | `move` / `stop` / `attack` / `speed`. `speed` (`FleetSpeedSchema`, finite 0..1) is a fraction of each ship's own top speed; on a `move` it paces that order (absent = full, what old clients send); kind `speed` (speed required) re-paces the ships' RUNNING moves and keeps their points (`FleetCommandSubsystem.setMoveSpeed`). 0 brakes and holds in place with the point kept; a later speed sends the ship on. The AI pilot brain caps cruise at `speed × handling.maxSpeed` (per hull, `TravelMode.go`) and boosts only at full. The client maps the telegraph step through the shared `HELM_SPEED_FRACTION`; parity: `shipActionsClient.fleet.test.ts`. |
+| `fleet_order { shipIds, kind, x?, y?, targetId?, speed? }` | `move` / `stop` / `attack` / `clear` / `speed`. `attack` sets the Target, `clear` drops it, `stop` drops the Course (each leaves the other slot). `speed` (`FleetSpeedSchema`, finite 0..1) is a fraction of each ship's own top speed; on a `move` it paces that order (absent = full, what old clients send); kind `speed` (speed required) re-paces the ships' RUNNING moves and keeps their points (`FleetCommandSubsystem.setMoveSpeed`). 0 brakes and holds in place with the point kept; a later speed sends the ship on. The AI pilot brain caps cruise at `speed × handling.maxSpeed` (per hull, `TravelMode.go`) and boosts only at full. The client maps the telegraph step through the shared `HELM_SPEED_FRACTION`; parity: `shipActionsClient.fleet.test.ts`. |
 | `set_mode { shipIds, mode, x?, y?, route?, escortId? }` | Mode, with the picked route / escort / retreat point. |
 | `set_stance`, `form_squad`, `disband_squad` | As named. |
 

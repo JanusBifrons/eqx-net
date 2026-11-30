@@ -73,7 +73,7 @@ function choiceHexes(
 /** The fleet builder's actions the do-hexes carry (Order -> Attack / Patrol /
  *  More, Move, Stance, Stop): the left strip leaves them out while these
  *  hexes draw (`LeftStripHost`). */
-export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop']);
+export const FLEET_HEX_KEYS: ReadonlySet<string> = new Set(['order', 'move', 'stance', 'stop', 'clear']);
 
 /** The leftovers with the Formation fly-out turned into one hex that opens
  *  the `formation` sub-set (its icon the current shape), not a tap-to-cycle
@@ -93,6 +93,7 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
   const stance = flyout(actions, 'stance');
   const move = button(actions, 'move');
   const stop = button(actions, 'stop');
+  const clear = button(actions, 'clear');
   if (opts.sub === 'stance' && stance !== null) return choiceHexes('stance', 'Stance', stance, opts.setSub);
   const formation = flyout(actions, 'formation');
   if (opts.sub === 'formation' && formation !== null) {
@@ -120,6 +121,12 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
     out.push({
       key: 'stop', testId: 'do-hex-stop', icon: <EqxIcon name={stop.icon} />, word: 'Stop', tooltip: stop.tooltip,
       tone: 'neutral', onPress: stop.onPress,
+    });
+  }
+  if (clear !== null) {
+    out.push({
+      key: 'clear', testId: 'do-hex-clear', icon: <EqxIcon name={clear.icon} />, word: 'Clear', tooltip: clear.tooltip,
+      tone: 'neutral', onPress: clear.onPress,
     });
   }
   if (stance !== null) {

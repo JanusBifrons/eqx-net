@@ -31,6 +31,8 @@ export interface FleetSelectionView {
   stance: FleetStance | 'mixed' | null;
   /** The squad every selected ship is in, 'mixed' when they differ, else null. */
   squadId: string | 'mixed' | null;
+  /** True when any selected ship holds a Target (ship intent S1: Clear shows). */
+  hasTarget: boolean;
 }
 
 export function useFleetSelectionView(): FleetSelectionView {
@@ -63,6 +65,7 @@ export function useFleetSelectionView(): FleetSelectionView {
       mode: sharedValue(rows.map((r) => r?.mode)),
       stance: sharedValue(rows.map((r) => r?.stance)),
       squadId: squadOf(rows),
+      hasTarget: rows.some((r) => r !== undefined && r.targetId !== null),
     };
     // `version` / `hulls` are the poll signals: re-read when either moves.
   }, [ids, active, version, hulls]);

@@ -81,13 +81,13 @@ export class WingmanPilots {
    *  Move (slice 9): travel there, shooting only what is in its sights on
    *  the way, then guard the point (`completeHullTravel` completes the
    *  order), at the order's Command speed (a re-paced Move comes here too). Stop: brake to a halt and guard the spot (the guard leash,
-   *  slice 5). Attack (slice 8): the target gets priority in the brain's
-   *  pick (`syncHullOrder`); the post stays, so the ship goes back to it
-   *  (an attack that replaces a Move holds where the hull is). */
+   *  slice 5). Attack (slice 8): the Target gets priority in the brain's
+   *  pick (`syncHullTarget`); the Course is untouched (ship intent S1: a
+   *  moving ship keeps moving). */
   orderIssued(id: string, order: Readonly<FleetOrder>): void {
     const brain = this.h.aiController().getBehaviour(id);
     if (brain === null) return;
-    this.syncHullOrder(brain, order);
+    if (order.kind === 'attack') { this.syncHullTarget(brain, order.targetId); return; }
     if (order.kind === 'move') {
       if (brain.setTravel !== undefined) brain.setTravel(order.x, order.y, order.speed);
       else this.holdHullAt(brain, order.x, order.y);
@@ -99,7 +99,6 @@ export class WingmanPilots {
       if (brain.stopAt !== undefined) brain.stopAt(p.x, p.y, p.vx, p.vy);
       else this.holdHullAt(brain, p.x, p.y);
     } else if (order.kind === 'salvage') this.applyHullMode(id); // travel into reach (`wingmanSalvageOrder.ts`)
-    else if (brain.getTravelState?.() === 1) this.holdHullAt(brain, p.x, p.y);
   }
 
   // ── RTS — AI pilots on lingering hulls ────────────────────────────────────
@@ -217,15 +216,14 @@ export class WingmanPilots {
     brain.setGuardPost?.(x, y, 0);
   }
 
-  /** RTS Part B slice 8: the hull's order → its AI pilot brain's ordered
-   *  target (an attack order's target, by the id the brain's candidates
-   *  carry: a swarm ship by its record id), else none. Idempotent; a no-op
-   *  while unchanged. Called on every order and from the ~10 Hz target step,
-   *  so a completed, replaced or re-keyed order follows. */
-  private syncHullOrder(brain: IAiBehaviour, order: Readonly<FleetOrder> | null): void {
+  /** RTS Part B slice 8: the hull's Target → its AI pilot brain's ordered
+   *  target (by the id the brain's candidates carry: a swarm ship by its
+   *  record id), else none. Idempotent; a no-op while unchanged. Called on
+   *  every attack and from the ~10 Hz target step, so a cleared, dead or
+   *  re-keyed Target follows. */
+  private syncHullTarget(brain: IAiBehaviour, target: string | null): void {
     if (brain.setOrderedTarget === undefined) return;
-    let t: string | null = null;
-    if (order !== null && order.kind === 'attack') t = this.swarmRecByAnyId(order.targetId)?.id ?? order.targetId;
+    const t = target === null ? null : this.swarmRecByAnyId(target)?.id ?? target;
     if (brain.getOrderedTarget?.() !== t) brain.setOrderedTarget(t, this.h.serverTick());
   }
 
@@ -493,29 +491,25 @@ export class WingmanPilots {
       const ship = this.h.state().ships.get(sid);
       const pose = this.h.lingeringPoseCache.get(sid);
       if (!ship?.alive || !pose) continue;
-      // Slice 8: an attack order whose target is gone is done (the status
-      // shows the ship's mode again); otherwise the brain follows the order
-      // (a replaced order, a squad command, a re-keyed target).
+      // Slice 8 / ship intent S1: a Target that is gone is dropped (the
+      // Course flies on); otherwise the brain follows it (a cleared or
+      // re-keyed Target). The Course steps apart from it.
       const w = fleet.ordersAt(i);
       const o = w.order;
       const hb = this.h.aiController().getBehaviour(sid);
       let ordered: string | null = null;
-      if (o !== null && o.kind === 'attack') {
-        if (this.entityPoseInto(o.targetId, this.wingmanTargetPose)) ordered = o.targetId;
-        else {
-          clearFleetOrder(w);
-          // A Retreat carries on to its point (slice 9).
-          if (w.mode === 'retreat') this.applyHullMode(sid);
-          this.h.fleetStatusSoonFor(fleet.ownerAt(i));
-        }
-      } else if (o !== null && o.kind === 'salvage') { // travel, lineage, finish (`wingmanSalvageOrder.ts`)
+      if (w.target !== null) {
+        if (this.entityPoseInto(w.target, this.wingmanTargetPose)) ordered = w.target;
+        else { w.target = null; this.h.fleetStatusSoonFor(fleet.ownerAt(i)); }
+      }
+      if (o !== null && o.kind === 'salvage') { // travel, lineage, finish (`wingmanSalvageOrder.ts`)
         const st = this.salvageOrder.step(sid, ship.kind, w, hb, pose.x, pose.y, this.hold);
         if (st === SALVAGE_DONE) { clearFleetOrder(w); this.applyHullMode(sid); }
         if (st !== SALVAGE_WORKING) this.h.fleetStatusSoonFor(fleet.ownerAt(i));
       } else if (hb !== null && hb.getTravelState !== undefined) this.completeHullTravel(i, sid, hb);
       // Slice 11: a patrolling hull walks its route.
       if (hb !== null && w.order === null && w.mode === 'patrol' && fleet.squadFollowOf(sid) === null) this.stepHullPatrol(w, hb, pose.x, pose.y, false);
-      if (hb !== null) this.syncHullOrder(hb, w.order);
+      if (hb !== null) this.syncHullTarget(hb, w.target);
       // A kept lock steers the brain's pick: the ship fights what it is locked
       // on (owner rule); an attack order or Hold fire overrides it.
       this.keptLocks.steer(hb, sid, ordered === null && w.stance !== 'holdFire');
