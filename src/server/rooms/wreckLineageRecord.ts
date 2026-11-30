@@ -69,6 +69,7 @@ const StepSchema = z
     cutAng: u16.optional(),
     cutW: z.number().finite().min(0).optional(),
     extraCuts: extraCuts.optional(),
+    snap: z.literal(true).optional(),
   })
   .strict();
 
@@ -183,6 +184,7 @@ function nodeOf(w: WreckLineageView, parent: number): WreckLineageNode {
       ...(s.cutAng !== undefined ? { cutAng: s.cutAng } : {}),
       ...(s.cutW !== undefined ? { cutW: s.cutW } : {}),
       ...(s.extraCuts !== undefined ? { extraCuts: copyCuts(s.extraCuts) } : {}),
+      ...(s.snap === true ? { snap: true as const } : {}),
     })),
     ...(w.ore !== undefined ? { ore: { ...w.ore } } : {}),
   };

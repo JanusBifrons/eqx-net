@@ -10,6 +10,7 @@ import { CapitalWreckSubsystem, type WreckPieceSpawn } from './CapitalWreckSubsy
 import { wreckCrackTicks } from '../../shared-types/wreckTiming.js';
 import { WRECK_RESPLITS_PER_TICK } from '../../core/destruction/wreckIntegrity.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import { resolveChildWreckPieces } from '../../core/destruction/wreckDescriptorGeometry.js';
 
 function make(skipHold = true, kind: ShipKindId = 'battleship') {
   let tick = 1000;
@@ -61,6 +62,32 @@ describe('railgun slug cuts wreck at once', () => {
     expect(a.drops).toEqual([]);
   });
 
+  it('a slug cut is a clean slice: two pieces, snapChance 1 on the wire, the client rebuild matches (#15)', () => {
+    const a = make();
+    const id = a.byMass()[0]!;
+    slug(a.sys, a.spawned.get(id)!);
+    // A second slug cuts a half again: the cut of the cut.
+    const child = a.sys.descriptors().find((d) => d.parentWreck !== undefined)!;
+    const half = [...a.live].filter((k) => a.spawned.get(k)!.wreckId === child.wreckId)
+      .sort((x, y) => a.spawned.get(y)!.mass - a.spawned.get(x)!.mass)[0]!;
+    a.nextTick();
+    expect(slug(a.sys, a.spawned.get(half)!)).toBe(true);
+    expect(a.live.has(half), 'the half was cut again').toBe(false);
+    const byId = new Map(a.sys.descriptors().map((d) => [d.wreckId, d]));
+    const kids = [...byId.values()].filter((d) => d.parentWreck !== undefined);
+    expect(kids.length).toBe(2);
+    for (const d of kids) {
+      expect(d.snapChance).toBe(1);
+      const rebuilt = resolveChildWreckPieces(d, (wid) => byId.get(wid));
+      expect(rebuilt?.length, 'a clean slice: two pieces').toBe(2);
+      // Every live piece the server spawned is one the client rebuilds.
+      for (const k of [...a.live].filter((x) => a.spawned.get(x)!.wreckId === d.wreckId)) {
+        const sp = a.spawned.get(k)!;
+        expect(rebuilt!.some((g) => g.index === sp.pieceIndex && Math.abs(g.mass - sp.mass) < 1e-6)).toBe(true);
+      }
+    }
+  });
+
   it('cuts inside the crack hold too (bolts 2 and 3 of a broadside)', () => {
     const a = make(false);
     const id = a.byMass()[0]!;
@@ -106,7 +133,7 @@ describe('railgun slug cuts wreck at once', () => {
     expect(WRECK_RESPLITS_PER_TICK).toBe(2);
     // ... bolt 3 crosses a half bolt 1 made: held, not lost.
     const half = a.byMass()[0]!;
-    slug(a.sys, a.spawned.get(half)!);
+    console.log("DBG", a.spawned.get(half)!.mass, a.sys.pieceIntegrity(half), slug(a.sys, a.spawned.get(half)!), a.live.has(half), a.sys.descriptors().length);
     expect(a.live.has(half), 'over budget: not cut this tick').toBe(true);
     const before = a.sys.descriptors().length;
     a.nextTick();

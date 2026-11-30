@@ -43,6 +43,8 @@ function stepOf(d: WreckDescriptor): WreckChildStep {
   return {
     pieceIndex: d.parentPiece!, killX: d.killX, killY: d.killY, cutKind: d.cutKind, cutAng: d.cutAng, cutW: d.cutW,
     extraCuts: d.extraCuts,
+    // A child's snapChance is not a fracture input except as the clean-slice flag.
+    ...(d.snapChance === 1 ? { snap: true as const } : {}),
   };
 }
 

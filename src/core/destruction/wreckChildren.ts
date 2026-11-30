@@ -44,6 +44,10 @@ export interface WreckChildStep {
   /** v12 multi-cut: the other cutting beams that burned this piece (the
    *  child descriptor's `extraCuts`; only with a cut). */
   extraCuts?: ReadonlyArray<WreckExtraCut>;
+  /** A clean slice (railgun re-cut): the break is a clean snap along the
+   *  cut, two pieces and no cracks (`snapChance` 1; the child descriptor's
+   *  `snapChance` 1). Absent: the profile's own snap chance. */
+  snap?: true;
 }
 
 /** A root wreck and the breaks that led to one generation of children. */
@@ -131,7 +135,7 @@ function fractureStep(pieces: FracturePiece[], seed: number, step: WreckChildSte
     killPoint: { x: step.killX, y: step.killY },
     // Fixed-count mode (no damage inputs): the cap is the target.
     maxPieces: o.maxPieces,
-    snapChance: o.snapChance,
+    snapChance: step.snap === true ? 1 : o.snapChance,
     fanCracks: o.fanCracks,
     farCrack: o.farCrack,
     chunkyPieces: o.chunkyPieces,

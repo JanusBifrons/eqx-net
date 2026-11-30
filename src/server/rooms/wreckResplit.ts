@@ -68,7 +68,7 @@ export function wreckChainSeed(chain: WreckChildChain): number {
 export function planWreckResplit(
   chain: WreckChildChain, parent: WreckPieceGeometry, pose: WreckPiecePose,
   hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId | undefined,
-  burn: BurnLines | null = null, tick = 0,
+  burn: BurnLines | null = null, tick = 0, clean = false,
 ): { step: WreckChildStep; chain: WreckChildChain; children: WreckChildSpawn[] } {
   const src = wreckSourceOf(chain.root);
   const s = src.scale;
@@ -91,6 +91,8 @@ export function planWreckResplit(
     if (w > 0) step.cutW = w / s;
     const extra = burn?.extraCuts(tick, step.killX, step.killY, step.cutAng, step.cutW ?? 0);
     if (extra !== undefined) step.extraCuts = extra;
+    // A slug's re-cut is a clean slice along its line (owner 2026-11-30).
+    if (clean) step.snap = true;
   }
   const next = wreckChainExtend(chain, step);
   const geom = wreckChildGeometry(next);
@@ -225,8 +227,10 @@ export class WreckResplitter {
     // A slug cuts a battle piece even into a full FIFO: the oldest pieces go
     // after, as after a ship death (rockCut.breakRock's path).
     const evicts = cut !== undefined && w.origin === 'battle';
-    if ((evicts || fifo.length - 1 + rs.fracture.maxPieces <= cap) && wreckCanResplit(src, parent.area, parent.radius)) {
-      const plan = planWreckResplit(w.chain, parent, pose, hitX, hitY, dirX, dirY, weaponId, k.burn, tick);
+    // A slug's clean slice makes two pieces, a worn-out break up to the cap.
+    const room = cut !== undefined ? 2 : rs.fracture.maxPieces;
+    if ((evicts || fifo.length - 1 + room <= cap) && wreckCanResplit(src, parent.area, parent.radius)) {
+      const plan = planWreckResplit(w.chain, parent, pose, hitX, hitY, dirX, dirY, weaponId, k.burn, tick, cut !== undefined);
       // v12: several beams' cuts may leave more children than one fracture's
       // cap; the FIFO must still hold them all.
       if (plan.children.length >= 2 && (evicts || fifo.length - 1 + plan.children.length <= cap)
@@ -274,7 +278,7 @@ export class WreckResplitter {
       desc: {
         wreckId: childId, parentKind: w.desc.parentKind, seed: wreckChainSeed(plan.chain), killX: st.killX, killY: st.killY,
         // Not child inputs (the kind's `resplit` profile sets the fracture).
-        killBlowDamage: 0, recentDamageRate: 0, snapChance: 0, algoVersion: FRACTURE_ALGO_VERSION, deathTick: tick,
+        killBlowDamage: 0, recentDamageRate: 0, snapChance: st.snap === true ? 1 : 0, algoVersion: FRACTURE_ALGO_VERSION, deathTick: tick,
         ...(st.cutKind !== undefined ? { cutKind: st.cutKind, cutAng: st.cutAng } : {}),
         ...(st.cutW !== undefined ? { cutW: st.cutW } : {}),
         ...(st.extraCuts !== undefined ? { extraCuts: st.extraCuts.slice() } : {}),

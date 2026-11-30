@@ -273,8 +273,9 @@ export interface WreckDescriptor {
    *  Pixi-up frame, as for a root). `parentKind` and `algoVersion` repeat
    *  the root's; `seed` is the child's own fracture seed,
    *  `wreckChildSeed(parent.seed, parentPiece)`; `killBlowDamage`,
-   *  `recentDamageRate` and `snapChance` are not inputs of a child (the
-   *  kind's `resplit` profile sets its fracture). The client resolves the
+   *  `recentDamageRate` are not inputs of a child (the kind's `resplit`
+   *  profile sets its fracture); a child's `snapChance` is 0, or 1 for a
+   *  clean slice (a railgun re-cut: a clean snap along the cut). The client resolves the
    *  chain by walking parents to the root, so every ancestor stays on the
    *  wire while a descendant lives. Absent (with `parentPiece`) = a root. */
   parentWreck?: number;

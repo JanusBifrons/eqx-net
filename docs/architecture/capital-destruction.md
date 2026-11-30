@@ -1005,6 +1005,14 @@ Wreck pieces now wear down and break again. Pure numbers in
   kill point in the hull's 1× frame, the weapon's `killCut`: heavy beam,
   railgun and mining laser cut their own line), its pieces spawned through
   the same `spawnPiece` as a death, the parent piece removed.
+- **Railgun re-cuts are clean slices.** A pass-through slug cuts each piece
+  it crosses at once (no wear, inside the crack hold too) as a clean snap
+  along its line: the step's `snap` flag (`snapChance` 1 on the child
+  descriptor; 0 for every other child, so older wrecks rebuild unchanged and
+  no fracture version bump), two pieces and no cracks. A cut over the tick's
+  split budget is held one tick (`WreckKickQueue.pushCut`); a battle wreck's
+  cut runs into a full FIFO and the oldest pieces go after. Saves keep the
+  flag (`wreckLineageRecord` step `snap`).
 - **Fracture memo.** `wreckChainFracture` keeps each chain's last
   generation in a weak map, and a child chain made by `wreckChainExtend`
   remembers its parent, so a deep chain (a railgun cutting the cut) runs
