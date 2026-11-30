@@ -3251,7 +3251,7 @@ export class SectorRoom extends Room<SectorState> {
     swarmHealth: () => this.swarmHealth, loot: () => this.loot, sabF32: () => this.sabF32, swarmSpawner: () => this.swarmSpawner,
     freeSlots: () => this.freeSlots, sectorKey: () => this.sectorKey, serverTick: () => this.serverTick, wingmen: () => this.wingmen,
     structureRegistry: this.structureRegistry, swarmRegistry: this.swarmRegistry, lingeringSlots: this.lingeringSlots,
-    lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, playerToSlot: () => this.playerToSlot, snapshotRing: this.snapshotRing,
+    lingeringPoseCache: this.lingeringPoseCache, ownerlessShips: this.ownerlessShips, playerToSlot: () => this.playerToSlot, playerToSession: () => this.playerToSession, snapshotRing: this.snapshotRing,
     fleet: this.fleet, logger, structureGridTick: () => this.structureGridTick(), teleporters: () => this.teleporters, notifyUnpaired: notifyUnpairedByReach,
     shipHullMax: (kindMax, alloc, id) => this.shipHullMax(kindMax, alloc, id), postToWorker: (cmd) => this.postToWorker(cmd),
     applyStatMulToWorker: (bodyKey, alloc) => this.shipProgression.applyStatMulToWorker(bodyKey, alloc),

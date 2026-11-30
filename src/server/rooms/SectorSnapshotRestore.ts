@@ -68,8 +68,10 @@ export interface SectorSnapshotRestoreHost {
   lingeringSlots: Map<string, number>;
   lingeringPoseCache: Map<string, ShipPhysicsState>;
   ownerlessShips: Map<string, ReturnType<typeof setTimeout> | null>;
-  /** Lazy sectors S4 — a logged-off pilot's hull keeps its slot here (by playerId). */
+  /** Lazy sectors S4 — a logged-off pilot's hull keeps its slot here (by
+   *  playerId) and has no session (a pending join has one). */
   playerToSlot(): ReadonlyMap<string, number>;
+  playerToSession(): ReadonlyMap<string, string>;
   snapshotRing: Pick<SnapshotRing, 'registerEntity'>;
   fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip'>;
   logger: Pick<Logger, 'warn' | 'error'>;
@@ -177,8 +179,8 @@ export class SectorSnapshotRestore {
    *  (= roster shipId); pose is the per-tick lingering cache (a displaced or
    *  AI-flown hull) or, lazy sectors S4, the pilot's own slot (a hull its pilot
    *  logged off from, LeaveHandler's linger); identity + health + shield come
-   *  from the schema entry. A pending-join hull is not lingering (no
-   *  `ownerlessShips` marker) and is never saved here. */
+   *  from the schema entry. A pending-join hull is not lingering (its pilot
+   *  has a session) and is never saved here. */
   *lingeringHulls(): Iterable<SectorSnapshotLingeringHull> {
     for (const shipInstanceId of this.lingeringIds()) {
       const ship = this.h.state().ships.get(shipInstanceId);
@@ -205,10 +207,15 @@ export class SectorSnapshotRestore {
   }
 
   /** Every lingering hull id once: the displaced ones, then the ones whose
-   *  pilot logged off (marked in `ownerlessShips`, slot kept by playerId). */
+   *  pilot logged off (slot kept by playerId, no session). Not read from the
+   *  `ownerlessShips` marker: `onDispose` clears it before the final save and
+   *  the park. */
   private *lingeringIds(): Iterable<string> {
     for (const [id] of this.h.lingeringSlots) yield id;
-    for (const [id] of this.h.ownerlessShips) if (!this.h.lingeringSlots.has(id)) yield id;
+    for (const [id, ship] of this.h.state().ships) {
+      if (ship.isActive || this.h.lingeringSlots.has(id)) continue;
+      if (this.h.playerToSlot().has(ship.playerId) && !this.h.playerToSession().has(ship.playerId)) yield id;
+    }
   }
 
   /** S4 — a lingering hull's live pose: the displaced hull's cache, else its

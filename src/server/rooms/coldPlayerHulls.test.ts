@@ -59,6 +59,7 @@ function restoreRoom() {
   const lingeringSlots = new Map<string, number>();
   const lingeringPoseCache = new Map<string, { x: number; y: number; vx: number; vy: number; angle: number; angvel?: number }>();
   const ownerlessShips = new Map<string, null>();
+  const playerToSession = new Map<string, string>();
   const posted: unknown[] = [];
   const host = {
     state: () => ({ ships }),
@@ -69,6 +70,7 @@ function restoreRoom() {
     wingmen: () => ({ attachWingman: () => undefined }),
     lingeringSlots, lingeringPoseCache, ownerlessShips,
     playerToSlot: () => playerToSlot,
+    playerToSession: () => playerToSession,
     snapshotRing: { registerEntity: () => undefined },
     fleet: { exportShip: () => undefined, isAttached: () => false, restoreShip: () => undefined },
     logger: { warn: () => undefined, error: () => undefined },
@@ -76,7 +78,7 @@ function restoreRoom() {
     postToWorker: (c: unknown) => { posted.push(c); },
     applyStatMulToWorker: () => undefined,
   } as unknown as SectorSnapshotRestoreHost;
-  return { restore: new SectorSnapshotRestore(host), ships, sab, playerToSlot, lingeringSlots, lingeringPoseCache, ownerlessShips, posted };
+  return { restore: new SectorSnapshotRestore(host), ships, sab, playerToSlot, playerToSession, lingeringSlots, lingeringPoseCache, ownerlessShips, posted };
 }
 
 function setPose(sab: Float32Array, slot: number, x: number, y: number): void {
@@ -119,8 +121,10 @@ function populated() {
   r.lingeringPoseCache.set('ship-displaced', { x: -10, y: 30, vx: 0, vy: 0, angle: 0, angvel: 0 });
   r.ships.set('ship-active', ship('ship-active', 'p-3', true));
   r.playerToSlot.set('p-3', 5);
+  r.playerToSession.set('p-3', 'sess-3');
   r.ships.set('ship-joining', ship('ship-joining', 'p-4', false));
   r.playerToSlot.set('p-4', 6);
+  r.playerToSession.set('p-4', 'sess-4');
   return r;
 }
 
@@ -133,6 +137,13 @@ describe('lazy sectors S4: a logged-off hull is saved and parked like an AI ship
     expect(rows.map((h) => h.shipInstanceId).sort()).toEqual(['ship-displaced', 'ship-off']);
     const off = rows.find((h) => h.shipInstanceId === 'ship-off')!;
     expect([off.playerId, off.x, off.y, off.vx, off.vy, off.health]).toEqual(['p-off', 400, -250, 1, 2, 80]);
+  });
+
+  it('a disposing room clears the ownerless marker before its final save; the hull is still kept', () => {
+    const r = populated();
+    r.ownerlessShips.clear();
+    expect([...r.restore.lingeringHulls()].map((h) => h.shipInstanceId).sort()).toEqual(['ship-displaced', 'ship-off']);
+    expect(r.restore.parkedHulls().map((p) => p.botId).sort()).toEqual(['ship-displaced', 'ship-off']);
   });
 
   it('the disposing room parks its owned hulls with their owner; they are not drones on the map', () => {
