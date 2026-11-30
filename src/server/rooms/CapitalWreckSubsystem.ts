@@ -130,8 +130,10 @@ export class CapitalWreckSubsystem {
       },
       dropPiece: (id: string, fifo: string[]) => this.dropPiece(id, fifo),
       enforceCap: (capital: boolean) => f.enforce(capital, this.evict),
-    };
+      deferCut: (id, pose, hx, hy, dx, dy, wid) => this.kicks.pushCut(id, pose, hx, hy, dx, dy, wid),
+    } satisfies WreckResplitHost;
     this.resplit = new WreckResplitter(d, host);
+    this.kicks.runCut = (id, hx, hy, dx, dy, wid) => { this.slugCut(id, hx, hy, dx, dy, wid, CUT_SINK); CUT_SINK.length = 0; };
     this.rockCut = new RockCutter(d, host, () => this.forcedSeed);
     this.breakHost = {
       d, lastDeathTick: this.lastDeathTick, forcedSeed: () => this.forcedSeed,
@@ -315,7 +317,15 @@ export class CapitalWreckSubsystem {
     return spawned;
   }
 
-  /** Per server tick: due separating kicks (`WreckKickQueue.tick`). */
+  /** A slug's cut on live piece `id` (`WreckResplitter.wornOut` with `cut`). */
+  private slugCut(id: string, hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId, cut: string[]): void {
+    const k = this.knock.get(id);
+    const wreckId = this.pieceWreck.get(id);
+    const w = wreckId !== undefined ? this.wrecks.get(wreckId) : undefined;
+    if (k !== undefined && w !== undefined) this.resplit.wornOut(id, k, wreckId!, w, hitX, hitY, dirX, dirY, weaponId, cut);
+  }
+
+  /** Per server tick: due separating kicks and held slug cuts (`WreckKickQueue.tick`). */
   tick(): void {
     this.kicks.tick();
   }
@@ -375,7 +385,7 @@ export class CapitalWreckSubsystem {
     // A rock piece is only flown through (field debris stays as it was).
     if (w !== undefined && wreckId !== undefined && weaponId !== undefined && shotPassesThrough(weaponId)) {
       this.d.beginBatch?.();
-      if (w.src.rock === null) try { this.resplit.wornOut(id, k, wreckId, w, hitX, hitY, dirX, dirY, weaponId, passHits ?? CUT_SINK); } finally { this.d.endBatch?.(); }
+      if (w.src.rock === null) try { this.slugCut(id, hitX, hitY, dirX, dirY, weaponId, passHits ?? CUT_SINK); } finally { this.d.endBatch?.(); }
       CUT_SINK.length = 0;
       return true;
     }

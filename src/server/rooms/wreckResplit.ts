@@ -158,6 +158,11 @@ export interface WreckResplitHost {
   dropPiece(id: string, fifo: string[]): void;
   /** Evict the oldest pieces of one BATTLE FIFO down to its cap (a ship death's path; field pieces never). */
   enforceCap(capital: boolean): void;
+  /** Hold a slug cut over this tick's split budget for the next tick (`WreckKickQueue.pushCut`). */
+  deferCut(
+    id: string, pose: { x: number; y: number; angle: number },
+    hitX: number, hitY: number, dirX: number, dirY: number, weaponId: WeaponId,
+  ): void;
 }
 
 /**
@@ -196,8 +201,12 @@ export class WreckResplitter {
       this.splitTick = tick;
       this.splitsThisTick = 0;
     }
-    if (this.splitsThisTick >= WRECK_RESPLITS_PER_TICK) return false;
     const pose = this.d.piecePose?.(id) ?? null;
+    if (this.splitsThisTick >= WRECK_RESPLITS_PER_TICK) {
+      // Over budget: a slug's cut is held for the next tick, never lost.
+      if (cut !== undefined && pose !== null && weaponId !== undefined) this.h.deferCut(id, pose, hitX, hitY, dirX, dirY, weaponId);
+      return false;
+    }
     if (pose === null) return false;
     const src = w.src;
     const parent = wreckChainPiece(w.chain, k.index);
@@ -213,12 +222,18 @@ export class WreckResplitter {
     // only; a field piece `fieldLive - 1 + maxPieces <= FIELD_LIVE_CAP`.
     const fifo = this.h.fifo(capital, w.origin);
     const cap = this.h.cap(capital, w.origin);
-    if (fifo.length - 1 + rs.fracture.maxPieces <= cap && wreckCanResplit(src, parent.area, parent.radius)) {
+    // A slug cuts a battle piece even into a full FIFO: the oldest pieces go
+    // after, as after a ship death (rockCut.breakRock's path).
+    const evicts = cut !== undefined && w.origin === 'battle';
+    if ((evicts || fifo.length - 1 + rs.fracture.maxPieces <= cap) && wreckCanResplit(src, parent.area, parent.radius)) {
       const plan = planWreckResplit(w.chain, parent, pose, hitX, hitY, dirX, dirY, weaponId, k.burn, tick);
       // v12: several beams' cuts may leave more children than one fracture's
       // cap; the FIFO must still hold them all.
-      if (plan.children.length >= 2 && fifo.length - 1 + plan.children.length <= cap
-        && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick, cut)) return true;
+      if (plan.children.length >= 2 && (evicts || fifo.length - 1 + plan.children.length <= cap)
+        && this.spawnChildren(id, k, wreckId, w, plan, fifo, tick, cut)) {
+        if (evicts) this.h.enforceCap(capital);
+        return true;
+      }
     }
     if (cut !== undefined) return false; // too small or no room: left as it is
     // A rock piece never becomes a pod (owner 2026-11-17): too small to

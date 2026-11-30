@@ -8,15 +8,17 @@
 import { describe, expect, it } from 'vitest';
 import { CapitalWreckSubsystem, type WreckPieceSpawn } from './CapitalWreckSubsystem.js';
 import { wreckCrackTicks } from '../../shared-types/wreckTiming.js';
+import { WRECK_RESPLITS_PER_TICK } from '../../core/destruction/wreckIntegrity.js';
+import type { ShipKindId } from '../../shared-types/shipKinds.js';
 
-function make(skipHold = true) {
+function make(skipHold = true, kind: ShipKindId = 'battleship') {
   let tick = 1000;
   const spawned = new Map<string, WreckPieceSpawn>();
   const live = new Set<string>();
   const drops: number[] = [];
   const sys = new CapitalWreckSubsystem({
     serverTick: () => tick,
-    wreckKindOf: (id) => (id === 'cap' ? 'battleship' : null),
+    wreckKindOf: (id) => (id === 'cap' ? kind : null),
     positionOf: () => null,
     spawnPiece: (s) => { spawned.set(s.id, s); live.add(s.id); return true; },
     removePiece: (id) => { live.delete(id); sys.pieceGone(id); },
@@ -32,7 +34,7 @@ function make(skipHold = true) {
     dropSalvage: (qty) => { drops.push(qty); return `pod-${drops.length}`; },
   });
   sys.forcedSeed = 11;
-  sys.onDeath('cap', 'battleship', { x: 1000, y: -500, vx: 0, vy: 0, angle: 0.7, angvel: 0 }, 10_000);
+  sys.onDeath('cap', kind, { x: 1000, y: -500, vx: 0, vy: 0, angle: 0.7, angvel: 0 }, 10_000);
   if (skipHold) tick += 10_000; else tick += 1;
   const byMass = () => [...live].sort((a, b) => spawned.get(b)!.mass - spawned.get(a)!.mass);
   return { sys, spawned, live, drops, byMass, nextTick: () => { tick++; } };
@@ -91,6 +93,36 @@ describe('railgun slug cuts wreck at once', () => {
     slug(a.sys, a.spawned.get(tiny)!);
     expect(a.live.has(tiny)).toBe(true);
     expect(a.drops.length).toBe(before);
+    expect(a.drops).toEqual([]);
+  });
+
+  it('a cut over the split budget is held one tick, never lost (bolt 3 of a broadside)', () => {
+    const a = make();
+    // Bolts 1 and 2 cut the two big pieces (this tick's budget) ...
+    const [p0, p1] = a.byMass();
+    slug(a.sys, a.spawned.get(p0!)!);
+    slug(a.sys, a.spawned.get(p1!)!);
+    expect(a.live.has(p0!) || a.live.has(p1!)).toBe(false);
+    expect(WRECK_RESPLITS_PER_TICK).toBe(2);
+    // ... bolt 3 crosses a half bolt 1 made: held, not lost.
+    const half = a.byMass()[0]!;
+    slug(a.sys, a.spawned.get(half)!);
+    expect(a.live.has(half), 'over budget: not cut this tick').toBe(true);
+    const before = a.sys.descriptors().length;
+    a.nextTick();
+    a.sys.tick();
+    expect(a.live.has(half), 'cut on the next tick').toBe(false);
+    expect(a.sys.descriptors().length).toBe(before + 1);
+    expect(a.drops).toEqual([]);
+  });
+
+  it('with the battle FIFO full the slug still cuts; the oldest pieces go, never a pod', () => {
+    const a = make(true, 'fighter');
+    const cap = a.sys.liveSubcapCount();
+    a.sys.subcapCapOverride = cap;
+    for (const id of a.byMass()) { slug(a.sys, a.spawned.get(id)!); a.nextTick(); }
+    expect(a.sys.descriptors().some((d) => d.parentWreck !== undefined), 'a full FIFO did not stop the cut').toBe(true);
+    expect(a.sys.liveSubcapCount()).toBeLessThanOrEqual(cap);
     expect(a.drops).toEqual([]);
   });
 });
