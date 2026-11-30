@@ -44,7 +44,9 @@ import { getShipKind } from '@shared-types/shipKinds';
 import { pointInOrientedBox, structureTurnedBoxInto } from '../../shared-types/structureKinds/geometry.js';
 import { isParkedHull, isShipIAmFlying } from './shipOwnership.js';
 import { isLootPod, SWARM_KIND_SCRAP, SWARM_KIND_WRECK } from '@shared-types/swarmWireFormat';
-import { craneBayFor } from '../../core/articulation/craneRig.js';
+import { craneBayFor, onCraneBayArea } from '../../core/articulation/craneRig.js';
+import { structureParts } from '../../shared-types/structureKinds/outline.js';
+import { pointInRing } from './pixi/wreckGlowStrip.js';
 
 /** Selectable entity classes. `drone`/`asteroid`/`lingering` read from
  *  the mirror directly (no server stats channel); `ship`/`structure` use
@@ -156,8 +158,10 @@ export function pickEntityAt(
 
 /**
  * Is GAME-space (x, y) on a structure's crane bay pad (`craneBayFor`: a
- * freight dock's, the only crane building)? The whole pad, edge to edge
- * (`inCraneBay`'s parking inset is the serve rule, not the tap rule). A pad
+ * freight dock's, the only crane building)? The whole apron hex, edge to
+ * edge (`inCraneBay`'s parking inset is the serve rule, not the tap rule),
+ * less the dock's own solid parts (S8b: the apron rings the island, and a
+ * tap on the island, tubs or crane bases still opens the card). A pad
  * is open space a ship parks on, so the Fly tap there is a helm course,
  * whatever else the pick's slop reaches (a hull parked on it, the host's
  * own tap slop over the pad's inner strip). Alloc-free.
@@ -172,7 +176,10 @@ export function onCraneBayPad(x: number, y: number, mirror: RenderMirror): boole
     const dx = x - sw.x, dy = y - sw.y;
     const cs = Math.cos(sw.angle), sn = Math.sin(sw.angle);
     const lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
-    if (Math.abs(lx - bay.cx) <= bay.padHalfW && Math.abs(ly - bay.cy) <= bay.padHalfH) return true;
+    if (!onCraneBayArea(bay, lx, ly, 0)) continue;
+    let onBody = false;
+    for (const part of structureParts(sw.shipKind)) if (pointInRing(part, lx, ly)) { onBody = true; break; }
+    if (!onBody) return true;
   }
   return false;
 }

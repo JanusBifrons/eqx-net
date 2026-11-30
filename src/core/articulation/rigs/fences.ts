@@ -101,20 +101,29 @@ export const AIRLOCK_DOOR_OPEN_TRAVEL = doorOpenTravel('shield_airlock', [AIRLOC
 /** One leaf on side `side` (-1 left, +1 right) of the gap centre, at local y
  *  `y`: `len` long, sliding outward `travel` to open. */
 export function leaf(id: string, side: -1 | 1, y: number, len: number, travel: number): PartDef {
+  return slideLeaf(id, (side * len) / 2, y, len, DOOR_LEAF_THICKNESS, side * travel, 0);
+}
+
+/** A physical door leaf (or telescoping section) centred at (`cx`, `cy`) when
+ *  shut, `len` × `thickness`, sliding in a straight line by (`dx`, `dy`) to
+ *  open (joint max = that distance; its axis is the slide direction). */
+export function slideLeaf(id: string, cx: number, cy: number, len: number, thickness: number, dx: number, dy: number): PartDef {
+  const travel = Math.hypot(dx, dy);
   return {
-    id, parent: null, anchorX: (side * len) / 2, anchorY: y,
-    joint: { type: 'slide', axisX: side, axisY: 0, min: 0, max: travel },
+    id, parent: null, anchorX: cx, anchorY: cy,
+    joint: { type: 'slide', axisX: travel > 0 ? dx / travel : 1, axisY: travel > 0 ? dy / travel : 0, min: 0, max: travel },
     rest: 0, layer: 'plane', kind: 'physical',
-    outline: box(-len / 2, -DOOR_LEAF_THICKNESS / 2, len / 2, DOOR_LEAF_THICKNESS / 2),
+    outline: box(-len / 2, -thickness / 2, len / 2, thickness / 2),
   };
 }
 
-/** A door clip: `parts` slide linearly from shut (tick 0) to open (`travel`). */
-export function doorClip(id: string, parts: readonly string[], travel: number): ClipDef {
+/** A door clip: `parts` slide linearly from shut (tick 0) to open: `travel`,
+ *  one for every part or one per part (telescoping sections travel apart). */
+export function doorClip(id: string, parts: readonly string[], travel: number | readonly number[]): ClipDef {
   return {
     id,
-    tracks: parts.map((part) => ({
-      part, keys: [{ tick: 0, value: 0 }, { tick: DOOR_TRAVEL_TICKS, value: travel, ease: 'linear' as const }],
+    tracks: parts.map((part, k) => ({
+      part, keys: [{ tick: 0, value: 0 }, { tick: DOOR_TRAVEL_TICKS, value: typeof travel === 'number' ? travel : travel[k]!, ease: 'linear' as const }],
     })),
   };
 }

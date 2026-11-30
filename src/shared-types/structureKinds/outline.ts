@@ -376,7 +376,7 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
 
 /** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
  *  in the kind frame (game space, Y up), CCW from the top vertex; null
- *  without one. Fresh array. Inert until the dock's live slice. */
+ *  without one. Fresh array. S8b: the freight dock's crane bay (`craneRig.ts`). */
 export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
   const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
   if (r === undefined) return null;
@@ -390,11 +390,11 @@ export function structureBApron(kindId: string | null | undefined): OutlinePoint
 }
 
 /** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
- *  per crane; empty without cranes. Fresh array. Inert until the dock's
- *  crane slice. */
+ *  per crane; empty without cranes. Fresh array. S8b: the freight dock's two
+ *  crane arms (`craneRig.ts`). */
 export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
   const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
-  return c === undefined ? [] : c.map(([x, y]) => ({ x, y: -y }));
+  return c === undefined ? [] : c.map(([x, y]) => ({ x: x + 0, y: 0 - y }));
 }
 
 /** Kinds whose option-B parts are live: `structureParts` returns them (and so
@@ -409,6 +409,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'shipyard',
   // S7, the hex chamber pads.
   'teleporter', 'pocket_pad',
+  // S8b, the freight dock (its crane bay is the apron, two arms).
+  'freight_dock',
   // S2c / A-power, the power family; A-solar, the Solar.
   'reactor', 'battery_bank', 'battery', 'solar',
   // S6, turrets + defence. shield_pylon has B data but is NOT live: it is the

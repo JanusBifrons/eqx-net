@@ -22,6 +22,8 @@ import { getHoldStore } from '../../../src/server/db/PersistenceWorker.js';
 import { cargoCapacityForMaxHealth, type GoodId } from '../../../src/shared-types/goods.js';
 import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { holdWeight } from '../../../src/core/cargo/hold.js';
+import { craneArmAt } from '../../../src/server/structures/structureRigClip.js';
+import type { CraneArm } from '../../../src/core/articulation/rigCatalogue.js';
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -43,12 +45,13 @@ describe('SectorRoom integration — outlet docks load parked ships (structure-r
   }, 10_000);
 
   /** Boot with the dock owned by `pid`; `before` stages the dock's orders and
-   *  stock, then `pid` flies in at (x, y) carrying `cargo`. */
+   *  stock, then `pid` flies in, parked at (x, y) carrying `cargo`; `arm`
+   *  serves that spot. */
   async function boot(
     pid: string, x: number, y: number,
     before: (room: SectorRoom, dock: StructureRecord) => void,
     cargo: Goods | ((cap: number) => Goods) = CARGO,
-  ): Promise<{ room: SectorRoom; dock: StructureRecord; cr: Room<SectorState>; shipId: string; cap: number }> {
+  ): Promise<{ room: SectorRoom; dock: StructureRecord; cr: Room<SectorState>; shipId: string; cap: number; arm: CraneArm }> {
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
       prebuiltStructures: [{ kind: 'freight_dock', x: 0, y: 0 }],
@@ -63,10 +66,14 @@ describe('SectorRoom integration — outlet docks load parked ships (structure-r
     const goods = typeof cargo === 'function' ? cargo(cap) : cargo;
     const cr = await harness.connectActive(pid, { spawnX: x, spawnY: y, initialCargo: { goods, blueprints: [] } });
     expect(await until(() => shipIdOf(cr, pid) !== '', 3_000)).toBe(true);
+    // The join nudges a fresh hull its spawn clearance off the dock's box,
+    // which covers most of the open apron: put it on the spot as parked.
+    await harness.placeShip(pid, x, y);
     const shipId = shipIdOf(cr, pid);
     expect(cr.state.ships.get(shipId)!.kind, 'the default hull (capacity above)').toBe(getShipKind(null).id);
     expect(aboard(shipId)).toEqual(goods);
-    return { room, dock, cr, shipId, cap };
+    // The arm that serves a ship parked there (two arms; the nearer one).
+    return { room, dock, cr, shipId, cap, arm: craneArmAt(dock, x, y)! };
   }
 
   function shipIdOf(cr: Room<SectorState>, pid: string): string {
@@ -86,14 +93,14 @@ describe('SectorRoom integration — outlet docks load parked ships (structure-r
 
   it('an outlet loads a parked ship to the brim at hold END, through the full crane cycle', { timeout: 40_000 }, async () => {
     const pid = randomUUID();
-    const { dock, shipId, cap } = await boot(pid, 120, 480, (_r, d) => {
+    const { dock, shipId, cap, arm } = await boot(pid, 120, 480, (_r, d) => {
       d.freightOrders = [{ good: 'alloy', mode: 'export', level: 5 }];
       stock(d, ['alloy', 5_000]);
     });
-    expect(await until(() => clipOf(dock) === 'arm-reach', 5_000), 'spare export stock draws the crane').toBe(true);
-    expect(await until(() => clipOf(dock) === 'arm-hold', 3_000)).toBe(true);
+    expect(await until(() => clipOf(dock) === arm.reachClip, 5_000), 'spare export stock draws the crane').toBe(true);
+    expect(await until(() => clipOf(dock) === arm.holdClip, 3_000)).toBe(true);
     expect(aboard(shipId), 'nothing loads before the hold ends').toEqual(CARGO);
-    expect(await until(() => clipOf(dock) === 'arm-retract', 15_000)).toBe(true);
+    expect(await until(() => clipOf(dock) === arm.retractClip, 15_000)).toBe(true);
     const took = Math.floor((cap - 12) / 2); // 12 = 6 salvage × 1 + 3 alloy × 2
     expect(took).toBeGreaterThan(0);
     expect(aboard(shipId), 'the outlet takes nothing in; the hold fills with alloy').toEqual({ salvage: 6, alloy: 3 + took });
@@ -103,11 +110,11 @@ describe('SectorRoom integration — outlet docks load parked ships (structure-r
 
   it('an outlet never takes a good below its export level', { timeout: 40_000 }, async () => {
     const pid = randomUUID();
-    const { dock, shipId } = await boot(pid, 0, 460, (_r, d) => {
+    const { dock, shipId, arm } = await boot(pid, 0, 460, (_r, d) => {
       d.freightOrders = [{ good: 'alloy', mode: 'export', level: 5 }, { good: 'ice', mode: 'export', level: 4 }];
       stock(d, ['alloy', 8], ['ice', 4]);
     });
-    expect(await until(() => clipOf(dock) === 'arm-retract', 15_000)).toBe(true);
+    expect(await until(() => clipOf(dock) === arm.retractClip, 15_000)).toBe(true);
     expect(aboard(shipId), 'only the 3 alloy above the level; ice sits at its level').toEqual({ salvage: 6, alloy: 6 });
     expect(dock.hold?.goods).toEqual({ alloy: 5, ice: 4 });
     // Served once: staying parked draws no second cycle (nothing left to take).
@@ -118,26 +125,26 @@ describe('SectorRoom integration — outlet docks load parked ships (structure-r
 
   it('a mixed dock unloads its import goods, then loads its export goods, in one cycle', { timeout: 40_000 }, async () => {
     const pid = randomUUID();
-    const { dock, shipId } = await boot(pid, 0, 460, (_r, d) => {
+    const { dock, shipId, arm } = await boot(pid, 0, 460, (_r, d) => {
       d.freightOrders = [{ good: 'salvage', mode: 'import', level: 50 }, { good: 'crystal', mode: 'export', level: 2 }];
       stock(d, ['crystal', 12]);
     });
-    expect(await until(() => clipOf(dock) === 'arm-hold', 6_000)).toBe(true);
+    expect(await until(() => clipOf(dock) === arm.holdClip, 6_000)).toBe(true);
     expect(aboard(shipId)).toEqual(CARGO);
-    expect(await until(() => clipOf(dock) === 'arm-retract', 15_000)).toBe(true);
+    expect(await until(() => clipOf(dock) === arm.retractClip, 15_000)).toBe(true);
     expect(aboard(shipId), 'salvage off, crystal on; alloy (no order) stays aboard').toEqual({ alloy: 3, crystal: 10 });
     expect(dock.hold?.goods).toEqual({ salvage: 6, crystal: 2 });
   });
 
   it('flying off mid-hold aborts: nothing is loaded', { timeout: 40_000 }, async () => {
     const pid = randomUUID();
-    const { dock, cr, shipId } = await boot(pid, 0, 460, (_r, d) => {
+    const { dock, cr, shipId, arm } = await boot(pid, 0, 460, (_r, d) => {
       d.freightOrders = [{ good: 'alloy', mode: 'export', level: 1 }];
       stock(d, ['alloy', 40]);
     });
-    expect(await until(() => clipOf(dock) === 'arm-hold', 6_000)).toBe(true);
+    expect(await until(() => clipOf(dock) === arm.holdClip, 6_000)).toBe(true);
     harness!.sendThrust(cr);
-    expect(await until(() => clipOf(dock) === 'arm-retract', 3_000), 'moving off aborts the hold').toBe(true);
+    expect(await until(() => clipOf(dock) === arm.retractClip, 3_000), 'moving off aborts the hold').toBe(true);
     await harness!.advance(4_000);
     expect(aboard(shipId), 'an aborted load moves nothing').toEqual(CARGO);
     expect(dock.hold?.goods).toEqual({ alloy: 40 });

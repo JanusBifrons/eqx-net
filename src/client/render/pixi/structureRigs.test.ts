@@ -126,7 +126,8 @@ describe('layer bands', () => {
       const part = rig.parts[i]!;
       expect(view.parts[i]!.parent).toBe(view.groupOf(part.layer));
     }
-    expect(view.under.children.map((c) => c.label)).toEqual(['rig-part-lip']);
+    // S8b: no under-layer part (the old pad `lip` is the apron deck zone now).
+    expect(view.under.children.map((c) => c.label)).toEqual([]);
     expect(view.over.children.length).toBeGreaterThan(0);
   });
 });
@@ -309,7 +310,8 @@ describe('rig clip clock (2e): wire start tick vs the client tick clock', () => 
     const rigs = new StructureRigs(ctx.shipContainer);
     ctx.structureRigs = rigs;
     const mirror = mirrorOf([[7, structureEntry('freight_dock', 100, 50, 0.2)]]);
-    const clip = { clipId: 'arm-reach', startTick: 5000, targetX: 30, targetY: -40 };
+    // S8b: a point on the apron, the left arm's side (host frame).
+    const clip = { clipId: 'arm-reach', startTick: 5000, targetX: -400, targetY: 200 };
     mirror.structures!.get(7)!.rigClip = clip;
     const mid = 5000 + DOCK_CRANE_REACH_TICKS / 2 + 0.25;
     mirror.rigTick = mid; // joined long after the start
@@ -450,7 +452,7 @@ describe('rig part look (2c+)', () => {
   it('reads each part role from the rig shape', () => {
     const crane = rigForStructureKind('freight_dock')!;
     const roles = crane.parts.map((_, i) => `${crane.parts[i]!.id}:${rigPartRole(crane, i)}`);
-    expect(roles).toEqual(expect.arrayContaining(['lip:pad', 'plinth:base', 'boom:beam', 'jib:beam', 'clamp:head']));
+    expect(roles).toEqual(expect.arrayContaining(['plinth:base', 'boom:beam', 'jib:beam', 'clamp:head', 'plinth-b:base', 'boom-b:beam', 'jib-b:beam', 'clamp-b:head']));
     const turret = rigForStructureKind('turret')!;
     const t = turret.parts.map((_, i) => `${turret.parts[i]!.id}:${rigPartRole(turret, i)}`);
     expect(t).toEqual(expect.arrayContaining(['door-left:leaf', 'door-right:leaf', 'turret-lift:riser']));
@@ -479,7 +481,8 @@ describe('rig part look (2c+)', () => {
 describe('goods flow pulse along the crane arm (3e)', () => {
   const rig = rigForStructureKind('freight_dock')!;
   const hx = 200, hy = -100, ha = 0.4;
-  const hold = { clipId: 'arm-hold', startTick: 1000, targetX: hx + 60, targetY: hy + 450, holdTicks: 300, cargo: CRANE_CARGO_IN };
+  // S8b: host (-300, 400), on the apron by the left arm (the clip's arm).
+  const hold = { clipId: 'arm-hold', startTick: 1000, targetX: hx - 432, targetY: hy + 251, holdTicks: 300, cargo: CRANE_CARGO_IN };
   // 51 ticks = one CONNECTOR_PULSE_PERIOD_MS (850 ms) at 60 Hz: tick 1020 + k
   // puts the pulse k/51 of the way along the arm.
   /** How far along the arm (arc length from the clamp) the pulse's centre
@@ -577,7 +580,7 @@ describe('the crane arm is an open lattice with the connector cable inside (rest
       // The cable look's strands, lashings, clamps and collars: many strokes.
       expect(list.filter((x) => x.action === 'stroke').length).toBeGreaterThan(15);
     }
-    expect(arms, 'boom and jib').toBe(2);
+    expect(arms, 'boom and jib of both arms').toBe(4);
   });
 
   it.each(['freight_dock'])('%s: the cable is sized per segment, ~0.36 of that beam\x27s truss depth', (kind) => {

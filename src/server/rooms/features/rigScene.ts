@@ -37,10 +37,12 @@ export class RigScene {
   start(
     id: string, clipId: string | null, target?: { readonly x: number; readonly y: number },
     hold?: { readonly holdTicks: number; readonly cargo: number },
+    /** Back-dated start (S8b: an early abort's mirrored retract, `craneAbortRetract`); default now. */
+    startTick?: number,
   ): boolean {
     const rec = this.h.structures.get(id);
     if (!rec) return false;
-    if (!startStructureRigClip(rec, clipId, this.h.serverTick(), this.h.post, target, hold)) return false;
+    if (!startStructureRigClip(rec, clipId, startTick ?? this.h.serverTick(), this.h.post, target, hold)) return false;
     const st = rec.stateKey !== undefined ? this.h.stateRow(rec.stateKey) : undefined;
     if (st) writeRigClipRow(rec, st);
     return true;

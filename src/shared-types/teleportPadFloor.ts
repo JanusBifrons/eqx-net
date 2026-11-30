@@ -80,9 +80,39 @@ function towerPart(cx: number, cy: number): ReadonlyArray<Pt> {
   ]);
 }
 
+/** Keep the side of `poly` where n · p ≤ d (Sutherland–Hodgman, one plane). */
+function clipPlane(poly: ReadonlyArray<{ x: number; y: number }>, nx: number, ny: number, d: number): Array<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const sa = nx * a.x + ny * a.y - d, sb = nx * b.x + ny * b.y - d;
+    if (sa <= 0) out.push(a);
+    if ((sa <= 0) !== (sb <= 0)) {
+      const t = sa / (sa - sb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+
+/** A wall part ended at the corner towers: cut at each tower's radial outer
+ *  face (ring + half the side). The hull hex's corners (599 u) lie past the
+ *  towers (582 u), so an uncut wall would poke a thin tip out beyond its
+ *  tower, over the tower's radial cable socket. The hex chamber's socket
+ *  (and wreck) outline is the hull hex cut the same way. */
+export function endAtTowers(poly: ReadonlyArray<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+  let out = poly.slice();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    out = clipPlane(out, Math.cos(a), Math.sin(a), HEX_TOWER_RING + HEX_TOWER_SIDE / 2);
+  }
+  return out;
+}
+
 /** The hex chamber's solid parts, kind frame, every one convex and CCW: the
  *  four slanted walls, the four door-side stubs (doorway edge to the hex
- *  corner) and the six towers. THE one source: the B shape table
+ *  corner), each ended at the corner towers (`endAtTowers`), and the six
+ *  towers. THE one source: the B shape table
  *  (`outline.ts`), the collider (`gateColliderParts`) and the hit parts all
  *  read it. Symmetric about both axes, so a build mirror changes nothing. */
 export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
@@ -97,14 +127,59 @@ export const HEX_CHAMBER_PARTS: ReadonlyArray<ReadonlyArray<Pt>> = (() => {
       const [ix, ox] = i === 1 ? [i0.x, o0.x] : [i1.x, o1.x];
       const right = [{ x: d, y: s * ri }, { x: ix, y: s * ri }, { x: ox, y: s * ro }, { x: d, y: s * ro }];
       const left = right.map((p) => ({ x: -p.x, y: p.y }));
-      for (const poly of [right, left]) out.push(freeze(ccw(poly)));
+      for (const poly of [right, left]) out.push(freeze(ccw(endAtTowers(poly))));
     } else {
-      out.push(freeze(ccw([i0, o0, o1, i1])));
+      out.push(freeze(ccw(endAtTowers([i0, o0, o1, i1]))));
     }
   }
   for (const [x, y] of HEX_TOWER_CENTERS) out.push(towerPart(x, y));
   return Object.freeze(out);
 })();
+
+// ── Telescoping blast doors (structure shapes D1) ───────────────────────────
+//
+// The owner's pick (board 0b · A, `diag/structure-shapes/src/door.part.js`):
+// the stub beside a hex doorway is only 71 u (doorway edge 160 to the corner
+// tower's inner face 231), too short for a 160 leaf. So each leaf is three
+// nested SECTIONS. Shut, they run edge to edge across their half of the
+// doorway, overlapping at the seams, staggered a little across the wall. Open,
+// all three sit stacked three deep in the stub pocket, clear of the tower.
+// Each section slides in a straight line from its shut place to its open one
+// (the rig's slide joint), so the inner section travels farthest and the
+// shut part of a moving door stays covered with no gap.
+//
+// Geometry below is for the RIGHT leaf (+x) of the +y doorway; the other
+// three leaves are its mirror images in x and y. `y` here is the local y of
+// the section's centre; "outward" is +y (space side of the +y doorway).
+
+/** Nested sections per hex door leaf. */
+export const HEX_DOOR_SECTIONS = 3;
+/** One section's thickness across the wall (local y). Three stacked = 54,
+ *  inside the 80 wall band. */
+export const HEX_DOOR_SECTION_THICKNESS = 18;
+/** One section's length: a third of the leaf plus 6 of seam overlap. */
+export const HEX_DOOR_SECTION_LEN = HEX_CHAMBER_DOOR_HALF / HEX_DOOR_SECTIONS + 6;
+/** Gap between the doorway edge and the open stack. */
+export const HEX_DOOR_POCKET_GAP = 4;
+/** Shut sections step this far across the wall, one to the next. */
+const HEX_DOOR_SHUT_STAGGER = 4;
+/** The wall band's centre line (local |y| of the doorway sides). */
+export const HEX_DOOR_LINE = (HEX_CHAMBER_FLOOR + HEX_CHAMBER_OUTER) / 2;
+
+/**
+ * Centre of section `i` (0 = innermost, at the doorway centre line; the last
+ * at the jamb) of the right leaf of the +y doorway, shut (`open` false) or
+ * fully open, in the kind frame. Shut: the sections tile [0, door half] with
+ * equal seam overlaps; open: all at the same x, stacked across the band.
+ */
+export function hexDoorSectionCentre(i: number, open: boolean): { x: number; y: number } {
+  const n = HEX_DOOR_SECTIONS, len = HEX_DOOR_SECTION_LEN, mid = (n - 1) / 2;
+  if (open) {
+    return { x: HEX_CHAMBER_DOOR_HALF + HEX_DOOR_POCKET_GAP + len / 2, y: HEX_DOOR_LINE + (mid - i) * HEX_DOOR_SECTION_THICKNESS };
+  }
+  const step = (HEX_CHAMBER_DOOR_HALF - len) / (n - 1);
+  return { x: i * step + len / 2, y: HEX_DOOR_LINE + (mid - i) * HEX_DOOR_SHUT_STAGGER };
+}
 
 function ccw<T extends { x: number; y: number }>(poly: T[]): T[] {
   let a = 0;

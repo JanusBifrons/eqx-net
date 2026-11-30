@@ -4,7 +4,7 @@
  * refused). Quarter turns keep the old rule (placementRules.test.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { keepClearBox, placementRejection } from './placementRules.js';
+import { placementRejection } from './placementRules.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { structureFootprintHalf } from '../../shared-types/structureKinds/outline.js';
 import type { GridObstacle } from './Grid.js';
@@ -62,15 +62,4 @@ describe('placementRejection — oriented box at a 30° step', () => {
     expect(placementRejection('solar', 0, 0, [], [turned], 30)).toBe('overlap-obstacle');
   });
 
-  it("a turned dock's pad is its turned box", () => {
-    // The freight dock's pad, turned 30°: oriented fields carry the real box.
-    const pad = keepClearBox('freight_dock', 0, 0, 30)!;
-    expect(pad.sin).toBeCloseTo(0.5, 12);
-    const kc = getStructureKind('freight_dock').keepClear!;
-    expect(pad.lhw).toBe(kc.w / 2);
-    expect(pad.lhh).toBe(kc.h / 2);
-    // Quarter turns keep the axis box with no turn.
-    const q = keepClearBox('freight_dock', 0, 0, 90)!;
-    expect([q.lhw, q.lhh, q.cos, q.sin]).toEqual([kc.h / 2, kc.w / 2, 1, 0]);
-  });
 });

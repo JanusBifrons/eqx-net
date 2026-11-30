@@ -29,13 +29,15 @@ function zoneGraphics(c: Container): Graphics[] {
 
 describe('deck zone markings — which kinds', () => {
   it('industry gets no paint (hazard stripes dropped by the owner)', () => {
-    for (const k of ['refinery', 'smelter', 'silicon_works', 'reclaimer', 'cargo_bay', 'freight_dock', 'shipyard', 'miner']) {
+    for (const k of ['refinery', 'smelter', 'silicon_works', 'reclaimer', 'cargo_bay', 'shipyard', 'miner']) {
       expect(deckZoneOf(k)).toBeNull();
     }
   });
   it('guns: turrets and coastal guns; capital: the Capital; others none', () => {
     for (const k of ['turret', 'missile_turret', 'aa_quad_40mm', 'siege_gun_80cm']) expect(deckZoneOf(k)).toBe('gun');
     expect(deckZoneOf('capital')).toBe('capital');
+    // Structure shapes A-freight: the freight dock paints its keep-clear apron.
+    expect(deckZoneOf('freight_dock')).toBe('apron');
     for (const k of ['solar', 'connector', 'shield_pylon', 'storage_vault', 'teleporter', 'bogus', undefined]) {
       expect(deckZoneOf(k)).toBeNull();
     }

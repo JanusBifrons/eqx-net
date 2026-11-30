@@ -69,6 +69,8 @@ export const STRUCTURE_KIND_WIPES: StructureKindWipes = Object.freeze({
   28: ['assembly_plant', 'deep_core_rig'],
   // →29 (structure shapes S6): the turrets + defence kinds take their option-B footprints.
   29: ['laser_bolt_turret', 'missile_turret', 'autocannon_turret', 'dp_mount_5in', 'mine_layer', 'coastal_barbette_16in', 'territory_lock'],
+  // →30 (structure shapes A-freight): the freight dock goes option B (no pad; parts footprint).
+  30: ['freight_dock'],
 });
 
 export interface StructureMigration<T> {
