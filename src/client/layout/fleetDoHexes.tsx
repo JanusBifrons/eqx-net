@@ -4,7 +4,8 @@
  * left strip draws), so every order still goes through
  * `resolveFleetCommands` / the map pick exactly as the strip sends it.
  *
- * Owner-approved set: Stance, Hunt, Move / More, Patrol, Stop (Clear while a ship has a Target).
+ * Owner-approved set: Stance, Hunt, Move / More, Patrol, Stop. While a ship has
+ * a Target, Clear takes Patrol's cell (Patrol stays in the Orders panel) so More fits.
  * - Move: the builder's `move` button (arms the one-point move pick); the main
  *   action, thumb-nearest, lit while armed.
  * - Hunt: the builder's Order fly-out picking the Hunt mode (seek out enemies
@@ -137,7 +138,9 @@ export function fleetDoHexes(actions: readonly StripAction[], opts: FleetDoHexOp
       tooltip: stance.tooltip, tone: 'neutral', onPress: () => opts.setSub('stance'),
     });
   }
-  if (order !== null && order.options.some((o) => o.id === 'patrol')) {
+  // Clear (a ship has a Target) takes Patrol's cell so More still fits the
+  // honeycomb (DO_HEX_MAX); Patrol stays in the Orders panel behind More.
+  if (clear === null && order !== null && order.options.some((o) => o.id === 'patrol')) {
     out.push({
       key: 'patrol', testId: 'do-hex-patrol', icon: <EqxIcon name="patrol" />, word: 'Patrol',
       tooltip: 'Patrol: tap points for a route', tone: 'patrol', lit: order.value === 'patrol',

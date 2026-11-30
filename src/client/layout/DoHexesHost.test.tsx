@@ -60,7 +60,7 @@ describe('do-hexes host (S2b)', () => {
     mount();
     select(['a', 'b']);
     const words: Record<string, string> = {
-      move: 'Move', attack: 'Attack', stop: 'Stop', stance: 'Stance', patrol: 'Patrol', more: 'More',
+      move: 'Move', hunt: 'Hunt', stop: 'Stop', stance: 'Stance', patrol: 'Patrol', more: 'More',
     };
     for (const [k, w] of Object.entries(words)) {
       expect(screen.getByTestId(`do-hex-${k}-word`).textContent, k).toBe(w);
