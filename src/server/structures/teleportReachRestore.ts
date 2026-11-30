@@ -23,7 +23,7 @@ export const UNPAIRED_BY_REACH_TEXT =
 
 /** Unpair every restored pad in `recs` whose saved pair breaks the reach
  *  rule; `notify` once per affected owner per pair (the room passes
- *  `notifyUnpairedByReach`, `features/teleportMessages.ts`). Returns how many pairs
+ *  `notifyUnpairedByReach`, `features/teleportReachNotice.ts`). Returns how many pairs
  *  were dropped. Boot path (allocation is fine). */
 export function dropUnreachableSavedPairs(
   teleporters: Pick<TeleporterSubsystem, 'link' | 'unpair'>,

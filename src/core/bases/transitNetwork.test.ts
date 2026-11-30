@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { GALAXY_SECTORS, getSector } from '../galaxy/galaxy.js';
 import { galaxyBasePlan, transitNetwork, transitRouteHops } from './galaxyBases.js';
-import { growBase, TIER_MAX_STRUCTURES } from './growBase.js';
-import { LINK_HOP_COST, TRANSIT_HUB_BASE_ID, linkEnds, routeHops } from './transitNetwork.js';
+import { growBase, linkPadKind, TIER_MAX_STRUCTURES } from './growBase.js';
+import { LINK_HOP_COST, TRANSIT_HUB_BASE_ID, linkEnds, linkId, routeHops } from './transitNetwork.js';
 import { NPC_STRUCTURES_PER_SECTOR_MAX } from '../../shared-types/structureBudgets.js';
 import { pairReachOk } from '../../shared-types/teleport.js';
 import { deckBaseOriginInto } from './growDeck.js';
@@ -79,6 +79,14 @@ describe('transit network (v4 H)', () => {
         }
       }
     }
+  });
+
+  it('a link whose ends share a sector gets small pads, which may link (R4 reach rule)', () => {
+    const same = linkId({ sector: 's', baseId: 'hub' }, { sector: 's', baseId: 'port' });
+    const cross = linkId({ sector: 's', baseId: 'hub' }, { sector: 't', baseId: 'port' });
+    expect(linkPadKind(same)).toBe('teleporter');
+    expect(pairReachOk('teleporter', 'teleporter', true)).toBe(true);
+    expect(linkPadKind(cross)).toBe('teleporter_large');
   });
 
   it('no sector goes over its NPC structure budget', () => {
