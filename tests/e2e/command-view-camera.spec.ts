@@ -64,7 +64,9 @@ const takeRecording = (page: Page): Promise<Frame[]> =>
  * click-to-select poll got through at most one click although the camera
  * was centred on the hull and the click landed on the canvas. Wait until
  * frames run at a normal pace before any timed input step; the per-frame
- * recordings below need it too.
+ * recordings below need it too. "Normal pace" means no warm-up stall: CI's
+ * steady software-GL frame lands on 83-150 ms vsync steps, so the bar is a
+ * gap under 200 ms (a stall is seconds), not a desktop frame rate.
  */
 async function waitForSmoothFrames(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -77,7 +79,7 @@ async function waitForSmoothFrames(page: Page): Promise<void> {
     const step = (now: number): void => {
       const gap = now - last;
       last = now;
-      w.__smoothRun = gap < 100 ? (w.__smoothRun ?? 0) + 1 : 0;
+      w.__smoothRun = gap < 200 ? (w.__smoothRun ?? 0) + 1 : 0;
       w.__frameGaps!.push(Math.round(gap));
       if (w.__frameGaps!.length > 20) w.__frameGaps!.shift();
       requestAnimationFrame(step);
