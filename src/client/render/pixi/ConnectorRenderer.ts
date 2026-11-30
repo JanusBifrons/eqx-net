@@ -516,7 +516,7 @@ export class ConnectorRenderer {
         a.shipKind !== undefined &&
         isStructureKindId(a.shipKind) &&
         getStructureKind(a.shipKind).powerConsumption > 0;
-      if (st.built && st.powered === false && consumesPower) drawNoPowerChip(g, ax, ay, a.radius, scale, nowMs);
+      if (st.built && st.powered === false && consumesPower) drawNoPowerChip(g, ax, ay, a.shipKind!, a.angle, scale, nowMs);
     }
 
     // Prune build anchors for structures that have completed or disappeared

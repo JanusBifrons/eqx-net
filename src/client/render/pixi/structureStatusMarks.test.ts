@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Graphics } from 'pixi.js';
+import { structureFootprintHalf } from '../../../shared-types/structureKinds.js';
 import { drawNoPowerChip, drawStatusBar, NO_POWER_CHIP_PX, STATUS_BAR_MAX_H_PX, STATUS_BAR_MAX_W_PX } from './structureStatusMarks.js';
 
 /** Records the rects drawStatusBar draws: [track, fill]. */
@@ -70,14 +71,17 @@ describe('drawNoPowerChip (out-of-power mark above a structure)', () => {
     // Shipyard (r 567) at default zoom. The chip stays NO_POWER_CHIP_PX.
     for (const scale of [0.05, 0.5, 2]) {
       const { g, out } = chipRecorder();
-      drawNoPowerChip(g, 1000, 2000, 567, scale, 0);
+      drawNoPowerChip(g, 1000, 2000, 'shipyard', 0, scale, 0);
       const sq = out.rr[0]!;
       expect(sq.w * scale).toBeCloseTo(NO_POWER_CHIP_PX);
       expect(sq.h * scale).toBeCloseTo(NO_POWER_CHIP_PX);
       for (const w of out.strokes) expect(w * scale).toBeGreaterThanOrEqual(1); // >= 1 CSS px line
-      // Centred over the structure, just above its bounding circle.
+      // Centred over the structure, just above its footprint box's top edge
+      // (not the bounding circle, which floated it far above the art).
+      const hh = structureFootprintHalf('shipyard').hh;
       expect(sq.x + sq.w / 2).toBeCloseTo(1000);
-      expect(sq.y + sq.h).toBeLessThan(2000 - 567);
+      expect(sq.y + sq.h).toBeLessThan(2000 - hh);
+      expect(sq.y + sq.h).toBeGreaterThan(2000 - hh - 5 / scale);
       // Every glyph point inside the chip.
       for (const [x, y] of out.pts) {
         expect(x).toBeGreaterThanOrEqual(sq.x); expect(x).toBeLessThanOrEqual(sq.x + sq.w);
@@ -86,10 +90,18 @@ describe('drawNoPowerChip (out-of-power mark above a structure)', () => {
     }
   });
 
+  it('a quarter-turned structure sits the chip on its turned box (the long side across)', () => {
+    const fp = structureFootprintHalf('shipyard');
+    const { g, out } = chipRecorder();
+    drawNoPowerChip(g, 0, 0, 'shipyard', Math.PI / 2, 1, 0);
+    const sq = out.rr[0]!;
+    expect(sq.y + sq.h).toBeCloseTo(-fp.hw - 3);
+  });
+
   it('draws the power symbol: a ring open at the top and a bar through the gap', () => {
     const { g, out } = chipRecorder();
-    drawNoPowerChip(g, 0, 0, 100, 1, 0);
-    const cy = -100 - NO_POWER_CHIP_PX / 2 - 3;
+    drawNoPowerChip(g, 0, 0, 'smelter', 0, 1, 0);
+    const cy = -structureFootprintHalf('smelter').hh - NO_POWER_CHIP_PX / 2 - 3;
     // No ring point sits in the gap straight above the centre (except the bar).
     const ring = out.pts.slice(0, -2);
     for (const [x, y] of ring) if (y < cy - 2) expect(Math.abs(x)).toBeGreaterThan(1.5);

@@ -10,6 +10,7 @@ import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
 import { MINE_TRIGGER_RANGE } from '../../../shared-types/mines.js';
 import { arcSubpath } from '../arcSubpath.js';
 import { NO_SUPPLY_RED } from './structureStyleC.power.js';
+import { structureBoxInto } from '../SelectionBracket.js';
 
 /** The bar's largest on-screen size (CSS px). Below it the bar is 2r wide and
  *  max(3, 0.18r) thick in world units; a huge structure (a Shipyard, r 567)
@@ -49,17 +50,22 @@ const _glyphStroke = { color: NO_POWER_RED, alpha: 0.95, width: 1, cap: 'round' 
 /** Half the gap at the top of the power ring (radians). */
 const RING_GAP = 0.7;
 
-/** The out-of-power chip above a structure of radius `r` at (`ax`, `ay`)
- *  (Pixi space): the standard power symbol (a ring open at the top, a bar
- *  through the gap) in red on a dark rounded square, `NO_POWER_CHIP_PX`
- *  on screen at camera `scale`, its bottom just above the bounding circle,
- *  pulsing gently on `nowMs` (effects time). Allocates nothing (#14). */
-export function drawNoPowerChip(g: Graphics, ax: number, ay: number, r: number, scale: number, nowMs: number): void {
+const _box = { hw: 0, hh: 0 };
+
+/** The out-of-power chip above a structure of kind `shipKind` turned by
+ *  `angle` (radians) at (`ax`, `ay`) (Pixi space): the standard power symbol
+ *  (a ring open at the top, a bar through the gap) in red on a dark rounded
+ *  square, `NO_POWER_CHIP_PX` on screen at camera `scale`, its bottom just
+ *  above the footprint box's top edge (the bounding circle is the box's
+ *  half-diagonal and floated it far above the art), pulsing gently on `nowMs`
+ *  (effects time). Allocates nothing (#14). */
+export function drawNoPowerChip(g: Graphics, ax: number, ay: number, shipKind: string, angle: number, scale: number, nowMs: number): void {
   const k = scale > 0 ? scale : 1;
   const s = NO_POWER_CHIP_PX / k;
   const half = s / 2;
+  structureBoxInto(shipKind, angle, _box);
   const cx = ax;
-  const cy = ay - r - half - 3 / k;
+  const cy = ay - _box.hh - half - 3 / k;
   const p = 0.775 + 0.225 * Math.cos((nowMs / NO_POWER_PULSE_MS) * Math.PI * 2); // 0.55..1
   g.roundRect(cx - half, cy - half, s, s, s * 0.2);
   _chipFill.alpha = 0.9 * (0.6 + 0.4 * p);
