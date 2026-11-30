@@ -745,6 +745,30 @@ shield carrier for parked hulls. Commands go
 through `fleet/fleetCommands.ts`, whose network senders are plugged in at boot
 by `fleet/installFleetCommandSenders.ts`.
 
+### The intent readout (Command view, top centre)
+
+Ship intent S4 (owner-approved plan 2026-11-30). With own ships selected in
+Command, `components/IntentReadout.tsx` shows an `EqxPrompt` in the
+`top-center-prompt` Slot. Its words are built by the pure
+`fleet/intentReadout.ts`:
+
+- **COURSE**: "MOVING · 9.4 km" with a move order, "CLOSING TO RANGE" while
+  chasing its Target, "HOLDING RANGE" while attacking, else the activity.
+- **GUNS**: a verb, the Target, and when the guns are not firing, why. The why
+  is the server's fire-hold code for the group nearest to firing
+  (`FIRE_HOLD_REASONS`, recorded where the real gate refused, #15); it is never
+  worked out again on the client. Reload and lock timers are the sent seconds
+  counted down on game time (`fleetGroupSecsNow`, against the clock the
+  status handler hands `fleetStatus.ts` through `setFleetStatusClock`, #20).
+- **Pips**: one per weapon group (the kind's slot name), only when a ship has
+  two or more groups, coloured by that group's own state with its timer.
+
+Several ships show a summary first ("3 SHIPS · 2 FIRING · 1 RELOADING 12 s ▸");
+a tap steps through the ships one at a time and wraps. The readout re-reads
+the status rows and the mirror at 4 Hz (`INTENT_READOUT_TICK_MS`), never per
+frame. The hull you fly has no fleet row, so selecting only it shows nothing:
+its own HUD reports it.
+
 ### Fleet locks and Target lines (Command view)
 
 Fleet ships report their locks (owner decision 2026-11-28). Since ship

@@ -63,6 +63,19 @@ export interface FleetStatusUpdate extends FleetStatusRow {
 
 const rows = new Map<string, FleetStatusRow>();
 let version = 0;
+/** The game clock the stream stamps `groupsAtMs` with, set by the status
+ *  handler; readers count the group timers down against it (#20). */
+let gameNowFn: () => number = () => 0;
+
+/** Wire the game clock the stream stamps rows with (the status handler, per room). */
+export function setFleetStatusClock(now: () => number): void {
+  gameNowFn = now;
+}
+
+/** Game-clock ms now, on the clock that stamped `groupsAtMs`. */
+export function fleetStatusNow(): number {
+  return gameNowFn();
+}
 
 /**
  * Apply status rows. `replace: true` treats `updates` as the full owned-fleet
