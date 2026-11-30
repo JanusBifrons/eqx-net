@@ -27,6 +27,8 @@ export interface SceneRoomHost {
   serverTick(): number;
   sectorKey(): string | null;
   playerToSlot(): ReadonlyMap<string, number>;
+  /** Spectating pilots (playerId → parked hull): out of `playerToSlot`, still in the fight. */
+  spectateParkedHull: ReadonlyMap<string, string>;
   swarmSpawner(): Pick<SwarmSpawner, 'spawnDrone' | 'spawnAsteroid'>;
   swarmRegistry: Pick<SwarmEntityRegistry, 'get'>;
   swarmHealth(): Map<string, number>;
@@ -41,6 +43,14 @@ export interface SceneRoomHost {
   capitalWrecks(): Pick<CapitalWreckSubsystem, 'rockCut'> | null;
   /** Structure-restyle 2f sandbox: the rig clip / ship mover hooks (`RigScene.sceneHooks`). */
   rigSceneHooks(): Pick<SceneHooks, 'moveShip' | 'rigClip'>;
+}
+
+/** Every pilot in the room, flying or spectating (spectating doesn't dodge a
+ *  fight), each once. Scene steps only: never on a tick path. */
+function scenePilots(host: SceneRoomHost): string[] {
+  const out = [...host.playerToSlot().keys()];
+  for (const pid of host.spectateParkedHull.keys()) if (!host.playerToSlot().has(pid)) out.push(pid);
+  return out;
 }
 
 export interface SceneRoomParts {
@@ -69,7 +79,7 @@ export function initSceneScript(host: SceneRoomHost, raw: unknown): SceneRoomPar
       const rec = host.swarmRegistry.get(id);
       if (!rec) return;
       const tick = host.serverTick();
-      for (const playerId of host.playerToSlot().keys()) {
+      for (const playerId of scenePilots(host)) {
         host.aiController().markHostile(rec.id, playerId, tick);
         host.broadcast('bot_aggro', { type: 'bot_aggro', botEntityId: `swarm-${rec.entityId}`, targetPlayerId: playerId, tick });
       }
@@ -79,9 +89,8 @@ export function initSceneScript(host: SceneRoomHost, raw: unknown): SceneRoomPar
     // slot + AI pilot), then given its mode / stance through the
     // owner-checked fleet API. Under EQX_DISABLE_WINGMEN it just sits parked.
     ownedHull: (kind, x, y, opts) => {
-      let owner: string | null = null;
-      for (const pid of host.playerToSlot().keys()) { owner = pid; break; }
-      if (owner === null) return false;
+      const owner = scenePilots(host)[0];
+      if (owner === undefined) return false;
       const health = opts.health ?? getShipKind(kind).maxHealth;
       let shipId: string;
       try {
