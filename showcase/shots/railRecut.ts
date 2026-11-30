@@ -105,14 +105,14 @@ export const railRecut: Shot = {
     await ctx.spectate();
     // The lines start inside railgun reach, 20 km apart either side of x = 0:
     // hold over the middle (ships off screen are not streamed) until an
-    // enemy ship is below 60 % hull, then film from there.
+    // enemy ship is below 35 % hull, then film from there.
     await ctx.cinema.play([hold(0, 0, ctx.page.viewportSize()!.width / 30_000, 0)]);
     await ctx.page.waitForFunction(() => {
       const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
       let low = false;
-      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind !== undefined && (e.healthFrac ?? 1) < 0.6) low = true; });
-      return low || (m?.wrecks.size ?? 0) > 0;
-    }, undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no ship below 60 % hull in 180 s; filming anyway'));
+      m?.swarm.forEach((e) => { if (e.kind !== 4 && e.shipKind !== undefined && (e.healthFrac ?? 1) < 0.35) low = true; });
+      return low;
+    }, undefined, { timeout: 180_000, polling: 100 }).catch(() => ctx.log('  [rail-recut] no ship below 35 % hull in 180 s; filming anyway'));
   },
   async run(ctx) {
     const t0 = Date.now();
@@ -148,7 +148,11 @@ export const railRecut: Shot = {
           ship = t;
           mark(`following the ${t.kind} #${t.id} at ${(t.hp * 100).toFixed(0)} % hull`);
           await ctx.cinema.play([hold(t.x, t.y, zoomFor(t.kind), 900)]);
-        } else if (Date.now() - lastWhy > 5000) { mark('no enemy ship in view'); lastWhy = Date.now(); }
+        } else {
+          // None in view up close: back out over the whole fight to find one.
+          await ctx.cinema.play([hold(0, 0, vw / 30_000, 900)]);
+          if (Date.now() - lastWhy > 5000) { mark('no enemy ship in view; wide'); lastWhy = Date.now(); }
+        }
       } else {
         const f = await family(ctx, wreck.x, wreck.y);
         if ('why' in f) { mark(`wreck lost: ${f.why}`); wreck = null; continue; }
