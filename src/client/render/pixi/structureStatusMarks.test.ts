@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Graphics } from 'pixi.js';
-import { drawStatusBar, STATUS_BAR_MAX_H_PX, STATUS_BAR_MAX_W_PX } from './structureStatusMarks.js';
+import { drawNoPowerChip, drawStatusBar, NO_POWER_CHIP_PX, STATUS_BAR_MAX_H_PX, STATUS_BAR_MAX_W_PX } from './structureStatusMarks.js';
 
 /** Records the rects drawStatusBar draws: [track, fill]. */
 function recorder(): { g: Graphics; rects: { x: number; y: number; w: number; h: number }[] } {
@@ -47,5 +47,54 @@ describe('drawStatusBar (construction / reclaim / charge bar above a structure)'
     const r2 = recorder();
     drawStatusBar(r2.g, 0, 0, 567, -1, 0x66ccff, 0.5);
     expect(r2.rects[1]!.w).toBe(0);
+  });
+});
+
+describe('drawNoPowerChip (out-of-power mark above a structure)', () => {
+  /** Records the chip square and every path point; fails on a raw arc(). */
+  function chipRecorder() {
+    const out = { rr: [] as { x: number; y: number; w: number; h: number }[], pts: [] as [number, number][], strokes: [] as number[], fills: 0 };
+    const g = {
+      roundRect(x: number, y: number, w: number, h: number) { out.rr.push({ x, y, w, h }); return g; },
+      moveTo(x: number, y: number) { out.pts.push([x, y]); return g; },
+      lineTo(x: number, y: number) { out.pts.push([x, y]); return g; },
+      arc() { throw new Error('raw arc(): use arcSubpath'); },
+      fill() { out.fills++; return g; },
+      stroke(s: { width: number }) { out.strokes.push(s.width); return g; },
+    };
+    return { g: g as unknown as Graphics, out };
+  }
+
+  it('is the same small size on screen at any zoom, never a world-sized glyph', () => {
+    // The old slashed bolt was 0.56r tall in world units: ~160 px on a
+    // Shipyard (r 567) at default zoom. The chip stays NO_POWER_CHIP_PX.
+    for (const scale of [0.05, 0.5, 2]) {
+      const { g, out } = chipRecorder();
+      drawNoPowerChip(g, 1000, 2000, 567, scale, 0);
+      const sq = out.rr[0]!;
+      expect(sq.w * scale).toBeCloseTo(NO_POWER_CHIP_PX);
+      expect(sq.h * scale).toBeCloseTo(NO_POWER_CHIP_PX);
+      for (const w of out.strokes) expect(w * scale).toBeGreaterThanOrEqual(1); // >= 1 CSS px line
+      // Centred over the structure, just above its bounding circle.
+      expect(sq.x + sq.w / 2).toBeCloseTo(1000);
+      expect(sq.y + sq.h).toBeLessThan(2000 - 567);
+      // Every glyph point inside the chip.
+      for (const [x, y] of out.pts) {
+        expect(x).toBeGreaterThanOrEqual(sq.x); expect(x).toBeLessThanOrEqual(sq.x + sq.w);
+        expect(y).toBeGreaterThanOrEqual(sq.y); expect(y).toBeLessThanOrEqual(sq.y + sq.h);
+      }
+    }
+  });
+
+  it('draws the power symbol: a ring open at the top and a bar through the gap', () => {
+    const { g, out } = chipRecorder();
+    drawNoPowerChip(g, 0, 0, 100, 1, 0);
+    const cy = -100 - NO_POWER_CHIP_PX / 2 - 3;
+    // No ring point sits in the gap straight above the centre (except the bar).
+    const ring = out.pts.slice(0, -2);
+    for (const [x, y] of ring) if (y < cy - 2) expect(Math.abs(x)).toBeGreaterThan(1.5);
+    const [top, bottom] = out.pts.slice(-2);
+    expect(top![0]).toBe(0); expect(bottom![0]).toBe(0);
+    expect(top![1]).toBeLessThan(bottom![1]);
   });
 });
