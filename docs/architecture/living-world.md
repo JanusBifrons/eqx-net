@@ -155,6 +155,12 @@ An AI hop heading there does not (it lands on the cold stand-in as a parked
 ship, C10c), and neither does a fight with no player present (it goes to the
 dice, C10c-2).
 
+Sleep is never visible to players and never materially changes gameplay
+(owner, 2026-11-30): a sleeping sector does what a loaded one would, on the
+same game time, and anything players elsewhere would hear (world notices,
+bounties, kill notices) still reaches them. A stand-in that would behave
+visibly differently from the live room is a bug.
+
 No reason ⇒ the sector could sleep; an unknown sector is always awake.
 It ticks first on the drone director's ~1.5 s control loop (never the
 60 Hz loop), allocation-free after the first tick. It is named
