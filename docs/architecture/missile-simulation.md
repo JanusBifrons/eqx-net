@@ -588,6 +588,10 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 - **Numbers.** Absolute: damage 4000 (railgun 7500; two or three hits break a battleship's 11.3k hull), cooldown 600 ticks, energy 120, radius 10, `interceptHp` 5 (five PDC rounds).
 - **Look.** `TORPEDO_LOOK` in `client/render/pixi/missileLooks.ts`: a fat teal body on a thick wake that fades at end of life.
 
+## Inbound-missile flag `atYou` (plan ordnance 4d)
+
+Each snapshot missile entry carries `atYou: true` only when that missile is locked on the RECIPIENT's piloted ship (`lockedTargetId === recipientPlayerId`). It is per recipient, so no target id goes on the wire; absent means aimed elsewhere or flying dumb, and the key is deleted on slot reuse (msgpackr encodes `undefined`). `MissileMirror` copies it to `MissileRenderState.atYou` every snapshot, so the inbound-missile warning reads the mirror and a late joiner converges (#16). Locks: `SnapshotBroadcaster.missileAtYou.test.ts` (server) and `MissileMirror.atYou.test.ts` (client).
+
 ## Future work
 
 - **Binary wire promotion** when sustained in-flight count crosses ~50.
