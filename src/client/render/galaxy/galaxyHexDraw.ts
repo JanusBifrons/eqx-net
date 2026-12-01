@@ -51,7 +51,8 @@ export function drawTerritoryBorder(
   for (let pass = 0; pass < 2; pass++) {
     for (const key of sectorKeys) {
       const sec = getSector(key);
-      if (!sec) continue;
+      // A hex that flipped away since the grouping draws in its own owner (drawTerritoryOutline).
+      if (!sec || ownerAt(sec.hex.q, sec.hex.r) !== ownerId) continue;
       const pos = axialToPixel(sec.hex, hexSize);
       const owned = { hex: sec.hex, region: ownerId };
       frontEdges(owned, ownerAt, fronts);
@@ -64,6 +65,56 @@ export function drawTerritoryBorder(
       }
     }
     g.stroke({ color: factionBorderColor(ownerId), width: pass === 1 ? 4 : 2.5, alpha: 1, cap: 'round' });
+  }
+}
+
+/** What the outline / control-mark helpers read of a layer hex entry. */
+export interface OutlineHex {
+  readonly sector: { readonly key: string };
+  readonly x: number;
+  readonly y: number;
+  readonly territoryIndex: number;
+  readonly ownerId: string;
+}
+
+const ONE_KEY: string[] = [''];
+
+/**
+ * Redraw territory `ti`'s outline (`g` cleared first): its owner's perimeter,
+ * plus each hex inside it that flipped to another owner since the grouping
+ * (recoloured in place, no re-group), bordered in its new owner's colour.
+ * Build cadence, or feed cadence on an owner change only.
+ */
+export function drawTerritoryOutline(
+  g: Graphics, v: Verts, ti: number, sectorKeys: readonly string[], ownerId: string,
+  entries: readonly OutlineHex[], hexSize: number, cx: number, cy: number,
+  ownerAt: (q: number, r: number) => string | null, fronts: number[],
+): void {
+  g.clear();
+  drawTerritoryBorder(g, v, sectorKeys, ownerId, hexSize, cx, cy, ownerAt, fronts);
+  for (const e of entries) {
+    if (e.territoryIndex !== ti || e.ownerId === ownerId) continue;
+    ONE_KEY[0] = e.sector.key;
+    drawTerritoryBorder(g, v, ONE_KEY, e.ownerId, hexSize, cx, cy, ownerAt, fronts);
+  }
+}
+
+/**
+ * The feed's control marks (threat brackets, lock, trend arrow) per territory
+ * overlay, redrawing only the territories flagged in `dirty` (all when null).
+ */
+export function drawControlMarks(
+  overlays: readonly Graphics[], containers: readonly { x: number; y: number }[], entries: readonly OutlineHex[],
+  controlOf: (key: string) => SectorControl | undefined, dirty: Uint8Array | null, v: Verts, size: number,
+): void {
+  for (let t = 0; t < overlays.length; t++) if (!dirty || dirty[t] === 1) overlays[t]!.clear();
+  for (const e of entries) {
+    if (dirty && dirty[e.territoryIndex] !== 1) continue;
+    const g = overlays[e.territoryIndex];
+    const container = containers[e.territoryIndex];
+    const c = controlOf(e.sector.key);
+    if (!g || !container || !c) continue;
+    drawSectorControl(g, v, size, e.x - container.x, e.y - container.y, c, e.ownerId);
   }
 }
 

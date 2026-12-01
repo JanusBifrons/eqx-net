@@ -24,17 +24,18 @@ import {
   hexVertices,
   drawHexFill,
   drawHatch,
-  drawSectorControl,
+  drawControlMarks,
   hexFlat,
   makeNebulaSprite,
   drawGalaxyStarfield,
-  drawTerritoryBorder,
+  drawTerritoryOutline,
 } from './galaxyHexDraw';
-import { resolveSectorOwner, ownershipSignature } from './sectorOwnership';
+import { resolveSectorOwner } from './sectorOwnership';
+import { GalaxyFeedDiff, applyFeedDiff, applyFeedCounts, type FeedRepaintSink } from './galaxyMapDiff.js';
 import { GalaxyFocusView } from './galaxyFocusView';
 import { GalaxyMapFx } from './galaxyMapFx';
 import type { HexLook } from './galaxyMapMotion';
-import type { SectorLiveState } from '../../../shared-types/galaxySnapshot.js';
+import type { SectorControl, SectorLiveState } from '../../../shared-types/galaxySnapshot.js';
 import type { SectorPresence } from '../../../shared-types/galaxyPresence.js';
 import { Camera } from '../worker/Camera';
 import { hexBounds, fitScale, zoomLimits, initialView } from './galaxyMapView.js';
@@ -142,6 +143,7 @@ const STROKE_LOCKED: HexStroke = { color: COLOR_LOCKED_STROKE, width: 1, alpha: 
 
 const HEX_VERTS_BASE = hexVertices(HEX_SIZE_BASE);
 const HEX_FLAT_BASE = hexFlat(HEX_SIZE_BASE);
+const OUTLINE_VERTS = hexVertices(HEX_SIZE_BASE * BORDER_INSET);
 /** Widest a sector name draws (map px): hex width inside the inset border, less a margin. */
 const LABEL_MAX_WIDTH = HEX_SIZE_BASE * Math.sqrt(3) * BORDER_INSET - 14;
 
@@ -205,11 +207,25 @@ export class GalaxyMapLayer extends Container {
   /** Campaign 4.4 — the latest per-sector live state (from `setGalaxyStats`),
    *  fed to `resolveSectorOwner` so territories group by LIVE ownership. */
   private liveStateByKey: Map<string, SectorLiveState> | null = null;
-  /** Ownership signature of the last territory grouping (`key:factionId`
-   *  joined). `setGalaxyStats` re-groups ONLY when this changes — v1 owners are
-   *  static (region factions), so that is one rebuild on the first stats push
-   *  (behind the opaque landing gate) and none after. */
-  private ownershipSig = '';
+  /** Reused feed map + per-sector last painted values: a poll repaints only
+   *  the sectors and parts that changed (`galaxyMapDiff.ts`). */
+  private readonly liveByKey = new Map<string, SectorLiveState>();
+  private readonly feedDiff = new GalaxyFeedDiff(GALAXY_SECTORS.length);
+  private readonly overlayDirty = new Uint8Array(GALAXY_SECTORS.length);
+  private readonly outlineDirty = new Uint8Array(GALAXY_SECTORS.length);
+  private readonly ownerAt = (q: number, r: number): string | null => this.ownerByHexKey.get(`${q},${r}`) ?? null;
+  private readonly controlOf = (key: string): SectorControl | undefined => this.liveStateByKey?.get(key)?.control;
+  private readonly feedSink: FeedRepaintSink = {
+    owner: (i, o) => { const e = this.entries[i]!; e.ownerId = o; this.ownerByHexKey.set(`${e.sector.hex.q},${e.sector.hex.r}`, o); },
+    paint: (i) => this.paintHex(i),
+    badges: (i) => { applyFeedCounts(this.entries[i]!, this.liveByKey); this.detail.refresh(i, this.entries[i]!); },
+    overlays: (dirty) => this.drawControlOverlays(dirty),
+    outlines: (dirty) => this.drawOutlines(dirty),
+  };
+  /** First poll seen? It re-groups territories (behind the landing gate). */
+  private fed = false;
+  /** An owner flipped in place while shown: re-group hover-shrink territories once hidden. */
+  private groupingStale = false;
   private isDocked = true;
   private mode: GalaxyLayerMode = 'overlay';
   private pulsePhase = 0;
@@ -343,6 +359,7 @@ export class GalaxyMapLayer extends Container {
     if (!open) {
       this.clearHover();
       this.focus.reset();
+      if (this.groupingStale) this.rebuildTerritoryGrouping();
       return;
     }
     // Re-frame on (re)open: the warp map zooms to the current sector + links.
@@ -366,49 +383,25 @@ export class GalaxyMapLayer extends Container {
     this.repaint();
   }
 
-  /**
-   * Live per-sector counts (Phase 4b) — updates each sector's count readout
-   * beneath its feature glyphs, colour-coded by salience. Called ~every 3-5 s
-   * from the useGalaxyStats poll (NOT the render loop), so the small per-call
-   * allocation is fine. Sectors with no activity hide their readout.
-   *
-   * Equinox Phase 7 (omnipotent view): now also shows roaming NEUTRAL squads
-   * (`N`). They were dropped before, so roaming ships/squads were invisible on
-   * the map even though the count rode the snapshot all along. Readout is
-   * `E enemies / N roamers / P players / S structures`.
-   */
+  /** The feed poll (~10 s): owners, control, hostile / neutral badges. Only
+   *  changed sectors and parts repaint (`galaxyMapDiff.ts`); a flip recolours
+   *  in place; territories re-group only on the first poll or while hidden. */
   setGalaxyStats(stats: readonly SectorLiveState[]): void {
-    const byKey = new Map<string, SectorLiveState>();
+    const byKey = this.liveByKey;
+    byKey.clear();
     for (const s of stats) byKey.set(s.key, s);
-    // Campaign 4.4 — territories group by LIVE ownership. Re-group only when
-    // the ownership signature actually changes (poll cadence, tiny alloc). The
-    // rebuild preserves per-entry presence counts; the loop below then applies
-    // this push's enemy/neutral counts to the fresh entries.
     this.liveStateByKey = byKey;
     this.fx.onFeed(byKey, GALAXY_SECTORS, this.uiClockMs);
-    const sig = ownershipSignature(byKey);
-    if (sig !== this.ownershipSig) {
-      this.ownershipSig = sig;
+    this.feedDiff.diff(this.entries, byKey);
+    if (this.feedDiff.ownersChanged && (!this.fed || !this.visible)) {
       this.rebuildTerritoryGrouping();
-      this.focus.refresh();
+      for (const e of this.entries) applyFeedCounts(e, byKey);
     } else {
-      // Control (split, threat, lock, trend) can change without an owner flip.
-      this.repaint();
-      this.drawControlOverlays();
+      applyFeedDiff(this.feedDiff, this.entries, this.feedSink, this.overlayDirty, this.outlineDirty);
+      if (this.feedDiff.ownersChanged) this.groupingStale = true;
     }
-    for (let i = 0; i < this.entries.length; i++) {
-      const entry = this.entries[i]!;
-      const st = byKey.get(entry.sector.key);
-      // Equinox Phase 9 (item 5) — recent-combat glyph (independent of the live
-      // counts: a razed sector can have recentCombat but zero current entities).
-      entry.combat = st?.recentCombat != null;
-      // Hostiles + neutrals are the global (omnipotent) NPC counts; ships +
-      // structures come from setPlayerPresence. Update only this slice, then
-      // re-lay-out the full badge row.
-      entry.counts[0] = st?.enemies ?? 0;
-      entry.counts[1] = st?.neutrals ?? 0;
-      this.detail.refresh(i, entry);
-    }
+    if (this.feedDiff.ownersChanged) this.focus.refresh();
+    this.fed = true;
   }
 
   /**
@@ -666,8 +659,8 @@ export class GalaxyMapLayer extends Container {
    * transform lives on `clusterRoot` (not rebuilt) so the camera is untouched.
    */
   private rebuildTerritoryGrouping(): void {
-    const savedCounts = new Map<string, number[]>();
-    for (const e of this.entries) savedCounts.set(e.sector.key, e.counts);
+    const saved = this.entries.slice();
+    this.groupingStale = false;
     this.detail.releaseAll(); // pooled names/badges live in the containers below
     for (const c of this.territoryContainers) c.destroy({ children: true });
     this.territoryContainers.length = 0;
@@ -681,10 +674,11 @@ export class GalaxyMapLayer extends Container {
     this.entries.length = 0;
     this.hoveredTerritory = -1;
     this.buildHexes();
-    for (const e of this.entries) {
-      const saved = savedCounts.get(e.sector.key);
-      if (!saved) continue;
-      for (let i = 0; i < e.counts.length; i++) e.counts[i] = saved[i] ?? 0;
+    for (let i = 0; i < this.entries.length; i++) {
+      const old = saved[i];
+      if (!old) continue;
+      this.entries[i]!.counts = old.counts;
+      this.entries[i]!.combat = old.combat;
     }
   }
 
@@ -695,19 +689,26 @@ export class GalaxyMapLayer extends Container {
    * Graphics above it. Re-run on every re-group.
    */
   private buildTerritoryOutlines(): void {
-    const verts = hexVertices(HEX_SIZE_BASE * BORDER_INSET);
-    const ownerAt = (q: number, r: number): string | null =>
-      this.ownerByHexKey.get(`${q},${r}`) ?? null;
     for (let ti = 0; ti < this.territories.length; ti++) {
-      const t = this.territories[ti]!;
       const container = this.territoryContainers[ti]!;
       const g = new Graphics();
-      drawTerritoryBorder(g, verts, t.sectorKeys, t.ownerId, HEX_SIZE_BASE, container.x, container.y, ownerAt, this._edgeScratch);
       const overlay = new Graphics();
       container.addChild(g, overlay);
       this.fx.addTerritory(container);
       this.territoryOutlines.push(g);
       this.territoryOverlays.push(overlay);
+    }
+    this.drawOutlines(null);
+  }
+
+  /** Redraw the outlines of the territories flagged in `dirty` (all when null). */
+  private drawOutlines(dirty: Uint8Array | null): void {
+    for (let ti = 0; ti < this.territoryOutlines.length; ti++) {
+      const t = this.territories[ti];
+      const c = this.territoryContainers[ti];
+      if ((dirty && dirty[ti] !== 1) || !t || !c) continue;
+      drawTerritoryOutline(this.territoryOutlines[ti]!, OUTLINE_VERTS, ti, t.sectorKeys, t.ownerId, this.entries,
+        HEX_SIZE_BASE, c.x, c.y, this.ownerAt, this._edgeScratch);
     }
   }
 
@@ -717,16 +718,9 @@ export class GalaxyMapLayer extends Container {
    * locked sector, and a trend arrow on a contested (split) sector. Feed
    * cadence only (~10 s), never per frame.
    */
-  private drawControlOverlays(): void {
-    for (const g of this.territoryOverlays) g.clear();
-    for (const entry of this.entries) {
-      const g = this.territoryOverlays[entry.territoryIndex];
-      const container = this.territoryContainers[entry.territoryIndex];
-      const c = this.liveStateByKey?.get(entry.sector.key)?.control;
-      if (!g || !container || !c) continue;
-      drawSectorControl(g, HEX_VERTS_BASE, HEX_SIZE_BASE, entry.x - container.x, entry.y - container.y, c, entry.ownerId);
-    }
-    this.fx.redraw(this.entries, this.territoryContainers, HEX_SIZE_BASE, HEX_FLAT_BASE);
+  private drawControlOverlays(dirty: Uint8Array | null = null): void {
+    drawControlMarks(this.territoryOverlays, this.territoryContainers, this.entries, this.controlOf, dirty, HEX_VERTS_BASE, HEX_SIZE_BASE);
+    this.fx.redraw(this.entries, this.territoryContainers, HEX_SIZE_BASE, HEX_FLAT_BASE, dirty);
   }
 
   /** Redraw the LOD starfield against the live cluster transform (full-page

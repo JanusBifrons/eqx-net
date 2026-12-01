@@ -106,14 +106,15 @@ export class GalaxyDetailPool {
     }
   }
 
-  /** Re-apply an entry's alpha / counts / combat mark if it holds a slot
-   *  (feed / hover cadence, not per frame). */
+  /** Re-apply an entry's alpha / counts / combat mark / owner sigil if it
+   *  holds a slot (feed / hover cadence, not per frame). */
   refresh(i: number, e: DetailHex): void {
     const slot = this.slotOf[i];
     if (!slot) return;
     slot.label.alpha = e.labelAlpha;
     const b = slot.badges;
     if (b && b.root.parent) {
+      applyOwnerSigil(b.sigil, this.sigils, e.ownerId);
       b.combat.visible = e.combat;
       this.layoutCounts(b, e.counts);
     }
