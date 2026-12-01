@@ -148,6 +148,9 @@ export interface TacticalContext {
    *  target line (+ closing) and whether it may boost. */
   holdAlong: number;
   holdBoost: boolean;
+  /** Cruise-armed (`EngagementProfile.holdStation`): Hold is its only scored
+   *  manoeuvre (`scoreManoeuvres`); morale can still start Fall back / Flee. */
+  holdStation: boolean;
   /** The target was under the parked / slow bar within the last
    *  `TARGET_STILL_MEMORY_S` (the brain's memory of it, reset when the target
    *  changes): `targetParked` / `targetSlow` count it still while true. */
@@ -172,7 +175,7 @@ export function makeTacticalContext(): TacticalContext {
     hullFrac: 1, recentHits: 0, recentBlocks: 0, allies: 0, enemies: 0,
     bandMin: 0, bandMax: 1, turretHalfArc: 0, sensorRange: 1,
     sensorEnemies: 0, threatX: 0, threatY: 0, hasAnchor: false, anchorX: 0, anchorY: 0,
-    holdAlong: 0, holdBoost: false,
+    holdAlong: 0, holdBoost: false, holdStation: false,
     tParkedHeld: false, tSlowHeld: false, targetSpeed: -1,
     rng: new Rng(1),
   };

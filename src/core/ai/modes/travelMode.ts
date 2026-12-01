@@ -41,6 +41,8 @@ import {
 export interface TravelFireTune {
   readonly broadside: boolean;
   readonly fireRange: number;
+  /** The trigger's reach (`EngagementProfile.fireReach`): the sector for a cruise missile. */
+  readonly fireReach: number;
   readonly leadMuzzleSpeed: number;
   readonly shotRadius: number;
   readonly maxTurretHalfArc: number;
@@ -204,7 +206,7 @@ export class TravelMode implements IPilotMode {
         ? far
         : shipHullDistance(target.kindId, target.shieldUp === true, self.x, self.y, target.x, target.y, target.angle ?? 0);
     }
-    if (rangeDist > tu.fireRange) return false;
+    if (rangeDist > tu.fireReach) return false;
     const lead = dist / tu.leadMuzzleSpeed;
     const aimX = target.x + (target.vx - self.vx) * lead;
     const aimY = target.y + (target.vy - self.vy) * lead;

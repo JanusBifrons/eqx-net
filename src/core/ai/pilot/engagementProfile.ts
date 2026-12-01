@@ -5,7 +5,9 @@
  * from the kind). The role adjustments that follow from it stay in the brain.
  */
 import type { ShipKind } from '../../../shared-types/shipKinds.js';
-import { getWeapon, type WeaponMode } from '../../combat/WeaponCatalogue.js';
+import {
+  getWeapon, isCapitalTurretWeapon, WEAPON_IDS, weaponAutoFireRange, type WeaponMode,
+} from '../../combat/WeaponCatalogue.js';
 import { hasTurretFireControl, mountWeaponReach } from '../../combat/mountReach.js';
 import { BROADSIDE_STANDOFF } from '../hostileDroneTuning.js';
 import type { TravelFireTune } from '../modes/travelMode.js';
@@ -48,7 +50,33 @@ export interface EngagementProfile extends TravelFireTune {
    *  beam toward the target so fore and aft turrets bear. Their turrets fire
    *  under WeaponMountTicker fire control, never with the hull's aim. */
   readonly broadside: boolean;
+  /** The fire gate's reach (world units): `fireRange` for every gun but an
+   *  unlimited-reach one (the cruise missile), whose reach is the sector
+   *  (`weaponAutoFireRange`). Only the trigger and the on-sight pick read it;
+   *  every neighbour / sensor query stays on the local `fireRange`. */
+  readonly fireReach: number;
+  /** A cruise-armed pilot holds where it is and fires from there: it never
+   *  closes in (`CombatSteer.standOff`, Hold only in `scoreManoeuvres`) and
+   *  backs off inside `fireRange × backoffInsideFactor` = {@link CRUISE_THREAT_RANGE}. */
+  readonly holdStation: boolean;
 }
+
+/**
+ * A cruise pilot's close-threat distance: the longest reach of any gun a
+ * non-capital ship or a defence turret carries (`weaponAutoFireRange`;
+ * capital batteries, point defence and unlimited-reach ordnance left out), so
+ * it backs off before an escort's guns or heat-seekers reach it (~3 km, the
+ * AA bolt's). Derived from the catalogue once at load; never a magic number.
+ */
+export const CRUISE_THREAT_RANGE = ((): number => {
+  let r = 0;
+  for (const id of WEAPON_IDS) {
+    const w = getWeapon(id);
+    if (isCapitalTurretWeapon(id) || w.ordnanceOnly === true || (w.mode === 'missile' && w.unlimitedReach === true)) continue;
+    r = Math.max(r, weaponAutoFireRange(w));
+  }
+  return r;
+})();
 
 /** The kind's engagement profile (constructor-time, once per brain). */
 export function engagementProfile(kind: ShipKind): EngagementProfile {
@@ -77,6 +105,8 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
   const leadMuzzleSpeed = firstWeapon.mode === 'hitscan' ? 1e6 : firstWeapon.speed;
   const shotRadius = firstWeapon.mode === 'hitscan' ? 0 : firstWeapon.radius;
   let fireRange: number, stopDistFactor: number, backoffInsideFactor: number;
+  // Cruise missile (plan ordnance cruise 2): its reach is the whole sector.
+  const cruise = firstWeapon.mode === 'missile' && firstWeapon.unlimitedReach === true;
   if (firstWeapon.mode === 'hitscan') {
     // Beam: very close range — bore in to ~90 % of the beam's reach.
     fireRange = firstWeapon.range * 0.9;
@@ -88,10 +118,13 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
     stopDistFactor = 0.6;
     backoffInsideFactor = 0;
   } else {
-    // Missile: long-range artillery; kite the target, fire from afar.
+    // Missile: long-range artillery; kite the target, fire from afar. A
+    // cruise pilot keeps the same LOCAL band (its sensor and neighbour
+    // queries cost what a heat-seeker boat's do) and backs off from anything
+    // inside CRUISE_THREAT_RANGE.
     fireRange = 1400;
     stopDistFactor = 0.9;
-    backoffInsideFactor = 0.4;
+    backoffInsideFactor = cruise ? CRUISE_THREAT_RANGE / fireRange : 0.4;
   }
   const broadside = hasTurretFireControl(kind);
   if (broadside) {
@@ -105,5 +138,7 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
   return {
     weaponMode, chargeHoldsLine, fireRange, stopDistFactor, backoffInsideFactor,
     leadMuzzleSpeed, shotRadius, maxTurretHalfArc, broadside,
+    fireReach: cruise && !broadside ? weaponAutoFireRange(firstWeapon) : fireRange,
+    holdStation: cruise && !broadside,
   };
 }
