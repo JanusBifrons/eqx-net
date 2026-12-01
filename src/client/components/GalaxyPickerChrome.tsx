@@ -23,6 +23,7 @@ import { SectorInfoDrawer } from './SectorInfoDrawer';
 import { isSectorWarpable } from '../render/galaxy/galaxyLayerDecisions';
 import { isTouchDevice } from '../input/TouchInput';
 import { Z } from '../layout/zIndex';
+import { Slot } from '../layout/Slot';
 import { useFreshPressSurface } from './touchClickActivate';
 import type { MutableRefObject } from 'react';
 
@@ -403,15 +404,23 @@ export function GalaxyPickerChrome({
 
       <Box sx={{ flex: 1, minHeight: 0 }} />
 
-      <Box sx={{ minHeight: 24, px: 3, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10 }}>
-          {isWarp
-            ? 'Tap a sector for info · highlighted neighbours are warp targets.'
-            : limboSector
+      {/* In the warp map the bottom edge belongs to the HUD (credits bar), so
+       *  the hint sits in the top-centre prompt column, the one free zone. */}
+      {isWarp ? (
+        <Slot anchor="top-center-prompt" order={20} pointerEvents="none">
+          <Typography data-testid="galaxy-map-hint" variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10, whiteSpace: 'nowrap' }}>
+            Tap a sector for info · highlighted neighbours are warp targets.
+          </Typography>
+        </Slot>
+      ) : (
+        <Box sx={{ minHeight: 24, px: 3, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Typography data-testid="galaxy-map-hint" variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10 }}>
+            {limboSector
               ? 'Other sectors are locked while your ship is in flight.'
               : 'Tap a sector to see the fight.'}
-        </Typography>
-      </Box>
+          </Typography>
+        </Box>
+      )}
 
 
       {/* Join flow stage 7 — Quick launch (landing map only): one tap flies a
