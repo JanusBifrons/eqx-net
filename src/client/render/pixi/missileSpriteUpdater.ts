@@ -17,6 +17,8 @@ import type { RenderMirror } from '@core/contracts/IRenderer';
 import { resolveMissileDisplayPose } from '../../combat/MissileMirror.js';
 import { buildMissileGfx, buildMissileExplosionGfx } from './spriteBuilders.js';
 import { mainThreadNowMs } from '../mainThreadNow.js';
+import { minScreenSizeMul } from '../incoming/incomingFire.js';
+import { DEFAULT_MISSILE_LOOK_KEY, missileLookFor, missileLookTotalLen } from './missileLooks.js';
 import type { FxExplosions, FxMissileTrails } from '../art/fx/FxExplosions.js';
 
 export interface MissileSpriteCtx {
@@ -30,6 +32,9 @@ export interface MissileSpriteCtx {
    *  iridescent-seeking-rainbow v3 B4); null or not ready = today's look. */
   fxTrails?: FxMissileTrails | null;
   fxExplosions?: FxExplosions | null;
+  /** Camera scale (px per u) this frame: looked missiles (cruise) keep their
+   *  look's `minScreenPx` long via `minScreenSizeMul`. Absent = 1. */
+  cameraScale?: number;
 }
 
 const EXPLOSION_LIFE_MS = 400;
@@ -60,15 +65,25 @@ export function updateMissileSprites(
     const seen = ctx.missileSeenScratch;
     seen.clear();
     const poseNowMs = missilePoseNowMs(mirror, nowMs);
-    for (const [id] of mirror.missiles) {
+    const camScale = ctx.cameraScale ?? 1;
+    for (const [id, m] of mirror.missiles) {
       seen.add(id);
       // Single-pose-per-frame resolution — every consumer reads through
       // resolveMissileDisplayPose at this frame's main-thread time.
       const pose = resolveMissileDisplayPose(mirror, id, poseNowMs);
       if (!pose) continue;
+      // Per-weapon look (missileLooks.ts); null = the classic heat-seeker dart.
+      const look = missileLookFor(m.weaponId);
       let g = ctx.missileSprites.get(id);
+      if (g && g.label !== (look ? look.key : DEFAULT_MISSILE_LOOK_KEY)) {
+        // A reused id under another weapon: rebuild once, on the change only.
+        ctx.shipContainer.removeChild(g);
+        g.destroy();
+        ctx.missileSprites.delete(id);
+        g = undefined;
+      }
       if (!g) {
-        g = buildMissileGfx();
+        g = buildMissileGfx(look);
         ctx.shipContainer.addChild(g);
         ctx.missileSprites.set(id, g);
       }
@@ -80,7 +95,11 @@ export function updateMissileSprites(
       g.rotation = -pose.angle;
       // Fade slightly near end-of-life (lifePct < 0.15) so a missile
       // about to expire reads as fading rather than disappearing.
-      g.alpha = pose.lifePct < 0.15 ? Math.max(0.3, pose.lifePct / 0.15) : 1;
+      // A look with no flight-time limit (cruise) never fades by lifePct;
+      // only detonation / despawn ends it.
+      g.alpha = look && !look.fadesWithLife ? 1
+        : pose.lifePct < 0.15 ? Math.max(0.3, pose.lifePct / 0.15) : 1;
+      if (look) g.scale.set(minScreenSizeMul(missileLookTotalLen(look), camScale, look.minScreenPx));
       trails?.draw(id, pose.x, pose.y, pose.angle, nowMs);
     }
     // Reap sprites for missiles that left the mirror.

@@ -201,6 +201,7 @@ export function updateProjectilesAndGhost(mirror: RenderMirror, ctx: RendererFra
 
   // Missile sprites + detonation VFX. Reads single-pose-per-frame via
   // resolveMissileDisplayPose (one-pose-per-frame rule — same as drones).
+  r.missileUpdaterCtx.cameraScale = r.world.scale.x;
   // eslint-disable-next-line no-restricted-properties -- real time: missile poses are wall-stamped arrivals
   updateMissileSprites(mirror, r.missileUpdaterCtx, performance.now());
   r.fxExplosions?.tick(r.fxNow());
