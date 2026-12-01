@@ -22,7 +22,7 @@ import { scrapColliderFor } from '../../core/geometry/scrapCollider.js';
 import { podComponentIndex } from '../../shared-types/shipKinds/cargoPod.js';
 import { ROCK_CHUNK_PRODUCT } from '../../shared-types/items.js';
 import type { Hold } from '../../shared-types/goods.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isFreightDockKind } from '../../shared-types/structureKinds.js';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import type { PlayerShipRecord } from '../playerShips/PlayerShipStore.js';
@@ -92,7 +92,7 @@ export function structureCargoState(
   }
   const view = storage.cargoView(access.rec);
   const shipHold = d.holds().get(access.shipInstanceId)?.hold ?? emptyHold();
-  const own = access.rec.owner === playerId && access.rec.kind === 'freight_dock';
+  const own = access.rec.owner === playerId && isFreightDockKind(access.rec.kind);
   const ownStorage = access.rec.owner === playerId && isOperationalStorage(access.rec);
   return {
     type: 'cargo_state', entityId, open: true, hold: view.hold, used: view.used, capacity: view.capacity,

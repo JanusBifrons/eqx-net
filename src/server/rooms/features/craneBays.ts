@@ -8,7 +8,7 @@
  * Docs: docs/features/loot-and-cargo.md, docs/architecture/server-thresholds.md.
  */
 import { CRANE_CARGO_IN, CRANE_CARGO_OUT, craneCargoReadout } from '../../../core/articulation/craneCargo.js';
-import { DOCK_CRANE_REACH_TICKS, DOCK_SETTLE_TICKS, craneAbortRetract, craneArmOfClip, craneBayFor, dockUnloadHoldTicks, isStillForDock, onStructureCraneBay } from '../../../core/articulation/rigCatalogue.js';
+import { DOCK_CRANE_REACH_TICKS, DOCK_SETTLE_TICKS, craneAbortRetract, craneArmOfKindClip, craneBaysOf, dockUnloadHoldTicks, hasCraneBay, isStillForDock, onStructureCraneBay } from '../../../core/articulation/rigCatalogue.js';
 import { holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
 import type { Hold } from '../../../shared-types/goods.js';
 import { DEPOSIT_FLOW_STEP, DEPOSIT_WAITING } from '../../../shared-types/messages/snapshotMessages.js';
@@ -263,7 +263,8 @@ export class CraneBays {
     // S8b: a two-arm bay (the freight dock) serves with the arm nearer the ship.
     const arm = craneArmAt(dock, c.x, c.y);
     if (arm === null) return;
-    if (!this.h.startStructureRigClip(dock.id, arm.reachClip, craneGripTarget(dock, c.x, c.y, c.angle, c.kind.id, arm))) return;
+    // D3: the reach carries the cargo direction (no hold yet) for the bay word.
+    if (!this.h.startStructureRigClip(dock.id, arm.reachClip, craneGripTarget(dock, c.x, c.y, c.angle, c.kind.id, arm), { holdTicks: 0, cargo })) return;
     d.phase = 'reach';
     d.clipTick = tick;
     d.seenTick = tick;
@@ -281,20 +282,18 @@ export class CraneBays {
   }
 
   /** The hold / retract clip of the arm playing `dock`'s current clip (S8b:
-   *  a bay may have two arms; one clip channel, so one arm moves at a time).
+   *  a bay may have several arms; one clip channel, so one arm moves at a time).
    *  Falls back to arm 0's ids. Alloc-free. */
   private dockArmClip(dock: StructureRecord, which: 'hold' | 'retract'): string {
-    const bay = craneBayFor(dock.kind);
     const p = dock.rigClip;
-    const arm = bay === null ? null : ((p ? craneArmOfClip(bay, p.clipId) : null) ?? bay.arms[0] ?? null);
+    const arm = (p ? craneArmOfKindClip(dock.kind, p.clipId) : null) ?? craneBaysOf(dock.kind)[0]?.arms[0] ?? null;
     if (arm === null) return which === 'hold' ? 'arm-hold' : 'arm-retract';
     return which === 'hold' ? arm.holdClip : arm.retractClip;
   }
 
   /** The clip is some arm's retract (S8b: either arm of a two-arm bay). */
   private isRetractClip(dock: StructureRecord, clipId: string): boolean {
-    const bay = craneBayFor(dock.kind);
-    const arm = bay === null ? null : craneArmOfClip(bay, clipId);
+    const arm = craneArmOfKindClip(dock.kind, clipId);
     return arm === null ? clipId === 'arm-retract' : arm.retractClip === clipId;
   }
 
@@ -310,8 +309,7 @@ export class CraneBays {
   private retractDockCrane(dock: StructureRecord): void {
     const p = dock.rigClip;
     if (p === undefined || p === null || this.isRetractClip(dock, p.clipId)) return;
-    const bay = craneBayFor(dock.kind);
-    const arm = bay === null ? null : craneArmOfClip(bay, p.clipId);
+    const arm = craneArmOfKindClip(dock.kind, p.clipId);
     const now = this.h.serverTick();
     const r = arm === null ? null : craneAbortRetract(arm, p.clipId, p.startTick, p.target, now);
     if (r === null) {
@@ -333,7 +331,7 @@ export class CraneBays {
     this.depositProgress.delete(d.shipId);
   }
 
-  /** `owner`'s operational crane-bay structure (`craneBayFor`: the freight
+  /** `owner`'s operational crane-bay structure (`hasCraneBay`: a freight
    *  dock) whose bay holds world point (x, y) (`onStructureCraneBay`), or null. Alloc-free. */
   private ownDockBayAt(owner: string, x: number, y: number): StructureRecord | null {
     for (const rec of this.h.structures().all()) {
@@ -349,7 +347,7 @@ export class CraneBays {
    *  load; the convoy then trades atomically. Off-tick (convoy loop). */
   craneServe(botId: string, job: CraneHaulJob): 'serving' | 'none' {
     const dock = this.h.structures().get(job.dockId);
-    if (dock === undefined || dock.owner !== job.owner || craneBayFor(dock.kind) === null
+    if (dock === undefined || dock.owner !== job.owner || !hasCraneBay(dock.kind)
       || !isOperationalStorage(dock) || (job.cargo === 'load' && !(job.weight > 0))) {
       this.craneCancel(botId);
       return 'none';

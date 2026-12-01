@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { Texture, type Sprite } from 'pixi.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
 import { getWeapon } from '@core/combat/WeaponCatalogue';
-import { FX_PDC_CORE_SHARE, FX_PDC_CORE_TINT, FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase } from './FxWeapons.js';
+import { FX_BOLT_TINT, FX_PDC_CORE_SHARE, FX_PDC_CORE_TINT, FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase } from './FxWeapons.js';
 
 function fakeArt(): ArtService {
   const h = (): ArtHandle => ({ key: 'k', job: { type: 'fx', id: 'x' }, rig: undefined as never, state: 'ready', ship: null, struct: null,
@@ -34,7 +34,7 @@ describe('the PDC style lookup', () => {
   });
 
   it('the old tables are unchanged (bolt, tracer, shell, slug)', () => {
-    expect(fxStyleBase('bolt')).toMatchObject({ len: 30, width: 9, trail: 3, step: 12, tint: 0xffc860 });
+    expect(fxStyleBase('bolt')).toMatchObject({ len: 40, width: 14, trail: 3, step: 12, tint: FX_BOLT_TINT });
     expect(fxStyleBase('tracer')).toMatchObject({ len: 38, width: 4, trail: 0, step: 12, tint: 0xffe6a0 });
     expect(fxStyleBase('shell')).toMatchObject({ len: 40, width: 4, trail: 3, step: 12, tint: 0xffb347 });
     expect(fxStyleBase('slug')).toMatchObject({ len: 200, trail: 3, step: 60, tint: 0xd8ecff });

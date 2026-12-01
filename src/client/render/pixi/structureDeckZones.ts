@@ -21,7 +21,6 @@ import { getStructureKind, isFlatDeckKind, isStructureKindId } from '../../../sh
 import { isAlienGateKind, isPadChamberKind } from '../../../shared-types/teleport.js';
 import { structureFamilyOf, type StructureFamilyId } from './structureFamilies.js';
 import { STRUCTURE_B_SHAPES_LIVE, structureBApron } from '../../../shared-types/structureKinds/outline.js';
-import { HAZARD, LAMP_AMBER } from './structureStyleKit.js';
 
 /** `?zones=on|off` (base platforms slice 33); default on (spike). */
 export function readZonesFlag(search: string): boolean {
@@ -145,17 +144,18 @@ function drawCapital(ctx: GraphicsContext): void {
   ctx.stroke({ color: ZONE_BLUE, alpha: ZONE_ALPHA, width: CAPITAL_LINE * 0.6, cap: 'butt' });
 }
 
-/** Apron look (structure shapes A-freight): deck fill, dashed hazard edge,
- *  the cranes' dashed reach ring, and amber approach lamps inset from each
- *  corner (fractions of the apron, from the approved span11 board). */
-export const APRON_FILL = 0x1d2230;
-export const APRON_FILL_ALPHA = 0.55;
-export const APRON_EDGE = 16;
-export const APRON_DASH = 70;
-export const APRON_REACH = 0.82;
-export const APRON_REACH_COLOR = 0x6fd3ff;
-export const APRON_LAMP_INSET = 0.8;
-export const APRON_LAMP_R = 14;
+/** Apron look (freight dock D2, the approved dock mock-up): the whole bay
+ *  is a dark pad with an amber wash, a black-and-amber striped hazard band
+ *  inside its hex border and a solid amber rim just outside it (world units). */
+export const APRON_FILL = 0x2a2e38;
+export const APRON_FILL_ALPHA = 0.9;
+export const APRON_AMBER = 0xf2b233;
+export const APRON_TINT_ALPHA = 0.13;
+export const APRON_BAND = 48;
+export const APRON_BAND_DARK = 0x1b1e25;
+/** One stripe period along the edge: half amber, half dark (45° slant). */
+export const APRON_STRIPE = 48;
+export const APRON_RIM = 10;
 
 /** A LIVE option-B kind's apron hex in the Pixi frame (y down), or null. */
 export function apronPx(kindId: string): readonly (readonly [number, number])[] | null {
@@ -169,23 +169,38 @@ function drawApron(ctx: GraphicsContext, kindId: string): void {
   if (!apron) return;
   const flat = apron.flatMap(([x, y]) => [x, y]);
   ctx.poly(flat, true).fill({ color: APRON_FILL, alpha: APRON_FILL_ALPHA });
+  ctx.poly(flat, true).fill({ color: APRON_AMBER, alpha: APRON_TINT_ALPHA });
+  // The apron is a regular hex on the kind's centre (structureBApron).
   const n = apron.length;
-  for (let k = 0; k < n; k++) {
-    const a = apron[k]!, b = apron[(k + 1) % n]!;
-    dashedSegment(ctx, a[0], a[1], b[0], b[1], APRON_DASH);
+  const R = Math.hypot(apron[0]![0], apron[0]![1]);
+  const rin = R * Math.cos(Math.PI / n);
+  const k = (rin - APRON_BAND) / rin;
+  for (let i = 0; i < n; i++) {
+    const a = apron[i]!, b = apron[(i + 1) % n]!;
+    ctx.poly([a[0], a[1], b[0], b[1], b[0] * k, b[1] * k, a[0] * k, a[1] * k], true);
   }
-  ctx.stroke({ color: HAZARD, alpha: ZONE_ALPHA, width: APRON_EDGE, cap: 'butt' });
-  let R = 0;
-  for (const [x, y] of apron) R = Math.max(R, Math.hypot(x, y));
-  const rr = R * APRON_REACH;
-  const m = Math.max(12, Math.round((2 * Math.PI * rr) / (2 * APRON_DASH * 0.5)));
-  const step = (2 * Math.PI) / m;
-  for (let k = 0; k < m; k++) arcSubpath(ctx, 0, 0, rr, k * step, k * step + step / 2);
-  ctx.stroke({ color: APRON_REACH_COLOR, alpha: 0.35, width: APRON_EDGE * 0.5, cap: 'butt' });
-  for (const [x, y] of apron) {
-    ctx.circle(x * APRON_LAMP_INSET, y * APRON_LAMP_INSET, APRON_LAMP_R * 2.1).fill({ color: LAMP_AMBER, alpha: 0.25 });
-    ctx.circle(x * APRON_LAMP_INSET, y * APRON_LAMP_INSET, APRON_LAMP_R).fill({ color: LAMP_AMBER, alpha: 1 });
+  ctx.fill({ color: APRON_BAND_DARK, alpha: 1 });
+  const w = APRON_STRIPE / 2;
+  const cut = APRON_BAND * Math.tan(Math.PI / n); // inner hex corner, along the outer edge
+  const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+  for (let i = 0; i < n; i++) {
+    const a = apron[i]!, b = apron[(i + 1) % n]!;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mh = Math.hypot(mx, my);
+    const nx = (-mx / mh) * APRON_BAND, ny = (-my / mh) * APRON_BAND; // inward, band deep
+    for (let t = -APRON_BAND - w; t < L; t += APRON_STRIPE) {
+      const o0 = clamp(t, 0, L), o1 = clamp(t + w, 0, L);
+      const i0 = clamp(t + APRON_BAND, cut, L - cut), i1 = clamp(t + w + APRON_BAND, cut, L - cut);
+      if (o1 - o0 < 1e-6 && i1 - i0 < 1e-6) continue;
+      ctx.poly([a[0] + ux * o0, a[1] + uy * o0, a[0] + ux * o1, a[1] + uy * o1,
+        a[0] + ux * i1 + nx, a[1] + uy * i1 + ny, a[0] + ux * i0 + nx, a[1] + uy * i0 + ny], true);
+    }
   }
+  ctx.fill({ color: APRON_AMBER, alpha: 0.9 });
+  const ko = (rin + APRON_RIM / 2) / rin; // rim centre line, just outside the border
+  ctx.poly(apron.flatMap(([x, y]) => [x * ko, y * ko]), true)
+    .stroke({ color: APRON_AMBER, alpha: 1, width: APRON_RIM, join: 'miter' });
 }
 
 /** Built marking contexts, keyed by kind id (build time only). */

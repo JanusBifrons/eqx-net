@@ -141,7 +141,14 @@ const WAKE_MAX = 10;
 const MAX_FADING = 16;
 
 /** `step`: how far back (u, at size 1) each trail piece sits. */
-const BOLT = { len: 30, width: 9, trail: 3, step: 12, tint: 0xffc860 };
+/** Laser bolts (`laser`, `aa_bolt`) are hot RED round a white core (the core
+ *  sprite stays untinted white), owner 2026-12-01 (red flak bolts): clearly
+ *  apart from tracer yellow, shell orange (SHELL) and the blue-white slug.
+ *  Wide (14) and full-alpha so red reads as bright as the old gold under
+ *  additive blending (owner pass 2: "brighter + thicker"); warm red, not
+ *  pink (pass 3). */
+export const FX_BOLT_TINT = 0xff4030;
+const BOLT = { len: 40, width: 14, trail: 3, step: 12, tint: FX_BOLT_TINT };
 const TRACER = { len: 38, width: 4, trail: 0, step: 12, tint: 0xffe6a0 };
 /** Point-defence rounds (plan ordnance 1c, owner pick "A · Solid yellow"):
  *  saturated "Expanse" yellow dashes that nearly fill the round spacing
@@ -249,7 +256,7 @@ export class FxProjectiles {
     const w = v.head.texture.width, h = v.head.texture.height;
     v.head.visible = true; v.core.visible = true;
     v.head.position.set(px, py); v.head.rotation = ang; v.head.tint = base.tint;
-    v.head.scale.set(spLen / w, spWid / h); v.head.alpha = alpha * (style === 'bolt' ? 0.85 : 1);
+    v.head.scale.set(spLen / w, spWid / h); v.head.alpha = alpha;
     v.core.position.set(px, py); v.core.rotation = ang;
     // A PDC dash is a pale-yellow core almost its full length inside the glow
     // (option A); every other style keeps its short white core.

@@ -16,18 +16,18 @@ import { box, type ClipDef, type PartDef, type RigDef } from './rig.js';
 // ── dock-crane (freight_dock) ────────────────────────────────────────────────
 //
 // Structure shapes S8b: the freight dock is option B (`STRUCTURE_B_SHAPES`):
-// today's dock at half size is the island, three tubs and two crane bases sit
-// round it, and the whole hex round them is the APRON (`structureBApron`,
+// today's dock at half size is the island and three tubs sit round it, and the whole hex round them is the APRON (`structureBApron`,
 // inradius 520, a pointy-top hex inside the slot's keep line) ships park on.
 // The apron is a zone, never solid: the parts are the collider
-// (`structureColliderPolygons`). The bay is that apron, served by TWO arms,
-// one on each crane base (`structureBCranes`). It is the only crane
+// (`structureColliderPolygons`). The bay is that apron, served by ONE arm
+// on the island's centre (`structureBCranes`; freight dock D1). It is the only crane
 // building: structure-shapes S9 (owner decision 8) took the Capital's bay
 // (it takes cargo by hover drop, `takesHoverDeposit`).
 //
-// The server finds a bay with `craneBayFor`, tests a ship with
-// `inCraneBay`, picks the arm with `craneArmNearest`; the rig is built by
-// `craneRigDef`.
+// A kind may carry several bays (freight dock D4: `craneBaysOf`, each with
+// its own apron centre and arms). The server finds the bay a ship is on with
+// `structureCraneBayAt` / `craneBayAt`, tests a ship with `inCraneBay`,
+// picks the arm with `craneArmServing`; the rig is built by `craneRigDef`.
 
 /** One crane arm on a bay (host frame). Its parts are `plinth`, `boom`,
  *  `jib`, `clamp` + `suffix`, its clips `arm` + `suffix` + `-reach` /
@@ -67,11 +67,15 @@ export interface CraneBay {
   readonly pivotY: number;
   /** The arms (two on the dock's apron). */
   readonly arms: readonly CraneArm[];
-  /** The apron: a pointy-top hex of this inradius round the host centre. */
+  /** The apron: a pointy-top hex of this inradius round (ox, oy), the
+   *  apron centre in the host frame ((0, 0) on the freight dock: the hex
+   *  round the island). */
   readonly apronInradius: number;
+  readonly ox: number;
+  readonly oy: number;
   /** (cx, cy): the park point (where a convoy hauler parks,
-   *  `craneBayWorldCentre`); padHalfW/H: the apron hex bbox round the host
-   *  centre (NOT round the park point). */
+   *  `craneBayWorldCentre`), host frame; padHalfW/H: the apron hex bbox
+   *  round the apron centre (ox, oy) (NOT round the park point). */
   readonly cx: number;
   readonly cy: number;
   readonly padHalfW: number;
@@ -92,17 +96,17 @@ function arm(
 // ── Apron bays (structure shapes S8b) ────────────────────────────────────────
 //
 // A kind with an option-B apron and crane pivots (the freight dock): the bay
-// is the apron hex, one arm per pivot. Arms 430 + 430 = 860: each reaches
-// the whole apron, edge to edge (the far corner (520, 300) is 853 from the
-// pivot (-278.5, 0)), so either arm can serve any ship. 360° each (boom
-// limits ±π about the plinth, which faces OUT from the island: left arm π,
-// right arm 0; the elbow swings out the same way, never back over the
-// island). Stowed: the boom lies back over the island 0.2 rad off its long
-// axis, the jib folded over it (the arms are a half turn apart, so the
-// stowed booms run parallel, ≈ 110 apart, and never cross). READY: the boom
-// out across the apron's side (left arm +y, right arm −y), jib still folded,
-// as the old pad bay's. One ship at a time today (one clip record per structure
-// on the wire): the server serves with the arm nearer the ship
+// is the apron hex, one arm per pivot. Arms 430 + 430 = 860: an arm reaches
+// the whole apron, edge to edge. Freight dock D1: the dock has ONE arm, on
+// the island's centre (0, 0); the far corner (520, 300) is 600 away, so it
+// serves any ship anywhere on the apron. 360° (boom limits ±π about the
+// plinth, which faces the park point, +y; the elbow swings toward the park
+// side). Stowed: the boom lies along the island's long axis (+x), 0.2 rad
+// toward the park side, the jib folded over it. READY: the boom straight
+// out over the apron toward the park point, jib still folded. A side pivot
+// (a future kind with crane base boxes) faces OUT from the island instead.
+// One ship at a time (one clip record per structure on the wire); with
+// several arms the server serves with the arm nearer the ship
 // (`craneArmNearest`). The park point (0, 460) is the open strip past the
 // top tubs (they end at y 313; the inset apron reaches y 554 there).
 
@@ -116,22 +120,92 @@ function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay {
   const inradius = Math.abs(apron[1]!.x);
   const half = structureFootprintHalf(kind.id);
   const arms = pivots.map((p, i) => {
+    const suffix = i === 0 ? '' : `-${String.fromCharCode(97 + i)}`;
+    if (Math.abs(p.x) < 1) {
+      // A centre arm (freight dock D1): it faces the park point (+y), stows
+      // along the island's long axis (+x, tilted 0.2 toward the park side so
+      // stow -> READY is under a quarter turn, the arm's design speed), its
+      // READY boom points straight out over the apron and its elbow swings
+      // toward the park side.
+      return arm(suffix, p.x, p.y, Math.PI / 2, APRON_ARM_LEN,
+        -Math.PI, Math.PI, STOW_TILT - Math.PI / 2, 0, 0, 1);
+    }
     const out = p.x < 0 ? -1 : 1; // the side of the island the arm stands on
-    return arm(i === 0 ? '' : `-${String.fromCharCode(97 + i)}`, p.x, p.y, out < 0 ? Math.PI : 0, APRON_ARM_LEN,
+    return arm(suffix, p.x, p.y, out < 0 ? Math.PI : 0, APRON_ARM_LEN,
       -Math.PI, Math.PI, STOW_TILT - Math.PI, -Math.PI / 2, out, 0);
   });
   const first = arms[0]!;
   return {
     kindId: kind.id, rigId, halfW: half.hw, halfH: half.hh, towerInset: half.hh - first.pivotY,
-    pivotX: first.pivotX, pivotY: first.pivotY, arms, apronInradius: inradius,
+    pivotX: first.pivotX, pivotY: first.pivotY, arms, apronInradius: inradius, ox: 0, oy: 0,
     cx: 0, cy: 460, padHalfW: inradius, padHalfH: inradius / (Math.sqrt(3) / 2),
   };
 }
 
-/** The freight dock's bay: the option-B apron with two arms (S8b). */
+/** The freight dock's bay: the option-B apron with one centre arm (D1). */
 export const FREIGHT_DOCK_BAY: CraneBay = craneBayOfApron(FREIGHT_DOCK, 'dock-crane');
-/** Every kind with a crane bay. */
+/** Every crane bay of every kind (a kind's bays in its list order). */
 export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY];
+
+const NO_BAYS: readonly CraneBay[] = Object.freeze([]);
+const BAYS_BY_KIND = new Map<string, readonly CraneBay[]>();
+for (const b of CRANE_BAYS) BAYS_BY_KIND.set(b.kindId, [...(BAYS_BY_KIND.get(b.kindId) ?? NO_BAYS), b]);
+
+/** Freight dock D4: every crane bay a structure kind carries (empty for a
+ *  kind with none). Alloc-free. */
+export function craneBaysOf(kindId: string): readonly CraneBay[] {
+  return BAYS_BY_KIND.get(kindId) ?? NO_BAYS;
+}
+
+/** Does a structure kind carry a crane bay? Alloc-free. */
+export function hasCraneBay(kindId: string): boolean {
+  return BAYS_BY_KIND.has(kindId);
+}
+
+/** The bay of a `kindId` host whose apron holds host-frame (lx, ly) at least
+ *  `inset` inside its edge (`onCraneBayArea`; the first in list order), or
+ *  null. Alloc-free. */
+export function craneBayAt(kindId: string, lx: number, ly: number, inset: number = DOCK_BAY_INSET): CraneBay | null {
+  const bays = craneBaysOf(kindId);
+  for (let i = 0; i < bays.length; i++) if (onCraneBayArea(bays[i]!, lx, ly, inset)) return bays[i]!;
+  return null;
+}
+
+/** The arm of a `kindId` host that serves host-frame (lx, ly): the nearest
+ *  arm (`craneArmNearest`) of the bay holding the point (whole apron, edge
+ *  to edge), else of the kind's first bay; null for a kind with no bay. Alloc-free. */
+export function craneArmServing(kindId: string, lx: number, ly: number): CraneArm | null {
+  const bay = craneBayAt(kindId, lx, ly, 0) ?? craneBaysOf(kindId)[0] ?? null;
+  return bay === null ? null : craneArmNearest(bay, lx, ly);
+}
+
+/** The arm of any bay of a `kindId` host that plays clip `clipId`, or
+ *  null. Alloc-free. */
+export function craneArmOfKindClip(kindId: string, clipId: string): CraneArm | null {
+  const bays = craneBaysOf(kindId);
+  for (let i = 0; i < bays.length; i++) {
+    const a = craneArmOfClip(bays[i]!, clipId);
+    if (a !== null) return a;
+  }
+  return null;
+}
+
+/** Freight dock D5: the movement slot of `kindId`'s crane arm that plays
+ *  `clipId`: the arm's place in the kind's bay list, bay by bay, arm by arm
+ *  (slot 0 = the first arm, on the structure's main clip). 0 for any other
+ *  clip (doors, turrets, the idle clip). Alloc-free. */
+export function craneArmSlotOfClip(kindId: string, clipId: string): number {
+  const bays = craneBaysOf(kindId);
+  let slot = 0;
+  for (let i = 0; i < bays.length; i++) {
+    const arms = bays[i]!.arms;
+    for (let k = 0; k < arms.length; k++, slot++) {
+      const a = arms[k]!;
+      if (a.reachClip === clipId || a.holdClip === clipId || a.retractClip === clipId) return slot;
+    }
+  }
+  return 0;
+}
 
 /** The arm of `bay` whose pivot is nearest host-frame (lx, ly) (the first
  *  on a tie). Alloc-free. */
@@ -155,10 +229,9 @@ export function craneArmOfClip(bay: CraneBay, clipId: string): CraneArm | null {
   return null;
 }
 
-/** The crane bay a structure kind carries, or null. Alloc-free. */
+/** A structure kind's first crane bay (`craneBaysOf`), or null. Alloc-free. */
 export function craneBayFor(kindId: string): CraneBay | null {
-  for (let i = 0; i < CRANE_BAYS.length; i++) if (CRANE_BAYS[i]!.kindId === kindId) return CRANE_BAYS[i]!;
-  return null;
+  return craneBaysOf(kindId)[0] ?? null;
 }
 
 export const FREIGHT_DOCK_HALF_W = FREIGHT_DOCK_BAY.halfW;
@@ -204,12 +277,13 @@ export function inCraneBay(bay: CraneBay, lx: number, ly: number): boolean {
 }
 
 /** Host-frame point (lx, ly) at least `inset` inside `bay`'s apron, a
- *  pointy-top hex (flat sides at x = ±inradius). The island, tubs and crane
- *  bases inside it are solid, so no ship centre is ever on them. Alloc-free. */
+ *  pointy-top hex round (ox, oy) (flat sides at x = ox ± inradius). The
+ *  island, tubs and crane bases inside it are solid, so no ship centre is
+ *  ever on them. Alloc-free. */
 export function onCraneBayArea(bay: CraneBay, lx: number, ly: number, inset: number): boolean {
   const r = bay.apronInradius - inset;
-  const ax = Math.abs(lx);
-  return ax <= r && ax * 0.5 + Math.abs(ly) * (Math.sqrt(3) / 2) <= r;
+  const ax = Math.abs(lx - bay.ox);
+  return ax <= r && ax * 0.5 + Math.abs(ly - bay.oy) * (Math.sqrt(3) / 2) <= r;
 }
 
 /** structure-restyle 3h — the world centre of `bay` on a host at (x, y)
@@ -223,18 +297,25 @@ export function craneBayWorldCentre(bay: CraneBay, x: number, y: number, rotDeg:
 
 const bayLocal = { x: 0, y: 0 };
 
-/** World point (x, y) on the crane bay (`inCraneBay`) of a `kindId`
- *  structure centred at (hostX, hostY), rotated `rotDeg`, `mirror`ed; false
- *  for a kind with no bay. The world → host-frame transform is the shared
- *  `structureWorldToLocal` (as `worldToRigHost`), alloc-free. */
+/** The crane bay (`inCraneBay`) of a `kindId` structure centred at
+ *  (hostX, hostY), rotated `rotDeg`, `mirror`ed, that world point (x, y) is
+ *  parked on, or null (none, or a kind with no bay). The world → host-frame
+ *  transform is the shared `structureWorldToLocal` (as `worldToRigHost`), alloc-free. */
+export function structureCraneBayAt(
+  kindId: string, hostX: number, hostY: number, rotDeg: number, x: number, y: number, mirror?: boolean,
+): CraneBay | null {
+  if (!hasCraneBay(kindId)) return null;
+  const a = (rotDeg * Math.PI) / 180;
+  structureWorldToLocal(x, y, hostX, hostY, Math.cos(a), Math.sin(a), mirror, bayLocal);
+  return craneBayAt(kindId, bayLocal.x, bayLocal.y);
+}
+
+/** World point (x, y) on any crane bay of a `kindId` structure
+ *  (`structureCraneBayAt`); false for a kind with no bay. Alloc-free. */
 export function onStructureCraneBay(
   kindId: string, hostX: number, hostY: number, rotDeg: number, x: number, y: number, mirror?: boolean,
 ): boolean {
-  const bay = craneBayFor(kindId);
-  if (bay === null) return false;
-  const a = (rotDeg * Math.PI) / 180;
-  structureWorldToLocal(x, y, hostX, hostY, Math.cos(a), Math.sin(a), mirror, bayLocal);
-  return inCraneBay(bay, bayLocal.x, bayLocal.y);
+  return structureCraneBayAt(kindId, hostX, hostY, rotDeg, x, y, mirror) !== null;
 }
 
 /** Speed (game units / s) below which a ship on the bay counts as stopped.
