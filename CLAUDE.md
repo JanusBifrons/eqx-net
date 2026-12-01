@@ -28,7 +28,7 @@ Full text of the invariants, event bus, SOLID bindings and allowed libraries per
 16. **Client-visible state is reconstructible from snapshot ∪ join payload.** Discrete events only speed things up; a late joiner converges from snapshots alone. Client-visible state carried ONLY by an event is a review rejection.
 17. **Liveness predicates are enumerated, not improvised.** A ship is exactly one of ACTIVE / LINGERING / DEAD; every loop over ships gates on a named shared predicate and a new loop comments which classes it covers. TRAVELLING hulls skip world-facing loops; NPC fire control engages pilots only through `isEngageablePilotHull`.
 18. **Size-dependent numbers come from `shipTuning`, never a constant.** Read them from `shipTuning(kind)` / `tuningFor(id)`; a fixed `20` is a bug. Tests locking authored (1×) numbers use `describe.runIf(AT_AUTHORED_SHIP_SCALE)`.
-19. **No weapon fires without a completed lock on its target.** The server refuses a group with no LOCKED target, and any mount not bearing on it (`mountBearsOn`), without spending cooldown or energy; NPCs and turrets lock too; lock range = the locker's longest weapon max range; the client mirrors the gate. Tests use `instantLock` / `lockTarget` / `lockOn`, never a bypass.
+19. **No weapon fires without a completed lock on its target.** The server refuses a group with no LOCKED target, and any mount not bearing on it (`mountBearsOn`), spending no cooldown or energy; NPCs and turrets lock too; lock range = the locker's longest weapon max range, and in sensors rooms the target must be on the locker's side picture (a completed lock holds it there); the client mirrors the gate. Tests use `instantLock` / `lockTarget` / `lockOn`, never a bypass.
 20. **Game time is the default; each sector has its own speed** (0.25–4×). All gameplay and presentation time follows the room's `gameClock` (`gameNow()` family across sectors; client `ColyseusClient.gameClock`, `PixiRenderer.fxNow()`). Real-time APIs are lint errors outside the allowlist (`-- real time: <why>`). Never add a per-feature speed factor.
 
 ## Event Bus Architecture (read before adding any signalling)
@@ -52,7 +52,7 @@ Zones `src/core/`, `src/server/`, `src/client/` (each with its CLAUDE.md); `src/
 ## Keep context small (token budget)
 
 Every call re-reads the whole context; its size sets the bill.
-- **Compact, don't relaunch.** Keep the stream's handoff (`.resume/<slug>.md`) current at every milestone. Sessions compact in place at ~250k and keep their window and name, so the owner can find every stream; never move a stream to a fresh session. Setup: [agent-workflow](docs/ops/agent-workflow.md#compact-dont-relaunch).
+- **Compact, don't relaunch.** Keep the stream's handoff (`.resume/<slug>.md`) current at every milestone. Sessions compact in place; never move a stream to a fresh session ([setup](docs/ops/agent-workflow.md#compact-dont-relaunch)).
 - **Keep subagents in one zone.** Tell each subagent which zone it works in and to stay there: every zone it touches loads that zone's CLAUDE.md for the rest of its life.
 - **Search narrow, read by range.** Use the Grep tool or `git grep` scoped to `src/ docs/ tests/ scripts/`, never the repo root. Read files over 600 lines by range after `grep -n`; cap shell output (`| head -40`). Don't re-read CLAUDE.md files via the shell (already in context).
 

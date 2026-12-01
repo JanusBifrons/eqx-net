@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
 import { SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
-import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
+import { SWARM_KIND_ASTEROID, SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
 import { SensorSubsystem, sensorsOnFor, type SensorHost, type SensorShipView } from './SensorSubsystem.js';
 
 interface Fake {
@@ -20,13 +20,14 @@ interface Fake {
   travelling: Set<string>;
   calls: number;
   t: number;
+  locks: [string, string][];
 }
 
 function fake(): Fake {
   const f = new Float32Array(slotBase(32));
   const o: Fake = {
     f, pilots: new Map(), activeShips: new Map(), lingering: new Map(), ships: new Map(),
-    drones: [], structures: [], travelling: new Set(), calls: 0, t: 0,
+    drones: [], structures: [], travelling: new Set(), calls: 0, t: 0, locks: [],
     host: undefined as unknown as SensorHost,
   };
   const tap = <T>(v: T): T => { o.calls++; return v; };
@@ -39,12 +40,14 @@ function fake(): Fake {
       all: () => tap(o.drones.values()),
       // entityId = slot + 100 (any u16 will do)
       get: (id: string) => { const d = o.drones.find((r) => r.id === id); return d ? { entityId: d.slot + 100 } : null; },
+      getByEntityId: (n: number) => { const d = o.drones.find((r) => r.slot + 100 === n); return d ? { id: d.id, kind: d.kind, entityId: n } : null; },
     } as unknown as SensorHost['swarmRegistry'],
     structureRegistry: { all: () => tap(o.structures.values()) } as unknown as SensorHost['structureRegistry'],
     patrolFactionOf: () => 'robots',
     sabF32: () => tap(o.f),
     isTravelling: (id) => o.travelling.has(id),
     now: () => tap(o.t),
+    lockedTargets: (v) => { for (const [who, key] of o.locks) v.locked(who, key); },
   };
   return o;
 }
@@ -175,5 +178,57 @@ describe('sensors S1b: the wire list (SensorSubsystem.wireFor)', () => {
     expect(s.wireFor({}, 'alice')).toEqual([101, 1 + 3 * 4]);
     o.t = 11_000; s.beat();
     expect(s.wireFor({}, 'alice')).toEqual([]);
+  });
+});
+
+describe('sensors S3a: locks need the side to see the target', () => {
+  // alice's scout at 0; drone d1 (entityId 101) at 800: SEEN.
+  const setup = (on: boolean): { o: Fake; s: SensorSubsystem } => {
+    const o = fake();
+    const s = new SensorSubsystem(o.host, on);
+    o.pilots.set('alice', 0); o.activeShips.set('alice', pilot('alice')); put(o, 0, 0, 0);
+    o.drones.push({ id: 'd1', kind: SWARM_KIND_DRONE, shipKind: 'fighter', slot: 1 }); put(o, 1, 800, 0);
+    o.drones.push({ id: 'rock', kind: SWARM_KIND_ASTEROID, shipKind: 'rock', slot: 5 }); put(o, 5, 9_000_000, 0);
+    s.beat();
+    return { o, s };
+  };
+
+  it('lockTrackable: SEEN and FADING yes, GONE no', () => {
+    const { o, s } = setup(true);
+    expect(s.lockTrackable('alice', 's:101')).toBe(true);
+    put(o, 0, 9_000_000, 0);
+    o.t = 3000; s.beat();
+    expect(s.lockTrackable('alice', 's:101')).toBe(true); // FADING
+    o.t = 11_000; s.beat();
+    expect(s.lockTrackable('alice', 's:101')).toBe(false); // GONE
+    expect(s.lockTrackable('bob', 's:101')).toBe(false); // never seen by bob's side
+  });
+
+  it('a hull key (p:) reads the picture by mirror key; terrain and unknown keys are always trackable', () => {
+    const { s } = setup(true);
+    expect(s.lockTrackable('robots', 'p:alice')).toBe(true); // the drone sees alice
+    expect(s.lockTrackable('bob', 'p:alice')).toBe(false);
+    expect(s.lockTrackable('bob', 's:105')).toBe(true); // the asteroid: never sensed
+    expect(s.lockTrackable('bob', 's:999')).toBe(true);
+  });
+
+  it('switch off: every target is trackable (unchanged)', () => {
+    const { s } = setup(false);
+    expect(s.lockTrackable('bob', 's:101')).toBe(true);
+    expect(s.lockTrackable('bob', 'p:alice')).toBe(true);
+  });
+
+  it('a completed lock keeps the target SEEN for the whole side with no eye; once it breaks, FADING', () => {
+    const { o, s } = setup(true);
+    put(o, 0, 9_000_000, 0); // alice's eye leaves
+    o.locks.push(['alice', 's:101']);
+    o.t = 3000; s.beat();
+    expect(s.picture.stateOf('alice', 'd1', 3000).state).toBe(SENSOR_SEEN);
+    o.t = 20_000; s.beat();
+    expect(s.picture.stateOf('alice', 'd1', 20_000).state).toBe(SENSOR_SEEN);
+    expect(s.lockTrackable('alice', 's:101')).toBe(true);
+    o.locks.length = 0; // the lock breaks
+    o.t = 21_000; s.beat();
+    expect(s.picture.stateOf('alice', 'd1', 21_000).state).toBe(SENSOR_FADING);
   });
 });
