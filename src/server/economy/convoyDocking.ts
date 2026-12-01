@@ -31,6 +31,32 @@ export function bayBehindFence(x: number, y: number, pylons: ReadonlyArray<{ x: 
   return x > x0 && x < x1 && y > y0 && y < y1;
 }
 
+/**
+ * Freight dock D7 — the bay a new hauler takes at `end`: of its reachable
+ * bays (`bays`, else `bay`), the one the fewest active convoys (`convoys`,
+ * either end) are bound for; the first on a tie. A base whose bays are all
+ * claimed still gets one: the hauler waits there for that arm (the crane
+ * bay's "waiting for crane"). Undefined: no bay (dock at the box edge).
+ */
+export function pickConvoyBay(
+  end: { bay?: ConvoyBay; bays?: readonly ConvoyBay[] },
+  convoys: Iterable<{ from: { bay?: ConvoyBay }; to: { bay?: ConvoyBay } }>,
+): ConvoyBay | undefined {
+  const bays = end.bays ?? (end.bay ? [end.bay] : []);
+  if (bays.length <= 1) return bays[0];
+  const claims = new Array<number>(bays.length).fill(0);
+  const same = (a: ConvoyBay | undefined, b: ConvoyBay): boolean => a !== undefined && a.dockId === b.dockId && a.x === b.x && a.y === b.y;
+  for (const c of convoys) {
+    for (let i = 0; i < bays.length; i++) {
+      if (same(c.from.bay, bays[i]!)) claims[i]!++;
+      if (same(c.to.bay, bays[i]!)) claims[i]!++;
+    }
+  }
+  let best = 0;
+  for (let i = 1; i < bays.length; i++) if (claims[i]! < claims[best]!) best = i;
+  return bays[best];
+}
+
 /** Nearest point of `box` expanded by `m` to (x, y) — a dock outside the base. */
 export function dockPoint(box: NpcBaseTrade['box'], m: number, x: number, y: number): { x: number; y: number } {
   const x0 = box.x0 - m, x1 = box.x1 + m, y0 = box.y0 - m, y1 = box.y1 + m;

@@ -50,7 +50,7 @@ import { matchConvoys, type BaseTradeView, type ConvoyPlan } from '../../core/ec
 import type { Hold, GoodId } from '../../shared-types/goods.js';
 import { SECTOR_BASE_HALF_EXTENT, SECTOR_SPACE_SCALE, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import type { ConvoyBay, ConvoyPayments, ConvoyRoom, CraneHaulJob, NpcBaseTrade } from './convoyRoom.js';
-import { convoyDockTarget, edgeNear, solarLanePoint } from './convoyDocking.js';
+import { convoyDockTarget, edgeNear, pickConvoyBay, solarLanePoint } from './convoyDocking.js';
 
 /** Speed a convoy phase is budgeted at (u/s): well under the hauler's 420 u/s
  *  cruise, so a long solar-system leg (170 km ≈ 7 min) is never cut short. */
@@ -361,10 +361,13 @@ export class ConvoyDirector {
     const ownerFaction = parseOwner(from.owner).faction;
     const { carrier, cut } = chooseCarrier(ownerFaction, getSector(fromSector)?.region ?? null);
     registerConvoyHauler(haulerId, { owner: ownerFaction, carrier });
+    // D7: each end's least-claimed bay (a Freight Terminal spreads its haulers).
+    const fromBay = pickConvoyBay(from, this.convoys.values());
+    const toBay = pickConvoyBay(to, this.convoys.values());
     const c: Convoy = {
       id, haulerId, plan, fromSector, toSector, ownerFaction, carrier, cut,
-      from: { owner: from.owner, uid: from.networkUid, box: from.box, ...(from.bay ? { bay: from.bay } : {}) },
-      to: { owner: to.owner, uid: to.networkUid, box: to.box, ...(to.bay ? { bay: to.bay } : {}) },
+      from: { owner: from.owner, uid: from.networkUid, box: from.box, ...(fromBay ? { bay: fromBay } : {}) },
+      to: { owner: to.owner, uid: to.networkUid, box: to.box, ...(toBay ? { bay: toBay } : {}) },
       ...(priced.fromPlayer !== undefined ? { fromPlayer: priced.fromPlayer } : {}),
       ...(priced.toPlayer !== undefined ? { toPlayer: priced.toPlayer } : {}),
       ...(priced.unit !== undefined ? { unit: priced.unit } : {}),
