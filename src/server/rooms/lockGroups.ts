@@ -7,8 +7,10 @@
 import { WEAPON_LOCK_PROFILE, type MountSize } from '../../shared-types/combat/lockProfile.js';
 import { mountWeaponReach } from '../../core/combat/mountReach.js';
 import type { ShipKind, WeaponMount, WeaponSlot } from '../../shared-types/shipKinds/types.js';
+import { allPointDefence } from '../../core/combat/pointDefence.js';
 
-/** Weapon groups of a ship: its slots, with activated latent mounts as their own 'wing' group. */
+/** Weapon groups of a ship: its slots, with activated latent mounts as their own 'wing' group.
+ *  A point-defence group is none: its crews pick, lock and fire on their own (WeaponMountTicker). */
 export function shipGroups(
   kind: ShipKind,
   activated: ReadonlyArray<WeaponMount>,
@@ -22,7 +24,7 @@ export function shipGroups(
       const m = byId.get(id);
       if (m) mounts.push(m);
     }
-    if (mounts.length > 0) out.push({ slot, mounts });
+    if (mounts.length > 0 && !allPointDefence(mounts)) out.push({ slot, mounts });
   }
   if (activated.length > 0) {
     out.push({ slot: { id: 'wing', displayName: 'Wing', mountIds: activated.map((m) => m.id) }, mounts: [...activated] });

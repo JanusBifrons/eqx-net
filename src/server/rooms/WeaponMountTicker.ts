@@ -33,6 +33,7 @@ import { mountTargetReach, mountWeaponReach, hasTurretFireControl } from '../../
 import { mountLineClear, mountClassPriority, NEVER_PRIORITY, ORDNANCE_TARGET_CLASS } from '../../core/combat/mountTargeting.js';
 import { burstOpen, hasPointDefence, isOrdnanceOnlyWeapon, ORDNANCE_LOCK_SECS } from '../../core/combat/pointDefence.js';
 import { CapitalTargetList } from './capitalTargetList.js';
+import { PilotPdFire, type SpawnRound } from './pilotPointDefence.js';
 import type { MissileNearVisitor } from './MissileSimulation.js';
 import { turretShotBears, leadArcBearing, mountCanEngage } from '../../core/combat/mountFireControl.js';
 import { getWeapon, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
@@ -183,6 +184,8 @@ export interface WeaponMountTickerDeps {
   /** Visit every missile in flight (plan ordnance 1b): point-defence mounts'
    *  candidates (`CapitalTargetList`). Absent ⇒ no ordnance targets. */
   visitOrdnance?: (visit: MissileNearVisitor) => void;
+  /** Spawn a round: a pilot hull's point defence fires on its own through it. Absent ⇒ none. */
+  spawnServerProjectile?: SpawnRound;
 }
 
 
@@ -335,6 +338,10 @@ export class WeaponMountTicker {
 
   /** Capitals' candidates this tick: pilots, hostile structures, missiles. */
   private readonly capList = new CapitalTargetList();
+  /** Pilot hulls' point defence: missiles only (the same list, no pilots), the trigger, and the hull in the pass. */
+  private readonly pdList = new CapitalTargetList();
+  private readonly pdFire = new PilotPdFire((o, x, y, vx, vy, dm, r, mt, w) => this.deps.spawnServerProjectile?.(o, x, y, vx, vy, dm, r, mt, w));
+  private pdShip: ShipState | null = null;
   /** Capitals: each turret's own lock on a STRUCTURE target, keyed by drone
    *  id (made once per drone, reused). */
   readonly droneMountLocks = new Map<string, LockEntry[]>();
@@ -426,7 +433,7 @@ export class WeaponMountTicker {
    * pilot's do. `holdBearing` (an AI-flown fleet hull, ship intent S1): a
    * gun with no target keeps its bearing instead of slewing home. Alloc-free.
    */
-  tickHull(id: string, ship: ShipState, pose: { x: number; y: number; angle: number }, holdBearing = false): void {
+  tickHull(id: string, ship: ShipState, pose: { x: number; y: number; angle: number; vx?: number; vy?: number }, holdBearing = false): void {
     const d = this.deps;
     const t = this._fcTarget;
     // WS-B3 — the angle index space is the FULL per-instance list
@@ -442,6 +449,7 @@ export class WeaponMountTicker {
     const sinA = Math.sin(pose.angle);
     for (let i = 0; i < mounts.length; i++) {
       const mount = mounts[i]!;
+      if (isOrdnanceOnlyWeapon(mount.weaponId)) continue; // point defence aims on its own (below)
       if (!d.aimTargetFor || !d.aimTargetFor(id, mount.id, t)) {
         if (!holdBearing) angles[i] = rotateMountToward(angles[i]!, 0, mount, DT_SEC);
         continue;
@@ -451,6 +459,12 @@ export class WeaponMountTicker {
       const bearing = Math.atan2(-(t.x - mx), t.y - my);
       angles[i] = rotateMountToward(angles[i]!, wrapPi(bearing - pose.angle - mount.baseAngle), mount, DT_SEC);
     }
+    // Point defence is automatic on every hull: the capitals' PD-only pass, whatever the pilot locks.
+    if (d.currentTick === undefined || d.spawnServerProjectile === undefined || !hasPointDefence(mounts)) return;
+    const pd = this.pdList.build(d.currentTick(), NO_VIEWS, NO_KINDS, undefined, d.visitOrdnance);
+    this.pdShip = ship;
+    this.tickCapitalMounts(id, getShipKind(ship.kind), mounts, pose.vx ?? 0, pose.vy ?? 0, pose.x, pose.y, pose.angle, pd, NEVER_HOSTILE, true, this.pdList, this.playerMountAngles);
+    this.pdShip = null;
   }
 
   /**
@@ -538,13 +552,13 @@ export class WeaponMountTicker {
       const fc = d.fireDroneMount !== undefined && d.currentTick !== undefined;
       const capTargets = fc ? this.capList.build(d.currentTick!(), targets, this.droneTargetKinds, d.hostileStructures?.(), d.visitOrdnance) : targets;
       if (fc && hasTurretFireControl(kind)) {
-        this.tickCapitalMounts(rec.id, kind, mounts, b, droneX, droneY, droneAngle, capTargets, isHostile);
+        this.tickCapitalMounts(rec.id, kind, mounts, d.sabF32[b + SLOT_VX_OFF]!, d.sabF32[b + SLOT_VY_OFF]!, droneX, droneY, droneAngle, capTargets, isHostile);
         continue;
       }
       // A point-defence mount on a hull without turret fire control (the
       // missile frigate) fires on its own at missiles; the rest aim with the pilot.
       const pdOnly = fc && hasPointDefence(mounts);
-      if (pdOnly) this.tickCapitalMounts(rec.id, kind, mounts, b, droneX, droneY, droneAngle, capTargets, isHostile, true);
+      if (pdOnly) this.tickCapitalMounts(rec.id, kind, mounts, d.sabF32[b + SLOT_VX_OFF]!, d.sabF32[b + SLOT_VY_OFF]!, droneX, droneY, droneAngle, capTargets, isHostile, true);
 
       let angles = this.droneMountAngles.get(rec.id);
       if (!angles || angles.length !== mounts.length) {
@@ -627,14 +641,14 @@ export class WeaponMountTicker {
    * it stays valid. Alloc-free after the first tick per drone (#14).
    */
   private tickCapitalMounts(
-    droneId: string, kind: ShipKind, mounts: ReadonlyArray<WeaponMount>, b: number,
+    droneId: string, kind: ShipKind, mounts: ReadonlyArray<WeaponMount>, selfVx: number, selfVy: number,
     x: number, y: number, ang: number, targets: MountTargetView[], isHostile: (id: string) => boolean, pdOnly = false,
+    list = this.capList, angleMap = this.droneMountAngles,
   ): void {
     const d = this.deps;
     const n = mounts.length;
-    const list = this.capList;
-    let angles = this.droneMountAngles.get(droneId);
-    if (!angles || angles.length !== n) { angles = new Float32Array(n); this.droneMountAngles.set(droneId, angles); }
+    let angles = angleMap.get(droneId);
+    if (!angles || angles.length !== n) { angles = new Float32Array(n); angleMap.set(droneId, angles); }
     let per = this.droneMountTargetIds.get(droneId);
     if (!per || per.length !== n) { per = new Array<string | null>(n).fill(null); this.droneMountTargetIds.set(droneId, per); }
     let reload = this.droneMountReload.get(droneId);
@@ -649,7 +663,6 @@ export class WeaponMountTicker {
     if (!followPt || followPt.length !== 2 * n) { followPt = new Float64Array(2 * n); this.droneMountFollowPoint.set(droneId, followPt); }
     const sensor = sensorFor(kind);
     const tick = d.currentTick!();
-    const selfVx = d.sabF32[b + SLOT_VX_OFF]!, selfVy = d.sabF32[b + SLOT_VY_OFF]!;
     const cosA = Math.cos(ang), sinA = Math.sin(ang);
     const from = this.shotFrom; from.x = x; from.y = y; from.angle = ang;
     const cls = list.cls;
@@ -775,7 +788,8 @@ export class WeaponMountTicker {
       if (chargeStarts !== null && !charging) { chargeStarts[i] = tick; continue; }
       // Energy refused (a player capital's rule): keep the reload (and a
       // completed charge), retry next tick.
-      const fired = d.fireDroneMount!(droneId, i, t.id, this.killAt, from);
+      const ps = this.pdShip; // a pilot hull's point defence (tickHull) fires through its own trigger
+      const fired = ps !== null ? this.pdFire.fire(droneId, ps, kind, mount, angles[i]!, from, selfVx, selfVy) : d.fireDroneMount!(droneId, i, t.id, this.killAt, from);
       if (fired === false) continue;
       if (chargeStarts !== null) chargeStarts[i] = NOT_CHARGING;
       reload[i] = tick;
@@ -810,6 +824,7 @@ export class WeaponMountTicker {
     if (angles !== undefined) this.playerMountAngles.set(to, angles);
     else this.playerMountAngles.delete(to);
     this.lineHold.moved(from, to);
+    this.clearDrone(from); // point-defence turret state (re-acquires under the new key)
     if (this.playerSlotTargets.has(from)) {
       this.playerSlotTargets.set(to, this.playerSlotTargets.get(from)!);
       this.playerSlotTargets.delete(from);
@@ -898,6 +913,7 @@ export class WeaponMountTicker {
     this.playerMountAngles.delete(playerId);
     this.playerSlotTargets.delete(playerId);
     this.lineHold.forget(playerId);
+    this.clearDrone(playerId); // point-defence turret state
     this.deps.onClearPlayer?.(playerId);
   }
 
@@ -915,6 +931,10 @@ export class WeaponMountTicker {
     this.lineHold.forget(droneId);
   }
 }
+
+const NO_VIEWS: MountTargetView[] = [];
+const NO_KINDS: string[] = [];
+const NEVER_HOSTILE = (): boolean => false;
 
 /** Restart lock `e` on `target` (empty = none), in place (#14). */
 function resetLock(e: LockEntry, target: string): void {
