@@ -27,6 +27,10 @@ export { validateClusterMap } from './clusterMapCheck.js';
 export interface LegacySectorName {
   readonly key: string;
   readonly name: string;
+  /** Its old features (no `wrecks`: those are re-drawn) — kept, and the
+   *  feature mix new sectors draw from (clusterMapSectors.ts). */
+  readonly features?: readonly string[];
+  readonly asteroidConfigKey?: string;
 }
 
 export interface ClusterMapOptions {
@@ -378,12 +382,23 @@ function assemble(
  * order), so the old core stays near the start cluster's centre.
  */
 export function legacyNamesFrom(
-  sectors: ReadonlyArray<{ readonly key: string; readonly name: string; readonly hex: AxialHex }>,
+  sectors: ReadonlyArray<{
+    readonly key: string;
+    readonly name: string;
+    readonly hex: AxialHex;
+    readonly features?: readonly string[];
+    readonly asteroidConfigKey?: string;
+  }>,
   startKey: string,
 ): LegacySectorName[] {
   const start = sectors.find((s) => s.key === startKey)?.hex ?? { q: 0, r: 0 };
   return sectors
     .map((s, i) => ({ s, i, d: s.key === startKey ? -1 : dist(s.hex, start) }))
     .sort((x, y) => x.d - y.d || x.i - y.i)
-    .map(({ s }) => ({ key: s.key, name: s.name }));
+    .map(({ s }) => ({
+      key: s.key,
+      name: s.name,
+      ...(s.features ? { features: s.features.filter((f) => f !== 'wrecks') } : {}),
+      ...(s.asteroidConfigKey ? { asteroidConfigKey: s.asteroidConfigKey } : {}),
+    }));
 }
