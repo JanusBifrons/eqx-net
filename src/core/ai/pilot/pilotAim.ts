@@ -93,7 +93,7 @@ export class PilotAim {
     // Turret kinds send the same cone with the shot: the resolver narrows each
     // barrel's window to it.
     const hullCone = hullFireCone(((target as { hitRadius?: number }).hitRadius ?? DEFAULT_AIM_RADIUS) + this.eng.shotRadius, Math.hypot(aimDx, aimDy));
-    if (this.eng.maxTurretHalfArc <= 0 && rangeDist <= this.eng.fireRange) this._pilot.turn.aimCone = hullCone;
+    if (this.eng.maxTurretHalfArc <= 0 && rangeDist <= this.eng.fireReach) this._pilot.turn.aimCone = hullCone;
     this.set(aimX, aimY);
     this.aimDx = aimDx;
     this.aimDy = aimDy;
