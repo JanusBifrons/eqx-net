@@ -15,6 +15,7 @@ import type { RenderMirror } from '@core/contracts/IRenderer';
 import type { DamageNumberManager } from '../DamageNumbers';
 import type { LevelUpIconManager } from '../LevelUpIcons';
 import type { HealthBarManager } from '../HealthBars';
+import { fogHidesId } from '../../sensors/sensorFogView.js';
 
 export interface HudDrainCtx {
   /** Set in `init`. */
@@ -44,6 +45,9 @@ export function spawnDamageNumbers(mirror: RenderMirror, ctx: HudDrainCtx): void
   if (!ctx.dmgNumbersDisabled && ctx.damageNumbers && mirror.pendingDamageNumbers) {
     for (const dn of mirror.pendingDamageNumbers) {
       if (ctx.selfDmgNumbersDisabled && dn.targetId === mirror.localPlayerId) continue;
+      // Sensors S2: a ship the side cannot see (hidden, or a ghost whose live
+      // pose must not show) gets no number; switch off: never true.
+      if (fogHidesId(mirror, dn.targetId)) continue;
       ctx.damageNumbers.spawn(dn.targetId, dn.x, dn.y, dn.damage, dn.tag);
     }
     mirror.pendingDamageNumbers.length = 0;

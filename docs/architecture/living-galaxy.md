@@ -527,6 +527,7 @@ The full-page map draws each sector as an opaque hex tinted by its owner. Decisi
 - **Lock and trend.** A locked sector shows a lock glyph top-right; a split sector shows a trend arrow top-left (up in the holder's colour, down in the challenger's).
 - **Flip ring.** A dashed ring in the new owner's colour marks a flip the client saw change between two polls, fading over 30 s (`FLIP_RING_MS`); the first poll never rings. It starts once the flip wipe ends.
 - **Names.** A sector name shrinks to fit inside its hex (no smaller than 0.8x), else wraps to two lines (`labelFit`).
+- **Level of detail.** Hex fill and outline always draw. A sector's name shows only at 60 or more on-screen px per hex (`NAME_MIN_PX`); its asteroid glyphs, count badges, owner sigil and combat mark only at 110 or more (`BADGE_MIN_PX`). Only hexes on screen plus one hex of margin get them, from a reused pool (`galaxyMapDetail.ts`); the tier and visible range are pure in `galaxyMapLod.ts`. The pool re-binds only when the tier or the range (in whole hex cells) changes, never per frame otherwise. On a phone the map opens with names and no badges; the whole-map fit draws hexes only.
 - **Nebula backdrop.** The shared `nebulaField` is sampled once into a coarse, blurred alpha grid that fades to zero at its border, and shown as one linear-filtered sprite behind the cluster: soft cloud, never re-baked.
 
 ### Motion between polls

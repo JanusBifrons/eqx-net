@@ -1,8 +1,7 @@
-import { Container, Graphics, Sprite, Text, TextStyle, Texture, Ticker } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture, Ticker } from 'pixi.js';
 import {
   GALAXY_SECTORS,
   axialToPixel,
-  getSector,
   type GalaxySector,
 } from '@core/galaxy/galaxy';
 import {
@@ -27,28 +26,22 @@ import {
   drawHatch,
   drawSectorControl,
   hexFlat,
-  makeNebulaSprite, ownerSigilSprite, fitSectorLabel,
+  makeNebulaSprite,
   drawGalaxyStarfield,
-  drawFeatureGlyphs,
   drawTerritoryBorder,
 } from './galaxyHexDraw';
 import { resolveSectorOwner, ownershipSignature } from './sectorOwnership';
 import { GalaxyFocusView } from './galaxyFocusView';
 import { GalaxyMapFx } from './galaxyMapFx';
 import type { HexLook } from './galaxyMapMotion';
-import {
-  ENTITY_VISUALS,
-  ENTITY_KIND_ORDER,
-  entityBadgePolygon,
-  entityBadgeCount,
-} from '../entityVisuals';
-import {
-  layoutBadgeIconLabelRow,
-  type BadgeSegmentMeasure,
-} from './badgeIconLabelLayout';
 import type { SectorLiveState } from '../../../shared-types/galaxySnapshot.js';
 import type { SectorPresence } from '../../../shared-types/galaxyPresence.js';
 import { Camera } from '../worker/Camera';
+import { hexBounds, fitScale, zoomLimits, initialView, clampPanInto, type MapBounds } from './galaxyMapView.js';
+import { FOCUS_MAX_SCALE } from './galaxyFocus.js';
+import { GalaxyDetailPool } from './galaxyMapDetail.js';
+
+export { MAP_LABEL_RESOLUTION } from './galaxyMapDetail.js';
 
 /**
  * In-game additive galaxy-map layer (Map B) + the full-screen spawn/warp picker.
@@ -76,18 +69,9 @@ import { Camera } from '../worker/Camera';
 
 const HEX_SIZE_BASE = 64;
 
-/**
- * Glyph rasterization resolution for the sector labels (WS-14 / R2.7 — "map
- * looks low-res / blurry"). The whole `clusterRoot` is fractionally downscaled
- * to fit; a Pixi `Text` is a BAKED texture, so oversample (≥ common phone DPR) +
- * `roundPixels` keep the downscaled label crisp.
- */
-export const MAP_LABEL_RESOLUTION = 3;
-
 const COLOR_HIGHLIGHT = 0x00ff88;
 const COLOR_SELECTABLE_STROKE = 0x8fe9c0;
 const COLOR_LOCKED_STROKE = 0x2a2f40;
-const COLOR_LABEL = 0xdffff0;
 /** Equinox Phase 7 (Item 1) — warpable (adjacent) sector ring on the in-game
  *  warp map: a bright cyan so the player sees where they can warp at a glance. */
 const COLOR_WARPABLE = 0x33ddff;
@@ -102,24 +86,6 @@ const BORDER_INSET = 0.93;
 /** Owner tint strength of a hex fill over the backdrop (scaled by the state
  *  weight: current / warpable / selectable / hovered). */
 const OWNER_TINT = 0.78;
-
-/** Per-sector count readout badges — a small per-type ICON (the shared
- *  `entityVisuals` shape) with the count as a SEPARATE ADJACENT text LABEL to its
- *  right (#16 — the "icon + label" look, not a number knocked out of the shape's
- *  centre; that cramped the count and read poorly at map scale). Drawn as Pixi
- *  SHAPES (not unicode glyphs) so they render identically on every device. Order
- *  is FIXED: 0 hostiles, 1 neutral drones, 2 your ships, 3 structures —
- *  hostiles/neutrals from the global snapshot, ships/structures from the player's
- *  OWN presence (so structures aren't double-counted). Shapes + colours match the
- *  React drawer's `EntityBadge` (the shared VISUAL LANGUAGE). */
-/** Icon radius (px) for the small per-type glyph. */
-const COUNT_BADGE_R = 6;
-/** Count-label font size (px). */
-const COUNT_NUM_SIZE = 10;
-/** Gap between adjacent type segments in the row. */
-const COUNT_SEG_GAP = 4;
-/** Gap between an icon and its trailing count label. */
-const COUNT_ICON_LABEL_GAP = 2;
 
 /** Contiguous-territory hover-shrink: the hovered (selector) / current-sector
  *  (overlay / touch) territory eases toward {@link HOVER_SHRINK_SCALE}; all
@@ -145,19 +111,14 @@ interface HexEntry {
   x: number;
   y: number;
   hex: Graphics;
-  label: Text;
-  /** Live per-sector count readout — one solid-colour FILLED-shape badge per
-   *  present type with the count knocked out of it (cutout), laid out as a centred
-   *  row by layoutCountBadges. `box` = the badge (shape + cutout number); `num` =
-   *  the knockout count Text. Order: hostiles, neutrals, ships, structures. */
-  countSegs: { box: Container; num: Text }[];
-  /** Cached counts [hostiles, neutrals, ships, structures] driving the badges —
-   *  hostiles/neutrals from setGalaxyStats, ships/structures from
-   *  setPlayerPresence; both call layoutCountBadges so the row stays consistent. */
+  /** Cached counts [hostiles, neutrals, ships, structures] — hostiles/neutrals
+   *  from setGalaxyStats, ships/structures from setPlayerPresence. Drawn by the
+   *  detail pool only while the hex is on screen and big enough. */
   counts: number[];
-  /** Equinox Phase 9 (item 5) — a small "recent combat" glyph shown at the top of
-   *  the hex when fighting/kills happened here recently; hidden otherwise. */
-  combatIcon: Text;
+  /** Recent fighting here (the ⚔ mark), from setGalaxyStats. */
+  combat: boolean;
+  /** Name alpha by state (current / selectable / locked), set by repaint. */
+  labelAlpha: number;
   /** Index into `territories` / `territoryContainers`. */
   territoryIndex: number;
   /** The sector's owner (its territory's owner id). */
@@ -217,6 +178,8 @@ export class GalaxyMapLayer extends Container {
   private readonly nebulaBackdrop: Sprite;
   /** Owner sigil textures (the ships' `teamSigilOf` emblem), one per owner. */
   private readonly sigilTextures = new Map<string, Texture>();
+  /** Names + badges, pooled for the on-screen hexes at a readable zoom. */
+  private readonly detail = new GalaxyDetailPool(HEX_SIZE_BASE, LABEL_MAX_WIDTH, this.sigilTextures);
   /** Motion between feed polls: split ease, flip wipe + ring, flares, hot
    *  pulse, nebula drift (`galaxyMapFx.ts`). */
   private readonly fx: GalaxyMapFx;
@@ -231,10 +194,6 @@ export class GalaxyMapLayer extends Container {
   /** Live + target scale per territory (the hover-shrink ease state). */
   private readonly territoryScale: number[] = [];
   private readonly territoryTarget: number[] = [];
-  /** Reused scratch for the per-call icon+label badge layout (#16) — poll cadence,
-   *  not the render loop, but reused to keep the per-call alloc tiny. */
-  private readonly _badgeMeasures: BadgeSegmentMeasure[] = [];
-  private readonly _badgeVisibleIdx: number[] = [];
   /** Territory the pointer is currently over (selector hover / touch press), or
    *  -1. The tick eases this one toward HOVER_SHRINK_SCALE; -1 falls back to the
    *  current sector's territory. */
@@ -256,11 +215,12 @@ export class GalaxyMapLayer extends Container {
   private pulsePhase = 0;
   private screenW = 0;
   private screenH = 0;
+  private mapBounds: MapBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private hexSize = HEX_SIZE_BASE;
   private disposed = false;
 
   /**
-   * Free pan / pinch / wheel zoom for the `selector` (spawn/warp picker) mode.
+   * Free pan / pinch / wheel zoom for both modes (warp overlay and picker).
    * Reuses the hand-rolled {@link Camera} driving the screen-space `clusterRoot`.
    * Works in both render paths because the renderer routes raw canvas
    * pointer/wheel events here when {@link isPanZoomActive}.
@@ -299,7 +259,7 @@ export class GalaxyMapLayer extends Container {
     this.fx = new GalaxyMapFx(opts.reducedMotion ?? false, this.nebulaBackdrop);
     this.clusterRoot.addChild(this.hexLayer);
     this.addChild(this.clusterRoot);
-    this.panZoomCamera = new Camera(this.clusterRoot, { minScale: 0.12, maxScale: 4 });
+    this.panZoomCamera = new Camera(this.clusterRoot);
     this.focus = new GalaxyFocusView(this.panZoomCamera, this.clusterRoot, HEX_SIZE_BASE, opts.reducedMotion ?? false, (k) => resolveSectorOwner(k, this.liveStateByKey));
     this.buildHexes();
     Ticker.shared.add(this.tick);
@@ -308,7 +268,7 @@ export class GalaxyMapLayer extends Container {
   /** True while the spawn/warp picker is on screen — the window during which the
    *  renderer routes pointer/wheel events here for pan/zoom + hover-shrink. */
   isPanZoomActive(): boolean {
-    return this.mode === 'selector' && this.visible;
+    return this.visible; // both modes: drag pans, pinch/wheel zoom, a tap selects
   }
 
   // ── Pan/zoom + hover input (routed from the renderer's canvas listeners). ──
@@ -322,7 +282,9 @@ export class GalaxyMapLayer extends Container {
     this.panZoomCamera.onPointerMove(pointerId, screenX, screenY);
     // Desktop hover: shrink whatever territory is under the pointer (never on touch).
     if (!this.isTouch) this.hoveredTerritory = this.territoryIndexAtScreen(screenX, screenY);
-    this.updateHover(screenX, screenY);
+    // A pan or pinch hides the hover card; plain pointer motion re-picks it.
+    if (this.panZoomCamera.isPanningNow() || this.panZoomCamera.getPointerCount() > 1) this.clearHover();
+    else this.updateHover(screenX, screenY);
   }
   /** Returns true if the pointer cycle was a tap (and a sector was selected). */
   onPointerUp(pointerId: number, screenX: number, screenY: number, stamp: number): boolean {
@@ -343,6 +305,7 @@ export class GalaxyMapLayer extends Container {
     this.hoveredTerritory = -1;
   }
   onWheel(deltaY: number, screenX: number, screenY: number): void {
+    this.clearHover(); // a zoom moves the map under the card
     this.panZoomCamera.onWheel(deltaY, screenX, screenY);
   }
 
@@ -350,6 +313,8 @@ export class GalaxyMapLayer extends Container {
   getDebugTransform(): { x: number; y: number; scale: number } {
     return { x: this.clusterRoot.x, y: this.clusterRoot.y, scale: this.clusterRoot.scale.x };
   }
+  /** Sector-name Texts bound on screen (DEV `__eqxGalaxyLabelCount` E2E hook). */
+  getDebugLabelCount(): number { return this.detail.boundCount(); }
   /** DEV `__eqxGalaxyFocus` E2E hook: focus phase, sector, lit neighbours. */
   getDebugFocus(): { phase: string; key: string | null; neighbours: string[] } { return this.focus.debug(); }
 
@@ -358,13 +323,14 @@ export class GalaxyMapLayer extends Container {
     if (this.mode === 'selector' && this.visible) { this.clearHover(); this.focus.set(key, this.screenW, this.screenH, this.isTouch); }
   }
 
-  /** VISIBLE count badges drawn for a sector (`__eqxGalaxyBadgeCount` E2E hook:
-   *  icons present the moment the map reveals, no pixel screenshots). */
+  /** Count badges a sector shows once its hex is on screen at badge zoom
+   *  (`__eqxGalaxyBadgeCount` E2E hook: counts present the moment the map
+   *  reveals; drawing is level-of-detail, see galaxyMapLod.ts). */
   getDebugBadgeCount(sectorKey: string): number {
     const entry = this.entries.find((e) => e.sector.key === sectorKey);
     if (!entry) return 0;
     let n = 0;
-    for (const seg of entry.countSegs) if (seg.box.visible) n++;
+    for (const c of entry.counts) if (c > 0) n++;
     return n;
   }
 
@@ -436,17 +402,18 @@ export class GalaxyMapLayer extends Container {
       this.repaint();
       this.drawControlOverlays();
     }
-    for (const entry of this.entries) {
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry = this.entries[i]!;
       const st = byKey.get(entry.sector.key);
       // Equinox Phase 9 (item 5) — recent-combat glyph (independent of the live
       // counts: a razed sector can have recentCombat but zero current entities).
-      entry.combatIcon.visible = st?.recentCombat != null;
+      entry.combat = st?.recentCombat != null;
       // Hostiles + neutrals are the global (omnipotent) NPC counts; ships +
       // structures come from setPlayerPresence. Update only this slice, then
       // re-lay-out the full badge row.
       entry.counts[0] = st?.enemies ?? 0;
       entry.counts[1] = st?.neutrals ?? 0;
-      this.layoutCountBadges(entry);
+      this.detail.refresh(i, entry);
     }
   }
 
@@ -461,62 +428,15 @@ export class GalaxyMapLayer extends Container {
   setPlayerPresence(presence: readonly SectorPresence[]): void {
     const byKey = new Map<string, SectorPresence>();
     for (const p of presence) byKey.set(p.key, p);
-    for (const entry of this.entries) {
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry = this.entries[i]!;
       const p = byKey.get(entry.sector.key);
       // The player's OWN ships + structures (badges 2 + 3). Update only this slice,
       // then re-lay-out the row (hostiles/neutrals come from setGalaxyStats). This
       // is the single source for structures now — no more global+owned double-count.
       entry.counts[2] = p?.ships ?? 0;
       entry.counts[3] = p?.structures ?? 0;
-      this.layoutCountBadges(entry);
-    }
-  }
-
-  /** Lay out the cached `entry.counts` as a centred row of "icon + count label"
-   *  segments inside the hex (#16): each present type (count > 0) shows its small
-   *  icon glyph with the count as an ADJACENT label to its right; absent types
-   *  hide. The row centres via the pure `layoutBadgeIconLabelRow`. Called by
-   *  setGalaxyStats + setPlayerPresence (poll cadence, not the render loop). */
-  private layoutCountBadges(entry: HexEntry): void {
-    const segs = entry.countSegs;
-    const counts = entry.counts;
-    // Set text + visibility, and measure each VISIBLE segment (icon + label).
-    // `_badgeMeasures` is a reused scratch (the visible-segment indices line up
-    // with the placement order); cleared per call.
-    const measures = this._badgeMeasures;
-    measures.length = 0;
-    const visibleIdx = this._badgeVisibleIdx;
-    visibleIdx.length = 0;
-    for (let i = 0; i < segs.length; i++) {
-      const seg = segs[i]!;
-      const n = counts[i]!;
-      if (n > 0) {
-        // Count label + per-digit shrink (caps at "99+") from the shared visual
-        // language — identical capping to the SVG EntityBadge in the drawer.
-        const { label, scale } = entityBadgeCount(n);
-        seg.num.text = label;
-        const fontPx = COUNT_NUM_SIZE * scale;
-        if (seg.num.style.fontSize !== fontPx) {
-          seg.num.style.fontSize = fontPx;
-          seg.num.style.lineHeight = fontPx;
-        }
-        seg.box.visible = true;
-        measures.push({ iconW: COUNT_BADGE_R * 2, labelW: seg.num.width });
-        visibleIdx.push(i);
-      } else {
-        seg.box.visible = false;
-      }
-    }
-    const placements = layoutBadgeIconLabelRow({
-      measures,
-      segGap: COUNT_SEG_GAP,
-      iconLabelGap: COUNT_ICON_LABEL_GAP,
-    });
-    for (let p = 0; p < placements.length; p++) {
-      const seg = segs[visibleIdx[p]!]!;
-      const place = placements[p]!;
-      seg.box.x = place.x;
-      seg.num.x = place.labelX;
+      this.detail.refresh(i, entry);
     }
   }
 
@@ -654,69 +574,23 @@ export class GalaxyMapLayer extends Container {
       this.backdrop.visible = false;
       this.nebulaBackdrop.visible = false;
     }
-    const positions = GALAXY_SECTORS.map((s) => axialToPixel(s.hex, HEX_SIZE_BASE));
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const p of positions) {
-      if (p.x - HEX_SIZE_BASE < minX) minX = p.x - HEX_SIZE_BASE;
-      if (p.x + HEX_SIZE_BASE > maxX) maxX = p.x + HEX_SIZE_BASE;
-      if (p.y - HEX_SIZE_BASE < minY) minY = p.y - HEX_SIZE_BASE;
-      if (p.y + HEX_SIZE_BASE > maxY) maxY = p.y + HEX_SIZE_BASE;
-    }
-    const clusterW = maxX - minX;
-    const clusterH = maxY - minY;
-    const target = Math.min(screenW, screenH) * clusterFitFraction(this.mode);
-    const scale = Math.min(target / clusterW, target / clusterH);
-    this.clusterRoot.scale.set(scale);
-    const focal = this.currentSectorKey
-      ? this.entries.find((e) => e.sector.key === this.currentSectorKey)
-      : null;
-    const focalX = focal ? focal.x : (minX + maxX) / 2;
-    const focalY = focal ? focal.y : (minY + maxY) / 2;
+    // Opens on the current sector (~5 hexes across), else the whole-map fit;
+    // gestures zoom between the fit and ~3 hexes across (galaxyMapView.ts).
+    const bounds = this.mapBounds = hexBounds(this.entries, HEX_SIZE_BASE);
+    const fit = fitScale(bounds, screenW, screenH, clusterFitFraction(this.mode));
+    const lim = zoomLimits(fit, screenW, screenH, HEX_SIZE_BASE, this.mode === 'selector' ? FOCUS_MAX_SCALE : 0);
+    const focal = this.currentSectorKey ? this.entries.find((e) => e.sector.key === this.currentSectorKey) ?? null : null;
     this.hexSize = HEX_SIZE_BASE;
-
-    if (this.mode === 'selector') {
-      this.panZoomCamera.setScreenSize(screenW, screenH);
-      if (screenW !== this._seedW || screenH !== this._seedH) {
-        // In a sector (the warp map) frame it + its warp targets; on the
-        // landing map frame the whole galaxy.
-        const frame = this.warpFrame(screenW, screenH);
-        this.panZoomCamera.setZoom(frame ? frame.scale : scale);
-        this.panZoomCamera.moveCenter(frame ? frame.cx : focalX, frame ? frame.cy : focalY);
-        this._seedW = screenW;
-        this._seedH = screenH;
-        this.focus.onResize(screenW, screenH);
-      }
-      return;
-    }
-    this.clusterRoot.scale.set(scale);
-    this.clusterRoot.x = screenW / 2 - focalX * scale;
-    this.clusterRoot.y = screenH / 2 - focalY * scale;
-  }
-
-  /**
-   * Equinox Phase 7 (Item 1) — the camera frame (zoom + centre) that fits the
-   * current sector + its neighbours (the warp targets) into ~70% of the screen.
-   * Returns null when the player isn't in a sector (the landing map → frame the
-   * whole galaxy via the caller's whole-cluster fit).
-   */
-  private warpFrame(screenW: number, screenH: number): { scale: number; cx: number; cy: number } | null {
-    if (!this.currentSectorKey) return null;
-    const cur = getSector(this.currentSectorKey);
-    if (!cur) return null;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const key of [this.currentSectorKey, ...cur.neighbours]) {
-      const s = getSector(key);
-      if (!s) continue;
-      const p = axialToPixel(s.hex, HEX_SIZE_BASE);
-      if (p.x - HEX_SIZE_BASE < minX) minX = p.x - HEX_SIZE_BASE;
-      if (p.x + HEX_SIZE_BASE > maxX) maxX = p.x + HEX_SIZE_BASE;
-      if (p.y - HEX_SIZE_BASE < minY) minY = p.y - HEX_SIZE_BASE;
-      if (p.y + HEX_SIZE_BASE > maxY) maxY = p.y + HEX_SIZE_BASE;
-    }
-    if (!Number.isFinite(minX)) return null;
-    const target = Math.min(screenW, screenH) * 0.7;
-    const scale = Math.min(target / Math.max(maxX - minX, 1), target / Math.max(maxY - minY, 1));
-    return { scale, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+    this.panZoomCamera.setScreenSize(screenW, screenH);
+    this.panZoomCamera.setMinScale(lim.min);
+    this.panZoomCamera.setMaxScale(lim.max);
+    if (screenW === this._seedW && screenH === this._seedH) return;
+    const view = initialView(focal, bounds, fit, lim, screenW, screenH, HEX_SIZE_BASE);
+    this.panZoomCamera.setZoom(view.scale);
+    this.panZoomCamera.moveCenter(view.cx, view.cy);
+    this._seedW = screenW;
+    this._seedH = screenH;
+    if (this.mode === 'selector') this.focus.onResize(screenW, screenH);
   }
 
   override destroy(): void {
@@ -724,6 +598,7 @@ export class GalaxyMapLayer extends Container {
     this.disposed = true;
     Ticker.shared.remove(this.tick);
     const nebulaTexture = this.nebulaBackdrop.texture;
+    this.detail.destroy();
     super.destroy({ children: true });
     nebulaTexture.destroy(true);
     for (const t of this.sigilTextures.values()) t.destroy(true);
@@ -772,91 +647,14 @@ export class GalaxyMapLayer extends Container {
       const hex = new Graphics();
       hex.x = ox;
       hex.y = oy;
-      hex.on('pointertap', () => {
-        if (this.isSelectable(s)) this.onSelect(s.key);
-      });
+      hex.eventMode = 'none'; // taps resolve via the camera (onPointerUp → hitTest)
       container.addChild(hex);
 
       // The territory outline is drawn per-territory (buildTerritoryOutlines).
+      // Name, glyphs, count badges, sigil and combat mark are pooled by
+      // `this.detail` for on-screen hexes at a readable zoom (galaxyMapLod.ts).
 
-      const label = new Text({
-        text: s.name,
-        resolution: MAP_LABEL_RESOLUTION,
-        roundPixels: true,
-        style: new TextStyle({
-          fontFamily: 'sans-serif',
-          fontSize: 12,
-          fontWeight: '700',
-          fill: COLOR_LABEL,
-          letterSpacing: 1,
-        }),
-      });
-      label.anchor.set(0.5);
-      fitSectorLabel(label, LABEL_MAX_WIDTH);
-      label.x = ox;
-      label.y = oy - HEX_SIZE_BASE * 0.18; // upper-centre, leaving room for the badge row
-      container.addChild(label);
-
-      // Asteroid-field glyph only (Equinox Phase 8 / Bug 3) — the other static
-      // environmental glyphs are gone; only buildings / ships / asteroids show.
-      // Live count glyphs (structures / enemy / neutral / player) are layered in
-      // separately by setGalaxyStats (Phase 4b).
-      const glyphs = new Graphics();
-      drawFeatureGlyphs(glyphs, s.features, ox, oy + HEX_SIZE_BASE * 0.05);
-      container.addChild(glyphs);
-
-      // Live per-sector count readout — a centred row of "icon + count label"
-      // segments (#16), placed INSIDE the hex (lower-centre) so it never spills
-      // past the hex edge or hides behind an adjacent hex. Each segment is a small
-      // per-type ICON (the shared `entityVisuals` shape, NO cutout) with the count
-      // as a SEPARATE text LABEL to its right (in the type colour). Laid out by
-      // layoutCountBadges; row centred on the hex.
-      const countRow = new Container();
-      countRow.x = ox;
-      countRow.y = oy + HEX_SIZE_BASE * 0.34;
-      const countSegs: { box: Container; num: Text }[] = [];
-      for (const kind of ENTITY_KIND_ORDER) {
-        const v = ENTITY_VISUALS[kind];
-        const box = new Container();
-        const shapeG = new Graphics();
-        // The icon: a small solid glyph drawn at the box origin (no knockout).
-        shapeG.poly(entityBadgePolygon(v.shape, COUNT_BADGE_R));
-        shapeG.fill(v.color);
-        // The count, as an ADJACENT label (left-anchored, vertically centred on
-        // the icon), in the type colour so the badge reads "icon: N" at a glance.
-        const num = new Text({
-          text: '',
-          resolution: MAP_LABEL_RESOLUTION,
-          roundPixels: true,
-          style: new TextStyle({ fontFamily: 'sans-serif', fontSize: COUNT_NUM_SIZE, lineHeight: COUNT_NUM_SIZE, fontWeight: '700', fill: v.color }),
-        });
-        num.anchor.set(0, 0.5); // left-anchored, vertically centred
-        box.addChild(shapeG, num);
-        box.visible = false;
-        countRow.addChild(box);
-        countSegs.push({ box, num });
-      }
-      container.addChild(countRow);
-
-      // The owner's sigil (its ships' emblem) below the count row; none on neutral ground.
-      const sigil = ownerSigilSprite(this.sigilTextures, this.territories[ti]?.ownerId ?? '', ox, oy + HEX_SIZE_BASE * 0.62);
-      if (sigil) container.addChild(sigil);
-
-      // Equinox Phase 9 (item 5) — "recent combat" glyph at the TOP of the hex,
-      // shown by setGalaxyStats when the sector saw fighting/kills recently.
-      const combatIcon = new Text({
-        text: '⚔',
-        resolution: MAP_LABEL_RESOLUTION,
-        roundPixels: true,
-        style: new TextStyle({ fontFamily: 'sans-serif', fontSize: 13, fontWeight: '700', fill: 0xff7043 }),
-      });
-      combatIcon.anchor.set(0.5);
-      combatIcon.x = ox;
-      combatIcon.y = oy - HEX_SIZE_BASE * 0.5;
-      combatIcon.visible = false;
-      container.addChild(combatIcon);
-
-      this.entries.push({ sector: s, x: pos.x, y: pos.y, hex, label, countSegs, counts: [0, 0, 0, 0], combatIcon, territoryIndex: ti, ownerId: this.territories[ti]?.ownerId ?? '',
+      this.entries.push({ sector: s, x: pos.x, y: pos.y, hex, counts: [0, 0, 0, 0], combat: false, labelAlpha: 1, territoryIndex: ti, ownerId: this.territories[ti]?.ownerId ?? '',
         weight: 0, nebulaLift: Math.min(0.5, sectorNebulaPeak(s.key) * 0.35), stroke: STROKE_LOCKED, cutL: [], cutR: [] });
     }
     this.buildTerritoryOutlines();
@@ -876,6 +674,7 @@ export class GalaxyMapLayer extends Container {
   private rebuildTerritoryGrouping(): void {
     const savedCounts = new Map<string, number[]>();
     for (const e of this.entries) savedCounts.set(e.sector.key, e.counts);
+    this.detail.releaseAll(); // pooled names/badges live in the containers below
     for (const c of this.territoryContainers) c.destroy({ children: true });
     this.territoryContainers.length = 0;
     this.territoryOutlines.length = 0;
@@ -892,7 +691,6 @@ export class GalaxyMapLayer extends Container {
       const saved = savedCounts.get(e.sector.key);
       if (!saved) continue;
       for (let i = 0; i < e.counts.length; i++) e.counts[i] = saved[i] ?? 0;
-      this.layoutCountBadges(e);
     }
   }
 
@@ -954,7 +752,7 @@ export class GalaxyMapLayer extends Container {
   private repaint(): void {
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i]!;
-      const { sector, hex, label } = entry;
+      const { sector, hex } = entry;
       const highlighted = sector.key === this.currentSectorKey;
       const selectable = this.isSelectable(sector);
       // Living Galaxy Phase 6 — the hovered hex gets a lighter tint + ring.
@@ -974,9 +772,9 @@ export class GalaxyMapLayer extends Container {
       entry.stroke = highlighted ? STROKE_HIGHLIGHT : hovered ? STROKE_HOVER
         : warpable ? STROKE_WARPABLE : selectable ? STROKE_SELECTABLE : STROKE_LOCKED;
       this.paintHex(i);
-      hex.eventMode = this.mode === 'overlay' && selectable ? 'static' : 'none';
       hex.cursor = selectable ? 'pointer' : 'default';
-      label.alpha = highlighted ? 0.95 : selectable ? 0.85 : 0.5;
+      entry.labelAlpha = highlighted ? 0.95 : selectable ? 0.85 : 0.5;
+      this.detail.refresh(i, entry);
     }
   }
 
@@ -1010,7 +808,8 @@ export class GalaxyMapLayer extends Container {
 
   private readonly tick = (): void => {
     if (!this.visible) return;
-    if (this.mode === 'selector') this.panZoomCamera.tick(Ticker.shared.deltaMS);
+    this.panZoomCamera.tick(Ticker.shared.deltaMS);
+    clampPanInto(this.clusterRoot, this.mapBounds, this.screenW, this.screenH); // map never leaves the screen
 
     // Equinox Phase 9 (item 3) — redraw the zoom-aware starfield against the live
     // clusterRoot transform (full-page mode only; no-op otherwise).
@@ -1021,6 +820,9 @@ export class GalaxyMapLayer extends Container {
     // toward HOVER_SHRINK_SCALE; every other eases back to 1.0. Lerping ALL of them
     // each frame IS the smooth incoming/outgoing transition.
     this.focus.tick(Ticker.shared.deltaMS);
+    // Names/badges: re-bound only when the zoom tier or visible range changes.
+    this.detail.update(this.entries, this.territoryContainers, this.clusterRoot.x, this.clusterRoot.y,
+      this.clusterRoot.scale.x, this.screenW, this.screenH);
     // No shrink in focus: the veil and lit edges are drawn at the unshrunk hexes.
     const active = this.focus.key !== null ? -1 : this.hoveredTerritory >= 0 ? this.hoveredTerritory : this.currentTerritoryIndex();
     const territoryCount = this.territoryContainers.length;

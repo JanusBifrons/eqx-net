@@ -21,6 +21,7 @@ export const FIRE_HOLD_REASONS = [
   'friendly_in_line',
   'reloading',
   'no_energy',
+  'charging',
 ] as const;
 
 export type FireHoldReason = (typeof FIRE_HOLD_REASONS)[number];
@@ -36,6 +37,9 @@ export const FIRE_HOLD = {
   friendlyInLine: 6,
   reloading: 7,
   noEnergy: 8,
+  /** A charge weapon is winding up (or holds a full charge): it fires by
+   *  itself when the charge completes and its mount bears. */
+  charging: 9,
 } as const;
 
 export type FireHoldCode = (typeof FIRE_HOLD)[keyof typeof FIRE_HOLD];

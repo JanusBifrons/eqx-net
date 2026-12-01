@@ -95,6 +95,11 @@ export function newLock(target: string, hostile: boolean, track: LockTrack = LOC
 /**
  * Advance one lock by `dt` seconds. `lockSecs` is the current lock time
  * (Infinity = can't lock right now), `failsafeSecs` the failsafe duration.
+ * `trackable` (sensors S3a, #19): the locker's side SEES or sees FADING the
+ * target (`canLockState`, shared-types/sensors/lockGate.ts); true when the
+ * room's sensors switch is off. An unfinished lock on an untrackable (GONE)
+ * target fails at once; a LOCKED one is itself a sensor (it keeps its target
+ * on the side's picture) and breaks only on the rules above.
  * Returns what happened this step.
  */
 export function stepLock(
@@ -104,10 +109,12 @@ export function stepLock(
   failsafeSecs: number,
   lostGrace: number,
   decayMul = 1.5,
+  trackable = true,
 ): LockEvent {
   // Released before it finished: drain back to 0 (`decayMul`× the build
   // rate), then drop. A failsafe drained to 0 did no harm.
   e.secsLeft = Infinity;
+  if (!trackable && e.stage !== 'locked') return 'dropped';
   if (e.track === LOCK_TRACK.released && e.stage !== 'locked') {
     const secs = e.stage === 'failsafe' ? failsafeSecs : lockSecs;
     const rate = Number.isFinite(secs) ? decayMul / Math.max(1e-6, secs) : 2;
