@@ -28,6 +28,7 @@
 
 import { npcFactionDef } from '../../../shared-types/factions.js';
 import { isSpriteInView } from '../spriteUpdateDecisions.js';
+import { fogHidesSwarm } from '../../sensors/sensorFogView.js';
 import type { Container, Graphics } from 'pixi.js';
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { getShipKind, type WeaponMount } from '../../../shared-types/shipKinds';
@@ -355,7 +356,8 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
     sprite.y = -lerped.y;
     // A3 — don't draw structures that are off screen (static, so the bounding
     // radius is a safe margin; mount barrels are children and hide with it).
-    if (entry.kind === 2) sprite.visible = isSpriteInView(sprite.x, sprite.y, cullRadiusForStructure(entry.shipKind, entry.radius), ctx.viewBounds);
+    if (entry.kind === 2) sprite.visible = isSpriteInView(sprite.x, sprite.y, cullRadiusForStructure(entry.shipKind, entry.radius), ctx.viewBounds)
+      && !fogHidesSwarm(mirror, entityId, entry); // sensors S8: unseen enemy (memory draws it)
     // W2a — an NPC on its warp run is out of the world: hidden (WarpFx draws
     // the departure from its spool pose), like a remote pilot's ship.
     else if (entry.kind === 1) sprite.visible = entry.warp !== 2;

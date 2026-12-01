@@ -5,7 +5,9 @@
  *
  * Fogged = an enemy MOVER (another side's ship, sub-cap or swarm drone) that
  * is not a capital ship (owner pick: capitals stay visible until M5). Own and
- * allied entities, structures, projectiles and FX are never fogged. With the
+ * allied entities, projectiles and FX are never fogged. Another side's
+ * structures are fogged from client memory instead (S8, `fogOfStructure`:
+ * remembered = drawn stale, never seen = hidden). With the
  * room's sensors switch off everything draws LIVE (pixel-identical).
  */
 import { codeAgeSec, codeState } from './sensorWire.js';
@@ -23,6 +25,9 @@ export type FogDraw = typeof FOG_LIVE | typeof FOG_GHOST | typeof FOG_HIDDEN;
 export const GHOST_RING_MAX = 4000;
 /** A ghost pip's alpha at the moment it starts fading. */
 export const GHOST_ALPHA_START = 0.8;
+/** S8: a remembered (stale) enemy structure's alpha while it is unseen. It
+ *  does not fade: the memory holds until the side sees the spot again. */
+export const STALE_STRUCTURE_ALPHA = 0.45;
 
 /**
  * How to draw an entity whose last received code is `code` (undefined = not

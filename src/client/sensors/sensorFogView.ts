@@ -3,7 +3,8 @@
  * (`@shared-types/sensors/sensorFog`). The world (`FarZoomIcons`, which runs
  * right after the ship and swarm sprite passes), the labels, the edge radar
  * (`HaloRadar`) and the Contacts list (`contactRows.ts`) all ask here, so the
- * rule lives once. Guide: docs/architecture/sensors.md "S2 client fog".
+ * rule lives once. Guide: docs/architecture/sensors.md "S2 client fog";
+ * S8 adds other sides' structures (`fogOfStructure`, drawn from memory).
  *
  * Mirror-only and allocation-free per call (#14): one Map read per entity,
  * results in a caller-owned `FogLook`. Reads only plain fields of the table
@@ -14,11 +15,13 @@ import type { RenderMirror, ShipRenderState, SwarmRenderState } from '@core/cont
 import { isCapitalKindId } from '@core/combat/capitalHits';
 import { getShipKind } from '@shared-types/shipKinds';
 import {
-  FOG_GHOST, FOG_LIVE, ghostAlpha, ghostRingRadius, sensorFogDraw, type FogDraw,
+  FOG_GHOST, FOG_HIDDEN, FOG_LIVE, STALE_STRUCTURE_ALPHA, ghostAlpha, ghostRingRadius, sensorFogDraw, type FogDraw,
 } from '@shared-types/sensors/sensorFog';
 import { SensorGhosts, writeSensorGhost, type SensorGhost } from '@shared-types/sensors/sensorGhosts';
 import { codeAgeSec, isFadingCode, type SensorContactTable } from '@shared-types/sensors/sensorWire';
+import { parseOwner } from '@shared-types/relations';
 import { isOwnedByMe } from '../render/shipOwnership';
+import { rememberStructures } from './structureMemoryUpdate';
 
 /** Caller-owned result: how to draw, and for a ghost where and how faint. */
 export interface FogLook {
@@ -53,8 +56,36 @@ function fillGhost(
   out.alpha = ghostAlpha(age);
 }
 
-/** A swarm entity: only NPC ships (kind 1) are ever fogged. */
+/** Sensors S8: is structure `id` on the local player's side (its owner's
+ *  side, `parseOwner(owner).faction`, as the server's picture counts it)?
+ *  No row yet, or no local player: not ours. */
+export function structureOnMySide(mirror: RenderMirror, id: number): boolean {
+  const local = mirror.localPlayerId;
+  const owner = mirror.structures?.get(id)?.owner;
+  return local !== null && owner !== undefined && (owner === local || parseOwner(owner).faction === parseOwner(local).faction);
+}
+
+/**
+ * Sensors S8: a structure (live, or only remembered) by swarm entityId.
+ * Yours, and anything your side SEES now, draw LIVE. Another side's that you
+ * do not see draws as its remembered snapshot (GHOST: `out` holds the frozen
+ * pose, alpha `STALE_STRUCTURE_ALPHA`, no ring); one never seen is HIDDEN.
+ */
+export function fogOfStructure(mirror: RenderMirror, id: number, out: FogLook): FogDraw {
+  out.draw = FOG_LIVE;
+  const t = mirror.sensors === true ? mirror.sensorContacts : undefined;
+  if (t === undefined || t.swarm.get(id) === 0 || structureOnMySide(mirror, id)) return FOG_LIVE;
+  const m = t.memory.structures.get(id);
+  if (m === undefined) { out.draw = FOG_HIDDEN; return FOG_HIDDEN; }
+  out.x = m.x; out.y = m.y; out.angle = m.angle; out.ring = 0; out.alpha = STALE_STRUCTURE_ALPHA;
+  out.draw = FOG_GHOST;
+  return FOG_GHOST;
+}
+
+/** A swarm entity: NPC ships (kind 1) fade (S2), structures (kind 2) are
+ *  remembered (S8); nothing else is ever fogged. */
 export function fogOfSwarm(mirror: RenderMirror, id: number, e: SwarmRenderState, out: FogLook): FogDraw {
+  if (e.kind === 2) return fogOfStructure(mirror, id, out);
   out.draw = FOG_LIVE;
   const t = mirror.sensors === true && e.kind === 1 ? mirror.sensorContacts : undefined;
   if (t === undefined) return FOG_LIVE;
@@ -88,9 +119,10 @@ export function fogHidesShip(mirror: RenderMirror, key: string, s: ShipRenderSta
   return mirror.sensors === true && fogOfShip(mirror, key, s, _hide) !== FOG_LIVE;
 }
 
-/** As `fogHidesShip`, for a swarm entity (only NPC ships are ever fogged). */
+/** As `fogHidesShip`, for a swarm entity (NPC ships, and structures: a
+ *  remembered one counts, since what draws is its stale snapshot, not it). */
 export function fogHidesSwarm(mirror: RenderMirror, id: number, e: SwarmRenderState): boolean {
-  return mirror.sensors === true && e.kind === 1 && fogOfSwarm(mirror, id, e, _hide) !== FOG_LIVE;
+  return mirror.sensors === true && (e.kind === 1 || e.kind === 2) && fogOfSwarm(mirror, id, e, _hide) !== FOG_LIVE;
 }
 
 /** As `fogHidesShip` / `fogHidesSwarm`, by pick id (a `mirror.ships` key or
@@ -206,4 +238,5 @@ export function freezeSensorGhosts(mirror: RenderMirror): void {
   t.swarm.forEach(recordSwarm);
   t.ships.forEach(recordShip);
   _m = null; _t = null; _g = null; _l = null;
+  rememberStructures(mirror); // S8: the same once-a-list cadence
 }

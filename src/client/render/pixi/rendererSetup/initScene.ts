@@ -306,6 +306,7 @@ export function buildSceneLayers(deps: SceneLayerDeps): SceneLayers {
   }
 
   deps.camera.addChild(deps.cutField.container); // cut-field rocks: under everything that moves
+  deps.camera.addChild(deps.farIcons.structureGhosts.container); // sensors S8: stale enemy structures, under ships
   const shipContainer = new Container();
   deps.camera.addChild(shipContainer);
   deps.placementGhostCtx.camera = deps.camera; deps.placementGhostCtx.shipContainer = shipContainer;
