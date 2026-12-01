@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  hexBounds, fitScale, scaleForHexesAcross, zoomLimits, clampZoom, initialView, clampPanInto,
+  hexBounds, fitScale, scaleForHexesAcross, zoomLimits, clampZoom, initialView, clampPanInto, PAN_EDGE_MARGIN,
   OPEN_HEXES_ACROSS, MAX_ZOOM_HEXES_ACROSS,
 } from './galaxyMapView.js';
 import { detailTier, pxPerHex, NAME_MIN_PX, TIER_NAMES } from './galaxyMapLod.js';
@@ -95,21 +95,35 @@ describe('galaxyMapView', () => {
     }
   });
 
-  it('fully zoomed out, an off-origin map is centred on its bounds (not the origin or the current sector)', () => {
+  it('fully zoomed out, an off-origin map dragged off the edge is pulled back fully on screen', () => {
     const [w, h] = [863, 360];
     // A strip of 12 map copies to the right of the origin, like EQX_GALAXY_SECTORS=x12.
     const b = { minX: -200, minY: -300, maxX: 23_000, maxY: 1500 };
     const fit = fitScale(b, w, h, 0.85);
-    // The camera as a wheel zoom-out leaves it: the current sector (0,0) at screen centre.
-    const t = { x: w / 2, y: h / 2, scale: { x: fit } };
+    // The camera as a drag then wheel zoom-out can leave it: the map mostly off the right edge.
+    const t = { x: w * 0.9, y: h / 2, scale: { x: fit } };
     clampPanInto(t, b, w, h);
-    expect((w / 2 - t.x) / fit).toBeCloseTo((b.minX + b.maxX) / 2);
-    expect((h / 2 - t.y) / fit).toBeCloseTo((b.minY + b.maxY) / 2);
     // The whole map is on screen with a margin on every side.
     expect(t.x + b.minX * fit).toBeGreaterThan(0);
     expect(t.x + b.maxX * fit).toBeLessThan(w);
     expect(t.y + b.minY * fit).toBeGreaterThan(0);
     expect(t.y + b.maxY * fit).toBeLessThan(h);
+  });
+
+  it('a small map that fits the screen can still be dragged, but never off screen (CI 21-sector map)', () => {
+    // Regression: the old clamp pinned a map that fits to its middle, so the
+    // opening view of the 21-sector map ignored every drag (galaxy-map-pan-zoom e2e).
+    const [w, h] = [914, 411];
+    const b = { minX: -300, minY: -260, maxX: 300, maxY: 260 };
+    const s = 0.3; // the whole map (180×156 px) fits with room to spare
+    const t = { x: w / 2, y: h / 2, scale: { x: s } };
+    t.x -= 140; t.y -= 90; // the e2e drag
+    clampPanInto(t, b, w, h);
+    expect(Math.abs(t.x - (w / 2 - 140)) + Math.abs(t.y - (h / 2 - 90))).toBeLessThan(1e-9);
+    const far = { x: w / 2 - 5000, y: h / 2 + 5000, scale: { x: s } };
+    clampPanInto(far, b, w, h);
+    expect(far.x + b.minX * s).toBeGreaterThanOrEqual(w * PAN_EDGE_MARGIN - 1e-6);
+    expect(far.y + b.maxY * s).toBeLessThanOrEqual(h * (1 - PAN_EDGE_MARGIN) + 1e-6);
   });
 
   it('zoomed in, panning is free inside the map but the map never leaves the screen centre', () => {
