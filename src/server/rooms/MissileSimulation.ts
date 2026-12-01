@@ -4,7 +4,8 @@
  * pool of POOL_CAPACITY records with a free-list; zero per-tick allocation;
  * `spawn()` returns null on overflow (a soft cooldown reject for the caller).
  * Lock-at-launch via `pickTarget`; the locked id stays server-internal; a lost
- * lock re-acquires the nearest hostile. A missile has hit points
+ * lock re-acquires the nearest hostile (a cruise missile coasts instead:
+ * `core/combat/missileFlight.ts` holds its boost and life rules). A missile has hit points
  * (`interceptHp`): `damageMissile` shoots it down ('intercepted': a pop, no
  * damage); `forEachMissileNear` is the point-defence target query.
  * `MISSILE_FIRED` / `MISSILE_DETONATED` are local bus events; clients get
@@ -24,6 +25,9 @@ import { wreckSweepHit } from '../../core/destruction/wreckHits.js';
 import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 import { wrapPi } from '../../core/ai/WeaponMountController.js';
 import { DEFAULT_MISSILE_INTERCEPT_HP, type MissileWeaponDef } from '../../core/combat/WeaponCatalogue.js';
+import {
+  missileLifeAtLaunch, missileLifeOnLostTarget, missileLifeRuns, missileLockReach, missileReacquires, missileSpeedAt,
+} from '../../core/combat/missileFlight.js';
 import type { ShipState } from './schema/SectorState.js';
 import type { ShipPhysicsState } from '../../core/physics/World.js';
 import type { Bus } from '../../core/events/Bus.js';
@@ -38,21 +42,16 @@ import { isTerrainLockKind } from '../../core/combat/lockState.js';
 import { pilotLockKind, PILOT_LOCK_NO_SCAN } from './missilePilotLock.js';
 import { isFlatDeckKind } from '../../shared-types/structureKinds.js';
 
-/** Maximum simultaneous in-flight missiles per sector. 256 = ~4× the
- *  steady-state ceiling under saturation (8 frigates × 3 mounts ×
- *  cooldown-rate ~= 27 missiles/sec, lifetime 6 s → ~160 peak; 256 is
- *  cheap insurance). On overflow `spawn()` returns false; the caller
- *  treats it as a soft reject. */
+/** Maximum simultaneous in-flight missiles per sector (~4x the saturated
+ *  steady state, ~160). On overflow `spawn()` returns null (a soft reject). */
 const POOL_CAPACITY = 256;
 
 const DT_SEC = 1 / 60;
 /** A hard stall moves a missile at most this many ticks in one update. */
 const MISSILE_MAX_CATCH_UP_TICKS = 30;
 
-/** Re-acquisition cadence for an unlocked missile (playtest 2026-06-10 Issue
- *  10). ~6 Hz at 60 Hz tick — responsive enough to chase a freshly-appeared
- *  hostile within a few hundred ms, cheap enough that the candidate scan isn't
- *  paid every tick for every dumb-flying missile. */
+/** Re-acquisition cadence for an unlocked missile: ~6 Hz, so the candidate
+ *  scan isn't paid every tick for every dumb-flying missile. */
 const MISSILE_REACQUIRE_INTERVAL_TICKS = 10;
 
 /** Owner-skip predicate for splash query: missiles by default do not damage
@@ -91,8 +90,10 @@ export interface MissileRecord {
   /** Whether the locked target is a ship (playerId) or swarm entity
    *  (`swarm-...` id). Determines the pose-lookup path. */
   lockedKind: SplashKind | null;
-  /** Ticks remaining before lifetime detonation. Decrements each tick. */
+  /** Ticks remaining before lifetime detonation; decrements while `missileLifeRuns`. */
   ticksRemaining: number;
+  /** Ticks flown since launch (the boost ramp, `missileSpeedAt`). */
+  ageTicks: number;
   /** The worker tick this missile last stepped at (`advance` steps it once
    *  per elapsed worker tick; MISSILE_MAX_CATCH_UP_TICKS). */
   lastTick: number;
@@ -238,7 +239,7 @@ export class MissileSimulation {
       x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0,
       lockedTargetId: null,
       lockedKind: null,
-      ticksRemaining: 0,
+      ticksRemaining: 0, ageTicks: 0,
       lastTick: -1,
       isHostile: null, targetKey: '',
       alive: false,
@@ -308,8 +309,9 @@ export class MissileSimulation {
     const len = Math.hypot(dirX, dirY);
     const ndx = len > 1e-6 ? dirX / len : 0;
     const ndy = len > 1e-6 ? dirY / len : 1;
-    rec.vx = ndx * weaponDef.speed;
-    rec.vy = ndy * weaponDef.speed;
+    const speed0 = missileSpeedAt(weaponDef, 0); // `launchSpeed` for a boosted missile
+    rec.vx = ndx * speed0;
+    rec.vy = ndy * speed0;
     // Pixi-up: angle 0 → forward (-y). dir=(-sin θ, cos θ) ⇒ θ = atan2(-dx, dy).
     rec.angle = Math.atan2(-ndx, ndy);
     rec.angvel = 0; // fresh missile hasn't turned yet
@@ -320,7 +322,8 @@ export class MissileSimulation {
     const lockResult = pilotKind !== null ? PILOT_LOCK_NO_SCAN : this.lockOnTarget(spawnX, spawnY, ownerId, isHostile, weaponDef);
     rec.lockedTargetId = pilotKind !== null ? lockTargetId : lockResult.lock?.id ?? null;
     rec.lockedKind = pilotKind ?? lockResult.lock?.kind ?? null;
-    rec.ticksRemaining = weaponDef.lifetimeTicks;
+    rec.ticksRemaining = missileLifeAtLaunch(weaponDef, rec.lockedTargetId !== null);
+    rec.ageTicks = 0;
     rec.isHostile = isHostile; // for mid-flight re-acquisition (Issue 10)
     rec.alive = true;
 
@@ -421,10 +424,11 @@ export class MissileSimulation {
           missileId: m.id,
           previousTargetId: m.lockedTargetId,
           previousKind: m.lockedKind,
-          ageTicks: def.lifetimeTicks - m.ticksRemaining,
+          ageTicks: m.ageTicks,
         });
         m.lockedTargetId = null;
         m.lockedKind = null;
+        m.ticksRemaining = missileLifeOnLostTarget(def, m.ticksRemaining);
       }
     }
 
@@ -435,7 +439,7 @@ export class MissileSimulation {
     // target = pure nearest, no sticky/health bias) from the missile's
     // CURRENT position, throttled to every MISSILE_REACQUIRE_INTERVAL_TICKS
     // so the per-missile candidate scan isn't paid every tick.
-    if (target === null && m.isHostile !== null) {
+    if (target === null && m.isHostile !== null && missileReacquires(def)) {
       const ageTicks = def.lifetimeTicks - m.ticksRemaining;
       if (ageTicks % MISSILE_REACQUIRE_INTERVAL_TICKS === 0) {
         const reacq = this.lockOnTarget(m.x, m.y, m.ownerId, m.isHostile, def);
@@ -470,15 +474,19 @@ export class MissileSimulation {
     // the homing CURVE between 20 Hz snapshots (WS-C #5) instead of
     // dead-reckoning a straight line. Computed from the actual applied step
     // (wrapped) — never the raw desired delta, so it matches the integration.
+    // Speed follows the boost ramp (`missileSpeedAt`, shared with the client).
     const angleBefore = m.angle;
+    const speed = missileSpeedAt(def, m.ageTicks);
     if (target !== null) {
       const desired = Math.atan2(-(target.x - m.x), (target.y - m.y));
       const delta = wrapPi(desired - m.angle);
       const maxStep = def.turnRate * DT_SEC;
       const step = Math.abs(delta) <= maxStep ? delta : (delta > 0 ? maxStep : -maxStep);
       m.angle = wrapPi(m.angle + step);
-      m.vx = -Math.sin(m.angle) * def.speed;
-      m.vy = Math.cos(m.angle) * def.speed;
+    }
+    if (target !== null || speed !== def.speed || m.ageTicks === def.boostTicks) {
+      m.vx = -Math.sin(m.angle) * speed;
+      m.vy = Math.cos(m.angle) * speed;
     }
     m.angvel = wrapPi(m.angle - angleBefore) / DT_SEC;
 
@@ -506,17 +514,11 @@ export class MissileSimulation {
     m.x += stepX;
     m.y += stepY;
 
-    // 6. Lifetime decrement / expiry. Impact-only DAMAGE is preserved (smoke
-    // handoff 2026-06-06, Issue 2): a missile that never lands a direct hit
-    // deals NO splash damage — `detonate()` skips its splash loops on
-    // cause==='lifetime'. But it MUST still DETONATE with a `missile_detonated`
-    // broadcast (WS-C #14): the old silent `releaseAtPos` left the client
-    // extrapolation to cap-then-FREEZE while the stale lifePct fade played over
-    // the frozen sprite (the "missile stops, then fades" report). Detonating
-    // (null primary, no splash) fires the broadcast so the client
-    // removeMissile()s immediately and plays the explosion VFX instead of a
-    // frozen ghost. The TTL still caps a never-hitting missile.
-    m.ticksRemaining -= 1;
+    // 6. Lifetime (paused while a `lostTargetTicks` missile has its target).
+    // Expiry deals NO damage but still DETONATES with a `missile_detonated`
+    // broadcast, so the client removes it at once (WS-C #14; history in the guide).
+    m.ageTicks += 1;
+    if (missileLifeRuns(def, target !== null)) m.ticksRemaining -= 1;
     if (m.ticksRemaining <= 0) {
       this.deps.serverLogEvent?.('missile_expired', {
         missileId: m.id,
@@ -647,8 +649,8 @@ export class MissileSimulation {
     }
     let hostileCount = 0;
     for (const c of candidates) if (isHostile(c.id)) hostileCount++;
-    // Range gate: missiles never lock past their full-life travel distance.
-    const maxLockDistance = (def.speed * def.lifetimeTicks) / 60;
+    // Range gate: full-life travel, or the sector span for an unlimited missile.
+    const maxLockDistance = missileLockReach(def);
     const picked = pickTarget(spawnX, spawnY, candidates, null, isHostile, {
       maxDistance: maxLockDistance,
     });
@@ -813,17 +815,14 @@ export class MissileSimulation {
     const r2 = def.splashRadius * def.splashRadius;
     const ownerSkip = def.splashExcludeOwner ? m.ownerId : null;
 
-    // Diag — fires BEFORE the splash loop so a panicked diagnostician
-    // gets the cause + locked-vs-primary delta even if splash itself
-    // throws. `ageTicks` = lifetimeTicks - ticksRemaining at the moment
-    // of detonate (matches `advance()`'s tick accounting).
+    // Diag — BEFORE the splash loop, so it logs even if splash throws.
     this.deps.serverLogEvent?.('missile_detonated', {
       missileId: m.id,
       cause,
       x: dx,
       y: dy,
       ownerId: m.ownerId,
-      ageTicks: def.lifetimeTicks - m.ticksRemaining,
+      ageTicks: m.ageTicks,
       primaryId,
       primaryKind,
       lockedTargetId: m.lockedTargetId,

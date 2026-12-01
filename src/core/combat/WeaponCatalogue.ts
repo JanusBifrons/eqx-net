@@ -2,6 +2,7 @@ import { combatDistanceScale } from '../../shared-types/shipScale/tuning.js';
 import { projectileEngageReach } from '../../shared-types/combat/navalGuns.js';
 import { CAPITAL_TURRET_DEFS } from './capitalTurretDefs.js';
 import { TRACTOR_DEF, type TractorSpec } from './tractorSpec.js';
+import { SECTOR_SPAN_REACH } from '../../shared-types/sectorBounds.js';
 import type { MissileWeaponId } from '../../shared-types/messages/missileMessages.js';
 export type WeaponMode = 'hitscan' | 'projectile' | 'missile';
 export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'charge-laser' | 'autocannon'
@@ -17,7 +18,9 @@ export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'char
   // Mining laser (plan partitioned-chasing-lark PR 7): a salvage beam.
   | 'mining_laser' | 'tractor' // tractor: salvage PR 11, a force, no damage
   // Point defence (plan ordnance 1b): shoots missiles in flight, nothing else.
-  | 'pdc';
+  | 'pdc'
+  // Cruise missile (plan ordnance cruise 1): boosts, then coasts; no range limit.
+  | 'cruise-missile';
 
 interface WeaponDefBase {
   id: WeaponId;
@@ -189,6 +192,21 @@ export interface MissileWeaponDef extends WeaponDefBase {
    *  detonations to feel meaningful (dodgeable but not useless). Set to 0 to
    *  disable proximity-fusing (direct-hit-only behaviour). */
   proximityFuseRadius: number;
+  /** Boost (plan ordnance cruise 1): speed at launch (u/s). With `boostTicks`
+   *  the missile climbs LINEARLY from this to `speed` (its cruise speed), then
+   *  holds it: no drag in space (`missileSpeedAt`). Absent = `speed` from launch. */
+  launchSpeed?: number;
+  /** Ticks from launch to cruise `speed` (needs `launchSpeed`). */
+  boostTicks?: number;
+  /** "As long as it can lock, you can fire": `weaponAutoFireRange` is the
+   *  finite `SECTOR_SPAN_REACH` (never Infinity), and so is the launch lock range. */
+  unlimitedReach?: boolean;
+  /** Lost-target clear-up: while the missile has its target it has NO time
+   *  limit; once the target is gone (dead or out of the sim) it coasts straight
+   *  and is cleared after this many ticks. A missile with this set never
+   *  re-acquires (no per-missile sector scan). Absent = `lifetimeTicks` from
+   *  launch plus re-acquire (the heat-seeker). */
+  lostTargetTicks?: number;
 }
 
 /** A missile's hit points when its def sets no `interceptHp`. */
@@ -383,6 +401,40 @@ const HEAT_SEEKER_DEF: MissileWeaponDef = {
 };
 
 /**
+ * Cruise missile (plan ordnance cruise 1, owner-approved): leaves the tube at
+ * 150 u/s, boosts to 900 u/s over 3 s, then cruises with no drag to its target
+ * anywhere in the sector. ABSOLUTE (not `profiled`): its reach is the sector,
+ * not a ship-scale distance. Lost target: coasts and is cleared after 30 s.
+ * No ship mounts it yet.
+ */
+const CRUISE_MISSILE_DEF: MissileWeaponDef = {
+  id: 'cruise-missile',
+  displayName: 'Cruise Missile',
+  mode: 'missile',
+  damage: 300, // 2x heat-seeker
+  cooldownTicks: 180, // 2x heat-seeker
+  energyCost: 60, // as heat-seeker
+  speed: 900, // cruise speed
+  launchSpeed: 150,
+  boostTicks: 180,
+  radius: 4,
+  // = lostTargetTicks, so the snapshot's lifePct reads 1 while it has its
+  // target and runs down over the lost-target coast.
+  lifetimeTicks: 1800,
+  lostTargetTicks: 1800,
+  unlimitedReach: true,
+  // A third of the heat-seeker's 1.5 rad/s: a wide, gentle turn.
+  turnRate: 0.5,
+  splashRadius: 60,
+  splashFalloffMin: 10,
+  splashImpulse: 30,
+  directImpulseBonus: 20,
+  splashExcludeOwner: true,
+  proximityFuseRadius: 0,
+  interceptHp: 3,
+};
+
+/**
  * Living World P3 — the robot NEXUS's weapon: a slow, fat, hard-hitting orb.
  * Easy to see coming and dodge (speed 700, radius 10) but punishing to tank
  * (45 per hit). NPC-only — not in the player mount/fire schemas. Range ≈
@@ -453,9 +505,11 @@ export const WEAPONS: ReadonlyMap<WeaponId, WeaponDef> = new Map<WeaponId, Weapo
   ['tractor', TRACTOR_DEF],
   ['aa_bolt', AA_BOLT_DEF],
   ['pdc', PDC_DEF],
+  // Absolute reach (no ship-scale factor); splash follows the profile like the heat-seeker's.
+  ['cruise-missile', scaleWeaponDef(CRUISE_MISSILE_DEF, 1, COMBAT.splash)],
 ]);
 
-export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc'] as const;
+export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc', 'cruise-missile'] as const;
 
 export const DEFAULT_WEAPON: WeaponId = 'hitscan';
 
@@ -490,7 +544,8 @@ export function isMiningTool(id: WeaponId | undefined): boolean {
  *   - missile:    `speed * lifetimeTicks / 60` × 0.5 — homing missiles can
  *     reach much farther, but auto-firing them at full lifetime range wastes a
  *     scarce, expensive salvo on shots likely to be dodged/expire; cap engage
- *     range to half the theoretical reach.
+ *     range to half the theoretical reach. An `unlimitedReach` missile (the
+ *     cruise missile) gets the finite `SECTOR_SPAN_REACH` instead.
  *
  * Pure + allocation-free (scalar in/out) — safe to call in the fire-decision
  * hot path. The exhaustive `never` default makes a future weapon mode a
@@ -503,6 +558,7 @@ export function weaponAutoFireRange(def: WeaponDef): number {
     case 'projectile':
       return projectileEngageReach(def.speed, def.maxTicks);
     case 'missile':
+      if (def.unlimitedReach === true) return SECTOR_SPAN_REACH;
       return ((def.speed * def.lifetimeTicks) / 60) * 0.5;
     default: {
       const _exhaustive: never = def;

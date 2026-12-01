@@ -57,6 +57,8 @@ import {
 } from '../net/displayDelayHold.js';
 // The stamped-hold deadline shared with held hits (off-pilot event timing).
 import { STAMPED_HOLD_MARGIN_MS, matchedHoldMs } from '../net/navalHitHold.js';
+import { getWeapon, type MissileWeaponDef } from '../../core/combat/WeaponCatalogue.js';
+import { ANGVEL_EPS, curveDeadReckon } from './missileCurve.js';
 import { clearWallHits, holdWallHit, pushWallHit, releaseWallHits } from './missileWallHits.js';
 
 /**
@@ -432,47 +434,6 @@ function shortestArc(target: number, source: number): number {
   return d;
 }
 
-/** Reused scratch for the curve dead-reckon result (alloc-free per call — the
- *  one-pose-per-frame call shape, mutated in place then read by the caller). */
-const _curveOut = { x: 0, y: 0, angle: 0 };
-
-/**
- * Dead-reckon a missile pose forward by `dtSec` from an authoritative ring
- * sample, following the HOMING CURVE (WS-C #5). Missiles steer, so a straight
- * `pos += v·dt` flies off the server's arc and snaps on the next snapshot.
- * Here we integrate `angle += angvel·dt` and recompute position from the curved
- * heading:
- *
- *   - `angvel ≈ 0`  → linear: `pos += v·dt` (the legacy straight path).
- *   - `angvel ≠ 0`  → exact constant-turn circular arc closed form
- *     `pos += (s/ω)·(dir(angle+ω·dt) − dir(angle))`, where `s` is the speed
- *     |v| and `dir(θ) = (−sinθ, cosθ)` (Pixi-up, matching MissileSimulation).
- *
- * Writes the result into the shared `_curveOut` scratch and returns it. Used for
- * BOTH extrapolation past the newest sample AND interpolation forward from the
- * older bracket sample (the constant-turn arc reconstructs the inter-snapshot
- * path the server integrated, within sub-unit Euler error).
- */
-const ANGVEL_EPS = 1e-4; // below this, treat as straight (avoid s/ω blow-up)
-function curveDeadReckon(
-  x: number, y: number, vx: number, vy: number, angle: number, angvel: number, dtSec: number,
-): { x: number; y: number; angle: number } {
-  const newAngle = angle + angvel * dtSec;
-  if (Math.abs(angvel) < ANGVEL_EPS) {
-    _curveOut.x = x + vx * dtSec;
-    _curveOut.y = y + vy * dtSec;
-    _curveOut.angle = newAngle;
-    return _curveOut;
-  }
-  const speed = Math.hypot(vx, vy);
-  const r = speed / angvel; // signed turn radius factor
-  // dir(θ) = (−sinθ, cosθ). ∫ over [angle, newAngle] gives the arc displacement.
-  _curveOut.x = x + r * (Math.cos(newAngle) - Math.cos(angle));
-  _curveOut.y = y + r * (Math.sin(newAngle) - Math.sin(angle));
-  _curveOut.angle = newAngle;
-  return _curveOut;
-}
-
 /**
  * Resolve a missile's display pose at `nowMs` by interpolating buffered
  * authoritative poses at `nowMs − display delay` (the shared drone delay, S5-4). Returns null when
@@ -485,6 +446,7 @@ export function resolveMissileDisplayPose(
 ): { x: number; y: number; angle: number; lifePct: number } | null {
   const m = mirror.missiles?.get(missileId);
   if (!m) return null;
+  const spec = getWeapon(m.weaponId) as MissileWeaponDef;
 
   // Gather populated ring entries in arrivalMs-ascending order (insertion sort
   // during fill — zero alloc, beats Array.sort for n ≤ depth).
@@ -533,7 +495,7 @@ export function resolveMissileDisplayPose(
     // delay is at most the hold bound, `swarmHoldBoundWallMs`, there).
     if (rawDtMs < -swarmHoldBoundWallMs(speed)) return null;
     const dtMs = Math.max(-delayMs, Math.min(capWallMs, rawDtMs));
-    const c = curveDeadReckon(oldest.x, oldest.y, oldest.vx, oldest.vy, oldest.angle, oldest.angvel, dtMs * speed / 1000);
+    const c = curveDeadReckon(oldest.x, oldest.y, oldest.vx, oldest.vy, oldest.angle, oldest.angvel, dtMs * speed / 1000, spec);
     return { x: c.x, y: c.y, angle: c.angle, lifePct: m.lifePct };
   }
 
@@ -544,7 +506,7 @@ export function resolveMissileDisplayPose(
   if (targetMs >= newest.arrivalMs) {
     const overshootMs = Math.min(capWallMs, targetMs - newest.arrivalMs);
     const dt = overshootMs * speed / 1000;
-    const c = curveDeadReckon(newest.x, newest.y, newest.vx, newest.vy, newest.angle, newest.angvel, dt);
+    const c = curveDeadReckon(newest.x, newest.y, newest.vx, newest.vy, newest.angle, newest.angvel, dt, spec);
     return { x: c.x, y: c.y, angle: c.angle, lifePct: m.lifePct };
   }
 
@@ -591,6 +553,6 @@ export function resolveMissileDisplayPose(
       lifePct: m.lifePct,
     };
   }
-  const c = curveDeadReckon(a.x, a.y, a.vx, a.vy, a.angle, a.angvel, dt);
+  const c = curveDeadReckon(a.x, a.y, a.vx, a.vy, a.angle, a.angvel, dt, spec);
   return { x: c.x, y: c.y, angle: c.angle, lifePct: m.lifePct };
 }
