@@ -284,7 +284,8 @@ export class LocalFireClient {
     // predicted-hit resolver still needs every mount's ray).
     // Naval shells are not predicted (no ghost, no instant hit): they reach
     // the client as shell_salvo events and fly for tens of seconds.
-    const spawnGhost = localFireSpawnsGhost(getWeapon(slotWeapon).mode) && localFirePredicts(slotWeapon);
+    const chargeStart = this.h.fc._fcChargeStart; // a charge begins: the shot comes later, from the server
+    const spawnGhost = !chargeStart && localFireSpawnsGhost(getWeapon(slotWeapon).mode) && localFirePredicts(slotWeapon);
     if (mounts.length === 0) {
       // Defensive fallback: no mounts → (projectile only) spawn the
       // legacy single ghost at ship centre. Should not happen for any
@@ -345,6 +346,8 @@ export class LocalFireClient {
       slotId: activeSlotId,
       dirAngle: state.angle,
     });
+    // Energy and reload are spent at the shot (the server's release pass), never at the charge start.
+    if (chargeStart) return;
 
     // Predict the slot's energy drain (weapons/energy/AI overhaul §3.2):
     // drain ONCE per trigger (not per mount), matching the server. The

@@ -12,6 +12,7 @@ import { isContactLockKind, isTerrainLockKind } from '@core/combat/lockState';
 import { LockLinePick } from '../lockLinePick';
 import { getShipKind } from '@shared-types/shipKinds';
 import { shipLockRange } from '@core/combat/mountReach';
+import { shipLockSighted, swarmLockSighted } from './sensorLockSight';
 
 export class LockLineClient {
   constructor(private readonly mirror: RenderMirror, private readonly roomOf: () => Room | null) {}
@@ -65,6 +66,7 @@ export class LockLineClient {
     const terrain = isTerrainLockKind(e.kind);
     if (!terrain && !isContactLockKind(e.kind)) return;
     if (e.kind === 2 && this.mirror.structures?.get(entityId)?.owner === this._lgLocalId) return;
+    if (!swarmLockSighted(this.mirror, entityId, e.kind)) return; // sensors S3a: GONE is not lockable (#19)
     this._lgPick.consider(this.swarmLockKey(entityId), e.x, e.y, e.radius ?? 20, terrain);
   };
 
@@ -73,7 +75,7 @@ export class LockLineClient {
    *  server's `resolveLockTarget` resolves for both, #15). Never a ship the
    *  local player owns (the ship they fly or their own fleet). Bound once. */
   private readonly _lgVisitShip = (s: ShipRenderState, key: string): void => {
-    if (isOwnedByMe(this.mirror, key, s)) return;
+    if (isOwnedByMe(this.mirror, key, s) || !shipLockSighted(this.mirror, key)) return; // sensors S3a (#19)
     this._lgPick.consider(this.shipLockKey(key), s.x, s.y, getShipKind(s.kind ?? null).radius, false);
   };
 

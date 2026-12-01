@@ -39,6 +39,7 @@ import {
 import type { MountVisualManager } from '../MountVisualManager';
 import { buildArtShipSprite, ownerLivery, shipArtSwap, shipHandleFor, updateArtShipLight, type ShipArtCtx } from '../art/shipArtSprites.js';
 import { decideShipSpriteAction, shipSpriteKind } from '../spriteUpdateDecisions.js';
+import { updateShipChargeTelegraph } from './shipChargeTelegraph.js';
 
 export interface ShipSpriteCtx {
   shipContainer: Container;
@@ -53,6 +54,9 @@ export interface ShipSpriteCtx {
   /** Persistent scratch — caller adds each visited ship key so the
    *  caller can drop sprites for ships absent from `mirror.ships`. */
   seenScratch: Set<string>;
+  /** This frame's game-time effect clock (`fxNow()`), written by the caller:
+   *  the charge telegraph runs on it (#20). */
+  fxNowMs?: number;
 }
 
 /** The ship kind each ship sprite was built for (dies with the sprite). The
@@ -114,6 +118,8 @@ export function updateShipSprites(mirror: RenderMirror, ctx: ShipSpriteCtx): voi
     if (shipMounts.length > 0) {
       ctx.mountVisuals.applyMountAngles(key, shipMounts, ship.mountAngles);
     }
+    // A railgun's charge-up (pilot or AI-flown hull): the NPC telegraph.
+    updateShipChargeTelegraph(sprite, key, kindId, ship, ctx.mountVisuals, ctx.fxNowMs ?? 0);
 
     sprite.x = ship.x;
     sprite.y = -ship.y;

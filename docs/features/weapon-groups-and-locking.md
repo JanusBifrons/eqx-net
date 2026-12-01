@@ -37,6 +37,13 @@ target in your guns' range. An AUTO group lets go of its own pick once it
 leaves firing range and finds a new one. A lock that can't progress (the
 target is too small or fast for the guns) shows CAN'T TRACK.
 
+**Your side must see it (sensors rooms).** Where sensors are on (the sandbox
+and battle rooms), you can only lock something your side sees now or saw a
+moment ago (SEEN or FADING in Contacts). A lock still building fails if the
+target is lost; a finished lock is a sensor of its own: it keeps the target
+seen for your whole side until it breaks. Rocks, pods and wreck pieces are
+always lockable. How it works: [sensors](../architecture/sensors.md#locks).
+
 There are two ways to lock:
 
 1. **The lock line (manual).** Drag your right thumb (touch) or hold the left

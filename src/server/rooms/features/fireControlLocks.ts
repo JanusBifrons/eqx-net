@@ -33,6 +33,7 @@ import { NpcLockSubsystem } from '../NpcLockSubsystem.js';
 import { tractorLineClear, type TractorLineHost } from '../tractorLineOfSight.js';
 import type { ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { ShipState } from '../schema/SectorState.js';
+import type { SensorSubsystem } from '../SensorSubsystem.js';
 import { FIRE_HOLD, type FireHoldCode } from '../../../shared-types/fireHold.js';
 
 /** Empty mount list for a kind with none (fire-range test; #14). */
@@ -50,6 +51,8 @@ export interface FireControlLocksHost {
   hostileActs: Pick<HostileActLedger, 'record'>;
   gameClock: Pick<GameClock, 'now'>;
   lingeringSlots: ReadonlyMap<string, number>;
+  /** Sensors S3a (#19): a player lock needs its side to see the target. */
+  sensors: Pick<SensorSubsystem, 'lockTrackable'>;
   lingeringPoseCache: ReadonlyMap<string, ShipPhysicsState>;
   shipPoseCache: ReadonlyMap<string, ShipPhysicsState>;
   capitalWrecks(): CapitalWreckSubsystem | null;
@@ -218,6 +221,7 @@ export class FireControlLocks {
       autoPick: (pid, reach, sx, sy, bears, anyTarget, size, prefer) => this.autoPickFor(pid, reach, sx, sy, bears, anyTarget, size, prefer),
       commitHostileAct: (pid, key) => this.commitLockHostileAct(pid, key),
       refreshHostility: (pid, key) => this.refreshLockHostility(pid, key),
+      trackable: (pid, key) => this.h.sensors.lockTrackable(pid, key), // sensors S3a: the player path only (S3b: the rest)
     });
   }
 

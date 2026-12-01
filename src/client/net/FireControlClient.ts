@@ -18,6 +18,7 @@ import { canAfford, resolveSlotEnergyCost } from '@core/combat/Energy';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { isOrdnanceOnlyWeapon } from '@core/combat/pointDefence';
 import { LockLineClient } from './fireControl/LockLineClient';
+import { keyLockSighted } from './fireControl/sensorLockSight';
 import { BlockedLineMirror, type LineRay } from '../combat/blockedLineMirror.js';
 import { getShipKind, type WeaponMount } from '@shared-types/shipKinds';
 import { rotateMountToward, wrapPi } from '@core/ai/WeaponMountController';
@@ -96,6 +97,8 @@ export class FireControlClient {
   private readonly _fcPose: FireTargetShape = newFireTargetShape();
   /** Slot to fire in `sendFire` / `localShipMounts` instead of the store's active slot. */
   _fireSlotOverride: string | null = null;
+  /** The send in flight only starts a charge (`fcFireMounts`): no ghost, no energy, no predicted hit. */
+  _fcChargeStart = false;
 
   /** Ask the server to lock `targetKey` with weapon group `groupId`. */
   requestLock(groupId: string, targetKey: string): void {
@@ -193,7 +196,7 @@ export class FireControlClient {
       const ship = this.mirror.ships.get(id);
       if (ship !== undefined && !isOwnedByMe(this.mirror, id, ship)) key = `p:${id}`;
     }
-    if (key === null) return false;
+    if (key === null || !keyLockSighted(this.mirror, key)) return false; // sensors S3a: GONE is not lockable (#19)
     this.requestLock(active, key);
     return true;
   }
@@ -552,17 +555,22 @@ export class FireControlClient {
       return bears;
     }
     const sendTick = this.inputTick;
+    let chargeStart = true; // every mount only begins its charge: nothing fires yet
     for (const id of salvo) {
-      this._fcMountLastMs.set(id, nowMs);
-      this._fcMountLastTick.set(id, sendTick);
+      // A charge weapon (the railgun) fires by itself when full: its reload runs from that shot.
+      const ct = getWeapon(this._fcMountDef.get(id)!.mount.weaponId).chargeTicks ?? 0;
+      if (ct <= 0) chargeStart = false;
+      this._fcMountLastMs.set(id, nowMs + (ct * 1000) / 60);
+      this._fcMountLastTick.set(id, sendTick + ct);
     }
-    this._fireSlotOverride = groupId;
+    this._fireSlotOverride = groupId; this._fcChargeStart = chargeStart;
     try {
       this.host.sendFire(sendTick);
     } finally {
-      this._fireSlotOverride = null;
+      this._fireSlotOverride = null; this._fcChargeStart = false;
       salvo.clear();
     }
+    if (chargeStart) return bears; // the server's release pass fires it (mountSalvoGate.ts)
     this._fcLastFireMs.set(groupId, nowMs);
     this._fcLastFireTick.set(groupId, sendTick);
     this.host.fired(sendTick);

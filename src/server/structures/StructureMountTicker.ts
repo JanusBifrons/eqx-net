@@ -290,7 +290,7 @@ export class StructureMountTicker {
     // unlockable (Infinity). testMode
     // `lockTimeCapS` still caps the result.
     const secs = capLockSeconds(lockSeconds(inp, STRUCTURE_LOCK_TUNING), inp, this.lockTimeCapS);
-    const ev = stepLock(e, dtSec, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul);
+    const ev = stepLock(e, dtSec, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, true); // trackable: sensors S3b wires this path
     // Unlockable past the grace: start over on the same target (it stays the
     // mount's target; targeting is the arc/tracking rules', not the lock's).
     if (ev === 'dropped') resetLock(e, t.id);
