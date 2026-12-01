@@ -170,7 +170,7 @@ export const soundSlice: Shot = {
     const cues = await ctx.page.evaluate(() => {
       const g = globalThis as unknown as { __eqxSfx?: { log: Array<[number, string]> }; __sfxRec: { t0: number } };
       const t0 = g.__sfxRec.t0;
-      return (g.__eqxSfx?.log ?? []).filter(([, w]) => /rail|release/.test(w)).map(([t, w]) => `${((t - t0) / 1000).toFixed(3)} ${w}`).join('\n');
+      return (g.__eqxSfx?.log ?? []).filter(([, w]) => /rail|release|capital_split|explosion/.test(w)).map(([t, w]) => `${((t - t0) / 1000).toFixed(3)} ${w}`).join('\n');
     });
     writeFileSync(`${out}.cues.txt`, cues);
     mark(`railgun cues -> ${out}.cues.txt (${cues.split('\n').length} lines)`);
