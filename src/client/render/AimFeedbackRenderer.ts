@@ -9,6 +9,7 @@ import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, type TacticalAimLayer } from './tacticalOverlay';
 import type { TacticalSubject } from './tacticalSubject';
 import { drawTacticalBrackets, TacticalBracketScratch } from './tacticalBrackets';
+import { TacticalFogLayer } from './tacticalFog';
 import type { ShipRenderState } from '@core/contracts/IRenderer';
 
 /**
@@ -69,6 +70,8 @@ export class AimFeedbackRenderer {
   /** The kind + activated-mount list the geometry was built for (rebuilt only on a change). */
   private tacticalKind: unknown = null;
   private tacticalActivated: unknown = null;
+  /** Sensors S6: the Command-view fog (`tacticalFog.ts`), under the tactical stencils. Built in the constructor. */
+  readonly fog: TacticalFogLayer;
   /** Lock rings, group brackets, firing lines, threats, guide. */
   private readonly fc = new Graphics();
   /** Parsed lock keys → swarm entityId (or -1 + player id), so per-frame draws never slice. */
@@ -93,6 +96,7 @@ export class AimFeedbackRenderer {
     this.tagLayer.visible = false;
     this.tac.visible = false;
     this.tacAim.visible = false;
+    this.fog = new TacticalFogLayer(parent);
     parent.addChild(this.tac);
     for (let i = 0; i < TACTICAL_AIM_LAYERS; i++) {
       const mask = new Graphics(), fill = new Graphics();
@@ -166,6 +170,9 @@ export class AimFeedbackRenderer {
     g.visible = on; a.visible = on;
     for (let i = 0; i < layers.length; i++) layers[i]!.fill.visible = on && i < this.tacScratch.aimLayers;
   }
+
+  /** Sensors S6: the Command-view fog pass (`TacticalFogLayer.update`). */
+  updateFog(mirror: RenderMirror, commandView: boolean, view: ArrayLike<number>): void { this.fog.update(mirror, commandView, view); }
 
   /** Swarm ids the local pilot locks or is locking: they keep their lock ring, no bracket. Alloc-free. */
   private fillLockedIds(mirror: RenderMirror): void {
