@@ -113,8 +113,9 @@ export function isTailed(ctx: TacticalContext): boolean {
 export function scoreManoeuvres(ctx: TacticalContext, role: RoleProfile, out: Float32Array): void {
   const w = role.manoeuvreWeights;
   const standoff = w.orbit > w.kite ? w.orbit : w.kite;
-  if (!ctx.targetIsShip) {
-    // A structure has no tail and never dodges: stand off and shoot.
+  if (!ctx.targetIsShip || ctx.holdStation) {
+    // A structure has no tail and never dodges: stand off and shoot. A
+    // cruise-armed ship holds where it is (its missiles reach the sector).
     out[MANOEUVRE_HOLD] = 1;
     out[MANOEUVRE_TAIL] = 0;
     out[MANOEUVRE_ATTACK_RUN] = 0;

@@ -31,10 +31,10 @@ import {
   RUN_NOW_PILOT_PARAMS,
   RUN_PILOT_PARAMS,
 } from '../hostileDroneTuning.js';
-import { brakingSpeed, facingOf, wrapAngle, type PilotHandling, type PilotParams, type PilotState } from '../virtualPilot.js';
+import { brakingSpeed, DEFAULT_PILOT_PARAMS, facingOf, wrapAngle, type PilotHandling, type PilotParams, type PilotState } from '../virtualPilot.js';
 import type { CombatDecision } from './combatDecision.js';
 import { type FireLaneSteer, fireLaneAvoidanceOn, NUDGE_MAX_OFF, NUDGE_SPEED_FRAC } from './fireLanes.js';
-import { FACE_AIM_LEAD, FACE_MOVE, MANOEUVRE_BREAK, type ManoeuvreGoal, type TacticalContext } from './manoeuvre.js';
+import { FACE_AIM_LEAD, FACE_MOVE, MANOEUVRE_BREAK, MANOEUVRE_HOLD, type ManoeuvreGoal, type TacticalContext } from './manoeuvre.js';
 
 /** The brain's fixed steering numbers (set once at construction). */
 export interface CombatSteerTune {
@@ -50,6 +50,9 @@ export interface CombatSteerTune {
    *  backs off inside fireRange × `backoffInsideFactor` (0 = never). */
   readonly stopDistFactor: number;
   readonly backoffInsideFactor: number;
+  /** Cruise-armed (`EngagementProfile.holdStation`): never close in; only
+   *  the backoff moves it along the target line. */
+  readonly holdStation: boolean;
 }
 
 export class CombatSteer {
@@ -101,6 +104,11 @@ export class CombatSteer {
     if (tu.backoffInsideFactor > 0 && rangeDist < tu.fireRange * tu.backoffInsideFactor) {
       // Missile kite — too close for artillery: open the gap.
       closing = -h.cruiseSpeed;
+    } else if (tu.holdStation) {
+      // Cruise missiles reach the sector: hold here, whatever the target does.
+      this.along = 0;
+      this.standBoost = false;
+      return;
     } else if (rangeDist > tu.fireRange * ENGAGE_DISTANCE_RATIO) {
       // Far engagement — close at full speed, boosting while it can.
       closing = Math.min(h.maxSpeed, brakingSpeed(h, rangeDist - STOP_DIST));
@@ -271,7 +279,11 @@ export class CombatSteer {
     this.wvx = wvx;
     this.wvy = wvy;
     this.boost = goal.boost && (reserveOk || this.decide.picker.current === MANOEUVRE_BREAK || goal.spendReserve);
-    this.params = goal.throttleNow ? RUN_NOW_PILOT_PARAMS : goal.spendReserve ? RUN_PILOT_PARAMS : COMBAT_PILOT_PARAMS;
+    // A cruise boat holding station has its reason not to accelerate: the
+    // plain pilot brakes to the wanted velocity (combat thrust would hold
+    // ~10 % cruise and creep it toward the target).
+    this.params = goal.throttleNow ? RUN_NOW_PILOT_PARAMS : goal.spendReserve ? RUN_PILOT_PARAMS
+      : tu.holdStation && this.decide.picker.current === MANOEUVRE_HOLD ? DEFAULT_PILOT_PARAMS : COMBAT_PILOT_PARAMS;
     return false;
   }
 }
