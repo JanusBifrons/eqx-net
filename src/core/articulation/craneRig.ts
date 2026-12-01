@@ -16,12 +16,11 @@ import { box, type ClipDef, type PartDef, type RigDef } from './rig.js';
 // ── dock-crane (freight_dock) ────────────────────────────────────────────────
 //
 // Structure shapes S8b: the freight dock is option B (`STRUCTURE_B_SHAPES`):
-// today's dock at half size is the island, three tubs and two crane bases sit
-// round it, and the whole hex round them is the APRON (`structureBApron`,
+// today's dock at half size is the island and three tubs sit round it, and the whole hex round them is the APRON (`structureBApron`,
 // inradius 520, a pointy-top hex inside the slot's keep line) ships park on.
 // The apron is a zone, never solid: the parts are the collider
-// (`structureColliderPolygons`). The bay is that apron, served by TWO arms,
-// one on each crane base (`structureBCranes`). It is the only crane
+// (`structureColliderPolygons`). The bay is that apron, served by ONE arm
+// on the island's centre (`structureBCranes`; freight dock D1). It is the only crane
 // building: structure-shapes S9 (owner decision 8) took the Capital's bay
 // (it takes cargo by hover drop, `takesHoverDeposit`).
 //
@@ -92,17 +91,17 @@ function arm(
 // ── Apron bays (structure shapes S8b) ────────────────────────────────────────
 //
 // A kind with an option-B apron and crane pivots (the freight dock): the bay
-// is the apron hex, one arm per pivot. Arms 430 + 430 = 860: each reaches
-// the whole apron, edge to edge (the far corner (520, 300) is 853 from the
-// pivot (-278.5, 0)), so either arm can serve any ship. 360° each (boom
-// limits ±π about the plinth, which faces OUT from the island: left arm π,
-// right arm 0; the elbow swings out the same way, never back over the
-// island). Stowed: the boom lies back over the island 0.2 rad off its long
-// axis, the jib folded over it (the arms are a half turn apart, so the
-// stowed booms run parallel, ≈ 110 apart, and never cross). READY: the boom
-// out across the apron's side (left arm +y, right arm −y), jib still folded,
-// as the old pad bay's. One ship at a time today (one clip record per structure
-// on the wire): the server serves with the arm nearer the ship
+// is the apron hex, one arm per pivot. Arms 430 + 430 = 860: an arm reaches
+// the whole apron, edge to edge. Freight dock D1: the dock has ONE arm, on
+// the island's centre (0, 0); the far corner (520, 300) is 600 away, so it
+// serves any ship anywhere on the apron. 360° (boom limits ±π about the
+// plinth, which faces the park point, +y; the elbow swings toward the park
+// side). Stowed: the boom lies along the island's long axis (+x), 0.2 rad
+// toward the park side, the jib folded over it. READY: the boom straight
+// out over the apron toward the park point, jib still folded. A side pivot
+// (a future kind with crane base boxes) faces OUT from the island instead.
+// One ship at a time (one clip record per structure on the wire); with
+// several arms the server serves with the arm nearer the ship
 // (`craneArmNearest`). The park point (0, 460) is the open strip past the
 // top tubs (they end at y 313; the inset apron reaches y 554 there).
 
@@ -116,8 +115,18 @@ function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay {
   const inradius = Math.abs(apron[1]!.x);
   const half = structureFootprintHalf(kind.id);
   const arms = pivots.map((p, i) => {
+    const suffix = i === 0 ? '' : `-${String.fromCharCode(97 + i)}`;
+    if (Math.abs(p.x) < 1) {
+      // A centre arm (freight dock D1): it faces the park point (+y), stows
+      // along the island's long axis (+x, tilted 0.2 toward the park side so
+      // stow -> READY is under a quarter turn, the arm's design speed), its
+      // READY boom points straight out over the apron and its elbow swings
+      // toward the park side.
+      return arm(suffix, p.x, p.y, Math.PI / 2, APRON_ARM_LEN,
+        -Math.PI, Math.PI, STOW_TILT - Math.PI / 2, 0, 0, 1);
+    }
     const out = p.x < 0 ? -1 : 1; // the side of the island the arm stands on
-    return arm(i === 0 ? '' : `-${String.fromCharCode(97 + i)}`, p.x, p.y, out < 0 ? Math.PI : 0, APRON_ARM_LEN,
+    return arm(suffix, p.x, p.y, out < 0 ? Math.PI : 0, APRON_ARM_LEN,
       -Math.PI, Math.PI, STOW_TILT - Math.PI, -Math.PI / 2, out, 0);
   });
   const first = arms[0]!;
@@ -128,7 +137,7 @@ function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay {
   };
 }
 
-/** The freight dock's bay: the option-B apron with two arms (S8b). */
+/** The freight dock's bay: the option-B apron with one centre arm (D1). */
 export const FREIGHT_DOCK_BAY: CraneBay = craneBayOfApron(FREIGHT_DOCK, 'dock-crane');
 /** Every kind with a crane bay. */
 export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY];

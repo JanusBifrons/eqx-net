@@ -1,6 +1,6 @@
 /**
- * Structure shapes S8a: the freight dock's option-B parts, apron and two
- * crane pivots (span11.json). Inert until the dock joins
+ * Structure shapes S8a: the freight dock's option-B parts, apron and its
+ * crane pivot (span11.json; freight dock D1: one centre crane). Inert until the dock joins
  * `STRUCTURE_B_SHAPES_LIVE`, so these checks read the B table directly.
  */
 import { describe, it, expect } from 'vitest';
@@ -34,7 +34,7 @@ describe('structure shapes S8a: freight dock parts, apron and cranes', () => {
   const cranes = structureBCranes(KIND);
 
   it('every part is convex and CCW, and convexParts accepts it', () => {
-    expect(parts.length).toBe(9);
+    expect(parts.length).toBe(7); // the island and three tubs (tank + ring each)
     for (const part of parts) {
       expect(isConvexCcw(part)).toBe(true);
       expect(convexParts(part.map((p) => ({ x: p.x, y: p.y })))).not.toBeNull();
@@ -60,20 +60,14 @@ describe('structure shapes S8a: freight dock parts, apron and cranes', () => {
     for (const part of parts) for (const p of part) expect(inHex(p, DECK_HEX_INRADIUS - SLOT_ROOM), `${p.x},${p.y}`).toBe(true);
   });
 
-  it('two cranes, each on a crane base part, mirror images about the centre', () => {
-    expect(cranes.length).toBe(2);
-    for (const c of cranes) {
-      const base = parts.find((part) => {
-        const xs = part.map((p) => p.x), ys = part.map((p) => p.y);
-        return Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - c.x) < 1 && Math.abs((Math.min(...ys) + Math.max(...ys)) / 2 - c.y) < 1;
-      });
-      expect(base, `crane at ${c.x},${c.y}`).toBeDefined();
-    }
-    expect(cranes[0]!.x).toBeCloseTo(-cranes[1]!.x, 9);
-    expect(cranes[0]!.y).toBeCloseTo(cranes[1]!.y, 9);
+  it('one crane, on the island centre (D1: one arm, one ship at a time)', () => {
+    expect(cranes).toEqual([{ x: 0, y: 0 }]);
+    const core = parts[0]!;
+    expect(isConvexCcw(core)).toBe(true);
+    expect(Math.min(...core.map((p) => p.x)) < 0 && Math.max(...core.map((p) => p.x)) > 0).toBe(true);
   });
 
-  it('each crane reaches every point of its half of the apron (its channel)', () => {
+  it('the crane reaches every point of the apron edge', () => {
     const reach = DOCK_CRANE_BOOM + DOCK_CRANE_JIB;
     const samples: P[] = [];
     for (let i = 0; i < 6; i++) {
@@ -81,9 +75,7 @@ describe('structure shapes S8a: freight dock parts, apron and cranes', () => {
       for (let k = 0; k <= 20; k++) samples.push({ x: a.x + ((b.x - a.x) * k) / 20, y: a.y + ((b.y - a.y) * k) / 20 });
     }
     for (const c of cranes) {
-      const mine = samples.filter((p) => Math.sign(p.x) === Math.sign(c.x) || Math.abs(p.x) < 1e-6);
-      expect(mine.length).toBeGreaterThan(20);
-      for (const p of mine) expect(Math.hypot(p.x - c.x, p.y - c.y), `${p.x},${p.y}`).toBeLessThanOrEqual(reach);
+      for (const p of samples) expect(Math.hypot(p.x - c.x, p.y - c.y), `${p.x},${p.y}`).toBeLessThanOrEqual(reach);
     }
   });
 

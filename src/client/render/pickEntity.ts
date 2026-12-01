@@ -161,7 +161,7 @@ export function pickEntityAt(
  * freight dock's, the only crane building)? The whole apron hex, edge to
  * edge (`inCraneBay`'s parking inset is the serve rule, not the tap rule),
  * less the dock's own solid parts (S8b: the apron rings the island, and a
- * tap on the island, tubs or crane bases still opens the card). A pad
+ * tap on the island or tubs still opens the card). A pad
  * is open space a ship parks on, so the Fly tap there is a helm course,
  * whatever else the pick's slop reaches (a hull parked on it, the host's
  * own tap slop over the pad's inner strip). Alloc-free.
