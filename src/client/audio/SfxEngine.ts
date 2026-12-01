@@ -38,9 +38,9 @@ const MIN_GAIN = 0.02;
 /** Same sound, same frame, this close (view halves): one louder voice instead. */
 const MERGE_HALVES = 0.25;
 const FADE_MS = 120;
-/** Bed gain while a hero one-shot rings (about -10 dB), and under a heard charge (-12 dB: the battle recedes as the gun builds). */
+/** Bed gain while a hero one-shot rings (about -10 dB), and under a heard charge (-16 dB: the battle recedes as the gun builds). */
 const DUCK_SHOT = 0.32;
-const DUCK_CHARGE = 0.25;
+const DUCK_CHARGE = 0.16;
 /** A hero one-shot holds the duck this long, then the bed comes back over DUCK_RELEASE_MS. */
 const DUCK_HOLD_MS = 1100;
 const DUCK_RELEASE_MS = 700;
@@ -220,9 +220,10 @@ export class SfxEngine {
     this.note(`release ${key.split(':')[0]}`);
   }
 
-  /** Turn down the bed one-shots already ringing when a hero sound starts. */
+  /** Turn down every world one-shot already ringing (older heroes' long tails too)
+   *  when a hero sound starts: the newest hero always stands clear. */
   private duckVoices(k = DUCK_SHOT): void {
-    for (const v of this.voices) if (!v.sound.def.hero && v.sound.def.radius > 0) v.howl.volume(v.gain * k, v.id);
+    for (const v of this.voices) if (v.sound.def.radius > 0) v.howl.volume(v.gain * k, v.id);
   }
 
   private stopVoice(v: Voice): void { v.howl.stop(v.id); this.dropVoice(v); }
