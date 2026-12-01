@@ -100,8 +100,8 @@ export const soundSlice: Shot = {
     const vw = ctx.page.viewportSize()!.width;
     const zoomFor = (kind: string, k = 4): number => vw / (getShipKind(kind as ShipKindId).radius * k);
 
-    // 1. Our rail battleship charging and firing (~14 s).
-    while (Date.now() - t0 < 14_000) {
+    // 1. Our rail battleship charging and firing (~20 s).
+    while (Date.now() - t0 < 20_000) {
       const c = await charger(ctx);
       if (c) await ctx.cinema.play([hold(c.x, c.y, zoomFor(c.kind, 5), 600)]);
       await ctx.sleep(250);
