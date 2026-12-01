@@ -23,6 +23,8 @@ export const ALLOW_DEV_OVERRIDES = process.env['EQX_ALLOW_DEV_OVERRIDES'] === '1
 export type WreckWelcomeFields = {
   capitalWrecks?: true;
   subcapWrecks?: true;
+  /** Sensors S1a: the room's `sensors` switch (room flags ride together). */
+  sensors?: true;
   wrecks?: import('../../../shared-types/messages.js').WreckDescriptor[];
 };
 

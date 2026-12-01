@@ -292,6 +292,7 @@ import { TransitOrchestrator } from '../transit/TransitOrchestrator.js';
 import { SelectionStatsSubsystem } from './SelectionStatsSubsystem.js';
 import { ownerGateStats, resolveSelectionStats, type SelectionStatsResolveHost } from './selectionStatsResolve.js';
 import { sectorLiveCountsCached, sectorPlayerCount, type SectorLiveCountsHost } from './sectorLiveCounts.js';
+import { SENSOR_BEAT_MS, SensorSubsystem, sensorsOnFor } from './SensorSubsystem.js';
 import { auditCombatDestruction, onShipDestroyed, type CombatDestructionAuditHost, type ShipDestroyedHost } from './combatDestructionAudit.js';
 import {
   // WEAPON_COOLDOWN_TICKS now used inside PlayerFireResolver + AiFireResolver
@@ -725,6 +726,7 @@ export class SectorRoom extends Room<SectorState> {
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
   });
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
+  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now() }); // Sensors S1a: per-side picture; `sensors` switch set in onCreate
   private readonly combatAuditHost: CombatDestructionAuditHost = { sectorKey: () => this.sectorKey, structureRegistry: this.structureRegistry, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), payEliteBounty: (k, n, c) => this.payEliteBounty(k, n, c), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), swarmRegistry: this.swarmRegistry };
   private readonly shipDestroyedHost: ShipDestroyedHost = { sectorKey: () => this.sectorKey, swarmRegistry: this.swarmRegistry, roomId: () => this.roomId, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), getActiveShip: (pid) => this.getActiveShip(pid), ships: () => this.state.ships, forgetSquadMember: (id) => this.fleet.forgetSquadMember(id), vaporisedActiveDeath: () => this.wreckSpawns.vaporisedActiveDeath, clearVaporisedActiveDeath: () => { this.wreckSpawns.vaporisedActiveDeath = null; }, playerToUser: () => this.playerToUser, bountyRoom: () => this, playerToSlot: () => this.playerToSlot, shipPoseCache: () => this.shipPoseCache, sabF32: () => this.sabF32, spillOrLoseShipHold: (...a) => this.spillOrLoseShipHold(...a), deleteRosterRow: (id) => this.deleteRosterRow(id), ownerlessShips: () => this.ownerlessShips, evictOwnerlessShip: (id) => this.evictOwnerlessShip(id), scrapSpawner: () => this.scrapSpawner };
   /** v4 A — the alien gates' guns: who is disabled, and for how long. */
@@ -1274,6 +1276,7 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
+    this.sensors.enabled = sensorsOnFor(this.sectorKey);
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;
@@ -2597,7 +2600,7 @@ export class SectorRoom extends Room<SectorState> {
     this.sectorSleep = new SectorSleep({
       startTicks: () => { this.tickBudget.resume(); addRoomTicks(ticks); }, stopTicks: () => removeRoomTicks(ticks), post: (c) => this.postToWorker(c), persist: () => this.persistSectorSnapshot(), everyRealMs: realTimeEvery,
       armTimers: () => [this.gameClock.every(this.structureGrid.pulseMs, guarded('structure-grid-tick', () => this.structureGridTick())), this.gameClock.every(TURRET_TICK_MS, guarded('structure-turret-tick', () => this.structureTurretTick())),
-        armPatches(), realTimeEvery(SELECTION_STATS_INTERVAL_MS, guarded('selection-stats-tick', () => { this.selectionStats.tick(); this.fleetHooks.fleetStatus.tick(); })), ...(this.cutField ? [this.cutField.armStep()] : [])],
+        armPatches(), realTimeEvery(SELECTION_STATS_INTERVAL_MS, guarded('selection-stats-tick', () => { this.selectionStats.tick(); this.fleetHooks.fleetStatus.tick(); })), ...(this.cutField ? [this.cutField.armStep()] : []), ...(this.sensors.enabled ? [this.gameClock.every(SENSOR_BEAT_MS, guarded('sensor-beat', () => this.sensors.beat()))] : [])],
       canSleep: () => this.sectorKey !== null && this.clients.length === 0 && !this.teleporters.holdsSectorAwake(), // R5: a jump keeps both sectors awake
       gameNow: () => this.gameClock.now(), onWake: (ms) => { this.structuresSliceSync.catchUp.owe(ms, this.structureGrid.pulseMs); this.shieldHullRouter.catchUpShieldRegen(ms); },
     });
@@ -3797,9 +3800,10 @@ export class SectorRoom extends Room<SectorState> {
   private wreckWelcomeFields(): WreckWelcomeFields {
     // Each flag on its own: the client holds a dying hull for its pieces only
     // for the profiles this room breaks (sub-cap break-up slices 2 and 4).
-    const flags = this.capitalWrecksOn
+    const wreckFlags = this.capitalWrecksOn
       ? (this.subcapWrecksOn ? BOTH_WRECK_WELCOME : WRECK_WELCOME)
       : (this.subcapWrecksOn ? SUBCAP_WRECK_WELCOME : NO_WELCOME_FIELDS);
+    const flags = this.sensors.enabled ? { ...wreckFlags, ...this.sensors.welcome() } : wreckFlags; // room flags ride together (sensors S1a)
     if (this.capitalWrecks === null) return flags;
     // Sub-capital break-up slice 3: the FULL live wreck set rides the join
     // payload (#16); snapshots carry only adds, removes and a slow resync.
