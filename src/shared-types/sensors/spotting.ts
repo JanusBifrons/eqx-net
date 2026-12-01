@@ -53,6 +53,29 @@ export function spotChance(signature: number): number {
   return s > 0 ? s / (s + 1) : 0;
 }
 
+/**
+ * Is a target spotted this beat? The dice are only for ACQUIRING a contact:
+ *  - inside a friendly eye: certain;
+ *  - inside some friendly detection range and SEEN on the previous beat: held,
+ *    no roll (a locked frigate at 1.6 km never flickers);
+ *  - inside detection range, not held: `roll < chance` (`roll` in [0, 1));
+ *  - outside every detection range: not spotted (it starts FADING).
+ * Callers may skip drawing `roll` when it is not needed (`needsRoll`).
+ */
+export function spotOutcome(
+  inEye: boolean, inDetection: boolean, wasSeenLastBeat: boolean, roll: number, chance: number,
+): boolean {
+  if (inEye) return true;
+  if (!inDetection) return false;
+  if (wasSeenLastBeat) return true;
+  return roll < chance;
+}
+
+/** Whether `spotOutcome` reads its `roll` (an acquisition attempt). */
+export function needsRoll(inEye: boolean, inDetection: boolean, wasSeenLastBeat: boolean): boolean {
+  return !inEye && inDetection && !wasSeenLastBeat;
+}
+
 /** The state of a contact last spotted at `lastSeenMs` (NaN = never),
  *  `spottedThisBeat` true when the latest beat spotted it, at `nowMs`. */
 export function contactState(lastSeenMs: number, spottedThisBeat: boolean, nowMs: number): SensorState {

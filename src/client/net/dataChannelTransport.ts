@@ -53,6 +53,8 @@ function fixstrKey(key: string): Uint8Array {
 }
 const WRECK_ADDS_KEY = fixstrKey('wreckAdds');
 const WRECK_REMOVES_KEY = fixstrKey('wreckRemoves');
+/** Sensors S1b: the per-beat side picture (absent = no change) must not vanish either. */
+const SENSORS_KEY = fixstrKey('sns');
 
 function containsBytes(hay: Uint8Array, needle: Uint8Array): boolean {
   const n = needle.length;
@@ -70,7 +72,7 @@ function containsBytes(hay: Uint8Array, needle: Uint8Array): boolean {
  *  since the encoder writes plain map keys. */
 export function carriesWreckDeltas(buf: Uint8Array | ArrayBuffer): boolean {
   const view = buf instanceof ArrayBuffer ? new Uint8Array(buf) : buf;
-  return containsBytes(view, WRECK_ADDS_KEY) || containsBytes(view, WRECK_REMOVES_KEY);
+  return containsBytes(view, WRECK_ADDS_KEY) || containsBytes(view, WRECK_REMOVES_KEY) || containsBytes(view, SENSORS_KEY);
 }
 
 export class DataChannelSnapshotReceiver {
