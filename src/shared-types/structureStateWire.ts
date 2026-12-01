@@ -309,15 +309,18 @@ export function decodeRigClipIndex(v: number): number {
  * and the direction of the cargo the arm carries during it
  * (`CRANE_CARGO_*`, bits 12-13) ride the same row as `rigHold` (0 = no
  * hold), so every client times the cargo from the clip already on the wire.
- * Both sides use these helpers (#15).
+ * Freight dock D3: a reach carries the direction with no hold length (the
+ * bay word shows from the arm's first movement). Both sides use these
+ * helpers (#15).
  */
 const RIG_HOLD_TICKS_MASK = 0x0fff;
 const RIG_HOLD_CARGO_SHIFT = 12;
 
-/** The `rigHold` value for a hold of `holdTicks` moving `cargo`. */
+/** The `rigHold` value for a hold of `holdTicks` (0 on a reach) moving
+ *  `cargo`; 0 when neither. */
 export function encodeRigHold(holdTicks: number, cargo: number): number {
   const t = Math.max(0, Math.min(RIG_HOLD_TICKS_MASK, Math.round(holdTicks)));
-  return t === 0 ? 0 : t | ((cargo & 3) << RIG_HOLD_CARGO_SHIFT);
+  return t | ((cargo & 3) << RIG_HOLD_CARGO_SHIFT);
 }
 
 /** The hold length (ticks) a `rigHold` value carries (0 = none). */

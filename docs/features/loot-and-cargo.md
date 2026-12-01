@@ -173,6 +173,12 @@ counts the hull roll).
   Dock** is the one crane building: park still on its marked pad and its crane
   reaches out to unload you. (Until structure-shapes S9 the Capital had a crane
   bay too; it now takes a hover drop like a Cargo Bay.)
+  - The pad has a word painted on its deck that tells you what the dock is
+    doing: **UNLOADING** (amber) or **LOADING** (cyan) while the arm works,
+    **DOCKED** while a ship sits still on the pad, **FREE** when it is empty.
+    The arm's clip carries the cargo direction from its first reach, so a
+    late joiner reads the same word (`core/articulation/craneBayWord.ts`,
+    paint in `client/render/pixi/dockBayWord.ts`).
   - Minerals go to the Capital's construction bank, so loot funds building.
   - Everything else fills the storage hold by weight. Capital 5000, Cargo Bay
     2000.

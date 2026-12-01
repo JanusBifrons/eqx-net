@@ -142,7 +142,7 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
   rigs?.begin();
   if (rigs !== undefined && ctx.cameraScale !== undefined) rigs.zoom = ctx.cameraScale; // 3e: pulse sized like a cable's
   // Aiming rig parts (solar panels) face the sector's sun: the art light rig's.
-  if (rigs !== undefined) rigs.sunAz = ctx.art.art !== null ? ctx.art.sunAz : undefined;
+  if (rigs !== undefined) { rigs.sunAz = ctx.art.art !== null ? ctx.art.sunAz : undefined; rigs.ships = mirror; } // D3: bay words read the ships
   // External spin clocks (the Ancients' gate rings) read the sector and game time.
   if (rigs !== undefined) { rigs.clockFrame.sectorKey = ctx.sectorKey ?? null; rigs.clockFrame.fxNowMs = fxNow; }
   // Restyle 2e: rig clips run on the client tick clock against their server

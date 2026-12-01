@@ -1,0 +1,71 @@
+/**
+ * Freight dock D3: the deck word on the dock's rig view follows the arm's
+ * clip and a ship sitting still on the bay, through the real rig registry.
+ */
+import { describe, expect, it } from 'vitest';
+import { Container } from 'pixi.js';
+import { CRANE_CARGO_BOTH, CRANE_CARGO_OUT } from '../../../core/articulation/craneCargo.js';
+import { DOCK_BAY_CX, DOCK_BAY_CY, craneBayFor } from '../../../core/articulation/craneRig.js';
+import type { ShipRenderState } from '../../../core/contracts/render/ShipRenderState.js';
+import type { SwarmRenderState } from '../../../core/contracts/render/SwarmRenderState.js';
+import { StructureRigs } from './structureRigs.js';
+import { BAY_WORD_COLOR, BAY_WORD_Y, DockBayWord, SHIP_CHECK_TICKS, shipOnBay } from './dockBayWord.js';
+
+const ship = (x: number, y: number, vx = 0): ShipRenderState => ({ x, y, angle: 0, vx, vy: 0 });
+
+describe('dock bay word (D3)', () => {
+  const bay = craneBayFor('freight_dock')!;
+  const arm = bay.arms[0]!;
+
+  it('the registry gives the dock one word on its deck group, and none to other kinds', () => {
+    const rigs = new StructureRigs(new Container());
+    rigs.begin();
+    const v = rigs.update('s1', 'freight_dock', new Container(), 0, 0, 0, undefined, 100)!;
+    const t = v.under.getChildByLabel('bay-word');
+    expect(t).not.toBeNull();
+    expect(t!.y * v.coreScale).toBeCloseTo(-BAY_WORD_Y, 6);
+    expect((t as unknown as { text: string }).text).toBe('FREE');
+  });
+
+  it('FREE, DOCKED once a ship sits still on the bay, then UNLOADING / LOADING with the arm', () => {
+    const w = new DockBayWord(bay, 'freight_dock', 0.5);
+    const ships = new Map<string, ShipRenderState>();
+    const src = { ships };
+    expect(w.update(null, 0, 0, 0, 0, undefined, src)).toBe(0);
+    expect(w.text.text).toBe('FREE');
+    ships.set('a', ship(DOCK_BAY_CX, DOCK_BAY_CY));
+    expect(w.update(null, 5, 0, 0, 0, undefined, src)).toBe(0); // throttled
+    expect(w.update(null, SHIP_CHECK_TICKS, 0, 0, 0, undefined, src)).toBe(1);
+    expect(w.text.text).toBe('DOCKED');
+    const reach = { clipId: arm.reachClip, startTick: 20, holdTicks: 0, cargo: CRANE_CARGO_BOTH };
+    expect(w.update(reach, 30, 0, 0, 0, undefined, src)).toBe(2);
+    expect(w.text.text).toBe('UNLOADING');
+    expect(w.text.tint).toBe(BAY_WORD_COLOR[2]);
+    const hold = { clipId: arm.holdClip, startTick: 100, holdTicks: 100, cargo: CRANE_CARGO_BOTH };
+    expect(w.update(hold, 190, 0, 0, 0, undefined, src)).toBe(3);
+    expect(w.text.text).toBe('LOADING');
+    const load = { clipId: arm.reachClip, startTick: 300, holdTicks: 0, cargo: CRANE_CARGO_OUT };
+    expect(w.update(load, 301, 0, 0, 0, undefined, src)).toBe(3);
+  });
+
+  it('a mirrored dock keeps the word readable', () => {
+    const w = new DockBayWord(bay, 'freight_dock', 0.5);
+    w.update(null, 0, 0, 0, 0, true, undefined);
+    expect(w.text.scale.x).toBe(-2);
+    w.update(null, 0, 0, 0, 0, false, undefined);
+    expect(w.text.scale.x).toBe(2);
+  });
+
+  it('shipOnBay: still ships and AI hulls on the bay only, on a moved and turned dock', () => {
+    const hx = 1000, hy = -500, ha = Math.PI / 2;
+    // Bay centre (0, cy) turned 90° CCW: (-cy, 0) from the host.
+    const bx = hx - DOCK_BAY_CY, by = hy;
+    expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { ships: new Map([['a', ship(bx, by)]]) })).toBe(true);
+    expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { ships: new Map([['a', ship(bx, by, 200)]]) })).toBe(false);
+    expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { ships: new Map([['a', ship(hx + 5000, hy)]]) })).toBe(false);
+    const drone = { kind: 1, x: bx, y: by, vx: 0, vy: 0 } as SwarmRenderState;
+    const rock = { kind: 0, x: bx, y: by, vx: 0, vy: 0 } as SwarmRenderState;
+    expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { swarm: new Map([[1, drone]]) })).toBe(true);
+    expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { swarm: new Map([[1, rock]]) })).toBe(false);
+  });
+});
