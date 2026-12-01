@@ -42,13 +42,21 @@ import { ColdFights, type ColdTimers } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
 import { roomKeysOf } from './SectorRoomList.js';
 
+/** A parked ship's paced leg (C10b): where to, when its pose was last moved
+ *  and its speed (a fraction of top speed). A patrol leg also carries its
+ *  route (packed x, y) and the waypoint `idx` it is flying to. */
+interface ColdLeg { x: number; y: number; at: number; speed: number; route?: readonly number[]; idx: number }
+
+/** Most waypoints one pose read flies past (a long time away laps a route). */
+const COLD_ROUTE_STEPS_MAX = 64;
+
 export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   private readonly byUid = new Map<string, StructureRecord>();
   /** D4 — the cargo pads' ends, by uid. */
   private readonly padEnds = new Map<string, ColdPadEnd>();
   /** C10b — a parked ship's move order: where to, when its pose was last
    *  moved, and its speed (a fraction of top speed; S4b a fleet Move's). */
-  private readonly legs = new Map<string, { x: number; y: number; at: number; speed: number }>();
+  private readonly legs = new Map<string, ColdLeg>();
   /** C10c-2 — this sector's own bus: a dice kill says `ENTITY_DESTROYED` here,
    *  once, to the directors subscribed to this stand-in. */
   private readonly bus = new Bus();
@@ -90,7 +98,7 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     this.getBotPose(botId);
     const leg = this.legs.get(botId);
     if (leg !== undefined && leg.x === x && leg.y === y) return;
-    this.legs.set(botId, { x, y, at: this.now(), speed: 1 });
+    this.legs.set(botId, { x, y, at: this.now(), speed: 1, idx: 0 });
   }
 
   /** C10c — an AI hop's arrival lands here too: the ship keeps the hull it
@@ -133,12 +141,18 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   }
 
   /** Lazy sectors S4b — a hull parked with a running fleet Move (`moveTo`)
-   *  flies it on as a leg, at that order's speed. The room parks its ships
-   *  after it made this stand-in, so this runs in the first settle. */
+   *  flies it on as a leg, at that order's speed; one on Patrol (`patrol`)
+   *  loops its route from the waypoint it was flying to. The room parks its
+   *  ships after it made this stand-in, so this runs in the first settle. */
   private adoptMoveOrders(): void {
     for (const b of parkedBots(this.sectorKey)) {
-      const m = b.moveTo;
-      if (m !== undefined && !this.legs.has(b.botId)) this.legs.set(b.botId, { x: m.x, y: m.y, at: this.now(), speed: m.speed });
+      if (this.legs.has(b.botId)) continue;
+      const m = b.moveTo, p = b.patrol;
+      if (m !== undefined) this.legs.set(b.botId, { x: m.x, y: m.y, at: this.now(), speed: m.speed, idx: 0 });
+      else if (p !== undefined && p.route.length >= 4) {
+        const i = p.idx % (p.route.length / 2);
+        this.legs.set(b.botId, { x: p.route[i * 2]!, y: p.route[i * 2 + 1]!, at: this.now(), speed: 1, route: p.route, idx: i });
+      }
     }
   }
 
@@ -189,11 +203,21 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     const leg = this.legs.get(botId);
     if (leg !== undefined) {
       const now = this.now();
-      const dx = leg.x - c.x;
-      const dy = leg.y - c.y;
-      const d = Math.hypot(dx, dy);
-      const step = Math.min(d, (getShipKind(c.kind).maxSpeed * leg.speed * Math.max(0, now - leg.at)) / 1000);
-      if (d > 0) { c.x += (dx / d) * step; c.y += (dy / d) * step; c.angle = Math.atan2(dy, dx); }
+      let left = (getShipKind(c.kind).maxSpeed * leg.speed * Math.max(0, now - leg.at)) / 1000;
+      // A patrol leg flies on round its route with the time left at each
+      // waypoint (capped, so a route of one repeated point cannot spin).
+      for (let n = 0; n < COLD_ROUTE_STEPS_MAX; n++) {
+        const dx = leg.x - c.x;
+        const dy = leg.y - c.y;
+        const d = Math.hypot(dx, dy);
+        const step = Math.min(d, left);
+        if (d > 0) { c.x += (dx / d) * step; c.y += (dy / d) * step; c.angle = Math.atan2(dy, dx); }
+        left -= step;
+        const r = leg.route;
+        if (r === undefined || left <= 0) break;
+        leg.idx = (leg.idx + 1) % (r.length / 2);
+        leg.x = r[leg.idx * 2]!; leg.y = r[leg.idx * 2 + 1]!;
+      }
       leg.at = now;
     }
     return { x: c.x, y: c.y, angle: c.angle };

@@ -37,7 +37,7 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
 import type { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
-import type { ParkedBot } from './coldBotPark.js';
+import { patrolOf, type ParkedBot } from './coldBotPark.js';
 import { plateAnchorsFirst } from '../../core/hex/plateSet.js';
 import type { WingmanPilots } from './features/wingmanPilots.js';
 import type { WorkerCmd } from './PhysicsWorkerProxy.js';
@@ -73,7 +73,7 @@ export interface SectorSnapshotRestoreHost {
   playerToSlot(): ReadonlyMap<string, number>;
   playerToSession(): ReadonlyMap<string, string>;
   snapshotRing: Pick<SnapshotRing, 'registerEntity'>;
-  fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip' | 'runningOrder' | 'applyOrder'>;
+  fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip' | 'runningOrder' | 'ordersOf' | 'applyOrder'>;
   logger: Pick<Logger, 'warn' | 'error'>;
   structureGridTick(): void;
   shipHullMax(kindMax: number, alloc: CoreStatAlloc | undefined, shipInstanceId: string): number;
@@ -243,7 +243,7 @@ export class SectorSnapshotRestore {
       out.push({
         botId: r.shipInstanceId, owner: r.playerId,
         carry: { kind: r.kind as ShipKindId, health: r.health, x: r.x, y: r.y, vx: r.vx, vy: r.vy, angle: r.angle, angvel: r.angvel },
-        ...(o?.kind === 'move' ? { moveTo: { x: o.x, y: o.y, speed: o.speed ?? 1 } } : {}),
+        ...(o?.kind === 'move' ? { moveTo: { x: o.x, y: o.y, speed: o.speed ?? 1 } } : patrolOf(this.h.fleet.ordersOf(r.shipInstanceId))),
       });
     }
     return out;

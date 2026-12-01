@@ -22,6 +22,8 @@
  */
 import type { BotCarry } from '../livingworld/botTypes.js';
 import type { FactionId } from '../../shared-types/factions.js';
+import { FLEET_ROUTE_MIN } from '../../shared-types/messages/fleetStatusMessages.js';
+import type { FleetShipOrders } from '../fleet/fleetShipOrders.js';
 
 export interface ParkedBot {
   botId: string;
@@ -37,6 +39,18 @@ export interface ParkedBot {
    *  flies it as a paced leg (`ColdSectorRoom`); the rebuilt room re-issues it
    *  (`settleParkedHull`), so one that arrived resumes its job from there. */
   moveTo?: { x: number; y: number; speed: number };
+  /** Lazy sectors — a hull on fleet Patrol with no Move running: its route
+   *  (packed x0, y0, x1, y1, ...) and the waypoint it was flying to. The
+   *  stand-in loops it; the rebuilt room's Patrol mode comes from the save and
+   *  resumes from the waypoint nearest the hull. */
+  patrol?: { route: readonly number[]; idx: number };
+}
+
+/** A disposing room's hull on fleet Patrol (its route copied out of the
+ *  reused orders record), or nothing for any other mode. */
+export function patrolOf(o: FleetShipOrders | null): Pick<ParkedBot, 'patrol'> {
+  if (o === null || o.mode !== 'patrol' || o.routeLen < FLEET_ROUTE_MIN) return {};
+  return { patrol: { route: Array.from(o.route.subarray(0, o.routeLen * 2)), idx: o.routeIdx } };
 }
 
 const parked = new Map<string, ParkedBot[]>();
