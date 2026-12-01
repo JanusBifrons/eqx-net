@@ -15,7 +15,7 @@
  *   loudest `cap` of each, moves them with their source, and fades out the rest.
  */
 import { Howl, Howler } from 'howler';
-import { distanceGain, panFor, zoomGain, type Listener } from './spatial.js';
+import { distanceGain, panFor, type Listener } from './spatial.js';
 
 export interface SfxDef {
   files: string[];
@@ -90,7 +90,7 @@ export class SfxEngine {
 
   private gainAt(def: SfxDef, x: number, y: number, scale: number): number {
     if (def.radius <= 0) return def.gain * scale;
-    const g = def.gain * scale * distanceGain(this.listener, x, y, def.radius) * zoomGain(this.listener);
+    const g = def.gain * scale * distanceGain(this.listener, x, y, def.radius);
     return def.hero ? g : g * this.duck();
   }
 
