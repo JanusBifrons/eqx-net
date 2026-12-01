@@ -33,7 +33,7 @@ import type { ShipState } from './schema/SectorState.js';
 import { shipShotMuzzle, navalTurret, navalBarrelOffset } from '../../core/combat/muzzle.js';
 import { NEVER_FIRED } from '../../core/combat/fireTemporal.js';
 import { resolveSlotEnergyCost } from '../../core/combat/Energy.js';
-import { isOrdnanceOnlyWeapon, weaponSpreadAngle } from '../../core/combat/pointDefence.js';
+import { isOrdnanceOnlyWeapon, mountShotCost, weaponSpreadAngle } from '../../core/combat/pointDefence.js';
 import { NOT_CHARGING, type MountCharges } from './WeaponMountTicker.js';
 
 /** Per-player pose the resolver reads to test target hits. */
@@ -169,6 +169,9 @@ export interface AiFireResolverDeps {
     spawnX: number, spawnY: number,
     dirX: number, dirY: number,
     def: MissileWeaponDef,
+    /** The firing group's locked target (body id); the missile homes on it.
+     *  null / absent ⇒ the nearest-hostile pick (MissileSimulation.spawn). */
+    lockTargetId?: string | null,
   ) => number | null;
 }
 
@@ -339,10 +342,8 @@ export class AiFireResolver implements WeaponFireSink {
     if (!self) return false;
     if (d.trySpendEnergy !== undefined) {
       const kind = getShipKind(d.swarmRegistry.get(shooterId)?.shipKind ?? DEFAULT_SHIP_KIND);
-      const mounts = d.resolveSlotMounts(kind), n = Math.min(mounts.length, 31), w = mounts[mountIdx]?.weaponId;
-      // A point-defence round pays its own weapon's cost, not a share of the slot's.
-      const cost = w !== undefined && isOrdnanceOnlyWeapon(w) ? getWeapon(w).energyCost : resolveSlotEnergyCost(kind) / n;
-      if (n > 0 && !d.trySpendEnergy(shooterId, cost)) return false;
+      const mounts = d.resolveSlotMounts(kind), n = Math.min(mounts.length, 31);
+      if (n > 0 && !d.trySpendEnergy(shooterId, mountShotCost(mounts[mountIdx]?.weaponId, resolveSlotEnergyCost(kind) / n))) return false;
     }
     this._shotKilled = false;
     this._targetId = targetId;
@@ -352,8 +353,7 @@ export class AiFireResolver implements WeaponFireSink {
     if (killAt !== undefined) { killAt.x = this._killX; killAt.y = this._killY; }
     return 'killed';
   }
-  /** Shot counter for `weaponSpreadAngle` (deterministic dispersion). */
-  private _spreadSeq = 0;
+  private _spreadSeq = 0; // shot counter for `weaponSpreadAngle` (deterministic dispersion)
   /** Quad AA: the next barrel to fire, per shooter and mount index. */
   private readonly aaBarrel = new Map<string, Uint8Array>();
 
@@ -575,9 +575,10 @@ export class AiFireResolver implements WeaponFireSink {
     this.deps.spawnServerProjectile(this._shooterId, ctx.fromX, ctx.fromY, vx, vy, damage, radius, maxTicks, weaponId);
   }
 
-  /** Missile: lock-at-launch + lifecycle owned by MissileSimulation. */
+  /** Missile: lock-at-launch + lifecycle owned by MissileSimulation. It homes
+   *  on the shot's target (the AI pilot's lock), not the nearest hostile. */
   spawnMissile(ctx: WeaponFireContext, def: MissileWeaponDef): void {
-    this.deps.spawnServerMissile(this._shooterId, ctx.fromX, ctx.fromY, ctx.dirX, ctx.dirY, def);
+    this.deps.spawnServerMissile(this._shooterId, ctx.fromX, ctx.fromY, ctx.dirX, ctx.dirY, def, this._targetId === '' ? null : this._targetId);
   }
 
   /** Tractor: renew the mount's lease on the shot's target (no ray, no damage). */

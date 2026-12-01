@@ -154,7 +154,8 @@ describe('binary swarm wire — asteroid resource kind (P2c)', () => {
 
 describe('binary swarm wire — asteroid shape seed (v6, macro terrain 1a)', () => {
   it('an asteroid carries its shape seed; a reused wire id never keeps the old rock\'s seed or resource', () => {
-    const registry = new SwarmEntityRegistry();
+    // A one-id registry: fresh ids come first, so reuse needs the space full.
+    const registry = new SwarmEntityRegistry(1);
     const encoder = new BinarySwarmBroadcast();
     const { f32, u32 } = makeSab();
     const ice = registry.register('belt-0-7', 3, 0, 40, 0, 0, 0);

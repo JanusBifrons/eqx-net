@@ -339,7 +339,8 @@ describe('LockSubsystem', () => {
     h.setAuto('s:1');
     steps(h.locks, 5);
     const wire = h.locks.wireFor('p1')!;
-    expect(wire.map((g) => g.id)).toEqual(['missiles', 'pd']);
+    // Point defence is automatic: its group is never a lock group (no HUD button).
+    expect(wire.map((g) => g.id)).toEqual(['missiles']);
     for (const g of wire) {
       expect(g.m).toBe(1);
       expect(g.l).toEqual([]);

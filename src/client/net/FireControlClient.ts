@@ -16,6 +16,7 @@ import { hasTurretFireControl, mountWeaponReach, weaponIdReach, type MountRangeT
 import { getWeapon, type WeaponDef, type WeaponId } from '@core/combat/WeaponCatalogue';
 import { canAfford, resolveSlotEnergyCost } from '@core/combat/Energy';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
+import { isOrdnanceOnlyWeapon } from '@core/combat/pointDefence';
 import { LockLineClient } from './fireControl/LockLineClient';
 import { BlockedLineMirror, type LineRay } from '../combat/blockedLineMirror.js';
 import { getShipKind, type WeaponMount } from '@shared-types/shipKinds';
@@ -372,6 +373,7 @@ export class FireControlClient {
     const sinA = Math.sin(angle);
     for (let i = 0; i < mounts.length; i++) {
       const mount = mounts[i]!;
+      if (isOrdnanceOnlyWeapon(mount.weaponId)) continue; // point defence: the server's angle (syncLocalPdAngles)
       const key = this.fcMountAimKey(mount.id, x, y, angle);
       if (key === null || !this.fcTargetPose(key, this._fcPose)) {
         angles[i] = rotateMountToward(angles[i]!, 0, mount, dtSec);
