@@ -85,16 +85,25 @@ export function initialView(
   return { scale, cx: current.x, cy: current.y };
 }
 
+/** Margin kept between a dragged map that fits on screen and the screen edge, per side. */
+export const PAN_EDGE_MARGIN = 0.075;
+
 /**
- * Allowed view centre on one axis. The map always covers the screen centre;
- * as it shrinks on screen the allowed band narrows (continuously) to the
- * map's middle, reached once the map fits the screen on that axis — so the
- * fully zoomed-out view is the map's bounds centred, whatever the origin.
+ * Allowed view centre on one axis. A map wider than the screen always covers
+ * the screen centre, the allowed band narrowing continuously to the map's
+ * middle as it shrinks to the screen's size. A map that fits on the axis can
+ * still be dragged, but never past {@link PAN_EDGE_MARGIN} from the screen
+ * edge, so a small map (or the whole-map landing view) is never pan-locked.
  * `visible` is the screen extent in world units.
  */
 export function clampCentreAxis(c: number, visible: number, min: number, max: number): number {
   const span = max - min;
-  const inset = Math.min(span / 2, Math.max(0, visible - span / 2));
+  if (visible > span) {
+    const half = Math.max(0, visible * (1 - 2 * PAN_EDGE_MARGIN) - span) / 2;
+    const mid = (min + max) / 2;
+    return Math.max(mid - half, Math.min(mid + half, c));
+  }
+  const inset = Math.max(0, visible - span / 2);
   return Math.max(min + inset, Math.min(max - inset, c));
 }
 

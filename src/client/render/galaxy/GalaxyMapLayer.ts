@@ -809,7 +809,7 @@ export class GalaxyMapLayer extends Container {
   private readonly tick = (): void => {
     if (!this.visible) return;
     this.panZoomCamera.tick(Ticker.shared.deltaMS);
-    clampPanInto(this.clusterRoot, this.mapBounds, this.screenW, this.screenH); // zoomed out = map centred
+    clampPanInto(this.clusterRoot, this.mapBounds, this.screenW, this.screenH); // map never leaves the screen
 
     // Equinox Phase 9 (item 3) — redraw the zoom-aware starfield against the live
     // clusterRoot transform (full-page mode only; no-op otherwise).
