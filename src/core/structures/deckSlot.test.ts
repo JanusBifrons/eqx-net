@@ -174,7 +174,9 @@ describe('deckSlot (base platforms)', () => {
       // Structure shapes SCAP: the Capital's ring fortress FILLS its plate by
       // design (its parts, not its 560 art box, are its shape);
       // `capitalFortress.test.ts` checks every part sits on its own plate.
-      if (id === 'capital') { expect(k.deckSlot).toBe('plate'); return; }
+      // Freight dock D6: the Freight Terminal likewise fills its plate (hub +
+      // six bay aprons, placed by parts and zones).
+      if (id === 'capital' || id === 'freight_terminal') { expect(k.deckSlot).toBe('plate'); return; }
       const room = slotRoom(k, k.deckSlot);
       if (SHORT_ROOM.includes(id)) {
         expect(k.deckSlot).toBe('hex');
@@ -204,6 +206,6 @@ describe('deckSlot (base platforms)', () => {
 
   it('plate is only the Capital, the large teleporter and the Ancients\' gate', () => {
     expect(STRUCTURE_KINDS_LIST.filter((k) => k.deckSlot === 'plate').map((k) => k.id))
-      .toEqual(['capital', 'teleporter_large', 'alien_gate']);
+      .toEqual(['capital', 'teleporter_large', 'alien_gate', 'freight_terminal']);
   });
 });

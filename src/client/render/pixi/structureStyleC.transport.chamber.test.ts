@@ -50,7 +50,7 @@ describe('teleporter chamber art (T4)', () => {
       expect(status[id], id).toBe(chamberStatus);
       expect(hasBodyStatus(id), id).toBe(true);
     }
-    expect(version).toBe('t5i');
+    expect(version).toBe('t5j');
     expect(rigs['tp-doors-large']?.partArt).toBe(rigs['tp-doors']?.partArt);
     expect(structureStyleDrawer('c', 'alien_gate')).not.toBe(chamber);
   });

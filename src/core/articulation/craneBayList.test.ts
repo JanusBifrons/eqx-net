@@ -67,7 +67,7 @@ describe('crane bays as a list (D4)', () => {
 
 describe('isFreightDockKind (D4)', () => {
   it('is the one freight dock check', () => {
-    expect([...FREIGHT_DOCK_KINDS]).toEqual(['freight_dock']);
+    expect([...FREIGHT_DOCK_KINDS]).toEqual(['freight_dock', 'freight_terminal']);
     expect(isFreightDockKind('freight_dock')).toBe(true);
     for (const k of ['cargo_bay', 'capital', '', null, undefined]) expect(isFreightDockKind(k)).toBe(false);
   });

@@ -53,6 +53,15 @@ handlers resolve the owner (`sessionToPlayer`) and delegate to
 (decision logic over injected hooks — spawn / health-seed / despawn / clamp / id —
 so it unit-tests like `TransitOrchestrator`):
 
+**Kinds placed by their parts** (`STRUCTURE_PLACE_BY_PARTS`: the Capital, the
+Freight Terminal). After two footprint boxes overlap, such a kind overlaps only
+where the other box meets one of its convex parts (`structurePlacementParts`:
+colliders plus keep-clear zones). When BOTH kinds place by parts, the test is part
+against part: each one's box spills past its own deck plate, so box against parts
+would refuse a Terminal on the plate beside the Capital. A plate building (Large
+Teleporter, Freight Terminal) is a connector kind (`isConnectorKind`): it anchors
+its own plate, so it may lay a new plate like a connector.
+
 **Plan then Build (`place_structures`).** One message carries up to
 `PLACE_STRUCTURES_MAX` (32) `place_structure` items, ALL OR NOTHING: `checkBatch`
 runs every item through the same checks as one placement (`validate`), each also

@@ -169,10 +169,33 @@ export const FREIGHT_DOCK: StructureKind = {
   color: 0x44bbaa,
 };
 
+/** Freight dock D6 — the Freight Terminal: the large dock on the 7-hex
+ *  'plate' slot. Its option-B shape (`freightTerminal.ts`) is a hub on the
+ *  centre hex and six bays round it, each with its own crane. The footprint
+ *  box is the dock house the hub carries (drawn at core scale 0.8); rules
+ *  read the parts' bbox (`structureFootprintHalf`). */
+export const FREIGHT_TERMINAL: StructureKind = {
+  id: 'freight_terminal',
+  displayName: 'Freight Terminal',
+  description: 'A large dock with six crane bays round a central hub: serves six ships at once and holds far more cargo. A leaf node.',
+  radius: 2509, // bounding circle of the option-B parts + bay zones box (`structureFootprintHalf`)
+  footprint: { w: 1000, h: 400 },
+  deckSlot: 'plate',
+  maxHealth: 6000,
+  maxConnections: 1,
+  isHub: false,
+  powerOutput: 0,
+  powerConsumption: 45,
+  storageCapacity: 0,
+  holdCapacity: 12_000,
+  constructionCost: 2400,
+  color: 0x44bbaa,
+};
+
 /** Freight dock D4: every kind that is a freight dock (takes convoys, holds
  *  import and export orders, unloads ships parked on its crane bays). The
  *  one check: gameplay never compares a kind id with 'freight_dock'. */
-export const FREIGHT_DOCK_KINDS: ReadonlySet<string> = new Set<string>([FREIGHT_DOCK.id]);
+export const FREIGHT_DOCK_KINDS: ReadonlySet<string> = new Set<string>([FREIGHT_DOCK.id, FREIGHT_TERMINAL.id]);
 
 /** Is `kind` a freight dock (`FREIGHT_DOCK_KINDS`)? Alloc-free. */
 export function isFreightDockKind(kind: string | null | undefined): boolean {

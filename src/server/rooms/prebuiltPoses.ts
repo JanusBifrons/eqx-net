@@ -17,7 +17,7 @@
  * short.
  */
 import { TURRET_KINDS } from '../../core/bases/growBase.js';
-import { layDeckBase } from '../../core/bases/growDeck.js';
+import { layDeckBase, PLATE_BUILDINGS } from '../../core/bases/growDeck.js';
 import type { Want } from '../../core/bases/roleUnits.js';
 import type { GateAccess } from '../../shared-types/gateAccess.js';
 import type { RecipeId } from '../../shared-types/recipes.js';
@@ -61,7 +61,9 @@ export function prebuiltPoses(entries: readonly PrebuiltEntry[]): PrebuiltPose[]
   const wants: Want[] = [];
   const guns: Want[] = [];
   for (const e of laid) {
-    if (isPlateAnchorKind(e.kind) || LAID_BY_FENCE.has(e.kind)) continue;
+    // The deck lays its own connectors and Capital; a plate building (Large
+    // Teleporter, Freight Terminal) anchors a plate too but is a want.
+    if ((isPlateAnchorKind(e.kind) && !PLATE_BUILDINGS.has(e.kind)) || LAID_BY_FENCE.has(e.kind)) continue;
     const w: Want = { kind: e.kind as StructureKindId, ...(e.recipe !== undefined ? { recipe: e.recipe } : {}) };
     (fenced && TURRET_KINDS.has(w.kind) ? guns : wants).push(w);
   }

@@ -12,7 +12,7 @@
  * per frame (invariant #14).
  */
 import { Text, TextStyle, type Container } from 'pixi.js';
-import { craneBayFor, isStillForDock, onStructureCraneBay, type CraneBay } from '../../../core/articulation/craneRig.js';
+import { craneBayFor, craneBaysOf, isStillForDock, onStructureCraneBay, type CraneBay } from '../../../core/articulation/craneRig.js';
 import { BAY_DOCKED, BAY_FREE, BAY_LOADING, BAY_UNLOADING, BAY_WORD_TEXT, craneBayWord, type BayWord } from '../../../core/articulation/craneBayWord.js';
 import type { ShipRenderState } from '../../../core/contracts/render/ShipRenderState.js';
 import type { SwarmRenderState } from '../../../core/contracts/render/SwarmRenderState.js';
@@ -109,6 +109,9 @@ export function shipOnBay(
 
 /** A deck word for a `kindId` view (added to `under`), or null for a kind with no crane bay. */
 export function dockBayWordFor(kindId: string | undefined, under: Container, coreScale: number): DockBayWord | null {
+  // Freight dock D6: one word per bay comes with per-bay service (D6b); a
+  // several-bay kind (the Freight Terminal) shows none until then.
+  if (kindId !== undefined && craneBaysOf(kindId).length > 1) return null;
   const bay = kindId !== undefined ? craneBayFor(kindId) : null;
   if (bay === null || kindId === undefined) return null;
   const w = new DockBayWord(bay, kindId, coreScale);

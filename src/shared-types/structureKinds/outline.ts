@@ -5,6 +5,7 @@ import { DEFAULT_STRUCTURE_KIND, getStructureKind, isStructureKindId } from './l
 import type { StructureKindId } from './types.js';
 import { CAPITAL_FORTRESS_PARTS, CAPITAL_FORTRESS_ZONES } from './capitalFortress.js';
 import { FLOWER_CHAMBER_PARTS, HEX_CHAMBER_PARTS } from '../teleportPadFloor.js';
+import { TERMINAL_B_SHAPE } from './freightTerminal.js';
 
 // ── Structure outline (structure-restyle plan §2, §8) ──────────────────────
 // A structure's FORM is an OUTLINE polygon inside its footprint box: never a
@@ -73,6 +74,7 @@ export const STRUCTURE_OUTLINE_FAMILY: Readonly<Record<StructureKindId, Structur
     siege_gun_80cm: 'chamfer',
     territory_lock: 'chamfer',
     road: 'hex',
+    freight_terminal: 'chamfer', // freight dock D6: the core is the dock house
   });
 
 /** FNV-1a 32-bit: a stable seed from the kind + style ids. */
@@ -255,6 +257,10 @@ interface StructureBShape {
    *  box's centre, or on the core where no base box is there (the freight
    *  dock's one centre crane, 360°). */
   readonly cranes?: readonly (readonly [number, number])[];
+  /** Freight dock D6: the apron centres, `[x, y]` Y DOWN, one per crane in
+   *  the cranes' order (an apron hex of `apronInradius` round each). Absent =
+   *  one apron on the kind's centre. */
+  readonly bays?: readonly (readonly [number, number])[];
 }
 
 type YDownPoly = readonly (readonly [number, number])[];
@@ -390,21 +396,36 @@ storage_vault: { coreScale: 1.128, boxes: [[-464, -213, -310, -58], [-500, -249,
   // SCAP, the Capital: the ring fortress (wall, three bastions, three gates,
   // a hex keep) filling its whole deck plate, no outline core (`capitalFortress.ts`).
   capital: { gamePolys: CAPITAL_FORTRESS_PARTS, zones: CAPITAL_FORTRESS_ZONES },
+  // Freight dock D6, the Freight Terminal: the whole 7-hex plate (`freightTerminal.ts`).
+  freight_terminal: TERMINAL_B_SHAPE,
 });
 
-/** A kind's B-shape apron (a keep-clear zone, never solid): a pointy-top hex
- *  in the kind frame (game space, Y up), CCW from the top vertex; null
- *  without one. Fresh array. S8b: the freight dock's crane bay (`craneRig.ts`). */
-export function structureBApron(kindId: string | null | undefined): OutlinePoint[] | null {
+/** A kind's B-shape apron `bay` (a keep-clear zone, never solid): a
+ *  pointy-top hex in the kind frame (game space, Y up), CCW from the top
+ *  vertex, round that bay's centre (`structureBBays`); null without one.
+ *  Fresh array. S8b: the freight dock's crane bay (`craneRig.ts`); D6: the
+ *  Freight Terminal's six. */
+export function structureBApron(kindId: string | null | undefined, bay = 0): OutlinePoint[] | null {
   const r = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.apronInradius : undefined;
   if (r === undefined) return null;
+  const c = structureBBays(kindId)[bay];
+  if (c === undefined) return null;
   const R = r / (Math.sqrt(3) / 2);
   const pts: OutlinePoint[] = [];
   for (let i = 0; i < 6; i++) {
     const a = Math.PI / 2 + (i * Math.PI) / 3;
-    pts.push({ x: R * Math.cos(a), y: R * Math.sin(a) });
+    pts.push({ x: c.x + R * Math.cos(a), y: c.y + R * Math.sin(a) });
   }
   return pts;
+}
+
+/** Freight dock D6: a kind's apron centres in the kind frame (game space,
+ *  Y up), in its cranes' order: the kind's centre alone when it has one
+ *  apron and no `bays`; empty without an apron. Fresh array. */
+export function structureBBays(kindId: string | null | undefined): OutlinePoint[] {
+  const b = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId] : undefined;
+  if (b?.apronInradius === undefined) return [];
+  return b.bays === undefined ? [{ x: 0, y: 0 }] : b.bays.map(([x, y]) => ({ x: x + 0, y: 0 - y }));
 }
 
 /** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
@@ -442,6 +463,8 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'gas_collector', 'smelter', 'refinery', 'silicon_works', 'hydroponics', 'fabricator', 'research_lab',
   // SCAP, the Capital's ring fortress.
   'capital',
+  // Freight dock D6, the Freight Terminal.
+  'freight_terminal',
 ]);
 
 /** Is the kind's option-B shape live (`STRUCTURE_B_SHAPES_LIVE`)? The one

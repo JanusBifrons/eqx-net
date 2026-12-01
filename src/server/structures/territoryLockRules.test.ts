@@ -53,8 +53,8 @@ describe('Territory Lock catalogue record', () => {
     }
     expect(STARTER_STRUCTURE_KINDS).toContain('territory_lock');
     // Appended after every kind before it (wire subtype index, invariant #11);
-    // only later appends (the deck road) follow it.
-    const LATER_APPENDS = ['road'];
+    // only later appends (the deck road, the Freight Terminal) follow it.
+    const LATER_APPENDS = ['road', 'freight_terminal'];
     expect(STRUCTURE_KINDS_LIST.at(-1 - LATER_APPENDS.length)!.id).toBe('territory_lock');
   });
 });

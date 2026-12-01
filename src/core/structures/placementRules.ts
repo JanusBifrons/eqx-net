@@ -249,11 +249,63 @@ function orientedBoxHitsParts(
   return false;
 }
 
+/** Projection interval of convex `poly` (placed at (ox, oy), turned by
+ *  `cos`, `sin`) on axis (ax, ay), into `SPAN`. Allocation-free. */
+const SPAN = { lo: 0, hi: 0 };
+function projectPart(poly: ReadonlyArray<{ readonly x: number; readonly y: number }>, ox: number, oy: number, cos: number, sin: number, ax: number, ay: number): void {
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < poly.length; k++) {
+    const v = poly[k]!;
+    const d = (ox + v.x * cos - v.y * sin) * ax + (oy + v.x * sin + v.y * cos) * ay;
+    if (d < lo) lo = d;
+    if (d > hi) hi = d;
+  }
+  SPAN.lo = lo; SPAN.hi = hi;
+}
+
+/** Does convex part `a` (at (ax0, ay0), turned acos/asin) overlap convex part
+ *  `b` (at (bx0, by0), turned bcos/bsin)? Separating axes: every edge normal
+ *  of both (touching edges do not overlap). Allocation-free. */
+function convexPartsOverlap(
+  a: ReadonlyArray<{ readonly x: number; readonly y: number }>, ax0: number, ay0: number, acos: number, asin: number,
+  b: ReadonlyArray<{ readonly x: number; readonly y: number }>, bx0: number, by0: number, bcos: number, bsin: number,
+): boolean {
+  for (let side = 0; side < 2; side++) {
+    const p = side === 0 ? a : b, cos = side === 0 ? acos : bcos, sin = side === 0 ? asin : bsin;
+    for (let i = 0; i < p.length; i++) {
+      const u = p[i]!, w = p[i + 1 < p.length ? i + 1 : 0]!;
+      const lx = w.x - u.x, ly = w.y - u.y;
+      const nx = -(lx * sin + ly * cos), ny = lx * cos - ly * sin;
+      projectPart(a, ax0, ay0, acos, asin, nx, ny);
+      const lo = SPAN.lo, hi = SPAN.hi;
+      projectPart(b, bx0, by0, bcos, bsin, nx, ny);
+      if (lo >= SPAN.hi || hi <= SPAN.lo) return false;
+    }
+  }
+  return true;
+}
+
+/** Any part of `mine` against any part of `theirs` ({@link convexPartsOverlap}). */
+function partsHitParts(
+  mine: PartList, x: number, y: number, mcos: number, msin: number,
+  theirs: PartList, tx: number, ty: number, tcos: number, tsin: number,
+): boolean {
+  for (let i = 0; i < mine.length; i++) {
+    for (let j = 0; j < theirs.length; j++) {
+      if (convexPartsOverlap(mine[i]!, x, y, mcos, msin, theirs[j]!, tx, ty, tcos, tsin)) return true;
+    }
+  }
+  return false;
+}
+const myPartTurn = { cos: 1, sin: 0 };
+type PartList = ReadonlyArray<ReadonlyArray<{ readonly x: number; readonly y: number }>>;
+
 /** Narrow phase after two footprint boxes overlap: a kind that places by its
  *  parts (`structurePlacementParts`: the Capital's ring fortress with its
- *  yard and gate mouths) overlaps only where the other's box meets one of
- *  those parts. Both by parts ⇒ both tests must hit (never less strict than
- *  parts against parts).
+ *  yard and gate mouths, the Freight Terminal's hub and bay hexes) overlaps
+ *  only where the other's box meets one of those parts. Both by parts ⇒ part
+ *  against part (freight dock D6: a by-parts box spills past its own plate's
+ *  hexes, so box against parts refused a Terminal beside the Capital).
  *  `m*`/`t*` are the two boxes in local half extents + turn. */
 function partsStillOverlap(
   kindId: string, x: number, y: number, rotDeg: number, mirror: boolean | undefined,
@@ -261,11 +313,16 @@ function partsStillOverlap(
   s: PlacementFootprint, thw: number, thh: number, tcos: number, tsin: number,
 ): boolean {
   const theirs = structurePlacementParts(s.kind, s.mirror);
+  const mine = structurePlacementParts(kindId, mirror);
+  if (theirs !== null && mine !== null) {
+    structureRotationCosSinInto(s.rot, partTurn);
+    structureRotationCosSinInto(rotDeg, myPartTurn);
+    return partsHitParts(mine, x, y, myPartTurn.cos, myPartTurn.sin, theirs, s.x, s.y, partTurn.cos, partTurn.sin);
+  }
   if (theirs !== null) {
     structureRotationCosSinInto(s.rot, partTurn);
     if (!orientedBoxHitsParts(x, y, mhw, mhh, mcos, msin, theirs, s.x, s.y, partTurn.cos, partTurn.sin)) return false;
   }
-  const mine = structurePlacementParts(kindId, mirror);
   if (mine !== null) {
     structureRotationCosSinInto(rotDeg, partTurn);
     if (!orientedBoxHitsParts(s.x, s.y, thw, thh, tcos, tsin, mine, x, y, partTurn.cos, partTurn.sin)) return false;
