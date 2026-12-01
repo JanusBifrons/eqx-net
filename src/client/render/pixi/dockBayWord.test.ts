@@ -9,7 +9,7 @@ import { DOCK_BAY_CX, DOCK_BAY_CY, craneBayFor } from '../../../core/articulatio
 import type { ShipRenderState } from '../../../core/contracts/render/ShipRenderState.js';
 import type { SwarmRenderState } from '../../../core/contracts/render/SwarmRenderState.js';
 import { StructureRigs } from './structureRigs.js';
-import { BAY_WORD_COLOR, BAY_WORD_Y, DockBayWord, SHIP_CHECK_TICKS, dockBayWordsFor, shipOnBay, updateDockBayWords } from './dockBayWord.js';
+import { BAY_WORD_COLOR, BAY_WORD_Y, DockBayWord, bayWordRotation, SHIP_CHECK_TICKS, dockBayWordsFor, shipOnBay, updateDockBayWords } from './dockBayWord.js';
 import { FREIGHT_TERMINAL_BAYS } from '../../../core/articulation/craneRig.js';
 
 const ship = (x: number, y: number, vx = 0): ShipRenderState => ({ x, y, angle: 0, vx, vy: 0 });
@@ -101,5 +101,56 @@ describe('Freight Terminal bay words (D6b)', () => {
     const main = { clipId: a0.reachClip, startTick: 1, holdTicks: 0, cargo: CRANE_CARGO_OUT };
     updateDockBayWords(words, main, arms, 2 * SHIP_CHECK_TICKS, 0, 0, 0, undefined, { ships });
     expect(words.map((w) => w.text.text)).toEqual(['LOADING', 'FREE', 'UNLOADING', 'FREE', 'FREE', 'FREE']);
+  });
+});
+describe('Freight Terminal words lie along their bay outer edge (D8)', () => {
+  /** Screen direction (Pixi) of a word's baseline: group R(r)·S(m), word R(t)·S(m). */
+  function screenBaseline(t: number, r: number, flip: boolean): [number, number] {
+    const m = flip ? -1 : 1;
+    const lx = m * Math.cos(t), ly = m * Math.sin(t); // word: R(t) · (m, 0)
+    const gx = m * lx; // group flip
+    return [Math.cos(r) * gx - Math.sin(r) * ly, Math.sin(r) * gx + Math.cos(r) * ly];
+  }
+
+  it('every bay, any turn, mirrored or not: parallel to the outer edge and never upside down', () => {
+    for (const flip of [false, true]) {
+      for (let deg = 0; deg < 360; deg += 15) {
+        const r = (deg * Math.PI) / 180;
+        for (const b of FREIGHT_TERMINAL_BAYS) {
+          const d = Math.hypot(b.ox, b.oy);
+          const ux = b.oy / d, uy = b.ox / d; // edge direction, group frame (Pixi)
+          const t = bayWordRotation(ux, uy, r, flip);
+          const [sx, sy] = screenBaseline(t, r, flip);
+          const m = flip ? -1 : 1;
+          const ex = Math.cos(r) * m * ux - Math.sin(r) * uy, ey = Math.sin(r) * m * ux + Math.cos(r) * uy;
+          expect(Math.abs(sx * ey - sy * ex), `bay (${b.ox},${b.oy}) at ${deg}° flip=${flip}`).toBeLessThan(1e-9);
+          expect(sx > 1e-6 || (Math.abs(sx) <= 1e-6 && sy < 0)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('the registry lays each terminal word along its edge; the small dock word stays level', () => {
+    const rigs = new StructureRigs(new Container());
+    rigs.begin();
+    const host = new Container();
+    host.rotation = -(120 * Math.PI) / 180;
+    rigs.update('t1', 'freight_terminal', host, 0, 0, (120 * Math.PI) / 180, undefined, 100);
+    rigs.begin();
+    const v = rigs.update('t1', 'freight_terminal', host, 0, 0, (120 * Math.PI) / 180, undefined, 101)!;
+    const words = v.under.children.filter((c) => c.label === 'bay-word');
+    expect(words).toHaveLength(6);
+    words.forEach((w, i) => {
+      const b = FREIGHT_TERMINAL_BAYS[i]!;
+      const d = Math.hypot(b.ox, b.oy);
+      expect(w.rotation).toBeCloseTo(bayWordRotation(b.oy / d, b.ox / d, v.under.rotation, false), 9);
+    });
+    expect(new Set(words.map((w) => Math.round(w.rotation * 1000))).size).toBeGreaterThan(1);
+    const dock = new DockBayWord(craneBayFor('freight_dock')!, 'freight_dock', 1);
+    const g = new Container();
+    g.addChild(dock.text);
+    g.rotation = 1;
+    dock.update(null, 0, 0, 0, 1, undefined, undefined);
+    expect(dock.text.rotation).toBe(0);
   });
 });

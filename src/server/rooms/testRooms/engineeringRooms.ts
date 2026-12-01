@@ -452,7 +452,8 @@ export function defineEngineeringRooms(gameServer: Server): void {
   // `rig-unload` has no script: the pilot flies onto their own dock's pad and
   // the real bay dwell unloads them (RIG_UNLOAD). `rig-home` (3i): the pilot's
   // own Capital alone; since structure-shapes S9 it unloads by hover drop.
-  // `rig-terminal` (freight dock D6): the Capital and a Freight Terminal.
+  // `rig-terminal` (freight dock D6/D8): the Capital and a Freight Terminal,
+  // two trader haulers parked on bays 2 and 4.
   for (const [name, extra] of [
     ['rig-sandbox', { sceneScript: rigSandboxScene(4000) }],
     ['rig-sandbox-e2e', { sceneScript: RIG_SANDBOX_E2E_SCENE }],

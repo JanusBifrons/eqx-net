@@ -179,6 +179,18 @@ counts the hull roll).
     The arm's clip carries the cargo direction from its first reach, so a
     late joiner reads the same word (`core/articulation/craneBayWord.ts`,
     paint in `client/render/pixi/dockBayWord.ts`).
+  - **Two sizes.** The small Freight Dock has one pad and one central arm:
+    one ship at a time; a second ship on the pad waits ("waiting for
+    crane"). The **Freight Terminal** (7 hexes, 2400 to build, 12000 hold,
+    45 power) is a crane hub ringed by six pads, each with its own arm and
+    its own word, and any pad both unloads and loads. Six ships are served
+    at once; a ship waits only while its own pad's arm is busy. Convoy
+    haulers spread over the free pads (`pickConvoyBay`).
+  - **See it:** the engineering room `?room=rig-terminal` lays the pilot's
+    Capital and a Freight Terminal, with two trader haulers parked on pads
+    2 and 4 (DOCKED: a crane serves only its owner's ships and convoy jobs);
+    join with `&initialCargo=salvage:40` and park on a free pad to watch its
+    arm unload you (`rigTerminalBay(i)` gives each pad's centre).
   - Minerals go to the Capital's construction bank, so loot funds building.
   - Everything else fills the storage hold by weight. Capital 5000, Cargo Bay
     2000.
