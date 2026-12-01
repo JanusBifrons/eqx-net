@@ -27,6 +27,8 @@ export const CRUISE_MISSILE_DEF: MissileWeaponDef = {
   // target and runs down over the lost-target coast.
   lifetimeTicks: 1800,
   lostTargetTicks: 1800,
+  // Bends round the field and structures to a clear waypoint (plan 4b).
+  steersAroundObstacles: true,
   unlimitedReach: true,
   // A third of the heat-seeker's 1.5 rad/s: a wide, gentle turn.
   turnRate: 0.5,

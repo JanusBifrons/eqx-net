@@ -210,6 +210,11 @@ export interface MissileWeaponDef extends WeaponDefBase {
    *  re-acquires (no per-missile sector scan). Absent = `lifetimeTicks` from
    *  launch plus re-acquire (the heat-seeker). */
   lostTargetTicks?: number;
+  /** Route around obstacles (plan ordnance 4b): at launch and about once a
+   *  second the missile checks its line to its target with the warp route
+   *  check (field rock body, structures) and bends to a clear waypoint
+   *  (`server/rooms/missileRouting.ts`). Absent = straight homing. */
+  steersAroundObstacles?: boolean;
 }
 
 /** A missile's hit points when its def sets no `interceptHp`. */

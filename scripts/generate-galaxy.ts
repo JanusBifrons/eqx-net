@@ -19,6 +19,9 @@
  *
  * To grow/reshape the galaxy: edit SECTOR_SPECS / REGIONS / CHOKEPOINTS / CROSS_LINKS
  * below, re-run, and paste. The unit test `galaxy.test.ts` locks the invariants.
+ *
+ * A seeded cluster-and-neck map (src/core/galaxy/clusterMapGen.ts, picture via
+ * scripts/galaxy-picture.ts) is the planned replacement; it does not feed this file yet.
  */
 
 // ---------------------------------------------------------------------------

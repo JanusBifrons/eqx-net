@@ -18,6 +18,7 @@ import { canAfford, resolveSlotEnergyCost } from '@core/combat/Energy';
 import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { isOrdnanceOnlyWeapon } from '@core/combat/pointDefence';
 import { LockLineClient } from './fireControl/LockLineClient';
+import { keyLockSighted } from './fireControl/sensorLockSight';
 import { BlockedLineMirror, type LineRay } from '../combat/blockedLineMirror.js';
 import { getShipKind, type WeaponMount } from '@shared-types/shipKinds';
 import { rotateMountToward, wrapPi } from '@core/ai/WeaponMountController';
@@ -193,7 +194,7 @@ export class FireControlClient {
       const ship = this.mirror.ships.get(id);
       if (ship !== undefined && !isOwnedByMe(this.mirror, id, ship)) key = `p:${id}`;
     }
-    if (key === null) return false;
+    if (key === null || !keyLockSighted(this.mirror, key)) return false; // sensors S3a: GONE is not lockable (#19)
     this.requestLock(active, key);
     return true;
   }
