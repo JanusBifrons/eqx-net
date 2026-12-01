@@ -1,5 +1,5 @@
 /**
- * Sensors S6: the Command-view fog (sensorFog.ts + tacticalFog.ts).
+ * Sensors S6 + S5: the fog, Command and Fly view (sensorFog.ts + tacticalFog.ts).
  */
 import { describe, expect, it } from 'vitest';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -113,31 +113,31 @@ describe('drawFogMask (Sensors S6)', () => {
   });
 });
 
-describe('TacticalFogLayer (Sensors S6)', () => {
+describe('TacticalFogLayer (Sensors S6 + S5)', () => {
   const view = new Float64Array([-1000, -1000, 1000, 1000]);
   const parent = { addChild: () => undefined } as never;
 
-  it('is off in Fly view and when the sensors switch is off', () => {
+  it('is off when the sensors switch is off', () => {
     const f = new TacticalFogLayer(parent);
-    f.update(mirror(), false, view);
-    expect(f.visible).toBe(false);
-    f.update(mirror(false), true, view);
+    f.update(mirror(false), view);
     expect(f.visible).toBe(false);
     expect(f.drawn.redraws).toBe(0);
   });
 
-  it('shows in Command view with sensors on, redrawing the masks only on change', () => {
+  it('shows with sensors on (Command or Fly view alike), redrawing the masks only on change', () => {
     const f = new TacticalFogLayer(parent);
     const m = mirror();
-    for (let i = 0; i < 60; i++) f.update(m, true, view);
+    for (let i = 0; i < 60; i++) f.update(m, view);
     expect(f.visible).toBe(true);
     expect(f.drawn.redraws).toBe(1);
     m.ships.get('me')!.x += 10_000;
-    f.update(m, true, view);
+    f.update(m, view);
     expect(f.drawn.redraws).toBe(2);
-    f.update(m, false, view); // leave Command view: hidden, next show redraws
+    m.sensors = false; // switch off: hidden, next show redraws
+    f.update(m, view);
     expect(f.visible).toBe(false);
-    f.update(m, true, view);
+    m.sensors = true;
+    f.update(m, view);
     expect(f.drawn.redraws).toBe(3);
   });
 });

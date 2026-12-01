@@ -1,5 +1,5 @@
 /**
- * Sensors S6: the Command-view fog, pure half (no Pixi). In a room with the
+ * Sensors S6 (+ S5 Fly view): the fog, pure half (no Pixi). In a room with the
  * sensors switch on (`mirror.sensors`), Command view fogs the world outside
  * your side's coverage: inside an EYE circle it is clear, in the RADAR band
  * (beyond the eye, inside radar) a lighter fog, beyond every radar the full

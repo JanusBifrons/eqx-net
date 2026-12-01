@@ -72,14 +72,25 @@ Slice S4 (owner-decided 2026-12-01): the "locked by" warning in a sensors room.
 
 ## Command-view fog
 
-Slice S6 (plan M3 "Fog", owner-approved 2026-12-01): in Command view, inside your side's eye circles is clear, the radar band is lightly fogged, everything else is fogged. Fly view is S5.
+Slice S6 (plan M3 "Fog", owner-approved 2026-12-01): in Command view, inside your side's eye circles is clear, the radar band is lightly fogged, everything else is fogged. Fly view shows the same fog since S5 (below).
 
 - **Where.** Part of the tactical overlay's world-space layers: `TacticalFogLayer` (`src/client/render/tacticalFog.ts`), owned by `AimFeedbackRenderer` under the tactical stencils, updated from `updateHudOverlays` (`frameViewUpdater.ts`) next to `updateTactical`. Command view = the renderer's `spectator` flag (`setSpectator`, works on the worker path). Pure half: `src/client/render/sensorFog.ts`.
 - **Look** (`FOG_LOOK`). Two flat dark blue-grey washes, each behind an INVERSE stencil mask (the aim layers' trick: overlapping discs cover once, never stack): the band wash (alpha 0.28) is masked by the union of eye discs, the outer wash (0.375) by the union of radar discs, so beyond every radar both show (~0.55). A translucent wash: rock fields, bases and the sky stay visible, dimmed. Entity visibility is not changed here.
 - **Coverage.** Your side's eyes: ships with `isOwnedByMe` (the hull you fly and your AI-flown hulls) and built structures with `isOwnStructureId` (owner = you), the same set the server lists for your side. Blueprints and enemy eyes never clear fog. Ranges from `src/core/sensors/kindSenses.ts` (`shipSenses` / `structureSenses`, moved out of `SensorSubsystem`, which re-exports them; #15). `tests/unit/sensorFogParity.test.ts` checks every ship and structure kind against the server's numbers.
 - **Cost** (#14, phone target). Per frame: one walk of `mirror.ships` + `mirror.structures` into a pooled `Float64Array` (bound visitors; growth only past the high-water mark) and two transform writes for the washes (a unit square scaled to the view plus a 50 % margin). The two mask Graphics are redrawn only when an eye is added or removed or moves more than 5 % of its eye radius (`FogDrawState`): a still fleet never, a ship at 300 u/s about 4 times a second. Each redraw is one disc per eye per mask (`arcSubpath`, ~130 segments for a 1.4 km eye). Tests: `src/client/render/sensorFog.test.ts` (60 still frames = 1 redraw).
-- **Switch off** (`mirror.sensors` unset), or Fly view: hidden, nothing drawn or walked.
+- **Switch off** (`mirror.sensors` unset): hidden, nothing drawn or walked. Command and Fly view both show it (S5).
 - **Known gaps.** TRAVELLING own ships still clear fog (the server drops them as eyes). Allies have no client carrier, so only your own entities clear it.
+
+## Flying zoom limit
+
+Slice S5 (owner-approved 2026-12-01): in Fly view, with the sensors switch on, the furthest you can zoom out is where your own ship's EYE circle meets the screen's shorter edge (the whole eye circle fits the screen), and everything past your side's eyes is fogged as in Command view.
+
+- **Cap.** `sensorZoomFloor` (`src/client/render/camera/sensorZoomCap.ts`, pure) is one more clamp in the existing zoom path: `RendererCameraDirector.applyZoomCap` (`pixi/cameraDirector.ts`) passes it today's floor (`zoomFloorFor`), the hull-fit zoom-in cap (`zoomCeilingForView`) and the flown kind's eye (`shipSenses(kind).eye`, #15). It returns `max(floor, shortSide / 2 / eye)`, never above the zoom-in cap (a broken cap below the floor keeps the floor). It only ever RAISES today's floor. Re-applied on a change of hull, viewport, view mode or sensors switch (`applyHullZoom` compares one boolean per frame); never per frame. The Camera eases a player already zoomed out past it back in (`easeUnderCap`), as for any raised floor. Command view keeps its own floor.
+- **Numbers.** The eye range is defined on a Pixel 7 held sideways at today's floor (`EYE_VIEW_HALF_PX` = 206), so on that phone the cap equals today's floor: fighter 0.15 (eye 1,373 u: the short half shows 1,373 u, the long half ~3,050 u), battleship 0.0048 (eye ~42.6 km = its gun reach, which already fixes its floor). Upright (412 × 915) is the same: the short side is the same 412 px. A bigger screen stops further in: a 1080p window caps a fighter at 0.393 (vs 0.15) so it shows the same 1,373 u to the short edge; a battleship there stays at its floor 0.0127, whose short half is already its eye.
+- **Fog in Fly view.** `TacticalFogLayer.update` no longer takes a view-mode flag: with sensors on it draws in both views. Fly clears the same union of your side's eye circles as Command view (your wingmen and bases are your side's eyes too, and a contact they see is a contact you see), with the same lighter radar band; at the cap the band shows only in the corners and the long-side margins. One look keeps the two views consistent.
+- **Worker path.** Nothing new crosses the boundary: the cap reads `mirror.sensors` (already a structured-cloneable mirror boolean) and the `spectator` flag (`setSpectator`), both already on the worker's `PixiRenderer`.
+- **Tests.** `src/client/render/camera/sensorZoomCap.test.ts` (fighter + battleship, sensors on / off, Pixel 7 landscape / portrait and 1080p; the camera director raising and dropping the floor on the switch, Command view untouched); `src/client/render/sensorFog.test.ts` (fog on with sensors in either view, off without).
+- **Known gaps.** The speed zoom-out (`Camera.setSpeedZoom`, a few % at top speed) still pulls the drawn view slightly past the cap; the fog covers what it reveals. A cinematic script keeps the constructor's limits. The eye uses the flown hull only, not the union (a wingman's eye may reach past the screen edge; it is cleared under the fog all the same).
 
 ## Future
 
@@ -94,4 +105,5 @@ Slice S6 (plan M3 "Fog", owner-approved 2026-12-01): in Command view, inside you
 - S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
 - S3b: AI pilots, wingmen and turrets lock only what their side sees; their completed locks feed the picture too.
 - S4: "locked by" in a sensors room: only completed locks warn; seen lockers named, unseen ones a bearing tick (`lockedByB`); players count.
+- S5: Fly view in a sensors room: zoom-out stops where your eye circle fits the screen (never past the zoom-in cap); the fog shows in Fly view too.
 - S6: Command-view fog (eye clear, radar band light fog, the rest fogged), a layer of the tactical overlay; per-kind senses moved to `core/sensors/kindSenses.ts`.
