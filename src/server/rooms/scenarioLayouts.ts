@@ -210,6 +210,16 @@ export const RIG_HOME = {
   prebuiltStructures: [{ kind: 'capital' }],
 } as const;
 
+/**
+ * Freight dock D6 stills (and the D7 three-ship test): the pilot's Capital on
+ * the origin plate and their Freight Terminal laid on the next plate
+ * (`prebuiltPoses`), nothing scripted.
+ */
+export const RIG_TERMINAL = {
+  sectorKey: 'showcase-rig-terminal',
+  prebuiltStructures: [{ kind: 'capital' }, { kind: 'freight_terminal' }],
+} as const;
+
 /** E2E: the hauler is already on the pad and the crane reaches at once. */
 export const RIG_SANDBOX_E2E_SCENE: unknown[] = [
   { atMs: 0, action: 'spawn', tag: 'hauler', kind: 'trader-hauler', count: 1, ...RIG_SANDBOX.pad },

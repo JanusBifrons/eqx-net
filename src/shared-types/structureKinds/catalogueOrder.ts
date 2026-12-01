@@ -12,6 +12,7 @@ import {
 } from './coastal.js';
 import { TERRITORY_LOCK } from '../territoryLock.js';
 import { ROAD } from './deckTiles.js';
+import { FREIGHT_TERMINAL } from './production.js';
 
 /**
  * Canonical catalogue order = wire subtype-byte index. APPEND-ONLY (invariant
@@ -79,4 +80,6 @@ export const STRUCTURE_KINDS_LIST: readonly StructureKind[] = Object.freeze([
   TERRITORY_LOCK,
   // Base platforms deck tiles — APPENDED. Never reorder.
   ROAD,
+  // Freight dock D6 — the large dock — APPENDED. Never reorder.
+  FREIGHT_TERMINAL,
 ]);

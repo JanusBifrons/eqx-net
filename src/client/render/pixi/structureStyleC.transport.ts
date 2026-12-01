@@ -20,13 +20,13 @@ import { doorLeafContext } from './structureStyleC.fences.gate.js';
 import { chamber, chamberStatus } from './structureStyleC.transport.chamber.js';
 import { ASTROLABE_RIG_HOOK, alienGate } from './structureStyleC.transport.astrolabe.js';
 import { road, roadStatus } from './structureStyleC.transport.road.js';
-import { dockOver, dockUnder } from './structureStyleC.transport.dockB.js';
+import { dockOver, dockUnder, terminalUnder } from './structureStyleC.transport.dockB.js';
 import { footprintFramePx, withCoreParts } from './structurePartsArt.js';
 
 /** Bump with any change to this family's drawings: it is part of the stored
  *  bake key of every kind below (`structureStyleVersion`), so players' cached
  *  art for this family re-bakes and nothing else does. */
-export const version = 't5i'; // t5i: the Large Teleporter's plate chamber (S7b), on t5h; t5h: the hex chamber walls end at the corner towers (A-teleporter), on t5g (freight dock B + the Capital stack's transport art)
+export const version = 't5j'; // t5j: the Freight Terminal's hub (freight dock D6), on t5i; t5i: the Large Teleporter's plate chamber (S7b), on t5h; t5h: the hex chamber walls end at the corner towers (A-teleporter), on t5g (freight dock B + the Capital stack's transport art)
 
 /** Medium dock (`freight_dock`, 1000 × 400): the loading pad is OUTSIDE the
  *  building (the rig's `lip` apron, past the open -y edge, pixi), so the
@@ -115,6 +115,8 @@ function dock(c: StyleCtx): void {
 export const kinds: StyleDrawerTable = {
   // Structure shapes A-freight: the option-B dock once its parts are live.
   freight_dock: withCoreParts('freight_dock', dock, dockOver, (c, b) => dockUnder({ ...c, frame: footprintFramePx('freight_dock') }, b)),
+  // Freight dock D6: the terminal's hub is the dock house on a hex plinth.
+  freight_terminal: withCoreParts('freight_terminal', dock, dockOver, (c, b) => terminalUnder({ ...c, frame: footprintFramePx('freight_terminal') }, b)),
   road,
   // Teleporter redesign T4: the chamber (structureStyleC.transport.chamber.ts).
   teleporter: chamber,

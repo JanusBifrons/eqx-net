@@ -170,6 +170,7 @@ describe('structureOutline', () => {
     // teleporter + transit pad 1199×1038 (the one-hex chamber); the transit
     // pad's outline family is now 'hex' too (its style C hull was a chamfer).
     // Re-pinned in S7b (v30): the Large Teleporter 3347×3638 (the plate chamber).
-    expect(hh.toString(16)).toBe('725eb854');
+    // Re-pinned in freight dock D6: the Freight Terminal (1000×400, chamfer).
+    expect(hh.toString(16)).toBe('1323f650');
   });
 });

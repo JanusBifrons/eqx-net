@@ -5,7 +5,7 @@
  */
 import type { Server } from 'colyseus';
 import { SectorRoom } from '../SectorRoom.js';
-import { BASE_BUILD_PREBUILT, GATE_TEST, GATE_TEST_PREBUILT, gateApproach, PREBUILT_ADOPT_OWNER, RIG_SANDBOX, RIG_SANDBOX_E2E_SCENE, RIG_SANDBOX_PREBUILT, RIG_HOME, RIG_UNLOAD, rigSandboxScene, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
+import { BASE_BUILD_PREBUILT, GATE_TEST, GATE_TEST_PREBUILT, gateApproach, PREBUILT_ADOPT_OWNER, RIG_SANDBOX, RIG_SANDBOX_E2E_SCENE, RIG_SANDBOX_PREBUILT, RIG_HOME, RIG_TERMINAL, RIG_UNLOAD, rigSandboxScene, SCENARIO, STRUCTURE_SCENARIO_PREBUILT } from '../scenarioLayouts.js';
 import { SHOWCASE_PILOT_ID } from '../showcaseRooms.js';
 import { structureHalfExtents } from '../../../shared-types/structureKinds.js';
 import { prebuiltPoses } from '../prebuiltPoses.js';
@@ -452,11 +452,13 @@ export function defineEngineeringRooms(gameServer: Server): void {
   // `rig-unload` has no script: the pilot flies onto their own dock's pad and
   // the real bay dwell unloads them (RIG_UNLOAD). `rig-home` (3i): the pilot's
   // own Capital alone; since structure-shapes S9 it unloads by hover drop.
+  // `rig-terminal` (freight dock D6): the Capital and a Freight Terminal.
   for (const [name, extra] of [
     ['rig-sandbox', { sceneScript: rigSandboxScene(4000) }],
     ['rig-sandbox-e2e', { sceneScript: RIG_SANDBOX_E2E_SCENE }],
     ['rig-unload', RIG_UNLOAD],
     ['rig-home', RIG_HOME],
+    ['rig-terminal', RIG_TERMINAL],
   ] as const) {
     gameServer.define(name, SectorRoom, {
       testMode: true,

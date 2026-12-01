@@ -11,10 +11,13 @@
  *    (`structureBCranes`; freight dock D1: one, on the island's centre), a
  *    raised slew-seat block with hazard flanks, a bolt ring, corner lamps
  *    and an owner livery band.
+ * Freight dock D6, the Freight Terminal (`terminalUnder`): the same tubs
+ * and crane bases on a flat-top hex hub plinth (its one non-box part).
  * The moving crane arms are the rig's; the keep-clear apron and its approach
  * lights are floor paint (`structureDeckZones.ts`), under parked hulls.
  */
 import { structureBCranes } from '../../../shared-types/structureKinds/outline.js';
+import { TERMINAL_HUB } from '../../../shared-types/structureKinds/freightTerminal.js';
 import type { PartBox } from './structurePartsArt.js';
 import {
   CONTAINERS, HAZARD, LAMP_AMBER, RIVET, SLAB, SLAB_DARK, SLAB_LIGHT, SOOT, STEEL,
@@ -136,4 +139,17 @@ export function dockUnder(c: StyleCtx, boxes: readonly PartBox[]): void {
 /** Over the island: the crane bases. */
 export function dockOver(c: StyleCtx, boxes: readonly PartBox[]): void {
   for (const cb of dockPartsOf(c.kindId, boxes).craneBases) craneBase(c, cb);
+}
+
+/** Freight dock D6 — under the Freight Terminal's house: the hex hub plinth
+ *  (`TERMINAL_HUB`, its solid part, drawn as the hex rather than its box),
+ *  a hazard rim inside its edge, then the tubs. */
+export function terminalUnder(c: StyleCtx, boxes: readonly PartBox[]): void {
+  const parts = dockPartsOf(c.kindId, boxes);
+  const hub: Pt[] = TERMINAL_HUB.map(([x, y]) => [x, y]);
+  poly(c, hub.map(([x, y]) => [x + 10, y + 12] as Pt), SOOT, 'mark', 0.4, 1, { alpha: 0.85 });
+  poly(c, hub, SLAB_DARK, 'metal', 6, 4, { seams: 40, seamAngle: Math.PI / 2 });
+  poly(c, hub.map(([x, y]) => [x * 0.93, y * 0.93] as Pt), HAZARD, 'hazard', 1, 0.6);
+  poly(c, hub.map(([x, y]) => [x * 0.9, y * 0.9] as Pt), SLAB, 'metal', 4, 3, { seams: 36, seamAngle: Math.PI / 2 });
+  parts.tubs.forEach((t, i) => tub(c, t, i));
 }

@@ -68,6 +68,7 @@ describe('structureKinds catalogue', () => {
       'siege_gun_80cm',
       'territory_lock',
       'road', // base platforms deck tile — appended
+      'freight_terminal', // freight dock D6 — appended
     ]);
   });
 

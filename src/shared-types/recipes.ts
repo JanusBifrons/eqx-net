@@ -86,6 +86,8 @@ export const RECIPE_IDS = [
   'refine_rock_chunk',
   // Playable base loop (2026-11-20) — the mining skiff (an owned ship: the Shipyard builds it).
   'build_mining_skiff',
+  // Freight dock D6 — the large Freight Terminal (six small docks' bill and more).
+  'pack_freight_terminal',
 ] as const;
 export type RecipeId = (typeof RECIPE_IDS)[number];
 
@@ -453,6 +455,12 @@ export const RECIPES: Readonly<Record<RecipeId, RecipeDef>> = Object.freeze({
     id: 'build_mining_skiff', displayName: buildName('mining-skiff'),
     inputs: { minerals: 400 }, outputs: [{ hull: 'mining-skiff' }],
     cyclePulses: 40, processors: ['shipyard'], blueprintRequired: true,
+  }),
+  // Freight dock D6: six bays on a 7-hex plate, built like a heavy rig.
+  pack_freight_terminal: r({
+    id: 'pack_freight_terminal', displayName: packName('freight_terminal'),
+    inputs: { alloy: 84, components: 18, machinery: 4 }, outputs: [{ packed: 'freight_terminal' }],
+    cyclePulses: 60, processors: ['assembly_plant'], blueprintRequired: true,
   }),
 });
 

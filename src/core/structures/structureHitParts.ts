@@ -106,7 +106,7 @@ export function structureHitParts(kind: string | null | undefined, mirror?: bool
  *  still collide with the solid parts only (`structureColliderPolygons`), so
  *  the gates stay open to fly through. A subset of `STRUCTURE_B_SHAPES_LIVE`;
  *  another live kind joins when its own slice flips it. */
-export const STRUCTURE_PLACE_BY_PARTS: ReadonlySet<string> = new Set(['capital']);
+export const STRUCTURE_PLACE_BY_PARTS: ReadonlySet<string> = new Set(['capital', 'freight_terminal']);
 const PLACE_PARTS = new Map<string, Parts>();
 const PLACE_PARTS_MIRRORED = new Map<string, Parts>();
 
