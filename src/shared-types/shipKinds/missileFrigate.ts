@@ -1,8 +1,9 @@
 /**
  * Missile Frigate — a battleship-feel class. ~2× the radius of fighters,
- * sluggish turn rate, deep hull, and forward heat-seeker racks instead of
- * direct-fire beams. The first kind in the catalogue with the new
- * `heat-seeker` mount weapon (see src/core/combat/WeaponCatalogue.ts).
+ * sluggish turn rate, deep hull, and forward cruise-missile racks instead of
+ * direct-fire beams. Its racks carry the `cruise-missile` mount weapon
+ * (plan ordnance cruise 4; was `heat-seeker`; see
+ * src/core/combat/WeaponCatalogue.ts).
  *
  * Tuning intent: deliberately slow so the missile cadence feels like
  * artillery, not dogfighting. Players see this class and read "big, slow,
@@ -20,7 +21,7 @@ import {
 export const MISSILE_FRIGATE: ShipKind = defineShipKind({
   id: 'missile-frigate',
   displayName: 'Missile Frigate',
-  description: 'Slow battleship-class hull. Twin forward heat-seeker racks — devastating at range, vulnerable up close.',
+  description: 'Slow battleship-class hull. Twin forward cruise-missile racks — hits anything it locks, anywhere in the sector; vulnerable up close.',
   // d=0.15 → 74% retained after 2 s (heaviest momentum yet; long glide).
   // F=1.0, boost=1.8 → v_boosted = 1.0*1.8 / (1-e^(-0.15/60)) = 1.8 / 0.0025 ≈ 720 u/s
   thrustImpulse: 1.0,
@@ -88,7 +89,7 @@ export const MISSILE_FRIGATE: ShipKind = defineShipKind({
       arcMin: -Math.PI / 12,
       arcMax: Math.PI / 12,
       rotationSpeed: 1.5,
-      weaponId: 'heat-seeker',
+      weaponId: 'cruise-missile',
     },
     {
       id: 'rack-r',
@@ -98,7 +99,7 @@ export const MISSILE_FRIGATE: ShipKind = defineShipKind({
       arcMin: -Math.PI / 12,
       arcMax: Math.PI / 12,
       rotationSpeed: 1.5,
-      weaponId: 'heat-seeker',
+      weaponId: 'cruise-missile',
     },
     // A point-defence turret on the bow (plan ordnance 1b): a fast all-round
     // `pdc` that shoots down incoming missiles and nothing else

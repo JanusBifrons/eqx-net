@@ -29,7 +29,7 @@ import { purgeSealedRosterRows } from '../rosterSealing.js';
 import { getHoldStore, getPlayerShipStore } from '../../db/PersistenceWorker.js';
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { SectorRoomOptions } from '../sectorRoomOptions.js';
-import { weaponIdReach } from '../../../core/combat/mountReach.js';
+import { shipLockRange } from '../../../core/combat/mountReach.js';
 
 /** Gap between neighbouring capitals in a line (hull edge to hull edge). */
 const CAPITAL_GAP = 1500;
@@ -140,25 +140,22 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
  *  at once. Every other battle starts apart. */
 export const BATTLE_STARTS_IN_RANGE: ReadonlySet<BattleSectorKey> = new Set<BattleSectorKey>(['battle-railguns-close']);
 
-/** Missile-storm rooms (plan ordnance 1d): the capitals' big guns reach at
- *  once, but every heat-seeker launcher starts just OUTSIDE its missile reach
- *  (1.8 km) of every enemy hull, so the first salvo lands ~10-15 s in. */
+/** Missile-storm rooms (plan ordnance 1d, cruise 4): the missile frigates'
+ *  cruise missiles reach the whole sector, so they fire at once; every frigate
+ *  starts OUTSIDE the battleship's longest gun, which has to close to answer. */
 export const BATTLE_MISSILE_STARTS: ReadonlySet<BattleSectorKey> = new Set<BattleSectorKey>(['battle-missile-storm', 'battle-missile-storm-swarm']);
 
-/** Missile-storm gaps, from the hull sizes (#18): a battleship's hull radius
- *  plus the heat-seeker's reach plus the launchers' disc spread plus
- *  STORM_RUN_IN of flying before the racks bear (~7 s for a frigate from rest). */
-const STORM_RUN_IN = 1200;
-const SEEKER_REACH = weaponIdReach('heat-seeker', undefined);
+/** Missile-storm gaps, from the catalogue (#18): the battleship's hull radius
+ *  (its guns sit out to the hull edge) plus its longest gun's reach
+ *  (`shipLockRange`: the naval_xl, ~38.7 km) plus the frigates' disc spread
+ *  plus a stand-off the battleship must fly before its guns bear. */
 const BS_R = getShipKind('battleship').radius;
-const STORM_D = Math.round(BS_R + SEEKER_REACH + 400 + STORM_RUN_IN);
-/** Start A's robot flank: this far west of the pilot's line (behind the
- *  battleship), so the robots and the drone frigates (sides that fight each
- *  other on sight) close from opposite sides of its hull. */
-const STORM_ROBOT_DX = Math.round(BS_R + SEEKER_REACH + 300 + STORM_RUN_IN);
-/** Start B: the frigate wings sit ~1.9 km off the pilot's row, so the line
- *  is a little closer than A's to keep their run-in the same. */
-const STORM_SWARM_D = Math.round(BS_R + SEEKER_REACH + STORM_RUN_IN);
+const BS_GUN_REACH = shipLockRange(getShipKind('battleship'));
+/** Start A: ~50 km centre to centre (8 km, ~50 s of battleship flying, past
+ *  its guns). No robots (cruise 4): the frigates alone, and you close on them. */
+const STORM_D = Math.round(BS_R + BS_GUN_REACH + 400 + 8000);
+/** Start B: ~46 km (4 km past the guns), so your wing is in the fight sooner. */
+const STORM_SWARM_D = Math.round(BS_R + BS_GUN_REACH + 300 + 4000);
 /** Start B's destroyer escort: north of the hostile battleship, hull edge to
  *  hull edge CAPITAL_GAP apart. */
 const STORM_ESCORT_DY = Math.round(BS_R + CAPITAL_GAP + getShipKind('destroyer').radius);
@@ -198,15 +195,15 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
   'battle-railguns-close': battleOpts('battle-railguns-close', 20_000,
     [cap('battleship-rail'), cap('battleship-rail')],
     [cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('light-cruiser'), cap('destroyer')]),
-  // Missile storm, start A (plan ordnance 1d): you fly a battleship with two
-  // destroyers while 6 missile frigates (east) and 4 hexagon robots (west, a
-  // pincer) pour heat-seekers into it; the PDC tubs pick missiles off.
+  // Missile storm, start A (plan ordnance 1d, cruise 4): you fly a battleship
+  // with two destroyers while 6 missile frigates, ~50 km off past your guns,
+  // pour cruise missiles into it; the PDC tubs pick missiles off (3 hits each).
   'battle-missile-storm': battleOpts('battle-missile-storm', STORM_D,
     [cap('destroyer'), cap('destroyer')],
-    [wing('missile-frigate', 6, 400)],
-    flank('robots', wing('robot-hexagon', 4, 300), -STORM_D / 2 - STORM_ROBOT_DX, 0)),
-  // Missile storm, start B: the other side. You and 7 AI missile frigates swarm
-  // a battleship and its destroyer escort. Join as a missile frigate.
+    [wing('missile-frigate', 6, 400)]),
+  // Missile storm, start B: the other side. You and 7 AI missile frigates,
+  // ~46 km off, swarm a battleship and its destroyer escort. Join as a
+  // missile frigate.
   'battle-missile-storm-swarm': battleOpts('battle-missile-storm-swarm', STORM_SWARM_D,
     [wing('missile-frigate', 4, 300), wing('missile-frigate', 3, 300)],
     [cap('battleship')],

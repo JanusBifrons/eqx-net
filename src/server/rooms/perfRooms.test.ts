@@ -9,6 +9,8 @@ import { FIELD_LIVE_CAP } from './wreckFifos.js';
 import { hullPieceCounts, worstRing } from '../../core/terrain/wreckFieldTestKit.js';
 import type { WreckFieldRoomOpts } from './WreckFieldSource.js';
 import { DECK_BASES_OPTS, DECK_BASES_SPECS } from './testRooms/deckBasesRoom.js';
+import { rigTerminalBay } from './scenarioLayouts.js';
+import { FREIGHT_TERMINAL_HAULER_BAYS } from '../../shared-types/perf/dockScenes.js';
 
 describe('perfRoomOptions', () => {
   it('galaxy-field gets the live sector cut field; EQX_SCENE_GALAXY_FIELD=0 leaves it off', () => {
@@ -70,5 +72,17 @@ describe('perfRoomOptions', () => {
     expect(kinds.filter((k) => k === 'miner')).toHaveLength(4);
     expect(o['scenarioAsteroids']).toHaveLength(4);
     expect(o['testMode']).toBe(true);
+  });
+
+  it('freight-terminal: the rig-terminal Capital and terminal, haulers on bays 2 and 4; EQX_SCENE_TERMINAL=0 drops the terminal', () => {
+    const scene = perfSceneById('freight-terminal')!;
+    const kinds = (o: Record<string, unknown>): string[] => (o['prebuiltStructures'] as { kind: string }[]).map((p) => p.kind);
+    expect(kinds(perfRoomOptions(scene, {}))).toEqual(['capital', 'freight_terminal']);
+    expect(kinds(perfRoomOptions(scene, { EQX_SCENE_TERMINAL: '0' }))).toEqual(['capital']);
+    [2, 4].forEach((bay, i) => {
+      const at = rigTerminalBay(bay);
+      expect(Math.abs(FREIGHT_TERMINAL_HAULER_BAYS[i]!.x - at.x)).toBeLessThan(1);
+      expect(Math.abs(FREIGHT_TERMINAL_HAULER_BAYS[i]!.y - at.y)).toBeLessThan(1);
+    });
   });
 });

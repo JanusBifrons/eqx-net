@@ -76,6 +76,14 @@ describe('SectorRoom integration — Kite and the morale die (AI slice 6b)', () 
   afterEach(async () => { if (harness) await harness.cleanup(); harness = undefined; }, 15_000);
 
   it('(a) a missile frigate kites a closing fighter: nose on, backing off, running when caught', { timeout: 60_000 }, async () => {
+    // Kite is the HEAT-SEEKER missile boat's manoeuvre. Since plan ordnance
+    // cruise 4 the frigate carries cruise missiles and only holds station
+    // (combatSteer `holdStation`), so this case swaps its racks back to
+    // heat-seekers for the room's life (as the unit baselines do).
+    const kind = getShipKind('missile-frigate') as { mounts?: Array<{ weaponId: string }> };
+    const built = kind.mounts;
+    kind.mounts = (built ?? []).map((m) => (m.weaponId === 'cruise-missile' ? { ...m, weaponId: 'heat-seeker' } : m));
+    try {
     // Frigate (drones) at the origin; a Traders patrol fighter 1100 u off,
     // nose on, closing.
     const s = await boot([
@@ -140,6 +148,9 @@ describe('SectorRoom integration — Kite and the morale die (AI slice 6b)', () 
     // opens the gap (reverses nose on, or turns and runs once caught).
     expect(pressed, 'the fighter presses the frigate (the scene works)').toBeGreaterThan(20);
     expect(opening / pressed, 'pressed, the frigate opens the gap').toBeGreaterThanOrEqual(0.8);
+    } finally {
+      kind.mounts = built;
+    }
   });
 
   it('(b) a 20 %-hull fighter with friends near, forced FallBack, falls back toward them', { timeout: 60_000 }, async () => {
