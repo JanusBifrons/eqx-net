@@ -1,0 +1,155 @@
+/**
+ * Sensors S1a: the room side of the per-SIDE sensor picture. Once per
+ * `SENSOR_BEAT_MS` of GAME time (#20, armed on the room's `gameClock`, so it
+ * follows the sector's speed and stops while the sector sleeps) it lists
+ * every eye and target into the `SensorPicture` and runs it.
+ * Guide: docs/architecture/sensors.md.
+ *
+ * Sides reuse the faction model the control meter counts by
+ * (`sectorLiveCounts.ts`): a pilot hull (active or lingering, so a player's
+ * AI wingmen too) → `parseOwner(playerId).faction`; an NPC drone → its patrol
+ * faction, else its kind's allegiance; a structure → `parseOwner(owner).faction`.
+ *
+ * Off unless the room's `sensors` switch is on (`sensorsOnFor`): a room with
+ * it off never arms the beat, and `beat()` returns at once.
+ */
+import { engagementProfile } from '../../core/ai/pilot/engagementProfile.js';
+import { isLingeringHull, isPilotedActive } from '../../core/entity/shipLiveness.js';
+import { signatureFor } from '../../shared-types/combat/lockProfile.js';
+import { parseOwner, type AllianceProvider } from '../../shared-types/relations.js';
+import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
+import { eyeRangeFor, roleSensorRange } from '../../shared-types/sensors/sensorRanges.js';
+import { allegianceOfKind, getShipKind } from '../../shared-types/shipKinds.js';
+import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
+import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
+import type { StructureRegistry } from '../structures/StructureRegistry.js';
+import { SensorPicture } from '../sensors/SensorPicture.js';
+import { isSealedSectorKey } from './sealedSectors.js';
+
+export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
+
+/** The `sensors` room switch: on for the sandbox and the battle rooms only
+ *  (the sealed sectors) until the feature is tuned for the real galaxy. */
+export function sensorsOnFor(sectorKey: string | null | undefined): boolean {
+  return isSealedSectorKey(sectorKey);
+}
+
+/** The welcome flag (#15/#16): the client learns the room's switch at join. */
+export type SensorsWelcomeFields = { sensors?: true };
+const SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({ sensors: true as const });
+const NO_SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({});
+
+/** A pilot hull's liveness slice and identity (ShipState satisfies it). */
+export interface SensorShipView {
+  alive: boolean;
+  isActive: boolean;
+  playerId: string;
+  kind: string;
+}
+
+/** What the subsystem reads from the room; getters read the live field. */
+export interface SensorHost {
+  /** Active pilots: playerId → SAB slot. */
+  playerToSlot(): ReadonlyMap<string, number>;
+  getActiveShip(playerId: string): SensorShipView | undefined;
+  /** Lingering hulls (parked pilots, AI wingmen): ship key → SAB slot. */
+  lingeringSlots(): ReadonlyMap<string, number>;
+  ship(shipKey: string): SensorShipView | undefined;
+  swarmRegistry: Pick<SwarmEntityRegistry, 'all'>;
+  structureRegistry: Pick<StructureRegistry, 'all'>;
+  /** An NPC drone's patrol faction, if it flies for one. */
+  patrolFactionOf(droneId: string): string | undefined;
+  sabF32(): Float32Array;
+  /** Warp (TRAVELLING): a pilot or NPC on its run neither sees nor is seen. */
+  isTravelling(id: string): boolean;
+  now(): number;
+}
+
+/** Eye range, radar range and signature of one kind (cached by kind id). */
+interface KindSenses { eye: number; radar: number; sig: number }
+
+/** A ship kind's senses: the eye of its flying view; the radar the AI pilot
+ *  brain uses (`HostileDroneBehaviour`: `roleSensorRange(aiRole,
+ *  engagementProfile(kind).fireRange)`); its hull radius as signature. */
+function shipSenses(kindId: string): KindSenses {
+  const k = getShipKind(kindId);
+  return { eye: eyeRangeFor(k), radar: roleSensorRange(k.aiRole, engagementProfile(k).fireRange), sig: signatureFor(k) };
+}
+
+/**
+ * A structure kind's senses. Structures have no AI role or flying view, so:
+ *  - EYE = `eyeRangeFor({ radius })`: the hull-floor view a ship of the same
+ *    size would have (~1.4 km for every building; wider only for a footprint
+ *    past `HULL_ZOOM_REF_RADIUS`). A base sees what is around it.
+ *  - RADAR = `roleSensorRange('capital', weaponRange ?? 0)`: a fixed gun
+ *    platform reads like a capital (1.5 × its weapon reach), floored at
+ *    `ON_SIGHT_ENGAGE_RANGE` for unarmed buildings, so every base has the
+ *    same baseline radar a ship has.
+ *  - signature = its bounding radius (`signatureFor`, as lock code uses).
+ */
+function structureSenses(kindId: string): KindSenses {
+  const k = getStructureKind(kindId);
+  return { eye: eyeRangeFor({ radius: k.radius }), radar: roleSensorRange('capital', k.weaponRange ?? 0), sig: k.radius };
+}
+
+export class SensorSubsystem {
+  readonly picture: SensorPicture;
+  private readonly shipCache = new Map<string, KindSenses>();
+  private readonly structureCache = new Map<string, KindSenses>();
+
+  /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
+  constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
+    this.picture = new SensorPicture(allies);
+  }
+
+  /** The welcome fields for this room's switch. */
+  welcome(): SensorsWelcomeFields {
+    return this.enabled ? SENSORS_WELCOME : NO_SENSORS_WELCOME;
+  }
+
+  /** One beat: list every eye and target, then decide the picture. */
+  beat(): void {
+    if (!this.enabled) return;
+    const p = this.picture;
+    const f = this.h.sabF32();
+    p.begin();
+    // Pilot hulls are not in the swarm registry or grid: walk them here.
+    // ACTIVE hulls (isPilotedActive), skipping TRAVELLING ones.
+    for (const [pid, slot] of this.h.playerToSlot()) {
+      const ship = this.h.getActiveShip(pid);
+      if (ship === undefined || !isPilotedActive(ship) || this.h.isTravelling(pid)) continue;
+      this.addShip(pid, parseOwner(ship.playerId || pid).faction, ship.kind, f, slot);
+    }
+    // LINGERING hulls (isLingeringHull): parked pilots and AI wingmen, on
+    // their owner's side.
+    for (const [key, slot] of this.h.lingeringSlots()) {
+      const ship = this.h.ship(key);
+      if (ship === undefined || !isLingeringHull(ship) || this.h.isTravelling(key)) continue;
+      this.addShip(key, parseOwner(ship.playerId || key).faction, ship.kind, f, slot);
+    }
+    // NPC drones: a registry record is live (evicted on death); warping
+    // (TRAVELLING) bots are skipped.
+    for (const rec of this.h.swarmRegistry.all()) {
+      if (rec.kind !== SWARM_KIND_DRONE || this.h.isTravelling(rec.id)) continue;
+      const side = this.h.patrolFactionOf(rec.id) ?? allegianceOfKind(rec.shipKind);
+      this.addShip(rec.id, side, rec.shipKind ?? '', f, rec.slot);
+    }
+    // Structures: registry membership = standing. A blueprint is a target
+    // but no eye (nothing built to see with).
+    for (const rec of this.h.structureRegistry.all()) {
+      let s = this.structureCache.get(rec.kind);
+      if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
+      const live = rec.isConstructed;
+      p.add(rec.id, parseOwner(rec.owner).faction, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
+    }
+    p.run(this.h.now());
+  }
+
+  private addShip(id: string, side: string, kindId: string, f: Float32Array, slot: number): void {
+    let s = this.shipCache.get(kindId);
+    if (s === undefined) { s = shipSenses(kindId); this.shipCache.set(kindId, s); }
+    const b = slotBase(slot);
+    this.picture.add(id, side, f[b + SLOT_X_OFF]!, f[b + SLOT_Y_OFF]!, s.sig, s.sig, s.eye, s.radar);
+  }
+}
