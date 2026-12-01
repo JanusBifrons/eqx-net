@@ -18,7 +18,9 @@ import { SfxEngine } from './SfxEngine.js';
 export class HowlerAudioService implements IAudio {
   readonly sfx = new SfxEngine();
 
-  constructor(pack: string | null = 'kenney') {
+  constructor(pack: string | null = 'sonniss') {
+    // Spike: the showcase shot reads `counts` (how often each sound started).
+    (globalThis as { __eqxSfx?: SfxEngine }).__eqxSfx = this.sfx;
     if (pack) void this.sfx.load(pack).catch(() => { /* no pack: silent */ });
   }
 

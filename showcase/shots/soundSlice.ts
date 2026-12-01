@@ -20,7 +20,7 @@ import { artSettled } from './capitals.js';
 
 interface SwarmView { kind: number; x: number; y: number; wreckId?: number; shipKind?: string; healthFrac?: number; chargingMask?: number }
 interface MirrorView { swarm: Map<number, SwarmView> }
-interface Target { id: number; kind: string; x: number; y: number; hp: number }
+interface Target { id: number; kind: string; x: number; y: number; hp: number; charging?: boolean }
 
 const hold = (x: number, y: number, zoom: number, smoothMs: number): CameraCue => ({ atMs: 0, smoothMs, shot: { kind: 'hold', x, y, zoom } });
 
@@ -32,7 +32,7 @@ async function charger(ctx: ShotContext): Promise<Target | null> {
     let charging: Target | null = null, any: Target | null = null;
     m.swarm.forEach((e, id) => {
       if (e.kind === 4 || e.shipKind !== 'battleship-rail') return;
-      const t = { id, kind: e.shipKind, x: e.x, y: e.y, hp: e.healthFrac ?? 1 };
+      const t = { id, kind: e.shipKind, x: e.x, y: e.y, hp: e.healthFrac ?? 1, charging: !!e.chargingMask };
       if (e.chargingMask) charging = t; else any = any ?? t;
     });
     return charging ?? any;
@@ -101,12 +101,14 @@ export const soundSlice: Shot = {
     const zoomFor = (kind: string, k = 4): number => vw / (getShipKind(kind as ShipKindId).radius * k);
 
     // 1. Our rail battleship charging and firing (~20 s).
+    let chargeSeen = 0;
     while (Date.now() - t0 < 20_000) {
       const c = await charger(ctx);
+      if (c?.charging) chargeSeen++;
       if (c) await ctx.cinema.play([hold(c.x, c.y, zoomFor(c.kind, 5), 600)]);
       await ctx.sleep(250);
     }
-    mark('to the enemy line');
+    mark(`to the enemy line (a charging rail battleship seen on ${chargeSeen} polls)`);
 
     // 2. Most damaged enemy until two die, then their wrecks (~70 s cap).
     let ship: Target | null = null, kills = 0, wreckUntil = 0;
@@ -152,6 +154,11 @@ export const soundSlice: Shot = {
     const out = process.env.EQX_SHOT_AUDIO ?? 'showcase-out/sound-slice.webm';
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, Buffer.from(b64, 'base64'));
+    const counts = await ctx.page.evaluate(() => {
+      const e = (globalThis as unknown as { __eqxSfx?: { counts: Map<string, number> } }).__eqxSfx;
+      return e ? [...e.counts].map(([k, v]) => `${k}=${v}`).join(' ') : 'no engine';
+    });
+    mark(`sounds started: ${counts}`);
     mark(`audio ${(b64.length * 0.75 / 1024).toFixed(0)} KB -> ${out}; ${kills} kills`);
   },
 };

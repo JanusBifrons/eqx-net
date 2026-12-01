@@ -19,11 +19,11 @@ export function stepSound(m: RenderMirror, didRender: boolean, viewX: number, vi
   director.step(m, viewX, viewY, viewHalf);
 }
 
-/** `?sfx=<pack>` picks the pack (`off` = none); default `kenney`. */
+/** `?sfx=<pack>` picks the pack (`off` = none); default `sonniss` (spike; `kenney` = the CC0 arcade pack). */
 export function soundPackFromUrl(): string | null {
   try {
     const q = new URLSearchParams(window.location.search).get('sfx');
     if (q === 'off' || q === '0') return null;
-    return q && /^[a-z0-9_-]+$/i.test(q) ? q : 'kenney';
-  } catch { return 'kenney'; }
+    return q && /^[a-z0-9_-]+$/i.test(q) ? q : 'sonniss';
+  } catch { return 'sonniss'; }
 }
