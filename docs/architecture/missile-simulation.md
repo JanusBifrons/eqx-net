@@ -208,6 +208,15 @@ land at the catalogue maximum. At `dist == splashRadius == 60`,
 `falloff == (10/60)² ≈ 0.028` — about 3 % of the peak damage and
 impulse. Outside `splashRadius` the target is skipped entirely.
 
+**The struck target is hit, not splashed.** The primary (the entity the
+sweep or fuse found) always takes `falloff = 1.0` — full `baseDamage`
+plus `directImpulseBonus` — and is never skipped for being outside
+`splashRadius`. Its centre distance says nothing about where the hull
+was hit: a torpedo meets a battleship's hull ~500 u from its centre.
+Until 2026-12-01 the primary took centre-distance falloff like everyone
+else, so torpedoes did no damage to capitals
+(`MissileSimulation.directHit.test.ts`).
+
 The `splashFalloffMin` clamp is what keeps the formula numerically
 stable AND keeps direct hits from delivering wildly variable damage
 based on sub-unit position differences.

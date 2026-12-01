@@ -801,7 +801,7 @@ export class MissileSimulation {
    * Detonate at `(dx, dy)`. Applies splash damage + impulse to every
    * entity within `splashRadius` (excluding owner if the def opts in).
    * `primaryId` is the directly-struck (or proximity-fused) target — it
-   * gets the `directImpulseBonus` damage on top of splash.
+   * gets full damage (no centre-distance falloff) plus `directImpulseBonus`.
    */
   private detonate(
     m: MissileRecord,
@@ -843,8 +843,9 @@ export class MissileSimulation {
         const px = pose.x - dx;
         const py = pose.y - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, playerId, primaryKind === 'ship' && primaryId === playerId, dx, dy, pose.x, pose.y, dist2);
+        const isPrimary = primaryKind === 'ship' && primaryId === playerId;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, playerId, isPrimary, dx, dy, pose.x, pose.y, dist2);
       }
 
       // Splash against lingering hulls (R2.22 symptom 3) — identical to the
@@ -858,8 +859,9 @@ export class MissileSimulation {
         const px = pose.x - dx;
         const py = pose.y - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, shipInstanceId, primaryKind === 'ship' && primaryId === shipInstanceId, dx, dy, pose.x, pose.y, dist2);
+        const isPrimary = primaryKind === 'ship' && primaryId === shipInstanceId;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, shipInstanceId, isPrimary, dx, dy, pose.x, pose.y, dist2);
       }
 
       // Splash against swarm.
@@ -871,8 +873,9 @@ export class MissileSimulation {
         const px = cx - dx;
         const py = cy - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, rec.id, primaryKind === 'swarm' && primaryId === rec.id, dx, dy, cx, cy, dist2);
+        const isPrimary = primaryKind === 'swarm' && primaryId === rec.id;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, rec.id, isPrimary, dx, dy, cx, cy, dist2);
       }
     }
 
@@ -904,8 +907,10 @@ export class MissileSimulation {
     const distRaw = Math.sqrt(dist2);
     const dist = distRaw < def.splashFalloffMin ? def.splashFalloffMin : distRaw;
     // Inverse-square falloff. At dist = splashFalloffMin → 1.0; at
-    // dist = splashRadius → (splashFalloffMin/splashRadius)².
-    const falloff = (def.splashFalloffMin / dist) * (def.splashFalloffMin / dist);
+    // dist = splashRadius → (splashFalloffMin/splashRadius)². The struck
+    // target takes 1.0: its centre distance says nothing about the hit.
+    const falloffDist = isPrimary ? def.splashFalloffMin : dist;
+    const falloff = (def.splashFalloffMin / falloffDist) * (def.splashFalloffMin / falloffDist);
     const baseDamage = def.damage * falloff;
     const damage = isPrimary ? baseDamage + def.directImpulseBonus : baseDamage;
     this.deps.applyDamage(targetId, m.ownerId, damage, detX, detY);
