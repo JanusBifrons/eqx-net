@@ -155,8 +155,12 @@ export function applyFeedDiff(
     const m = d.mask[i]!;
     const h = hexes[i]!;
     if ((m & DIFF_OWNER) !== 0) {
-      sink.owner(i, d.ownerOf(i));
+      // The owner sink may move the hex to another hover group: both groups redraw.
+      const before = h.territoryIndex;
       markNeighbourTerritories(hexes, h, outlineDirty);
+      sink.owner(i, d.ownerOf(i));
+      outlineDirty[h.territoryIndex] = 1;
+      overlayDirty[before] = 1;
     }
     if ((m & (DIFF_OWNER | DIFF_CONTROL)) !== 0) {
       sink.paint(i);
@@ -167,6 +171,54 @@ export function applyFeedDiff(
   }
   if (anyOverlay) sink.overlays(overlayDirty);
   if (d.ownersChanged) sink.outlines(outlineDirty);
+}
+
+/** What the in-place re-group reads and moves of a layer hex entry. */
+export interface RegroupHex {
+  readonly sector: { readonly key: string; readonly neighbours: readonly string[] };
+  readonly x: number;
+  readonly y: number;
+  readonly ownerId: string;
+  territoryIndex: number;
+}
+
+/** The hover groups (territories) the re-group edits in place. */
+export interface RegroupTerritory {
+  readonly ownerId: string;
+  readonly sectorKeys: string[];
+  readonly centroid: { x: number; y: number };
+}
+
+/**
+ * Hex `i` just flipped to `hexes[i].ownerId`: move it out of its old hover
+ * group into a linked (`neighbours`, as `computeTerritories` groups) group of
+ * its new owner, or a new one-hex group appended to `territories` when none
+ * touches it. Only those two groups change; writes the old and new group
+ * index into `out` (equal when nothing moved). Feed cadence, owner flips only.
+ */
+export function regroupFlippedHex(
+  i: number, hexes: readonly RegroupHex[], territories: RegroupTerritory[], out: { from: number; to: number },
+): void {
+  const h = hexes[i]!;
+  const from = h.territoryIndex;
+  out.from = from;
+  out.to = from;
+  if (territories[from]?.ownerId === h.ownerId) return;
+  let to = -1;
+  for (const o of hexes) {
+    if (o === h || o.ownerId !== h.ownerId || territories[o.territoryIndex]?.ownerId !== h.ownerId) continue;
+    if (h.sector.neighbours.includes(o.sector.key)) { to = o.territoryIndex; break; }
+  }
+  if (to < 0) {
+    to = territories.length;
+    territories.push({ ownerId: h.ownerId, sectorKeys: [], centroid: { x: h.x, y: h.y } });
+  }
+  const keys = territories[from]?.sectorKeys;
+  const at = keys ? keys.indexOf(h.sector.key) : -1;
+  if (keys && at >= 0) keys.splice(at, 1);
+  territories[to]!.sectorKeys.push(h.sector.key);
+  h.territoryIndex = to;
+  out.to = to;
 }
 
 /** Copy one sector's hostile / neutral counts (badges 0 + 1) and its

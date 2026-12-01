@@ -120,6 +120,15 @@ export class GalaxyDetailPool {
     }
   }
 
+  /** Entry `i`'s hex moved to `container` (an owner flip re-grouped it):
+   *  move its bound label + badges along with it. */
+  rebind(i: number, e: DetailHex, container: Container): void {
+    const slot = this.slotOf[i];
+    if (!slot) return;
+    this.release(i, slot);
+    this.bind(i, e, container);
+  }
+
   /** Unbind every slot (call BEFORE the territory containers are destroyed);
    *  the next `update` re-binds from scratch. */
   releaseAll(): void {

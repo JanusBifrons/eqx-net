@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { GALAXY_SECTORS } from '@core/galaxy/galaxy';
 import type { SectorControl, SectorLiveState } from '../../../shared-types/galaxySnapshot.js';
 import {
-  GalaxyFeedDiff, applyFeedDiff, applyFeedCounts, markNeighbourTerritories,
+  GalaxyFeedDiff, applyFeedDiff, applyFeedCounts, markNeighbourTerritories, regroupFlippedHex,
+  type RegroupHex, type RegroupTerritory,
   DIFF_OWNER, DIFF_CONTROL, DIFF_BADGES, type DiffHex, type FeedRepaintSink,
 } from './galaxyMapDiff';
 
@@ -105,5 +106,51 @@ describe('GalaxyFeedDiff', () => {
     applyFeedCounts(e, feed({ [k]: { enemies: 1, neutrals: 2, recentCombat: { shipsDestroyed: 1, structuresDestroyed: 0, lastEventMs: 0 } } }));
     expect(e.counts).toEqual([1, 2, 4, 5]);
     expect(e.combat).toBe(true);
+  });
+});
+
+describe('regroupFlippedHex', () => {
+  /** Sectors 0..2 (A) and the rest (B), linked as one chain per owner. */
+  function world(): { hexes: RegroupHex[]; terr: RegroupTerritory[] } {
+    const keys = ['s0', 's1', 's2', 's3', 's4', 's5'];
+    const nb = (i: number) => [keys[i - 1], keys[i + 1]].filter((k): k is string => !!k);
+    const hexes: RegroupHex[] = keys.map((key, i) => ({
+      sector: { key, neighbours: nb(i) }, x: i * 10, y: 0, ownerId: i < 3 ? 'A' : 'B', territoryIndex: i < 3 ? 0 : 1,
+    }));
+    const terr: RegroupTerritory[] = [
+      { ownerId: 'A', sectorKeys: ['s0', 's1', 's2'], centroid: { x: 10, y: 0 } },
+      { ownerId: 'B', sectorKeys: ['s3', 's4', 's5'], centroid: { x: 40, y: 0 } },
+    ];
+    return { hexes, terr };
+  }
+
+  it('a flipped sector joins the new owner hover group and leaves the old one', () => {
+    const { hexes, terr } = world();
+    const out = { from: 0, to: 0 };
+    hexes[2]!.ownerId = 'B'; // s2 sits next to B's s3
+    regroupFlippedHex(2, hexes, terr, out);
+    expect(out).toEqual({ from: 0, to: 1 });
+    expect(terr[1]!.sectorKeys).toContain('s2');
+    expect(terr[0]!.sectorKeys).not.toContain('s2');
+    expect(hexes[2]!.territoryIndex).toBe(1);
+    expect(terr).toHaveLength(2); // only the two affected groups changed
+  });
+
+  it('a flip touching none of the new owner sectors starts a one-hex group', () => {
+    const { hexes, terr } = world();
+    const out = { from: 0, to: 0 };
+    hexes[0]!.ownerId = 'C';
+    regroupFlippedHex(0, hexes, terr, out);
+    expect(out.to).toBe(2);
+    expect(terr[2]).toMatchObject({ ownerId: 'C', sectorKeys: ['s0'], centroid: { x: 0, y: 0 } });
+    expect(terr[0]!.sectorKeys).toEqual(['s1', 's2']);
+  });
+
+  it('no move when the group already belongs to the owner', () => {
+    const { hexes, terr } = world();
+    const out = { from: 9, to: 9 };
+    regroupFlippedHex(4, hexes, terr, out);
+    expect(out).toEqual({ from: 1, to: 1 });
+    expect(terr[1]!.sectorKeys).toEqual(['s3', 's4', 's5']);
   });
 });
