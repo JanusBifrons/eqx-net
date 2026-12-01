@@ -579,6 +579,15 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 - **Life clock.** With `lostTargetTicks` set (1800), the clock is paused while the missile has its target: it flies until it hits. Once the target is gone it keeps its heading, does NOT re-acquire (`missileReacquires`), and is cleared within `lostTargetTicks`. `lifetimeTicks` (1800) is not profiled.
 - **Numbers.** Absolute, not ship-scaled: damage 300 and cooldown 180 ticks (2x the heat-seeker), energy 60, turn rate 0.5, interceptHp 3; splash follows the combat profile as the heat-seeker's does.
 
+## Torpedo (plan ordnance 3b)
+
+`torpedo` (appended after `cruise-missile` in `WEAPON_IDS`, `MISSILE_WEAPON_IDS` and `MountWeaponIdSchema`) is the owner's "lock on + slow turn" row, built from the same `MissileWeaponDef` fields with no new flight code:
+
+- **Dodgeable by fighters, not by capitals.** `speed` 300 u/s is about half a fighter's top speed (530 to 670) and nearly twice a capital's (~165); `turnRate` 0.25 rad/s is a 1.2 km turn circle. A fighter out-runs or out-turns it; a capital cannot. Locked by `MissileSimulation.torpedo.test.ts`.
+- **Life.** Finite: `lifetimeTicks` 2400 (40 s, 12 km of run), so its reach is 300 x 2400 / 60 x 0.5 = 6 km, the bomber's release distance. No `lostTargetTicks`: like the heat-seeker it re-acquires if its target dies.
+- **Numbers.** Absolute: damage 4000 (railgun 7500; two or three hits break a battleship's 11.3k hull), cooldown 600 ticks, energy 120, radius 10, `interceptHp` 5 (five PDC rounds).
+- **Look.** `TORPEDO_LOOK` in `client/render/pixi/missileLooks.ts`: a fat teal body on a thick wake that fades at end of life.
+
 ## Future work
 
 - **Binary wire promotion** when sustained in-flight count crosses ~50.
