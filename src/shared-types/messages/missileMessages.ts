@@ -24,6 +24,18 @@
 
 import { z } from 'zod';
 
+/** Catalogue ids of every missile-mode weapon. Kept here so shared-types stays
+ *  a leaf zone; parity with the catalogue's `mode: 'missile'` records is
+ *  asserted in `src/core/combat/WeaponCatalogue.test.ts`. */
+export const MISSILE_WEAPON_IDS = ['heat-seeker'] as const;
+export type MissileWeaponId = (typeof MISSILE_WEAPON_IDS)[number];
+export const MissileWeaponIdSchema = z.enum(MISSILE_WEAPON_IDS);
+
+/** Why a missile detonated. Only `sweep` / `fuse` splash; `intercepted` = shot
+ *  down in flight (a pop: no damage, no impulse). */
+export const MISSILE_DETONATE_CAUSES = ['sweep', 'fuse', 'lifetime', 'wall', 'intercepted'] as const;
+export type MissileDetonateCause = (typeof MISSILE_DETONATE_CAUSES)[number];
+
 /** Server → client (broadcast): a missile was launched. */
 export interface MissileFiredEvent {
   type: 'missile_fired';
@@ -39,9 +51,8 @@ export interface MissileFiredEvent {
   y: number;
   /** Spawn heading (radians, Pixi-up = forward at angle 0 → -y). */
   angle: number;
-  /** Catalogue weapon id — `'heat-seeker'` today; future variants extend
-   *  this union as they ship. */
-  weaponId: 'heat-seeker';
+  /** Catalogue weapon id of the missile (any `MissileWeaponId`). */
+  weaponId: MissileWeaponId;
 }
 
 export const MissileFiredEventSchema = z
@@ -52,7 +63,7 @@ export const MissileFiredEventSchema = z
     x: z.number(),
     y: z.number(),
     angle: z.number(),
-    weaponId: z.literal('heat-seeker'),
+    weaponId: MissileWeaponIdSchema,
   })
   .strict();
 
@@ -68,7 +79,10 @@ export interface MissileDetonatedEvent {
    *  client render an explosion sprite sized to match the damage zone
    *  without re-fetching the catalogue. */
   splashRadius: number;
-  weaponId: 'heat-seeker';
+  weaponId: MissileWeaponId;
+  /** Sent only for `'intercepted'` (shot down: a pop, no damage); absent = an
+   *  ordinary detonation, so the common message keeps its old bytes. */
+  cause?: 'intercepted';
 }
 
 export const MissileDetonatedEventSchema = z
@@ -78,6 +92,7 @@ export const MissileDetonatedEventSchema = z
     x: z.number(),
     y: z.number(),
     splashRadius: z.number().nonnegative(),
-    weaponId: z.literal('heat-seeker'),
+    weaponId: MissileWeaponIdSchema,
+    cause: z.literal('intercepted').optional(),
   })
   .strict();

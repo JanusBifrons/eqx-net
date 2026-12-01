@@ -2,6 +2,7 @@ import { combatDistanceScale } from '../../shared-types/shipScale/tuning.js';
 import { projectileEngageReach } from '../../shared-types/combat/navalGuns.js';
 import { CAPITAL_TURRET_DEFS } from './capitalTurretDefs.js';
 import { TRACTOR_DEF, type TractorSpec } from './tractorSpec.js';
+import type { MissileWeaponId } from '../../shared-types/messages/missileMessages.js';
 export type WeaponMode = 'hitscan' | 'projectile' | 'missile';
 export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'charge-laser' | 'autocannon'
   // Capital quad-40 mm AA: the bolt look at a capital's reach (owner 2026-11-28).
@@ -141,7 +142,11 @@ export interface ProjectileWeaponDef extends WeaponDefBase {
  *  damage + kinetic impulse via the physics worker's `MISSILE_IMPULSE`
  *  command. See docs/architecture/missile-simulation.md. */
 export interface MissileWeaponDef extends WeaponDefBase {
+  id: MissileWeaponId;
   mode: 'missile';
+  /** Hit points of one missile in flight: damage that brings it to 0 shoots it
+   *  down (`MissileSimulation.damageMissile`). Absent = `DEFAULT_MISSILE_INTERCEPT_HP`. */
+  interceptHp?: number;
   /** Linear speed (units/sec). Slow enough to be dodgeable — 400 at 60Hz
    *  ≈ 6.67 u/tick, well below ship-radius 12 so no tunneling. */
   speed: number;
@@ -173,6 +178,9 @@ export interface MissileWeaponDef extends WeaponDefBase {
    *  disable proximity-fusing (direct-hit-only behaviour). */
   proximityFuseRadius: number;
 }
+
+/** A missile's hit points when its def sets no `interceptHp`. */
+export const DEFAULT_MISSILE_INTERCEPT_HP = 1;
 
 export type WeaponDef = HitscanWeaponDef | ProjectileWeaponDef | MissileWeaponDef;
 
@@ -333,6 +341,8 @@ const HEAT_SEEKER_DEF: MissileWeaponDef = {
   // exploding. Splash still applies on a real hit. Paired with the
   // non-damaging lifetime expiry in MissileSimulation.advance() step 6.
   proximityFuseRadius: 0,
+  // One hit from any point-defence round shoots it down (plan ordnance 1a).
+  interceptHp: 1,
 };
 
 /**

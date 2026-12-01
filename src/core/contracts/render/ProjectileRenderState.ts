@@ -1,4 +1,5 @@
 import type { PoseRingEntry } from './SwarmRenderState.js';
+import type { MissileWeaponId } from '../../../shared-types/messages/missileMessages.js';
 
 /** Depth of the per-missile pose ring (playtest 2026-06-10 Issue 11). Sized to
  *  cover MISSILE_DISPLAY_DELAY_MS (+ jitter headroom) at the 20 Hz JSON snapshot
@@ -46,7 +47,7 @@ export interface MissileRenderState {
   /** Owner shooter id (wire form). Renderer routes camera-shake
    *  source-vector to this id if it's the local player. */
   ownerId: string;
-  weaponId: 'heat-seeker';
+  weaponId: MissileWeaponId;
   /** Remaining life as a fraction [0..1]. Renderer fades the trail near
    *  end-of-life. */
   lifePct: number;

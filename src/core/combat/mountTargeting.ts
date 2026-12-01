@@ -24,8 +24,9 @@ import { shipMountMuzzle } from './muzzle.js';
 
 /** `structure`: a fixed, armoured target (a defence gun, a base).
  *  `salvage`: a wreck piece, rock or rock piece: only a mining mount's target
- *  (`salvageTargeting.ts`); last choice for every other mount. */
-export type TargetClass = 'small' | 'subcapital' | 'small-capital' | 'capital' | 'structure' | 'salvage';
+ *  (`salvageTargeting.ts`); last choice for every other mount.
+ *  `ordnance`: a missile in flight: only a point-defence mount's target. */
+export type TargetClass = 'small' | 'subcapital' | 'small-capital' | 'capital' | 'structure' | 'salvage' | 'ordnance';
 
 /** The class of every structure as a target (one source for every picker). */
 export const STRUCTURE_TARGET_CLASS: TargetClass = 'structure';
@@ -34,6 +35,11 @@ export const STRUCTURE_TARGET_CLASS: TargetClass = 'structure';
 export const SALVAGE_TARGET_CLASS: TargetClass = 'salvage';
 /** `mountPriority` of a salvage target for any mount: behind every class. */
 const SALVAGE_PRIORITY = 9;
+
+/** The class of every missile in flight as a target. */
+export const ORDNANCE_TARGET_CLASS: TargetClass = 'ordnance';
+/** `mountPriority` meaning "never": no gun mount shoots ordnance. */
+const NEVER_PRIORITY = 9;
 
 /** A sub-capital is this many fighter radii across or more. */
 const SUBCAPITAL_RADII = 4;
@@ -77,6 +83,7 @@ export function targetClassOfKind(kindId: string | null | undefined): TargetClas
  *  (owner 2026-11-14). */
 export function mountPriority(size: WeaponMount['size'], cls: TargetClass): number {
   if (cls === SALVAGE_TARGET_CLASS) return SALVAGE_PRIORITY;
+  if (cls === ORDNANCE_TARGET_CLASS) return NEVER_PRIORITY; // only a PDC mount takes ordnance
   switch (size) {
     case 'AA': return cls === 'small' ? 0 : cls === 'subcapital' ? 1 : 2;
     case 'S': return cls === 'subcapital' || cls === 'small-capital' || cls === 'structure' ? 0 : cls === 'capital' ? 1 : 2;

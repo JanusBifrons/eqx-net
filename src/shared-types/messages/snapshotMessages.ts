@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MissileWeaponId } from './missileMessages.js';
 import type { SnapshotShipEntry } from './snapshotShipEntry.js';
 import type { BeamLinks } from '../beamLinksWire.js';
 import { FactionLookWireSchema, MAX_FACTION_LOOKS, type FactionLookWire } from '../factions.js';
@@ -411,7 +412,7 @@ export interface SnapshotMessage {
      *  trail to the correct player/drone for camera-shake source. */
     ownerId: string;
     /** Catalogue weapon id. Discriminator for sprite/trail selection. */
-    weaponId: 'heat-seeker';
+    weaponId: MissileWeaponId;
     /** Remaining life as a fraction [0..1]; 0 = about to expire. Lets the
      *  renderer fade the trail near end-of-life without round-tripping
      *  catalogue lookups. */
