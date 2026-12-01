@@ -125,6 +125,14 @@ export function fogHidesSwarm(mirror: RenderMirror, id: number, e: SwarmRenderSt
   return mirror.sensors === true && (e.kind === 1 || e.kind === 2) && fogOfSwarm(mirror, id, e, _hide) !== FOG_LIVE;
 }
 
+/** Sensors S8: how structure `id` draws (FOG_LIVE / FOG_GHOST / FOG_HIDDEN),
+ *  for the passes that gate everything a structure carries (body, rig, deck
+ *  paint, plates). Sensors off: FOG_LIVE. Allocation-free. */
+export function structureFog(mirror: RenderMirror, id: number): FogDraw {
+  return mirror.sensors === true ? fogOfStructure(mirror, id, _hide) : FOG_LIVE;
+}
+export { FOG_GHOST, FOG_HIDDEN, FOG_LIVE };
+
 /** As `fogHidesShip` / `fogHidesSwarm`, by pick id (a `mirror.ships` key or
  *  `swarm-<n>`); false for an unknown id. Alloc-free (the id is parsed by hand). */
 export function fogHidesId(mirror: RenderMirror, id: string): boolean {

@@ -22,6 +22,9 @@ import { Graphics, GraphicsContext, type Container } from 'pixi.js';
 import type { DeckPlatesMirror } from '../../../core/contracts/IRenderer.js';
 import { HEX_DIRS, pixelToAxialInto, type AxialHex, type HexPoint } from '../../../core/hex/hex.js';
 import { DECK_HEX_SIZE, deckHexCentreInto, plateCentreWorldInto, plateOfHexInto, type PlateIndex } from '../../../core/hex/plates.js';
+import { plateCentreAtWorldInto } from '../../../core/hex/plateSet.js';
+import { isPlateAnchorKind } from '../../../shared-types/structureKinds.js';
+import { FOG_GHOST, FOG_HIDDEN, FOG_LIVE, STALE_STRUCTURE_ALPHA, STALE_STRUCTURE_TINT, type FogDraw } from '../../../shared-types/sensors/sensorFog.js';
 import { RIG_UNDER_Z } from './structureRigs.js';
 import { DEFAULT_DECK_TEX, deckPlatePick, drawDeckHexTexture, type DeckTex } from './structureDeckTexture.js';
 import { StructureDeckZones } from './structureDeckZones.js';
@@ -129,7 +132,21 @@ export class StructureDeckPlates {
     g.parent?.removeChild(g);
     g.destroy(); // the shared context survives (a Graphics on a context does not own it)
     this.graphics.delete(key);
+    this.plateFog.delete(key);
     this.lit?.remove(key);
+  };
+  /** Sensors S8: each plate's fog, from the structure anchoring it (the
+   *  `PlateSet` rule: a plate-anchor kind on the plate centre), noted this
+   *  frame as `stamp × 4 + rank` (rank 2 live, 1 remembered, 0 never seen;
+   *  the best anchor wins). A plate with no anchor noted draws live. */
+  private readonly plateFog = new Map<number, number>();
+  private fogStamp = 1;
+  private readonly fogFn = (g: Graphics, key: number): void => {
+    const enc = this.plateFog.get(key);
+    const rank = enc === undefined || Math.floor(enc / 4) !== this.fogStamp ? 2 : enc % 4;
+    g.visible = rank > 0; // never seen: no floor (its outline would give the base away)
+    const alpha = rank === 1 ? STALE_STRUCTURE_ALPHA : 1;
+    if (g.alpha !== alpha) { g.alpha = alpha; g.tint = rank === 1 ? STALE_STRUCTURE_TINT : 0xffffff; }
   };
 
   /** Slice 33: zone markings painted on the floor (`?zones=off` ⇒ none). The
@@ -160,10 +177,19 @@ export class StructureDeckPlates {
 
   /** Structure `id` of kind `kindId` stands at game pose (x, y, angle) this
    *  frame (the swarm updater, every structure): floor paint and gate lights.
-   *  `building`: under construction (`isUnderConstruction`): no zone paint yet. */
-  note(id: number, kindId: string | undefined, x: number, y: number, angle: number, building = false): void {
-    this.zones?.note(id, kindId, x, y, angle, building);
-    this.approach?.note(id, kindId, x, y, angle);
+   *  `building`: under construction (`isUnderConstruction`): no zone paint yet.
+   *  `fog` (sensors S8, `structureFog`): never seen = no paint, lights or
+   *  plate; remembered = greyed paint and plate, no live gate lights. */
+  note(id: number, kindId: string | undefined, x: number, y: number, angle: number, building = false, fog: FogDraw = FOG_LIVE): void {
+    if (isPlateAnchorKind(kindId) && plateCentreAtWorldInto(x, y, this.plate)) {
+      const key = plateKey(this.plate.i, this.plate.j);
+      const enc = this.fogStamp * 4 + (fog === FOG_LIVE ? 2 : fog === FOG_GHOST ? 1 : 0);
+      const cur = this.plateFog.get(key);
+      if (cur === undefined || cur < enc) this.plateFog.set(key, enc);
+    }
+    if (fog === FOG_HIDDEN) return; // swept at the next frame
+    this.zones?.note(id, kindId, x, y, angle, building, fog === FOG_GHOST);
+    if (fog === FOG_LIVE) this.approach?.note(id, kindId, x, y, angle);
   }
 
   /** Live plate Graphics (tests, stats): one per plate. */
@@ -174,6 +200,8 @@ export class StructureDeckPlates {
   sync(plates: DeckPlatesMirror | undefined, fxNowMs = 0, viewBounds?: Float64Array, view?: DeckLitView): void {
     this.zones?.frame(); // last frame's gone structures lose their paint
     this.syncPlates(plates);
+    this.graphics.forEach(this.fogFn); // last frame's anchors (S8)
+    this.fogStamp++;
     // After the plates: a gate's outside side reads the current set.
     this.approach?.frame(this.version, fxNowMs, viewBounds, view); // view: camera scale (lamp size cap) + art glow
     if (this.lit !== undefined && view !== undefined) this.lit.frame(view);

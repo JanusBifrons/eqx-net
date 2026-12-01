@@ -15,13 +15,12 @@
  */
 import { Container, type Graphics } from 'pixi.js';
 import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
-import { FOG_GHOST, STALE_STRUCTURE_ALPHA } from '../../../shared-types/sensors/sensorFog.js';
+import { FOG_GHOST, STALE_STRUCTURE_ALPHA, STALE_STRUCTURE_TINT } from '../../../shared-types/sensors/sensorFog.js';
 import type { StructureMemo } from '../../../shared-types/sensors/structureMemory.js';
 import { fogOfStructure, newFogLook } from '../../sensors/sensorFogView.js';
 import { buildStructureGfx } from './spriteBuilders.js';
 
-/** Grey-blue wash for the stale image (the art's own colours read "live"). */
-export const STALE_STRUCTURE_TINT = 0x7f8a99;
+export { STALE_STRUCTURE_TINT };
 /** A remembered blueprint draws at this share of the stale alpha. */
 export const STALE_BLUEPRINT_SHARE = 0.5;
 

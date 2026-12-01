@@ -28,6 +28,9 @@ export const GHOST_ALPHA_START = 0.8;
 /** S8: a remembered (stale) enemy structure's alpha while it is unseen. It
  *  does not fade: the memory holds until the side sees the spot again. */
 export const STALE_STRUCTURE_ALPHA = 0.45;
+/** S8: the grey-blue wash on everything a remembered structure draws (its
+ *  silhouette, its deck paint and plates): the art's own colours read "live". */
+export const STALE_STRUCTURE_TINT = 0x7f8a99;
 
 /**
  * How to draw an entity whose last received code is `code` (undefined = not
