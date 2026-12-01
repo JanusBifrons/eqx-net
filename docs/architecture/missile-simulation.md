@@ -572,7 +572,7 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 
 ## Cruise missile (plan ordnance cruise 1)
 
-`cruise-missile` (appended to `WEAPON_IDS`, `MISSILE_WEAPON_IDS` and `MountWeaponIdSchema`; no ship mounts it yet) is a long-range missile row built from optional `MissileWeaponDef` fields, so the heat-seeker runs exactly as before:
+`cruise-missile` (appended to `WEAPON_IDS`, `MISSILE_WEAPON_IDS` and `MountWeaponIdSchema`; the missile frigate's two racks carry it since plan ordnance cruise 4) is a long-range missile row built from optional `MissileWeaponDef` fields, so the heat-seeker runs exactly as before:
 
 - **Boost, then coast.** `launchSpeed` 150 u/s rises linearly to `speed` 900 u/s over `boostTicks` 180, then holds: no drag in space. The ramp lives in `src/core/combat/missileFlight.ts` (#15): the server sets speed from `missileSpeedAt(def, ageTicks)` (`MissileRecord.ageTicks` counts ticks since launch); `MissileMirror` dead-reckons with `missileMeanSpeedOver`, the same ramp seen from the sampled speed. Pure and allocation-free.
 - **No range limit.** `unlimitedReach: true` makes its reach `SECTOR_SPAN_REACH` (`shared-types/sectorBounds.ts`, the playable sector diagonal, finite) for `weaponAutoFireRange` and the launch lock (`missileLockReach`). If it can lock, it can fire.

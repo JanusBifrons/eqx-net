@@ -216,7 +216,9 @@ export const SHIP_KINDS: typeof CATALOGUE_KINDS = BARGE_LOOK_KIND
 // 29 → 30 (2026-11-18): the barge's side mounts (lasers and tractor dishes)
 // swing ±45° (`SIDE_MOUNT_ARC`), not ±1.6 rad.
 // 30 → 31 (2026-11-20): the mining skiff kind appended (playable base loop).
-export const SHIP_KIND_CATALOGUE_VERSION = 31;
+// 31 → 32 (2026-12-01): the missile frigate's two racks carry `cruise-missile`,
+// not `heat-seeker` (plan ordnance cruise 4).
+export const SHIP_KIND_CATALOGUE_VERSION = 32;
 
 // The shield bubble pad is `shipTuning(kind).shieldPad` (shipScale/tuning.ts),
 // and the bubble radius is `shieldBubbleRadius(kind)`. The fixed

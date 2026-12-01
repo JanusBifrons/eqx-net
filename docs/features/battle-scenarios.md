@@ -29,34 +29,37 @@ so the fleet is yours to command.
 | `battle-mixed` | you + heavy cruiser, destroyer; a wing of 6 fighters, 3 heavies, 2 gunships 4 km ahead | battleship, heavy cruiser, destroyer; a wing of 7 fighters, 3 heavies, 2 gunships, 2 missile frigates 4 km ahead | `battleship` | 46 km |
 | `battle-railguns` | you + a second rail battleship, 2 destroyers | battleship, battlecruiser, heavy + light cruiser, 2 destroyers | `battleship-rail` | 44 km |
 | `battle-railguns-close` | you + 2 rail battleships | heavy cruiser, 2 light cruisers, 2 destroyers | `battleship-rail` | 20 km (already in railgun range) |
-| `battle-missile-storm` | you + 2 destroyers | 6 missile frigates (east) and 4 hexagon robots (west, behind you) | `battleship` | ~1.2 km outside missile reach of your hull |
-| `battle-missile-storm-swarm` | you + 7 missile frigates | battleship + a destroyer to its north | `missile-frigate` | ~1.2 km outside missile reach of its hull |
+| `battle-missile-storm` | you + 2 destroyers | 6 missile frigates | `battleship` | ~50 km (8 km past your longest gun) |
+| `battle-missile-storm-swarm` | you + 7 missile frigates | battleship + a destroyer to its north | `missile-frigate` | ~46 km (4 km past its longest gun) |
 
 Each side is a north-south line, every hull nose north, so the fleets start
 side-on. Your hull sits in the gap in the middle of your line. Each gap is a
 little past the longest gun on the field (a battleship reaches ~38.7 km),
 except `battle-railguns-close`, a test bed that starts inside railgun reach,
 and the two missile storms (below).
-A unit test checks that no ship reaches any enemy at the start and that first
-contact comes within 30 s at full closing speed.
+A unit test checks that no ship's guns reach any enemy at the start and that
+first contact comes within 30 s at full closing speed. Missile frigates carry
+cruise missiles, which reach the whole sector, so in every room with frigates
+they fire on their first lock; the test leaves sector-wide weapons out.
 
 ### Missile storm (point defence)
 
-You fly a battleship while missile frigates and hexagon robots pour
-heat-seekers into it; the yellow PDC streams snap round and pick missiles off,
+You fly a battleship while missile frigates pour cruise missiles into it; the yellow PDC streams snap round and pick missiles off,
 and some still get through. The second start, `battle-missile-storm-swarm`,
 puts you in a missile frigate swarming a battleship, so you feel the PDCs from
 the other side. Two starts are two rooms, like `battle-caps-vs-subcaps` and
 `battle-subcaps-vs-caps`: a battle room never reads client options, so the
 room name picks the side and `shipKind` picks the hull.
 
-The big guns reach at once here; what matters is the missiles. Every
-launcher starts ~1.2 km outside its heat-seeker reach (1.8 km) of every enemy
-hull, so the first salvo lands about 10-15 s in. In the first start the robots
-come from behind you: robots and drones fight each other on sight, so the two
-hostile groups close from opposite sides of your hull. Robots are NPC-only and
-attack pilots on sight, so the swarm start has no robots on your side.
-Lock: `battleRooms.test.ts` (kinds, counts, launchers, missile reach).
+Cruise missiles reach the whole sector, so the frigates fire from the start.
+Every frigate starts outside the battleship's longest gun (the naval_xl,
+~38.7 km from its hull edge; the gap is derived from `shipLockRange`, the
+hull radius and the frigates' spread): ~50 km in the first start, so you must
+close ~8 km before your guns answer, and ~46 km in the swarm start. Point
+defence needs 3 hits per cruise missile (the catalogue's `interceptHp`; no
+room overrides it). There are no robots in either start.
+Lock: `battleRooms.test.ts` (kinds, counts, cruise racks, start past the guns,
+sector bounds).
 
 Leaving and rejoining starts a fresh battle: the room is thrown away when the
 last pilot leaves, and a new one clears the last run's ships first.
@@ -106,3 +109,7 @@ sectors. Lock: `battleRooms.test.ts`.
 - **2026-12-01.** `battle-missile-storm` and `battle-missile-storm-swarm`
   (plan ordnance 1d): a room to feel point defence from both sides of a
   missile attack.
+- **2026-12-01.** Cruise missiles (plan ordnance cruise 4): the missile
+  frigate's racks carry cruise missiles in every room; both storms start the
+  frigates past the battleship's longest gun (~50 km and ~46 km), and the
+  robot flank left start A, so you have to fly in to bring the guns back.

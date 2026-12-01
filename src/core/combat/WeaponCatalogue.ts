@@ -405,7 +405,7 @@ const HEAT_SEEKER_DEF: MissileWeaponDef = {
  * 150 u/s, boosts to 900 u/s over 3 s, then cruises with no drag to its target
  * anywhere in the sector. ABSOLUTE (not `profiled`): its reach is the sector,
  * not a ship-scale distance. Lost target: coasts and is cleared after 30 s.
- * No ship mounts it yet.
+ * The missile frigate's two racks carry it (plan ordnance cruise 4).
  */
 const CRUISE_MISSILE_DEF: MissileWeaponDef = {
   id: 'cruise-missile',
