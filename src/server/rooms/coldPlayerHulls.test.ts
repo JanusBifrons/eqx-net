@@ -77,7 +77,7 @@ function restoreRoom() {
     snapshotRing: { registerEntity: () => undefined },
     fleet: {
       exportShip: () => undefined, isAttached: () => false, restoreShip: () => undefined,
-      ordersOf: (id: string) => (moves.has(id) ? { order: moves.get(id) } : null),
+      runningOrder: (id: string) => moves.get(id) ?? null,
       applyOrder: (...a: unknown[]) => { issued.push(a); return []; },
     },
     logger: { warn: () => undefined, error: () => undefined },

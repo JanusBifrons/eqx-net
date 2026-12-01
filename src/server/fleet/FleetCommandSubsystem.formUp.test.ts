@@ -251,4 +251,18 @@ describe('FleetCommandSubsystem — form up, then go (formations F3)', () => {
     expect(h.sys.squadOf('g')).toBeNull();
     expect(h.sys.ordersOf('f1')!.order?.kind).toBe('move');
   });
+  it('runningOrder gives a follower its slot Move (lazy sectors: a parked follower keeps flying it)', () => {
+    const h = fourMixed();
+    h.sys.applyOrder('alice', ['f1', 'g', 'd', 'f2'], { kind: 'move', x: GOAL_X, y: 0 });
+    const lead = h.sys.squadOf('d')!.leaderId;
+    expect(h.sys.runningOrder(lead)).toBe(h.sys.ordersOf(lead)!.order);
+    for (const id of ['f1', 'g', 'd', 'f2']) {
+      if (id === lead) continue;
+      expect(h.sys.ordersOf(id)!.order).toBeNull();
+      const o = h.sys.runningOrder(id);
+      expect(o?.kind).toBe('move');
+      if (o?.kind === 'move') expect(Math.abs(o.x - GOAL_X)).toBeLessThan(GOAL_X / 2);
+    }
+    expect(h.sys.runningOrder('nobody')).toBeNull();
+  });
 });
