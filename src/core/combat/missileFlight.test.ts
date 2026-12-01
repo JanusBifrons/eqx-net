@@ -61,8 +61,9 @@ describe('cruise missile reach', () => {
 });
 
 describe('cruise missile row and life clock', () => {
-  it('is appended last to WEAPON_IDS', () => {
-    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('cruise-missile');
+  it('is appended after pdc in WEAPON_IDS (the torpedo follows it)', () => {
+    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('torpedo');
+    expect(WEAPON_IDS.indexOf('torpedo')).toBe(WEAPON_IDS.indexOf('cruise-missile') + 1);
     expect(WEAPON_IDS.indexOf('cruise-missile')).toBe(WEAPON_IDS.indexOf('pdc') + 1);
   });
 

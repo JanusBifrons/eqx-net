@@ -57,7 +57,7 @@ export interface EngagementProfile extends TravelFireTune {
   readonly fireReach: number;
   /** A cruise-armed pilot holds where it is and fires from there: it never
    *  closes in (`CombatSteer.standOff`, Hold only in `scoreManoeuvres`) and
-   *  backs off inside `fireRange × backoffInsideFactor` = {@link CRUISE_THREAT_RANGE}. */
+   *  backs off inside `fireRange × backoffInsideFactor` = {@link cruiseThreatRange} of its own top speed. */
   readonly holdStation: boolean;
 }
 
@@ -66,17 +66,20 @@ export interface EngagementProfile extends TravelFireTune {
  * non-capital ship or a defence turret carries (`weaponAutoFireRange`;
  * capital batteries, point defence and unlimited-reach ordnance left out), so
  * it backs off before an escort's guns or heat-seekers reach it (~3 km, the
- * AA bolt's). Derived from the catalogue once at load; never a magic number.
+ * AA bolt's). A missile slower than the pilot is left out too: the pilot
+ * out-runs it (the torpedo, plan ordnance 3b). Derived from the catalogue;
+ * never a magic number. Pure; called once per brain.
  */
-export const CRUISE_THREAT_RANGE = ((): number => {
+export function cruiseThreatRange(pilotMaxSpeed: number): number {
   let r = 0;
   for (const id of WEAPON_IDS) {
     const w = getWeapon(id);
-    if (isCapitalTurretWeapon(id) || w.ordnanceOnly === true || (w.mode === 'missile' && w.unlimitedReach === true)) continue;
+    if (isCapitalTurretWeapon(id) || w.ordnanceOnly === true) continue;
+    if (w.mode === 'missile' && (w.unlimitedReach === true || w.speed < pilotMaxSpeed)) continue;
     r = Math.max(r, weaponAutoFireRange(w));
   }
   return r;
-})();
+}
 
 /** The kind's engagement profile (constructor-time, once per brain). */
 export function engagementProfile(kind: ShipKind): EngagementProfile {
@@ -121,10 +124,10 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
     // Missile: long-range artillery; kite the target, fire from afar. A
     // cruise pilot keeps the same LOCAL band (its sensor and neighbour
     // queries cost what a heat-seeker boat's do) and backs off from anything
-    // inside CRUISE_THREAT_RANGE.
+    // inside cruiseThreatRange (what can catch it).
     fireRange = 1400;
     stopDistFactor = 0.9;
-    backoffInsideFactor = cruise ? CRUISE_THREAT_RANGE / fireRange : 0.4;
+    backoffInsideFactor = cruise ? cruiseThreatRange(kind.maxSpeed) / fireRange : 0.4;
   }
   const broadside = hasTurretFireControl(kind);
   if (broadside) {
