@@ -221,7 +221,16 @@ describe('structure rig clip on the wire (restyle 2e, late-join safe)', () => {
 
     expect(decodeRigHoldTicks(encodeRigHold(600, CRANE_CARGO_IN))).toBe(600);
     expect(decodeRigHoldCargo(encodeRigHold(600, CRANE_CARGO_IN))).toBe(CRANE_CARGO_IN);
-    expect(encodeRigHold(0, CRANE_CARGO_IN)).toBe(0);
+    expect(encodeRigHold(0, 0)).toBe(0);
+    // D3: a reach carries the direction with no hold length (the bay word).
+    expect(decodeRigHoldTicks(encodeRigHold(0, CRANE_CARGO_IN))).toBe(0);
+    expect(decodeRigHoldCargo(encodeRigHold(0, CRANE_CARGO_IN))).toBe(CRANE_CARGO_IN);
+    const reach = rigRec({ clipId: 'arm-reach', startTick: 7, target: { x: 0, y: 300 }, holdTicks: 0, cargo: CRANE_CARGO_IN });
+    const st3 = new StructureState();
+    writeRigClipRow(reach, st3);
+    decodeStructureState(roundTrip({ '5': st3 }).structures.get('5')!, OWNERS, out, 'freight_dock');
+    expect(out.rigClip!.holdTicks).toBe(0);
+    expect(out.rigClip!.cargo).toBe(CRANE_CARGO_IN);
   });
 
   it('the clip code packs index + 1 with a target bit', () => {

@@ -55,6 +55,7 @@ import { RIG_LOOK_C, rigArmCable, rigPartContext, createRigClockMemo, type RigAr
   type RigDrawHook, type RigRowClipMemo, followHost } from './structureRigLook.js';
 import { RIG_DRAW_HOOKS } from './structureStyleC.js';
 import { structureRigScale } from './structurePartsArt.js';
+import { dockBayWordFor, type DockBayWord, type DockShipSource } from './dockBayWord.js';
 import { structureLocalToWorld } from '../../../shared-types/structureKinds/geometry.js';
 
 /** Draw structure rig parts: on by default (owner, structure restyle);
@@ -441,6 +442,8 @@ interface GameRigEntry {
   memo: RigRowClipMemo;
   /** Scratch for the rig's external spin clock (`RigDrawHook.spinClock`). */
   clock: RigClockMemo;
+  /** Freight dock D3: the bay's deck word (null: no crane bay). */
+  word: DockBayWord | null;
 }
 
 /**
@@ -459,6 +462,8 @@ export class StructureRigs {
   /** The sector's sun azimuth (Pixi space, the art light rig's `sunAz`; set
    *  by the caller before `update`): aiming parts face it. Undefined: rest. */
   sunAz: number | undefined = undefined;
+  /** The ships a dock's bay word looks at (D3; set by the caller before `update`). */
+  ships: DockShipSource | undefined = undefined;
   /** World facts for external spin clocks (`RigDrawHook.spinClock`): the
    *  caller sets the sector and `fxNow` before `update`; the host position
    *  is filled per structure. */
@@ -501,7 +506,7 @@ export class StructureRigs {
       const view = new StructureRigView(rig, structureRigScale(kindId));
       this.shipContainer.sortableChildren = true;
       this.shipContainer.addChild(view.under, view.over);
-      e = { view, host: null, stamp: 0, memo: { start: Number.NaN, seen: Number.NaN }, clock: createRigClockMemo() };
+      e = { view, host: null, stamp: 0, memo: { start: Number.NaN, seen: Number.NaN }, clock: createRigClockMemo(), word: dockBayWordFor(kindId, view.under, view.coreScale) };
       this.entries.set(spriteKey, e);
     } else if (e.view.rig !== (kindId !== undefined ? rigForStructureKind(kindId) : null)) {
       // A recycled id with another kind: rebuild from scratch next frame.
@@ -557,6 +562,7 @@ export class StructureRigs {
     const f = this.clockFrame; f.hostX = hx; f.hostY = hy; // external spin clock (Ancients' gate rings)
     if (view.spinClockOf !== undefined) view.externalClock = view.spinClockOf(row, f, e.clock, view);
     view.update(input, nowTick, hx, hy, ha, view.coreScale, this.sunAz);
+    e.word?.update(input, nowTick, hx, hy, ha, row?.mirror, this.ships);
     followHost(view.over, sprite, view.coreScale);
     followHost(view.under, sprite, view.coreScale);
     return view;
