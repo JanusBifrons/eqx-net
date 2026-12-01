@@ -225,7 +225,7 @@ describe('weapon mounts + slots (Phase 1, 2026-05-11)', () => {
     expect(weaponOf('gunship')).toEqual(new Set(['laser']));
     expect(weaponOf('interceptor')).toEqual(new Set(['hitscan']));
     // exp/fire-control: the frigate gained a point-defence laser turret.
-    expect(weaponOf('missile-frigate')).toEqual(new Set(['heat-seeker', 'pdc'])); // its pd turret is a PDC (ordnance 1b)
+    expect(weaponOf('missile-frigate')).toEqual(new Set(['cruise-missile', 'pdc'])); // cruise racks (ordnance cruise 4); its pd turret is a PDC (ordnance 1b)
   });
 
   it('every gameplay kind defines a positive energy pool + regen rate (§3)', () => {
@@ -453,7 +453,7 @@ describe('havok composite kind — catalogue registration (composite-ships Phase
   });
 
   it('SHIP_KIND_CATALOGUE_VERSION is bumped to 27 (energy pool x2; 26 = nose guns become small-arc turrets, owner 2026-11-14; 25 = arcade handling + toughness layer, owner 2026-11-13: "make it more like micro machines and make fights a bit longer"; 24 = fire-control weapon groups + frigate PD turret; 23 = capital AA mounts + realistic reloads; 22 = capital naval guns, turret rates + spacing; 21 = capital flat transom; 20 = turrets T3: gunship mounts moved to nose / tail; 19 = P3c orb charge-laser mount; 18 = P3b robot-harvester)', () => {
-    expect(SHIP_KIND_CATALOGUE_VERSION).toBe(31); // 31 = mining skiff appended (2026-11-20)
+    expect(SHIP_KIND_CATALOGUE_VERSION).toBe(32); // 32 = missile frigate racks carry cruise missiles; 31 = mining skiff appended (2026-11-20)
   });
 
   it('HAVOK is registered in SHIP_KINDS and parses its own schema', () => {
