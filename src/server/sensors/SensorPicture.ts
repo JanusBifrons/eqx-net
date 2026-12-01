@@ -185,6 +185,24 @@ export class SensorPicture {
     this.shareWithAllies(nSides, nowMs);
   }
 
+  /**
+   * Sensors S3a: a COMPLETED lock is a sensor. Mark `targetId` SEEN this
+   * beat for `side` and its allies, as if an eye saw it. Call after `run`
+   * (`SensorSubsystem.beat`). A target not listed this beat (dead, warping)
+   * or a side with no entities is skipped. No allocation.
+   */
+  holdSeen(side: string, targetId: string): void {
+    const s = this.sideOf.get(side);
+    const slot = this.slotOf.get(targetId);
+    if (s === undefined || slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
+    for (let o = 0; o < this.sideNames.length; o++) {
+      if (o !== s && !this.allies.areAllied(this.sideNames[o]!, side)) continue;
+      const k = o * this.slotCap + slot;
+      this.lastSeen[k] = this.lastRunMs;
+      this.seenBeat[k] = this.beatIndex;
+    }
+  }
+
   /** The state of `targetId` in `side`'s picture, at game time `nowMs`.
    *  Returns a reused object (read it at once). */
   stateOf(side: string, targetId: string, nowMs: number): Readonly<ContactRead> {

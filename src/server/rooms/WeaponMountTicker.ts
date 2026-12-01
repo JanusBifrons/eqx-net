@@ -741,7 +741,7 @@ export class WeaponMountTicker {
         else {
           const secs = cls[best] === ORDNANCE_TARGET_CLASS ? ORDNANCE_LOCK_SECS // a missile: a short fixed lock
             : structureLockSecs(this.lockIn, mount, reach, sensor, sig[best]!, t, mx, my, selfVx, selfVy, d.lockTimeCapS?.());
-          const ev = stepLock(lock, DT_SEC, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul);
+          const ev = stepLock(lock, DT_SEC, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, true); // trackable: sensors S3b wires this path
           if (ev === 'dropped') resetLock(lock, t.id);
           structLocked = ev === 'locked';
         }
