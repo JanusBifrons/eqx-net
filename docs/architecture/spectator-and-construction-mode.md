@@ -32,7 +32,9 @@ smooth camera lerp is **WS-A2** and lands separately.
   construction** with no ship.
 - **D5.** The spectator is a **local camera only**: invulnerable, **not
   networked**, invisible to other players. No wire / netgate cost. The player's
-  structures are still attacked while they watch.
+  structures are still attacked while they watch. One exception: the camera
+  view (centre + half-extent) goes to the server as `view` so its detail
+  window follows the camera ("Spectator camera view → server interest" below).
 - **D7.** A **pilot↔spectator toggle** lives on the speed-dial.
 
 ## The discrete flag (Invariant #2 safe)
@@ -89,6 +91,38 @@ worker path mirrors this via the `SET_SPECTATOR` protocol message
 
 App.tsx drives it off `pilotMode` with a one-line effect:
 `rendererRef.current?.setSpectator(pilotMode === 'spectator')`.
+
+## Spectator camera view → server interest
+
+The server sends full detail (drone HP, shield-down, charge glow, turret angles,
+projectiles, missiles) only inside each viewer's interest window, which the
+swarm broadcast centres on the viewer's own hull. A spectator has no hull slot,
+so the window was stale: ships near the camera showed no HP or charge glow when
+the camera was far from the parked hull (owner bug, 2026-12-01).
+
+- **Client:** `gameRafLoop` calls `sendSpectatorView`
+  (`src/client/net/spectatorViewClient.ts`) every frame with the renderer's
+  `viewX`/`viewY`/`viewHalf`. `SpectatorViewThrottle` sends only while
+  spectating: at once on entering, then when the camera moved more than
+  max(256 u, 10 % of the half-extent) or zoomed more than 10 %, plus a 1 s
+  heartbeat; never more often than every 200 ms. Alloc-free (one reused message).
+- **Wire:** `view { x, y, half }`, strict zod (`shared-types/messages/spectatorViewMessages.ts`),
+  handled by `rooms/features/spectatorViewMessages.ts`. Dropped silently from a
+  player flying a hull, and past one per player per server tick.
+- **Server:** `SpectatorViews` (`src/server/interest/SpectatorViews.ts`) keeps
+  the latest view; the swarm broadcast's existing `interestPointOf` hook (the
+  one warp travel uses) returns it for a slotless viewer. `half` widens the
+  window through `SpatialGrid.viewerReachFor`, clamped to `MAX_VIEW_REACH`
+  cells ([server-thresholds](server-thresholds.md)), so a zoomed-out spectator
+  gets detail for everything on screen. The snapshot's projectile and missile
+  culls follow the same centre (`ViewerInterestWindows.viewCentre`). The view is
+  forgotten when the player flies again or leaves.
+- **Not changed:** load shedding still treats a slotless spectator as seeing
+  every drone (conservative), and a spectator who has sent no view keeps the old
+  window.
+- Locks: `tests/integration/sectorRoom/spectatorViewInterest.test.ts`,
+  `src/server/interest/SpectatorViews.test.ts`,
+  `src/client/net/spectatorViewClient.test.ts`.
 
 ## Input swap (pan, not thrust/fire)
 
