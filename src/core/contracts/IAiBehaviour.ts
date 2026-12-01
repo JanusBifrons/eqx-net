@@ -164,9 +164,9 @@ export interface AiWorldView {
    *  what is hostile to its OWNER (RTS Part B slice 6). SERVER-ONLY, no wire
    *  surface. Absent ⇒ never. */
   hostileToPlayer?(entityId: string, playerId: string): boolean;
-  /** Sensors S3b (#19): does `observerId`'s side SEE or see FADING contact
-   *  `targetId` (the room's `SensorSubsystem.trackableOn`)? The target pick
-   *  never picks a GONE one, so a brain never starts a lock the gate refuses.
+  /** Sensors S7a (#19): does `observerId`'s side SEE contact `targetId` now
+   *  (the room's `SensorSubsystem.aiSees`; FADING does not count)? The target
+   *  pick, its out-of-range fallback included, never picks an unseen one.
    *  SERVER-ONLY, no wire surface. Absent (switch off) ⇒ always. */
   sees?(observerId: string, targetId: string): boolean;
   /** Routes round rock (navigation slice 7): the waypoint to fly to now on

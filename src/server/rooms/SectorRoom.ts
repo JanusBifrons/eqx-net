@@ -1469,7 +1469,7 @@ export class SectorRoom extends Room<SectorState> {
     this.aiController.isCharging = (id) => this.mountTicker.charges.mask(id) !== 0;
     // Owned ships engage what is hostile to their owner: the room's one
     // truce-aware NPC→player answer (RTS Part B slice 6).
-    this.aiController.hostileToPlayer = (id, playerId) => this.aiStructures.hostileToPlayer(id, playerId); this.aiController.sees = (o, t) => this.sensors.trackableOn(o, t); // sensors S3b: picks skip GONE
+    this.aiController.hostileToPlayer = (id, playerId) => this.aiStructures.hostileToPlayer(id, playerId); this.aiController.sees = (o, t) => this.sensors.aiSees(o, t); // sensors S7a: picks see only SEEN
 
     // Two-layer shield/hull damage + regen routing. Owns the swarm-side
     // shield state + the three layered-damage methods. Composes the pure
