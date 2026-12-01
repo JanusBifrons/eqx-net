@@ -51,6 +51,9 @@ export interface MissileRenderState {
   /** Remaining life as a fraction [0..1]. Renderer fades the trail near
    *  end-of-life. */
   lifePct: number;
+  /** Locked on the local player's piloted ship (snapshot `atYou`): feeds the
+   *  inbound-missile warning. Refreshed every snapshot. */
+  atYou?: boolean;
   /** Set when its `missile_detonated` arrived before the drawn missile got
    *  there (off-pilot event timing, slice 3/6): it keeps flying until the
    *  missile read point reaches `detStampMs` (or `detDeadlineMs`, wall ms),
