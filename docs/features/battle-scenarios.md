@@ -2,7 +2,7 @@
 
 <!-- showcase-exempt: play-test rooms for feeling out battles, not a feature of the game world -->
 
-Nine ready-made battles for feeling out how a fight plays, as a pilot or as a
+Eleven ready-made battles for feeling out how a fight plays, as a pilot or as a
 commander. No bases, no turrets, no rocks: two fleets in empty space.
 
 ## Why
@@ -31,6 +31,8 @@ so the fleet is yours to command.
 | `battle-railguns-close` | you + 2 rail battleships | heavy cruiser, 2 light cruisers, 2 destroyers | `battleship-rail` | 20 km (already in railgun range) |
 | `battle-missile-storm` | you + 2 destroyers | 6 missile frigates | `battleship` | ~50 km (8 km past your longest gun) |
 | `battle-missile-storm-swarm` | you + 7 missile frigates | battleship + a destroyer to its north | `missile-frigate` | ~46 km (4 km past its longest gun) |
+| `battle-torpedo-run` | you + 2 destroyers | 6 torpedo bombers, 4 fighters | `battleship` | ~43 km (3 km past your longest gun) |
+| `battle-torpedo-run-bombers` | you + 5 torpedo bombers, 4 fighters | battleship, destroyer | `torpedo-bomber` | ~43 km |
 
 Each side is a north-south line, every hull nose north, so the fleets start
 side-on. Your hull sits in the gap in the middle of your line. Each gap is a
@@ -58,6 +60,21 @@ hull radius and the frigates' spread): ~50 km in the first start, so you must
 close ~8 km before your guns answer, and ~46 km in the swarm start. Point
 defence needs 3 hits per cruise missile (the catalogue's `interceptHp`; no
 room overrides it). There are no robots in either start.
+
+### Torpedo run
+
+Torpedo bombers attack a battleship. The bombers fly a run: they close to
+their torpedoes' reach (~6 km), launch both tubes, break off while they
+recharge (~25 s), then run in again. The fat teal torpedoes crawl in at
+300 u/s; point defence needs 5 hits on each (the catalogue's `interceptHp`;
+no room overrides it), and two or three hits threaten to break a capital up.
+`battle-torpedo-run` puts you in the battleship with two destroyers against
+6 bombers and a fighter escort; `battle-torpedo-run-bombers` puts you in the
+bomber wing (5 more bombers, 4 fighters) against a battleship and a
+destroyer. Both start ~43 km apart, 3 km past the battleship's guns, so the
+bombers cross its whole gun reach before their torpedoes bear. Unlike the
+missile storms these pass the ordinary "start apart, contact within 30 s"
+check: a torpedo's reach is finite.
 Lock: `battleRooms.test.ts` (kinds, counts, cruise racks, start past the guns,
 sector bounds).
 
@@ -113,3 +130,5 @@ sectors. Lock: `battleRooms.test.ts`.
   frigate's racks carry cruise missiles in every room; both storms start the
   frigates past the battleship's longest gun (~50 km and ~46 km), and the
   robot flank left start A, so you have to fly in to bring the guns back.
+- **2026-12-01.** `battle-torpedo-run` and `battle-torpedo-run-bombers`
+  (plan ordnance 3d): torpedo bombers against a battleship, from both sides.

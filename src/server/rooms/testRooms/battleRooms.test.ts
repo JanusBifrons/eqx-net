@@ -178,6 +178,38 @@ describe('battle rooms', () => {
     }
   });
 
+  describe('torpedo run (plan ordnance 3d)', () => {
+    function roster(key: (typeof BATTLE_SECTOR_KEYS)[number]): { own: Record<string, number>; enemy: Record<string, number> } {
+      const own: Record<string, number> = { [BATTLE_PILOT_KIND[key]]: 1 };
+      const enemy: Record<string, number> = {};
+      for (const s of SceneScriptSchema.parse(BATTLE_ROOMS[key].sceneScript)) {
+        if (s.action === 'fleet') own[s.kind] = (own[s.kind] ?? 0) + s.count;
+        if (s.action === 'spawn') enemy[s.kind] = (enemy[s.kind] ?? 0) + s.count;
+      }
+      return { own, enemy };
+    }
+
+    it('start A: you in a battleship + 2 destroyers vs 6 torpedo bombers and 4 fighters', () => {
+      expect(BATTLE_PILOT_KIND['battle-torpedo-run']).toBe('battleship');
+      const r = roster('battle-torpedo-run');
+      expect(r.own).toEqual({ battleship: 1, destroyer: 2 });
+      expect(r.enemy).toEqual({ 'torpedo-bomber': 6, fighter: 4 });
+    });
+
+    it('start B: you in a torpedo bomber + 5 more and 4 fighters vs a battleship and a destroyer', () => {
+      expect(BATTLE_PILOT_KIND['battle-torpedo-run-bombers']).toBe('torpedo-bomber');
+      const r = roster('battle-torpedo-run-bombers');
+      expect(r.own).toEqual({ 'torpedo-bomber': 6, fighter: 4 });
+      expect(r.enemy).toEqual({ battleship: 1, destroyer: 1 });
+    });
+
+    it('the bomber launches torpedoes; point defence needs 5 hits each, no room overrides it', () => {
+      expect(getShipKind('torpedo-bomber').mounts.filter((m) => m.weaponId === 'torpedo')).toHaveLength(2);
+      expect(getWeapon('torpedo').interceptHp).toBe(5);
+      for (const key of ['battle-torpedo-run', 'battle-torpedo-run-bombers'] as const) expect(JSON.stringify(BATTLE_ROOMS[key])).not.toContain('interceptHp');
+    });
+  });
+
   it('onCreate keeps only its battle (client options dropped), clears the last run, and auto-disposes', async () => {
     const room = new BattleRoom() as unknown as { onCreate(o: unknown): Promise<void>; autoDispose: boolean };
     await room.onCreate({ battle: 'battle-subcaps', testMode: true, tickBurnMs: 50 });
