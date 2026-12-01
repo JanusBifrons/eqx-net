@@ -23,6 +23,7 @@
  */
 
 import { consumeOneFrameTriggers } from '../render/perFrameTriggers.js';
+import { stepSound } from '../audio/soundHub.js';
 import { shouldSkipFrame } from '../perf/frameRateCap.js';
 import { logEvent, isFullDiagMode } from '../debug/ClientLogger.js';
 import { lanePhaseStart, markLaneLoopPhases } from '../debug/perf/lanePhaseTiming.js';
@@ -261,6 +262,8 @@ export function createGameRafLoop(deps: GameRafLoopDeps): (now: number) => void 
 
     // Clear one-frame triggers ONLY after the renderer has actually
     // consumed them. Gate on the same shouldRender condition.
+    // Sound spike: read this frame's cues before they are cleared.
+    { const sfb = renderer.getFeedback(); stepSound(gameClient.mirror, shouldRender, sfb.viewX, sfb.viewY, sfb.viewHalf); }
     consumeOneFrameTriggers(gameClient.mirror, shouldRender);
 
     // F-transit-instrument — bounded post-reveal frame burst.

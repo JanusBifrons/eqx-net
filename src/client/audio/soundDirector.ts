@@ -1,0 +1,175 @@
+/**
+ * Sound spike: what to play this frame, read off the render mirror.
+ *
+ * SPIKE SHORTCUT: the client rules say SFX trigger off bus events, never
+ * polling. This reads the same one-frame queues the renderer drains (effect
+ * triggers, missile and shell ends) and diffs a few mirror maps (new
+ * projectiles, refreshed beams, shield-down flips, new wrecks, charge masks,
+ * thrust). Built for the slice, not for main: a real build moves each cue to
+ * its net handler / bus event.
+ *
+ * Call `step` once per frame, BEFORE `consumeOneFrameTriggers`, and only on
+ * frames the renderer ran (the queues are kept for the next render frame on
+ * a skip frame, so reading them then would play them twice).
+ */
+import type { RenderMirror } from '@core/contracts/render/RenderMirror';
+import type { IAudio } from '@core/contracts/IAudio';
+import { isCapitalKindId } from '@core/combat/capitalHits.js';
+
+/** A weapon's firing sound and how loud (pack ids). */
+function shotSound(weaponId: string | undefined): { id: string; scale: number } | null {
+  switch (weaponId) {
+    case 'railgun': return RAIL;
+    case 'naval_s': case 'naval_m': return NAVAL_S;
+    case 'naval_l': case 'naval_xl': case 'naval_xxl': case 'naval_siege': return NAVAL_L;
+    case 'autocannon': case 'pdc': return SMALL;
+    case 'heat-seeker': return null;
+    default: return LASER;
+  }
+}
+const RAIL = { id: 'rail_fire', scale: 1 };
+const NAVAL_S = { id: 'rail_fire', scale: 0.35 };
+const NAVAL_L = { id: 'rail_fire', scale: 0.6 };
+const SMALL = { id: 'laser', scale: 0.6 };
+const LASER = { id: 'laser', scale: 1 };
+
+/** A beam re-fired (its expiry jumped by at least this, ms) rather than kept burning. */
+const BEAM_REFIRE_MS = 150;
+/** A drone moving faster than this (world units/s) runs its engine. */
+const ENGINE_MIN_SPEED = 20;
+/** A new wreck waits this many frames for its pieces before it sounds at the camera. */
+const WRECK_WAIT_FRAMES = 20;
+
+export class SoundDirector {
+  private seeded = false;
+  private projSeen = new Set<string>();
+  private projNext = new Set<string>();
+  private readonly beamLast = new WeakMap<object, number>();
+  private readonly localBeams = new Set<string>();
+  private readonly shieldDown = new Map<string | number, boolean>();
+  private readonly wrecksSeen = new Set<number>();
+  private readonly wreckWait = new Map<number, number>();
+  private readonly keys = new Map<string, string>();
+
+  constructor(private readonly audio: IAudio) {}
+
+  private key(prefix: string, id: string | number): string {
+    const raw = prefix + id; // TODO: alloc-debt (spike): string per lookup
+    let k = this.keys.get(raw);
+    if (!k) { k = raw; this.keys.set(raw, k); }
+    return k;
+  }
+
+  step(m: RenderMirror, viewX: number, viewY: number, viewHalf: number): void {
+    const a = this.audio;
+    a.setListener(viewX, viewY, viewHalf);
+    const first = !this.seeded;
+    this.seeded = true;
+
+    // ── One-frame queues ────────────────────────────────────────────────
+    if (!first) {
+      const fx = m.pendingEffectTriggers;
+      if (fx) for (let i = 0; i < fx.length; i++) {
+        const t = fx[i]!;
+        switch (t.kind) {
+          case 'shield-hit': case 'wall-hit': a.play('shield_hit', t.worldX, t.worldY); break;
+          case 'impact': a.play('hull_hit', t.worldX, t.worldY); break;
+          case 'destruction': a.play('explosion', t.worldX, t.worldY); break;
+          default: break;
+        }
+      }
+      const mx = m.pendingMissileExplosions;
+      if (mx) for (let i = 0; i < mx.length; i++) a.play('explosion', mx[i]!.x, mx[i]!.y, 0.8);
+      const se = m.pendingShellEnds;
+      if (se) for (let i = 0; i + 2 < se.length; i += 3) a.play('explosion', se[i]!, se[i + 1]!, 0.6);
+    }
+
+    // ── Shots: new projectiles (own shots on their ghost, not the echo) ──
+    const local = m.localPlayerId;
+    const next = this.projNext;
+    next.clear();
+    if (m.projectiles) for (const [id, p] of m.projectiles) {
+      next.add(id);
+      if (first || this.projSeen.has(id)) continue;
+      if (!p.isGhost && p.ownerId === local && local !== null) continue;
+      const s = shotSound(p.weaponId);
+      if (s) a.play(s.id, p.x, p.y, s.scale);
+    }
+    this.projNext = this.projSeen; this.projSeen = next;
+
+    // Remote beams: pooled entries; a re-fire moves `expiresAt` on.
+    if (m.remoteLasers) for (const per of m.remoteLasers.values()) for (const b of per.values()) {
+      const last = this.beamLast.get(b);
+      this.beamLast.set(b, b.expiresAt);
+      if (first) continue;
+      if (last === undefined || b.expiresAt - last >= BEAM_REFIRE_MS) a.play('laser', b.fromX, b.fromY);
+    }
+    // The local ship's beams: a mount starting to fire.
+    const me = local !== null ? m.ships.get(local) : undefined;
+    if (m.liveBeams && me) {
+      for (const mount of m.liveBeams.keys()) {
+        if (!this.localBeams.has(mount)) { this.localBeams.add(mount); a.play('laser', me.x, me.y); }
+      }
+      for (const mount of this.localBeams) if (!m.liveBeams.has(mount)) this.localBeams.delete(mount);
+    } else this.localBeams.clear();
+
+    // ── Ships (players and AI-flown hulls in `ships`) ───────────────────
+    for (const [id, s] of m.ships) {
+      const down = !!s.shieldDown;
+      const was = this.shieldDown.get(id);
+      if (was === false && down && !first) a.play('shield_break', s.x, s.y);
+      this.shieldDown.set(id, down);
+      if (m.thrustingShips?.has(id)) {
+        const cap = isCapitalKindId(s.kind);
+        a.hold(this.key('e:', id), cap ? 'engine_capital' : 'engine_small', s.x, s.y);
+        if (m.boostingShips?.has(id)) a.hold(this.key('b:', id), 'boost', s.x, s.y);
+      }
+    }
+
+    // ── Drones (swarm kind 1): engines, charge-up, shield breaks ────────
+    if (m.swarm) for (const [eid, d] of m.swarm) {
+      if (d.kind === 4 && d.wreckId !== undefined && this.wreckWait.has(d.wreckId)) {
+        this.wreckSound(m, d.wreckId, d.x, d.y);
+        continue;
+      }
+      if (d.kind !== 1) continue;
+      const down = !!d.shieldDown;
+      const was = this.shieldDown.get(eid);
+      if (was === false && down && !first) a.play('shield_break', d.x, d.y);
+      this.shieldDown.set(eid, down);
+      const cap = isCapitalKindId(d.shipKind);
+      const speed = Math.hypot(d.vx, d.vy);
+      if (speed > ENGINE_MIN_SPEED || d.boosting) {
+        a.hold(this.key('e:', eid), cap ? 'engine_capital' : 'engine_small', d.x, d.y,
+          cap ? 1 : Math.min(1, 0.5 + speed / 400));
+      }
+      if (d.boosting) a.hold(this.key('b:', eid), 'boost', d.x, d.y);
+      if (d.chargingMask) {
+        // The railgun's 6 s charge on a capital; a lighter, faster whine for the robot's charge laser.
+        a.hold(this.key('c:', eid), 'rail_charge', d.x, d.y, cap ? 1 : 0.5, cap ? 1 : 2);
+      }
+    }
+
+    // ── Break-ups: a new wreck ──────────────────────────────────────────
+    if (m.wrecks) for (const [wid] of m.wrecks) {
+      if (this.wrecksSeen.has(wid)) continue;
+      this.wrecksSeen.add(wid);
+      if (!first) this.wreckWait.set(wid, 0);
+    }
+    for (const [wid, n] of this.wreckWait) {
+      if (n >= WRECK_WAIT_FRAMES) this.wreckSound(m, wid, viewX, viewY);
+      else this.wreckWait.set(wid, n + 1);
+    }
+
+    a.endFrame();
+  }
+
+  private wreckSound(m: RenderMirror, wid: number, x: number, y: number): void {
+    this.wreckWait.delete(wid);
+    const w = m.wrecks?.get(wid);
+    if (!w || w.rock !== undefined) return;
+    if (w.parentWreck !== undefined) this.audio.play('explosion', x, y, 0.7);
+    else if (isCapitalKindId(w.parentKind)) this.audio.play('capital_split', x, y);
+    else this.audio.play('explosion', x, y, 1);
+  }
+}

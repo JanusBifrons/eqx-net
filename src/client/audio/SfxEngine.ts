@@ -1,0 +1,195 @@
+/**
+ * Sound spike: the sound pack + the voice manager behind `HowlerAudioService`.
+ *
+ * - A PACK is a folder `public/sfx/<pack>/` with `manifest.json` mapping sound
+ *   ids to files (each encoded twice: Opus `.ogg` and AAC `.m4a`, Howler picks
+ *   what the browser plays), gain, pitch jitter, audible radius (view halves,
+ *   0 = UI sound, not placed in the world), per-sound voice cap, and `loop` /
+ *   `held` (kept alive frame by frame by `hold`). Swap packs with `?sfx=<pack>`.
+ * - ONE-SHOTS (`play`): at most `MAX_VOICES` at once. A new sound that would
+ *   be too quiet to hear is never started; one over its own cap or the total
+ *   cap steals the quietest voice if it is louder, else is dropped. Two of the
+ *   same sound started in one frame close together merge into one, louder.
+ * - HELD sounds (`hold`, engines and the railgun charge): the caller re-asks
+ *   each frame for everything that should be sounding; `endFrame` keeps the
+ *   loudest `cap` of each, moves them with their source, and fades out the rest.
+ */
+import { Howl, Howler } from 'howler';
+import { distanceGain, panFor, zoomGain, type Listener } from './spatial.js';
+
+export interface SfxDef {
+  files: string[];
+  gain: number;
+  jitter: number;
+  radius: number;
+  cap: number;
+  loop?: boolean;
+  held?: boolean;
+  ui?: boolean;
+}
+interface Manifest { name: string; sounds: Record<string, SfxDef> }
+
+/** Most one-shots sounding at once (a phone mixer stays cheap well past this). */
+export const MAX_VOICES = 24;
+/** Quieter than this and a sound is not started at all. */
+const MIN_GAIN = 0.02;
+/** Same sound, same frame, this close (view halves): one louder voice instead. */
+const MERGE_HALVES = 0.25;
+const FADE_MS = 120;
+
+interface Sound { def: SfxDef; howls: Howl[]; kept: number }
+interface Voice { sound: Sound; soundId: string; howl: Howl; id: number; gain: number; x: number; y: number; frame: number }
+interface Held { sound: Sound; howl: Howl; id: number; seen: number }
+interface Ask { key: string; soundId: string; x: number; y: number; scale: number; rate: number; gain: number }
+
+export class SfxEngine {
+  private readonly sounds = new Map<string, Sound>();
+  private readonly voices: Voice[] = [];
+  private readonly held = new Map<string, Held>();
+  private readonly asks: Ask[] = [];
+  private askCount = 0;
+  private frame = 0;
+  private clockRate = 1;
+  readonly listener: Listener = { x: 0, y: 0, half: 900 };
+  /** Plays per sound id since load (diagnostics + the film's cue list). */
+  readonly counts = new Map<string, number>();
+
+  async load(pack: string, base = '/sfx'): Promise<void> {
+    const res = await fetch(`${base}/${pack}/manifest.json`);
+    if (!res.ok) throw new Error(`sfx pack ${pack}: ${res.status}`);
+    const m = (await res.json()) as Manifest;
+    for (const [sid, def] of Object.entries(m.sounds)) {
+      const howls = def.files.map((f) => new Howl({
+        src: [`${base}/${pack}/${f}.ogg`, `${base}/${pack}/${f}.m4a`],
+        loop: !!def.loop, preload: true,
+      }));
+      this.sounds.set(sid, { def, howls, kept: 0 });
+    }
+  }
+
+  setListener(x: number, y: number, half: number): void {
+    this.listener.x = x; this.listener.y = y; this.listener.half = half;
+  }
+
+  setClockRate(rate: number): void { this.clockRate = Math.max(0.5, rate); }
+
+  private gainAt(def: SfxDef, x: number, y: number, scale: number): number {
+    if (def.radius <= 0) return def.gain * scale;
+    return def.gain * scale * distanceGain(this.listener, x, y, def.radius) * zoomGain(this.listener);
+  }
+
+  private rateFor(def: SfxDef, base = 1): number {
+    return base * this.clockRate * (1 + (Math.random() * 2 - 1) * def.jitter);
+  }
+
+  /** A one-shot at world (x, y); UI sounds ignore the position. */
+  play(soundId: string, x = 0, y = 0, scale = 1): void {
+    const s = this.sounds.get(soundId);
+    if (!s) return;
+    const g = this.gainAt(s.def, x, y, scale);
+    if (g < MIN_GAIN) return;
+    // Same-frame merge.
+    const mergeD = MERGE_HALVES * this.listener.half;
+    let same = 0; let quietestSame: Voice | null = null;
+    for (const v of this.voices) {
+      if (v.soundId !== soundId) continue;
+      if (v.frame === this.frame && Math.abs(v.x - x) < mergeD && Math.abs(v.y - y) < mergeD) {
+        v.gain = Math.min(1, Math.max(v.gain, g) * 1.15);
+        v.howl.volume(v.gain, v.id);
+        return;
+      }
+      same++;
+      if (!quietestSame || v.gain < quietestSame.gain) quietestSame = v;
+    }
+    if (same >= s.def.cap) {
+      if (!quietestSame || quietestSame.gain >= g) return;
+      this.stopVoice(quietestSame);
+    } else if (this.voices.length >= MAX_VOICES) {
+      let q = this.voices[0]!;
+      for (const v of this.voices) if (v.gain < q.gain) q = v;
+      if (q.gain >= g) return;
+      this.stopVoice(q);
+    }
+    const howl = s.howls[(Math.random() * s.howls.length) | 0]!;
+    const id = howl.play();
+    howl.volume(g, id);
+    howl.rate(this.rateFor(s.def), id);
+    if (s.def.radius > 0) howl.stereo(panFor(this.listener, x), id);
+    const voice: Voice = { sound: s, soundId, howl, id, gain: g, x, y, frame: this.frame };
+    this.voices.push(voice);
+    howl.once('end', () => this.dropVoice(voice), id);
+    this.counts.set(soundId, (this.counts.get(soundId) ?? 0) + 1);
+  }
+
+  /** Keep a held sound (keyed by its source) alive this frame. */
+  hold(key: string, soundId: string, x: number, y: number, scale = 1, rate = 1): void {
+    const s = this.sounds.get(soundId);
+    if (!s) return;
+    let a = this.asks[this.askCount];
+    if (!a) { a = { key: '', soundId: '', x: 0, y: 0, scale: 1, rate: 1, gain: 0 }; this.asks.push(a); }
+    a.key = key; a.soundId = soundId; a.x = x; a.y = y; a.scale = scale; a.rate = rate;
+    a.gain = this.gainAt(s.def, x, y, scale);
+    this.askCount++;
+  }
+
+  /** Settle the held sounds for this frame; call once per frame after all `hold`s. */
+  endFrame(): void {
+    const n = this.askCount;
+    // Loudest first, then each sound keeps its first `cap`.
+    const asks = this.asks;
+    for (let i = 1; i < n; i++) { // insertion sort: n is small, no allocation
+      const a = asks[i]!; let j = i - 1;
+      while (j >= 0 && asks[j]!.gain < a.gain) { asks[j + 1] = asks[j]!; j--; }
+      asks[j + 1] = a;
+    }
+    this.frame++;
+    const seen = this.frame;
+    for (const s of this.sounds.values()) s.kept = 0;
+    for (let i = 0; i < n; i++) {
+      const a = asks[i]!;
+      if (a.gain < MIN_GAIN) continue;
+      const s = this.sounds.get(a.soundId)!;
+      if (s.kept >= s.def.cap) continue;
+      s.kept++;
+      let h = this.held.get(a.key);
+      if (!h) {
+        const howl = s.howls[(Math.random() * s.howls.length) | 0]!;
+        const id = howl.play();
+        howl.volume(0, id);
+        howl.fade(0, a.gain, FADE_MS, id);
+        h = { sound: s, howl, id, seen };
+        this.held.set(a.key, h);
+        this.counts.set(a.soundId, (this.counts.get(a.soundId) ?? 0) + 1);
+      } else {
+        h.howl.volume(a.gain, h.id);
+      }
+      h.seen = seen;
+      h.howl.rate(a.rate * this.clockRate, h.id);
+      h.howl.stereo(panFor(this.listener, a.x), h.id);
+    }
+    this.askCount = 0;
+    for (const [key, h] of this.held) {
+      if (h.seen === seen) continue;
+      const { howl, id } = h;
+      howl.fade(howl.volume(id) as number, 0, FADE_MS, id);
+      howl.once('fade', () => howl.stop(id), id);
+      this.held.delete(key);
+    }
+  }
+
+  private stopVoice(v: Voice): void { v.howl.stop(v.id); this.dropVoice(v); }
+  private dropVoice(v: Voice): void {
+    const i = this.voices.indexOf(v);
+    if (i >= 0) { this.voices[i] = this.voices[this.voices.length - 1]!; this.voices.pop(); }
+  }
+
+  activeVoices(): number { return this.voices.length + this.held.size; }
+
+  setMuted(m: boolean): void { Howler.mute(m); }
+  setVolume(v: number): void { Howler.volume(v); }
+
+  dispose(): void {
+    for (const s of this.sounds.values()) for (const h of s.howls) h.unload();
+    this.sounds.clear(); this.voices.length = 0; this.held.clear();
+  }
+}

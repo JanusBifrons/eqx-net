@@ -1,13 +1,11 @@
-import { Howl, Howler } from 'howler';
+import { Howler } from 'howler';
 import type { IAudio } from '@core/contracts/IAudio';
+import { SfxEngine } from './SfxEngine.js';
 
 /**
- * Howler concretion for `IAudio`. Phase 6 ships the rate-shift hook so the
- * Temporal Anomaly diegetic surface works the moment Phase 4 SFX populate the
- * `howls` array. `playLaserFire` / `playExplosion` are no-ops until then.
- *
- * Howler's `.rate()` floor is 0.5; the TiDi clock floor is 0.7, so the clamp
- * in `setClockRate` is defensive only.
+ * Howler concretion for `IAudio`. Sound spike: the pack + voice manager live
+ * in `SfxEngine`; this class is the contract face. TiDi pitch-shift goes
+ * through `setClockRate` (every voice's rate).
  *
  * Plan: crispy-kazoo, Commit 4 — pause boundary.
  * `suspendAll` / `resumeAll` toggle the underlying Web Audio context so
@@ -15,25 +13,33 @@ import type { IAudio } from '@core/contracts/IAudio';
  *
  * `Howler.ctx` is GLOBAL and `close()` is IRREVERSIBLE — dispose only
  * unloads per-Howl buffers (no ctx mutation). Next service instance
- * reuses the same context, audio still works. Commit 6 audits this.
+ * reuses the same context, audio still works.
  */
 export class HowlerAudioService implements IAudio {
-  private readonly howls: Howl[] = [];
+  readonly sfx = new SfxEngine();
 
-  playLaserFire(_x: number, _y: number): void {}
-
-  playExplosion(_x: number, _y: number): void {}
-
-  setClockRate(rate: number): void {
-    const clamped = Math.max(0.5, rate);
-    for (const h of this.howls) {
-      h.rate(clamped);
-    }
+  constructor(pack: string | null = 'kenney') {
+    if (pack) void this.sfx.load(pack).catch(() => { /* no pack: silent */ });
   }
 
-  /** Suspend the global Web Audio context. Fire-and-forget; the
-   *  `.catch(() => {})` swallows the iOS Safari path where the
-   *  context exists but has no `suspend()` method. */
+  playLaserFire(x: number, y: number): void { this.sfx.play('laser', x, y); }
+
+  playExplosion(x: number, y: number): void { this.sfx.play('explosion', x, y); }
+
+  setClockRate(rate: number): void { this.sfx.setClockRate(rate); }
+
+  setListener(x: number, y: number, half: number): void { this.sfx.setListener(x, y, half); }
+
+  play(soundId: string, x = 0, y = 0, scale = 1): void { this.sfx.play(soundId, x, y, scale); }
+
+  hold(key: string, soundId: string, x: number, y: number, scale = 1, rate = 1): void {
+    this.sfx.hold(key, soundId, x, y, scale, rate);
+  }
+
+  endFrame(): void { this.sfx.endFrame(); }
+
+  /** Suspend the global Web Audio context. Swallows the iOS Safari path
+   *  where the context exists but has no `suspend()` method. */
   async suspendAll(): Promise<void> {
     const ctx = Howler.ctx;
     if (!ctx) return;
@@ -57,10 +63,7 @@ export class HowlerAudioService implements IAudio {
   }
 
   dispose(): void {
-    for (const h of this.howls) {
-      h.unload();
-    }
-    this.howls.length = 0;
+    this.sfx.dispose();
     // DELIBERATELY DO NOT call Howler.ctx.close() — global state, irreversible.
   }
 }

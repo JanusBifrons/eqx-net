@@ -1,4 +1,6 @@
-import { Box, Button, Divider, FormControlLabel, Switch, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, Button, Divider, FormControlLabel, Slider, Switch, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Howler } from 'howler';
+import { loadSoundPrefs, saveSoundPrefs, type SoundPrefs } from '../../../audio/soundPrefs';
 import HomeIcon from '@mui/icons-material/Home';
 import { useUIStore } from '../../../state/store';
 import { PushNotificationToggle } from '../../../components/PushNotificationToggle';
@@ -57,6 +59,16 @@ export function SettingsTab(): JSX.Element {
     const next = { ...quality, ...patch };
     setQuality(next);
     saveGraphicsQualityPreference(next);
+  };
+
+  // Sound spike: mute + master volume, per device, applied at once.
+  const [sound, setSound] = useState<SoundPrefs>(() => loadSoundPrefs());
+  const onSound = (patch: Partial<SoundPrefs>): void => {
+    const next = { ...sound, ...patch };
+    setSound(next);
+    saveSoundPrefs(next);
+    Howler.mute(next.muted);
+    Howler.volume(next.volume);
   };
 
   const onReturnToMenu = (): void => {
@@ -176,6 +188,21 @@ export function SettingsTab(): JSX.Element {
             Softens fine detail on distant hulls so panel lines stop shimmering as ships turn. Free. Needs live lighting. Applies the next time the game loads.
           </Typography>
         </Box>
+      </Box>
+
+      <Divider />
+
+      <Box>
+        <Typography variant="overline" sx={{ color: '#9aa0b4', display: 'block', mb: 1 }}>
+          Sound
+        </Typography>
+        <FormControlLabel
+          control={<Switch checked={!sound.muted} onChange={(e) => onSound({ muted: !e.target.checked })}
+            inputProps={{ 'aria-label': 'Sound on', 'data-testid': 'settings-toggle-sound' } as React.InputHTMLAttributes<HTMLInputElement>} />}
+          label={<Typography variant="body2">Sound effects</Typography>}
+        />
+        <Slider size="small" min={0} max={1} step={0.05} value={sound.volume} disabled={sound.muted}
+          onChange={(_e, v) => onSound({ volume: v as number })} aria-label="Volume" data-testid="settings-volume" />
       </Box>
 
       <Divider />

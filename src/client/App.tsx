@@ -10,6 +10,8 @@ import { ColyseusGameClient } from './net/ColyseusClient';
 import { setGameClient } from './net/clientSingleton';
 import { getSwarmDisplayDelayMs, getSwarmDisplayDelayTargetMs } from './net/swarmInterpolation';
 import { HowlerAudioService } from './audio/HowlerAudioService';
+import { installSound, soundPackFromUrl } from './audio/soundHub';
+import { installUiSounds } from './audio/uiSounds';
 import { selectRenderer, installProfileWindow } from './app/gameSurfaceBootstrap';
 import { installTacticalSync } from './app/tacticalSync';
 import { runGameSurfaceConnectFlow } from './app/gameSurfaceConnectFlow';
@@ -542,9 +544,11 @@ function GameSurface({
     installProfileWindow();
 
     const gameClient = new ColyseusGameClient();
-    const audio = new HowlerAudioService();
+    const audio = new HowlerAudioService(soundPackFromUrl());
     audioRef.current = audio;
     gameClient.setAudio(audio);
+    installSound(audio);
+    const removeUiSounds = installUiSounds(audio);
     clientRef.current = gameClient;
     // Module-level singleton so low-cadence React reads (e.g. the Galaxy
     // tab's 5 s arrival-snapshot poll) can reach `mirror` without prop
@@ -809,6 +813,7 @@ function GameSurface({
       // subscriptions short-circuit on the post-unmount tail.
       galaxyLayerRef.current = null;
       try { renderer.dispose(); } catch (e) { stepLog('renderer.dispose', e); }
+      removeUiSounds(); installSound(null);
       try { audioRef.current?.dispose(); } catch (e) { stepLog('audio.dispose', e); }
       audioRef.current = null;
       try { gameClient.dispose(); } catch (e) { stepLog('gameClient.dispose', e); }
