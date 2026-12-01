@@ -220,7 +220,33 @@ No one-sector-wide strings.
   is reachable and no key ends in `-x<digits>`.
 - **Picture:** `pnpm tsx scripts/galaxy-picture.ts --seed 42 > out.svg` (or
   `--out out.svg`): clusters by hue, necks grey, the start cluster pale gold, choke sectors
-  outlined gold, routes white; stats on stderr.
+  outlined gold, routes white; stats on stderr. `--by region` tints by power
+  region instead (faction colours, necks paler) and rings entry sectors red.
+- **Per-sector game data** (`clusterMapSectors.ts`, `generateGalaxySectors`):
+  the full `GalaxySector` list plus `entrySectorKeys`, same shapes as the baked
+  galaxy.
+  - *Regions:* the start cluster is `core`. The other clusters are adjacent
+    when one neck (a connected run of neck sectors) touches both; three seed
+    clusters far apart (farthest from the start, then farthest from those, one
+    per piece if the start's removal splits them) grow, smallest group first,
+    into the three frontier powers. A neck a group grew through is that
+    group's; any other neck takes its lowest-id non-start cluster's region.
+    Every region is contiguous. Unlike the baked map, a frontier region may
+    meet the core across more than one route.
+  - *Features:* kept keys keep their old features and asteroid config; other
+    sectors draw a pair from the kept sectors' mix (not the start sector's
+    own) by the shared seeded hash (`seededPick.ts`, the `wrecks:v1` hash);
+    necks draw only non-dense, station-less pairs. Wreck fields: a seeded pick
+    over all sectors at the baked share, 4 of 21.
+  - *Entries:* per frontier region, up to 2 dead ends within 2 hexes of the
+    region's farthest sector (fallback: its farthest, least-linked sector).
+  - *Names:* kept keys keep their names; others come from a seeded syllable
+    list (`clusterMapNames.ts`), unique, no digits. Descriptions are built
+    from the features. `droneCount` and `defaultSpawn` take the baked defaults.
+  - *Validation:* `validateGeneratedGalaxy` = `validateClusterMap` plus
+    `validateGalaxy` (`galaxyValidate.ts`), the same check
+    `generate-galaxy.ts` runs on the baked galaxy (which also demands its
+    legacy keys and one chokepoint per region).
 
 The game does **not** use this map yet: `galaxy.ts` is still baked by
 `generate-galaxy.ts`. Switching the game over is a later step.
