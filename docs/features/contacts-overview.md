@@ -50,6 +50,17 @@ already explained by the colour", no Lock column, Type and Faction as icons):
 - Sort, filters and page are the panel's own state: they survive the 4 Hz
   refresh, and reset when the game reloads.
 
+## Sensor chips
+
+In rooms with sensors on (the sandbox and battle rooms; see
+[sensors](../architecture/sensors.md)), a row your side can see carries a
+small chip after the name: **SEEN** while your side spots it, **FADING 4s**
+counting up in game time once it slips out of sight, and no chip once it is
+GONE (10 s). A row your side has never seen, or has lost, is still listed as
+before, without a chip; a later slice hides those. Chip text:
+`sensorChip` in `contactRows.ts`; the row's `data-sensor` attribute
+holds it (`none` without a chip).
+
 ## Selecting from it
 
 - Tap or click a row: it SELECTS that contact, never locks it (owner: "it's
@@ -105,7 +116,7 @@ panel and keeps the left side for the selection strip.
 - Unit: `contactRows.test.ts` (lockable set, names not ids, reach with the
   slack, lock and locking-you state, type / faction / stance, the multi-key
   sort and header taps, filters, km format, stance colours, faction colour
-  and initials), `contactFocus.test.ts` (key →
+  and initials, the sensor chip text and flag), `contactFocus.test.ts` (key →
   focus id + kind),
   `MouseLock.test.ts` (O).
 - Component: `panels/ContactsPanel.test.tsx` (rail pick and O open it, ✕ and

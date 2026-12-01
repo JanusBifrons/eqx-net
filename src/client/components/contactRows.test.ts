@@ -9,9 +9,10 @@ import type { RenderMirror } from '@core/contracts/IRenderer';
 import { teamColorOf } from '@shared-types/factions';
 import {
   DEFAULT_CONTACT_SORT, NO_CONTACT_FILTER, STANCE_COLOUR, buildContactRows, contactFactions, contactStance, focusStance,
-  contactsSignature, factionInitials, filterContacts, formatContactKm, sortContacts, tapContactSort, type ContactSort,
+  contactsSignature, factionInitials, filterContacts, formatContactKm, sensorChip, sortContacts, tapContactSort, type ContactSort,
 } from './contactRows';
 import { HUD } from '../hud/tokens';
+import { SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { ENTITY_VISUALS } from '../render/entityVisuals';
 import { DEFAULT_FACTION_COLOR } from '../render/galaxy/galaxyTerritories';
 
@@ -314,5 +315,29 @@ describe('focusStance (the left strip focus tint)', () => {
     expect(focusStance(m, 'swarm-9', 'asteroid')).toBeNull();
     expect(focusStance(m, 'swarm-99', 'drone')).toBeNull();
     expect(focusStance(m, 'nobody', 'ship')).toBeNull();
+  });
+});
+
+describe('sensors S1b: SEEN / FADING chips', () => {
+  it('chip text: SEEN; FADING counts up in game time from the received age; gone at GONE', () => {
+    expect(sensorChip(0, 3)).toBe('SEEN');
+    expect(sensorChip(1 + 4 * 4, 0)).toBe('FADING 4s');
+    expect(sensorChip(1 + 4 * 4, 1.5)).toBe('FADING 5s');
+    expect(sensorChip(1 + 9 * 4, 1)).toBeNull(); // 10 s: GONE
+    expect(sensorChip(undefined, 0)).toBeNull(); // never seen / GONE
+  });
+  it('rows get chips only with the flag on; never-seen rows are still listed', () => {
+    let t = 0;
+    const table = new SensorContactTable(() => t);
+    table.apply([7, 0, 8, 1 + 2 * 4, PLAYER_ID, 0]);
+    t = 1000;
+    const on = new Map(buildContactRows(mirror({ sensors: true, sensorContacts: table }), 'guns', REACHES).map((r) => [r.key, r]));
+    expect(on.get('s:7')!.sensor).toBe('SEEN');
+    expect(on.get('s:8')!.sensor).toBe('FADING 3s');
+    expect(on.get('p:' + PLAYER_ID)!.sensor).toBe('SEEN');
+    expect(on.get('s:10')!.sensor).toBeNull(); // not in the picture: listed, no chip
+    const off = buildContactRows(mirror({ sensors: false, sensorContacts: table }), 'guns', REACHES);
+    expect(off.every((r) => r.sensor === null)).toBe(true);
+    expect(off.length).toBe(on.size);
   });
 });
