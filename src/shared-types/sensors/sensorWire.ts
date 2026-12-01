@@ -53,6 +53,9 @@ export function codeAgeSec(code: number): number {
  * reads are O(1). `now` is the client's GAME clock (#20), so a FADING age
  * counts up at the sector's speed between beats.
  */
+/** Each table's game clock, kept off the instance (structured clone). */
+const CLOCKS = new WeakMap<SensorContactTable, () => number>();
+
 export class SensorContactTable {
   /** Swarm entityId → code. */
   readonly swarm = new Map<number, number>();
@@ -61,7 +64,15 @@ export class SensorContactTable {
   /** Game ms the current list arrived; NaN before the first. */
   receivedAt = NaN;
 
-  constructor(private readonly now: () => number) {}
+  constructor(now: () => number) {
+    // Not an own field: the table rides the render mirror to the desktop
+    // worker renderer by structured clone, which cannot copy a function.
+    CLOCKS.set(this, now);
+  }
+
+  private now(): number {
+    return CLOCKS.get(this)!();
+  }
 
   /** Take a received list (absent = no change). */
   apply(wire: SensorWire | undefined): void {
