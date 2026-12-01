@@ -91,7 +91,7 @@ export function updateProjectileSprites(
     if (style) {
       let size = (style === 'shell' || style === 'slug') && isWeaponId(proj.weaponId) ? shellSize(proj.weaponId) : 1;
       if (naval) size *= minScreenSizeMul(fxShellWidth(style) * size, camScale, shellMinScreenPx(proj.weaponId));
-      else if (style === 'bolt' || style === 'tracer') size = minStreakSizeMul(fxStreakLen(style), fxStreakWidth(style), camScale);
+      else if (style === 'bolt' || style === 'tracer' || style === 'pdc') size = minStreakSizeMul(fxStreakLen(style), fxStreakWidth(style), camScale);
       fx!.draw(projId, style, proj.x, proj.y, proj.vx, proj.vy, proj.alpha ?? 1, size, proj.flown);
     } else if (naval) {
       ps.scale.set(minScreenSizeMul(CLASSIC_DOT_DIAMETER, camScale, shellMinScreenPx(proj.weaponId)));

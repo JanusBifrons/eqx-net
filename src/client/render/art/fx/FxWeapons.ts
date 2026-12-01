@@ -18,6 +18,8 @@ import { Container, Sprite, TilingSprite, type Texture } from 'pixi.js';
 import { beamCoreWidth, type BeamView } from '../../BeamSpritePool.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
 import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
+import type { WeaponId } from '@core/combat/WeaponCatalogue';
+import { isOrdnanceOnlyWeapon } from '@core/combat/pointDefence';
 import { RAILGUN_BOLT_WIDTH, RAILGUN_RADIUS } from '../../../../shared-types/combat/navalGuns.js';
 import type { EffectQuality } from '@core/contracts/IEffects';
 import { slugWakeAlpha, slugWakeSegments, slugWakeWidth, SLUG_WAKE_LIFE_S, SLUG_WAKE_TINT } from './turretFx.js';
@@ -122,7 +124,9 @@ export class FxBeams {
 }
 
 /** How a projectile looks. */
-export type FxProjStyle = 'bolt' | 'tracer' | 'shell' | 'slug';
+export type FxProjStyle = 'bolt' | 'tracer' | 'shell' | 'slug' | 'pdc';
+/** The streak styles (centred, with the min-screen-size streak floor). */
+export type FxStreakStyle = 'bolt' | 'tracer' | 'pdc';
 
 /** A view; a slug's also carries its wake: `wake` sprites (made on first
  *  use), where it was fired (`ox`, `oy` at game ms `t0`; t0 < 0 = no wake),
@@ -136,15 +140,22 @@ const WAKE_MAX = 10;
 /** Slug wakes still fading after their slug has gone (oldest dropped). */
 const MAX_FADING = 16;
 
-const BOLT = { len: 30, width: 9, trail: 3, tint: 0xffc860 };
-const TRACER = { len: 38, width: 4, trail: 0, tint: 0xffe6a0 };
+/** `step`: how far back (u, at size 1) each trail piece sits. */
+const BOLT = { len: 30, width: 9, trail: 3, step: 12, tint: 0xffc860 };
+const TRACER = { len: 38, width: 4, trail: 0, step: 12, tint: 0xffe6a0 };
+/** Point-defence rounds (plan ordnance 1c): short, thin and saturated
+ *  "Expanse" yellow, each a dash with a fainter dash behind it across a gap
+ *  (its one trail piece sits further back than its length). At the 4-tick
+ *  cadence a burst is a dashed stream; every round flies down the barrel it
+ *  left, so the stream bends as the tub sweeps. */
+export const FX_PDC_STYLE = { len: 22, width: 2.2, trail: 1, step: 34, tint: 0xffd23f } as const;
 /** Capital naval shells, per unit of the gun's shell radius (a 16" shell,
  *  radius 6, draws ~240 u long) so they read at capital zoom. */
-const SHELL = { len: 40, width: 4, trail: 3, tint: 0xffb347 };
+const SHELL = { len: 40, width: 4, trail: 3, step: 12, tint: 0xffb347 };
 /** The railgun slug (plan beam-slices §7): a long, white-hot streak, per unit
  *  of its shell radius like a shell. Its drawn width is the bolt width, the
  *  width of the channel a kill cuts (`RAILGUN_BOLT_WIDTH`); ~1 km long. */
-const SLUG = { len: 200, width: RAILGUN_BOLT_WIDTH / RAILGUN_RADIUS, trail: 3, tint: 0xd8ecff };
+const SLUG = { len: 200, width: RAILGUN_BOLT_WIDTH / RAILGUN_RADIUS, trail: 3, step: 60, tint: 0xd8ecff };
 
 /** A shell-like style's streak width per unit of size (the min-screen-size
  *  floor measures it). */
@@ -152,10 +163,19 @@ export function fxShellWidth(style: FxProjStyle): number {
   return style === 'slug' ? SLUG.width : SHELL.width;
 }
 
-/** A bolt's or tracer's drawn length and width (u) at size 1 (the
- *  min-screen-size floor measures them). */
-export function fxStreakLen(style: 'bolt' | 'tracer'): number { return style === 'bolt' ? BOLT.len : TRACER.len; }
-export function fxStreakWidth(style: 'bolt' | 'tracer'): number { return style === 'bolt' ? BOLT.width : TRACER.width; }
+/** A bolt's, tracer's or PDC round's drawn length and width (u) at size 1
+ *  (the min-screen-size floor measures them). */
+export function fxStreakLen(style: FxStreakStyle): number { return streakBase(style).len; }
+export function fxStreakWidth(style: FxStreakStyle): number { return streakBase(style).width; }
+
+/** A style's size-1 shape: length, width, trail pieces, trail step, tint. */
+export function fxStyleBase(style: FxProjStyle): { readonly len: number; readonly width: number; readonly trail: number; readonly step: number; readonly tint: number } {
+  return style === 'shell' ? SHELL : style === 'slug' ? SLUG : streakBase(style);
+}
+
+function streakBase(style: FxStreakStyle): typeof BOLT {
+  return style === 'bolt' ? BOLT : style === 'pdc' ? FX_PDC_STYLE : TRACER;
+}
 
 export class FxProjectiles {
   readonly container = new Container();
@@ -199,7 +219,7 @@ export class FxProjectiles {
       this.live.set(id, v);
     }
     v.gen = this.gen;
-    const base = style === 'bolt' ? BOLT : style === 'shell' ? SHELL : style === 'slug' ? SLUG : TRACER;
+    const base = fxStyleBase(style);
     // A slug is drawn as a shell: a streak trailing from its front end.
     const shell = style === 'shell' || style === 'slug';
     // Shells: size = shell radius; bolts / tracers: their min-screen-size
@@ -225,7 +245,7 @@ export class FxProjectiles {
     v.core.scale.set((spLen * 0.6) / w, (spWid * 0.33 + 0.8) / h); v.core.alpha = alpha;
     for (let k = 0; k < v.trail.length; k++) {
       const tr = v.trail[k]!;
-      const back = (k + 1) * (style === 'slug' ? 60 : 12) * k0;
+      const back = (k + 1) * base.step * k0;
       tr.visible = k < base.trail && back < maxLen;
       if (!tr.visible) continue;
       tr.anchor.x = ax;
@@ -348,6 +368,10 @@ export function fxProjectileStyle(weaponId: string | undefined, isBeam: boolean)
   if (isBeam) return null;
   if (weaponId === 'pulse-orb') return null;
   if (weaponId === 'railgun') return 'slug';
+  // Point defence (any ordnance-only weapon, read from its record): the
+  // yellow dashed stream (plan ordnance 1c).
+  // (An unknown id reads as no record: false.)
+  if (isOrdnanceOnlyWeapon(weaponId as WeaponId | undefined)) return 'pdc';
   if (weaponId !== undefined && NAVAL_SHELL_WEAPON_IDS.has(weaponId)) return 'shell';
   return isBoltWeapon(weaponId) ? 'bolt' : 'tracer';
 }
