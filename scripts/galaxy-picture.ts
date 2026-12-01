@@ -5,15 +5,15 @@
  *   pnpm tsx scripts/galaxy-picture.ts --seed 42 > out.svg
  *   pnpm tsx scripts/galaxy-picture.ts --seed 42 --out out.svg
  *
- * Clusters by hue, necks grey, the baked home group gold-white, choke sectors
+ * Clusters by hue, necks grey, the start cluster pale gold, choke sectors
  * with a gold outline, routes as white lines. Stats go to stderr.
  */
 import { writeFileSync } from 'node:fs';
-import { GALAXY_SECTORS } from '../src/core/galaxy/galaxy.js';
+import { DEFAULT_SECTOR_KEY, GALAXY_SECTORS } from '../src/core/galaxy/galaxy.js';
 import { bakedSectorKey } from '../src/core/galaxy/galaxyCopies.js';
 import {
-  APPROVED_CLUSTER_MAP_OPTIONS,
   generateClusterMap,
+  legacyNamesFrom,
   validateClusterMap,
   type ClusterMap,
 } from '../src/core/galaxy/clusterMapGen.js';
@@ -45,8 +45,13 @@ export function clusterMapSvg(map: ClusterMap, title: string): string {
   s += `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#10131c"/>`;
   for (const sec of map.sectors) {
     const [x, y] = xy.get(sec.key)!;
-    const fill = sec.kind === 'home' ? '#f4ead0' : sec.kind === 'neck' ? '#6b7391' : `hsl(${HUES[sec.group % HUES.length]} 55% 55%)`;
-    const op = sec.kind === 'home' ? 0.75 : sec.kind === 'neck' ? 0.7 : 0.5;
+    const fill =
+      sec.kind === 'start'
+        ? '#f4ead0'
+        : sec.kind === 'neck'
+          ? '#6b7391'
+          : `hsl(${HUES[sec.group % HUES.length]} 55% 55%)`;
+    const op = sec.kind === 'start' ? 0.75 : sec.kind === 'neck' ? 0.7 : 0.5;
     const stroke = chokes.has(sec.key) ? ' stroke="#f0c35a" stroke-width=".22"' : '';
     s += `<path d="${hexPath(x, y)}" fill="${fill}" fill-opacity="${op}"${stroke}><title>${sec.key}</title></path>`;
   }
@@ -65,9 +70,12 @@ function arg(name: string): string | undefined {
 
 const seed = Number(arg('seed') ?? '42');
 if (!Number.isInteger(seed)) throw new Error(`--seed must be an integer, got ${arg('seed')}`);
-const home = GALAXY_SECTORS.filter((sec) => bakedSectorKey(sec.key) === sec.key);
-const map = generateClusterMap(seed, {}, home);
-validateClusterMap(map, home, APPROVED_CLUSTER_MAP_OPTIONS.maxHomeNecks);
+const legacy = legacyNamesFrom(
+  GALAXY_SECTORS.filter((sec) => bakedSectorKey(sec.key) === sec.key),
+  DEFAULT_SECTOR_KEY,
+);
+const map = generateClusterMap(seed, {}, legacy);
+validateClusterMap(map);
 const svg = clusterMapSvg(map, `Cluster map, seed ${seed}`);
 const out = arg('out');
 if (out) writeFileSync(out, svg);

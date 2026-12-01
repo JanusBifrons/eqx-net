@@ -8,7 +8,7 @@ import { hexDistance, type AxialHex } from '../hex/hex.js';
 interface MapSector {
   key: string;
   hex: AxialHex;
-  kind: 'home' | 'cluster' | 'neck';
+  kind: 'start' | 'cluster' | 'neck';
   neighbours: readonly string[];
 }
 
@@ -16,14 +16,12 @@ interface MapSector {
 export const CHOKE_MIN_SIDE = 6;
 
 export interface ClusterMapStats {
-  /** Total sectors, home included. */
+  /** Total sectors. */
   count: number;
-  /** Clusters, home included. */
+  /** Clusters, the start cluster included. */
   clusters: number;
   necks: number;
   neckSectors: number;
-  /** Necks touching the home group (routes from a home sector to a neck sector). */
-  homeNecks: number;
   /** Articulation points with ≥ {@link CHOKE_MIN_SIDE} sectors on both sides. */
   chokeSectors: number;
   /** Mean routes per sector. */
@@ -57,7 +55,11 @@ function bfs(adj: Map<string, readonly string[]>, start: string): Map<string, nu
 }
 
 /** Choke sectors: articulation points whose removal leaves ≥ minSide sectors on both sides. */
-function chokePoints(adj: Map<string, readonly string[]>, start: string, minSide: number): string[] {
+function chokePoints(
+  adj: Map<string, readonly string[]>,
+  start: string,
+  minSide: number,
+): string[] {
   const n = adj.size;
   const disc = new Map<string, number>();
   const low = new Map<string, number>();
@@ -90,7 +92,6 @@ export function clusterMapStats(
   counts: { clusters: number; necks: number },
 ): { stats: ClusterMapStats; chokeKeys: string[] } {
   const adj = adjacency(sectors);
-  const kind = new Map(sectors.map((s) => [s.key, s.kind]));
   const first = sectors[0]?.key ?? '';
   let widest = 0;
   let connected = sectors.length > 0;
@@ -100,13 +101,11 @@ export function clusterMapStats(
     for (const v of d.values()) widest = Math.max(widest, v);
   }
   const chokeKeys = first ? chokePoints(adj, first, CHOKE_MIN_SIDE) : [];
-  const homeNecks = routes.filter(([a, b]) => (kind.get(a) === 'home') !== (kind.get(b) === 'home')).length;
   const stats: ClusterMapStats = {
     count: sectors.length,
     clusters: counts.clusters,
     necks: counts.necks,
     neckSectors: sectors.filter((s) => s.kind === 'neck').length,
-    homeNecks,
     chokeSectors: chokeKeys.length,
     avgRoutes: Math.round((200 * routes.length) / Math.max(1, sectors.length)) / 100,
     deadEnds: sectors.filter((s) => s.neighbours.length === 1).length,
@@ -116,25 +115,12 @@ export function clusterMapStats(
   return { stats, chokeKeys };
 }
 
-/** The home group as given to the generator. */
-interface HomeInput {
-  readonly key: string;
-  readonly hex: AxialHex;
-  readonly neighbours: readonly string[];
-}
-
 /**
  * Throw (with every problem listed) unless: keys and hex positions are unique,
  * routes are two-way and only between hex-adjacent sectors, every sector is
- * reachable, the home group is untouched (same keys, positions and home-to-home
- * routes), home links out only to neck sectors, through 1..`maxHomeNecks` routes,
- * and no generated key looks like a scale-test copy key (`-x<digits>`).
+ * reachable, and no key looks like a scale-test copy key (`-x<digits>`).
  */
-export function validateClusterMap(
-  map: { sectors: readonly MapSector[] },
-  home: readonly HomeInput[],
-  maxHomeNecks = 3,
-): void {
+export function validateClusterMap(map: { sectors: readonly MapSector[] }): void {
   const errs: string[] = [];
   const byKey = new Map<string, MapSector>();
   const byHex = new Map<string, string>();
@@ -145,38 +131,18 @@ export function validateClusterMap(
     if (byHex.has(h)) errs.push(`${s.key} and ${byHex.get(h)} share hex ${h}`);
     byHex.set(h, s.key);
   }
-  const homeKeys = new Set(home.map((h) => h.key));
   for (const s of map.sectors) {
-    if (!homeKeys.has(s.key) && /-x\d+$/.test(s.key)) errs.push(`${s.key} uses the copy-key pattern -x<digits>`);
+    if (/-x\d+$/.test(s.key)) errs.push(`${s.key} uses the copy-key pattern -x<digits>`);
     for (const n of s.neighbours) {
       const t = byKey.get(n);
       if (!t) errs.push(`${s.key} routes to missing ${n}`);
       else if (!t.neighbours.includes(s.key)) errs.push(`route ${s.key} -> ${n} is one-way`);
-      else if (hexDistance(s.hex.q, s.hex.r, t.hex.q, t.hex.r) !== 1) errs.push(`route ${s.key} - ${n} is not hex-adjacent`);
+      else if (hexDistance(s.hex.q, s.hex.r, t.hex.q, t.hex.r) !== 1)
+        errs.push(`route ${s.key} - ${n} is not hex-adjacent`);
     }
-  }
-  let homeNecks = 0;
-  for (const h of home) {
-    const s = byKey.get(h.key);
-    if (!s) {
-      errs.push(`home sector ${h.key} missing`);
-      continue;
-    }
-    if (s.kind !== 'home') errs.push(`home sector ${h.key} is not marked home`);
-    if (s.hex.q !== h.hex.q || s.hex.r !== h.hex.r) errs.push(`home sector ${h.key} moved`);
-    const inner = s.neighbours.filter((n) => homeKeys.has(n));
-    if (inner.join('|') !== h.neighbours.join('|')) errs.push(`home sector ${h.key} routes changed`);
-    for (const n of s.neighbours) {
-      if (homeKeys.has(n)) continue;
-      homeNecks++;
-      if (byKey.get(n)?.kind !== 'neck') errs.push(`home sector ${h.key} links to non-neck ${n}`);
-    }
-  }
-  for (const s of map.sectors) if (s.kind === 'home' && !homeKeys.has(s.key)) errs.push(`${s.key} marked home but not in the home group`);
-  if (home.length > 0 && (homeNecks < 1 || homeNecks > maxHomeNecks)) {
-    errs.push(`home group has ${homeNecks} necks (want 1..${maxHomeNecks})`);
   }
   const first = map.sectors[0];
-  if (first && bfs(adjacency(map.sectors), first.key).size !== map.sectors.length) errs.push('not every sector is reachable');
+  if (first && bfs(adjacency(map.sectors), first.key).size !== map.sectors.length)
+    errs.push('not every sector is reachable');
   if (errs.length > 0) throw new Error(`cluster map invalid:\n  ${errs.slice(0, 20).join('\n  ')}`);
 }

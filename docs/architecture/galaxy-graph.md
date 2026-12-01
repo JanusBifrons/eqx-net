@@ -193,29 +193,33 @@ is a route path plus one ring of widened cells; routes inside a neck are a tree
 (seeded with the path), so one route runs through and the neck stays a choke.
 No one-sector-wide strings.
 
-- **Home group.** The 21 baked sectors (`GALAXY_SECTORS` without scale-test
-  copies) go in as cluster 0, untouched: same keys, hexes and routes. New
-  cluster centres keep `homeGap` hexes from every home sector; home joins the
-  rest only through 1..`maxHomeNecks` necks, each one route from a home sector
-  to a neck sector. A neck path never steps through a home sector.
+- **Start cluster, old keys as names only.** Cluster 0 is an ordinary
+  generated cluster centred on hex (0, 0), at least as big as today's galaxy.
+  Its cells nearest the centre take today's 21 keys and names
+  (`legacyNamesFrom(GALAXY_SECTORS, DEFAULT_SECTOR_KEY)`: `sol-prime` at the
+  centre, the rest by their old distance from it), so code naming those keys
+  still resolves. Their hexes, routes, pockets and gates all come from the new
+  map: nothing else of the old layout is kept.
+- **The map switch wipes saves.** When the game moves to this map (a later
+  step), persisted sector state is wiped and every sector starts fresh.
 - **Keys.** `g-<cluster>-<n>` and `neck-<id>-<n>`, stable per seed, never ending
   in `-x<digits>` (reserved for copies). Names are placeholders.
 - **Dials** (`APPROVED_CLUSTER_MAP_OPTIONS`, owner-approved prototype gen3):
-  `target` 250, `clusters` 13 (home included), `minSize`/`maxSize` 10/30
+  `target` 250, `clusters` 13 (start included), `minSize`/`maxSize` 10/30
   (relative cluster sizes), `spacing` 4.8 (centre gap), `loops` 0.35 (extra
   necks between near clusters), `inner` 1.2 (extra routes inside a cluster),
   `compact` 0.9 (rounder clusters), `neckWidth` 1 (rings round a neck path),
   `share` 0.78 (share of `target` in clusters), `maxHomeNecks` 3, `homeGap` 5.
   With the irregular home group the totals land ~5–15 % over `target`
   (seeds 1–10: 253–288).
-- **Stats:** count, clusters, necks, neck sectors, home necks, choke sectors
+- **Stats:** count, clusters, necks, neck sectors, choke sectors
   (articulation points with ≥ 6 sectors on both sides), average routes, dead
   ends, widest (diameter in jumps), connected.
 - **Validation:** `validateClusterMap` (in `clusterMapCheck.ts`) throws unless
   keys and hexes are unique, routes are two-way and hex-adjacent, every sector
-  is reachable and the home group is untouched.
+  is reachable and no key ends in `-x<digits>`.
 - **Picture:** `pnpm tsx scripts/galaxy-picture.ts --seed 42 > out.svg` (or
-  `--out out.svg`): clusters by hue, necks grey, home pale gold, choke sectors
+  `--out out.svg`): clusters by hue, necks grey, the start cluster pale gold, choke sectors
   outlined gold, routes white; stats on stderr.
 
 The game does **not** use this map yet: `galaxy.ts` is still baked by

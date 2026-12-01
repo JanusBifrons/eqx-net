@@ -4,9 +4,12 @@
  * A seeded random map: chunky round CLUSTERS of sectors joined by NECKS 2–3
  * sectors wide. Each neck carries one route path plus a tree of routes through
  * its widened cells, so a single route runs through and the neck stays a choke.
- * Today's baked home group (the 21 sectors of `galaxy.ts`) is kept exactly —
- * keys, hex positions and routes — as cluster 0, joined to the rest only
- * through 1..`maxHomeNecks` necks.
+ *
+ * Cluster 0 is the START cluster: an ordinary generated cluster of at least as
+ * many sectors as today's baked galaxy. Its innermost cells take today's keys
+ * and names (the start sector at the centre), so code naming those keys still
+ * resolves; their positions and routes come from the generator (the map switch
+ * wipes saves, so nothing old is kept but the names).
  *
  * Step 1 only makes pictures (`scripts/galaxy-picture.ts`); the game still
  * runs the baked galaxy. Port of the owner-approved prototype (gen3) with the
@@ -20,22 +23,21 @@ import { clusterMapStats, type ClusterMapStats } from './clusterMapCheck.js';
 export type { ClusterMapStats } from './clusterMapCheck.js';
 export { validateClusterMap } from './clusterMapCheck.js';
 
-/** A home sector as read from `galaxy.ts` (a `GalaxySector` fits). */
-export interface HomeSectorInput {
+/** An old sector whose key and name the start cluster carries on. */
+export interface LegacySectorName {
   readonly key: string;
-  readonly hex: AxialHex;
-  readonly neighbours: readonly string[];
+  readonly name: string;
 }
 
 export interface ClusterMapOptions {
-  /** Total sectors aimed for, home included. */
+  /** Total sectors aimed for. */
   target: number;
-  /** Clusters, home included (home is cluster 0). */
+  /** Clusters, the start cluster included. */
   clusters: number;
-  /** Relative size range of a generated cluster before scaling to `share`. */
+  /** Relative size range of a cluster before scaling to `share`. */
   minSize: number;
   maxSize: number;
-  /** Minimum hex distance between generated cluster centres. */
+  /** Minimum hex distance between cluster centres. */
   spacing: number;
   /** Chance a nearby cluster pair gets an extra neck (a loop). */
   loops: number;
@@ -47,10 +49,6 @@ export interface ClusterMapOptions {
   neckWidth: number;
   /** Share of `target` that sits in clusters; necks make up the rest. */
   share: number;
-  /** Most necks touching the home group (at least one always does). */
-  maxHomeNecks: number;
-  /** Minimum hex distance from a generated cluster centre to any home sector. */
-  homeGap: number;
 }
 
 /** The owner-approved settings (2026-12-01): gen3 defaults, spacing 4.8, share 0.78. */
@@ -65,21 +63,20 @@ export const APPROVED_CLUSTER_MAP_OPTIONS: Readonly<ClusterMapOptions> = {
   compact: 0.9,
   neckWidth: 1,
   share: 0.78,
-  maxHomeNecks: 3,
-  homeGap: 5,
 };
 
-export type ClusterSectorKind = 'home' | 'cluster' | 'neck';
+/** `start` = the start cluster (cluster 0), whose inner cells carry the old keys. */
+export type ClusterSectorKind = 'start' | 'cluster' | 'neck';
 
 export interface ClusterMapSector {
   key: string;
-  /** Placeholder display name. */
+  /** Old name for a carried-on key, else a placeholder. */
   name: string;
   hex: AxialHex;
   kind: ClusterSectorKind;
-  /** Cluster id (0 = home) for home/cluster sectors, neck id for necks. */
+  /** Cluster id (0 = start) for start/cluster sectors, neck id for necks. */
   group: number;
-  /** Route neighbours (symmetric). Home sectors list their baked ones first. */
+  /** Route neighbours (symmetric). */
   neighbours: string[];
 }
 
@@ -98,8 +95,8 @@ interface Cell {
   r: number;
   kind: ClusterSectorKind;
   group: number;
-  /** Final sector key (home keys now; generated ones at the end). */
   key: string;
+  name: string;
 }
 
 const ck = (q: number, r: number): string => `${q},${r}`;
@@ -113,65 +110,61 @@ function floatStream(seed: number): () => number {
 }
 
 /**
- * Generate a cluster-and-neck map around the baked home group. Deterministic
- * for (seed, options, home). Does not validate: call
+ * Generate a cluster-and-neck map. `legacy` names are handed to the start
+ * cluster's cells, nearest its centre first (so pass the start sector first).
+ * Deterministic for (seed, options, legacy). Does not validate: call
  * {@link validateClusterMap} (the picture script and tests do).
  */
 export function generateClusterMap(
   seed: number,
   options: Partial<ClusterMapOptions>,
-  home: readonly HomeSectorInput[],
+  legacy: readonly LegacySectorName[],
 ): ClusterMap {
   const o: ClusterMapOptions = { ...APPROVED_CLUSTER_MAP_OPTIONS, ...options };
   const R = floatStream(seed);
   const cells = new Map<string, Cell>();
-  /** Cluster cells (home included) by coordinate → cluster id; necks never enter. */
+  /** Cluster cells by coordinate → cluster id; necks never enter. */
   const owner = new Map<string, number>();
-  for (const h of home) {
-    cells.set(ck(h.hex.q, h.hex.r), { q: h.hex.q, r: h.hex.r, kind: 'home', group: 0, key: h.key });
-    owner.set(ck(h.hex.q, h.hex.r), 0);
-  }
 
-  // 1. cluster centres: Poisson-disk in a loose blob around the home group.
-  const homeCentre = {
-    q: Math.round(home.reduce((s, h) => s + h.hex.q, 0) / Math.max(1, home.length)),
-    r: Math.round(home.reduce((s, h) => s + h.hex.r, 0) / Math.max(1, home.length)),
-  };
-  const homeDist = (p: AxialHex): number => home.reduce((m, h) => Math.min(m, dist(h.hex, p)), Infinity);
-  const centres: AxialHex[] = [homeCentre];
-  // The home group fills part of the blob, so the disk widens 5% per 250 failed tries.
+  // 1. cluster centres: the start cluster at the origin, the rest Poisson-disk in a loose blob.
+  const centres: AxialHex[] = [{ q: 0, r: 0 }];
   const rad = o.spacing * Math.sqrt(o.clusters) * 0.62;
   for (let tries = 0; centres.length < o.clusters && tries < 5000; tries++) {
     const a = R() * Math.PI * 2;
-    const d = rad * (1 + 0.05 * Math.floor(tries / 250)) * Math.sqrt(R());
-    const p = { q: homeCentre.q + Math.round(d * Math.cos(a)), r: homeCentre.r + Math.round(d * Math.sin(a)) };
-    if (homeDist(p) < o.homeGap) continue;
-    if (centres.every((c, i) => i === 0 || dist(c, p) >= o.spacing)) centres.push(p);
+    const d = rad * Math.sqrt(R());
+    const p = { q: Math.round(d * Math.cos(a)), r: Math.round(d * Math.sin(a)) };
+    if (centres.every((c) => dist(c, p) >= o.spacing)) centres.push(p);
   }
 
-  // 2. sizes: generated clusters share `target * share` minus the home group.
-  let sizes = centres.map((_, i) => (i === 0 ? home.length : o.minSize + R() * (o.maxSize - o.minSize)));
-  const genSum = sizes.slice(1).reduce((a, b) => a + b, 0);
-  const scale = Math.max(0, o.target * o.share - home.length) / Math.max(1, genSum);
-  sizes = sizes.map((s, i) => (i === 0 ? s : Math.max(4, Math.round(s * scale))));
+  // 2. sizes summing to `target * share` (necks add the rest); the start cluster holds every old key.
+  let sizes = centres.map(() => o.minSize + R() * (o.maxSize - o.minSize));
+  const scale = (o.target * o.share) / sizes.reduce((a, b) => a + b, 0);
+  sizes = sizes.map((s, i) => Math.max(i === 0 ? legacy.length : 4, Math.round(s * scale)));
 
-  // 3. grow clusters at random, keeping a one-hex gap between clusters (and home).
+  // 3. grow clusters at random, keeping a one-hex gap between clusters.
   const blocked = (p: AxialHex, id: number): boolean =>
     owner.has(ck(p.q, p.r)) ||
     ring(p).some((n) => {
       const w = owner.get(ck(n.q, n.r));
       return w !== undefined && w !== id;
     });
+  const claim = (p: AxialHex, id: number): void => {
+    owner.set(ck(p.q, p.r), id);
+    cells.set(ck(p.q, p.r), {
+      q: p.q,
+      r: p.r,
+      kind: id === 0 ? 'start' : 'cluster',
+      group: id,
+      key: '',
+      name: '',
+    });
+  };
+  centres.forEach((c, id) => claim(c, id));
   const front: AxialHex[][] = centres.map((c) => [c]);
   const count = centres.map(() => 1);
-  for (let id = 1; id < centres.length; id++) {
-    const c = centres[id]!;
-    owner.set(ck(c.q, c.r), id);
-    cells.set(ck(c.q, c.r), { q: c.q, r: c.r, kind: 'cluster', group: id, key: '' });
-  }
   for (let grew = true; grew; ) {
     grew = false;
-    for (let id = 1; id < centres.length; id++) {
+    for (let id = 0; id < centres.length; id++) {
       const fr = front[id]!;
       if (count[id]! >= sizes[id]! || fr.length === 0) continue;
       const i = Math.floor(Math.pow(R(), 2.2) * fr.length);
@@ -185,8 +178,7 @@ export function generateClusterMap(
       const centre = centres[id]!;
       opts.sort((x, y) => dist(x, centre) - dist(y, centre));
       const n = R() < o.compact ? opts[0]! : opts[Math.floor(R() * opts.length)]!;
-      owner.set(ck(n.q, n.r), id);
-      cells.set(ck(n.q, n.r), { q: n.q, r: n.r, kind: 'cluster', group: id, key: '' });
+      claim(n, id);
       fr.push(n);
       count[id]!++;
     }
@@ -195,20 +187,18 @@ export function generateClusterMap(
   // 4. which clusters join: spanning tree over near pairs + a few loops.
   const members: Cell[][] = centres.map(() => []);
   for (const c of cells.values()) members[c.group]!.push(c);
-  const pairDist = (a: number, b: number): number =>
-    a === 0 ? homeDist(centres[b]!) + o.spacing / 2 : dist(centres[a]!, centres[b]!);
   const cand: Array<[number, number, number]> = [];
   for (let a = 0; a < centres.length; a++) {
-    for (let b = a + 1; b < centres.length; b++) cand.push([a, b, pairDist(a, b) * (0.85 + 0.3 * R())]);
+    for (let b = a + 1; b < centres.length; b++)
+      cand.push([a, b, dist(centres[a]!, centres[b]!) * (0.85 + 0.3 * R())]);
   }
   cand.sort((x, y) => x[2] - y[2]);
   const par = centres.map((_, i) => i);
   const find = (x: number): number => (par[x] === x ? x : (par[x] = find(par[x]!)));
   const joins: Array<[number, number]> = [];
   const deg = centres.map(() => 0);
-  const capOk = (a: number): boolean => a !== 0 || deg[0]! < o.maxHomeNecks;
   for (const [a, b] of cand) {
-    if (find(a) !== find(b) && capOk(a)) {
+    if (find(a) !== find(b)) {
       par[find(a)] = find(b);
       joins.push([a, b]);
       deg[a]!++;
@@ -218,7 +208,7 @@ export function generateClusterMap(
   for (const [a, b, d] of cand) {
     if (d > o.spacing * 1.7) break;
     if (joins.some((j) => j[0] === a && j[1] === b)) continue;
-    if (R() < o.loops && deg[a]! < 4 && deg[b]! < 4 && capOk(a)) {
+    if (R() < o.loops && deg[a]! < 4 && deg[b]! < 4) {
       joins.push([a, b]);
       deg[a]!++;
       deg[b]!++;
@@ -227,12 +217,10 @@ export function generateClusterMap(
 
   // 5. carve a neck path between the closest cells of each joined pair.
   const edges = new Set<string>();
+  const edgeKey = (k1: string, k2: string): string => (k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`);
   const addEdge = (x: AxialHex, y: AxialHex): void => {
-    const k1 = ck(x.q, x.r);
-    const k2 = ck(y.q, y.r);
-    edges.add(k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`);
+    edges.add(edgeKey(ck(x.q, x.r), ck(y.q, y.r)));
   };
-  const isHome = (p: AxialHex): boolean => cells.get(ck(p.q, p.r))?.kind === 'home';
   const neckCells: string[] = [];
   joins.forEach(([a, b], ji) => {
     let best: [Cell, Cell, number] | null = null;
@@ -243,12 +231,21 @@ export function generateClusterMap(
       }
     }
     if (!best) return;
-    const path = carvePath(best[0], best[1], R, isHome);
+    const [from, to] = best;
+    const path: AxialHex[] = [from];
+    let cur: AxialHex = from;
+    while (dist(cur, to) > 1) {
+      const here = cur;
+      const steps = ring(here).filter((n) => dist(n, to) < dist(here, to));
+      cur = steps[Math.floor(R() * steps.length)]!;
+      path.push(cur);
+    }
+    path.push(to);
     for (let i = 0; i < path.length; i++) {
       const p = path[i]!;
       const k = ck(p.q, p.r);
       if (!cells.has(k)) {
-        cells.set(k, { q: p.q, r: p.r, kind: 'neck', group: ji, key: '' });
+        cells.set(k, { q: p.q, r: p.r, kind: 'neck', group: ji, key: '', name: '' });
         neckCells.push(k);
       }
       if (i > 0) addEdge(path[i - 1]!, p);
@@ -262,22 +259,23 @@ export function generateClusterMap(
       for (const n of ring(c)) {
         const nk = ck(n.q, n.r);
         if (!cells.has(nk) && !owner.has(nk)) {
-          cells.set(nk, { q: n.q, r: n.r, kind: 'neck', group: c.group, key: '' });
+          cells.set(nk, { q: n.q, r: n.r, kind: 'neck', group: c.group, key: '', name: '' });
           neckCells.push(nk);
         }
       }
     }
   }
 
-  // 6. routes inside each generated cluster (spanning tree + loops) and each neck
-  //    (tree only, seeded with its path routes, so one route runs through). Home keeps its own.
-  const groups: Array<[ClusterSectorKind, number]> = [
-    ...centres.slice(1).map((_, i): [ClusterSectorKind, number] => ['cluster', i + 1]),
-    ...joins.map((_, j): [ClusterSectorKind, number] => ['neck', j]),
+  // 6. routes inside each cluster (spanning tree + loops) and each neck
+  //    (tree only, seeded with its path routes, so one route runs through).
+  const groups: Array<[boolean, number]> = [
+    ...centres.map((_, i): [boolean, number] => [false, i]),
+    ...joins.map((_, j): [boolean, number] => [true, j]),
   ];
-  for (const [kind, id] of groups) {
-    const mine = [...cells.values()].filter((c) => c.kind === kind && c.group === id);
-    const inGroup = (c: Cell | undefined): c is Cell => c !== undefined && c.kind === kind && c.group === id;
+  for (const [isNeck, id] of groups) {
+    const inGroup = (c: Cell | undefined): c is Cell =>
+      c !== undefined && (c.kind === 'neck') === isNeck && c.group === id;
+    const mine = [...cells.values()].filter(inGroup);
     const uf = new Map<string, string>();
     const root = (k: string): string => {
       let x = k;
@@ -291,7 +289,7 @@ export function generateClusterMap(
         if (!inGroup(n)) continue;
         const k1 = ck(c.q, c.r);
         const k2 = ck(n.q, n.r);
-        if (kind === 'neck' && edges.has(k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`)) uf.set(root(k1), root(k2));
+        if (isNeck && edges.has(edgeKey(k1, k2))) uf.set(root(k1), root(k2));
         else lanes.push([c, n, R()]);
       }
     }
@@ -302,77 +300,61 @@ export function generateClusterMap(
       if (a !== b) {
         uf.set(a, b);
         addEdge(x, y);
-      } else if (kind === 'cluster' && R() < o.inner * 0.5) addEdge(x, y);
+      } else if (!isNeck && R() < o.inner * 0.5) addEdge(x, y);
     }
   }
 
-  return assemble(seed, cells, edges, home);
+  nameCells(cells, centres[0]!, legacy);
+  return assemble(seed, cells, edges, joins.length, centres.length);
 }
 
 /**
- * A neck's route path from `from` to `to` (both included): random steps that
- * each close the distance, never through a home sector (a route between two
- * home sectors would change the baked group). Falls back to a breadth-first
- * detour round the home group when every closer step is home.
+ * Keys and names: the start cluster's cells nearest its centre (ties by
+ * growth order) take the old keys in order; every other cell gets
+ * `g-<cluster>-<n>` or `neck-<id>-<n>` in creation order.
  */
-function carvePath(from: AxialHex, to: AxialHex, R: () => number, isHome: (p: AxialHex) => boolean): AxialHex[] {
-  const path: AxialHex[] = [from];
-  let cur = from;
-  while (dist(cur, to) > 1) {
-    const steps = ring(cur).filter((n) => dist(n, to) < dist(cur, to) && !isHome(n));
-    if (steps.length === 0) return [...path, ...detour(cur, to, isHome).slice(1)];
-    cur = steps[Math.floor(R() * steps.length)]!;
-    path.push(cur);
-  }
-  path.push(to);
-  return path;
-}
-
-/** Shortest path cur → to over non-home hexes (to may be home), in HEX_DIRS order. */
-function detour(cur: AxialHex, to: AxialHex, isHome: (p: AxialHex) => boolean): AxialHex[] {
-  const limit = dist(cur, to) + 24;
-  const prev = new Map<string, AxialHex | null>([[ck(cur.q, cur.r), null]]);
-  const queue: AxialHex[] = [cur];
-  for (let qi = 0; qi < queue.length; qi++) {
-    const p = queue[qi]!;
-    if (p.q === to.q && p.r === to.r) {
-      const out: AxialHex[] = [];
-      for (let x: AxialHex | null = p; x; x = prev.get(ck(x.q, x.r)) ?? null) out.unshift(x);
-      return out;
+function nameCells(
+  cells: Map<string, Cell>,
+  startCentre: AxialHex,
+  legacy: readonly LegacySectorName[],
+): void {
+  const start = [...cells.values()].filter((c) => c.kind === 'start');
+  const order = start
+    .map((c, i) => ({ c, i, d: dist(c, startCentre) }))
+    .sort((x, y) => x.d - y.d || x.i - y.i);
+  order.forEach(({ c }, i) => {
+    const old = legacy[i];
+    if (old) {
+      c.key = old.key;
+      c.name = old.name;
     }
-    for (const n of ring(p)) {
-      const k = ck(n.q, n.r);
-      if (prev.has(k) || dist(n, cur) > limit) continue;
-      if (isHome(n) && !(n.q === to.q && n.r === to.r)) continue;
-      prev.set(k, p);
-      queue.push(n);
-    }
-  }
-  throw new Error(`clusterMapGen: no neck path from ${ck(cur.q, cur.r)} to ${ck(to.q, to.r)}`);
-}
-
-/** Give generated cells stable keys/names and build the sector + route lists. */
-function assemble(seed: number, cells: Map<string, Cell>, edges: Set<string>, home: readonly HomeSectorInput[]): ClusterMap {
+  });
   const serial = new Map<string, number>();
-  const names = new Map<string, string>();
   for (const c of cells.values()) {
-    if (c.kind === 'home') continue;
-    const tag = c.kind === 'cluster' ? 'g' : 'neck';
+    if (c.key) continue;
+    const tag = c.kind === 'neck' ? 'neck' : 'g';
     const n = (serial.get(`${tag}${c.group}`) ?? 0) + 1;
     serial.set(`${tag}${c.group}`, n);
     c.key = `${tag}-${c.group}-${n}`;
-    names.set(c.key, `${c.kind === 'cluster' ? 'Cluster' : 'Neck'} ${c.group} · ${n}`);
+    c.name = `${c.kind === 'neck' ? 'Neck' : 'Cluster'} ${c.group} · ${n}`;
   }
-  const homeByKey = new Map(home.map((h) => [h.key, h]));
+}
+
+/** Build the sector + route lists and stats. */
+function assemble(
+  seed: number,
+  cells: Map<string, Cell>,
+  edges: Set<string>,
+  necks: number,
+  clusters: number,
+): ClusterMap {
   const nb = new Map<string, string[]>();
-  for (const c of cells.values()) nb.set(c.key, c.kind === 'home' ? [...homeByKey.get(c.key)!.neighbours] : []);
+  for (const c of cells.values()) nb.set(c.key, []);
   const routes: Array<[string, string]> = [];
-  for (const h of home) for (const n of h.neighbours) if (h.key < n) routes.push([h.key, n]);
   for (const e of edges) {
     const [k1, k2] = e.split('|') as [string, string];
     const a = cells.get(k1)!.key;
     const b = cells.get(k2)!.key;
-    if (nb.get(a)!.includes(b)) continue;
     nb.get(a)!.push(b);
     nb.get(b)!.push(a);
     routes.push(a < b ? [a, b] : [b, a]);
@@ -380,14 +362,28 @@ function assemble(seed: number, cells: Map<string, Cell>, edges: Set<string>, ho
   routes.sort((x, y) => (x[0] === y[0] ? (x[1] < y[1] ? -1 : 1) : x[0] < y[0] ? -1 : 1));
   const sectors: ClusterMapSector[] = [...cells.values()].map((c) => ({
     key: c.key,
-    name: c.kind === 'home' ? c.key : names.get(c.key)!,
+    name: c.name,
     hex: { q: c.q, r: c.r },
     kind: c.kind,
     group: c.group,
     neighbours: nb.get(c.key)!,
   }));
-  const necks = new Set(sectors.filter((s) => s.kind === 'neck').map((s) => s.group)).size;
-  const clusters = new Set(sectors.filter((s) => s.kind !== 'neck').map((s) => s.group)).size;
   const { stats, chokeKeys } = clusterMapStats(sectors, routes, { clusters, necks });
   return { seed, sectors, routes, chokeKeys, stats };
+}
+
+/**
+ * Today's sectors as legacy names for {@link generateClusterMap}: the start
+ * sector first, then by hex distance from it on today's map (ties keep list
+ * order), so the old core stays near the start cluster's centre.
+ */
+export function legacyNamesFrom(
+  sectors: ReadonlyArray<{ readonly key: string; readonly name: string; readonly hex: AxialHex }>,
+  startKey: string,
+): LegacySectorName[] {
+  const start = sectors.find((s) => s.key === startKey)?.hex ?? { q: 0, r: 0 };
+  return sectors
+    .map((s, i) => ({ s, i, d: s.key === startKey ? -1 : dist(s.hex, start) }))
+    .sort((x, y) => x.d - y.d || x.i - y.i)
+    .map(({ s }) => ({ key: s.key, name: s.name }));
 }
