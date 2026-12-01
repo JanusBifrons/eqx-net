@@ -53,15 +53,15 @@ export function codeAgeSec(code: number): number {
   return code >= 1 ? (code - 1) / SENSOR_AGE_STEPS : 0;
 }
 
-/** Each table's game clock, kept off the instance (structured clone). */
-const CLOCKS = new WeakMap<SensorContactTable, () => number>();
-
 /**
  * The client's copy of its side's picture (one per connection, on the render
  * mirror next to `localLockedBy`). `apply` replaces it with a received list;
  * reads are O(1). `now` is the client's GAME clock (#20), so a FADING age
  * counts up at the sector's speed between beats.
  */
+/** Each table's game clock, kept off the instance (structured clone). */
+const CLOCKS = new WeakMap<SensorContactTable, () => number>();
+
 export class SensorContactTable {
   /** Swarm entityId → code. */
   readonly swarm = new Map<number, number>();
@@ -76,7 +76,7 @@ export class SensorContactTable {
   readonly ghosts = new SensorGhosts();
 
   constructor(now: () => number) {
-    // Not an own enumerable field: the table rides the render mirror to the
+    // Not an own field: the table rides the render mirror to the desktop
     // worker renderer by structured clone, which cannot copy a function.
     CLOCKS.set(this, now);
   }
