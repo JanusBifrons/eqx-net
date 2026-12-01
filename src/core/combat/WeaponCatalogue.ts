@@ -41,9 +41,10 @@ interface WeaponDefBase {
   energyCost: number;
   /** Charge-up (any weapon mode): the shot fires `chargeTicks` after the
    *  trigger instead of at once. The per-mount charge state lives in ONE
-   *  store (`WeaponMountTicker.droneMountChargeStart`), shared by the AI salvo
-   *  path and capital turrets; it rides the snapshot as `drones[].chargingMask`
-   *  + `chargeStartTick`. AI pilots only. Absent ⇒ instant. */
+   *  store (`WeaponMountTicker.charges`, a `MountCharges`), shared by the AI
+   *  salvo path, capital turrets, pilots and AI-flown owned hulls
+   *  (`mountSalvoGate.ts`); it rides the snapshot as `drones[].chargingMask` /
+   *  `states[].chargingMask` + `chargeStartTick`. Absent ⇒ instant. */
   chargeTicks?: number;
   /** What a completed charge does. 'locked-direction' (default): fire at once
    *  down the barrel, so a target that moved during the wind-up is missed

@@ -65,6 +65,7 @@ import type { ShellKeyRecord } from '../../shared-types/messages/shellEvents.js'
 import type { Hold } from '../../shared-types/goods.js';
 import type { SceneWorkCounters } from './scene/SceneWorkCounters.js';
 import type { MountCharges } from './WeaponMountTicker.js';
+import { setShipCharges, type ShipChargeFields } from './snapshotShipCharges.js';
 
 /** Shared empty stat-allocation reference (Phase 4 WS-B2). A frozen singleton so
  *  the per-broadcast scratch initializer + every un-upgraded ship reuse ONE
@@ -179,8 +180,8 @@ export interface SnapshotBroadcasterDeps extends OwnEconomyDeps, OwnHoldDeps { /
    *  `drones[].hostile` bit: is this drone (swarm string id) hostile to this
    *  player? Wired to the room's AI hostility ledger. */
   isDroneHostileTo: (droneId: string, playerId: string) => boolean;
-  /** The one per-mount charge store (`WeaponMountTicker.charges`): the
-   *  slice's `chargingMask` / `chargeStartTick` (the telegraph, #16). */
+  /** The one per-mount charge store (`WeaponMountTicker.charges`): the drone
+   *  slice's and ship states' `chargingMask` / `chargeStartTick` (the telegraph, #16). */
   droneCharges?: Pick<MountCharges, 'mask' | 'startTick' | 'offsetsInto'>;
   /** The AI pilot holds the boost key this tick (the boost flame, #16). */
   isDroneBoosting?: (droneId: string) => boolean;
@@ -323,7 +324,7 @@ const EMPTY_MOUNTS: MountsRef = Object.freeze([]);
 // are typed loose (`number/string`) so the helpers can assign without
 // the readonly constraint at the wire-type level.
 
-type MutableStateEntry = {
+type MutableStateEntry = ShipChargeFields & {
   x: number; y: number; vx: number; vy: number;
   angle: number; angvel: number;
   playerId: string;
@@ -607,6 +608,7 @@ export class SnapshotBroadcaster {
    *  the wire carried the last ship's angle for all of them (every nose
    *  turret drawn at another ship's angle). Reused across recipients and
    *  broadcasts (the send encodes synchronously), so alloc-free once grown. */
+  private readonly _acquireOff = (len: number): number[] => this.acquireMountAngles(len);
   private acquireMountAngles(len: number): number[] {
     const i = this._mountAnglesCursor++;
     let arr = this._mountAnglesPool[i];
@@ -929,9 +931,8 @@ export class SnapshotBroadcaster {
         // handshake, out of `lingeringSlots`) is keyed by its pilot already:
         // reading it by shipInstanceId snapped its turrets home for the
         // handshake (seamless hand-over, `PilotSwap.shipKeyMoved`).
-        const angles = d.playerMountAngles.get(
-          d.lingeringSlots.has(ship.shipInstanceId) ? ship.shipInstanceId : ship.playerId,
-        );
+        const angleKey = d.lingeringSlots.has(ship.shipInstanceId) ? ship.shipInstanceId : ship.playerId;
+        const angles = d.playerMountAngles.get(angleKey);
         let mountAnglesArr: number[] | undefined;
         if (angles && angles.length > 0) {
           let anyNonZero = false;
@@ -959,6 +960,7 @@ export class SnapshotBroadcaster {
         // per-ship `{ lastInput }` literal alloc.
         setOrDrop(entry, 'lastInput', includeLastInput ? ship.lastInput : undefined);
         setOrDrop(entry, 'mountAngles', mountAnglesArr);
+        setShipCharges(entry, d.droneCharges, angleKey, this._acquireOff); // charge-up, keyed like the angles
         // Energy: own ACTIVE ship only (the local player's predicted
         // resource). Always assign — undefined for every other ship and
         // every remote recipient (key removed). Integer-

@@ -60,6 +60,7 @@ import {
   slotBase,
 } from '../../shared-types/sabLayout.js';
 import type { ShipState } from './schema/SectorState.js';
+import { NOT_CHARGING, chargeDone, cappedChargeTicks } from '../../core/combat/mountCharge.js';
 
 /** Narrow view of the per-tick cached player pose the room maintains. */
 export interface ShipPose {
@@ -189,8 +190,8 @@ export interface WeaponMountTickerDeps {
 }
 
 
-/** A mount that is not charging (the charge-start sentinel; ticks are ≥ 0). */
-export const NOT_CHARGING = -1;
+/** A mount that is not charging: the shared sentinel (`core/combat/mountCharge.ts`). */
+export { NOT_CHARGING };
 
 /**
  * THE per-mount charge store (plan step 6): for each AI ship, the server tick
@@ -263,6 +264,15 @@ export class MountCharges {
   /** The ship left the world (death, eviction, shed): drop its charges. */
   forget(droneId: string): void {
     this.starts.delete(droneId);
+  }
+
+  /** The ship's key moved (an AI pilot took or gave back its controls): its
+   *  charges go with it, so a charge in progress carries on. */
+  moved(from: string, to: string): void {
+    const a = this.starts.get(from);
+    this.starts.delete(from);
+    if (a !== undefined) this.starts.set(to, a);
+    else this.starts.delete(to);
   }
 }
 
@@ -761,7 +771,7 @@ export class WeaponMountTicker {
       const chargeT = w.chargeTicks ?? 0;
       const chargeStarts = chargeT > 0 ? this.charges.startsFor(droneId, n) : null;
       const charging = chargeStarts !== null && chargeStarts[i]! !== NOT_CHARGING;
-      if (charging && tick - chargeStarts[i]! < this.chargeTicksOf(chargeT)) continue;
+      if (charging && !chargeDone(chargeStarts[i]!, tick, this.chargeTicksOf(chargeT))) continue;
       if (!engageable) continue; // held through a brief loss: aim, don't fire
       if (!charging && (tick - reload[i]! < w.cooldownTicks || !burstOpen(w, tick, i))) continue;
       // Fires the moment a barrel ray hits its shield or hull (`turretShotBears`).
@@ -824,6 +834,7 @@ export class WeaponMountTicker {
     if (angles !== undefined) this.playerMountAngles.set(to, angles);
     else this.playerMountAngles.delete(to);
     this.lineHold.moved(from, to);
+    this.charges.moved(from, to); // before clearDrone: a charge carries on
     this.clearDrone(from); // point-defence turret state (re-acquires under the new key)
     if (this.playerSlotTargets.has(from)) {
       this.playerSlotTargets.set(to, this.playerSlotTargets.get(from)!);
@@ -883,7 +894,7 @@ export class WeaponMountTicker {
     if (starts === undefined || starts[i]! === NOT_CHARGING) return false;
     const w = getWeapon(mount.weaponId);
     if (w.chargeRelease === 'when-bearing') return false;
-    if (tick - starts[i]! < this.chargeTicksOf(w.chargeTicks ?? 0)) return true;
+    if (!chargeDone(starts[i]!, tick, this.chargeTicksOf(w.chargeTicks ?? 0))) return true;
     starts[i] = NOT_CHARGING;
     reload[i] = tick;
     this.deps.fireDroneMount!(droneId, i, undefined, undefined, this.shotFrom);
@@ -893,8 +904,7 @@ export class WeaponMountTicker {
   /** A capital turret's charge length: the weapon's, under the testMode
    *  `chargeTicksCap` when set. */
   private chargeTicksOf(chargeTicks: number): number {
-    const cap = this.deps.chargeTicksCap?.();
-    return cap !== undefined && cap < chargeTicks ? cap : chargeTicks;
+    return cappedChargeTicks(chargeTicks, this.deps.chargeTicksCap?.());
   }
 
   /** The time step a capital turret trains by this tick: `DT_SEC`, scaled up

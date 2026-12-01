@@ -1425,6 +1425,7 @@ export class SectorRoom extends Room<SectorState> {
       hullLineBlocked: (sid, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(sid, fx, fy, dx, dy, weaponId, svx, svy, size),
       fireTractor: (pid, m) => this.forceFields.renewTractor(pid, m, lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, m.id), this.swarmRegistry)),
       missileLockTarget: (pid, mountId) => lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, mountId), this.swarmRegistry),
+      mountCharges: this.mountTicker.charges, chargeTicksCap: () => this.testChargeTicksCap,
     });
 
     // AI drone weapon-fire resolver. Composes the per-mount hitscan +
@@ -4670,8 +4671,8 @@ export class SectorRoom extends Room<SectorState> {
     // RTS Part B: squad bookkeeping only (the AI pilot brain flies the hulls).
     this.fleet.refreshSquads();
     this.fleetHooks.fleetStatusSoon.flush(this.serverTick, this.fleetHooks.sendFleetStatusNow);
-    // Living World P3c — fire every NPC charge weapon whose wind-up elapsed.
-    this.aiFireResolver.releaseCharges(this.serverTick);
+    // Fire every charge weapon whose wind-up elapsed: NPCs, then pilots and fleet hulls.
+    this.aiFireResolver.releaseCharges(this.serverTick); this.playerFireResolver.releaseCharges();
 
     // Phase 4b.3 — server-authoritative turret rotation for player ships.
     // Mirrors the client's `tickLocalMountAim` so the server's hit-test
