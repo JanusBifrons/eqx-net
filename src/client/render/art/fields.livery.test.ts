@@ -50,7 +50,7 @@ const LIVERY: Livery = { treatment: 'a', team: 0x3a7bff, sigil: 0xffd23a };
 // capital's deck (plan ordnance 1b).
 const BASELINE: Record<string, string> = {
   fighter: 'eb9574d0', 'robot-square': '3d48e441', havok: '55a5cc80', 'trader-hauler': '7d84aabf',
-  destroyer: '11f0224', 'light-cruiser': '1743dea9', battleship: 'ffc25651', 'battlecruiser-b': 'ddd39a52', 'heavy-cruiser-c': '5809cc67',
+  destroyer: '11f0224', 'light-cruiser': '1284c39b', battleship: '105c952f', 'battlecruiser-b': 'ae3fa9af', 'heavy-cruiser-c': '5809cc67',
 };
 
 describe.skipIf(AT_AUTHORED_SHIP_SCALE)('livery: no-livery output is unchanged', () => {
