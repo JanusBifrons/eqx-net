@@ -263,7 +263,8 @@ export class CraneBays {
     // S8b: a two-arm bay (the freight dock) serves with the arm nearer the ship.
     const arm = craneArmAt(dock, c.x, c.y);
     if (arm === null) return;
-    if (!this.h.startStructureRigClip(dock.id, arm.reachClip, craneGripTarget(dock, c.x, c.y, c.angle, c.kind.id, arm))) return;
+    // D3: the reach carries the cargo direction (no hold yet) for the bay word.
+    if (!this.h.startStructureRigClip(dock.id, arm.reachClip, craneGripTarget(dock, c.x, c.y, c.angle, c.kind.id, arm), { holdTicks: 0, cargo })) return;
     d.phase = 'reach';
     d.clipTick = tick;
     d.seenTick = tick;
