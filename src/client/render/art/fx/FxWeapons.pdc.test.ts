@@ -1,11 +1,12 @@
 /**
- * Point-defence rounds (plan ordnance 1c): a short, thin, dashed stream in a
+ * Point-defence rounds (plan ordnance 1c): a thin, dashed stream in a
  * saturated "Expanse" yellow, picked by the weapon's ordnance-only flag through
  * the per-weapon style lookup. Every other style keeps its look.
  */
 import { describe, expect, it } from 'vitest';
 import { Texture, type Sprite } from 'pixi.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
+import { getWeapon } from '@core/combat/WeaponCatalogue';
 import { FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase } from './FxWeapons.js';
 
 function fakeArt(): ArtService {
@@ -51,30 +52,31 @@ describe('the PDC round look', () => {
     expect(rgb(fxStyleBase('tracer').tint)[2]).toBeGreaterThan(b + 60);
   });
 
-  it('short and thin: shorter and thinner than the tracer and the bolt', () => {
-    expect(fxStreakLen('pdc')).toBeLessThan(fxStreakLen('tracer'));
-    expect(fxStreakLen('pdc')).toBeLessThan(fxStreakLen('bolt'));
-    expect(fxStreakWidth('pdc')).toBeLessThan(fxStreakWidth('tracer'));
+  it('a dashed stream: each dash is at most half the round spacing, so gaps show', () => {
+    // Rounds leave one every cooldownTicks at speed u/s: spacing = speed × cooldown / 60.
+    const def = getWeapon('pdc');
+    if (def.mode !== 'projectile') throw new Error('pdc is a projectile');
+    const spacing = (def.speed * def.cooldownTicks) / 60;
+    expect(fxStreakLen('pdc')).toBeLessThanOrEqual(spacing / 2);
+    // Long enough to read as a stream at play zoom, not a speck.
+    expect(fxStreakLen('pdc')).toBeGreaterThanOrEqual(spacing / 4);
+    expect(FX_PDC_STYLE.trail, 'no trail piece: the next round is the next dash').toBe(0);
   });
 
-  it('dashed: its trail piece sits behind it across a gap', () => {
+  it('thin: no wider than the tracer, thinner than the bolt', () => {
+    expect(fxStreakWidth('pdc')).toBeLessThanOrEqual(fxStreakWidth('tracer'));
+    expect(fxStreakWidth('pdc')).toBeLessThan(fxStreakWidth('bolt'));
+  });
+
+  it('draws one yellow dash per round, no trail sprites', () => {
     const p = new FxProjectiles(fakeArt());
     p.beginFrame();
     p.draw('r', 'pdc', 0, 0, 2400, 0, 1);
     p.endFrame();
     // A view is head, core, then 3 trail sprites.
     const kids = p.container.children as Sprite[];
-    const head = kids[0]!, t0 = kids[2]!, t1 = kids[3]!;
-    expect(head.tint).toBe(FX_PDC_STYLE.tint);
-    expect(t0.visible).toBe(true);
-    expect(t1.visible).toBe(false);
-    expect(t0.tint).toBe(FX_PDC_STYLE.tint);
-    // Both are centred (anchor 0.5) streaks along +x: head spans ±len/2.
-    const headBack = head.position.x - FX_PDC_STYLE.len / 2;
-    const trailLen = t0.scale.x * t0.texture.width;
-    const trailFront = t0.position.x + trailLen / 2;
-    expect(trailFront, 'a gap between the dashes').toBeLessThan(headBack - 4);
-    expect(t0.alpha).toBeLessThan(head.alpha);
+    expect(kids[0]!.tint).toBe(FX_PDC_STYLE.tint);
+    for (const t of kids.slice(2, 5)) expect(t.visible).toBe(false);
   });
 
   it('each round flies down its own heading, so a sweeping burst bends', () => {

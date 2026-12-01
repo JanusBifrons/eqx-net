@@ -143,12 +143,11 @@ const MAX_FADING = 16;
 /** `step`: how far back (u, at size 1) each trail piece sits. */
 const BOLT = { len: 30, width: 9, trail: 3, step: 12, tint: 0xffc860 };
 const TRACER = { len: 38, width: 4, trail: 0, step: 12, tint: 0xffe6a0 };
-/** Point-defence rounds (plan ordnance 1c): short, thin and saturated
- *  "Expanse" yellow, each a dash with a fainter dash behind it across a gap
- *  (its one trail piece sits further back than its length). At the 4-tick
- *  cadence a burst is a dashed stream; every round flies down the barrel it
- *  left, so the stream bends as the tub sweeps. */
-export const FX_PDC_STYLE = { len: 22, width: 2.2, trail: 1, step: 34, tint: 0xffd23f } as const;
+/** Point-defence rounds (plan ordnance 1c): thin, saturated "Expanse" yellow
+ *  dashes, each half the round spacing (2400 u/s × 4 ticks = 160 u), so a
+ *  burst reads as a dashed stream with equal gaps; no trail pieces. Every
+ *  round flies down the barrel it left, so the stream bends as the tub sweeps. */
+export const FX_PDC_STYLE = { len: 80, width: 4, trail: 0, step: 12, tint: 0xffd23f } as const;
 /** Capital naval shells, per unit of the gun's shell radius (a 16" shell,
  *  radius 6, draws ~240 u long) so they read at capital zoom. */
 const SHELL = { len: 40, width: 4, trail: 3, step: 12, tint: 0xffb347 };
