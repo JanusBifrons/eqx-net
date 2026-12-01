@@ -5,6 +5,7 @@ import type { BeamLinks } from '../beamLinksWire.js';
 import { FactionLookWireSchema, MAX_FACTION_LOOKS, type FactionLookWire } from '../factions.js';
 import { ShellSalvoSchema, type ShellKeyRecord, type ShellSalvo } from './shellEvents.js';
 import { MAX_WELCOME_WRECKS, WreckDescriptorSchema, type WreckDescriptor, type WreckSync } from './wreckDescriptor.js';
+import type { SensorWire } from '../sensors/sensorWire.js';
 
 export interface WelcomeMessage {
   type: 'welcome';
@@ -465,6 +466,12 @@ export interface SnapshotMessage {
    *  it took effect from. Emitted only while the speed isn't 1 (#16: a late
    *  joiner converges from the snapshot alone). Shared object, never copied. */
   timeScale?: TimeScaleKeyframe;
+  /** Sensors S1b (rooms with the `sensors` switch on): the recipient side's
+   *  FULL picture of other sides' SEEN / FADING contacts as `[id, code]`
+   *  pairs (`shared-types/sensors/sensorWire.ts`). On the recipient's first
+   *  snapshot after each 1 Hz beat; absent = no change (a coalescer that
+   *  drops a snapshot carries it forward). */
+  sns?: SensorWire;
 }
 
 /** A sector's game speed keyframe (time scale stream). */

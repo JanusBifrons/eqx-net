@@ -35,7 +35,11 @@ function fake(): Fake {
     getActiveShip: (pid) => o.activeShips.get(pid),
     lingeringSlots: () => tap(o.lingering),
     ship: (k) => o.ships.get(k),
-    swarmRegistry: { all: () => tap(o.drones.values()) } as unknown as SensorHost['swarmRegistry'],
+    swarmRegistry: {
+      all: () => tap(o.drones.values()),
+      // entityId = slot + 100 (any u16 will do)
+      get: (id: string) => { const d = o.drones.find((r) => r.id === id); return d ? { entityId: d.slot + 100 } : null; },
+    } as unknown as SensorHost['swarmRegistry'],
     structureRegistry: { all: () => tap(o.structures.values()) } as unknown as SensorHost['structureRegistry'],
     patrolFactionOf: () => 'robots',
     sabF32: () => tap(o.f),
@@ -130,5 +134,46 @@ describe('SensorSubsystem beat', () => {
     o.pilots.set('alice', 0); o.activeShips.set('alice', { ...pilot('alice'), alive: false }); put(o, 0, 0, 0);
     s.beat();
     expect(s.picture.stats.entities).toBe(0);
+  });
+});
+
+describe('sensors S1b: the wire list (SensorSubsystem.wireFor)', () => {
+  const setupSeen = (on: boolean): { o: Fake; s: SensorSubsystem } => {
+    const o = fake();
+    const s = new SensorSubsystem(o.host, on);
+    o.pilots.set('alice', 0); o.activeShips.set('alice', pilot('alice')); put(o, 0, 0, 0);
+    o.drones.push({ id: 'd1', kind: SWARM_KIND_DRONE, shipKind: 'fighter', slot: 1 }); put(o, 1, 800, 0);
+    s.beat();
+    return { o, s };
+  };
+
+  it('off: no list, ever', () => {
+    const { s } = setupSeen(false);
+    expect(s.wireFor({}, 'alice')).toBeUndefined();
+  });
+
+  it('on: the side list once per recipient per beat; drones by entityId, pilot hulls by mirror key', () => {
+    const { o, s } = setupSeen(true);
+    const a = {};
+    expect(s.wireFor(a, 'alice')).toEqual([101, 0]);
+    expect(s.wireFor(a, 'alice')).toBeUndefined(); // already sent this beat
+    expect(s.wireFor({}, 'robots')).toEqual(['alice', 0]); // the drone's side sees the pilot
+    o.t = 1000; s.beat();
+    expect(s.wireFor(a, 'alice')).toEqual([101, 0]); // next beat: again
+  });
+
+  it('a late joiner (new client) converges on its first snapshot after a beat (#16)', () => {
+    const { s } = setupSeen(true);
+    s.wireFor({}, 'alice'); // the early joiner took this beat's
+    expect(s.wireFor({}, 'alice')).toEqual([101, 0]);
+  });
+
+  it('FADING carries its quantised age; GONE drops out', () => {
+    const { o, s } = setupSeen(true);
+    put(o, 0, 9_000_000, 0);
+    o.t = 3000; s.beat();
+    expect(s.wireFor({}, 'alice')).toEqual([101, 1 + 3 * 4]);
+    o.t = 11_000; s.beat();
+    expect(s.wireFor({}, 'alice')).toEqual([]);
   });
 });

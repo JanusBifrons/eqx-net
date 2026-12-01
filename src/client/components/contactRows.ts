@@ -17,6 +17,8 @@
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { factionDisplayName, type FactionId } from '@shared-types/factions';
 import { parseOwner } from '@shared-types/relations';
+import { codeAgeSec, codeState } from '@shared-types/sensors/sensorWire';
+import { FADE_SECONDS, SENSOR_FADING, SENSOR_SEEN } from '@shared-types/sensors/spotting';
 import { allegianceOfKind, getShipKind } from '@shared-types/shipKinds';
 import { getStructureKind } from '@shared-types/structureKinds';
 import { ENTITY_VISUALS, type EntityKind } from '../render/entityVisuals';
@@ -92,6 +94,24 @@ export interface ContactRow {
   activeLock: ContactLock | null;
   /** It is locking you: 0 no, 1 acquiring, 2 locked. */
   lockingYou: 0 | 1 | 2;
+  /** Sensors S1b: the chip, "SEEN" or "FADING 4s" (`sensorChip`); null = no
+   *  chip (sensors off, or GONE / never seen: still listed until S2 hides it). */
+  sensor: string | null;
+}
+
+/**
+ * Sensors S1b: the chip for a contact whose last received code is `code`
+ * (undefined = not in the picture: GONE or never seen), `elapsedSec` game
+ * seconds after that list arrived. SEEN holds until the next beat says
+ * otherwise; FADING counts up from the received age and the chip goes at
+ * `FADE_SECONDS` (GONE).
+ */
+export function sensorChip(code: number | undefined, elapsedSec: number): string | null {
+  const st = codeState(code);
+  if (st === SENSOR_SEEN) return 'SEEN';
+  if (st !== SENSOR_FADING) return null;
+  const age = Math.floor(codeAgeSec(code!) + elapsedSec);
+  return age < FADE_SECONDS ? `FADING ${age}s` : null;
 }
 
 /** Rows per page in the panel's table. */
@@ -171,10 +191,14 @@ export function buildContactRows(
     if (l.s > (lockedBy.get(l.t) ?? 0)) lockedBy.set(l.t, l.s);
   }
 
+  // Sensors S1b: chips only in a room with the sensors switch on.
+  const sensors = mirror.sensors === true ? mirror.sensorContacts : undefined;
+  const elapsed = sensors?.elapsedSec() ?? 0;
   const rows: ContactRow[] = [];
   const add = (
     key: string, icon: EntityKind, name: string, type: ContactType, faction: string, factionId: string,
     playerSide: boolean, shipKind: string | undefined, x: number, y: number, hostileHint: boolean,
+    sensorCode: number | undefined,
   ): void => {
     const dist = Math.hypot(x - me.x, y - me.y);
     let lock: ContactLock | null = null;
@@ -198,6 +222,7 @@ export function buildContactRows(
       lock: activeLock ?? lock,
       activeLock,
       lockingYou,
+      sensor: sensors === undefined ? null : sensorChip(sensorCode, elapsed),
     });
   };
 
@@ -209,14 +234,15 @@ export function buildContactRows(
       // A patrol flies for its faction, else its kind's allegiance (as its livery reads).
       const factionId = e.faction ?? allegianceOfKind(e.shipKind);
       const faction = factionName(factionId) ?? UNKNOWN;
-      add(`s:${id}`, hostile ? 'hostile' : 'neutral', name, 'ship', faction, faction === UNKNOWN ? '' : factionId, false, e.shipKind, e.x, e.y, hostile);
+      add(`s:${id}`, hostile ? 'hostile' : 'neutral', name, 'ship', faction, faction === UNKNOWN ? '' : factionId, false, e.shipKind, e.x, e.y, hostile,
+        sensors?.swarm.get(id));
     } else if (e.kind === 2) {
       const st = mirror.structures?.get(id);
       if (st?.owner !== undefined && st.owner === localId) return; // your own: not lockable
       const name = e.shipKind ? getStructureKind(e.shipKind).displayName : 'Structure';
       const who = structureFaction(st?.owner, st?.ownerName, localId);
       add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, e.x, e.y,
-        st?.turretTargetPlayerId === localId);
+        st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
     }
   });
   mirror.ships.forEach((s, key) => {
@@ -225,7 +251,7 @@ export function buildContactRows(
     // Named by its hull; the pilot (`displayName`, the server's owner label) is its faction.
     if (isOwnedByMe(mirror, key, s)) return;
     const name = s.kind ? getShipKind(s.kind).displayName : 'Ship';
-    add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind, s.x, s.y, false);
+    add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind, s.x, s.y, false, sensors?.ships.get(key));
   });
   return rows;
 }
@@ -333,7 +359,7 @@ export function contactsSignature(rows: ReadonlyArray<ContactRow>): string {
   let s = '';
   for (const r of rows) {
     s += `${r.key}|${r.name}|${r.type}|${r.faction}|${r.factionColor}|${r.stance}|${formatContactKm(r.dist)}|${r.hostile ? 1 : 0}${r.inActiveReach ? 1 : 0}${r.inAnyReach ? 1 : 0}|`
-      + `${r.lock ? `${r.lock.groupId}:${r.lock.stage}:${r.lock.pct}` : '-'}|${r.activeLock ? 1 : 0}|${r.lockingYou};`;
+      + `${r.lock ? `${r.lock.groupId}:${r.lock.stage}:${r.lock.pct}` : '-'}|${r.activeLock ? 1 : 0}|${r.lockingYou}|${r.sensor ?? ''};`;
   }
   return s;
 }

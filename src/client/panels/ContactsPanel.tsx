@@ -80,6 +80,11 @@ const BADGE_STYLE: CSSProperties = {
 };
 const ICON_STYLE: CSSProperties = { display: 'block', flex: 'none' };
 const REACH_STYLE: CSSProperties = { marginRight: 3 };
+/** Sensors S1b chip (SEEN / FADING Ns): the badge's type, outlined. */
+const SENSOR_CHIP_STYLE: CSSProperties = {
+  flex: 'none', padding: '1px 3px', borderRadius: 3, border: `1px solid ${HUD.color.edge2}`,
+  color: HUD.color.inkDim, fontFamily: HUD.font.label, fontSize: 8, fontWeight: 700, lineHeight: 1,
+};
 
 /** Column widths, px (a ~305 px table body on a phone held sideways: 36vw of
  *  915, minus padding). Type and Faction are icons, sized to their header
@@ -240,6 +245,7 @@ function rowAttrs(r: ContactRow): Record<string, string | number> {
     'lock-group': lock?.groupId ?? '',
     'in-reach': r.inActiveReach ? 'active' : r.inAnyReach ? 'any' : 'none',
     'locking-you': r.lockingYou,
+    sensor: r.sensor ?? 'none',
   };
 }
 
@@ -277,6 +283,7 @@ function NameCell({ r }: { r: ContactRow }): JSX.Element {
     <span style={NAME_STYLE}>
       <KindIcon kind={r.icon} color={STANCE_COLOUR[r.stance]} />
       <span style={NAME_TEXT_STYLE}>{r.name}</span>
+      {r.sensor !== null && <span style={SENSOR_CHIP_STYLE} data-testid="contact-sensor">{r.sensor}</span>}
     </span>
   );
 }

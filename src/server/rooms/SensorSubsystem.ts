@@ -25,6 +25,8 @@ import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
+import { SensorWireCache } from '../sensors/sensorWireCache.js';
+import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
 
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
@@ -56,7 +58,7 @@ export interface SensorHost {
   /** Lingering hulls (parked pilots, AI wingmen): ship key → SAB slot. */
   lingeringSlots(): ReadonlyMap<string, number>;
   ship(shipKey: string): SensorShipView | undefined;
-  swarmRegistry: Pick<SwarmEntityRegistry, 'all'>;
+  swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get'>;
   structureRegistry: Pick<StructureRegistry, 'all'>;
   /** An NPC drone's patrol faction, if it flies for one. */
   patrolFactionOf(droneId: string): string | undefined;
@@ -95,12 +97,21 @@ function structureSenses(kindId: string): KindSenses {
 
 export class SensorSubsystem {
   readonly picture: SensorPicture;
+  private readonly wire: SensorWireCache;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
 
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
     this.picture = new SensorPicture(allies);
+    this.wire = new SensorWireCache(this.picture, h.swarmRegistry);
+  }
+
+  /** Sensors S1b: the snapshot's `sns` for `client` (playing as
+   *  `playerId`): its side's full list on its first snapshot after each
+   *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged). */
+  wireFor(client: object, playerId: string): SensorWire | undefined {
+    return this.enabled ? this.wire.wireFor(client, playerId) : undefined;
   }
 
   /** The welcome fields for this room's switch. */

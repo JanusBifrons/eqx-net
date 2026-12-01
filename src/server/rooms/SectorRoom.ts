@@ -1733,7 +1733,7 @@ export class SectorRoom extends Room<SectorState> {
       lockGroupsOf: (pid) => this.locks.wireFor(pid),
       lockedByOf: (pid) => this.npcLocks.wireFor(pid),
       lockedByTotalOf: (pid) => this.npcLocks.totalFor(pid),
-      lockedByLockedOf: (pid) => this.npcLocks.lockedTotalFor(pid),
+      lockedByLockedOf: (pid) => this.npcLocks.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), // sensors S1b
       warpArrived: (playerId) => this.warpTravel.arrivedRecently(playerId, this.serverTick),
       // A reclaimed parked hull (`inWorld`) stays visible to others while it
       // joins (RTS Part A seamless take controls).

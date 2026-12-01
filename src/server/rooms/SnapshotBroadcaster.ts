@@ -259,6 +259,8 @@ export interface SnapshotBroadcasterDeps extends OwnEconomyDeps, OwnHoldDeps { /
   wrecksVersion?: () => number;
   /** The sector's speed keyframe, or undefined at 1× (time scale stream). */
   timeScale?: () => SnapshotMessage['timeScale'];
+  /** Sensors S1b: the recipient side's picture, on its first snapshot after each beat (absent = no change; room switch off = never). */
+  sensorsFor?: (client: Client, playerId: string) => SnapshotMessage['sns'];
 }
 
 /** The part of `ShellEventHub` the broadcaster uses. */
@@ -415,6 +417,7 @@ type MutableSnapshotMessage = {
   wreckRemoves?: SnapshotMessage['wreckRemoves'];
   wreckSync?: SnapshotMessage['wreckSync'];
   timeScale?: SnapshotMessage['timeScale'];
+  sns?: SnapshotMessage['sns'];
 };
 
 export class SnapshotBroadcaster {
@@ -1229,6 +1232,7 @@ export class SnapshotBroadcaster {
         setOrDrop(snap, 'wreckSync', undefined);
       }
       setOrDrop(snap, 'timeScale', this.deps.timeScale?.());
+      setOrDrop(snap, 'sns', this.deps.sensorsFor?.(client, recipientPlayerId)); // sensors S1b (marks this beat sent)
       // plan: imperative-taco-r2 — stamp server-send time so the client
       // can separate network in-transit delay from server-side silence
       // during recv_gap_long events. `performance.now()` is a primitive

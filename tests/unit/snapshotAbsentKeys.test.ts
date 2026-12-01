@@ -48,6 +48,8 @@ interface World {
   lockRows?: Array<{ t: string; s: 1 | 2; p: number }>;
   lockTotal?: number;
   lockLocked?: number;
+  /** Sensors S1b: the room's `sensorsFor` (absent = the switch is off). */
+  sensorsFor?: SnapshotBroadcasterDeps['sensorsFor'];
 }
 
 function setup(world: World): { b: SnapshotBroadcaster; sent: SnapshotMessage[] } {
@@ -93,6 +95,7 @@ function setup(world: World): { b: SnapshotBroadcaster; sent: SnapshotMessage[] 
     lockedByOf: () => world.lockRows,
     lockedByTotalOf: () => world.lockTotal ?? world.lockRows?.length ?? 0,
     lockedByLockedOf: () => world.lockLocked ?? 0,
+    sensorsFor: world.sensorsFor,
     // Encode synchronously, like both production paths.
     sendSnapshot: (_c: Client, snap: SnapshotMessage) => {
       sent.push(ENCODERS.ws.unpack(ENCODERS.ws.pack(snap)) as SnapshotMessage);
@@ -150,7 +153,7 @@ describe('SnapshotBroadcaster — default fields are absent on the wire', () => 
       expect(undefinedKeys(s)).toEqual([]);
       for (const k of ['boostingIds', 'thrustingIds', 'projectiles', 'missiles', 'drones', 'asteroids',
         'structureTargets', 'structureMountAngles', 'shellKey', 'wreckAdds', 'wreckRemoves', 'timeScale',
-        'wsBufferedAmountBytes'] as const) {
+        'wsBufferedAmountBytes', 'sns'] as const) {
         expect(k in s, `${k} absent when empty`).toBe(false);
       }
     }
@@ -241,5 +244,27 @@ describe('SnapshotBroadcaster — default fields are absent on the wire', () => 
     expect(newer.wreckAdds).toEqual([add]);
     expect(newer.wreckRemoves).toEqual([9]);
     expect(newer.wreckSync).toBeUndefined();
+  });
+
+  it('sensors S1b: a room with the switch off sends byte-identical snapshots (no sns key)', () => {
+    const run = (sensorsFor?: World['sensorsFor']): Uint8Array[] => {
+      const world: World = {
+        boosting: new Set(), hostile: new Set(['d-far']), level: 2, timeScale: undefined, mountAngles: undefined,
+        playerAngles: new Float32Array(1), sensorsFor,
+      };
+      const { b, sent } = setup(world);
+      for (let i = 0; i < 70; i++) b.broadcast(false);
+      // serverSendPerfNow is a real-time stamp (differs per run by design).
+      return sent.map((m) => ENCODERS.webrtc.pack({ ...m, serverSendPerfNow: 0 }));
+    };
+    const off = run();
+    // The room's off path: SensorSubsystem.wireFor returns undefined.
+    const offViaRoom = run(() => undefined);
+    expect(offViaRoom.length).toBe(off.length);
+    for (let i = 0; i < off.length; i++) expect(Buffer.from(offViaRoom[i]!).equals(Buffer.from(off[i]!))).toBe(true);
+    // On: the list rides only the snapshots it is handed to.
+    let beat = 0;
+    const on = run(() => (beat++ % 10 === 0 ? [11, 0, 'pilot-b', 5] : undefined));
+    expect(on.filter((u, i) => !Buffer.from(u).equals(Buffer.from(off[i]!))).length).toBe(Math.ceil(off.length / 10));
   });
 });
