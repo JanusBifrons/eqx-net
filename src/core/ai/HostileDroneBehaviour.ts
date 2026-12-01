@@ -258,7 +258,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     this._steer = new CombatSteer({
       kind: this.kind, handling: this.handling, allegiance: this.allegiance, friendlyToPilots: this.friendlyToPilots,
       combatSeparation: shipTuning(this.kind).combatSeparation, shieldPad: this.shieldPad, fireRange: this.eng.fireRange,
-      stopDistFactor: this.eng.stopDistFactor, backoffInsideFactor: this.eng.backoffInsideFactor,
+      stopDistFactor: this.eng.stopDistFactor, backoffInsideFactor: this.eng.backoffInsideFactor, holdStation: this.eng.holdStation,
     }, this._pilot, this._tac, this._avoid, this._lanes, this._decide, this._nbIdx);
   }
 
@@ -412,8 +412,8 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const tp = this._targets;
     const cand = tp.cand;
     // On sight (slice 6): a hunter sights out to its sensor range; Defensive
-    // (`engageOnSight` off) sights nothing and fights only its ledger.
-    const engageR = this._search.on ? this.sensorRange : ON_SIGHT_ENGAGE_RANGE;
+    // (`engageOnSight` off) sights nothing and fights only its ledger. A cruise pilot sights its reach (the sector; no grid query, the view is walked anyway).
+    const engageR = Math.max(this._search.on ? this.sensorRange : ON_SIGHT_ENGAGE_RANGE, this.eng.holdStation ? this.eng.fireReach : 0);
     const engageR2 = engageR * engageR;
     const onSight = this._tgt.engageOnSight;
     const ordered = this._tgt.orderedTargetId;
@@ -625,7 +625,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
       this._goal.throttleNow = false;
       d.manoeuvres[d.picker.current]!.writeGoal(this._tac, st.maps, this._goal);
       const reserveOk = this._helm.energy >= BOOST_RESERVE_FRAC * this._helm.energyMax;
-      if (st.steer(self, nb, view.debris, view.aims, ux, uy, desiredAngle, rangeDist <= this.eng.fireRange, this._goal, reserveOk,
+      if (st.steer(self, nb, view.debris, view.aims, ux, uy, desiredAngle, rangeDist <= this.eng.fireReach, this._goal, reserveOk,
         this.avoidAccel())) this._avoidTicks++;
       intent = this.fly(self, st.facing, st.wvx, st.wvy, st.boost, st.params);
       if (d.fleeWarpDue(view.tick)) return this.requestWarpOut(self, intent);
@@ -653,7 +653,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
       : hullCone;
 
     const aimed = Math.abs(bearingError) <= aimTolerance;
-    const inRange = rangeDist <= this.eng.fireRange;
+    const inRange = rangeDist <= this.eng.fireReach;
     // The trigger is HELD while aimed and in range, as a pilot holds fire: the
     // resolver owns the cooldown, the lock, the line of fire, the barrel
     // bearing and the energy, and fires the moment they all allow. A brain-side
@@ -816,7 +816,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     a.job = this.pilotJob(JOB_ORDER_TICK);
     // Leader not found this tick: `tick()` flew the next job.
     if (a.job === JOB_FLOCK && !this._flock.live) a.job = this.pilotJob(JOB_ORDER_NO_FLOCK);
-    a.outOfRange = this._targetDist2 > this.eng.fireRange * this.eng.fireRange;
+    a.outOfRange = this._targetDist2 > this.eng.fireReach * this.eng.fireReach;
     a.travelFights = this._travel.fights;
     a.withPack = a.job === JOB_FLOCK && this._flock.isWithPack(this.kind);
     a.post = this._guardReturn;

@@ -25,6 +25,7 @@ import {
 import { getStructureKind, isStructureKindId, structureHullPoints } from '../../../shared-types/structureKinds.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { wreckSourceKindOf } from '../../net/wreckRootSource.js';
+import { DEFAULT_MISSILE_LOOK_KEY, type MissileLook } from './missileLooks.js';
 
 export const SHIP_HITBOX_RADIUS = 12; // must match World.ts SHIP_RADIUS
 export const HITBOX_COLOR = 0xff0066;
@@ -511,8 +512,10 @@ export function applyMountOffset(
 /** Heat-seeking missile sprite. Orange triangular dart shape so it reads
  *  visibly different from the slim laser bolt. Drawn pointing up (-y);
  *  the renderer rotates to align with `MissileRenderState.angle`. */
-export function buildMissileGfx(): Graphics {
+export function buildMissileGfx(look?: MissileLook | null): Graphics {
+  if (look) return buildLookedMissileGfx(look);
   const g = new Graphics();
+  g.label = DEFAULT_MISSILE_LOOK_KEY;
   // Body — slim orange dart, ~10×4 units.
   g.moveTo(0, -8).lineTo(3, 4).lineTo(0, 2).lineTo(-3, 4).lineTo(0, -8);
   g.fill({ color: 0xff8800, alpha: 1 });
@@ -520,6 +523,30 @@ export function buildMissileGfx(): Graphics {
   // Tail glow — small orange smudge at the back.
   g.circle(0, 4, 2.5);
   g.fill({ color: 0xff5500, alpha: 0.7 });
+  return g;
+}
+
+/** A per-weapon missile look (`missileLooks.ts`): dart body `bodyLen` long
+ *  (nose at -2/3, rear at +1/3, like the classic 12 u dart), then an exhaust
+ *  plume `plumeLen` long behind it with a bright core. Drawn pointing up. */
+function buildLookedMissileGfx(look: MissileLook): Graphics {
+  const g = new Graphics();
+  g.label = look.key;
+  const nose = -look.bodyLen * (2 / 3);
+  const rear = look.bodyLen / 3;
+  const notch = rear * 0.5;
+  const half = look.bodyWidth / 2;
+  // Plume first, so the body draws over its root.
+  const tail = rear + look.plumeLen;
+  const ph = look.plumeWidth / 2;
+  g.moveTo(-ph, notch).lineTo(ph, notch).lineTo(0, tail).lineTo(-ph, notch);
+  g.fill({ color: look.plumeColor, alpha: 0.75 });
+  g.moveTo(-ph * 0.5, notch).lineTo(ph * 0.5, notch).lineTo(0, notch + look.plumeLen * 0.6).lineTo(-ph * 0.5, notch);
+  g.fill({ color: look.plumeCoreColor, alpha: 0.95 });
+  // Body.
+  g.moveTo(0, nose).lineTo(half, rear).lineTo(0, notch).lineTo(-half, rear).lineTo(0, nose);
+  g.fill({ color: look.bodyColor, alpha: 1 });
+  g.stroke({ color: look.strokeColor, width: look.strokeWidth, alpha: 0.9 });
   return g;
 }
 

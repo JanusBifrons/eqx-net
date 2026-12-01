@@ -7,7 +7,7 @@
  *  - `auto-fire-test` with a gunship: its two turrets (plus the parked
  *    drone's chin gun) draw Machined.
  *  - `structure-scenario-test`: the seeded Turret structure gets a gun too,
- *    on top of the pilot's own chin gun.
+ *    on top of the pilot's own chin gun (zoomed out so it is on screen).
  *  - Firing (T2): with `startHostile=1` + `instantLock=1` + `groupMode=manual`,
  *    once the guns are drawn both groups go AUTO, lock the drone and fire;
  *    each new bolt is matched to the gun it left (recoil, flash, heat), so
@@ -21,6 +21,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { waitForInPlay } from './helpers/gameScenario';
 import { toAuto } from './helpers/fireControl';
 import { DEFAULT_BASE_URL } from './helpers/ports';
+import { SCENARIO_TURRET_OFFSET } from './helpers/scenarioTurret';
 
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
 type Stats = { turrets?: number; turretShots?: number; failed?: number; lastFailure?: string; ready?: number };
@@ -59,8 +60,17 @@ test('a gunship\'s turrets draw as Machined guns with ?fx=new', async ({ browser
   await ctx.close();
 });
 
+// The scenario base is laid on the deck, so the Turret sits ~1,650 u from the
+// pilot's spawn: far off screen at zoom 2.5. An off-screen structure's guns are
+// never posed, so never drawn (swarmSpriteUpdater, `sprite.visible` gate). Zoom
+// out until the laid Turret (+ a margin for its body) is on the 1280×720 screen.
+const TURRET_ZOOM = 0.8 * Math.min(
+  640 / (Math.abs(SCENARIO_TURRET_OFFSET.dx) + 150),
+  360 / (Math.abs(SCENARIO_TURRET_OFFSET.dy) + 150),
+);
+
 test('a defence turret structure gets a Machined gun too', async ({ browser }) => {
-  const { ctx, page } = await join(browser, 'structure-scenario-test', 'fighter', true);
+  const { ctx, page } = await join(browser, 'structure-scenario-test', 'fighter', true, { zoom: TURRET_ZOOM.toFixed(3) });
   await turretsAtLeast(page, 2); // the pilot's chin gun + the Turret structure
   await page.screenshot({ path: 'diag/e2e-screenshots/fx-turrets/structure.png' });
   await ctx.close();
