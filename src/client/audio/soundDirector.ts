@@ -15,6 +15,8 @@
 import type { RenderMirror } from '@core/contracts/render/RenderMirror';
 import type { IAudio } from '@core/contracts/IAudio';
 import { isCapitalKindId } from '@core/combat/capitalHits.js';
+import { getWeapon } from '@core/combat/WeaponCatalogue';
+import { shellBurstSize } from '../render/art/fx/turretFx.js';
 
 /** A weapon's firing sound and how loud (pack ids). */
 function shotSound(weaponId: string | undefined): { id: string; scale: number } | null {
@@ -32,6 +34,9 @@ const NAVAL_S = { id: 'rail_fire', scale: 0.35 };
 const NAVAL_L = { id: 'rail_fire', scale: 0.6 };
 const SMALL = { id: 'laser', scale: 0.6 };
 const LASER = { id: 'laser', scale: 1 };
+/** A railgun hit's burst size (the third value of a `pendingShellEnds` triple). */
+const RAIL_DEF = getWeapon('railgun');
+const RAIL_BURST = shellBurstSize('railgun', RAIL_DEF.mode !== 'hitscan' ? RAIL_DEF.radius : 3);
 
 /** A beam re-fired (its expiry jumped by at least this, ms) rather than kept burning. */
 const BEAM_REFIRE_MS = 150;
@@ -81,7 +86,11 @@ export class SoundDirector {
       const mx = m.pendingMissileExplosions;
       if (mx) for (let i = 0; i < mx.length; i++) a.play('explosion', mx[i]!.x, mx[i]!.y, 0.8);
       const se = m.pendingShellEnds;
-      if (se) for (let i = 0; i + 2 < se.length; i += 3) a.play('explosion', se[i]!, se[i + 1]!, 0.6);
+      // A railgun slug's hit (its burst is the railgun's size): the heavy slam.
+      if (se) for (let i = 0; i + 2 < se.length; i += 3) {
+        if (se[i + 2]! >= RAIL_BURST * 0.99) a.play('rail_impact', se[i]!, se[i + 1]!);
+        else a.play('explosion', se[i]!, se[i + 1]!, 0.6);
+      }
     }
 
     // ── Shots: new projectiles (own shots on their ghost, not the echo) ──

@@ -4,6 +4,7 @@
   "sounds": {
     "laser":         { "files": ["laser_0", "laser_1", "laser_2"], "gain": 0.32, "jitter": 0.08, "radius": 1.8, "cap": 6 },
     "rail_fire":     { "files": ["rail_fire"], "gain": 1.0, "jitter": 0.03, "radius": 4.5, "cap": 3 },
+    "rail_impact":   { "files": ["rail_impact"], "gain": 1.0, "jitter": 0.05, "radius": 4.0, "cap": 3 },
     "rail_charge":   { "files": ["rail_charge"], "gain": 0.7, "jitter": 0.0, "radius": 2.5, "cap": 3, "held": true },
     "shield_hit":    { "files": ["shield_hit_0", "shield_hit_1", "shield_hit_2"], "gain": 0.45, "jitter": 0.1, "radius": 1.6, "cap": 4 },
     "hull_hit":      { "files": ["hull_hit_0", "hull_hit_1", "hull_hit_2"], "gain": 0.5, "jitter": 0.1, "radius": 1.6, "cap": 4 },
