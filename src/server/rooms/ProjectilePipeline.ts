@@ -52,6 +52,7 @@ import {
 } from '../../shared-types/sabLayout.js';
 import { getWeapon, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
 import { shotPassesThrough } from '../../core/combat/blockedLineHold.js';
+import { isOrdnanceOnlyWeapon } from '../../core/combat/pointDefence.js';
 import { shellBlastDamage } from '../../shared-types/shellBlast.js';
 import type { ShipState } from './schema/SectorState.js';
 import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
@@ -197,6 +198,9 @@ export interface ProjectilePipelineDeps {
   onShellEnd?: (projId: string, tick: number, x: number, y: number, blastRadius: number, continues?: boolean) => void;
   /** An event shell reached the end of its flight: a silent miss. */
   onShellExpire?: (projId: string) => void;
+  /** Point-defence rounds (an ordnance-only weapon, plan ordnance 1b) meet
+   *  missiles only (`PdcRoundSweep`): true = hit one, drop the round. */
+  ordnance?: { sweep(proj: ProjectileRecord, stepX: number, stepY: number): boolean };
 }
 
 export const DT_SEC = 1 / 60;
@@ -330,8 +334,10 @@ export class ProjectilePipeline {
       // The step's targets, earliest first. A pass-through shell that KILLS
       // its target looks again along the rest of the same step (its victims
       // excluded); anything else ends at its first hit.
+      const pd = d.ordnance !== undefined && isOrdnanceOnlyWeapon(proj.weaponId);
+      if (pd && d.ordnance!.sweep(proj, stepX, stepY)) { this.drop(projId, proj); continue; }
       let ended = false;
-      for (let pass = 0; pass < MAX_PASS_HITS_PER_STEP; pass++) {
+      for (let pass = 0; !pd && pass < MAX_PASS_HITS_PER_STEP; pass++) {
         this.findHit(proj, stepX, stepY, useBp);
         const targetId = this.bestTargetId;
         if (targetId === null) break;
@@ -360,7 +366,7 @@ export class ProjectilePipeline {
       // Shield-fence plan: no target this tick — an ACTIVE wall the step crosses
       // absorbs the bolt (target ordering is handled across ticks: a closer
       // target is hit on an earlier step before the projectile reaches the wall).
-      if (d.wallBlocksProjectile?.(proj.x, proj.y, stepX, stepY, proj.damage)) {
+      if (!pd && d.wallBlocksProjectile?.(proj.x, proj.y, stepX, stepY, proj.damage)) {
         this.drop(projId, proj);
         // The wall stopped it somewhere on this step; the shell's pose at the
         // step start is the nearest known point (a hit with no blast).

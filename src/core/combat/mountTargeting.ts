@@ -21,6 +21,7 @@ import type { ShipKind, WeaponMount } from '../../shared-types/shipKinds/types.j
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipHullOutline } from '../geometry/shipHullOutline.js';
 import { shipMountMuzzle } from './muzzle.js';
+import { isOrdnanceOnlyWeapon } from './pointDefence.js';
 
 /** `structure`: a fixed, armoured target (a defence gun, a base).
  *  `salvage`: a wreck piece, rock or rock piece: only a mining mount's target
@@ -38,8 +39,9 @@ const SALVAGE_PRIORITY = 9;
 
 /** The class of every missile in flight as a target. */
 export const ORDNANCE_TARGET_CLASS: TargetClass = 'ordnance';
-/** `mountPriority` meaning "never": no gun mount shoots ordnance. */
-const NEVER_PRIORITY = 9;
+/** `mountPriority` meaning "never": no gun mount shoots ordnance, and a
+ *  point-defence mount shoots nothing else (`mountClassPriority`). */
+export const NEVER_PRIORITY = 9;
 
 /** A sub-capital is this many fighter radii across or more. */
 const SUBCAPITAL_RADII = 4;
@@ -90,6 +92,15 @@ export function mountPriority(size: WeaponMount['size'], cls: TargetClass): numb
     case 'M': case 'L': case 'XL': return cls === 'capital' || cls === 'structure' ? 0 : cls === 'small-capital' ? 1 : cls === 'subcapital' ? 2 : 3;
     default: return 0; // ordinary (non-naval) mounts: anything hostile, nearest first
   }
+}
+
+/** Mount `m`'s priority for a target of class `cls`, from its WEAPON first:
+ *  a point-defence (ordnance-only) gun ranks ordnance 0 and every other class
+ *  `NEVER_PRIORITY`; any other gun follows its size (`mountPriority`, where
+ *  ordnance is never). Fire-control loops skip `NEVER_PRIORITY`. Pure. */
+export function mountClassPriority(m: WeaponMount, cls: TargetClass): number {
+  if (isOrdnanceOnlyWeapon(m.weaponId)) return cls === ORDNANCE_TARGET_CLASS ? 0 : NEVER_PRIORITY;
+  return mountPriority(m.size, cls);
 }
 
 /** A turret can follow a target whose bearing changes at most this share of

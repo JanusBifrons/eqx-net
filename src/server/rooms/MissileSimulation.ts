@@ -99,6 +99,8 @@ export interface MissileRecord {
    *  RE-ACQUIRE a lost lock onto the nearest remaining hostile (playtest
    *  2026-06-10 Issue 10). null on a free-list record. */
   isHostile: ((id: string) => boolean) | null;
+  /** Its id as a fire-control target key (`missile-<id>`), made once at launch. */
+  targetKey: string;
   /** Pool flag — true = active; false = on free-list. */
   alive: boolean;
   /** Pool index — stable for the record's lifetime. */
@@ -194,9 +196,9 @@ export interface MissileSimulationDeps {
 /** Detonation cause (diag entries; only 'intercepted' rides the wire). */
 export type DetonateCause = MissileDetonateCause;
 
-/** `forEachMissileNear` visitor: one live missile, positional (alloc-free). */
+/** `forEachMissileNear` visitor: one live missile, positional (alloc-free); `isHostile`: its launch hostility rule (would it home on an id?); `key`: its target key. */
 export type MissileNearVisitor = (
-  id: number, x: number, y: number, vx: number, vy: number, radius: number, ownerId: string,
+  id: number, x: number, y: number, vx: number, vy: number, radius: number, ownerId: string, isHostile: ((id: string) => boolean) | null, key: string,
 ) => void;
 
 export class MissileSimulation {
@@ -237,7 +239,7 @@ export class MissileSimulation {
       lockedKind: null,
       ticksRemaining: 0,
       lastTick: -1,
-      isHostile: null,
+      isHostile: null, targetKey: '',
       alive: false,
       poolIndex: index,
     };
@@ -294,6 +296,7 @@ export class MissileSimulation {
     const rec = this.pool[idx]!;
     const missileId = this.missileCounter++;
     rec.id = missileId;
+    rec.targetKey = `missile-${missileId}`;
     rec.ownerId = ownerId;
     rec.weaponId = weaponDef.id;
     rec.hp = weaponDef.interceptHp ?? DEFAULT_MISSILE_INTERCEPT_HP;
@@ -574,7 +577,7 @@ export class MissileSimulation {
     for (let i = 0; i < this.liveIndices.length; i++) {
       const m = this.pool[this.liveIndices[i]!]!;
       const dx = m.x - x, dy = m.y - y, reach = r + m.weaponDef.radius;
-      if (m.alive && dx * dx + dy * dy <= reach * reach) visit(m.id, m.x, m.y, m.vx, m.vy, m.weaponDef.radius, m.ownerId);
+      if (m.alive && dx * dx + dy * dy <= reach * reach) visit(m.id, m.x, m.y, m.vx, m.vy, m.weaponDef.radius, m.ownerId, m.isHostile, m.targetKey);
     }
   }
 

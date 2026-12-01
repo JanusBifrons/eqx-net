@@ -33,6 +33,7 @@ import type { ShipState } from './schema/SectorState.js';
 import { shipShotMuzzle, navalTurret, navalBarrelOffset } from '../../core/combat/muzzle.js';
 import { NEVER_FIRED } from '../../core/combat/fireTemporal.js';
 import { resolveSlotEnergyCost } from '../../core/combat/Energy.js';
+import { isOrdnanceOnlyWeapon, weaponSpreadAngle } from '../../core/combat/pointDefence.js';
 import { NOT_CHARGING, type MountCharges } from './WeaponMountTicker.js';
 
 /** Per-player pose the resolver reads to test target hits. */
@@ -302,6 +303,7 @@ export class AiFireResolver implements WeaponFireSink {
     for (let i = 0; i < slotMounts.length; i++) {
       if (i > 30) { mask |= 1 << 30; continue; }
       const m = slotMounts[i]!;
+      if (isOrdnanceOnlyWeapon(m.weaponId)) continue; // point defence fires on its own (WeaponMountTicker)
       const reach = mountWeaponReach(m);
       const mx = sx + (m.localX * cosA - m.localY * sinA);
       const my = sy + (m.localX * sinA + m.localY * cosA);
@@ -337,8 +339,10 @@ export class AiFireResolver implements WeaponFireSink {
     if (!self) return false;
     if (d.trySpendEnergy !== undefined) {
       const kind = getShipKind(d.swarmRegistry.get(shooterId)?.shipKind ?? DEFAULT_SHIP_KIND);
-      const n = Math.min(d.resolveSlotMounts(kind).length, 31);
-      if (n > 0 && !d.trySpendEnergy(shooterId, resolveSlotEnergyCost(kind) / n)) return false;
+      const mounts = d.resolveSlotMounts(kind), n = Math.min(mounts.length, 31), w = mounts[mountIdx]?.weaponId;
+      // A point-defence round pays its own weapon's cost, not a share of the slot's.
+      const cost = w !== undefined && isOrdnanceOnlyWeapon(w) ? getWeapon(w).energyCost : resolveSlotEnergyCost(kind) / n;
+      if (n > 0 && !d.trySpendEnergy(shooterId, cost)) return false;
     }
     this._shotKilled = false;
     this._targetId = targetId;
@@ -348,6 +352,8 @@ export class AiFireResolver implements WeaponFireSink {
     if (killAt !== undefined) { killAt.x = this._killX; killAt.y = this._killY; }
     return 'killed';
   }
+  /** Shot counter for `weaponSpreadAngle` (deterministic dispersion). */
+  private _spreadSeq = 0;
   /** Quad AA: the next barrel to fire, per shooter and mount index. */
   private readonly aaBarrel = new Map<string, Uint8Array>();
 
@@ -430,7 +436,8 @@ export class AiFireResolver implements WeaponFireSink {
       // fixed gun fired along the aim vector, up to 26° off its drawn nose gun
       // (owner 2026-11-14: "turrets aren't turning to shoot the direction they
       // do"). Accuracy comes from the bearing gate instead (`bearingMask`).
-      const mountFireAngle = sAngle + mount.baseAngle + currentMountAngle;
+      // Plus the weapon's dispersion (`spread`: point defence), deterministic.
+      const mountFireAngle = sAngle + mount.baseAngle + currentMountAngle + weaponSpreadAngle(getWeapon(mount.weaponId), this._spreadSeq++);
       const ndx = -Math.sin(mountFireAngle);
       const ndy = Math.cos(mountFireAngle);
       // Barrel tip for a turning turret; chin guns keep the drone clearance.

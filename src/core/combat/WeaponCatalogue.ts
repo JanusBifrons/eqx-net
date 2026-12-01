@@ -15,7 +15,9 @@ export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'char
   // Capital heavy beam (plan beam-slices §8): a sustained burn that slices.
   | 'heavy_beam'
   // Mining laser (plan partitioned-chasing-lark PR 7): a salvage beam.
-  | 'mining_laser' | 'tractor'; // tractor: salvage PR 11, a force, no damage
+  | 'mining_laser' | 'tractor' // tractor: salvage PR 11, a force, no damage
+  // Point defence (plan ordnance 1b): shoots missiles in flight, nothing else.
+  | 'pdc';
 
 interface WeaponDefBase {
   id: WeaponId;
@@ -61,6 +63,16 @@ interface WeaponDefBase {
   /** Per-target damage multipliers, read only via `weaponTargetFactor` (weapon-mounts.md "Per-target damage factors"). */
   targetFactor?: WeaponTargetFactor;
   tractor?: TractorSpec; // a TRACTOR beam: no ray, no damage; fire renews a lease (tractorSpec.ts)
+  /** Point defence: targets and hits ONLY ordnance (missiles in flight), never
+   *  a ship, structure or rock. Any mount carrying it is a PD mount
+   *  (`pointDefence.ts`; weapon-mounts.md "Point defence"). */
+  ordnanceOnly?: true;
+  /** Bursts: fires only while the burst is open, `onTicks` of every
+   *  `periodTicks` (`burstOpen`), at `cooldownTicks` spacing. Absent = steady. */
+  burst?: { readonly onTicks: number; readonly periodTicks: number };
+  /** Dispersion: each shot leaves up to this many radians off the barrel
+   *  (`weaponSpreadAngle`), so rounds can miss. Absent = dead straight. */
+  spread?: number;
 }
 
 /** What a hit lands on, for `weaponTargetFactor`: a raised shield, an exposed
@@ -269,6 +281,30 @@ const AA_BOLT_DEF: ProjectileWeaponDef = {
   maxTicks: 106,
 };
 
+/**
+ * Point-defence cannon (plan ordnance 1b): fast, light rounds that shoot down
+ * missiles in flight and nothing else (`ordnanceOnly`). Short reach next to
+ * the 3 km AA: 2400 × 74 / 60 × 0.85 ≈ 2,516 u (`weaponAutoFireRange`). Short
+ * bursts (4 rounds, 4 ticks apart, once a second) at a modest overall rate, with
+ * a little dispersion: real rounds that lead the missile and can miss, so
+ * point defence thins a salvo and never wipes it out. One hit downs a
+ * heat-seeker (`interceptHp` 1). Absolute like the AA (never `profiled`).
+ */
+const PDC_DEF: ProjectileWeaponDef = {
+  id: 'pdc',
+  displayName: 'Point Defence Cannon',
+  mode: 'projectile',
+  damage: 1,
+  cooldownTicks: 4,
+  speed: 2400,
+  radius: 2,
+  maxTicks: 74,
+  energyCost: 1,
+  ordnanceOnly: true,
+  burst: { onTicks: 16, periodTicks: 60 },
+  spread: 0.02,
+};
+
 /** P2d (plan soft-leaping-truffle v3) — kinetic shells from the Autocannon
  *  Turret. A physical projectile, so the turret spends MUNITIONS (lasers only
  *  spend power — user ruling 2026-11-01). Range ≈ 1400 × 36 / 60 = 840 u. */
@@ -415,9 +451,10 @@ export const WEAPONS: ReadonlyMap<WeaponId, WeaponDef> = new Map<WeaponId, Weapo
   ...CAPITAL_TURRET_DEFS.map((d): [WeaponId, WeaponDef] => [d.id, d]),
   ['tractor', TRACTOR_DEF],
   ['aa_bolt', AA_BOLT_DEF],
+  ['pdc', PDC_DEF],
 ]);
 
-export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt'] as const;
+export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc'] as const;
 
 export const DEFAULT_WEAPON: WeaponId = 'hitscan';
 

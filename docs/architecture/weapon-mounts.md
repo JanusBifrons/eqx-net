@@ -247,6 +247,16 @@ The fire DIRECTION the body AI provides (`(fwdX, fwdY)`) is still body-forward; 
 
 **History.** Energy arrived with the weapons/energy/AI overhaul (2026-06-02). Falloff: R2.29 tapered within range, P3.13 replaced it with reverse-square beyond range, and the Equinox laser issue (2026-06-14) replaced that with the linear fringe (`maxRangeMul` tightened 1.5 → 1.3, after the "renders infinitely" beam; the reverse-square's "slow-then-cliff" felt like damage dropped to 0 instantly beyond range).
 
+## Point defence (plan ordnance, slice 1b)
+
+A **point-defence mount** is any mount whose weapon is ORDNANCE-ONLY (`WeaponDefBase.ordnanceOnly`, read with `isOrdnanceOnlyWeapon` from the record, never the id). Today that is the `pdc`: damage 1, cooldown 4 ticks, speed 2,400 u/s, radius 2, `burst` 16 of every 60 ticks (staggered per mount), `spread` ±0.02 rad from a deterministic golden-ratio sequence (`weaponSpreadAngle`). The goal (owner-approved plan): PD thins a salvo, never wipes it out.
+
+- **Mounts.** Every capital class carries twin `pdc` tubs, `pdc-s{i}` / `pdc-p{i}` (2 on the destroyer, 4 on the cruisers, 6 on the battlecruiser and battleship; table `PDC` in `warshipDesign.ts`, traverse ~115°/s, arc ±2.6 rad, own weapon group `pd`). Each tub sits on deck clear of every gun's training circle and the superstructure (`tests/unit/pointDefenceMounts.test.ts`). The missile frigate's `pd` mount fires the `pdc`.
+- **Targets.** `CapitalTargetList` adds every missile in flight as an `ordnance` candidate after the pilots and structures. `mountClassPriority(mount, cls)` ranks ordnance 0 and everything else `NEVER_PRIORITY` (9) for a PD mount; gun mounts keep `mountPriority` (ordnance stays 9 for them). The search skips any candidate at `NEVER_PRIORITY`, so a PD mount never picks a ship or structure and a gun never picks a missile.
+- **Lock to fire (#19).** A PD mount builds its own turret lock on the missile, a fixed `ORDNANCE_LOCK_SECS` (0.3 s), through the structure-lock path; it fires only once LOCKED. The burst gate sits on the reload line. PD rounds pass through hulls, so a PD mount skips the friendly line-of-fire hold; the own-hull `mountLineClear` check still applies.
+- **Hulls without turret fire control** (the missile frigate): `tickDrone` runs `tickCapitalMounts(..., pdOnly = true)` for the PD mounts only; the pilot's slew skips them. `AiFireResolver`'s bearing mask skips PD mounts (the salvo never fires a `pdc` at a ship) and charges a PD round its own `energyCost`.
+- **Player-flown hulls.** An all-PD group holds with `FIRE_HOLD.noLock` and the fire loop skips PD mounts. Player PD does not auto-engage yet.
+
 ## Charge-up: one store, one telegraph
 
 Some AI weapons charge before they fire: the robot orb's charge laser and the capital railgun. Players have no charge weapon (`PlayerFireResolver` has no charge logic).

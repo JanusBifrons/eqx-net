@@ -231,8 +231,8 @@ describe('WeaponCatalogue — tractor beam (salvage plan PR 11)', () => {
 describe('WeaponCatalogue — capital AA bolt (owner 2026-11-28)', () => {
   const aa = getWeapon('aa_bolt');
   const bolt = getWeapon('laser');
-  it('is appended last: the fighter bolt with a 3 km capital reach', () => {
-    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('aa_bolt');
+  it('is appended (just before the pdc): the fighter bolt with a 3 km capital reach', () => {
+    expect(WEAPON_IDS.indexOf('aa_bolt')).toBe(WEAPON_IDS.indexOf('pdc') - 1);
     expect(isWeaponId('aa_bolt')).toBe(true);
     expect(aa.mode).toBe('projectile');
     expect(weaponAutoFireRange(aa)).toBeCloseTo(3000, -1);
