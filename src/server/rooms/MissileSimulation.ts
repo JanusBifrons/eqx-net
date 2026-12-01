@@ -41,17 +41,16 @@ import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
 import { pilotLockKind, PILOT_LOCK_NO_SCAN } from './missilePilotLock.js';
 import { isFlatDeckKind } from '../../shared-types/structureKinds.js';
+import { MissileRouter, type MissileRouteDeps } from './missileRouting.js';
 
-/** Maximum simultaneous in-flight missiles per sector (~4x the saturated
- *  steady state, ~160). On overflow `spawn()` returns null (a soft reject). */
+/** Max in-flight missiles per sector (~4x steady state); overflow: `spawn()` → null. */
 const POOL_CAPACITY = 256;
 
 const DT_SEC = 1 / 60;
 /** A hard stall moves a missile at most this many ticks in one update. */
 const MISSILE_MAX_CATCH_UP_TICKS = 30;
 
-/** Re-acquisition cadence for an unlocked missile: ~6 Hz, so the candidate
- *  scan isn't paid every tick for every dumb-flying missile. */
+/** Re-acquisition cadence for an unlocked missile (~6 Hz, not every tick). */
 const MISSILE_REACQUIRE_INTERVAL_TICKS = 10;
 
 /** Owner-skip predicate for splash query: missiles by default do not damage
@@ -148,7 +147,7 @@ interface SwarmRecLookup {
   all(): Iterable<{ id: string; slot: number; radius: number; kind: number; hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>; hitBound?: number; wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>; shipKind?: string | null; shieldDown?: boolean }>;
 }
 
-export interface MissileSimulationDeps {
+export interface MissileSimulationDeps extends MissileRouteDeps {
   /** SAB Float32 view — swarm pose source. */
   sabF32: Float32Array;
   serverTick: () => number;
@@ -217,6 +216,8 @@ export class MissileSimulation {
   private highWater = 0;
   /** Pending physics impulses drained by SectorRoom each tick. */
   private readonly pendingImpulses: PendingImpulse[] = [];
+  /** Cruise routing round obstacles (missileRouting.ts, plan ordnance 4b). */
+  private readonly router = new MissileRouter(POOL_CAPACITY);
 
   constructor(private readonly deps: MissileSimulationDeps) {
     this.pool = new Array<MissileRecord>(POOL_CAPACITY);
@@ -233,8 +234,7 @@ export class MissileSimulation {
       ownerId: '',
       weaponId: 'heat-seeker',
       hp: 0,
-      // Placeholder — overwritten in spawn(). The MissileWeaponDef shape
-      // is constant for any given weapon id, so a per-record cache is safe.
+      // Placeholder, overwritten in spawn() (the def is constant per weapon id).
       weaponDef: null as unknown as MissileWeaponDef,
       x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0,
       lockedTargetId: null,
@@ -478,7 +478,7 @@ export class MissileSimulation {
     const angleBefore = m.angle;
     const speed = missileSpeedAt(def, m.ageTicks);
     if (target !== null) {
-      const desired = Math.atan2(-(target.x - m.x), (target.y - m.y));
+      const desired = this.router.heading(m, target.x, target.y, this.deps.routes); // straight, or a waypoint
       const delta = wrapPi(desired - m.angle);
       const maxStep = def.turnRate * DT_SEC;
       const step = Math.abs(delta) <= maxStep ? delta : (delta > 0 ? maxStep : -maxStep);
@@ -801,7 +801,7 @@ export class MissileSimulation {
    * Detonate at `(dx, dy)`. Applies splash damage + impulse to every
    * entity within `splashRadius` (excluding owner if the def opts in).
    * `primaryId` is the directly-struck (or proximity-fused) target — it
-   * gets the `directImpulseBonus` damage on top of splash.
+   * gets full damage (no centre-distance falloff) plus `directImpulseBonus`.
    */
   private detonate(
     m: MissileRecord,
@@ -843,8 +843,9 @@ export class MissileSimulation {
         const px = pose.x - dx;
         const py = pose.y - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, playerId, primaryKind === 'ship' && primaryId === playerId, dx, dy, pose.x, pose.y, dist2);
+        const isPrimary = primaryKind === 'ship' && primaryId === playerId;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, playerId, isPrimary, dx, dy, pose.x, pose.y, dist2);
       }
 
       // Splash against lingering hulls (R2.22 symptom 3) — identical to the
@@ -858,8 +859,9 @@ export class MissileSimulation {
         const px = pose.x - dx;
         const py = pose.y - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, shipInstanceId, primaryKind === 'ship' && primaryId === shipInstanceId, dx, dy, pose.x, pose.y, dist2);
+        const isPrimary = primaryKind === 'ship' && primaryId === shipInstanceId;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, shipInstanceId, isPrimary, dx, dy, pose.x, pose.y, dist2);
       }
 
       // Splash against swarm.
@@ -871,8 +873,9 @@ export class MissileSimulation {
         const px = cx - dx;
         const py = cy - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, rec.id, primaryKind === 'swarm' && primaryId === rec.id, dx, dy, cx, cy, dist2);
+        const isPrimary = primaryKind === 'swarm' && primaryId === rec.id;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, rec.id, isPrimary, dx, dy, cx, cy, dist2);
       }
     }
 
@@ -904,8 +907,10 @@ export class MissileSimulation {
     const distRaw = Math.sqrt(dist2);
     const dist = distRaw < def.splashFalloffMin ? def.splashFalloffMin : distRaw;
     // Inverse-square falloff. At dist = splashFalloffMin → 1.0; at
-    // dist = splashRadius → (splashFalloffMin/splashRadius)².
-    const falloff = (def.splashFalloffMin / dist) * (def.splashFalloffMin / dist);
+    // dist = splashRadius → (splashFalloffMin/splashRadius)². The struck
+    // target takes 1.0: its centre distance says nothing about the hit.
+    const falloffDist = isPrimary ? def.splashFalloffMin : dist;
+    const falloff = (def.splashFalloffMin / falloffDist) * (def.splashFalloffMin / falloffDist);
     const baseDamage = def.damage * falloff;
     const damage = isPrimary ? baseDamage + def.directImpulseBonus : baseDamage;
     this.deps.applyDamage(targetId, m.ownerId, damage, detX, detY);

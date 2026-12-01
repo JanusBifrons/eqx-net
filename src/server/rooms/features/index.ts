@@ -19,6 +19,7 @@ import { registerPilotMessages, type PilotMessageHost } from './pilotMessages.js
 import { registerSelectionMessages, type SelectionMessageHost } from './selectionMessages.js';
 import { registerShieldMessages, type ShieldMessageHost } from './shieldMessages.js';
 import { registerShipUpgradeMessages, type ShipUpgradeMessageHost } from './shipUpgradeMessages.js';
+import { registerSpectatorViewMessages, type SpectatorViewMessageHost } from './spectatorViewMessages.js';
 import { registerStructureMessages, type StructureMessageHost } from './structureMessages.js';
 import { registerStructureSettingMessages, type StructureSettingMessageHost } from './structureSettingMessages.js';
 import { registerTeleportMessages, type TeleportMessageHost } from './teleportMessages.js';
@@ -46,7 +47,8 @@ export type RoomFeaturesHost =
   & SelectionMessageHost
   & WebRtcMessageHost
   & PilotMessageHost
-  & NavMessageHost;
+  & NavMessageHost
+  & SpectatorViewMessageHost;
 
 const FEATURES: ReadonlyArray<(host: RoomFeaturesHost) => RoomFeature> = [
   registerTransitMessages,
@@ -68,6 +70,7 @@ const FEATURES: ReadonlyArray<(host: RoomFeaturesHost) => RoomFeature> = [
   registerWebRtcMessages,
   registerPilotMessages,
   registerNavMessages,
+  registerSpectatorViewMessages,
 ];
 
 export function registerRoomFeatures(host: RoomFeaturesHost): Required<RoomFeature> {

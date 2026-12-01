@@ -56,6 +56,18 @@ With the switch on, the client draws only what its side's picture holds. Fogged 
 - **Ghost freeze:** `freezeSensorGhosts` runs once per received list (in `handleSnapshot`), freezing each newly FADING contact at the pose it had on its last SEEN beat (recorded every beat in a client-only, pooled `SensorGhosts` kept per table in a `WeakMap`, so it never rides the mirror); a contact that arrives already FADING (a late joiner) falls back to its current pose wound back by velocity × fade age. Ghosts are pooled records on the table (`SensorGhosts`); SEEN or GONE releases them. `SensorContactTable.tick()` (each frame, game clock) refreshes the plain `elapsed` field, so the worker renderer's structured clone needs no methods. The table's clock lives in a module `WeakMap`, not a field: a function field made the mirror fail to clone.
 - Cost: one Map read per fogged entity per consumer; nothing allocated per frame.
 
+## Locks
+
+Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to see the target.
+
+- **One predicate** (#15): `canLockState` in `src/shared-types/sensors/lockGate.ts`, true for SEEN or FADING. The server calls it in `SensorSubsystem.lockTrackable(lockerId, key)`; the client in `src/client/net/fireControl/sensorLockSight.ts` over its `SensorContactTable` (`liveCodeState` counts the FADING age up between beats as the server does). `tests/unit/sensorLockGateParity.test.ts` checks both agree through a fade-out.
+- **Starting and building.** `lock_request`, a held lock line (`lock_track`) and an AUTO pick are refused when the target is GONE for the locker's side (on top of the range rule). An unfinished lock keeps building while the target stays SEEN or FADING and fails the moment it goes GONE. The gate lives once, in the shared `stepLock` (`src/core/combat/lockState.ts`) as its `trackable` input; `LockSubsystem` gets it through its optional `trackable` dep (wired in `fireControlLocks.ts`).
+- **A completed lock is a sensor.** While it holds, its target counts as SEEN for the locker's whole side: after each beat's `run`, `SensorSubsystem` visits every completed lock (`LockSubsystem.forEachLocked`, through the host's `lockedTargets` hook) and calls `SensorPicture.holdSeen(side, id)`, which stamps the target seen this beat. No closure or allocation per beat (the subsystem is the visitor; `p:` key slices are cached). The lock still breaks on the range rules and `lostGraceSeconds`; once it does, the target starts FADING.
+- **Keys to picture ids.** `s:<entityId>` → the swarm record id (drones, structures); `p:<mirrorKey>` → the hull's mirror key. Neutral terrain (rocks, pods, wreck pieces) is never on a picture and is always lockable.
+- **Client.** With `mirror.sensors` on, the lock line (`_lgVisitShip` / `_lgVisitSwarm`), the Lock action (`useTargetLock`) and `lockSelected` offer only SEEN / FADING contacts. Switch off: unchanged everywhere.
+- **Who is gated now.** The player lock machine only. AI pilots (`NpcLockSubsystem`, which runs its own progress loop), capital turrets (`WeaponMountTicker`) and structure turrets (`StructureMountTicker`) pass `trackable = true` until S3b wires them, and their locks do not yet feed the picture.
+- **Known gaps.** Before the first beat everything is GONE, so a sensors room refuses player locks for its first second. Allies would be SEEN on the server but are not in the client's `sns` list; moot while rooms use no alliances.
+
 ## Future
 
 - Capitals join the fog at M5. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
@@ -67,3 +79,4 @@ With the switch on, the client draws only what its side's picture holds. Fogged 
 - S1a: the server picture, the switch and the welcome flag.
 - S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
 - S2: client fog: GONE enemies hidden in the view, edge radar and Contacts; FADING ones drawn as ghosts; no hit numbers, sparks, taps, death blasts or beams give an unseen ship away.
+- S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
