@@ -38,6 +38,7 @@ import {
   BARGE, BARGE_LOOK_KIND,
 } from './capitals/index.js';
 import { MINING_SKIFF } from './miningSkiff.js';
+import { TORPEDO_BOMBER } from './torpedoBomber.js';
 
 /**
  * Insertion order = canonical catalogue order. Fighter is first so it
@@ -91,6 +92,8 @@ export const SHIP_KINDS_LIST: readonly ShipKind[] = Object.freeze([
   // Playable base loop (job 1D): the small mining ship. APPEND ONLY, before
   // the dev-only barge look kind, which stays last (it exists only behind a switch).
   MINING_SKIFF,
+  // Missiles, torpedoes + PD (plan ordnance 3c): the torpedo bomber. APPEND ONLY.
+  TORPEDO_BOMBER,
   // Mining-barge look R&D (plan partitioned-chasing-lark PR 14): ONLY when the
   // dev switch ?bargeLook= / EQX_BARGE_LOOK is set; unset, nothing is appended.
   ...(BARGE_LOOK_KIND ? [BARGE_LOOK_KIND] : []),

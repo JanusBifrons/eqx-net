@@ -9,6 +9,7 @@ import {
   getWeapon, isCapitalTurretWeapon, WEAPON_IDS, weaponAutoFireRange, type WeaponMode,
 } from '../../combat/WeaponCatalogue.js';
 import { hasTurretFireControl, mountWeaponReach } from '../../combat/mountReach.js';
+import { resolveSlotEnergyCost } from '../../combat/Energy.js';
 import { BROADSIDE_STANDOFF } from '../hostileDroneTuning.js';
 import type { TravelFireTune } from '../modes/travelMode.js';
 
@@ -59,6 +60,9 @@ export interface EngagementProfile extends TravelFireTune {
    *  closes in (`CombatSteer.standOff`, Hold only in `scoreManoeuvres`) and
    *  backs off inside `fireRange × backoffInsideFactor` = {@link cruiseThreatRange} of its own top speed. */
   readonly holdStation: boolean;
+  /** Energy one launch of the first weapon's slot costs for a stand-off launcher (`aiStandOff`, the torpedo): below it the
+   *  pilot breaks off to recharge. 0 = never breaks off (every other gun). */
+  readonly salvoEnergy: number;
 }
 
 /**
@@ -110,6 +114,10 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
   let fireRange: number, stopDistFactor: number, backoffInsideFactor: number;
   // Cruise missile (plan ordnance cruise 2): its reach is the whole sector.
   const cruise = firstWeapon.mode === 'missile' && firstWeapon.unlimitedReach === true;
+  // Stand-off launcher (plan ordnance 3c, the torpedo): holds at its reach
+  // like a cruise ship holds anywhere, and breaks off to recharge.
+  const standOff = firstWeapon.mode === 'missile' && firstWeapon.aiStandOff === true;
+  const holds = cruise || standOff;
   if (firstWeapon.mode === 'hitscan') {
     // Beam: very close range — bore in to ~90 % of the beam's reach.
     fireRange = firstWeapon.range * 0.9;
@@ -127,7 +135,7 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
     // inside cruiseThreatRange (what can catch it).
     fireRange = 1400;
     stopDistFactor = 0.9;
-    backoffInsideFactor = cruise ? cruiseThreatRange(kind.maxSpeed) / fireRange : 0.4;
+    backoffInsideFactor = holds ? cruiseThreatRange(kind.maxSpeed) / fireRange : 0.4;
   }
   const broadside = hasTurretFireControl(kind);
   if (broadside) {
@@ -141,7 +149,17 @@ export function engagementProfile(kind: ShipKind): EngagementProfile {
   return {
     weaponMode, chargeHoldsLine, fireRange, stopDistFactor, backoffInsideFactor,
     leadMuzzleSpeed, shotRadius, maxTurretHalfArc, broadside,
-    fireReach: cruise && !broadside ? weaponAutoFireRange(firstWeapon) : fireRange,
-    holdStation: cruise && !broadside,
+    fireReach: holds && !broadside ? weaponAutoFireRange(firstWeapon) : fireRange,
+    holdStation: holds && !broadside,
+    salvoEnergy: standOff && !broadside ? salvoEnergyOf(kind) : 0,
   };
+}
+
+/** Energy one launch of the first mount's slot costs (a slot pays once per
+ *  shot, `resolveSlotEnergyCost`; a kind without slots pays the mount's). */
+function salvoEnergyOf(kind: ShipKind): number {
+  const first = kind.mounts?.[0];
+  if (first === undefined) return 0;
+  const slot = kind.slots?.find((sl) => sl.mountIds.includes(first.id));
+  return slot !== undefined ? resolveSlotEnergyCost(kind, slot.id) : getWeapon(first.weaponId).energyCost;
 }

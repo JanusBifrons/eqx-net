@@ -259,6 +259,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
       kind: this.kind, handling: this.handling, allegiance: this.allegiance, friendlyToPilots: this.friendlyToPilots,
       combatSeparation: shipTuning(this.kind).combatSeparation, shieldPad: this.shieldPad, fireRange: this.eng.fireRange,
       stopDistFactor: this.eng.stopDistFactor, backoffInsideFactor: this.eng.backoffInsideFactor, holdStation: this.eng.holdStation,
+      fireReach: this.eng.fireReach, salvoEnergy: this.eng.salvoEnergy,
     }, this._pilot, this._tac, this._avoid, this._lanes, this._decide, this._nbIdx);
   }
 
@@ -595,7 +596,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const ux = rawDx / dist;
     const uy = rawDy / dist;
     const targetAlong = target.vx * ux + target.vy * uy;
-    this._steer.standOff(rangeDist, targetAlong);
+    this._steer.standOff(rangeDist, targetAlong, this._helm.energy, this._helm.energyMax);
     const along = this._steer.along;
     const boostOk = this._steer.standBoost;
     const nb = view.neighbours;

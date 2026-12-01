@@ -88,6 +88,8 @@ export const RECIPE_IDS = [
   'build_mining_skiff',
   // Freight dock D6 — the large Freight Terminal (six small docks' bill and more).
   'pack_freight_terminal',
+  // Missiles, torpedoes + PD (plan ordnance 3c) — the torpedo bomber.
+  'build_torpedo_bomber',
 ] as const;
 export type RecipeId = (typeof RECIPE_IDS)[number];
 
@@ -455,6 +457,12 @@ export const RECIPES: Readonly<Record<RecipeId, RecipeDef>> = Object.freeze({
     id: 'build_mining_skiff', displayName: buildName('mining-skiff'),
     inputs: { minerals: 400 }, outputs: [{ hull: 'mining-skiff' }],
     cyclePulses: 40, processors: ['shipyard'], blueprintRequired: true,
+  }),
+  // The torpedo bomber (plan ordnance 3c): between the heavy and the frigate.
+  build_torpedo_bomber: r({
+    id: 'build_torpedo_bomber', displayName: buildName('torpedo-bomber'),
+    inputs: { alloy: 32, components: 8, electronics: 5, machinery: 3, core: 1 }, outputs: [{ hull: 'torpedo-bomber' }],
+    cyclePulses: 70, processors: ['shipyard'], blueprintRequired: true,
   }),
   // Freight dock D6: six bays on a 7-hex plate, built like a heavy rig.
   pack_freight_terminal: r({
