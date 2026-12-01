@@ -30,7 +30,7 @@ function mirror(mask: number, startTick: number, nowTick: number, shot = false):
     x: 0, y: 0, vx: 0, vy: 0, kind: 1, shipKind: CAP, chargingMask: mask, chargeStartTick: mask ? startTick : undefined,
     lastUpdateTick: nowTick,
   };
-  const projectiles = new Map(shot ? [['p1', { x: 0, y: 0, ownerId: String(EID), weaponId: 'railgun', isGhost: false }]] : []);
+  const projectiles = new Map(shot ? [['p1', { x: 0, y: 0, ownerId: `swarm-${EID}`, weaponId: 'railgun', isGhost: false }]] : []);
   return { swarm: new Map([[EID, drone]]), ships: new Map(), projectiles, localPlayerId: null } as unknown as RenderMirror;
 }
 

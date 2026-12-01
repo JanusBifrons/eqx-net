@@ -71,7 +71,7 @@ export const soundSlice: Shot = {
   captionLayout: 'none',
   target: { room: 'battle-railguns-close', params: { shipKind: 'battleship-rail', art: 'machined', fx: 'new', touchviz: 1 } },
   hud: 'full',
-  durationMs: 100_000,
+  durationMs: 110_000,
   endsWithRun: true,
   async startWhen(ctx) {
     await artSettled(ctx);
@@ -104,11 +104,14 @@ export const soundSlice: Shot = {
     const vw = ctx.page.viewportSize()!.width;
     const zoomFor = (kind: string, k = 4): number => vw / (getShipKind(kind as ShipKindId).radius * k);
 
-    // 1. Our rail battleship charging and firing (~30 s).
-    let chargeSeen = 0, last: number | null = null;
-    while (Date.now() - t0 < 30_000) {
+    // 1. An enemy rail battleship charging and firing: until two charges have
+    //    ended (fired), at least 20 s, at most 55 s.
+    let chargeSeen = 0, last: number | null = null, wasCharging = false, chargesDone = 0;
+    while (Date.now() - t0 < 55_000 && (chargesDone < 2 || Date.now() - t0 < 20_000)) {
       const c = await charger(ctx, last);
       if (c?.charging) { chargeSeen++; last = c.id; }
+      if (wasCharging && !c?.charging) { chargesDone++; mark(`charge ${chargesDone} ended`); }
+      wasCharging = !!c?.charging;
       if (c) await ctx.cinema.play([hold(c.x, c.y, zoomFor(c.kind, 5), 600)]);
       await ctx.sleep(250);
     }
@@ -116,7 +119,7 @@ export const soundSlice: Shot = {
 
     // 2. Most damaged enemy until two die, then their wrecks (~70 s cap).
     let ship: Target | null = null, kills = 0, wreckUntil = 0;
-    while (Date.now() - t0 < 86_000 && kills < 2) {
+    while (Date.now() - t0 < 96_000 && kills < 2) {
       if (Date.now() < wreckUntil) { await ctx.sleep(250); continue; }
       const t = await weakest(ctx, ship?.id ?? null);
       if (ship !== null && (t === null || t.id !== ship.id)) {

@@ -79,8 +79,9 @@ export class SoundDirector {
   private readonly keys = new Map<string, string>();
   /** Per capital drone: how far through its charge the sound is (s), when its mask cleared. */
   private readonly charges = new Map<number, ChargeState>();
-  /** Owners whose railgun slug first showed this frame. */
-  private readonly railShots = new Set<string>();
+  /** AI ships (swarm entity ids) whose railgun slug first showed this frame. An AI
+   *  shot is owned on the wire by `swarm-<entityId>` (AiFireResolver). */
+  private readonly railShots = new Set<number>();
 
   constructor(private readonly audio: IAudio, private readonly now: () => number = () => performance.now()) {}
 
@@ -130,7 +131,7 @@ export class SoundDirector {
       if (!p.isGhost && p.ownerId === local && local !== null) continue;
       const s = shotSound(p.weaponId);
       if (s) a.play(s.id, p.x, p.y, s.scale);
-      if (p.weaponId === 'railgun') this.railShots.add(p.ownerId);
+      if (p.weaponId === 'railgun' && p.ownerId.startsWith('swarm-')) this.railShots.add(Number(p.ownerId.slice(6)));
     }
     this.projNext = this.projSeen; this.projSeen = next;
 
@@ -213,7 +214,7 @@ export class SoundDirector {
   private railCharge(eid: number, mask: number, startTick: number | undefined, nowTick: number,
     x: number, y: number, first: boolean): void {
     let st = this.charges.get(eid);
-    const fired = !first && this.railShots.size > 0 && this.railShots.has(String(eid));
+    const fired = !first && this.railShots.size > 0 && this.railShots.has(eid);
     if (mask !== 0) {
       const pos = Math.max(0, ((nowTick - (startTick ?? nowTick)) * TICK_MS - DISPLAY_DELAY_MS) / 1000);
       if (!st) { st = { pos, clearedAt: -1, done: false }; this.charges.set(eid, st); }
