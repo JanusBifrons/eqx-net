@@ -61,6 +61,8 @@ export function carryWreckDeltas(older: SnapshotMessage, newer: SnapshotMessage)
     }
   }
   if (older.wreckSync !== undefined && newer.wreckSync === undefined) newer.wreckSync = older.wreckSync;
+  // Sensors S1b: the side picture rides one snapshot per beat (full list, absent = no change).
+  if (older.sns !== undefined && newer.sns === undefined) newer.sns = older.sns;
 }
 
 export class SnapshotCoalescer {

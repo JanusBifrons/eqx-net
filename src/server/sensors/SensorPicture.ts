@@ -66,6 +66,11 @@ function cellOf(v: number): number {
   return c < -CELL_HALF ? -CELL_HALF : c > CELL_HALF - 1 ? CELL_HALF - 1 : c;
 }
 
+/** Visitor for `forEachContact` (a long-lived object: no closure per call). */
+export interface ContactSink {
+  contact(id: string, state: SensorState, ageSec: number): void;
+}
+
 export class SensorPicture {
   // ── identity (persists across beats) ──────────────────────────────────
   private readonly slotOf = new Map<string, number>();
@@ -114,6 +119,8 @@ export class SensorPicture {
   private sideCellEnd = new Int32Array(0);
 
   private beatIndex = 0;
+  /** Game ms of the last `run` (NaN before the first). */
+  lastRunMs = NaN;
   private readonly rng = new Rng(0);
   private readonly read: ContactRead = { state: SENSOR_GONE, ageSec: 0 };
   readonly stats: PictureStats = { beats: 0, entities: 0, eyes: 0, sides: 0, cellTests: 0, eyeTests: 0, rolls: 0 };
@@ -156,6 +163,7 @@ export class SensorPicture {
     const st = this.stats;
     st.beats++; st.entities = this.n; st.eyes = this.nEyes; st.sides = this.sideNames.length;
     st.cellTests = 0; st.eyeTests = 0; st.rolls = 0;
+    this.lastRunMs = nowMs;
     this.releaseMissing();
     this.buildCells();
     const nSides = this.sideNames.length;
@@ -188,6 +196,32 @@ export class SensorPicture {
     r.ageSec = last === last ? (nowMs - last) / 1000 : 0;
     if (r.state === SENSOR_SEEN && this.slotSide[slot] === s) r.ageSec = 0;
     return r;
+  }
+
+  /** Beats run so far: the picture changes only when this moves. */
+  get beat(): number { return this.beatIndex; }
+
+  /**
+   * Visit every listed entity of OTHER sides (not `side`, not its allies)
+   * that `side` SEES or sees FADING, at the time of the last beat (sensors
+   * S1b: the wire list). GONE and never-seen entities are skipped. No
+   * allocation.
+   */
+  forEachContact(side: string, sink: ContactSink): void {
+    const s = this.sideOf.get(side);
+    if (s === undefined) return;
+    const nowMs = this.lastRunMs;
+    for (let slot = 0; slot < this.slotHigh; slot++) {
+      const id = this.slotIds[slot];
+      if (id === undefined || this.slotBeat[slot] !== this.beatIndex) continue;
+      const own = this.slotSide[slot]!;
+      if (own === s || this.allies.areAllied(side, this.sideNames[own]!)) continue;
+      const k = s * this.slotCap + slot;
+      const last = this.lastSeen[k]!;
+      const state = contactState(last, this.seenBeat[k] === this.beatIndex, nowMs);
+      if (state === SENSOR_GONE) continue;
+      sink.contact(id, state, state === SENSOR_SEEN ? 0 : (nowMs - last) / 1000);
+    }
   }
 
   /** Game ms `side` last spotted `targetId`; NaN if never (or not listed). */

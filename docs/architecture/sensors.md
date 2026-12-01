@@ -1,8 +1,8 @@
 # Sensors: who knows where whom is
 
-<!-- showcase-exempt: S1a is server-only; nothing on screen changes until S1b sends the picture to clients -->
+<!-- showcase-exempt: S1a is server-only; S1b adds only a SEEN / FADING chip in the Contacts list of the sealed sandbox and battle rooms; the shot comes with the slice that hides and fades contacts -->
 
-Each SIDE keeps one picture of the sector: for every ship, drone and structure in it, whether that side SEES it now, saw it a moment ago (FADING), or has lost it (GONE). Slice S1a builds the picture on the server. Nothing reads it yet: S1b sends it to clients, and later slices let AI pilots and the HUD use it.
+Each SIDE keeps one picture of the sector: for every ship, drone and structure in it, whether that side SEES it now, saw it a moment ago (FADING), or has lost it (GONE). Slice S1a builds the picture on the server; S1b sends each player its side's picture and the Contacts list shows it as a chip. Later slices let AI pilots and the rest of the HUD use it.
 
 ## The rules
 
@@ -32,12 +32,22 @@ Shared rule code: `src/shared-types/sensors/spotting.ts` (one source for server 
 
 The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sandbox and the battle rooms) until the feature is tuned for the galaxy. Off: no beat is armed and `beat()` returns at once. The welcome carries `sensors: true` when on (rides with the wreck flags in `wreckWelcomeFields`).
 
+## On the wire
+
+- **Where:** the optional `sns` key on each recipient's snapshot (`SnapshotMessage.sns`), set by `SnapshotBroadcaster` through the room's `sensorsFor(client, playerId)` dep, the same per-recipient path as `lockedBy`. No new channel. Format and client table: `src/shared-types/sensors/sensorWire.ts` (one source, #15); server side: `SensorWireCache` (`src/server/sensors/sensorWireCache.ts`), reached via `SensorSubsystem.wireFor`.
+- **Shape:** flat pairs `[id, code, id, code, …]`, every non-own, non-allied contact the recipient's side SEES or sees FADING. `id` = swarm entityId (number: drones and structures, as the binary swarm wire names them) or a pilot hull's mirror key (string: playerId while flown, shipInstanceId while parked or AI-flown). `code` 0 = SEEN; 1–40 = FADING with age `(code − 1) / 4` game seconds. Absent from the list = GONE or never seen.
+- **Full state, once a beat.** The picture only changes on the 1 s beat, so each recipient gets its side's whole list on its first snapshot after each beat and nothing in between (absent key = no change). A late joiner has it on its first snapshot (#16), a lost one is replaced a beat later, and there is no baseline or resync to keep. Deltas would save a few hundred bytes a second at most. Each side's list is built once per beat into a reused array and shared by reference (#14). The client coalescer and the DataChannel's superseded-frame scan carry `sns` forward like the wreck deltas, so a dropped frame never loses it.
+- **Bytes** (`tests/unit/sensorWire.test.ts`, both encoders): 50 contacts ≈ 235 B a beat (0.23 KB/s), 500 ≈ 2.3 KB a beat (2.3 KB/s); a drone pair is ~4 B, a hull pair ~10 B. Against the 17–418 KB/s rx budgets ([perf-scenes](perf-scenes.md)) that is ≤ 1 %. The perf scenes run with the switch off, so their bytes are unchanged.
+- **Switch off:** `wireFor` returns undefined and no `sns` key is written: snapshots are byte-identical (`snapshotAbsentKeys.test.ts`).
+- **Client:** `SensorContactTable` on the render mirror (`mirror.sensorContacts`, next to `localLockedBy`; not the store, #2), filled in `ColyseusClient.handleSnapshot`, reset on welcome; `mirror.sensors` is the welcome flag. `elapsedSec()` is on the GAME clock (#20), so a FADING age counts up at the sector's speed between beats.
+
 ## Future
 
-- S1b: send each client its side's picture; the client hides or fades what its side does not see.
+- The client hides or fades what its side does not see (GONE rows leave the Contacts list, the map and the view).
 - AI pilots and fire control read the picture instead of raw distance.
 
 ## History
 
 - S0: shared ranges (`sensorRanges.ts`).
 - S1a: the server picture, the switch and the welcome flag.
+- S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
