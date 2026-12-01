@@ -21,12 +21,13 @@
  * from the grid's topology rebuild (`captureOwnerlessGrids`), the one place
  * every link, build and removal passes through.
  */
-import { isUnownedOwner, parseOwner, unownedOwner } from '../../shared-types/relations.js';
+import { isNpcOwner, isUnownedOwner, parseOwner, unownedOwner } from '../../shared-types/relations.js';
 import type { StructureRecord } from './StructureRegistry.js';
 
 /** What the flip reads from the registry (narrow, avoids an import cycle). */
 export interface OwnerlessBaseRegistry {
   get(id: string): StructureRecord | undefined;
+  all(): Iterable<StructureRecord>;
   connectionsOf(id: string): readonly { getOtherNode(id: string): string | null }[];
 }
 
@@ -58,6 +59,12 @@ export function orphanBaseOnCapitalLoss(registry: OwnerlessBaseRegistry, capital
     if (piece.some((r) => r.kind === 'capital' && operational(r))) continue;
     for (const r of piece) r.owner = owner;
   }
+  // An NPC owner is one base (`npc:<allegiance>:<baseId>`): when its last
+  // built Capital falls, the whole base falls, pieces off the Capital's grid
+  // (roads, a lone outpost) included. A player keeps pieces off the lost grid.
+  if (!isNpcOwner(capital.owner)) return;
+  for (const r of registry.all()) if (r !== capital && r.owner === capital.owner && isBuiltCapital(r)) return;
+  for (const r of registry.all()) if (r !== capital && r.owner === capital.owner) r.owner = owner;
 }
 
 /** What the fall record reads and writes (narrow; the registry). */
