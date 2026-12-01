@@ -252,7 +252,8 @@ interface StructureBShape {
    *  this inradius, centred on the kind (the freight dock's apron). */
   readonly apronInradius?: number;
   /** Crane pivots, `[x, y]` Y DOWN like `boxes`: each sits on a crane base
-   *  box's centre (the freight dock's two cranes, 360° each). */
+   *  box's centre, or on the core where no base box is there (the freight
+   *  dock's one centre crane, 360°). */
   readonly cranes?: readonly (readonly [number, number])[];
 }
 
@@ -330,7 +331,8 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
       [-140, -459, 140, -275], [-180, 275, 40, 449], [60, 275, 180, 449]],
   },
   // S8a, the freight dock (`span11.json`): today's dock at half size is the
-  // island (core), three tubs with their gauge rings, two crane bases. The
+  // island (core) and three tubs with their gauge rings; one crane stands on
+  // the island's centre (freight dock D1: one arm, one ship at a time). The
   // whole slot inside the keep line (inradius 650 − 130) is the apron.
   // span11's two arm-tip boxes are left out: the arm is the crane rig
   // (moving, cosmetic), so a fixed solid at its drawn tip would block the
@@ -338,9 +340,9 @@ export const STRUCTURE_B_SHAPES: Readonly<Partial<Record<StructureKindId, Struct
   freight_dock: {
     coreScale: 0.5,
     boxes: [[-161, -279, -32, -150], [-195, -313, 2, -116], [32, -279, 161, -150], [-2, -313, 195, -116],
-      [-64, 139, 64, 268], [-99, 105, 99, 302], [-327, -48, -230, 48], [230, -48, 327, 48]],
+      [-64, 139, 64, 268], [-99, 105, 99, 302]],
     apronInradius: 520,
-    cranes: [[-278.5, 0], [278.5, 0]],
+    cranes: [[0, 0]],
   },
   // S7 — the one-hex teleporter chamber and the transit pad (the same
   // chamber): walls on the keep line, six towers, no core (the floor is open).
@@ -406,8 +408,8 @@ export function structureBApron(kindId: string | null | undefined): OutlinePoint
 }
 
 /** A kind's B-shape crane pivots in the kind frame (game space, Y up), one
- *  per crane; empty without cranes. Fresh array. S8b: the freight dock's two
- *  crane arms (`craneRig.ts`). */
+ *  per crane; empty without cranes. Fresh array. S8b: the freight dock's centre
+ *  crane arm (`craneRig.ts`). */
 export function structureBCranes(kindId: string | null | undefined): OutlinePoint[] {
   const c = kindId != null && isStructureKindId(kindId) ? STRUCTURE_B_SHAPES[kindId]?.cranes : undefined;
   return c === undefined ? [] : c.map(([x, y]) => ({ x: x + 0, y: 0 - y }));
@@ -427,7 +429,7 @@ export const STRUCTURE_B_SHAPES_LIVE: ReadonlySet<StructureKindId> = new Set<Str
   'teleporter', 'pocket_pad',
   // S7b, the Large Teleporter's plate chamber.
   'teleporter_large',
-  // S8b, the freight dock (its crane bay is the apron, two arms).
+  // S8b, the freight dock (its crane bay is the apron, one centre arm).
   'freight_dock',
   // S2c / A-power, the power family; A-solar, the Solar.
   'reactor', 'battery_bank', 'battery', 'solar',

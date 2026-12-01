@@ -65,9 +65,9 @@ describe('crane bay grip: the clamp holds the hull edge, never the ship centre',
           const reach = started.find((s) => s.clipId?.endsWith('-reach') === true);
           expect(reach?.target).toBeDefined();
           const t = reach!.target!;
-          // The arm that took the job (S8b: two arms; the nearer one reaches).
+          // The arm that took the job (D1: the one centre arm).
           const arm = craneArmOfClip(bay, reach!.clipId!)!;
-          expect(arm.suffix, 'the ship sits on the +x side: the second arm').toBe('-b');
+          expect(arm.suffix, 'the one centre arm').toBe('');
           // Host-frame target back to world.
           const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
           const wx = 300 + t.x * c - t.y * s, wy = -200 + t.x * s + t.y * c;

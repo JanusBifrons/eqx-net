@@ -281,7 +281,7 @@ export class CraneBays {
   }
 
   /** The hold / retract clip of the arm playing `dock`'s current clip (S8b:
-   *  a bay may have two arms; one clip channel, so one arm moves at a time).
+   *  a bay may have several arms; one clip channel, so one arm moves at a time).
    *  Falls back to arm 0's ids. Alloc-free. */
   private dockArmClip(dock: StructureRecord, which: 'hold' | 'retract'): string {
     const bay = craneBayFor(dock.kind);

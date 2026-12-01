@@ -452,7 +452,8 @@ describe('rig part look (2c+)', () => {
   it('reads each part role from the rig shape', () => {
     const crane = rigForStructureKind('freight_dock')!;
     const roles = crane.parts.map((_, i) => `${crane.parts[i]!.id}:${rigPartRole(crane, i)}`);
-    expect(roles).toEqual(expect.arrayContaining(['plinth:base', 'boom:beam', 'jib:beam', 'clamp:head', 'plinth-b:base', 'boom-b:beam', 'jib-b:beam', 'clamp-b:head']));
+    expect(roles).toEqual(expect.arrayContaining(['plinth:base', 'boom:beam', 'jib:beam', 'clamp:head']));
+    expect(crane.parts.some((p) => p.id.endsWith('-b')), 'D1: one arm').toBe(false);
     const turret = rigForStructureKind('turret')!;
     const t = turret.parts.map((_, i) => `${turret.parts[i]!.id}:${rigPartRole(turret, i)}`);
     expect(t).toEqual(expect.arrayContaining(['door-left:leaf', 'door-right:leaf', 'turret-lift:riser']));
@@ -481,8 +482,8 @@ describe('rig part look (2c+)', () => {
 describe('goods flow pulse along the crane arm (3e)', () => {
   const rig = rigForStructureKind('freight_dock')!;
   const hx = 200, hy = -100, ha = 0.4;
-  // S8b: host (-300, 400), on the apron by the left arm (the clip's arm).
-  const hold = { clipId: 'arm-hold', startTick: 1000, targetX: hx - 432, targetY: hy + 251, holdTicks: 300, cargo: CRANE_CARGO_IN };
+  // D1: host (0, 560), on the apron past the park point, out from the centre arm.
+  const hold = { clipId: 'arm-hold', startTick: 1000, targetX: hx - 218, targetY: hy + 516, holdTicks: 300, cargo: CRANE_CARGO_IN };
   // 51 ticks = one CONNECTOR_PULSE_PERIOD_MS (850 ms) at 60 Hz: tick 1020 + k
   // puts the pulse k/51 of the way along the arm.
   /** How far along the arm (arc length from the clamp) the pulse's centre
@@ -580,7 +581,7 @@ describe('the crane arm is an open lattice with the connector cable inside (rest
       // The cable look's strands, lashings, clamps and collars: many strokes.
       expect(list.filter((x) => x.action === 'stroke').length).toBeGreaterThan(15);
     }
-    expect(arms, 'boom and jib of both arms').toBe(4);
+    expect(arms, 'boom and jib of the one arm (D1)').toBe(2);
   });
 
   it.each(['freight_dock'])('%s: the cable is sized per segment, ~0.36 of that beam\x27s truss depth', (kind) => {

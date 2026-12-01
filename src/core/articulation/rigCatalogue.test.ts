@@ -11,6 +11,10 @@ import {
   CRANE_BAYS, FREIGHT_DOCK_BAY, RIG_DEFS, SANDBOX_DOOR_TURRET_DEF, craneArmNearest, craneArmOfClip, craneBayFor, craneBayWorldCentre, dockUnloadHoldTicks, inCraneBay, inDockBay, isStillForDock, onCraneBayArea, onStructureCraneBay, rigById, rigForStructureKind,
 } from './rigCatalogue.js';
 
+/** Freight dock D1: points this close to the centre arm's pivot are on the
+ *  solid island (half height 100) under the tower, where no ship can park,
+ *  and the two-bone IK has no unique answer at the pivot itself. */
+const ISLAND_CLEAR = 100;
 const play = (clipId: string, startTick: number, target?: { x: number; y: number }): PlayingClip =>
   target ? { clipId, startTick, target } : { clipId, startTick };
 
@@ -68,7 +72,7 @@ describe('rig catalogue (structure-restyle 2b+)', () => {
   });
 });
 
-describe('dock-crane (structure shapes S8b: the apron, two arms)', () => {
+describe('dock-crane (freight dock D1: the apron, one centre arm)', () => {
   const rig = rigForStructureKind('freight_dock')!;
   const pose = createRigPose(rig);
   const bay = FREIGHT_DOCK_BAY;
@@ -80,14 +84,16 @@ describe('dock-crane (structure shapes S8b: the apron, two arms)', () => {
     return { reached: pose.ikReached, err: Math.hypot(pose.x[c]! - x, pose.y[c]! - y) };
   };
 
-  it('two arms on the crane bases, every part over-layer, no lip', () => {
+  it('one arm on the island centre, every part over-layer, no lip', () => {
     expect(arms.map((a) => [a.pivotX, a.pivotY])).toEqual(structureBCranes('freight_dock').map((p) => [p.x, p.y]));
-    expect(arms.map((a) => a.suffix)).toEqual(['', '-b']);
-    for (const s of ['', '-b']) for (const id of ['plinth', 'boom', 'jib', 'clamp']) expect(rig.parts[rigPartIndex(rig, id + s)]!.layer).toBe('over');
+    expect(arms.map((a) => [a.pivotX, a.pivotY])).toEqual([[0, 0]]);
+    expect(arms.map((a) => a.suffix)).toEqual(['']);
+    for (const id of ['plinth', 'boom', 'jib', 'clamp']) expect(rig.parts[rigPartIndex(rig, id)]!.layer).toBe('over');
     expect(rigPartIndex(rig, 'lip')).toBe(-1);
-    // The plinths face out from the island; the elbows swing out too.
-    expect(arms.map((a) => Math.cos(a.facing))).toEqual([-1, 1]);
-    expect(arms.map((a) => a.swingX)).toEqual([-1, 1]);
+    expect(rigPartIndex(rig, 'boom-b'), 'no second arm').toBe(-1);
+    // The plinth faces the park point (+y); the elbow swings that way too.
+    expect(arms[0]!.facing).toBeCloseTo(Math.PI / 2, 12);
+    expect([arms[0]!.swingX, arms[0]!.swingY]).toEqual([0, 1]);
   });
 
   it('each arm reaches the park point, both flat sides and every apron vertex', () => {
@@ -108,13 +114,14 @@ describe('dock-crane (structure shapes S8b: the apron, two arms)', () => {
     }
   });
 
-  it('property: every point of the apron is reached by both arms', () => {
+  it('property: every point of the apron off the island is reached by the arm', () => {
     fc.assert(
       fc.property(
         fc.double({ min: -bay.apronInradius, max: bay.apronInradius, noNaN: true }),
         fc.double({ min: -R, max: R, noNaN: true }),
         (x, y) => {
-          if (!onCraneBayArea(bay, x, y, 0)) return true;
+          // Under the tower (on the solid island) no ship can park.
+          if (!onCraneBayArea(bay, x, y, 0) || Math.hypot(x, y) < ISLAND_CLEAR) return true;
           return arms.every((a) => { const r = reachTo(a.suffix, x, y); return r.reached && r.err < 1e-6; });
         },
       ),
@@ -158,8 +165,9 @@ describe('dock-crane (structure shapes S8b: the apron, two arms)', () => {
       const boom = rigPartIndex(rig, `boom${a.suffix}`);
       expect(pose.x[boom]).toBeCloseTo(a.pivotX, 9);
       expect(pose.y[boom]).toBeCloseTo(a.pivotY, 9);
-      // The boom lies back over the island (toward the centre).
-      expect(Math.sign(Math.cos(pose.angle[boom]!))).toBe(-Math.sign(a.pivotX));
+      // The boom lies along the island's long axis, tilted to the park side.
+      expect(Math.cos(pose.angle[boom]!)).toBeGreaterThan(0.95);
+      expect(Math.sin(pose.angle[boom]!)).toBeGreaterThan(0);
     }
   });
 
@@ -176,16 +184,12 @@ describe('dock-crane (structure shapes S8b: the apron, two arms)', () => {
     }
   });
 
-  it('a clip moves only its own arm; the server picks the nearer arm', () => {
-    const target = { x: 0, y: DOCK_BAY_CY };
-    evaluateRig(rig, play('arm-b-hold', 0, target), 5, pose, twoBoneIkSolve);
-    for (const id of ['boom', 'jib']) expect(pose.value[rigPartIndex(rig, id)]).toBe(rig.rest[rigPartIndex(rig, id)]);
-    expect(craneArmOfClip(bay, 'arm-b-hold')).toBe(arms[1]);
+  it('the one arm serves every ship; its clips name it', () => {
+    expect(craneArmOfClip(bay, 'arm-hold')).toBe(arms[0]);
     expect(craneArmOfClip(bay, 'arm-reach')).toBe(arms[0]);
+    expect(craneArmOfClip(bay, 'arm-b-hold'), 'no second arm').toBeNull();
     expect(craneArmOfClip(bay, 'nope')).toBeNull();
-    expect(craneArmNearest(bay, 200, 300)).toBe(arms[1]);
-    expect(craneArmNearest(bay, -200, -300)).toBe(arms[0]);
-    expect(craneArmNearest(bay, 0, 460), 'a tie goes to the first arm').toBe(arms[0]);
+    for (const [x, y] of [[200, 300], [-200, -300], [0, 460]] as const) expect(craneArmNearest(bay, x, y)).toBe(arms[0]);
   });
 });
 
@@ -414,7 +418,7 @@ describe('crane bays per kind (structure-restyle 3i)', () => {
     expect(rigForStructureKind('capital'), 'the Capital has no crane rig').toBeNull();
     for (const bay of CRANE_BAYS) {
       expect(rigForStructureKind(bay.kindId)!.id).toBe(bay.rigId);
-      expect(rigById(bay.rigId)!.clips.map((c) => c.id)).toEqual(['arm-reach', 'arm-hold', 'arm-retract', 'arm-b-reach', 'arm-b-hold', 'arm-b-retract']);
+      expect(rigById(bay.rigId)!.clips.map((c) => c.id)).toEqual(['arm-reach', 'arm-hold', 'arm-retract']);
     }
   });
 

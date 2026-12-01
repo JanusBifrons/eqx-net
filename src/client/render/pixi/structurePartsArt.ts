@@ -49,7 +49,7 @@ export function structureArtCoreScale(kindId: string | null | undefined): number
 
 /** The scale a kind's rig view draws at. A rig authored on the core art (the
  *  power fans, panels, lit cells) scales with it (`structureArtCoreScale`);
- *  a crane bay's rig (structure shapes S8b: the freight dock's two arms) is
+ *  a crane bay's rig (structure shapes S8b: the freight dock's arm) is
  *  authored in the parts frame, true units, the server's reach and grip
  *  frame, so it draws at 1. */
 export function structureRigScale(kindId: string | null | undefined): number {
