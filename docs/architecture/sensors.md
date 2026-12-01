@@ -43,11 +43,12 @@ The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sa
 
 ## S2 client fog
 
-With the switch on, the client draws only what its side's picture holds. Fogged = an enemy mover (another player's ship, an NPC ship or sub-cap) that is not a capital; own and allied ships, structures, capitals (owner pick: visible until M5), projectiles and FX always draw. Switch off = everything draws as before.
+With the switch on, the client draws only what its side's picture holds. Fogged = an enemy mover (another player's ship, an NPC ship or sub-cap) that is not a capital; own and allied ships, structures, capitals (owner pick: visible until M5) and projectiles, beams and missiles always draw. Switch off = everything draws as before.
 
 - **One rule:** `sensorFogDraw` (`src/shared-types/sensors/sensorFog.ts`) says LIVE (SEEN), GHOST (FADING, under `FADE_SECONDS` counting client game time since the list) or HIDDEN (GONE). `src/client/sensors/sensorFogView.ts` (`fogOfShip`, `fogOfSwarm`) applies it to mirror entries; every consumer asks there.
 - **World:** the gate is `FarZoomIcons.update` (runs right after the ship and swarm sprite passes): a fogged sprite is hidden (its mounts, engine FX and warp FX follow); a ghost is the existing far-icon chevron at the frozen last-seen pose plus a thin "could be here" ring (one unit-radius `Graphics` circle, `pixelLine`, scaled per frame; radius = last speed × age, at least the hull, capped at 4000 u); alpha 0.8 fading to 0 over 10 s. Labels are hidden for ghosts too (they would leak the live pose).
 - **Per-ship overlays:** a hidden or ghost ship shows none of them (`fogHidesShip` / `fogHidesSwarm` / `fogHidesId`): shield aura and its hit / break flashes (`fxShieldPose` is false for a hidden sprite), legacy thrust / boost particles, health bar, selection and hover brackets, the selection tag, fleet order and target lines (`resolveDrawnSelectable`, FleetOverlay's resolver), the tactical overlay round a fogged Command focus and its in-range brackets. The focus itself, and what acts on it, still resolves (`resolveSelectable`). Lock marks are left to S3a.
+- **Hits and taps:** a hit on a hidden or ghost ship draws no floating damage number (`spawnDamageNumbers` drain) and no impact spark or shield flash (`updateHitEvents` drain, any trigger carrying the ship as `entityId`), whatever pushed it (server hit or predicted hit); a ghost's hit lands at its LIVE pose, so it is dropped too. A tap there selects nothing (`pickEntityAt` skips fogged ships). Hits on my own ship from an unseen shooter still show. Gated at the render drains, so the worker clone gets it too.
 - **Edge radar:** `render/halo/radarFog.ts`: GONE has no arrow; a ghost is an arrow at the frozen bearing at 0.6 × its fade alpha; a wedge group of only ghosts takes its brightest ghost's dim, any live member keeps it full.
 - **Contacts list:** GONE enemy rows leave; FADING rows stay with their chip, ranged from the ghost.
 - **Ghost freeze:** `freezeSensorGhosts` runs once per received list (in `handleSnapshot`), freezing each newly FADING contact at the pose it had on its last SEEN beat (recorded every beat in a client-only, pooled `SensorGhosts` kept per table in a `WeakMap`, so it never rides the mirror); a contact that arrives already FADING (a late joiner) falls back to its current pose wound back by velocity × fade age. Ghosts are pooled records on the table (`SensorGhosts`); SEEN or GONE releases them. `SensorContactTable.tick()` (each frame, game clock) refreshes the plain `elapsed` field, so the worker renderer's structured clone needs no methods. The table's clock lives in a module `WeakMap`, not a field: a function field made the mirror fail to clone.
@@ -55,7 +56,7 @@ With the switch on, the client draws only what its side's picture holds. Fogged 
 
 ## Future
 
-- Capitals join the fog at M5. Hit sparks, beams and damage numbers on a fogged ship still draw (FX are unchanged); lock marks and tap-picking a hidden ship are S3a's.
+- Capitals join the fog at M5. Shots from a fogged shooter still draw from its live muzzle (bolts, beams, missiles, shells), and a fogged ship's death blast still draws at its live pose; lock marks are S3a's.
 - AI pilots and fire control read the picture instead of raw distance.
 
 ## History
