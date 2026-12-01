@@ -306,10 +306,14 @@ const AA_BOLT_DEF: ProjectileWeaponDef = {
 /**
  * Point-defence cannon (plan ordnance 1b): fast, light rounds that shoot down
  * missiles in flight and nothing else (`ordnanceOnly`). Short reach next to
- * the 3 km AA: 2400 × 74 / 60 × 0.85 ≈ 2,516 u (`weaponAutoFireRange`). Short
- * bursts (4 rounds, 4 ticks apart, once a second) at a modest overall rate, with
- * a little dispersion: real rounds that lead the missile and can miss, so
- * point defence thins a salvo and never wipes it out. One hit downs a
+ * the 3 km AA: 2400 × 74 / 60 × 0.85 ≈ 2,516 u (`weaponAutoFireRange`). Long
+ * streams (PDC redo, owner 2026-12-01): 30 rounds/s (2 ticks apart) for 0.75 s
+ * of every second (23 rounds), rounds 80 u apart, so a swinging tub draws a
+ * dense bending stream. A little more dispersion (±0.03 rad): real rounds that
+ * lead the missile and can miss, so point defence thins a salvo and never
+ * wipes it out. Energy: 23 rounds/s per mount × 6 battleship tubs = 138/s
+ * against the capital pool's 120/s regen, so a full 600 pool feeds all six
+ * nonstop for ~33 s, then regen still pays ~87 % of the rounds. One hit downs a
  * heat-seeker (`interceptHp` 1). Absolute like the AA (never `profiled`).
  */
 const PDC_DEF: ProjectileWeaponDef = {
@@ -317,14 +321,14 @@ const PDC_DEF: ProjectileWeaponDef = {
   displayName: 'Point Defence Cannon',
   mode: 'projectile',
   damage: 1,
-  cooldownTicks: 4,
+  cooldownTicks: 2,
   speed: 2400,
   radius: 2,
   maxTicks: 74,
   energyCost: 1,
   ordnanceOnly: true,
-  burst: { onTicks: 16, periodTicks: 60 },
-  spread: 0.02,
+  burst: { onTicks: 45, periodTicks: 60 },
+  spread: 0.03,
 };
 
 /** P2d (plan soft-leaping-truffle v3) — kinetic shells from the Autocannon

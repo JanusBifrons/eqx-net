@@ -152,19 +152,21 @@ const BOLT = { len: 40, width: 14, trail: 3, step: 12, tint: FX_BOLT_TINT };
 const TRACER = { len: 38, width: 4, trail: 0, step: 12, tint: 0xffe6a0 };
 /** Point-defence rounds (plan ordnance 1c, owner pick "A · Solid yellow"):
  *  saturated "Expanse" yellow dashes that nearly fill the round spacing
- *  (2400 u/s × 4 ticks = 160 u), so a burst reads as one bright line with
- *  hairline gaps; no trail pieces. `width` is the glow; a pale-yellow core
- *  runs down its middle. Every round flies down the barrel it left, so the
+ *  (2400 u/s × 2 ticks = 80 u; PDC redo 2026-12-01: 30 rounds/s), so a stream
+ *  reads as one bright line with hairline gaps; no trail pieces. The dash stays
+ *  shorter than the spacing (72 of 80 u) so it never overruns the next round;
+ *  the stream itself is long (45-tick bursts ≈ 1.8 km). `width` is the glow
+ *  (wide, 10); a whiter-yellow core runs down its middle. Every round flies down the barrel it left, so the
  *  stream bends as the tub sweeps. */
-export const FX_PDC_STYLE = { len: 140, width: 6, trail: 0, step: 12, tint: 0xffd23f } as const;
-/** The PDC dash's core: pale yellow (option A), never white. */
-export const FX_PDC_CORE_TINT = 0xffe27a;
+export const FX_PDC_STYLE = { len: 72, width: 10, trail: 0, step: 12, tint: 0xffd23f } as const;
+/** The PDC dash's core: whiter yellow (PDC redo), never pure white. */
+export const FX_PDC_CORE_TINT = 0xfff1a0;
 /** The PDC core's width as a share of its glow width. */
 export const FX_PDC_CORE_SHARE = 0.4;
-/** Fewest CSS px a PDC glow is drawn across: at play zoom a 6 u glow is
+/** Fewest CSS px a PDC glow is drawn across: at play zoom a 10 u glow is
  *  under half a pixel (owner: "I can't even see the PDCs"). Width only: the
  *  length keeps the streak floor so dashes never overrun the next round. */
-export const PDC_MIN_GLOW_PX = 4;
+export const PDC_MIN_GLOW_PX = 6;
 /** Capital naval shells, per unit of the gun's shell radius (a 16" shell,
  *  radius 6, draws ~240 u long) so they read at capital zoom. */
 const SHELL = { len: 40, width: 4, trail: 3, step: 12, tint: 0xffb347 };
@@ -258,7 +260,7 @@ export class FxProjectiles {
     v.head.position.set(px, py); v.head.rotation = ang; v.head.tint = base.tint;
     v.head.scale.set(spLen / w, spWid / h); v.head.alpha = alpha;
     v.core.position.set(px, py); v.core.rotation = ang;
-    // A PDC dash is a pale-yellow core almost its full length inside the glow
+    // A PDC dash is a whiter-yellow core almost its full length inside the glow
     // (option A); every other style keeps its short white core.
     const pdc = style === 'pdc';
     v.core.tint = pdc ? FX_PDC_CORE_TINT : 0xffffff;

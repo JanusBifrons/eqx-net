@@ -25,6 +25,10 @@ describe('pdc catalogue row', () => {
     expect(w.speed).toBeGreaterThan(2000);
     expect(w.cooldownTicks).toBeLessThanOrEqual(6);
     expect(w.burst!.onTicks).toBeLessThan(w.burst!.periodTicks); // bursts, not a hose
+    // PDC redo (owner 2026-12-01): 30 rounds/s in long streams, 0.75 s of every second.
+    expect(60 / w.cooldownTicks).toBe(30);
+    expect(w.burst).toEqual({ onTicks: 45, periodTicks: 60 });
+    expect(w.spread).toBe(0.03);
     expect(w.spread).toBeGreaterThan(0);
   });
 
