@@ -71,6 +71,15 @@ describe('railgun charge sound timing', () => {
     expect(CHARGE_CUT_MS).toBeLessThanOrEqual(60);
   });
 
+  it('plays a rail shot with no heard charge in the bed, not as the hero', () => {
+    const { calls, dir, at } = rig();
+    at(0); dir.step(mirror(0, 0, 100), 0, 0, 900);
+    at(16); dir.step(mirror(0, 0, 101, true), 0, 0, 900);
+    const plays = calls.filter((c) => c.op === 'play').map((c) => c.key);
+    expect(plays).toContain('rail_fire_bed');
+    expect(plays).not.toContain('rail_fire');
+  });
+
   it('lets a full charge fade if no slug shows within the wait cap', () => {
     const { calls, dir, at } = rig();
     at(0); dir.step(mirror(1, 0, 359), 0, 0, 900);

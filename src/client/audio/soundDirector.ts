@@ -130,8 +130,10 @@ export class SoundDirector {
       if (first || this.projSeen.has(id)) continue;
       if (!p.isGhost && p.ownerId === local && local !== null) continue;
       const s = shotSound(p.weaponId);
-      if (s) a.play(s.id, p.x, p.y, s.scale);
-      if (p.weaponId === 'railgun' && p.ownerId.startsWith('swarm-')) this.railShots.add(Number(p.ownerId.slice(6)));
+      const rail = p.weaponId === 'railgun' && p.ownerId.startsWith('swarm-') ? Number(p.ownerId.slice(6)) : -1;
+      if (rail >= 0) this.railShots.add(rail);
+      // Only the shot whose charge was heard is the hero; any other rail shot sits in the bed.
+      if (s) a.play(s === RAIL && !this.charges.has(rail) ? 'rail_fire_bed' : s.id, p.x, p.y, s.scale);
     }
     this.projNext = this.projSeen; this.projSeen = next;
 
