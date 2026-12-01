@@ -15,6 +15,9 @@ hull (500 HP + 400 shield), the most distinctive silhouette, and twin
 forward missile racks. Since plan ordnance cruise 4 the racks carry
 **cruise missiles** (`cruise-missile`: hits anything it locks, anywhere in
 the sector; see [missile-simulation](../architecture/missile-simulation.md#cruise-missile-plan-ordnance-cruise-1)).
+A cruise missile steers round the asteroid field and structures on its way
+to the target, but it can't brake, so it never threads a field
+([routing](../architecture/missile-simulation.md#routing-round-obstacles-plan-ordnance-4b)).
 Heat-seekers stay on the Robot Hex and the Missile Turret structure.
 
 **Heat-seekers** behave like dodgeable artillery:

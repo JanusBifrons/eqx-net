@@ -2,7 +2,6 @@ import { Container, Graphics, Sprite, Text, TextStyle, Texture, Ticker } from 'p
 import {
   GALAXY_SECTORS,
   axialToPixel,
-  getSector,
   type GalaxySector,
 } from '@core/galaxy/galaxy';
 import {
@@ -49,6 +48,8 @@ import {
 import type { SectorLiveState } from '../../../shared-types/galaxySnapshot.js';
 import type { SectorPresence } from '../../../shared-types/galaxyPresence.js';
 import { Camera } from '../worker/Camera';
+import { hexBounds, fitScale, zoomLimits, initialView } from './galaxyMapView.js';
+import { FOCUS_MAX_SCALE } from './galaxyFocus.js';
 
 /**
  * In-game additive galaxy-map layer (Map B) + the full-screen spawn/warp picker.
@@ -260,7 +261,7 @@ export class GalaxyMapLayer extends Container {
   private disposed = false;
 
   /**
-   * Free pan / pinch / wheel zoom for the `selector` (spawn/warp picker) mode.
+   * Free pan / pinch / wheel zoom for both modes (warp overlay and picker).
    * Reuses the hand-rolled {@link Camera} driving the screen-space `clusterRoot`.
    * Works in both render paths because the renderer routes raw canvas
    * pointer/wheel events here when {@link isPanZoomActive}.
@@ -299,7 +300,7 @@ export class GalaxyMapLayer extends Container {
     this.fx = new GalaxyMapFx(opts.reducedMotion ?? false, this.nebulaBackdrop);
     this.clusterRoot.addChild(this.hexLayer);
     this.addChild(this.clusterRoot);
-    this.panZoomCamera = new Camera(this.clusterRoot, { minScale: 0.12, maxScale: 4 });
+    this.panZoomCamera = new Camera(this.clusterRoot);
     this.focus = new GalaxyFocusView(this.panZoomCamera, this.clusterRoot, HEX_SIZE_BASE, opts.reducedMotion ?? false, (k) => resolveSectorOwner(k, this.liveStateByKey));
     this.buildHexes();
     Ticker.shared.add(this.tick);
@@ -308,7 +309,7 @@ export class GalaxyMapLayer extends Container {
   /** True while the spawn/warp picker is on screen — the window during which the
    *  renderer routes pointer/wheel events here for pan/zoom + hover-shrink. */
   isPanZoomActive(): boolean {
-    return this.mode === 'selector' && this.visible;
+    return this.visible; // both modes: drag pans, pinch/wheel zoom, a tap selects
   }
 
   // ── Pan/zoom + hover input (routed from the renderer's canvas listeners). ──
@@ -654,69 +655,23 @@ export class GalaxyMapLayer extends Container {
       this.backdrop.visible = false;
       this.nebulaBackdrop.visible = false;
     }
-    const positions = GALAXY_SECTORS.map((s) => axialToPixel(s.hex, HEX_SIZE_BASE));
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const p of positions) {
-      if (p.x - HEX_SIZE_BASE < minX) minX = p.x - HEX_SIZE_BASE;
-      if (p.x + HEX_SIZE_BASE > maxX) maxX = p.x + HEX_SIZE_BASE;
-      if (p.y - HEX_SIZE_BASE < minY) minY = p.y - HEX_SIZE_BASE;
-      if (p.y + HEX_SIZE_BASE > maxY) maxY = p.y + HEX_SIZE_BASE;
-    }
-    const clusterW = maxX - minX;
-    const clusterH = maxY - minY;
-    const target = Math.min(screenW, screenH) * clusterFitFraction(this.mode);
-    const scale = Math.min(target / clusterW, target / clusterH);
-    this.clusterRoot.scale.set(scale);
-    const focal = this.currentSectorKey
-      ? this.entries.find((e) => e.sector.key === this.currentSectorKey)
-      : null;
-    const focalX = focal ? focal.x : (minX + maxX) / 2;
-    const focalY = focal ? focal.y : (minY + maxY) / 2;
+    // Opens on the current sector (~6 hexes across), else the whole-map fit;
+    // gestures zoom between the fit and ~3 hexes across (galaxyMapView.ts).
+    const bounds = hexBounds(this.entries, HEX_SIZE_BASE);
+    const fit = fitScale(bounds, screenW, screenH, clusterFitFraction(this.mode));
+    const lim = zoomLimits(fit, screenW, screenH, HEX_SIZE_BASE, this.mode === 'selector' ? FOCUS_MAX_SCALE : 0);
+    const focal = this.currentSectorKey ? this.entries.find((e) => e.sector.key === this.currentSectorKey) ?? null : null;
     this.hexSize = HEX_SIZE_BASE;
-
-    if (this.mode === 'selector') {
-      this.panZoomCamera.setScreenSize(screenW, screenH);
-      if (screenW !== this._seedW || screenH !== this._seedH) {
-        // In a sector (the warp map) frame it + its warp targets; on the
-        // landing map frame the whole galaxy.
-        const frame = this.warpFrame(screenW, screenH);
-        this.panZoomCamera.setZoom(frame ? frame.scale : scale);
-        this.panZoomCamera.moveCenter(frame ? frame.cx : focalX, frame ? frame.cy : focalY);
-        this._seedW = screenW;
-        this._seedH = screenH;
-        this.focus.onResize(screenW, screenH);
-      }
-      return;
-    }
-    this.clusterRoot.scale.set(scale);
-    this.clusterRoot.x = screenW / 2 - focalX * scale;
-    this.clusterRoot.y = screenH / 2 - focalY * scale;
-  }
-
-  /**
-   * Equinox Phase 7 (Item 1) — the camera frame (zoom + centre) that fits the
-   * current sector + its neighbours (the warp targets) into ~70% of the screen.
-   * Returns null when the player isn't in a sector (the landing map → frame the
-   * whole galaxy via the caller's whole-cluster fit).
-   */
-  private warpFrame(screenW: number, screenH: number): { scale: number; cx: number; cy: number } | null {
-    if (!this.currentSectorKey) return null;
-    const cur = getSector(this.currentSectorKey);
-    if (!cur) return null;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const key of [this.currentSectorKey, ...cur.neighbours]) {
-      const s = getSector(key);
-      if (!s) continue;
-      const p = axialToPixel(s.hex, HEX_SIZE_BASE);
-      if (p.x - HEX_SIZE_BASE < minX) minX = p.x - HEX_SIZE_BASE;
-      if (p.x + HEX_SIZE_BASE > maxX) maxX = p.x + HEX_SIZE_BASE;
-      if (p.y - HEX_SIZE_BASE < minY) minY = p.y - HEX_SIZE_BASE;
-      if (p.y + HEX_SIZE_BASE > maxY) maxY = p.y + HEX_SIZE_BASE;
-    }
-    if (!Number.isFinite(minX)) return null;
-    const target = Math.min(screenW, screenH) * 0.7;
-    const scale = Math.min(target / Math.max(maxX - minX, 1), target / Math.max(maxY - minY, 1));
-    return { scale, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+    this.panZoomCamera.setScreenSize(screenW, screenH);
+    this.panZoomCamera.setMinScale(lim.min);
+    this.panZoomCamera.setMaxScale(lim.max);
+    if (screenW === this._seedW && screenH === this._seedH) return;
+    const view = initialView(focal, bounds, fit, lim, screenW, screenH, HEX_SIZE_BASE);
+    this.panZoomCamera.setZoom(view.scale);
+    this.panZoomCamera.moveCenter(view.cx, view.cy);
+    this._seedW = screenW;
+    this._seedH = screenH;
+    if (this.mode === 'selector') this.focus.onResize(screenW, screenH);
   }
 
   override destroy(): void {
@@ -772,9 +727,7 @@ export class GalaxyMapLayer extends Container {
       const hex = new Graphics();
       hex.x = ox;
       hex.y = oy;
-      hex.on('pointertap', () => {
-        if (this.isSelectable(s)) this.onSelect(s.key);
-      });
+      hex.eventMode = 'none'; // taps resolve via the camera (onPointerUp → hitTest)
       container.addChild(hex);
 
       // The territory outline is drawn per-territory (buildTerritoryOutlines).
@@ -974,7 +927,6 @@ export class GalaxyMapLayer extends Container {
       entry.stroke = highlighted ? STROKE_HIGHLIGHT : hovered ? STROKE_HOVER
         : warpable ? STROKE_WARPABLE : selectable ? STROKE_SELECTABLE : STROKE_LOCKED;
       this.paintHex(i);
-      hex.eventMode = this.mode === 'overlay' && selectable ? 'static' : 'none';
       hex.cursor = selectable ? 'pointer' : 'default';
       label.alpha = highlighted ? 0.95 : selectable ? 0.85 : 0.5;
     }
@@ -1010,7 +962,7 @@ export class GalaxyMapLayer extends Container {
 
   private readonly tick = (): void => {
     if (!this.visible) return;
-    if (this.mode === 'selector') this.panZoomCamera.tick(Ticker.shared.deltaMS);
+    this.panZoomCamera.tick(Ticker.shared.deltaMS);
 
     // Equinox Phase 9 (item 3) — redraw the zoom-aware starfield against the live
     // clusterRoot transform (full-page mode only; no-op otherwise).

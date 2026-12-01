@@ -10,7 +10,7 @@ import { Container, type Graphics } from 'pixi.js';
 import { updateMissileSprites, type MissileSpriteCtx } from './missileSpriteUpdater.js';
 import { buildMissileGfx } from './spriteBuilders.js';
 import {
-  CRUISE_MISSILE_LOOK,
+  CRUISE_MISSILE_LOOK, TORPEDO_LOOK,
   DEFAULT_MISSILE_LOOK_KEY,
   HEAT_SEEKER_BODY_LEN,
   HEAT_SEEKER_PLUME_LEN,
@@ -79,6 +79,18 @@ describe('missile look by weapon id', () => {
     expect(cruise.label).toBe('cruise-missile');
     expect(height(cruise)).toBeGreaterThan(height(classic) * 2);
     expect(cruise.getLocalBounds().width).toBeGreaterThan(classic.getLocalBounds().width);
+  });
+
+  it('the torpedo look is fat and teal, bigger than the cruise missile, and fades at end of life', () => {
+    expect(missileLookFor('torpedo')).toBe(TORPEDO_LOOK);
+    const torp = buildMissileGfx(TORPEDO_LOOK);
+    const cruise = buildMissileGfx(CRUISE_MISSILE_LOOK);
+    expect(torp.label).toBe('torpedo');
+    expect(height(torp)).toBeGreaterThan(height(cruise));
+    expect(torp.getLocalBounds().width).toBeGreaterThan(cruise.getLocalBounds().width);
+    const ctx = makeCtx();
+    updateMissileSprites(mirrorWith('torpedo', 0.02), ctx, 10_120);
+    expect(ctx.missileSprites.get(ID)!.alpha).toBeLessThan(1);
   });
 
   it('a cruise missile keeps a minimum on-screen length at capital zoom', () => {

@@ -39,6 +39,7 @@ import { updateWorldTag } from '../hud/worldTag.js';
 import { commitPlacement, stepPlacementPlan } from '../structures/placementCancel.js';
 import { stepBuildModeView, takeBuildRestoreScale } from '../structures/buildModeView.js';
 import { sendSelectEntity, sendDeselectEntity } from '../net/selectionClient.js';
+import { sendSpectatorView } from '../net/spectatorViewClient.js';
 import { resetSelectionStats } from '../net/selectionStats.js';
 import { sendFleetPickResult, sendSelectionOrder } from './fleetOrderSends.js';
 import { pushFleetOverlayModelIfChanged } from '../fleet/fleetOverlayModel.js';
@@ -371,6 +372,7 @@ export function createGameRafLoop(deps: GameRafLoopDeps): (now: number) => void 
     // per-frame read is cheap; the actual work fires only on a transition.
     const selFb = feedback ?? renderer.getFeedback();
     gameClient.setFieldView(selFb.viewX, selFb.viewY, selFb.viewHalf); // the cut field follows the camera
+    sendSpectatorView(useUIStore.getState().pilotMode === 'spectator', selFb.viewX, selFb.viewY, selFb.viewHalf, now); // server detail window follows the camera
     // The focus name tag follows the bracket (style writes on change only); off
     // screen it sticks to the edge (S9) and the radar skips the focus there.
     gameClient.mirror.worldTagEdgeId = typeof window === 'undefined' ? null
