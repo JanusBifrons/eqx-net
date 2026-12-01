@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { getStructureKind, structureFootprintHalf, structureParts } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES_LIVE, structureBApron, structureBCranes } from '../../../shared-types/structureKinds/outline.js';
 import { buildStructureVisual } from './structureVisuals.js';
-import { APRON_LAMP_INSET, apronPx, deckZoneContext, deckZoneOf } from './structureDeckZones.js';
+import { APRON_BAND, APRON_RIM, apronPx, deckZoneContext, deckZoneOf } from './structureDeckZones.js';
 import { RING_OUT, RING_SEGS, dockPartsOf } from './structureStyleC.transport.dockB.js';
 import { partBoxesPx, structureArtCoreScale } from './structurePartsArt.js';
 import { insidePoly, polyBounds, type Pts } from './structureStyleKit.js';
@@ -81,16 +81,20 @@ describe('freight dock B art', () => {
     expect(Math.max(...tankIdx)).toBeLessThan(Math.min(...baseIdx));
   });
 
-  it('the apron is deck paint: the data\'s hex, lamps inside it', () => {
+  it('the apron is deck paint: the data\'s hex, hazard band inside, rim just outside', () => {
     expect(deckZoneOf(KIND)).toBe('apron');
     const apron = structureBApron(KIND)!.map((p) => [p.x, -p.y] as const);
     expect(apronPx(KIND)).toEqual(apron);
-    for (const [x, y] of apron) expect(insidePoly(apron, x * APRON_LAMP_INSET, y * APRON_LAMP_INSET)).toBe(true);
+    const rin = Math.hypot(apron[0]![0], apron[0]![1]) * Math.cos(Math.PI / 6);
+    expect(APRON_BAND).toBeLessThan(rin / 4); // a border band, not a second pad
+    for (const [x, y] of apron) expect(insidePoly(apron, x * (1 - APRON_BAND / rin), y * (1 - APRON_BAND / rin))).toBe(true);
     const ctx = deckZoneContext(KIND)!;
     expect(ctx).not.toBeNull();
     const b = ctx.bounds;
     const R = Math.max(...apron.map(([x, y]) => Math.hypot(x, y)));
-    expect(b.maxX).toBeLessThanOrEqual(R + 20);
-    expect(b.minY).toBeGreaterThanOrEqual(-R - 20);
+    const Rrim = R * (rin + APRON_RIM) / rin; // the rim's outer miter corner
+    expect(b.maxX).toBeLessThanOrEqual(Rrim + 1);
+    expect(b.maxY).toBeGreaterThanOrEqual(Rrim - 1);
+    expect(b.minY).toBeGreaterThanOrEqual(-Rrim - 1);
   });
 });
