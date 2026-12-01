@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GALAXY_SECTORS, getEntrySectors, isEntrySector } from '../../core/galaxy/galaxy.js';
-import { SECTOR_BASE_HALF_EXTENT, SECTOR_PLAYABLE_HALF_EXTENT, SECTOR_SPACE_SCALE } from '../../shared-types/sectorBounds.js';
+import { SECTOR_BASE_HALF_EXTENT, SECTOR_PLAYABLE_HALF_EXTENT, SECTOR_SPACE_SCALE, SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
+import { sectorSites } from '../../core/galaxy/sectorSites.js';
 import {
   apportion,
   computeDesiredDistribution,
@@ -20,6 +21,7 @@ import {
   type BotPlacement,
 } from './population.js';
 import { LIVING_WORLD_SQUAD_COUNT, SQUAD_SIZE } from './director/SquadPool.js';
+import { chokepointRoute } from '../../core/galaxy/galaxyRoutes.testutil.js';
 
 const KEYS = GALAXY_SECTORS.map((s) => s.key);
 // A FIXED 7-key list for the PURE apportionment / distribution tests, so their
@@ -27,6 +29,11 @@ const KEYS = GALAXY_SECTORS.map((s) => s.key);
 // (which grew 7 → 21 in the Living Galaxy expansion). The graph-walk tests
 // below use the real KEYS / real sector adjacencies.
 const PKEYS = ['pk0', 'pk1', 'pk2', 'pk3', 'pk4', 'pk5', 'pk6'];
+// A frontier chokepoint, derived from the map: its core end, its gateway, a
+// sector past the gateway, and another core sector beside the core end.
+const ROUTE = chokepointRoute();
+// Two entry (edge) sectors, derived from the map.
+const [EDGE_A, EDGE_B] = getEntrySectors().map((s) => s.key) as [string, string];
 const sum = (m: ReadonlyMap<string, number>): number => [...m.values()].reduce((a, b) => a + b, 0);
 
 describe('hopDistance (galaxy-graph BFS depth)', () => {
@@ -40,11 +47,11 @@ describe('hopDistance (galaxy-graph BFS depth)', () => {
   });
 
   it('counts multi-hop routes through a chokepoint', () => {
-    // orion-belt sits one hop beyond its chokepoint (vega-reach), so it is
-    // 2 hops from the core hub.
-    expect(hopDistance('sol-prime', 'orion-belt')).toBe(2);
-    // Across two regions: orion-belt → vega-reach → sol-prime → cygnus-arm = 3 hops.
-    const d = hopDistance('orion-belt', 'cygnus-arm');
+    // ROUTE.beyond sits one hop past its chokepoint's gateway, so it is
+    // 2 hops from the chokepoint's core end.
+    expect(hopDistance(ROUTE.core, ROUTE.beyond)).toBe(2);
+    // Across two regions: beyond → gate → core → coreSide = 3 hops.
+    const d = hopDistance(ROUTE.beyond, ROUTE.coreSide);
     expect(d).toBe(3);
     expect(Number.isFinite(d)).toBe(true);
   });
@@ -190,10 +197,10 @@ describe('nextHopToward (galaxy BFS)', () => {
   });
 
   it('routes a multi-hop path through the chokepoint deterministically', () => {
-    // sol-prime → orion-belt routes through the Verdant chokepoint (vega-reach).
-    expect(nextHopToward('sol-prime', 'orion-belt')).toBe('vega-reach');
-    // orion-belt → cygnus-arm (cross-region): first hop back toward the core.
-    expect(nextHopToward('orion-belt', 'cygnus-arm')).toBe('vega-reach');
+    // core → beyond routes through the chokepoint's gateway.
+    expect(nextHopToward(ROUTE.core, ROUTE.beyond)).toBe(ROUTE.gate);
+    // beyond → coreSide (cross-region): first hop back toward the core.
+    expect(nextHopToward(ROUTE.beyond, ROUTE.coreSide)).toBe(ROUTE.gate);
   });
 
   it('returns null for same-sector or unknown keys', () => {
@@ -225,16 +232,16 @@ describe('planMigrations', () => {
   it('routes via the first hop when the deficit sector is 2 hops away', () => {
     const out = planMigrations({
       sectorKeys: KEYS,
-      current: new Map([['cygnus-arm', ['c1', 'c2']]]),
+      current: new Map([[ROUTE.coreSide, ['c1', 'c2']]]),
       desired: new Map([
-        ['cygnus-arm', 0],
-        ['orion-belt', 2],
+        [ROUTE.coreSide, 0],
+        [ROUTE.gate, 2],
       ]),
       maxPerTick: 5,
     });
     expect(out.length).toBeGreaterThanOrEqual(1);
-    expect(out[0]!.from).toBe('cygnus-arm');
-    expect(out[0]!.to).toBe('sol-prime'); // first hop toward orion-belt
+    expect(out[0]!.from).toBe(ROUTE.coreSide);
+    expect(out[0]!.to).toBe(ROUTE.core); // first hop toward the gateway
   });
 
   it('respects maxPerTick', () => {
@@ -304,9 +311,9 @@ describe('liveEntrySectors', () => {
   });
 
   it('intersects with the live rooms (a director subset) — drops absent edges', () => {
-    const live = liveEntrySectors(['sol-prime', 'greenfall', 'ashfront']);
-    // greenfall + ashfront are entry (edge) sectors; sol-prime is interior.
-    expect(live).toEqual(['greenfall', 'ashfront']);
+    const live = liveEntrySectors(['sol-prime', EDGE_A, EDGE_B]);
+    // EDGE_A + EDGE_B are entry (edge) sectors; sol-prime is interior.
+    expect(live).toEqual([EDGE_A, EDGE_B]);
   });
 
   it('FALLS BACK to all live sectors when none of the edge ring is live', () => {
@@ -324,11 +331,11 @@ describe('pickEntrySector', () => {
   });
 
   it('is deterministic per seed and restricted to the live entry set', () => {
-    const live = ['sol-prime', 'greenfall', 'ashfront'];
+    const live = ['sol-prime', EDGE_A, EDGE_B];
     const s1 = pickEntrySector(makeSeededRng(7), live);
     const s2 = pickEntrySector(makeSeededRng(7), live);
     expect(s1).toBe(s2);
-    expect(['greenfall', 'ashfront']).toContain(s1);
+    expect([EDGE_A, EDGE_B]).toContain(s1);
   });
 
   it('uses the single-sector fallback when no edge sector is live', () => {
@@ -345,9 +352,9 @@ describe('pickRoamGoal', () => {
   });
 
   it('never picks a sector the director does not hold (live-room intersection)', () => {
-    // orion-belt's galaxy neighbours are vega-reach, thornfield, bloomgate; only
-    // vega-reach is live, so the walk must go there.
-    expect(pickRoamGoal(makeSeededRng(5), 'orion-belt', ['orion-belt', 'vega-reach'])).toBe('vega-reach');
+    // The gateway has neighbours on both sides of its chokepoint; only the
+    // core end is live, so the walk must go there.
+    expect(pickRoamGoal(makeSeededRng(5), ROUTE.gate, [ROUTE.gate, ROUTE.core])).toBe(ROUTE.core);
   });
 
   it('stays put when the source has no live neighbour', () => {
@@ -429,7 +436,15 @@ describe('squadEdgePose — a squad warps in CLUSTERED (a herd from birth)', () 
     expect(Math.abs(p.x)).toBeLessThanOrEqual(SECTOR_PLAYABLE_HALF_EXTENT);
     expect(Math.abs(p.y)).toBeLessThanOrEqual(SECTOR_PLAYABLE_HALF_EXTENT);
     expect(Math.hypot(p.x, p.y)).toBeGreaterThan(SECTOR_PLAYABLE_HALF_EXTENT * 0.8);
-    expect(p.vx * -p.x + p.vy * -p.y).toBeGreaterThan(0); // drifts toward centre
+    // Drifts inward: into the gate pocket it arrived through (solar sectors),
+    // else toward the sector centre. (The sector-centre form held only by the
+    // old map's luck: a pocket-rim arrival can face away from the centre.)
+    const gates = SOLAR_SECTORS ? sectorSites('orion-belt').filter((s) => s.kind === 'gate') : [];
+    const near = gates.reduce<{ x: number; y: number } | null>(
+      (best, s) => (best === null || Math.hypot(s.x - p.x, s.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? s : best),
+      null,
+    ) ?? { x: 0, y: 0 };
+    expect(p.vx * (near.x - p.x) + p.vy * (near.y - p.y)).toBeGreaterThan(0);
   });
 
   it('is deterministic (no RNG) and varies the anchor by squad + sector', () => {
