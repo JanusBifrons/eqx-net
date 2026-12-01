@@ -550,6 +550,10 @@ payloads silently (invariant #3).
   unit tests; the `tests/integration/sectorRoom/missileLifecycle.test.ts`
   exercises the full real-room wiring.
 
+## Shootable missiles (plan ordnance, slice 1a)
+
+A missile has hit points: `MissileWeaponDef.interceptHp` (default `DEFAULT_MISSILE_INTERCEPT_HP` = 1; the heat-seeker is 1). `MissileSimulation.damageMissile(id, amount)` subtracts it; at 0 the missile detonates with cause `'intercepted'`: it deals NO damage and NO impulse, and `missile_detonated` carries `cause: 'intercepted'` with `splashRadius` = the missile's own radius (a pop). Only `sweep` / `fuse` detonations splash. `forEachMissileNear(x, y, r, visit)` is the alloc-free point-defence query (positional visitor: id, x, y, vx, vy, radius, ownerId). Targeting ranks a missile as the `ordnance` class, which every existing gun mount ranks 9 (never); only a point-defence mount will prefer it. Missile weapon ids are `MISSILE_WEAPON_IDS` in `shared-types/messages/missileMessages.ts` (parity with the catalogue's missile-mode records is tested); the wire validates them with `MissileWeaponIdSchema`.
+
 ## Future work
 
 - **Binary wire promotion** when sustained in-flight count crosses ~50.

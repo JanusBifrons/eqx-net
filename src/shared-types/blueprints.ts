@@ -19,6 +19,7 @@
  * (a `fitted:<shipInstanceId>` hold).
  */
 import { z } from 'zod';
+import type { MissileWeaponId } from './messages/missileMessages.js';
 import type { GoodId } from './goods.js';
 import type { BlueprintItem, PackedItem } from './items.js';
 import { STRUCTURE_KINDS_LIST, getStructureKind, isBuildableStructureKind, isStructureKindId } from './structureKinds.js';
@@ -37,7 +38,7 @@ export const BLUEPRINT_IDS = ['bp-missile-rack', 'bp-cargo-expander', 'bp-reinfo
 export type BlueprintId = (typeof BLUEPRINT_IDS)[number];
 
 export type BlueprintEffect =
-  | { kind: 'weapon'; weaponId: 'heat-seeker' }
+  | { kind: 'weapon'; weaponId: MissileWeaponId }
   | { kind: 'cargo'; mul: number }
   | { kind: 'hull'; mul: number };
 

@@ -55,6 +55,7 @@ import {
 import { checkBackpressure } from '../net/Backpressure.js';
 import { droneMaxHealthOf } from './droneKindHelpers.js';
 import type { SnapshotMessage, WreckDescriptor } from '../../shared-types/messages.js';
+import type { MissileWeaponId } from '../../shared-types/messages/missileMessages.js';
 import { WreckWireDeltas } from './WreckWireDeltas.js';
 import type { ShipPhysicsState } from '../../core/physics/World.js';
 import type { ShipState } from './schema/SectorState.js';
@@ -150,7 +151,7 @@ export interface MissileBroadcasterView {
     /** Signed angular velocity (rad/s) — drives client curve-aware interp (WS-C #5). */
     angvel: number;
     ownerId: string;
-    weaponId: 'heat-seeker';
+    weaponId: MissileWeaponId;
     ticksRemaining: number;
     weaponDef: { lifetimeTicks: number };
   }>;
@@ -361,7 +362,7 @@ type MutableMissileEntry = {
   id: number; x: number; y: number; vx: number; vy: number; angle: number;
   angvel: number;
   ownerId: string;
-  weaponId: 'heat-seeker';
+  weaponId: MissileWeaponId;
   lifePct: number;
 };
 
@@ -636,7 +637,7 @@ export class SnapshotBroadcaster {
   private static writeMissileSlot(
     arr: MutableMissileEntry[], i: number,
     id: number, x: number, y: number, vx: number, vy: number, angle: number,
-    angvel: number, ownerId: string, weaponId: 'heat-seeker', lifePct: number,
+    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number,
   ): void {
     const slot = arr[i];
     if (!slot) {

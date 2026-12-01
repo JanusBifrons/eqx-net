@@ -1,51 +1,15 @@
 /**
- * Server-side missile lifecycle: spawn + per-tick guidance + collision +
- * detonate. Lives alongside `ProjectilePipeline` but runs its own loop:
- * missiles homing-track a locked target, integrate Euler, sweep for
- * collision/proximity-fuse each tick, and on detonation emit splash damage
- * + impulse via the physics worker.
- *
- * Network/GC discipline (user-stated priorities — see plan):
- *
- *   - Pre-allocated `MissileRecord[]` pool of `POOL_CAPACITY = 256`.
- *     Free-list of integer indices; `live[]` compacts on release
- *     (swap-with-last). Zero per-tick allocation in steady state.
- *   - Overflow: `spawn()` returns `false`. Fire path treats this as a
- *     soft cooldown reject (no `missile_fired` broadcast, no SFX).
- *     `highWaterCount` is exposed for telemetry; a Pino warn is the
- *     caller's responsibility.
- *
- * Authority model:
- *
- *   - Lock-at-launch via `pickTarget` from the WeaponMountController
- *     pure module. The locked id stays SERVER-INTERNAL (never on the
- *     wire) so a client can't target-spoof.
- *   - Each tick: verify the lock still resolves; missing target → drop
- *     the lock; missile continues straight until proximity-fuse, direct
- *     hit, or lifetime expiry. **String ids are unique-on-register in
- *     `SwarmEntityRegistry`**, so dense-u16 entityId reuse cannot cause
- *     a missile to chase a freshly-spawned different entity (hostile-
- *     review #4 is moot at this layer).
- *
- * Impulse dispatch:
- *
- *   - The server main thread has NO live Rapier world (physics lives in
- *     the worker — see src/server/CLAUDE.md "Threading"). On detonate,
- *     we enqueue `{ targetId, fx, fy }` and the SectorRoom drains the
- *     queue into `postToWorker({ type: 'MISSILE_IMPULSE', ... })` each
- *     tick. The worker applies `body.applyImpulse` on the resolved
- *     Rapier body; the resulting velocity rides the existing pose
- *     broadcast.
- *
- * Bus events:
- *
- *   - `MISSILE_FIRED` / `MISSILE_DETONATED` are local-only (per-process
- *     bus). Cross-process propagation is via Colyseus `broadcast()`
- *     (`missile_fired` / `missile_detonated` zod-schema'd messages); the
- *     client re-emits them onto its own bus on receipt.
- *
- * See docs/architecture/missile-simulation.md for the full lifecycle
- * walkthrough + the Open/Closed seams for future variants.
+ * Server-side missile lifecycle: spawn + per-tick guidance + swept collision +
+ * detonate (splash damage, impulse queued for the physics worker). Pre-allocated
+ * pool of POOL_CAPACITY records with a free-list; zero per-tick allocation;
+ * `spawn()` returns null on overflow (a soft cooldown reject for the caller).
+ * Lock-at-launch via `pickTarget`; the locked id stays server-internal; a lost
+ * lock re-acquires the nearest hostile. A missile has hit points
+ * (`interceptHp`): `damageMissile` shoots it down ('intercepted': a pop, no
+ * damage); `forEachMissileNear` is the point-defence target query.
+ * `MISSILE_FIRED` / `MISSILE_DETONATED` are local bus events; clients get
+ * the zod-schema'd `missile_fired` / `missile_detonated` broadcasts.
+ * Full walkthrough: docs/architecture/missile-simulation.md.
  */
 
 import { pickTarget, type MountTargetView } from '../../core/ai/WeaponMountController.js';
@@ -59,13 +23,15 @@ import {
 import { wreckSweepHit } from '../../core/destruction/wreckHits.js';
 import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 import { wrapPi } from '../../core/ai/WeaponMountController.js';
-import type { MissileWeaponDef } from '../../core/combat/WeaponCatalogue.js';
+import { DEFAULT_MISSILE_INTERCEPT_HP, type MissileWeaponDef } from '../../core/combat/WeaponCatalogue.js';
 import type { ShipState } from './schema/SectorState.js';
 import type { ShipPhysicsState } from '../../core/physics/World.js';
 import type { Bus } from '../../core/events/Bus.js';
 import type {
   MissileFiredEvent,
   MissileDetonatedEvent,
+  MissileDetonateCause,
+  MissileWeaponId,
 } from '../../shared-types/messages/missileMessages.js';
 import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
@@ -101,7 +67,9 @@ export interface MissileRecord {
    *  playerId for players) — same as `LaserFiredEvent.shooterId`. */
   ownerId: string;
   /** Catalogue id of the weapon that spawned this missile. */
-  weaponId: 'heat-seeker';
+  weaponId: MissileWeaponId;
+  /** Hit points left; `damageMissile` to 0 shoots it down. */
+  hp: number;
   /** Cached weapon def (read-only). Avoids per-tick map lookup. */
   weaponDef: MissileWeaponDef;
   x: number;
@@ -149,7 +117,7 @@ export interface MissileSnapshotEntry {
    *  curve-aware interpolation (WS-C #5). */
   angvel: number;
   ownerId: string;
-  weaponId: 'heat-seeker';
+  weaponId: MissileWeaponId;
   /** Remaining life as a fraction [0..1]. 0 = about to expire. */
   lifePct: number;
 }
@@ -223,10 +191,13 @@ export interface MissileSimulationDeps {
   serverLogEvent?: (tag: string, data: Record<string, unknown>) => void;
 }
 
-/** Detonation cause — surfaced into `missile_detonated` diag entries so
- *  a capture can distinguish "homed onto target and hit" from "dumb-flight
- *  expired". */
-export type DetonateCause = 'sweep' | 'fuse' | 'lifetime' | 'wall';
+/** Detonation cause (diag entries; only 'intercepted' rides the wire). */
+export type DetonateCause = MissileDetonateCause;
+
+/** `forEachMissileNear` visitor: one live missile, positional (alloc-free). */
+export type MissileNearVisitor = (
+  id: number, x: number, y: number, vx: number, vy: number, radius: number, ownerId: string,
+) => void;
 
 export class MissileSimulation {
   /** Pre-allocated record pool. Indices are stable for the record's
@@ -257,6 +228,7 @@ export class MissileSimulation {
       id: 0,
       ownerId: '',
       weaponId: 'heat-seeker',
+      hp: 0,
       // Placeholder — overwritten in spawn(). The MissileWeaponDef shape
       // is constant for any given weapon id, so a per-record cache is safe.
       weaponDef: null as unknown as MissileWeaponDef,
@@ -323,7 +295,8 @@ export class MissileSimulation {
     const missileId = this.missileCounter++;
     rec.id = missileId;
     rec.ownerId = ownerId;
-    rec.weaponId = weaponDef.id as 'heat-seeker';
+    rec.weaponId = weaponDef.id;
+    rec.hp = weaponDef.interceptHp ?? DEFAULT_MISSILE_INTERCEPT_HP;
     rec.weaponDef = weaponDef;
     rec.x = spawnX;
     rec.y = spawnY;
@@ -375,7 +348,7 @@ export class MissileSimulation {
       x: spawnX,
       y: spawnY,
       angle: rec.angle,
-      weaponId: 'heat-seeker',
+      weaponId: rec.weaponId,
     });
     // Cross-process — Colyseus broadcast to clients.
     this.deps.broadcastFired({
@@ -385,7 +358,7 @@ export class MissileSimulation {
       x: spawnX,
       y: spawnY,
       angle: rec.angle,
-      weaponId: 'heat-seeker',
+      weaponId: rec.weaponId,
     });
 
     return missileId;
@@ -580,7 +553,7 @@ export class MissileSimulation {
         angle: m.angle,
         angvel: m.angvel,
         ownerId: m.ownerId,
-        weaponId: 'heat-seeker',
+        weaponId: m.weaponId,
         lifePct: lifePct > 0 ? lifePct : 0,
       });
     }
@@ -593,6 +566,33 @@ export class MissileSimulation {
       const m = this.pool[idx]!;
       if (m.alive) yield m;
     }
+  }
+
+  /** Visit every live missile within `r` of (x, y) (its own radius counts).
+   *  Alloc-free: positional visitor, no result objects. */
+  forEachMissileNear(x: number, y: number, r: number, visit: MissileNearVisitor): void {
+    for (let i = 0; i < this.liveIndices.length; i++) {
+      const m = this.pool[this.liveIndices[i]!]!;
+      const dx = m.x - x, dy = m.y - y, reach = r + m.weaponDef.radius;
+      if (m.alive && dx * dx + dy * dy <= reach * reach) visit(m.id, m.x, m.y, m.vx, m.vy, m.weaponDef.radius, m.ownerId);
+    }
+  }
+
+  /** Deal `amount` to missile `missileId`. At 0 hp it is shot down: detonates
+   *  with cause 'intercepted' (a pop to clients; NO damage, NO impulse) and is
+   *  released. Returns true when this call shot it down. Never call it from
+   *  inside `advance()` (it swap-pops the live list). Alloc-free. */
+  damageMissile(missileId: number, amount: number): boolean {
+    for (let i = 0; i < this.liveIndices.length; i++) {
+      const m = this.pool[this.liveIndices[i]!]!;
+      if (m.id !== missileId || !m.alive) continue;
+      m.hp -= amount;
+      if (m.hp > 0) return false;
+      this.detonate(m, m.x, m.y, null, null, 'intercepted');
+      this.releaseAtPos(i);
+      return true;
+    }
+    return false;
   }
 
   // ── Internal: lock + collision + detonate ────────────────────────────
@@ -824,13 +824,10 @@ export class MissileSimulation {
       lockedKind: m.lockedKind,
     });
 
-    // WS-C #14 — a LIFETIME detonation is a graceful fizzle: it detonates ONLY
-    // to fire the `missile_detonated` broadcast (so the client clears the sprite
-    // + plays VFX instead of freeze-then-fade) and deals NO splash damage. The
-    // 2026-06-06 impact-only design (a missile that lands no direct hit deals no
-    // damage) is preserved by skipping every splash loop on cause==='lifetime'.
-    // Real detonations (sweep / fuse) splash as before.
-    if (cause !== 'lifetime' && cause !== 'wall') {
+    // Only a real impact (sweep / fuse) splashes. Lifetime (WS-C #14), wall and
+    // intercepted detonations exist only for the broadcast (the client clears
+    // the sprite + plays its VFX) and deal NO damage or impulse.
+    if (cause === 'sweep' || cause === 'fuse') {
       // Splash against players.
       for (const [playerId] of this.deps.playerToSlot) {
         if (playerId === ownerSkip) continue;
@@ -875,22 +872,16 @@ export class MissileSimulation {
     }
 
     // Local bus + cross-process broadcast.
-    this.deps.bus.emit('MISSILE_DETONATED', {
-      type: 'MISSILE_DETONATED',
-      missileId: m.id,
-      x: dx,
-      y: dy,
-      splashRadius: def.splashRadius,
-      weaponId: 'heat-seeker',
-    });
-    this.deps.broadcastDetonated({
-      type: 'missile_detonated',
-      missileId: m.id,
-      x: dx,
-      y: dy,
-      splashRadius: def.splashRadius,
-      weaponId: 'heat-seeker',
-    });
+    // An intercepted missile pops at its own size; `cause` rides only then.
+    const shot = cause === 'intercepted';
+    const splashRadius = shot ? def.radius : def.splashRadius;
+    if (shot) {
+      this.deps.bus.emit('MISSILE_DETONATED', { type: 'MISSILE_DETONATED', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId, cause: 'intercepted' });
+      this.deps.broadcastDetonated({ type: 'missile_detonated', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId, cause: 'intercepted' });
+      return;
+    }
+    this.deps.bus.emit('MISSILE_DETONATED', { type: 'MISSILE_DETONATED', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId });
+    this.deps.broadcastDetonated({ type: 'missile_detonated', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId });
   }
 
   /** Apply splash damage + queue an impulse for the worker. */

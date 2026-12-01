@@ -1,3 +1,4 @@
+import type { MissileWeaponId } from '../../shared-types/messages/missileMessages.js';
 export interface BusEventPayloads {
   SHIP_SPAWNED: { type: 'SHIP_SPAWNED'; playerId: string; x: number; y: number };
   SHIP_DESPAWNED: { type: 'SHIP_DESPAWNED'; playerId: string };
@@ -82,7 +83,7 @@ export interface BusEventPayloads {
     x: number;
     y: number;
     angle: number;
-    weaponId: 'heat-seeker';
+    weaponId: MissileWeaponId;
   };
   /** Missile detonated (collision, proximity-fuse, or lifetime expiry).
    *  Discrete; subscribers: VFX (explosion sprite), camera shake (client),
@@ -94,7 +95,9 @@ export interface BusEventPayloads {
     x: number;
     y: number;
     splashRadius: number;
-    weaponId: 'heat-seeker';
+    weaponId: MissileWeaponId;
+    /** Set only when the missile was shot down in flight (no damage dealt). */
+    cause?: 'intercepted';
   };
 }
 
