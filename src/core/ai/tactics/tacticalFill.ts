@@ -54,6 +54,7 @@ export class TacticalFill {
     tac.brakeAccel = handling.reverseAccel * 60;
     tac.radius = kind.radius;
     tac.shieldPad = shieldPad;
+    tac.holdStation = eng.holdStation;
   }
 
   /** Refresh the tactical context for this combat tick (plain writes, #14). */

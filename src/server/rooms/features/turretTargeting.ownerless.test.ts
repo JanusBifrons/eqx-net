@@ -41,6 +41,7 @@ function setup() {
     npcSideParty: NPC_SIDE_PARTY,
     policyOf: () => DEFAULT_FACTION_POLICY,
     gridBounds: 20_000,
+    hullOwnerOf: () => null,
   };
   return { t: new TurretTargeting(host), turret };
 }

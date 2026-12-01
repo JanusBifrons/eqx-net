@@ -29,6 +29,7 @@ import { purgeSealedRosterRows } from '../rosterSealing.js';
 import { getHoldStore, getPlayerShipStore } from '../../db/PersistenceWorker.js';
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { SectorRoomOptions } from '../sectorRoomOptions.js';
+import { weaponIdReach } from '../../../core/combat/mountReach.js';
 
 /** Gap between neighbouring capitals in a line (hull edge to hull edge). */
 const CAPITAL_GAP = 1500;
@@ -94,8 +95,18 @@ function enemySide(d: number, groups: readonly Group[]): Step[] {
   return steps;
 }
 
-/** Room options for one battle: a sealed, empty, unsaved sector. */
-function battleOpts(key: BattleSectorKey, d: number, own: readonly Group[], enemy: readonly Group[]): SectorRoomOptions {
+/** One more hostile group placed by hand (a flank or an escort) at (x, y),
+ *  tag `f<tag>`, with its repeating `aggro` like every enemy line group. */
+function flank(tag: string, g: Group, x: number, y: number): Step[] {
+  return [
+    { atMs: 0, action: 'spawn', tag: `f${tag}`, kind: g.kind, count: g.count, x, y, ...(g.spread !== undefined ? { spread: g.spread } : {}), hostile: true },
+    { atMs: AGGRO_EVERY_MS, action: 'aggro', tag: `f${tag}`, count: g.count, repeatEveryMs: AGGRO_EVERY_MS, repeatUntilMs: AGGRO_UNTIL_MS },
+  ];
+}
+
+/** Room options for one battle: a sealed, empty, unsaved sector. `extra`:
+ *  hand-placed hostile groups (`flank`) beside the enemy line. */
+function battleOpts(key: BattleSectorKey, d: number, own: readonly Group[], enemy: readonly Group[], extra: readonly Step[] = []): SectorRoomOptions {
   const mine = ownSide(d, own, getShipKind(BATTLE_PILOT_KIND[key]).radius);
   return {
     sectorKey: key,
@@ -103,7 +114,7 @@ function battleOpts(key: BattleSectorKey, d: number, own: readonly Group[], enem
     persistSector: false,
     asteroidConfig: [],
     droneCount: 0,
-    sceneScript: [...mine.steps, ...enemySide(d, enemy)],
+    sceneScript: [...mine.steps, ...enemySide(d, enemy), ...extra],
     defaultSpawnX: -d / 2,
     defaultSpawnY: mine.spawnY,
   };
@@ -121,11 +132,36 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
   'battle-mixed': 'battleship',
   'battle-railguns': 'battleship-rail',
   'battle-railguns-close': 'battleship-rail',
+  'battle-missile-storm': 'battleship',
+  'battle-missile-storm-swarm': 'missile-frigate',
 };
 
 /** Test rooms that start INSIDE weapons range (no fly-in): the fight is on
  *  at once. Every other battle starts apart. */
 export const BATTLE_STARTS_IN_RANGE: ReadonlySet<BattleSectorKey> = new Set<BattleSectorKey>(['battle-railguns-close']);
+
+/** Missile-storm rooms (plan ordnance 1d): the capitals' big guns reach at
+ *  once, but every heat-seeker launcher starts just OUTSIDE its missile reach
+ *  (1.8 km) of every enemy hull, so the first salvo lands ~10-15 s in. */
+export const BATTLE_MISSILE_STARTS: ReadonlySet<BattleSectorKey> = new Set<BattleSectorKey>(['battle-missile-storm', 'battle-missile-storm-swarm']);
+
+/** Missile-storm gaps, from the hull sizes (#18): a battleship's hull radius
+ *  plus the heat-seeker's reach plus the launchers' disc spread plus
+ *  STORM_RUN_IN of flying before the racks bear (~7 s for a frigate from rest). */
+const STORM_RUN_IN = 1200;
+const SEEKER_REACH = weaponIdReach('heat-seeker', undefined);
+const BS_R = getShipKind('battleship').radius;
+const STORM_D = Math.round(BS_R + SEEKER_REACH + 400 + STORM_RUN_IN);
+/** Start A's robot flank: this far west of the pilot's line (behind the
+ *  battleship), so the robots and the drone frigates (sides that fight each
+ *  other on sight) close from opposite sides of its hull. */
+const STORM_ROBOT_DX = Math.round(BS_R + SEEKER_REACH + 300 + STORM_RUN_IN);
+/** Start B: the frigate wings sit ~1.9 km off the pilot's row, so the line
+ *  is a little closer than A's to keep their run-in the same. */
+const STORM_SWARM_D = Math.round(BS_R + SEEKER_REACH + STORM_RUN_IN);
+/** Start B's destroyer escort: north of the hostile battleship, hull edge to
+ *  hull edge CAPITAL_GAP apart. */
+const STORM_ESCORT_DY = Math.round(BS_R + CAPITAL_GAP + getShipKind('destroyer').radius);
 
 /** Every battle room, by sector key (= room name). Distances: the battleship's
  *  guns reach ~38.7 km, a destroyer's ~16.6 km, a sub-cap's ~1.4-1.8 km. */
@@ -162,6 +198,19 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
   'battle-railguns-close': battleOpts('battle-railguns-close', 20_000,
     [cap('battleship-rail'), cap('battleship-rail')],
     [cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('light-cruiser'), cap('destroyer')]),
+  // Missile storm, start A (plan ordnance 1d): you fly a battleship with two
+  // destroyers while 6 missile frigates (east) and 4 hexagon robots (west, a
+  // pincer) pour heat-seekers into it; the PDC tubs pick missiles off.
+  'battle-missile-storm': battleOpts('battle-missile-storm', STORM_D,
+    [cap('destroyer'), cap('destroyer')],
+    [wing('missile-frigate', 6, 400)],
+    flank('robots', wing('robot-hexagon', 4, 300), -STORM_D / 2 - STORM_ROBOT_DX, 0)),
+  // Missile storm, start B: the other side. You and 7 AI missile frigates swarm
+  // a battleship and its destroyer escort. Join as a missile frigate.
+  'battle-missile-storm-swarm': battleOpts('battle-missile-storm-swarm', STORM_SWARM_D,
+    [wing('missile-frigate', 4, 300), wing('missile-frigate', 3, 300)],
+    [cap('battleship')],
+    flank('escort', cap('destroyer'), STORM_SWARM_D / 2, STORM_ESCORT_DY)),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */

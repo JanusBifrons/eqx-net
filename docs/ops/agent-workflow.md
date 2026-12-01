@@ -85,6 +85,7 @@ The last line of every message is **Continuing:** (what happens next), **Done:**
 
 - **Never end a turn to wait for "continue".** When a plan is approved, execute ALL of it: commit, push, PR (auto-merge) each piece, then start the next piece in the same turn. A phase boundary, an in-flight PR (branch off it) or the size of what's left is not a reason to stop; stop only when the plan is done, for a genuine user decision, or a hard blocker.
 - **Pending CI or a long run is not a reason to stop:** start the next independent item meanwhile, in a second worktree or port lane.
+- **Nobody but the Conductor waits on CI.** CI results, merges, conflicts, re-pins and auto-merge belong to the Conductor. A feature agent pushes, hands the PR number to the Conductor and, in the same turn, starts the next slice of its approved plan. It never ends a turn on "waiting for CI", "once this lands" or "after the owner plays it": an unmerged earlier slice is a base to stack on, not a gate. A fix the Conductor routes back is done at once, then the agent carries on with the slice it was on. **Done:** means the whole approved plan is finished.
 - **Decisions go through the AskUserQuestion tool, never as questions in prose.**
 
 ## Pushing branches & opening PRs
