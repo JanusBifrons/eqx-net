@@ -361,6 +361,10 @@ export interface RenderMirror {
   /** How many of those hold a completed lock (`lockedByL`); 0 ⇒ the locked
    *  `localLockedBy` rows are all of them. */
   localLockedByLocked?: number;
+  /** Sensors S4: completed locks on the local pilot by lockers its side can't
+   *  see, as quantised bearings (own-ship `lockedByB`, shared ref; decode with
+   *  `decodeLockedByBearing`). No id. Absent / empty ⇒ none. */
+  localLockedByBearings?: ReadonlyArray<number>;
   /** Sensors S1b: the room builds a sensor picture (welcome `sensors`). */
   sensors?: boolean;
   /** Sensors S1b: this side's picture from the snapshot `sns` (the contacts

@@ -44,6 +44,8 @@ export interface OwnLockSummary {
   losing: boolean;
 }
 
+const NO_ROWS: NonNullable<RenderMirror['localLockedBy']> = [];
+
 function nameOf(mirror: RenderMirror, key: string): string {
   if (key.startsWith('s:')) {
     const e = mirror.swarm?.get(Number(key.slice(2)));
@@ -55,10 +57,12 @@ function nameOf(mirror: RenderMirror, key: string): string {
 
 /** Pure: summarise the NPC locks on the local ship. */
 export function summariseThreats(mirror: RenderMirror): ThreatSummary | null {
-  const list = mirror.localLockedBy;
-  if (!list || list.length === 0) return null;
-  const total = Math.max(mirror.localLockedByTotal ?? 0, list.length);
-  const out: ThreatSummary = { total, rows: list.length, locked: 0, lockedName: '', acquiring: 0, acquiringName: '', acquiringPct: -1 };
+  const list = mirror.localLockedBy ?? NO_ROWS;
+  // Sensors S4: completed locks by ships your side can't see (bearing only).
+  const unseen = mirror.localLockedByBearings?.length ?? 0;
+  if (list.length === 0 && unseen === 0) return null;
+  const total = Math.max(mirror.localLockedByTotal ?? 0, list.length) + unseen;
+  const out: ThreatSummary = { total, rows: list.length + unseen, locked: 0, lockedName: '', acquiring: 0, acquiringName: '', acquiringPct: -1 };
   const lockedNames = new Set<string>();
   for (const l of list) {
     const n = nameOf(mirror, l.t);
@@ -72,7 +76,8 @@ export function summariseThreats(mirror: RenderMirror): ThreatSummary | null {
   // Completed locks off the rows ride `lockedByL` (the exact count); absent,
   // the locked rows are all of them. The rest of the total is acquiring.
   const offRows = Math.max(0, (mirror.localLockedByLocked ?? 0) - out.locked);
-  out.locked += offRows;
+  out.locked += offRows + unseen;
+  if (unseen > 0) lockedNames.add('Unknown');
   out.acquiring = total - out.locked;
   // One kind on the rows: "Fighter" (+ " ×2" in the view). Mixed kinds or
   // locks off the rows (kinds unknown): "14 ships".

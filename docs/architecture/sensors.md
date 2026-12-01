@@ -58,6 +58,18 @@ Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to 
   - Tests: `src/server/rooms/sensorsAiTurretLocks.test.ts`, `SensorSubsystem.test.ts` (S3b block).
 - **Known gaps.** A spectate-parked pilot is on the picture under its hull key, but AI locks and turret targets use the pid, so it reads GONE to them. Before the first beat everything is GONE, so a sensors room refuses player locks for its first second. Allies would be SEEN on the server but are not in the client's `sns` list; moot while rooms use no alliances.
 
+## Locked by
+
+Slice S4 (owner-decided 2026-12-01): the "locked by" warning in a sensors room.
+
+- **Rules.** No warning while a lock builds; it fires once the lock is COMPLETE. A locker your side can see (SEEN or FADING, `sideSees`) is NAMED: a row on `lockedBy` as before. One your side cannot see gets a BEARING tick on the edge radar instead: direction only, no id, no distance. Player lockers count too, not just AI pilots.
+- **Server.** `SensorLockedBy` (`src/server/rooms/sensorLockedBy.ts`), held by `FireControlLocks` (`fireLocks.lockedBy`), feeds the snapshot's `lockedByOf` / `lockedByTotalOf` / `lockedByLockedOf` / `lockedByBearingsOf` deps. It rebuilds lazily once per server tick from the completed locks only: `NpcLockSubsystem.forEachLocked` (AI pilots, visitor gets the wire key `s:<entityId>`), `LockSubsystem.forEachLocked` (players) and the wingman lock machine, each keyed `p:<pid>` for the pilot locked. Positions come from `SensorSubsystem.positionOf` (SAB pose). Rows, arrays and per-pilot records are pooled (#14). Named rows are `{t, s:2, p:100}` with the locker's usual lock key, so the in-world tint and lock marks work unchanged.
+- **Wire.** `lockedByB?: number[]` on the own-ship snapshot entry, next to `lockedByL`: one integer per unseen locker, the game-space bearing (y up, `atan2(locker − pilot)`) quantised to 64 steps. Codec: `src/shared-types/sensors/lockedByBearing.ts` (one source, #15). `lockedByN` / `lockedByL` count named lockers only. Each snapshot carries the full list, so a late joiner has it at once (#16).
+- **Client.** `mirror.localLockedByBearings` (set in `ColyseusClient`, reset in `resetPrediction`). `LockBearingTicks` (`src/client/render/halo/lockBearingTicks.ts`, owned by `HaloRadar` as `lockTicks`) draws one pooled threat-red bar per bearing on the radar track, clear of the HUD blocks. `LockStatusBand` counts them as locked and names them "Unknown".
+- **Switch off:** `SensorLockedBy` passes straight through to `NpcLockSubsystem` (acquiring rows included, players not listed) and sends no `lockedByB`: unchanged.
+- **Tests:** `src/server/rooms/sensorLockedBy.test.ts`, `src/shared-types/sensors/lockedByBearing.test.ts`, `src/client/render/HaloRadar.lockedBy.test.ts`, `src/client/hud/LockStatusBand.test.ts` (S4 block), and the two-sided `tests/unit/lockedByBearingParity.test.ts`.
+- **Known gaps.** Structure-turret and capital-turret (`WeaponMountTicker`) locks are not listed (an AI capital's pilot lock is). A spectate-parked pilot is matched only by `p:<pid>`, not its hull key. Named rows are not ranked by distance. Rows and bearings are each capped at `LOCKED_BY_WIRE_ROWS`.
+
 ## Future
 
 - The client hides or fades what its side does not see (GONE rows leave the Contacts list, the map and the view).
@@ -70,3 +82,4 @@ Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to 
 - S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
 - S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
 - S3b: AI pilots, wingmen and turrets lock only what their side sees; their completed locks feed the picture too.
+- S4: "locked by" in a sensors room: only completed locks warn; seen lockers named, unseen ones a bearing tick (`lockedByB`); players count.

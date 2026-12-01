@@ -113,6 +113,12 @@ export interface SnapshotShipEntry {
    *  when some are off the `lockedBy` rows (absent ⇒ the locked rows are
    *  all of them). The banner's exact locked count. Slim JSON field. */
   lockedByL?: number;
+  /** Sensors S4 (sensors rooms only) — the COMPLETED locks on this pilot by
+   *  lockers its side cannot see: each one's bearing from the pilot, quantised
+   *  (`encodeLockedByBearing`, `sensors/lockedByBearing.ts`). No id. Own pilot
+   *  only; absent ⇒ none. In a sensors room `lockedBy` lists only completed
+   *  locks by lockers the side sees (SEEN / FADING). Slim JSON field. */
+  lockedByB?: number[];
   /** Phase 4 (Dynamic weapon mounts, WS-B3) — the hull's ACTIVATED latent
    *  mount slots (`{ slotId, weaponId }[]`). PUBLIC (unlike `statAlloc`):
    *  emitted for EVERY ship (active + lingering) that has ≥ 1 activated

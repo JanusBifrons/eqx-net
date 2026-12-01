@@ -54,7 +54,7 @@ import {
 } from './halo/arrowGraphics.js';
 import { resolveRadarReference } from './halo/radarReference.js';
 import { radarLockTint, LOCK_TINT_NONE } from './halo/lockMarks.js';
-import { tagSkipSwarmId } from './halo/tagSkip.js';
+import { tagSkipSwarmId } from './halo/tagSkip.js'; import { LockBearingTicks } from './halo/lockBearingTicks.js';
 import {
   circleTouchesViewport,
   deOverlapAlongTrack,
@@ -238,6 +238,7 @@ export class HaloRadar {
   private incomingLabel = '';
   /** Track param of the incoming chevron (debug), -1 when hidden. */
   private incomingParam = -1;
+  /** Sensors S4: bearing ticks for locks on you by unseen ships (public for tests). */ readonly lockTicks = new LockBearingTicks();
   setIncoming(src: IncomingGroups | null): void {
     this.incoming = src;
   }
@@ -483,7 +484,7 @@ export class HaloRadar {
       entry.lastVisible = true;
     }
 
-    this.drawIncoming(W, H, perimeter);
+    this.drawIncoming(W, H, perimeter); this.lockTicks.draw(mirror.localLockedByBearings, this.container, camera, refX, refY, W, H, track, this.blocked, this.blockedCount, perimeter);
 
     // ── 5. Sweep ─────────────────────────────────────────────────────────
     for (const [key, entry] of this.icons) {
@@ -591,7 +592,7 @@ export class HaloRadar {
   }
 
   private hideIncoming(): void {
-    if (this.incomingGfx) this.incomingGfx.visible = false;
+    if (this.incomingGfx) this.incomingGfx.visible = false; this.lockTicks.hide();
     if (this.incomingText) this.incomingText.visible = false;
     this.incomingParam = -1;
   }
