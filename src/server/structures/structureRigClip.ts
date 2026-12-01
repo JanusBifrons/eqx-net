@@ -16,7 +16,7 @@ import { createRigPose, evaluateRig, type PlayingClip } from '../../core/articul
 import { twoBoneIkSolve } from '../../core/articulation/ikAdapter.js';
 import { rigClipIndex } from '../../core/articulation/rig.js';
 import { craneGripPoint } from '../../core/articulation/craneGrip.js';
-import { craneArmServing, hasCraneBay, rigForStructureKind, type CraneArm } from '../../core/articulation/rigCatalogue.js';
+import { craneArmServing, craneArmSlotOfClip, hasCraneBay, rigForStructureKind, type CraneArm } from '../../core/articulation/rigCatalogue.js';
 import { structureWorldToLocal } from '../../shared-types/structureKinds/geometry.js';
 import { encodeRigClip, encodeRigHold, STRUCTURE_DEFAULTS as SD } from '../../shared-types/structureStateWire.js';
 import type { StructureState } from '../rooms/schema/SectorState.js';
@@ -33,6 +33,26 @@ export interface RigClipCmd {
   /** Scrub (`PlayingClip.from` / `.rate`); absent = a plain clip. */
   from?: number;
   rate?: number;
+  /** Freight dock D5: the movement slot (absent = 0, the main clip). */
+  slot?: number;
+}
+
+/** Freight dock D5: the clip playing on `rec`'s movement slot `slot` (0 =
+ *  `rigClip`, k = `rigArms[k - 1]`), or null. Alloc-free. */
+export function rigSlotClip(rec: StructureRecord, slot: number): PlayingClip | null {
+  return slot <= 0 ? rec.rigClip ?? null : rec.rigArms?.[slot - 1] ?? null;
+}
+
+/** Set `rec`'s slot `slot` clip (grows `rigArms` for a new slot). */
+function setRigSlotClip(rec: StructureRecord, slot: number, clip: PlayingClip | null): void {
+  if (slot <= 0) {
+    rec.rigClip = clip;
+    return;
+  }
+  if (clip === null && (rec.rigArms === undefined || rec.rigArms.length < slot)) return;
+  const arms = (rec.rigArms ??= []);
+  while (arms.length < slot) arms.push(null);
+  arms[slot - 1] = clip;
 }
 
 /**
@@ -43,6 +63,9 @@ export interface RigClipCmd {
  * `startTick`, `rate` clip ticks per game tick: `PlayingClip`), recorded
  * and posted only when given, so a plain start is unchanged. Returns false
  * (and changes nothing) when the kind has no rig or the rig has no such clip.
+ * Freight dock D5: a crane arm's clip plays on that arm's movement slot
+ * (`craneArmSlotOfClip`), so arms move at once; `clearSlot` names the slot
+ * a null `clipId` clears (default 0, the main clip).
  */
 export function startStructureRigClip(
   rec: StructureRecord,
@@ -52,15 +75,19 @@ export function startStructureRigClip(
   target?: { readonly x: number; readonly y: number },
   hold?: { readonly holdTicks: number; readonly cargo: number },
   scrub?: { readonly from?: number; readonly rate?: number },
+  clearSlot = 0,
 ): boolean {
   const rig = rigForStructureKind(rec.kind);
   if (!rig) return false;
   if (clipId !== null && rigClipIndex(rig, clipId) < 0) return false;
   if (clipId === null) {
-    rec.rigClip = null;
-    post({ type: 'RIG_CLIP', id: rec.id, clipId: null, startTick });
+    setRigSlotClip(rec, clearSlot, null);
+    post(clearSlot > 0
+      ? { type: 'RIG_CLIP', id: rec.id, clipId: null, startTick, slot: clearSlot }
+      : { type: 'RIG_CLIP', id: rec.id, clipId: null, startTick });
     return true;
   }
+  const slot = craneArmSlotOfClip(rec.kind, clipId);
   // float32 like the wire (`rigTx` / `rigTy`), so every side poses the same.
   const tx = target ? Math.fround(target.x) : 0;
   const ty = target ? Math.fround(target.y) : 0;
@@ -72,7 +99,8 @@ export function startStructureRigClip(
     : { type: 'RIG_CLIP', id: rec.id, clipId, startTick };
   if (scrub?.from !== undefined) clip.from = cmd.from = scrub.from;
   if (scrub?.rate !== undefined) clip.rate = cmd.rate = scrub.rate;
-  rec.rigClip = clip;
+  if (slot > 0) cmd.slot = slot;
+  setRigSlotClip(rec, slot, clip);
   post(cmd);
   return true;
 }
@@ -134,15 +162,15 @@ export function craneGripTarget(
 
 /**
  * Where the playing targeted clip's chain tip is at `nowTick` (host frame),
- * or null with no targeted clip. An early retract (`arm-retract` keyed from
+ * or null with no targeted clip (on movement slot `slot`, default 0). An early retract (`arm-retract` keyed from
  * its target at tick 0) started at this point begins from the pose the rig
  * is in, so an aborted reach reverses without a jump: the 2-bone solve of a
  * point the chain already reaches returns the same joint angles. Scene /
  * test entry points only (allocates).
  */
-export function rigClipTip(rec: StructureRecord, nowTick: number): { x: number; y: number } | null {
+export function rigClipTip(rec: StructureRecord, nowTick: number, slot = 0): { x: number; y: number } | null {
   const rig = rigForStructureKind(rec.kind);
-  const p = rec.rigClip ?? null;
+  const p = rigSlotClip(rec, slot);
   if (rig === null || p === null || p.target === undefined) return null;
   const ci = rigClipIndex(rig, p.clipId);
   const clip = ci >= 0 ? rig.clips[ci]! : null;

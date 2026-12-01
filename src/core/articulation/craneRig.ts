@@ -190,6 +190,23 @@ export function craneArmOfKindClip(kindId: string, clipId: string): CraneArm | n
   return null;
 }
 
+/** Freight dock D5: the movement slot of `kindId`'s crane arm that plays
+ *  `clipId`: the arm's place in the kind's bay list, bay by bay, arm by arm
+ *  (slot 0 = the first arm, on the structure's main clip). 0 for any other
+ *  clip (doors, turrets, the idle clip). Alloc-free. */
+export function craneArmSlotOfClip(kindId: string, clipId: string): number {
+  const bays = craneBaysOf(kindId);
+  let slot = 0;
+  for (let i = 0; i < bays.length; i++) {
+    const arms = bays[i]!.arms;
+    for (let k = 0; k < arms.length; k++, slot++) {
+      const a = arms[k]!;
+      if (a.reachClip === clipId || a.holdClip === clipId || a.retractClip === clipId) return slot;
+    }
+  }
+  return 0;
+}
+
 /** The arm of `bay` whose pivot is nearest host-frame (lx, ly) (the first
  *  on a tie). Alloc-free. */
 export function craneArmNearest(bay: CraneBay, lx: number, ly: number): CraneArm {

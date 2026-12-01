@@ -178,6 +178,10 @@ export interface CompiledClip {
   readonly tracks: readonly CompiledTrack[];
   /** Per part (rig order): index into `tracks`, or -1 (part stays at rest). */
   readonly trackOfPart: Int16Array;
+  /** Per part (rig order): 1 when the clip moves it (it has a track, or an
+   *  ancestor has one). Freight dock D5: an extra movement slot
+   *  (`evaluateRigSlots`) takes these parts' pose from its own clip. */
+  readonly movesPart: Uint8Array;
   /** Last key tick over all tracks: after it the clip holds. */
   readonly endTick: number;
   /** IK chain part indices root -> tip (empty for a plain clip). */
@@ -360,6 +364,11 @@ export function buildRig(def: RigDef): Rig {
       if (prev > endTick) endTick = prev;
       return { part: pi, ticks, values, ease, fromTarget, chainSlot, mirror };
     });
+    const movesPart = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      // Parts are in topological order: a parent's flag is already final.
+      movesPart[i] = trackOfPart[i]! >= 0 || (parent[i]! >= 0 && movesPart[parent[i]!] === 1) ? 1 : 0;
+    }
     if (c.ik?.tipPath) {
       const first = trackOfPart[chain[0]!]!;
       for (let k = 0; k < chain.length; k++) {
@@ -372,7 +381,7 @@ export function buildRig(def: RigDef): Rig {
       }
     }
     return {
-      id: c.id, tracks, trackOfPart, endTick, chain, tipX: c.ik?.tipX ?? 0, tipY: c.ik?.tipY ?? 0,
+      id: c.id, tracks, trackOfPart, movesPart, endTick, chain, tipX: c.ik?.tipX ?? 0, tipY: c.ik?.tipY ?? 0,
       bend: c.ik?.bend ?? 1, sideX: c.ik?.swingSide?.x ?? 0, sideY: c.ik?.swingSide?.y ?? 0,
       tipPath: c.ik?.tipPath ?? false,
     };
