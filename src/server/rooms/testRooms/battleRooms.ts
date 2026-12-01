@@ -134,6 +134,8 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
   'battle-railguns-close': 'battleship-rail',
   'battle-missile-storm': 'battleship',
   'battle-missile-storm-swarm': 'missile-frigate',
+  'battle-cruise-strike': 'battleship',
+  'battle-cruise-strike-cruiser': 'heavy-cruiser-missile',
 };
 
 /** Test rooms that start INSIDE weapons range (no fly-in): the fight is on
@@ -159,6 +161,12 @@ const STORM_SWARM_D = Math.round(BS_R + BS_GUN_REACH + 300 + 4000);
 /** Start B's destroyer escort: north of the hostile battleship, hull edge to
  *  hull edge CAPITAL_GAP apart. */
 const STORM_ESCORT_DY = Math.round(BS_R + CAPITAL_GAP + getShipKind('destroyer').radius);
+/** Cruise strike (plan ordnance 4e): the missile cruisers stand as far off as
+ *  start A's frigates, past the battleship's longest gun. */
+const STRIKE_D = STORM_D;
+/** Cruise-strike rooms (4e): two missile cruisers, each salvo one cruise
+ *  missile per launch cell, at a battle line that starts beyond its guns. */
+export const BATTLE_CRUISE_STRIKE_STARTS: ReadonlySet<BattleSectorKey> = new Set<BattleSectorKey>(['battle-cruise-strike', 'battle-cruise-strike-cruiser']);
 
 /** Every battle room, by sector key (= room name). Distances: the battleship's
  *  guns reach ~38.7 km, a destroyer's ~16.6 km, a sub-cap's ~1.4-1.8 km. */
@@ -208,6 +216,17 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
     [wing('missile-frigate', 4, 300), wing('missile-frigate', 3, 300)],
     [cap('battleship')],
     flank('escort', cap('destroyer'), STORM_SWARM_D / 2, STORM_ESCORT_DY)),
+  // Cruise strike, start A (plan ordnance 4e): you fly the battleship of a
+  // battle line while two missile cruisers, ~50 km off past your guns, launch
+  // salvos at it. Answer with PDC cover, rocks, or by closing on them.
+  'battle-cruise-strike': battleOpts('battle-cruise-strike', STRIKE_D,
+    [cap('heavy-cruiser'), cap('destroyer'), cap('destroyer')],
+    [cap('heavy-cruiser-missile'), cap('heavy-cruiser-missile')]),
+  // Cruise strike, start B: you fly a missile cruiser beside a second one,
+  // against the battle line. Join as a missile cruiser.
+  'battle-cruise-strike-cruiser': battleOpts('battle-cruise-strike-cruiser', STRIKE_D,
+    [cap('heavy-cruiser-missile')],
+    [cap('battleship'), cap('heavy-cruiser'), cap('destroyer'), cap('destroyer')]),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */

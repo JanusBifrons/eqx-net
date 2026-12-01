@@ -31,16 +31,26 @@ so the fleet is yours to command.
 | `battle-railguns-close` | you + 2 rail battleships | heavy cruiser, 2 light cruisers, 2 destroyers | `battleship-rail` | 20 km (already in railgun range) |
 | `battle-missile-storm` | you + 2 destroyers | 6 missile frigates | `battleship` | ~50 km (8 km past your longest gun) |
 | `battle-missile-storm-swarm` | you + 7 missile frigates | battleship + a destroyer to its north | `missile-frigate` | ~46 km (4 km past its longest gun) |
+| `battle-cruise-strike` | you + heavy cruiser, 2 destroyers | 2 missile cruisers | `battleship` | ~50 km (past your longest gun) |
+| `battle-cruise-strike-cruiser` | you + a second missile cruiser | battleship, heavy cruiser, 2 destroyers | `heavy-cruiser-missile` | ~50 km (past its longest gun) |
 
 Each side is a north-south line, every hull nose north, so the fleets start
 side-on. Your hull sits in the gap in the middle of your line. Each gap is a
 little past the longest gun on the field (a battleship reaches ~38.7 km),
 except `battle-railguns-close`, a test bed that starts inside railgun reach,
-and the two missile storms (below).
+and the two missile storms and two cruise strikes (below).
 A unit test checks that no ship's guns reach any enemy at the start and that
 first contact comes within 30 s at full closing speed. Missile frigates carry
 cruise missiles, which reach the whole sector, so in every room with frigates
 they fire on their first lock; the test leaves sector-wide weapons out.
+
+### Cruise strike (missile cruisers)
+
+Two missile cruisers stand ~50 km off, past your battleship's guns, and
+launch salvos at your battle line, one cruise missile per launch cell. The
+missiles take long enough to arrive that you can answer: get under the PDC
+cover of your line, put rocks between you and the salvo, or close on the
+cruisers. `battle-cruise-strike-cruiser` puts you in one of the cruisers.
 
 ### Missile storm (point defence)
 
@@ -113,3 +123,5 @@ sectors. Lock: `battleRooms.test.ts`.
   frigate's racks carry cruise missiles in every room; both storms start the
   frigates past the battleship's longest gun (~50 km and ~46 km), and the
   robot flank left start A, so you have to fly in to bring the guns back.
+- **2026-12-01.** `battle-cruise-strike` and `battle-cruise-strike-cruiser`
+  (plan ordnance 4e): the missile cruiser against a battle line, both sides.
