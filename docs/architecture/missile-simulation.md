@@ -566,9 +566,18 @@ A missile has hit points: `MissileWeaponDef.interceptHp` (default `DEFAULT_MISSI
 Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (weapon side: [weapon-mounts](weapon-mounts.md#point-defence-plan-ordnance-slice-1b)). What this simulation provides:
 
 - **The candidate query.** `forEachMissileNear`'s visitor is `(id, x, y, vx, vy, radius, ownerId, isHostile, key)`. `isHostile` is the missile's own launch rule; `key` is `MissileRecord.targetKey` (`missile-<id>`), made once at `spawn` so the turret pass allocates no id string per tick. `SectorRoom` hands the ticker `visitOrdnance` = a sector-wide walk (`forEachMissileNear(0, 0, Infinity, v)`).
-- **Hostility.** A missile is hostile to a capital when the missile's own launch rule would home on that capital (`CapitalTargetList.hostileTo`), so point defence needs no new hostility source.
+- **Hostility.** A missile is hostile to a capital when the missile's own launch rule would home on that capital (`CapitalTargetList.hostileTo`), so point defence needs no new hostility source. A player-fired missile's rule is side-aware: it is never hostile to any hull of its owning player, piloted (playerId) or AI-flown (shipInstanceId, resolved through `fleet.ownerOfAttached`), so a wing never shoots down or homes on its own missiles (`pointDefenceOwnSide.test.ts`).
 - **PDC rounds** are ordinary `ProjectilePipeline` projectiles. An ordnance-only round skips ships, structures, rocks and walls and is handed to `PdcRoundSweep` (`src/server/rooms/pdcRoundSweep.ts`): a swept circle in the missile's frame (both move over the step, so a fast round can't tunnel past a crossing missile), earliest hit wins, the shooter's own missiles are skipped, and the hit is applied through `damageMissile` AFTER the walk returns (`damageMissile` swap-pops the live list). One 1-damage round downs a 1-hp heat-seeker (`cause: 'intercepted'`).
 - **Cost.** One sector-wide missile walk per tick builds the candidate list (shared by every capital that tick); each PD search is O(missiles). Fine at today's counts; a spatial cut is the first step if salvos grow large.
+
+## Cruise missile (plan ordnance cruise 1)
+
+`cruise-missile` (appended to `WEAPON_IDS`, `MISSILE_WEAPON_IDS` and `MountWeaponIdSchema`; no ship mounts it yet) is a long-range missile row built from optional `MissileWeaponDef` fields, so the heat-seeker runs exactly as before:
+
+- **Boost, then coast.** `launchSpeed` 150 u/s rises linearly to `speed` 900 u/s over `boostTicks` 180, then holds: no drag in space. The ramp lives in `src/core/combat/missileFlight.ts` (#15): the server sets speed from `missileSpeedAt(def, ageTicks)` (`MissileRecord.ageTicks` counts ticks since launch); `MissileMirror` dead-reckons with `missileMeanSpeedOver`, the same ramp seen from the sampled speed. Pure and allocation-free.
+- **No range limit.** `unlimitedReach: true` makes its reach `SECTOR_SPAN_REACH` (`shared-types/sectorBounds.ts`, the playable sector diagonal, finite) for `weaponAutoFireRange` and the launch lock (`missileLockReach`). If it can lock, it can fire.
+- **Life clock.** With `lostTargetTicks` set (1800), the clock is paused while the missile has its target: it flies until it hits. Once the target is gone it keeps its heading, does NOT re-acquire (`missileReacquires`), and is cleared within `lostTargetTicks`. `lifetimeTicks` (1800) is not profiled.
+- **Numbers.** Absolute, not ship-scaled: damage 300 and cooldown 180 ticks (2x the heat-seeker), energy 60, turn rate 0.5, interceptHp 3; splash follows the combat profile as the heat-seeker's does.
 
 ## Future work
 
@@ -592,7 +601,8 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 ## Files
 
 - [src/shared-types/shipKinds/missileFrigate.ts](../../src/shared-types/shipKinds/missileFrigate.ts) — the ship-kind entry
-- [src/core/combat/WeaponCatalogue.ts](../../src/core/combat/WeaponCatalogue.ts) — `HEAT_SEEKER_DEF` (`MissileWeaponDef` variant)
+- [src/core/combat/WeaponCatalogue.ts](../../src/core/combat/WeaponCatalogue.ts) — `HEAT_SEEKER_DEF`, `CRUISE_MISSILE_DEF` (`MissileWeaponDef` variant)
+- [src/core/combat/missileFlight.ts](../../src/core/combat/missileFlight.ts) — boost ramp, lock reach, life clock (server + client)
 - [src/server/rooms/MissileSimulation.ts](../../src/server/rooms/MissileSimulation.ts) — the simulation itself
 - [src/server/rooms/SectorRoom.ts](../../src/server/rooms/SectorRoom.ts) — wiring + impulse drain
 - [src/server/rooms/SnapshotBroadcaster.ts](../../src/server/rooms/SnapshotBroadcaster.ts) — `missiles[]` AOI encode

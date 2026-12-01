@@ -70,6 +70,12 @@ export const DECK_BASE_POCKET_HALF_EXTENT = 12_500;
 export const HOME_POCKET_HALF_EXTENT = (SOLAR_SECTORS ? DECK_BASE_POCKET_HALF_EXTENT : SECTOR_BASE_HALF_EXTENT) * SECTOR_SPACE_SCALE;
 export const SECTOR_PLAYABLE_HALF_EXTENT = SOLAR_SECTORS ? SOLAR_SECTOR_HALF_EXTENT : HOME_POCKET_HALF_EXTENT;
 
+/** The longest straight line inside a sector: the diagonal of the playable
+ *  square (±200,000 u with solar sectors on ≈ 565,685 u). The reach of an
+ *  `unlimitedReach` weapon (the cruise missile, plan ordnance cruise 1): finite
+ *  on purpose, since an Infinity would poison every reach and lock-range sum. */
+export const SECTOR_SPAN_REACH = 2 * Math.SQRT2 * SECTOR_PLAYABLE_HALF_EXTENT;
+
 /** A world-placement distance authored at 1x sector space, at the current scale. */
 export function sectorSpace(d: number): number {
   return d * SECTOR_SPACE_SCALE;
