@@ -69,7 +69,7 @@ export const soundSlice: Shot = {
   server: 'lean',
   viewport: 'phone-landscape',
   captionLayout: 'none',
-  target: { room: 'battle-railguns-close', params: { shipKind: 'battleship-rail', art: 'machined', fx: 'new', touchviz: 1 } },
+  target: { room: 'battle-railguns-close', params: { shipKind: 'battleship-rail', art: 'machined', fx: 'new', touchviz: 1, sfxrec: 1 } },
   hud: 'full',
   durationMs: 110_000,
   endsWithRun: true,
@@ -174,6 +174,13 @@ export const soundSlice: Shot = {
     });
     writeFileSync(`${out}.cues.txt`, cues);
     mark(`railgun cues -> ${out}.cues.txt (${cues.split('\n').length} lines)`);
+    // The battle tape (every engine call, same clock as the audio): the sound lab replays it.
+    const tape = await ctx.page.evaluate(() => {
+      const g = globalThis as unknown as { __eqxSfx?: { tape: { toJson(from?: number): unknown } | null }; __sfxRec: { t0: number } };
+      return JSON.stringify(g.__eqxSfx?.tape?.toJson(g.__sfxRec.t0) ?? null);
+    });
+    writeFileSync(`${out}.tape.json`, tape);
+    mark(`battle tape -> ${out}.tape.json (${(tape.length / 1024).toFixed(0)} KB)`);
     mark(`audio ${(b64.length * 0.75 / 1024).toFixed(0)} KB -> ${out}; ${kills} kills`);
   },
 };
