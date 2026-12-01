@@ -39,6 +39,9 @@ describe('SectorRoom integration — a pilot\'s railgun charges', () => {
     internal.swarmHealth.set('rail-tgt', 1e15);
     await harness.advance(200);
     harness.lockTarget(pilot, 'rail-tgt', 'main');
+    // The lock completes and the main mount swings onto the target before the tap
+    // (an off-bearing tap is refused, not stored).
+    for (let i = 0; i < 20; i++) { harness.sendThrust(viewer); await harness.advance(50); }
 
     let start = -1;
     let mask = 0;
