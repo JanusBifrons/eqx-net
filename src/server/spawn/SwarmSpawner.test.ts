@@ -113,7 +113,10 @@ describe('SwarmSpawner', () => {
       sabF32: f32,
       sabU32: u32,
     });
+    // Fresh ids come first (a freed id is not reused at once), so 'belt-0-3'
+    // held id 1 above; two other rocks here put it on id 2.
     spawner2.spawnAsteroid({ id: 'other-rock', x: 0, y: 0, vx: 0, vy: 0, radius: 30 }); // holds wire id 0
+    spawner2.spawnAsteroid({ id: 'other-rock-2', x: 0, y: 0, vx: 0, vy: 0, radius: 30 }); // holds wire id 1
     spawner2.spawnAsteroid({ id: 'belt-0-3', x: 0, y: 0, vx: 0, vy: 0, radius: 30 });
     const b = registry2.get('belt-0-3')!;
     expect(b.entityId).not.toBe(a.entityId);

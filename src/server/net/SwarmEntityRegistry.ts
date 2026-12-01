@@ -5,7 +5,12 @@
  * pose per entity so the encoder can produce delta packets without scanning
  * Rapier on its own.
  *
- * Entity IDs are dense 0..65535 to keep the binary packet stride minimal.
+ * Entity IDs are u16 (0..65534) to keep the binary packet stride minimal.
+ * A freed id is NOT handed out again at once: every holder of a swarm target
+ * (fleet Targets, locks, AI pilots, the client mirror) names it
+ * `swarm-<entityId>`, and a capital's wreck pieces register on the tick it
+ * dies, so LIFO reuse moved those holders onto another ship's wreck piece.
+ * Fresh ids come first; once they run out, the longest-freed id is reused.
  * Slots are 0..MAX_ENTITIES-1, allocated by the SectorRoom slot pool.
  */
 
@@ -154,20 +159,32 @@ const MOVING_SPEED_TAXI = 0.5;
 export class SwarmEntityRegistry {
   private readonly byId = new Map<string, SwarmEntityRecord>();
   private readonly byEntityId = new Map<number, SwarmEntityRecord>();
+  /** Freed ids, oldest first (FIFO from `freeHead`). */
   private readonly freeEntityIds: number[] = [];
+  private freeHead = 0;
   private nextEntityId = 0;
   /** Bumped on every register/unregister, so a per-tick cache (the
    *  projectile broadphase) can tell when membership changed mid-tick. */
   version = 0;
 
-  /** Allocate a fresh dense entityId. Reuses freed ones first. */
+  /** `idLimit`: ids run 0..idLimit-1 (u16 wire; tests pass a small one). */
+  constructor(private readonly idLimit = 65535) {}
+
+  /** Allocate an entityId: a never-used one while any remain, else the
+   *  longest-freed one (see the header: never the one just freed). */
   private allocEntityId(): number {
-    const reused = this.freeEntityIds.pop();
-    if (reused !== undefined) return reused;
-    if (this.nextEntityId >= 65535) {
-      throw new Error('SwarmEntityRegistry: exhausted u16 entity id space');
+    if (this.nextEntityId < this.idLimit) return this.nextEntityId++;
+    if (this.freeHead < this.freeEntityIds.length) {
+      const id = this.freeEntityIds[this.freeHead++]!;
+      if (this.freeHead > 1024 && this.freeHead * 2 > this.freeEntityIds.length) {
+        const q = this.freeEntityIds;
+        q.copyWithin(0, this.freeHead);
+        q.length -= this.freeHead;
+        this.freeHead = 0;
+      }
+      return id;
     }
-    return this.nextEntityId++;
+    throw new Error('SwarmEntityRegistry: exhausted u16 entity id space');
   }
 
   register(id: string, slot: number, kind: SwarmKind, radius: number, x: number, y: number, angle: number): SwarmEntityRecord {
