@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import type { GalaxyHoverEvent } from './GalaxyMapLayer.js';
+import { GalaxyMapLayer, type GalaxyHoverEvent } from './GalaxyMapLayer.js';
 
 /**
  * Smoke-test report: after a mouse-wheel zoom the hover card ("Scoria Drift 2")
@@ -17,8 +17,7 @@ beforeAll(() => {
   g.cancelAnimationFrame ??= () => {};
 });
 
-async function openMap(): Promise<{ layer: import('./GalaxyMapLayer.js').GalaxyMapLayer; last: () => GalaxyHoverEvent | null; centre: { x: number; y: number } }> {
-  const { GalaxyMapLayer } = await import('./GalaxyMapLayer.js');
+async function openMap(): Promise<{ layer: GalaxyMapLayer; last: () => GalaxyHoverEvent | null; centre: { x: number; y: number } }> {
   let last: GalaxyHoverEvent | null = null;
   const layer = new GalaxyMapLayer({ onSelect: () => {}, onHover: (ev) => { last = ev; } });
   layer.setMode('selector');
@@ -72,8 +71,7 @@ describe('galaxy map names at the opening view', () => {
     // Stills from the real game showed NO names: 6 hexes across 360 px is
     // exactly NAME_MIN_PX, and the float px-per-hex came out a hair under it.
     for (const mode of ['overlay', 'selector'] as const) {
-      const { GalaxyMapLayer } = await import('./GalaxyMapLayer.js');
-      const layer = new GalaxyMapLayer({ onSelect: () => {} });
+          const layer = new GalaxyMapLayer({ onSelect: () => {} });
       layer.setCurrentSector('sol-prime');
       layer.setMode(mode);
       layer.resize(863, 360);
