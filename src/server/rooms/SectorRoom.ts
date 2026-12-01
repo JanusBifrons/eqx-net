@@ -726,7 +726,7 @@ export class SectorRoom extends Room<SectorState> {
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
   });
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
-  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now() }); // Sensors S1a: per-side picture; `sensors` switch set in onCreate
+  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => this.locks.forEachLocked(v) }); // Sensors S1a: per-side picture (S3a: completed locks feed it); `sensors` switch set in onCreate
   private readonly combatAuditHost: CombatDestructionAuditHost = { sectorKey: () => this.sectorKey, structureRegistry: this.structureRegistry, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), payEliteBounty: (k, n, c) => this.payEliteBounty(k, n, c), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), swarmRegistry: this.swarmRegistry };
   private readonly shipDestroyedHost: ShipDestroyedHost = { sectorKey: () => this.sectorKey, swarmRegistry: this.swarmRegistry, roomId: () => this.roomId, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), getActiveShip: (pid) => this.getActiveShip(pid), ships: () => this.state.ships, forgetSquadMember: (id) => this.fleet.forgetSquadMember(id), vaporisedActiveDeath: () => this.wreckSpawns.vaporisedActiveDeath, clearVaporisedActiveDeath: () => { this.wreckSpawns.vaporisedActiveDeath = null; }, playerToUser: () => this.playerToUser, bountyRoom: () => this, playerToSlot: () => this.playerToSlot, shipPoseCache: () => this.shipPoseCache, sabF32: () => this.sabF32, spillOrLoseShipHold: (...a) => this.spillOrLoseShipHold(...a), deleteRosterRow: (id) => this.deleteRosterRow(id), ownerlessShips: () => this.ownerlessShips, evictOwnerlessShip: (id) => this.evictOwnerlessShip(id), scrapSpawner: () => this.scrapSpawner };
   /** v4 A — the alien gates' guns: who is disabled, and for how long. */
@@ -1425,6 +1425,7 @@ export class SectorRoom extends Room<SectorState> {
       hullLineBlocked: (sid, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(sid, fx, fy, dx, dy, weaponId, svx, svy, size),
       fireTractor: (pid, m) => this.forceFields.renewTractor(pid, m, lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, m.id), this.swarmRegistry)),
       missileLockTarget: (pid, mountId) => lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, mountId), this.swarmRegistry),
+      mountCharges: this.mountTicker.charges, chargeTicksCap: () => this.testChargeTicksCap,
     });
 
     // AI drone weapon-fire resolver. Composes the per-mount hitscan +
@@ -1648,7 +1649,7 @@ export class SectorRoom extends Room<SectorState> {
         this.broadcastWallHit('missile');
         return true;
       },
-      bus: this.bus,
+      bus: this.bus, routes: this.warpRoute, // cruise missiles route round the field and structures
       serverLogEvent,
     });
 
@@ -2642,7 +2643,7 @@ export class SectorRoom extends Room<SectorState> {
   private readonly fireLocks: FireControlLocks = new FireControlLocks({
     state: () => this.state, locks: () => this.locks, wingmanLocks: () => this.wingmanLocks, fleet: this.fleet,
     swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, relationCtx: this.relationCtx,
-    hostileActs: this.hostileActs, gameClock: this.gameClock, lingeringSlots: this.lingeringSlots,
+    hostileActs: this.hostileActs, gameClock: this.gameClock, lingeringSlots: this.lingeringSlots, sensors: this.sensors,
     lingeringPoseCache: this.lingeringPoseCache, shipPoseCache: this.shipPoseCache, capitalWrecks: () => this.capitalWrecks,
     serverTick: () => this.serverTick, aiController: () => this.aiController,
     testLockTimeCapS: () => this.testLockTimeCapS, broadcast: (type, message) => this.broadcast(type, message),
@@ -4670,8 +4671,8 @@ export class SectorRoom extends Room<SectorState> {
     // RTS Part B: squad bookkeeping only (the AI pilot brain flies the hulls).
     this.fleet.refreshSquads();
     this.fleetHooks.fleetStatusSoon.flush(this.serverTick, this.fleetHooks.sendFleetStatusNow);
-    // Living World P3c — fire every NPC charge weapon whose wind-up elapsed.
-    this.aiFireResolver.releaseCharges(this.serverTick);
+    // Fire every charge weapon whose wind-up elapsed: NPCs, then pilots and fleet hulls.
+    this.aiFireResolver.releaseCharges(this.serverTick); this.playerFireResolver.releaseCharges();
 
     // Phase 4b.3 — server-authoritative turret rotation for player ships.
     // Mirrors the client's `tickLocalMountAim` so the server's hit-test

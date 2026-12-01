@@ -78,6 +78,8 @@ export interface LockSubsystemDeps extends LockSalvageDeps {
    *  hostility to the pilot (each lock step, ~10 Hz), so a long shell flight
    *  doesn't let an NPC forget the pilot between hits. */
   refreshHostility(playerId: string, key: string): void;
+  /** Sensors S3a (#19): the locker's side SEES or sees FADING `key` (`canLockState`); absent = always (switch off, or a path S3b wires). */
+  trackable?(playerId: string, key: string): boolean;
 }
 
 /** What `shipOf` returns: the ship's kind and activated mounts. */
@@ -354,7 +356,7 @@ export class LockSubsystem {
       syncLockWire(g);
       return true;
     }
-    if (!this.deps.resolveTarget(playerId, key, this.target)) return false;
+    if (!this.deps.resolveTarget(playerId, key, this.target) || !this.sees(playerId, key)) return false;
     const entry = newLock(key, this.target.hostile || this.target.terrain);
     entry.flags = lockSalvageFlags(this.deps, this.deps.shipOf(playerId), playerId, key);
     // testMode `instantLock`: complete it here, not at the next lock step, so
@@ -395,7 +397,7 @@ export class LockSubsystem {
         e.track = LOCK_TRACK.released;
       }
     }
-    if (key !== null && !found && this.deps.resolveTarget(playerId, key, this.target)) {
+    if (key !== null && !found && this.deps.resolveTarget(playerId, key, this.target) && this.sees(playerId, key)) {
       this.makeRoom(g);
       g.locks.push(newLock(key, this.target.hostile || this.target.terrain, LOCK_TRACK.held));
     }
@@ -609,7 +611,7 @@ export class LockSubsystem {
       this.bearGroup = g;
       const key = this.deps.autoPick(playerId, g.reach, this.shooter.x, this.shooter.y, this.bears, p.anyTarget, g.size, p.prefer);
       this.bearGroup = null;
-      if (key !== null && this.deps.resolveTarget(playerId, key, this.target)) {
+      if (key !== null && this.deps.resolveTarget(playerId, key, this.target) && this.sees(playerId, key)) {
         const auto = newLock(key, true);
         auto.auto = true;
         g.locks.push(auto);
@@ -632,11 +634,12 @@ export class LockSubsystem {
         continue;
       }
       const failsafeSecs = Number.isFinite(secs) ? secs * LOCK_TUNING.failsafeMul : LOCK_TUNING.baseSeconds * LOCK_TUNING.failsafeMul;
-      if (p.instant && Number.isFinite(secs) && e.stage !== 'locked' && e.track !== LOCK_TRACK.released) {
+      const seen = this.sees(playerId, e.target); // sensors S3a: an unfinished lock on a GONE target fails (stepLock)
+      if (p.instant && seen && Number.isFinite(secs) && e.stage !== 'locked' && e.track !== LOCK_TRACK.released) {
         this.completeInstant(playerId, e);
         continue;
       }
-      const ev = stepLock(e, LOCK_DT, secs, failsafeSecs, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul);
+      const ev = stepLock(e, LOCK_DT, secs, failsafeSecs, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, seen);
       // Terrain is never a hostile act (it never enters `failsafe` either).
       if (ev === 'commit') { if (!this.target.terrain) this.deps.commitHostileAct(playerId, e.target); }
       // Being targeted is a hostile act: a live (not draining) lock past its
@@ -655,6 +658,10 @@ export class LockSubsystem {
     if (removed || g.wire.l.length !== g.locks.length) syncLockWire(g);
     else for (let i = 0; i < g.locks.length; i++) writeLockWire(g.wire.l[i]!, g.locks[i]!);
   }
+
+  private sees(playerId: string, key: string): boolean { return this.deps.trackable?.(playerId, key) !== false; }
+  /** Sensors S3a: visit every LOCKED target: a completed lock is a sensor (`SensorSubsystem.beat`). No allocation. */
+  forEachLocked(v: { locked(lockerId: string, key: string): void }): void { for (const [id, p] of this.players) for (const g of p.groups) for (const e of g.locks) if (e.stage === 'locked') v.locked(id, e.target); }
 
   /** Lock time (s) of `this.target` for group `g` from `this.shooter` (both
    *  current). Infinity = can't lock right now. */
