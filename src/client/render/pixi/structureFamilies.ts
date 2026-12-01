@@ -70,6 +70,7 @@ export const STRUCTURE_FAMILY: Readonly<Record<StructureKindId, StructureFamilyI
   teleporter_large: 'transport',
   alien_gate: 'transport',
   road: 'transport',
+  freight_terminal: 'transport',
 });
 
 /** A kind id's family, or undefined for an unknown id. */

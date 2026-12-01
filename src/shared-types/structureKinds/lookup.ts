@@ -128,11 +128,12 @@ export function isBuildableStructureKind(id: string): boolean {
  * is one too. It sits over its plate's centre and builds the connector in, so
  * it anchors the plate (`isPlateAnchor`), takes the plate's deck links (whose
  * cap exemption makes its own `maxConnections: 1` no limit there) and relays
- * power like a connector everywhere. The Ancients' gate (also `deckSlot:
+ * power like a connector everywhere. Freight dock D6: the Freight Terminal
+ * fills its plate the same way, so it is one too. The Ancients' gate (also `deckSlot:
  * 'plate'`) never joins a network, so it is NOT a connector.
  */
 export function isConnectorKind(kind: string | null | undefined): boolean {
-  return kind === 'connector' || kind === 'teleporter_large';
+  return kind === 'connector' || kind === 'teleporter_large' || kind === 'freight_terminal';
 }
 
 /**

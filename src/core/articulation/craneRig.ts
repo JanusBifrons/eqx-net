@@ -9,8 +9,8 @@
  * +x along its footprint width, +y along its height), as `structureOutline`
  * uses. Angles: `a` -> `(cos a, sin a)` (same as `ik.ts`).
  */
-import { FREIGHT_DOCK, structureFootprintHalf, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
-import { structureBApron, structureBCranes } from '../../shared-types/structureKinds/outline.js';
+import { FREIGHT_DOCK, FREIGHT_TERMINAL, structureFootprintHalf, structureLocalToWorld, structureWorldToLocal, type StructureKind } from '../../shared-types/structureKinds.js';
+import { structureBApron, structureBBays, structureBCranes } from '../../shared-types/structureKinds/outline.js';
 import { box, type ClipDef, type PartDef, type RigDef } from './rig.js';
 
 // ── dock-crane (freight_dock) ────────────────────────────────────────────────
@@ -113,6 +113,44 @@ function arm(
 const APRON_ARM_LEN = 430;
 const STOW_TILT = 0.2;
 
+/** Freight dock D6: the Freight Terminal's stowed boom, about its plinth's
+ *  facing (out at the bay): swung a little past square, so the folded arm
+ *  (670 long; the seats are 520 apart) lies OUTSIDE the hub's rim in the deck
+ *  gap between its bay and the next, clear of the house, the tubs and the
+ *  next seat (a pinwheel round the hub; along or across the hub, six booms
+ *  would cross). */
+const RIM_STOW = 1.72;
+
+/** A kind's crane bays (structure shapes S8b; freight dock D6): one bay on
+ *  its apron (`structureBBays`) per apron. One apron (the dock): one bay,
+ *  one arm per crane pivot. Several (the Freight Terminal): bay i is apron i,
+ *  served by crane pivot i alone, its arm facing the bay centre, long enough
+ *  to reach the bay's far corner (`armLenFor`). Arm suffixes run across the
+ *  kind ('', '-b', '-c', …), so every part and clip id is the kind's own. */
+function craneBaysOfApron(kind: StructureKind, rigId: string): CraneBay[] {
+  const centres = structureBBays(kind.id);
+  if (centres.length <= 1) return [craneBayOfApron(kind, rigId)];
+  const pivots = structureBCranes(kind.id);
+  if (pivots.length !== centres.length) throw new Error(`crane bays ${kind.id}: ${pivots.length} cranes for ${centres.length} bays`);
+  const half = structureFootprintHalf(kind.id);
+  return centres.map((c, i) => {
+    const apron = structureBApron(kind.id, i)!;
+    const inradius = Math.abs(apron[1]!.x - c.x);
+    const p = pivots[i]!;
+    const facing = Math.atan2(c.y - p.y, c.x - p.x);
+    let far = 0;
+    for (const v of apron) far = Math.max(far, Math.hypot(v.x - p.x, v.y - p.y));
+    const len = Math.max(APRON_ARM_LEN, Math.ceil(far / 2 / 10) * 10);
+    const a = arm(i === 0 ? '' : `-${String.fromCharCode(97 + i)}`, p.x, p.y, facing, len,
+      -Math.PI, Math.PI, RIM_STOW, 0, Math.cos(facing), Math.sin(facing));
+    return {
+      kindId: kind.id, rigId, halfW: half.hw, halfH: half.hh, towerInset: half.hh - p.y,
+      pivotX: p.x, pivotY: p.y, arms: [a], apronInradius: inradius, ox: c.x, oy: c.y,
+      cx: c.x, cy: c.y, padHalfW: inradius, padHalfH: inradius / (Math.sqrt(3) / 2),
+    };
+  });
+}
+
 function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay {
   const apron = structureBApron(kind.id);
   const pivots = structureBCranes(kind.id);
@@ -144,8 +182,10 @@ function craneBayOfApron(kind: StructureKind, rigId: string): CraneBay {
 
 /** The freight dock's bay: the option-B apron with one centre arm (D1). */
 export const FREIGHT_DOCK_BAY: CraneBay = craneBayOfApron(FREIGHT_DOCK, 'dock-crane');
+/** Freight dock D6: the Freight Terminal's six bays (one arm each). */
+export const FREIGHT_TERMINAL_BAYS: readonly CraneBay[] = craneBaysOfApron(FREIGHT_TERMINAL, 'terminal-crane');
 /** Every crane bay of every kind (a kind's bays in its list order). */
-export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY];
+export const CRANE_BAYS: readonly CraneBay[] = [FREIGHT_DOCK_BAY, ...FREIGHT_TERMINAL_BAYS];
 
 const NO_BAYS: readonly CraneBay[] = Object.freeze([]);
 const BAYS_BY_KIND = new Map<string, readonly CraneBay[]>();
@@ -458,6 +498,12 @@ function armClips(a: CraneArm): ClipDef[] {
  *  rest stowed. */
 export function craneRigDef(bay: CraneBay): RigDef {
   return { id: bay.rigId, parts: craneParts(bay), clips: bay.arms.flatMap(armClips) };
+}
+
+/** Freight dock D6: one rig over all of a kind's bays (`bays` share one
+ *  `rigId`): every bay's arms, parts and clips, in bay order. */
+export function craneKindRigDef(bays: readonly CraneBay[]): RigDef {
+  return { id: bays[0]!.rigId, parts: bays.flatMap(craneParts), clips: bays.flatMap((b) => b.arms.flatMap(armClips)) };
 }
 
 /**

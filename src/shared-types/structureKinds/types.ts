@@ -66,6 +66,8 @@ export const StructureKindIdSchema = z.enum([
   'territory_lock',
   // Base platforms (slice 20) — flat deck tiles — APPEND ONLY.
   'road',
+  // Freight dock D6 — the Freight Terminal — APPEND ONLY.
+  'freight_terminal',
 ]);
 export type StructureKindId = z.infer<typeof StructureKindIdSchema>;
 

@@ -20,7 +20,7 @@ import { DECK_HEX_SIZE } from '../../../core/hex/plates.js';
 import { getStructureKind, isFlatDeckKind, isStructureKindId } from '../../../shared-types/structureKinds/lookup.js';
 import { isAlienGateKind, isPadChamberKind } from '../../../shared-types/teleport.js';
 import { structureFamilyOf, type StructureFamilyId } from './structureFamilies.js';
-import { STRUCTURE_B_SHAPES_LIVE, structureBApron } from '../../../shared-types/structureKinds/outline.js';
+import { STRUCTURE_B_SHAPES_LIVE, structureBApron, structureBBays } from '../../../shared-types/structureKinds/outline.js';
 
 /** `?zones=on|off` (base platforms slice 33); default on (spike). */
 export function readZonesFlag(search: string): boolean {
@@ -157,20 +157,39 @@ export const APRON_BAND_DARK = 0x1b1e25;
 export const APRON_STRIPE = 48;
 export const APRON_RIM = 10;
 
-/** A LIVE option-B kind's apron hex in the Pixi frame (y down), or null. */
+/** A LIVE option-B kind's (first) apron hex in the Pixi frame (y down), or null. */
 export function apronPx(kindId: string): readonly (readonly [number, number])[] | null {
-  if (!isStructureKindId(kindId) || !STRUCTURE_B_SHAPES_LIVE.has(kindId)) return null;
-  const a = structureBApron(kindId);
-  return a === null ? null : a.map((p) => [p.x, -p.y] as const);
+  return apronsPx(kindId)[0] ?? null;
+}
+
+/** Freight dock D6: every apron hex of a LIVE option-B kind in the Pixi
+ *  frame (y down), in bay order (the Freight Terminal's six); none without. */
+export function apronsPx(kindId: string): readonly (readonly (readonly [number, number])[])[] {
+  if (!isStructureKindId(kindId) || !STRUCTURE_B_SHAPES_LIVE.has(kindId)) return [];
+  return structureBBays(kindId).flatMap((_, i) => {
+    const a = structureBApron(kindId, i);
+    return a === null ? [] : [a.map((p) => [p.x, -p.y] as const)];
+  });
 }
 
 function drawApron(ctx: GraphicsContext, kindId: string): void {
-  const apron = apronPx(kindId);
-  if (!apron) return;
+  for (const apron of apronsPx(kindId)) drawApronHex(ctx, apron);
+}
+
+/** One apron hex (Pixi frame): pad, wash, striped band, rim, all measured
+ *  from the hex's own centre. */
+function drawApronHex(ctx: GraphicsContext, abs: readonly (readonly [number, number])[]): void {
+  const n0 = abs.length;
+  let cx = 0, cy = 0;
+  for (const [x, y] of abs) { cx += x / n0; cy += y / n0; }
+  // Centre-relative vertices, drawn translated back onto (cx, cy).
+  const apron = abs.map(([x, y]) => [x - cx, y - cy] as const);
+  ctx.save();
+  ctx.translate(cx, cy);
   const flat = apron.flatMap(([x, y]) => [x, y]);
   ctx.poly(flat, true).fill({ color: APRON_FILL, alpha: APRON_FILL_ALPHA });
   ctx.poly(flat, true).fill({ color: APRON_AMBER, alpha: APRON_TINT_ALPHA });
-  // The apron is a regular hex on the kind's centre (structureBApron).
+  // The apron is a regular hex on its bay's centre (structureBApron).
   const n = apron.length;
   const R = Math.hypot(apron[0]![0], apron[0]![1]);
   const rin = R * Math.cos(Math.PI / n);
@@ -201,6 +220,7 @@ function drawApron(ctx: GraphicsContext, kindId: string): void {
   const ko = (rin + APRON_RIM / 2) / rin; // rim centre line, just outside the border
   ctx.poly(apron.flatMap(([x, y]) => [x * ko, y * ko]), true)
     .stroke({ color: APRON_AMBER, alpha: 1, width: APRON_RIM, join: 'miter' });
+  ctx.restore();
 }
 
 /** Built marking contexts, keyed by kind id (build time only). */

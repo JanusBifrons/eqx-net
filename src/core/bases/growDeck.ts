@@ -97,8 +97,12 @@ export function deckHexesPerPlate(opts: GrowBaseOptions): number {
  *  so the hexes a plate leaves empty are spread round it. */
 const RING_ORDER = [0, 2, 4, 1, 3, 5] as const;
 /** Anchors whose solid parts fill their whole plate (the Capital's ring
- *  fortress, the Large Teleporter's plate chamber): no building or road takes any of the plate's seven hexes. */
-const PLATE_FILLING_ANCHORS: ReadonlySet<string> = new Set(['capital', 'teleporter_large']);
+ *  fortress, the Large Teleporter's plate chamber, the Freight Terminal's hub
+ *  and six bays): no building or road takes any of the plate's seven hexes. */
+const PLATE_FILLING_ANCHORS: ReadonlySet<string> = new Set(['capital', 'teleporter_large', 'freight_terminal']);
+/** Buildings that lay a plate of their own (`layAnchorPlate`): the Large
+ *  Teleporter (teleporter roles R4), the Freight Terminal (freight dock D6). */
+export const PLATE_BUILDINGS: ReadonlySet<string> = new Set(['teleporter_large', 'freight_terminal']);
 
 const snap: DeckSnap = { x: 0, y: 0, q: 0, r: 0, rhombus: -1, rot: -1, slot: 'hex' };
 const pt: HexPoint = { x: 0, y: 0 };
@@ -200,8 +204,7 @@ export class DeckLayout {
     return false;
   }
 
-  /** A plate-anchor building (`w`, the Large Teleporter: teleporter roles
-   *  R4) laying a fresh plate of its own: the nearest unlaid plate in
+  /** A plate-anchor building (`w`, `PLATE_BUILDINGS`) laying a fresh plate of its own: the nearest unlaid plate in
    *  `PLATE_ORDER` that borders the deck and takes it, turned so its doorway
    *  axis points away from the origin where it can. Does not advance the
    *  connectors' `layNext` cursor (a plate it is refused stays open to them). */
@@ -374,9 +377,10 @@ function layDeckOnce(wants: readonly Want[], hexesPerPlate: number, guns: readon
     // plate never will, so it is left out rather than laying plate after plate.
     if (L.place(w, 0) < 0 && L.layNext()) L.place(w, L.laid.length - 1);
   }
-  // Plate buildings (a transit hub's Large Teleporter, teleporter roles R4)
-  // lay a plate of their own at the deck's edge, inside any fence.
-  for (const w of wants) if (w.kind === 'teleporter_large') L.layAnchorPlate(w);
+  // Plate buildings (a transit hub's Large Teleporter, teleporter roles R4;
+  // a Freight Terminal, freight dock D6) lay a plate of their own at the
+  // deck's edge, inside any fence.
+  for (const w of wants) if (PLATE_BUILDINGS.has(w.kind)) L.layAnchorPlate(w);
   if (guns === null) return pass(null);
   // The plates the reserved roads run over (the earlier layout laid them).
   L.layPlatesUnder(reserved);

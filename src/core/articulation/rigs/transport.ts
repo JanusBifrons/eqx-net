@@ -6,7 +6,7 @@
  * client/render/pixi/structureFamilies.ts (core never imports it).
  */
 import type { PartDef, RigDef } from '../rig.js';
-import { FREIGHT_DOCK_BAY, craneRigDef } from '../craneRig.js';
+import { FREIGHT_DOCK_BAY, FREIGHT_TERMINAL_BAYS, craneKindRigDef, craneRigDef } from '../craneRig.js';
 import type { RigKindMap } from './rigFamily.js';
 import { doorClip, leaf, slideLeaf } from './fences.js';
 import {
@@ -17,6 +17,8 @@ import { ASTROLABE_FX_PARTS, ASTROLABE_RINGS } from '../../galaxy/alienGateAstro
 
 /** The freight dock's crane (bay geometry and arm: `craneRig.ts`). */
 export const DOCK_CRANE_DEF: RigDef = craneRigDef(FREIGHT_DOCK_BAY);
+/** Freight dock D6: the Freight Terminal's six arms, one per bay. */
+export const TERMINAL_CRANE_DEF: RigDef = craneKindRigDef(FREIGHT_TERMINAL_BAYS);
 
 // ── tp-doors (teleporter chamber blast doors) ────────────────────────────────
 //
@@ -109,11 +111,11 @@ export const ALIEN_GATE_ASTROLABE_DEF: RigDef = {
 };
 
 /** This family's rig defs. */
-export const rigs: readonly RigDef[] = [DOCK_CRANE_DEF, TP_DOORS_DEF, TP_DOORS_LARGE_DEF, ALIEN_GATE_ASTROLABE_DEF];
+export const rigs: readonly RigDef[] = [DOCK_CRANE_DEF, TERMINAL_CRANE_DEF, TP_DOORS_DEF, TP_DOORS_LARGE_DEF, ALIEN_GATE_ASTROLABE_DEF];
 
 /** Structure kind id -> rig id, for this family's kinds. The Ancients' gate
  *  has no doors (it keeps its posts and iris); its rig is the Astrolabe rings. */
 export const rigOfKind: RigKindMap = {
-  freight_dock: 'dock-crane', teleporter: 'tp-doors', pocket_pad: 'tp-doors', teleporter_large: 'tp-doors-large',
+  freight_dock: 'dock-crane', freight_terminal: 'terminal-crane', teleporter: 'tp-doors', pocket_pad: 'tp-doors', teleporter_large: 'tp-doors-large',
   alien_gate: 'alien-astrolabe',
 };

@@ -8,7 +8,7 @@ import { twoBoneIkSolve } from './ikAdapter.js';
 import {
   DOCK_BAY_CX, DOCK_BAY_CY, DOCK_BAY_HALF_H, DOCK_BAY_HALF_W, DOCK_CRANE_BOOM, DOCK_CRANE_JIB, DOCK_CRANE_REACH_TICKS,
   DOCK_BAY_INSET, DOCK_DEPOSIT_RANGE, DOCK_STILL_SPEED, DOCK_UNLOAD_HOLD_LOAD_TICKS, DOCK_UNLOAD_HOLD_MIN_TICKS, DOOR_TURRET_LEAF_TRAVEL, DOOR_TURRET_LIFT, DOOR_TURRET_MOUNT, FREIGHT_DOCK_HALF_H, FREIGHT_DOCK_HALF_W,
-  CRANE_BAYS, FREIGHT_DOCK_BAY, RIG_DEFS, SANDBOX_DOOR_TURRET_DEF, craneArmNearest, craneArmOfClip, craneBayFor, craneBayWorldCentre, dockUnloadHoldTicks, inCraneBay, inDockBay, isStillForDock, onCraneBayArea, onStructureCraneBay, rigById, rigForStructureKind,
+  CRANE_BAYS, FREIGHT_DOCK_BAY, FREIGHT_TERMINAL_BAYS, RIG_DEFS, SANDBOX_DOOR_TURRET_DEF, craneArmNearest, craneArmOfClip, craneBayFor, craneBayWorldCentre, dockUnloadHoldTicks, inCraneBay, inDockBay, isStillForDock, onCraneBayArea, onStructureCraneBay, rigById, rigForStructureKind,
 } from './rigCatalogue.js';
 
 /** Freight dock D1: points this close to the centre arm's pivot are on the
@@ -411,22 +411,31 @@ describe('rigDeployed + idle pose (structure-restyle 2h)', () => {
   });
 });
 describe('crane bays per kind (structure-restyle 3i)', () => {
-  it('only freight_dock carries a crane bay and its crane rig (structure-shapes S9: not the Capital)', () => {
+  it('only the freight docks carry crane bays and their crane rigs (structure-shapes S9: not the Capital)', () => {
     expect(craneBayFor('freight_dock')).toBe(FREIGHT_DOCK_BAY);
-    expect(CRANE_BAYS).toEqual([FREIGHT_DOCK_BAY]);
+    expect(CRANE_BAYS).toEqual([FREIGHT_DOCK_BAY, ...FREIGHT_TERMINAL_BAYS]);
+    expect(FREIGHT_TERMINAL_BAYS).toHaveLength(6);
     for (const id of ['capital', 'cargo_bay', 'turret', 'toString', '']) expect(craneBayFor(id)).toBeNull();
     expect(rigForStructureKind('capital'), 'the Capital has no crane rig').toBeNull();
     for (const bay of CRANE_BAYS) {
       expect(rigForStructureKind(bay.kindId)!.id).toBe(bay.rigId);
-      expect(rigById(bay.rigId)!.clips.map((c) => c.id)).toEqual(['arm-reach', 'arm-hold', 'arm-retract']);
+      const clips = rigById(bay.rigId)!.clips.map((c) => c.id);
+      for (const a of bay.arms) expect(clips).toEqual(expect.arrayContaining([a.reachClip, a.holdClip, a.retractClip]));
     }
+    expect(rigById(FREIGHT_DOCK_BAY.rigId)!.clips.map((c) => c.id)).toEqual(['arm-reach', 'arm-hold', 'arm-retract']);
+    // Freight dock D6: the terminal's crane is six arms, three clips each.
+    expect(rigById('terminal-crane')!.clips).toHaveLength(18);
   });
 
-  it('each bay IS the option-B apron of its kind (no keepClear pad), the pivots on the crane bases', () => {
+  it('each bay IS an option-B apron of its kind (no keepClear pad), the pivots on the crane bases', () => {
+    const seen = new Map<string, number>();
     for (const bay of CRANE_BAYS) {
       const k = getStructureKind(bay.kindId as 'freight_dock');
       expect(k.keepClear).toBeUndefined();
-      expect(bay.apronInradius).toBeCloseTo(Math.abs(structureBApron(bay.kindId)![1]!.x), 9);
+      // Freight dock D6: a kind's i-th bay is its i-th apron (the terminal's six).
+      const i = seen.get(bay.kindId) ?? 0;
+      seen.set(bay.kindId, i + 1);
+      expect(bay.apronInradius).toBeCloseTo(Math.abs(structureBApron(bay.kindId, i)![1]!.x - bay.ox), 9);
       const half = structureFootprintHalf(bay.kindId);
       expect([bay.halfW, bay.halfH]).toEqual([half.hw, half.hh]);
       for (const a of bay.arms) {
