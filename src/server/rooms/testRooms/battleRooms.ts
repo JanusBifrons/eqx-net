@@ -159,7 +159,7 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
   // battleships already inside railgun reach (~38.7 km) of a cruiser and
   // destroyer line, 20 km off, so the first slugs fly at once and the wrecks
   // sit in front of the next ones.
-  'battle-railguns-close': battleOpts('battle-railguns-close', 20_000,
+  'battle-railguns-close': battleOpts('battle-railguns-close', 9_000, // sound spike: 9 km keeps the enemy line in the viewer's interest window
     [cap('battleship-rail'), cap('battleship-rail')],
     // Sound spike only: two NPC rail battleships in the enemy line (a fleet
     // hull's railgun fires through PlayerFireResolver, which has no charge).
