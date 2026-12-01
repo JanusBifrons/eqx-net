@@ -101,7 +101,14 @@ describe('TargetPick — enemy bases on sight (capital fixes S6)', () => {
  * Sizes come from the kinds (#18).
  */
 describe('TargetPick — sight by hull edge (plan ordnance sight)', () => {
-  const FRIGATE = getShipKind('missile-frigate');
+  // A HEAT-SEEKER frigate (its racks swapped back from the cruise missiles it
+  // carries since plan ordnance cruise 4): the heat-seeker's local sensor band
+  // is what these cases test; a cruise boat's sight is sector-wide.
+  const BUILT = getShipKind('missile-frigate');
+  const FRIGATE: ShipKind = {
+    ...BUILT,
+    mounts: (BUILT.mounts ?? []).map((m) => (m.weaponId === 'cruise-missile' ? { ...m, weaponId: 'heat-seeker' } : m)),
+  };
   const BS = getShipKind('battleship');
   const R = shipAimRadius('battleship', false);
 

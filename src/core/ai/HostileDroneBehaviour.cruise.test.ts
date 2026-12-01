@@ -13,10 +13,12 @@ import { getWeapon, weaponAutoFireRange } from '../combat/WeaponCatalogue.js';
 import { stepKinematic } from './pilotTestKit.js';
 import type { AiEntity, AiSwarmView, AiWorldView, IAiNeighbourQuery } from '../contracts/IAiBehaviour.js';
 
-const HEAT = getShipKind('missile-frigate');
-const CRUISE: ShipKind = {
-  ...HEAT,
-  mounts: (HEAT.mounts ?? []).map((m) => (m.weaponId === 'heat-seeker' ? { ...m, weaponId: 'cruise-missile' } : m)),
+/** The missile frigate as built: cruise-missile racks (plan ordnance cruise 4). */
+const CRUISE = getShipKind('missile-frigate');
+/** The heat-seeker baseline: the same hull with its racks swapped back. */
+const HEAT: ShipKind = {
+  ...CRUISE,
+  mounts: (CRUISE.mounts ?? []).map((m) => (m.weaponId === 'cruise-missile' ? { ...m, weaponId: 'heat-seeker' } : m)),
 };
 
 function ship(id: string, x: number, y: number, allegiance = 'robots', kindId: string | null = null): AiSwarmView {

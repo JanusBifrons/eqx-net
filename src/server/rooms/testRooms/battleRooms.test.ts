@@ -28,7 +28,7 @@ import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
 import { shipLockRange, mountWeaponReach } from '../../../core/combat/mountReach.js';
-import { getWeapon } from '../../../core/combat/WeaponCatalogue.js';
+import { getWeapon, type WeaponId } from '../../../core/combat/WeaponCatalogue.js';
 import { SECTOR_PLAYABLE_HALF_EXTENT } from '../../../shared-types/sectorBounds.js';
 
 interface Body { kind: ShipKindId; x: number; y: number; spread: number }
@@ -45,11 +45,18 @@ function sides(key: (typeof BATTLE_SECTOR_KEYS)[number]): { own: Body[]; enemy: 
   return { own, enemy };
 }
 
+/** A weapon that reaches the whole sector (the cruise missile): it fires on
+ *  any lock from the first tick by design, so "starts apart" is about guns. */
+const sectorWide = (id: WeaponId): boolean => { const w = getWeapon(id); return w.mode === 'missile' && w.unlimitedReach === true; };
+/** A kind's longest reach, leaving out sector-wide weapons. */
+const gunReach = (k: ShipKindId): number =>
+  Math.max(0, ...getShipKind(k).mounts.filter((m) => !sectorWide(m.weaponId)).map((m) => mountWeaponReach(m)));
+
 /** Closest a shooter group can be to a target's hull at t = 0, and how long
- *  until the shooter's lock reach touches it at both sides' top speeds. */
+ *  until the shooter's gun reach touches it at both sides' top speeds. */
 function gap(a: Body, b: Body): { clear: number; contactS: number } {
   const centre = Math.hypot(a.x - b.x, a.y - b.y);
-  const clear = centre - a.spread - b.spread - getShipKind(b.kind).radius - shipLockRange(getShipKind(a.kind));
+  const clear = centre - a.spread - b.spread - getShipKind(b.kind).radius - gunReach(a.kind);
   return { clear, contactS: clear / (getShipKind(a.kind).maxSpeed + getShipKind(b.kind).maxSpeed) };
 }
 
@@ -107,10 +114,9 @@ describe('battle rooms', () => {
     });
   }
 
-  describe('missile storm (plan ordnance 1d)', () => {
-    /** Heat-seeker reach of a kind (0 = no launcher). */
-    const seekerReach = (k: ShipKindId): number =>
-      Math.max(0, ...getShipKind(k).mounts.filter((m) => m.weaponId === 'heat-seeker').map((m) => mountWeaponReach(m)));
+  describe('missile storm (plan ordnance 1d, cruise 4)', () => {
+    /** Cruise-missile racks on a kind. */
+    const cruiseRacks = (k: ShipKindId): number => getShipKind(k).mounts.filter((m) => m.weaponId === 'cruise-missile').length;
     /** Ships per kind on each side, the pilot's hull included. */
     function roster(key: (typeof BATTLE_SECTOR_KEYS)[number]): { own: Record<string, number>; enemy: Record<string, number> } {
       const own: Record<string, number> = { [BATTLE_PILOT_KIND[key]]: 1 };
@@ -122,17 +128,19 @@ describe('battle rooms', () => {
       return { own, enemy };
     }
 
-    it('start A: you in a battleship + 2 destroyers vs 6 missile frigates and 4 hexagon robots', () => {
+    it('the missile frigate carries two cruise-missile racks (no heat-seekers)', () => {
+      expect(cruiseRacks('missile-frigate')).toBe(2);
+      expect(getShipKind('missile-frigate').mounts.some((m) => m.weaponId === 'heat-seeker')).toBe(false);
+    });
+
+    it('start A: you in a battleship + 2 destroyers vs 6 missile frigates, no robots', () => {
       expect(BATTLE_PILOT_KIND['battle-missile-storm']).toBe('battleship');
       const r = roster('battle-missile-storm');
       expect(r.own).toEqual({ battleship: 1, destroyer: 2 });
-      expect(r.enemy).toEqual({ 'missile-frigate': 6, 'robot-hexagon': 4 });
-      // Every hostile ship carries heat-seekers: 10 launchers, none on your side.
-      let launchers = 0;
-      for (const [k, n] of Object.entries(r.enemy)) { expect(seekerReach(k as ShipKindId), k).toBeGreaterThan(0); launchers += n; }
-      expect(launchers).toBeGreaterThanOrEqual(6);
-      expect(launchers).toBeLessThanOrEqual(10);
-      for (const k of Object.keys(r.own)) expect(seekerReach(k as ShipKindId), k).toBe(0);
+      expect(r.enemy).toEqual({ 'missile-frigate': 6 });
+      expect(Object.keys(r.enemy).some((k) => k.startsWith('robot-'))).toBe(false);
+      for (const k of Object.keys(r.enemy)) expect(cruiseRacks(k as ShipKindId), k).toBeGreaterThan(0);
+      for (const k of Object.keys(r.own)) expect(cruiseRacks(k as ShipKindId), k).toBe(0);
     });
 
     it('start B: you in a missile frigate + 7 more vs a battleship and a destroyer', () => {
@@ -140,37 +148,32 @@ describe('battle rooms', () => {
       const r = roster('battle-missile-storm-swarm');
       expect(r.own).toEqual({ 'missile-frigate': 8 });
       expect(r.enemy).toEqual({ battleship: 1, destroyer: 1 });
+      for (const k of Object.keys(r.own)) expect(cruiseRacks(k as ShipKindId), k).toBeGreaterThan(0);
     });
 
-    // The robots (one side) and the drone frigates (another) fight each other
-    // on sight: in A they start on opposite sides of your battleship.
-    it('start A: the robot flank and the frigates start on opposite sides of you', () => {
-      const o = BATTLE_ROOMS['battle-missile-storm'];
-      const steps = SceneScriptSchema.parse(o.sceneScript);
-      const xOf = (kind: string): number => steps.find((s) => s.action === 'spawn' && s.kind === kind)!.x as number;
-      expect(xOf('robot-hexagon')).toBeLessThan(o.defaultSpawnX!);
-      expect(xOf('missile-frigate')).toBeGreaterThan(o.defaultSpawnX!);
+    it('point defence needs 3 hits per cruise missile; no room overrides it', () => {
+      expect(getWeapon('cruise-missile').interceptHp).toBe(3);
+      for (const key of BATTLE_MISSILE_STARTS) expect(JSON.stringify(BATTLE_ROOMS[key])).not.toContain('interceptHp');
     });
 
     for (const key of BATTLE_MISSILE_STARTS) {
-      it(`${key}: every launcher starts outside missile reach; the first salvo lands within 15 s`, () => {
+      it(`${key}: every frigate starts past the battleship's longest gun, ~43-50 km off, inside the sector`, () => {
         const { own, enemy } = sides(key);
-        const seeker = getWeapon('heat-seeker');
-        const speed = 'speed' in seeker ? seeker.speed : 0;
-        let first = Infinity;
-        for (const [shooters, targets] of [[own, enemy], [enemy, own]] as const) {
-          for (const a of shooters) {
-            const reach = seekerReach(a.kind);
-            if (reach === 0) continue;
-            for (const b of targets) {
-              const clear = Math.hypot(a.x - b.x, a.y - b.y) - a.spread - b.spread - getShipKind(b.kind).radius - reach;
-              expect(clear, `${a.kind} already has ${b.kind} in missile reach`).toBeGreaterThan(0);
-              first = Math.min(first, clear / (getShipKind(a.kind).maxSpeed + getShipKind(b.kind).maxSpeed) + reach / speed);
-            }
-          }
+        const all = [...own, ...enemy];
+        const ships = all.filter((b) => b.kind === 'battleship');
+        const frigates = all.filter((b) => b.kind === 'missile-frigate');
+        expect(ships).toHaveLength(1);
+        expect(frigates.length).toBeGreaterThan(0);
+        const bs = ships[0]!;
+        // Its guns sit out to its hull edge: measure from the hull edge, not the mount.
+        const reach = shipLockRange(getShipKind('battleship'));
+        for (const f of frigates) {
+          const centre = Math.hypot(f.x - bs.x, f.y - bs.y);
+          expect(centre - f.spread - getShipKind('battleship').radius - reach, `frigate at ${f.x},${f.y} starts in gun reach`).toBeGreaterThan(0);
+          expect(centre - f.spread).toBeGreaterThan(43_000);
+          expect(centre + f.spread).toBeLessThan(55_000);
         }
-        expect(first).toBeLessThan(15);
-        for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
+        for (const b of all) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
       });
     }
   });
