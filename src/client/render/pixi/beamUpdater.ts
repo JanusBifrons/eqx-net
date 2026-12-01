@@ -23,6 +23,7 @@ import type { FxBeams } from '../art/fx/FxWeapons.js';
 import type { FxFences, FxShields, ShieldPoseFn } from '../art/fx/FxShields.js';
 import { applyMountOffset } from './spriteBuilders.js';
 import { mainThreadNowMs } from '../mainThreadNow.js';
+import { fogHidesId } from '../../sensors/sensorFogView.js';
 
 /** Tractor beams (salvage PR 11b, `tractorBeams.ts`): fill the pooled views
  *  and hand them to the tractor pool. Returns how many views are live. */
@@ -159,6 +160,9 @@ export function updateBeams(mirror: RenderMirror, ctx: BeamCtx): void {
     let miningIdx = 0;
 
     for (const [shooterId, perShooter] of mirror.remoteLasers) {
+      // Sensors S2: a beam is drawn from its shooter's live barrel, so a
+      // hidden or ghost shooter's beams would show where it is: none drawn.
+      if (fogHidesId(mirror, shooterId)) continue;
       // Player shooters track their live ship pose; the beam sweeps with the
       // ship's rotation between fire events. AI shooters track their
       // mirror.swarm pose for the same reason — drones move every tick, so
