@@ -20,7 +20,9 @@ export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'char
   // Point defence (plan ordnance 1b): shoots missiles in flight, nothing else.
   | 'pdc'
   // Cruise missile (plan ordnance cruise 1): boosts, then coasts; no range limit.
-  | 'cruise-missile';
+  | 'cruise-missile'
+  // Torpedo (plan ordnance 3b): slow, fat, turns slowly; fighters dodge it, capitals can't.
+  | 'torpedo';
 
 interface WeaponDefBase {
   id: WeaponId;
@@ -435,6 +437,36 @@ const CRUISE_MISSILE_DEF: MissileWeaponDef = {
 };
 
 /**
+ * Torpedo (plan ordnance 3b, owner-approved: "lock on + slow turn"): a slow,
+ * fat capital-killer. 300 u/s is about half a fighter's top speed (530-670)
+ * but nearly twice a capital's (~165), and 0.25 rad/s is a 1.2 km turn
+ * circle: a fighter sidesteps or outruns it, a capital cannot. Five PDC rounds
+ * (1 damage each) shoot one down. 4000 damage is in the railgun's league
+ * (7500): two or three hits break a battleship (11.3k hull). ABSOLUTE like
+ * the cruise missile. Reach = 300 x 2400 / 60 x 0.5 = 6 km, the bomber's
+ * release distance (plan 3c).
+ */
+const TORPEDO_DEF: MissileWeaponDef = {
+  id: 'torpedo',
+  displayName: 'Torpedo',
+  mode: 'missile',
+  damage: 4000,
+  cooldownTicks: 600, // 10 s per tube
+  energyCost: 120,
+  speed: 300,
+  radius: 10,
+  lifetimeTicks: 2400, // 40 s, 12 km of run
+  turnRate: 0.25,
+  splashRadius: 120,
+  splashFalloffMin: 20,
+  splashImpulse: 80,
+  directImpulseBonus: 60,
+  splashExcludeOwner: true,
+  proximityFuseRadius: 0,
+  interceptHp: 5,
+};
+
+/**
  * Living World P3 — the robot NEXUS's weapon: a slow, fat, hard-hitting orb.
  * Easy to see coming and dodge (speed 700, radius 10) but punishing to tank
  * (45 per hit). NPC-only — not in the player mount/fire schemas. Range ≈
@@ -507,9 +539,10 @@ export const WEAPONS: ReadonlyMap<WeaponId, WeaponDef> = new Map<WeaponId, Weapo
   ['pdc', PDC_DEF],
   // Absolute reach (no ship-scale factor); splash follows the profile like the heat-seeker's.
   ['cruise-missile', scaleWeaponDef(CRUISE_MISSILE_DEF, 1, COMBAT.splash)],
+  ['torpedo', scaleWeaponDef(TORPEDO_DEF, 1, COMBAT.splash)],
 ]);
 
-export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc', 'cruise-missile'] as const;
+export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc', 'cruise-missile', 'torpedo'] as const;
 
 export const DEFAULT_WEAPON: WeaponId = 'hitscan';
 
