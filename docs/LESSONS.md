@@ -3550,3 +3550,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** in the torpedo-run room, torpedoes struck the battleship's hull and its hull bar never moved.
 - **Cause:** the struck target took splash falloff by its CENTRE distance; a big hull is hit hundreds of units from its centre, outside `splashRadius`, so it was skipped (0 damage).
 - **Rule:** a direct hit is measured where it lands. Distance falloff applies to bystanders only; the struck entity takes full damage (`MissileSimulation.detonate` / `applySplash`).
+
+## 2026-12-01 — A function on the render mirror froze desktop on the warp screen
+- **Symptom:** e2e on desktop never left the warp screen; the sensors S1b PR timed out in `waitForInPlay` and lock-to-fire specs.
+- **Cause:** `SensorContactTable` kept its clock as a constructor-parameter field; the whole `RenderMirror` is structured-cloned to the desktop worker renderer each frame, and a function field throws `DataCloneError`.
+- **Rule:** anything hung on the mirror holds plain data only; keep callbacks off the instance (module `WeakMap`), and give the class a `structuredClone` test.

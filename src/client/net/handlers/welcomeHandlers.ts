@@ -88,6 +88,9 @@ export function registerWelcomeHandlers(room: Room, hctx: WelcomeHandlerCtx): vo
     ctx.mirror.capitalWrecks = msg.capitalWrecks === true;
     // Sub-cap wrecks on: a dying sub-cap's hull is held until its pieces draw.
     ctx.mirror.subcapWrecks = msg.subcapWrecks === true;
+    // Sensors S1b: the room's switch; the old room's picture is void.
+    ctx.mirror.sensors = msg.sensors === true;
+    ctx.mirror.sensorContacts?.reset();
     // Cut field on: cut the same rocks as the server from its seed (#16).
     ctx.cutField.setSeed(msg.cutField?.seed ?? null, msg.cutField?.consumed, msg.cutField?.moved, msg.cutField?.clearings);
     // A broken field rock's wreck rebuilds from the same field options, in
