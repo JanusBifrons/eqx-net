@@ -143,6 +143,9 @@ export interface PlayerFireResolverDeps {
   ) => boolean;
   /** Tractor fire: renew `mount`'s lease on its group lock (as the AI's). */
   fireTractor?: (playerId: string, mount: WeaponMount) => void;
+  /** Body id of the target `mountId`'s group has LOCKED (null = none): a
+   *  missile the mount launches homes on it (lock-to-fire #19). */
+  missileLockTarget?: (playerId: string, mountId: string) => string | null;
   /** Lag-comp pose ring. */
   snapshotRing: SnapshotRingReader;
   /** Per-tick cached player poses (fallback when ring misses). */
@@ -195,6 +198,9 @@ export interface PlayerFireResolverDeps {
     spawnX: number, spawnY: number,
     dirX: number, dirY: number,
     def: MissileWeaponDef,
+    /** The firing group's locked target (body id); the missile homes on it.
+     *  null / absent ⇒ the nearest-hostile pick (MissileSimulation.spawn). */
+    lockTargetId?: string | null,
   ) => number | null;
   /** Damage sink — invoked on a confirmed hit. (dirX, dirY) is the beam's
    *  direction: a capital wreck piece it hits is knocked along it. `weaponId`
@@ -749,7 +755,8 @@ export class PlayerFireResolver implements WeaponFireSink {
    *  must-fix #1). A shallow clone keeps the catalogue record immutable. */
   spawnMissile(ctx: WeaponFireContext, def: MissileWeaponDef): void {
     const scaled = this._damageMul === 1 ? def : { ...def, damage: def.damage * this._damageMul };
-    this.deps.spawnServerMissile(this._shooterId, ctx.fromX, ctx.fromY, ctx.dirX, ctx.dirY, scaled);
+    const lock = this.deps.missileLockTarget?.(this._shooterId, ctx.mountId) ?? null;
+    this.deps.spawnServerMissile(this._shooterId, ctx.fromX, ctx.fromY, ctx.dirX, ctx.dirY, scaled, lock);
   }
 
   /** Tractor: renew the mount's lease (no ray, no damage, no hit). */
