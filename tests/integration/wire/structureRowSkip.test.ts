@@ -10,6 +10,7 @@ import { Decoder, Encoder } from '@colyseus/schema';
 import type { RenderMirror, SwarmRenderState } from '../../../src/core/contracts/IRenderer.js';
 import { SectorState, StructureState } from '../../../src/server/rooms/schema/SectorState.js';
 import { STRUCTURE_FLAG_BUILT, STRUCTURE_FLAG_POWERED } from '../../../src/shared-types/structureStateWire.js';
+import { writeRigArmsRow } from '../../../src/server/structures/structureRigClip.js';
 
 const decodes = vi.hoisted(() => ({ n: 0 }));
 vi.mock('../../../src/client/net/structureStateDecode.js', async (importOriginal) => {
@@ -90,6 +91,22 @@ describe('StructureRowSync — unchanged rows skip the decode', () => {
     apply();
     expect(decodes.n).toBe(1);
     expect(mirror.structures!.get(7)!.connTo).toEqual([8, 20]);
+  });
+
+  it('freight dock D5: a changed rigArms list (child array) re-decodes its row', () => {
+    const { server, mirror, apply } = setup();
+    (mirror.swarm as Map<number, SwarmRenderState>).set(9, { kind: 2, shipKind: 'freight_dock' } as SwarmRenderState);
+    apply();
+    decodes.n = 0;
+    const st = server.structures.get('9')!;
+    writeRigArmsRow([{ clipId: 'arm-reach', startTick: 50 }], 'freight_dock', st);
+    apply();
+    expect(decodes.n).toBe(1);
+    expect(mirror.structures!.get(9)!.rigArms?.[0]?.clipId).toBe('arm-reach');
+    writeRigArmsRow([null], 'freight_dock', st);
+    apply();
+    expect(decodes.n).toBe(2);
+    expect(mirror.structures!.get(9)!.rigArms).toEqual([undefined]);
   });
 
   it('a new owner name re-decodes every row (ownerName comes from the owner table)', () => {

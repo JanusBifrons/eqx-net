@@ -152,6 +152,10 @@ export interface StructureRenderState {
      *  scrubbed from the door segment (`doorClipTime`); absent = a plain clip. */
     from?: number; rate?: number;
   };
+  /** Freight dock D5 — the extra crane arms' clips: entry k is movement slot
+   *  k + 1 (`rigArms` on the row), undefined = that arm rests. Decoded in
+   *  place; never shorter than it was (a slot that went away reads undefined). */
+  rigArms?: (StructureRenderState['rigClip'])[];
   /** Build count (job 2E): outputs left before it stops (0 = done);
    *  undefined ⇒ repeats forever. */
   prodCount?: number;

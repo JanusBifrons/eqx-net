@@ -257,7 +257,7 @@ export class StructuresSliceSync {
       writeStorageFillRow(rec, st); // storage fill gauge, on step change only
       writeGaugeRow(rec, st, stunMs); // S10 ammo / fuel / stun gauges
       // restyle 2e (late-join safe, #16); door kinds' rig fields are the door row's.
-      if (rec.rigClip !== undefined && !hasDoorRig(rec.kind)) writeRigClipRow(rec, st);
+      if ((rec.rigClip !== undefined || rec.rigArms !== undefined) && !hasDoorRig(rec.kind)) writeRigClipRow(rec, st);
       this.syncConnTo(rec.id, st);
       // Fast cosmetics stay on the snapshot (only structures with a target).
       if (
