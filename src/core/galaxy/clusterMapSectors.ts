@@ -7,8 +7,9 @@
  *
  * - Regions: the start cluster is the core. The other clusters split into 3
  *   contiguous groups grown over cluster adjacency (two clusters are adjacent
- *   when one neck touches both) from 3 far-apart seed clusters, one per
- *   frontier power. A neck a group grew through is that group's; any other
+ *   when one neck touches both) from the 3 gateway clusters the start
+ *   cluster's necks lead to (else 3 far-apart seed clusters), one per
+ *   frontier power, so each region meets the core across one route. A neck a group grew through is that group's; any other
  *   neck takes the region of the lowest-id non-start cluster it touches.
  * - Features: kept keys keep their old features; every other sector draws a
  *   (features, asteroid config) pair from the kept sectors' own mix with the
@@ -169,10 +170,19 @@ export function assignRegions(map: ClusterMap): Map<string, string> {
     const [bx, by] = xy.get(b)!;
     return (ax - bx) ** 2 + (ay - by) ** 2;
   };
+  // When the start cluster has one neck per frontier region (the generator's
+  // gateways), the seeds are exactly those gateway clusters, so each region
+  // reaches the core through its own neck only.
+  const gateways = [
+    ...new Set(
+      comps.filter((c) => c.touches.includes(0)).flatMap((c) => c.touches.filter((t) => t !== 0)),
+    ),
+  ].sort((a, b) => a - b);
+  const pickFrom = gateways.length === frontierIds.length ? gateways : others;
   const seeds: number[] = [];
-  while (seeds.length < frontierIds.length && seeds.length < others.length) {
+  while (seeds.length < frontierIds.length && seeds.length < pickFrom.length) {
     const seeded = new Set(seeds.map((s) => piece.get(s)!));
-    const open = others.filter((c) => !seeds.includes(c));
+    const open = pickFrom.filter((c) => !seeds.includes(c));
     const pool =
       seeded.size < pieces.length ? open.filter((c) => !seeded.has(piece.get(c)!)) : open;
     let best = pool[0]!;
@@ -324,6 +334,7 @@ export function validateGeneratedGalaxy(g: GeneratedGalaxy, startKey: string): v
     regions: REGION_POWER_IDS,
     entryKeys: g.entrySectorKeys,
     startKey,
+    oneChokepointPerRegion: true,
     label: `generated galaxy (seed ${g.map.seed})`,
   });
 }
