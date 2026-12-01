@@ -153,7 +153,7 @@ export interface MissileBroadcasterView {
     angvel: number;
     ownerId: string;
     weaponId: MissileWeaponId;
-    ticksRemaining: number;
+    ticksRemaining: number; hp: number;
     weaponDef: { lifetimeTicks: number };
   }>;
 }
@@ -363,7 +363,7 @@ type MutableProjectileEntry = {
 
 type MutableMissileEntry = {
   id: number; x: number; y: number; vx: number; vy: number; angle: number;
-  angvel: number;
+  angvel: number; hp: number;
   ownerId: string;
   weaponId: MissileWeaponId;
   lifePct: number;
@@ -643,17 +643,17 @@ export class SnapshotBroadcaster {
   private static writeMissileSlot(
     arr: MutableMissileEntry[], i: number,
     id: number, x: number, y: number, vx: number, vy: number, angle: number,
-    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number,
+    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number, hp: number,
   ): void {
     const slot = arr[i];
     if (!slot) {
-      arr[i] = { id, x, y, vx, vy, angle, angvel, ownerId, weaponId, lifePct };
+      arr[i] = { id, x, y, vx, vy, angle, angvel, ownerId, weaponId, lifePct, hp };
       return;
     }
     slot.id = id; slot.x = x; slot.y = y; slot.vx = vx; slot.vy = vy;
     slot.angle = angle; slot.angvel = angvel;
     slot.ownerId = ownerId; slot.weaponId = weaponId;
-    slot.lifePct = lifePct;
+    slot.lifePct = lifePct; slot.hp = hp;
   }
 
   private static writeDroneSlot(
@@ -1075,7 +1075,7 @@ export class SnapshotBroadcaster {
         SnapshotBroadcaster.writeMissileSlot(
           missilesScratch, missilesCount,
           m.id, m.x, m.y, m.vx, m.vy, m.angle, m.angvel,
-          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0,
+          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0, m.hp,
         );
         missilesCount++;
       }

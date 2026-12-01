@@ -51,6 +51,9 @@ export interface MissileRenderState {
   /** Remaining life as a fraction [0..1]. Renderer fades the trail near
    *  end-of-life. */
   lifePct: number;
+  /** Hit points left as last snapshotted (absent: an old server). A drop is a
+   *  point-defence hit that did not kill (`missileHitSparks.ts`). */
+  hp?: number;
   /** Set when its `missile_detonated` arrived before the drawn missile got
    *  there (off-pilot event timing, slice 3/6): it keeps flying until the
    *  missile read point reaches `detStampMs` (or `detDeadlineMs`, wall ms),
@@ -62,7 +65,7 @@ export interface MissileRenderState {
   detY?: number;
   detSplash?: number;
   /** Held detonation was a point-defence kill (`cause` `intercepted`): it
-   *  pops small instead of blasting (plan ordnance 1c). */
+   *  gets the intercept burst instead of the warhead blast (PDC redo). */
   detShot?: boolean;
 }
 

@@ -423,6 +423,11 @@ export interface SnapshotMessage {
      *  renderer fade the trail near end-of-life without round-tripping
      *  catalogue lookups. */
     lifePct: number;
+    /** Hit points left (point-defence redo). A drop between two snapshots is
+     *  a point-defence round that hit without killing: the client draws a hit
+     *  spark per point lost (`missileHitSparks.ts`). Optional for back-compat
+     *  (absent = no sparks). Parity: tests/unit/missileHitWireParity.test.ts. */
+    hp?: number;
   }>;
   /** Plan soft-leaping-truffle v2, A2 — structure grid state moved to ROOM
    *  STATE (`SectorState.structures`: join payload + delta patches); the

@@ -119,7 +119,7 @@ export interface MissileSnapshotEntry {
   angle: number;
   /** Signed angular velocity (rad/s) for the latest tick — drives client-side
    *  curve-aware interpolation (WS-C #5). */
-  angvel: number;
+  angvel: number; hp: number; // hp left (snapshot `hp`: client hit sparks)
   ownerId: string;
   weaponId: MissileWeaponId;
   /** Remaining life as a fraction [0..1]. 0 = about to expire. */
@@ -559,7 +559,7 @@ export class MissileSimulation {
         vx: m.vx,
         vy: m.vy,
         angle: m.angle,
-        angvel: m.angvel,
+        angvel: m.angvel, hp: m.hp,
         ownerId: m.ownerId,
         weaponId: m.weaponId,
         lifePct: lifePct > 0 ? lifePct : 0,
