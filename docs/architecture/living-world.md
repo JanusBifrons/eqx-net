@@ -318,7 +318,10 @@ directors find their ships where they left them.
   the hull takes up its job from where it is, as a finished Move does.
   A temporary squad's follower parks with its slot Move (`FleetCommandSubsystem.runningOrder`, the
   order its status line shows): the squad ends with the sector, so each member flies to its own slot
-  round the goal, as when the squad dissolves. Follow-up: a patrol route is not flown cold.
+  round the goal, as when the squad dissolves. A hull on fleet Patrol with no Move parks with its
+  route and waypoint (`ParkedBot.patrol`); the stand-in flies the loop at full speed, as a cold Move leg, carrying the time
+  left at each waypoint on (a long time away laps it). The rebuilt room's Patrol comes from the save and
+  resumes from the waypoint nearest the hull.
 
 Locks: `coldBotPark.test.ts`, `coldPlayerHulls.test.ts`.
 

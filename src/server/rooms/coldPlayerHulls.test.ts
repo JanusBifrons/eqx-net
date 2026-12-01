@@ -64,6 +64,7 @@ function restoreRoom() {
   const posted: unknown[] = [];
   const moves = new Map<string, { kind: 'move'; x: number; y: number; speed?: number }>();
   const issued: unknown[][] = [];
+  const orders = new Map<string, unknown>();
   const host = {
     state: () => ({ ships }),
     sabF32: () => sab,
@@ -78,6 +79,7 @@ function restoreRoom() {
     fleet: {
       exportShip: () => undefined, isAttached: () => false, restoreShip: () => undefined,
       runningOrder: (id: string) => moves.get(id) ?? null,
+      ordersOf: (id: string) => orders.get(id) ?? null,
       applyOrder: (...a: unknown[]) => { issued.push(a); return []; },
     },
     logger: { warn: () => undefined, error: () => undefined },
@@ -85,7 +87,7 @@ function restoreRoom() {
     postToWorker: (c: unknown) => { posted.push(c); },
     applyStatMulToWorker: () => undefined,
   } as unknown as SectorSnapshotRestoreHost;
-  return { restore: new SectorSnapshotRestore(host), ships, sab, playerToSlot, playerToSession, lingeringSlots, lingeringPoseCache, ownerlessShips, posted, moves, issued };
+  return { restore: new SectorSnapshotRestore(host), ships, sab, playerToSlot, playerToSession, lingeringSlots, lingeringPoseCache, ownerlessShips, posted, moves, issued, orders };
 }
 
 function setPose(sab: Float32Array, slot: number, x: number, y: number): void {
@@ -216,6 +218,29 @@ describe('lazy sectors S4b: a parked hull flies its running Move order', () => {
     hooksFor(b).hooks.unparkBots();
     expect(b.lingeringPoseCache.get('ship-off')?.x).toBeCloseTo(400 + flown, 3);
     expect(b.issued).toEqual([['p-off', ['ship-off'], { kind: 'move', x: 10_400, y: -250, speed: 0.5 }]]);
+  });
+
+  it('a hull on Patrol with no Move loops its route while parked, from the waypoint it was flying to', async () => {
+    const a = populated();
+    const L = getShipKind('interceptor').maxSpeed; // one second of flying per side
+    const route = new Float64Array([400, -250, 400 + L, -250, 400 + L, -250 + L, 400, -250 + L]);
+    a.orders.set('ship-off', { mode: 'patrol', order: null, route, routeLen: 4, routeIdx: 1 });
+    a.orders.set('ship-displaced', { mode: 'defend', order: null, route, routeLen: 4, routeIdx: 0 });
+    let now = 0;
+    const standIn = new ColdSectorRoom(KEY, { structures: [], nets: new Map() }, new HoldStore({ persistence: () => SINK }), () => now);
+    hooksFor(a).hooks.parkBots();
+    expect(parkedBot(KEY, 'ship-off')?.patrol).toEqual({ route: [...route], idx: 1 });
+    expect(parkedBot(KEY, 'ship-displaced')?.patrol).toBeUndefined();
+    await Promise.resolve();
+    now = 1500; // past waypoint 1, half way to 2
+    const p = standIn.getBotPose('ship-off')!;
+    expect(p.x).toBeCloseTo(400 + L, 3);
+    expect(p.y).toBeCloseTo(-250 + L / 2, 3);
+    now = 4250; // on round the loop: 2, 3, 0, then a quarter of the way to 1
+    standIn.retire();
+    expect(parkedBot(KEY, 'ship-off')!.carry.x).toBeCloseTo(400 + L / 4, 3);
+    expect(parkedBot(KEY, 'ship-off')!.carry.y).toBeCloseTo(-250, 3);
+    expect(parkedBot(KEY, 'ship-displaced')!.carry.x).toBe(-10);
   });
 });
 
