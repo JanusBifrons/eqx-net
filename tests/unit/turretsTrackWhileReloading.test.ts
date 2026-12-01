@@ -18,6 +18,7 @@ import { wrapPi } from '../../src/core/ai/WeaponMountController';
 import { inMountArc } from '../../src/core/combat/mountFireControl';
 import { SAB_TOTAL_BYTES, SLOT_X_OFF, SLOT_Y_OFF, SLOT_ANGLE_OFF, slotBase } from '../../src/shared-types/sabLayout';
 import type { ShipState } from '../../src/server/rooms/schema/SectorState';
+import { isOrdnanceOnlyWeapon } from '../../src/core/combat/pointDefence';
 
 const DEG = 180 / Math.PI;
 
@@ -97,8 +98,9 @@ describe('turrets track while reloading', () => {
       const m = kind.mounts[i]!;
       return Math.atan2(-(target.x - m.localX), target.y - m.localY);
     };
+    // Point defence aims at incoming missiles, never the group lock: not checked here.
     const bears = kind.mounts
-      .map((m, i) => (m.rotationSpeed > 0 && inMountArc(m, 0, target.x - m.localX, target.y - m.localY) ? i : -1))
+      .map((m, i) => (m.rotationSpeed > 0 && !isOrdnanceOnlyWeapon(m.weaponId) && inMountArc(m, 0, target.x - m.localX, target.y - m.localY) ? i : -1))
       .filter((i) => i >= 0);
     expect(bears.length).toBeGreaterThan(0);
     for (let k = 0; k < 3600; k++) t.tickPlayer(); // train on (≤ 60 s)

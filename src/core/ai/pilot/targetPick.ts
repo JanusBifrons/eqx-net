@@ -154,12 +154,14 @@ export class TargetPick {
    * hostile other-allegiance swarm ships); returns its length and sets
    * `anyHostile`. The `kept` lock's target (capital S2b) is judged hostile
    * free of the on-sight range and the stance (Defensive): the live lock is
-   * the order, so lock range decides its reach, not `engageR2`.
+   * the order, so lock range decides its reach, not `engageR2`. A ship is
+   * sighted once its hull EDGE (`hitRadius`) is inside `engageR2`'s range.
    */
   build(self: AiEntity, view: AiWorldView, engageR2: number, onSight: boolean, ordered: string | null, kept: string | null = null): number {
     const cand = this.cand;
     const ownerId = this.ownerId;
     const ownerFoe = view.hostileToPlayer;
+    const engageR = Math.sqrt(engageR2); // ships are sighted by hull edge
     let n = 0;
     let anyHostile = false;
     for (const p of view.players) {
@@ -188,7 +190,10 @@ export class TargetPick {
       if (!h && (onSight || k) && this.onSightPlayers && p.truce !== true) {
         const dx = p.x - self.x;
         const dy = p.y - self.y;
-        h = k || dx * dx + dy * dy <= engageR2;
+        // Spot by hull edge (plan ordnance sight): sight once the hull EDGE is
+        // in range, so a short-sensor ship beside a big hull still sees it.
+        const r = engageR + c.hitRadius;
+        h = k || dx * dx + dy * dy <= r * r;
       }
       c.hostile = h;
       if (h) anyHostile = true;
@@ -252,7 +257,9 @@ export class TargetPick {
             || (ownerId !== null && ownerFoe !== undefined && ownerFoe(s.id, ownerId)))) {
           const dx = s.x - self.x;
           const dy = s.y - self.y;
-          h = k || dx * dx + dy * dy <= engageR2;
+          // Spot by hull edge (as the players loop above).
+          const r = engageR + (s.kindId != null ? shipAimRadius(s.kindId, s.shieldUp === true) : DEFAULT_AIM_RADIUS);
+          h = k || dx * dx + dy * dy <= r * r;
         }
         if (!h) continue;
         let c = cand[n];

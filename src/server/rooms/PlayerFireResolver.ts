@@ -71,6 +71,7 @@ import type { Vec2 } from '../../core/swarm/asteroidShape.js';
 import type { ShipPhysicsState } from '../../core/physics/World.js';
 import type { ShipState } from './schema/SectorState.js';
 import type { WeaponId as _WeaponId } from '../../core/combat/WeaponCatalogue.js';
+import { allPointDefence, isOrdnanceOnlyWeapon } from '../../core/combat/pointDefence.js';
 
 const LAG_COMP_WINDOW = 12;
 
@@ -397,6 +398,8 @@ export class PlayerFireResolver implements WeaponFireSink {
     }
     // No lock for this group: refuse without spending its cooldown.
     if (d.fireAllowed && !d.fireAllowed(shooterId, slotId)) return this.hold(shooterId, groupKey, FIRE_HOLD.noLock, serverTick);
+    // A point-defence group shoots missiles only, never at a group lock (ordnance 1b).
+    if (allPointDefence(slotMounts)) return this.hold(shooterId, groupKey, FIRE_HOLD.noLock, serverTick);
     // Fire control: only mounts aimed at their lock fire. None ⇒ refuse, and
     // spend neither cooldown nor energy (the turret is still slewing, or the
     // target is outside every mount's arc).
@@ -510,6 +513,7 @@ export class PlayerFireResolver implements WeaponFireSink {
     for (let mIdx = 0; mIdx < slotMounts.length; mIdx++) {
       if (mIdx < 31 && (bearMask & (1 << mIdx)) === 0) continue; // not on its lock
       const mount = slotMounts[mIdx]!;
+      if (isOrdnanceOnlyWeapon(mount.weaponId)) continue; // point defence: missiles only
       // Each barrel fires its own catalogue weapon (data-driven loadout).
       const weaponId: WeaponId = mount.weaponId;
       this._weaponId = weaponId;
