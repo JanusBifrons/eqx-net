@@ -41,6 +41,7 @@ import type { TeleporterSubsystem } from '../structures/TeleporterSubsystem.js';
 import { buildGridNodes, connectExplicit } from '../structures/structureGridView.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
 import { laidPose, prebuiltPoses, type PrebuiltEntry } from './prebuiltPoses.js';
+import { FREIGHT_TERMINAL_BAYS, craneBayWorldCentre } from '../../core/articulation/rigCatalogue.js';
 import type { SectorSnapshotScrap } from './SectorSnapshot.js';
 
 export interface LayoutPoint {
@@ -210,15 +211,29 @@ export const RIG_HOME = {
   prebuiltStructures: [{ kind: 'capital' }],
 } as const;
 
+const RIG_TERMINAL_PREBUILT = [{ kind: 'capital' }, { kind: 'freight_terminal' }] as const;
+const rigTerminal = prebuiltPoses(RIG_TERMINAL_PREBUILT).find((p) => p.kind === 'freight_terminal')!;
+/** Bay `i`'s centre on `rig-terminal`'s laid Freight Terminal (world). */
+export function rigTerminalBay(i: number): LayoutPoint {
+  return craneBayWorldCentre(FREIGHT_TERMINAL_BAYS[i]!, rigTerminal.x, rigTerminal.y, rigTerminal.rot ?? 0);
+}
+
 /**
- * Freight dock D6 stills (and the D7 three-ship test): the pilot's Capital on
- * the origin plate and their Freight Terminal laid on the next plate
- * (`prebuiltPoses`), nothing scripted.
+ * Freight dock D6 / D8 stills: the pilot's Capital on the origin plate and
+ * their Freight Terminal laid on the next plate (`prebuiltPoses`). Two
+ * ownerless trader haulers park on bays 2 and 4 and stay (their bay words
+ * read DOCKED: the crane serves only owned ships and convoy jobs); a pilot
+ * who joins on another bay with a load aboard (`?spawnX&spawnY&initialCargo`,
+ * `rigTerminalBay`) is unloaded by that bay's own arm, for real.
  */
 export const RIG_TERMINAL = {
   sectorKey: 'showcase-rig-terminal',
-  prebuiltStructures: [{ kind: 'capital' }, { kind: 'freight_terminal' }],
-} as const;
+  prebuiltStructures: RIG_TERMINAL_PREBUILT,
+  sceneScript: [
+    { atMs: 0, action: 'spawn', tag: 'bay2', kind: 'trader-hauler', count: 1, ...rigTerminalBay(2) },
+    { atMs: 0, action: 'spawn', tag: 'bay4', kind: 'trader-hauler', count: 1, ...rigTerminalBay(4) },
+  ],
+};
 
 /** E2E: the hauler is already on the pad and the crane reaches at once. */
 export const RIG_SANDBOX_E2E_SCENE: unknown[] = [
