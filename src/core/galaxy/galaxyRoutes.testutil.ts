@@ -3,7 +3,8 @@
  * chokepoint" or "two sectors with no shared edge" keeps locking the same
  * behaviour when the map is regenerated (no seed-specific keys).
  */
-import { GALAXY_SECTORS, getNeighbours, getSector, isNeighbour } from './galaxy.js';
+import { ENTRY_SECTOR_KEYS, GALAXY_SECTORS, getNeighbours, getSector, isEntrySector, isNeighbour } from './galaxy.js';
+import { isNeutralSector } from './control.js';
 
 /** The core region's id. */
 const CORE = 'core';
@@ -51,5 +52,41 @@ export function chokepointRoute(): ChokepointRoute {
 export function nonNeighbourOf(from: string): string {
   const s = GALAXY_SECTORS.find((x) => x.key !== from && !isNeighbour(from, x.key));
   if (s === undefined) throw new Error(`every sector neighbours ${from}`);
+  return s.key;
+}
+
+/** An entry (edge) sector and the interior it leads into. */
+export interface EntryRoute {
+  /** An ENTRY sector (where from-nowhere drone spawns land); neutral ground. */
+  entry: string;
+  /** The entry's neighbour: an interior (non-entry) sector, neutral ground. */
+  inner: string;
+  /** Two more interior neighbours of `inner` (sorted), neither adjacent to
+   *  `entry` nor an entry sector; neutral ground. */
+  past: [string, string];
+}
+
+/**
+ * The first entry sector (by key) whose interior neighbour leads on to at
+ * least two further interior sectors, all of them neutral. Booting
+ * `[entry, inner]` gives a squad one home edge and one interior hop; adding
+ * `past` gives `inner` a choice of onward neighbours.
+ */
+export function entryRoute(): EntryRoute {
+  const interior = (k: string): boolean => !isEntrySector(k) && isNeutralSector(k);
+  for (const entry of [...ENTRY_SECTOR_KEYS].sort()) {
+    if (!isNeutralSector(entry)) continue;
+    for (const inner of getSector(entry)!.neighbours.filter(interior).sort()) {
+      const past = getSector(inner)!.neighbours.filter((k) => k !== entry && interior(k) && !isNeighbour(entry, k)).sort();
+      if (past.length >= 2) return { entry, inner, past: [past[0]!, past[1]!] };
+    }
+  }
+  throw new Error('galaxy has no entry sector leading into two interior sectors');
+}
+
+/** The first neutral sector (galaxy order): no power holds it from the seed. */
+export function neutralSector(): string {
+  const s = GALAXY_SECTORS.find((x) => isNeutralSector(x.key));
+  if (s === undefined) throw new Error('galaxy has no neutral sector');
   return s.key;
 }
