@@ -10,7 +10,7 @@
  * ship's own fire range, which already follows mount size / ship scale.
  */
 
-import { ON_SIGHT_ENGAGE_RANGE } from '../../../shared-types/allegiances.js';
+import { ROLE_SENSOR_RANGE_MUL } from '../../../shared-types/sensors/sensorRanges.js';
 import type { AiRole } from '../../../shared-types/shipKinds/types.js';
 
 /** Manoeuvres the decision layer can choose between (utility base weights). */
@@ -33,7 +33,8 @@ export interface MoraleWeights {
 }
 
 export interface RoleProfile {
-  /** Sensor range = this × the ship's fire range (floored at ON_SIGHT_ENGAGE_RANGE). */
+  /** Sensor range = this × the ship's fire range (floored at ON_SIGHT_ENGAGE_RANGE);
+   *  the data is `ROLE_SENSOR_RANGE_MUL` (`shared-types/sensors/sensorRanges.ts`). */
   readonly sensorRangeMul: number;
   /** Preferred engagement band, × fire range. */
   readonly rangeBand: { readonly min: number; readonly max: number };
@@ -57,7 +58,7 @@ function profile(p: RoleProfile): RoleProfile {
 export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freeze({
   // Fast, fragile, wide eyes: sees far, harasses, runs early.
   scout: profile({
-    sensorRangeMul: 5,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.scout,
     rangeBand: { min: 0.5, max: 0.9 },
     aggression: 0.3,
     reactionTicks: 8,
@@ -67,7 +68,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // Closes fast and dives; boom-and-zoom is its signature.
   interceptor: profile({
-    sensorRangeMul: 4,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.interceptor,
     rangeBand: { min: 0.3, max: 0.7 },
     aggression: 0.8,
     reactionTicks: 6,
@@ -77,7 +78,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // The line dogfighter: tails, breaks when tailed.
   fighter: profile({
-    sensorRangeMul: 3.5,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.fighter,
     rangeBand: { min: 0.3, max: 0.8 },
     aggression: 0.6,
     reactionTicks: 10,
@@ -87,7 +88,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // Heavy turreted hull: orbits at the band edge so its turrets bear.
   gunship: profile({
-    sensorRangeMul: 3,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.gunship,
     rangeBand: { min: 0.5, max: 0.9 },
     aggression: 0.5,
     reactionTicks: 14,
@@ -97,7 +98,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // Artillery: kites at long range, never wants to be close.
   missileBoat: profile({
-    sensorRangeMul: 2,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.missileBoat,
     rangeBand: { min: 0.6, max: 1.0 },
     aggression: 0.3,
     reactionTicks: 16,
@@ -107,7 +108,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // Warships: fire range is already the main battery's reach, so 1.5× is far.
   capital: profile({
-    sensorRangeMul: 1.5,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.capital,
     rangeBand: { min: 0.6, max: 0.95 },
     aggression: 0.5,
     reactionTicks: 30,
@@ -117,7 +118,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // Machine swarm: relentless, no fear, circles its prey.
   robot: profile({
-    sensorRangeMul: 3.5,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.robot,
     rangeBand: { min: 0.3, max: 0.8 },
     aggression: 0.9,
     reactionTicks: 12,
@@ -127,7 +128,7 @@ export const ROLE_PROFILES: Readonly<Record<AiRole, RoleProfile>> = Object.freez
   }),
   // Haulers / pods: avoid fights, run for it.
   civilian: profile({
-    sensorRangeMul: 2,
+    sensorRangeMul: ROLE_SENSOR_RANGE_MUL.civilian,
     rangeBand: { min: 0.8, max: 1.0 },
     aggression: 0.05,
     reactionTicks: 20,
@@ -169,10 +170,5 @@ export function missileArmedProfile(role: AiRole): RoleProfile {
   return p;
 }
 
-/** Sensor range (world units) for a ship of `role` whose fire range is
- *  `fireRange`. Floored at `ON_SIGHT_ENGAGE_RANGE` so the cap never drops a
- *  contact the on-sight stance would engage. */
-export function roleSensorRange(role: AiRole, fireRange: number): number {
-  const r = ROLE_PROFILES[role].sensorRangeMul * fireRange;
-  return r > ON_SIGHT_ENGAGE_RANGE ? r : ON_SIGHT_ENGAGE_RANGE;
-}
+/** The radar range lives in shared code, read by both sides (#15). */
+export { roleSensorRange } from '../../../shared-types/sensors/sensorRanges.js';
