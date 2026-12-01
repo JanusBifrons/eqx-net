@@ -10,7 +10,7 @@ import { getStructureKind, structureFootprintHalf, structureParts } from '../../
 import { STRUCTURE_B_SHAPES_LIVE, structureBApron, structureBCranes } from '../../../shared-types/structureKinds/outline.js';
 import { buildStructureVisual } from './structureVisuals.js';
 import { APRON_LAMP_INSET, apronPx, deckZoneContext, deckZoneOf } from './structureDeckZones.js';
-import { RING_OUT, RING_SEGS, dockPartsOf } from './structureStyleC.transport.dockB.js';
+import { CRANE_SEAT_HALF, RING_OUT, RING_SEGS, dockPartsOf } from './structureStyleC.transport.dockB.js';
 import { partBoxesPx, structureArtCoreScale } from './structurePartsArt.js';
 import { insidePoly, polyBounds, type Pts } from './structureStyleKit.js';
 
@@ -23,11 +23,15 @@ describe('freight dock B art', () => {
   const parts = dockPartsOf(KIND, boxes);
   const core = boxes[0]!;
 
-  it('is live, and the roles are read from the parts: 3 tubs with rings, 2 crane bases on the pivots', () => {
+  it('is live, and the roles are read from the parts: 3 tubs with rings, one crane base on the centre pivot (D1)', () => {
     expect(STRUCTURE_B_SHAPES_LIVE.has(KIND)).toBe(true);
     expect(structureArtCoreScale(KIND)).toBe(0.5);
     expect(parts.tubs).toHaveLength(3);
-    expect(parts.craneBases).toHaveLength(2);
+    expect(parts.craneBases).toHaveLength(1);
+    const seat = parts.craneBases[0]!;
+    expect([seat.x + 0, seat.y + 0, seat.hw, seat.hh]).toEqual([0, 0, CRANE_SEAT_HALF, CRANE_SEAT_HALF]);
+    // The seat sits on the island.
+    expect(core.x0 <= -CRANE_SEAT_HALF && core.x1 >= CRANE_SEAT_HALF && core.y0 <= -CRANE_SEAT_HALF && core.y1 >= CRANE_SEAT_HALF).toBe(true);
     expect(parts.other).toHaveLength(0);
     const pivots = structureBCranes(KIND).map((p) => [p.x, -p.y]);
     for (const cb of parts.craneBases) expect(pivots.some(([x, y]) => Math.abs(x! - cb.x) < 1e-6 && Math.abs(y! - cb.y) < 1e-6)).toBe(true);

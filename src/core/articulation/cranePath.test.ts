@@ -3,8 +3,8 @@
  * swings off its apron, and its moves are smooth.
  *
  * S8b: the bay is the option-B apron, a pointy-top hex round the whole dock,
- * served by two arms on the crane bases either side of the island. The arms
- * are lifted over every hull ('over' layer) and stow lying back over the
+ * served by one arm on the island's centre (freight dock D1). The arm is
+ * lifted over every hull ('over' layer) and stow lying back over the
  * island, so the old "never through the building" zone is gone: the island
  * is under the crane by design. What stays: for every arm and every target
  * on the apron, a reach, hold, retract and an aborted reach (retract from
@@ -36,6 +36,10 @@ import {
  * (and never under STOW_SPEED). The whip broke both: 0.144 at the dock pad's
  * centre, 0.090 at the Capital bay's.
  */
+/** Freight dock D1: points this close to the centre arm's pivot are on the
+ *  solid island (half height 100) under the tower, where no ship can park,
+ *  and the two-bone IK has no unique answer at the pivot itself. */
+const ISLAND_CLEAR = 100;
 const STOW_SPEED = 0.08;
 // S8b: the left arm's half-turn from READY (+y) to the mirror park point
 // (0, -460) runs 0.4 % over the old 1.1 (0.1703 vs 0.1696 rad/tick).
@@ -102,7 +106,7 @@ function describeCranePath(bay: CraneBay, arm: CraneArm, extra: readonly { x: nu
   const padPoint = fc.record({
     x: fc.double({ min: -X1, max: X1, noNaN: true }).map(Math.fround),
     y: fc.double({ min: -Y1, max: Y1, noNaN: true }).map(Math.fround),
-  }).filter((p) => onCraneBayArea(bay, p.x, p.y, 0));
+  }).filter((p) => onCraneBayArea(bay, p.x, p.y, 0) && Math.hypot(p.x - arm.pivotX, p.y - arm.pivotY) >= ISLAND_CLEAR);
   /** The apron's vertices (just inside), its flat sides, the park point and its mirror. */
   const NAMED: readonly { x: number; y: number }[] = [
     ...structureBApron(bay.kindId)!.map((p) => ({ x: Math.fround(p.x * 0.999), y: Math.fround(p.y * 0.999) })),
