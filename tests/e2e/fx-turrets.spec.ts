@@ -21,8 +21,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { waitForInPlay } from './helpers/gameScenario';
 import { toAuto } from './helpers/fireControl';
 import { DEFAULT_BASE_URL } from './helpers/ports';
-import { SCENARIO, STRUCTURE_SCENARIO_POSES } from '../../src/server/rooms/scenarioLayouts';
-import { laidPose } from '../../src/server/rooms/prebuiltPoses';
+import { SCENARIO_TURRET_OFFSET } from './helpers/scenarioTurret';
 
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
 type Stats = { turrets?: number; turretShots?: number; failed?: number; lastFailure?: string; ready?: number };
@@ -65,10 +64,9 @@ test('a gunship\'s turrets draw as Machined guns with ?fx=new', async ({ browser
 // pilot's spawn: far off screen at zoom 2.5. An off-screen structure's guns are
 // never posed, so never drawn (swarmSpriteUpdater, `sprite.visible` gate). Zoom
 // out until the laid Turret (+ a margin for its body) is on the 1280×720 screen.
-const SCENARIO_TURRET = laidPose(STRUCTURE_SCENARIO_POSES, 'turret');
 const TURRET_ZOOM = 0.8 * Math.min(
-  640 / (Math.abs(SCENARIO_TURRET.x - SCENARIO.spawn.x) + 150),
-  360 / (Math.abs(SCENARIO_TURRET.y - SCENARIO.spawn.y) + 150),
+  640 / (Math.abs(SCENARIO_TURRET_OFFSET.dx) + 150),
+  360 / (Math.abs(SCENARIO_TURRET_OFFSET.dy) + 150),
 );
 
 test('a defence turret structure gets a Machined gun too', async ({ browser }) => {
