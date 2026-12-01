@@ -111,3 +111,59 @@ describe('MissileSimulation — terrain is never a seeker lock', () => {
     expect(events.find((e) => e.tag === 'missile_spawned')?.data['lockedTargetId']).toBe('swarm-far');
   });
 });
+
+describe('MissileSimulation — missiles follow the pilot lock (lock-to-fire #19)', () => {
+  const spawnedLock = (events: Array<{ tag: string; data: Record<string, unknown> }>) =>
+    events.find((e) => e.tag === 'missile_spawned')?.data['lockedTargetId'];
+
+  it('homes on the LOCKED target even when another hostile is nearer', () => {
+    const { sim, addDrone, events } = makeSim();
+    addDrone('swarm-near', 0, 200, 0);
+    addDrone('swarm-locked', 1, 0, 900);
+    sim.spawn('player-a', 0, 0, 1, 0, HEAT_SEEKER, () => true, 'swarm-locked');
+    expect(spawnedLock(events)).toBe('swarm-locked');
+    for (let i = 0; i < 10; i++) sim.advance();
+    const m = [...sim.live()][0]!;
+    expect(m.lockedTargetId).toBe('swarm-locked');
+    expect(events.some((e) => e.tag === 'missile_reacquired')).toBe(false);
+  });
+
+  it('keeps the lock past the nearest-pick reach limit', () => {
+    const { sim, addDrone, events } = makeSim();
+    const far = (HEAT_SEEKER.speed * HEAT_SEEKER.lifetimeTicks) / 60 + 500;
+    addDrone('swarm-near', 0, 200, 0);
+    addDrone('swarm-locked', 1, far, 0);
+    sim.spawn('player-a', 0, 0, 1, 0, HEAT_SEEKER, () => true, 'swarm-locked');
+    expect(spawnedLock(events)).toBe('swarm-locked');
+  });
+
+  it('no lock supplied ⇒ the nearest-hostile pick, unchanged', () => {
+    const { sim, addDrone, events } = makeSim();
+    addDrone('swarm-far', 0, 800, 0);
+    addDrone('swarm-near', 1, 200, 0);
+    sim.spawn('player-a', 0, 0, 0, 1, HEAT_SEEKER, () => true, null);
+    expect(spawnedLock(events)).toBe('swarm-near');
+  });
+
+  it('a lock that no longer resolves (gone / terrain / self) ⇒ the nearest pick', () => {
+    for (const lock of ['swarm-gone', 'rock', 'player-a']) {
+      const { sim, addDrone, events } = makeSim();
+      addDrone('rock', 0, 100, 0, 0);
+      addDrone('swarm-near', 1, 200, 0);
+      sim.spawn('player-a', 0, 0, 0, 1, HEAT_SEEKER, () => true, lock);
+      expect(spawnedLock(events), lock).toBe('swarm-near');
+    }
+  });
+
+  it('the locked target lost mid-flight ⇒ re-acquires the nearest remaining hostile', () => {
+    const { sim, drones, addDrone, events } = makeSim();
+    addDrone('swarm-near', 0, 200, 0);
+    addDrone('swarm-locked', 1, 600, 0);
+    sim.spawn('player-a', 0, 0, 0, 1, HEAT_SEEKER, () => true, 'swarm-locked');
+    expect(spawnedLock(events)).toBe('swarm-locked');
+    drones.delete('swarm-locked');
+    sim.advance();
+    expect(events.some((e) => e.tag === 'missile_lock_lost')).toBe(true);
+    expect(events.find((e) => e.tag === 'missile_reacquired')?.data['targetId']).toBe('swarm-near');
+  });
+});

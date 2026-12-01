@@ -1375,7 +1375,7 @@ export class SectorRoom extends Room<SectorState> {
       hostileStructures: () => this.aiStructures.circles,
       lockTimeCapS: () => this.testLockTimeCapS,
       chargeTicksCap: () => this.testChargeTicksCap,
-      traverseTicksCap: () => this.testTraverseTicksCap, visitOrdnance: (v) => this.missileSim.forEachMissileNear(0, 0, Infinity, v),
+      traverseTicksCap: () => this.testTraverseTicksCap, visitOrdnance: (v) => this.missileSim.forEachMissileNear(0, 0, Infinity, v), spawnServerProjectile: (o, x, y, vx, vy, dm, r, mt, w) => this.spawnServerProjectile(o, x, y, vx, vy, dm, r, mt, w),
       onClearPlayer: (pid) => this.locks.clearLocks(pid),
       aimTargetFor: (pid, mountId, out) => this.fireLocks.lockAimTarget(pid, mountId, out),
       visitParkedPilotHulls: this.pilotSwap.visitParkedPilotHulls,
@@ -1406,8 +1406,8 @@ export class SectorRoom extends Room<SectorState> {
       playerHitscanDist,
       spawnServerProjectile: (ownerId, x, y, vx, vy, dmg, r, mt, wId) =>
         this.spawnServerProjectile(ownerId, x, y, vx, vy, dmg, r, mt, wId),
-      spawnServerMissile: (ownerId, x, y, dx, dy, def) =>
-        this.spawnServerMissile(ownerId, x, y, dx, dy, def),
+      spawnServerMissile: (ownerId, x, y, dx, dy, def, lock) =>
+        this.spawnServerMissile(ownerId, x, y, dx, dy, def, lock),
       applyDamage: (targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId) =>
         this.applyDamage(targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId),
       blockBeamAtWall: (fx, fy, dx, dy, maxDist, damage) =>
@@ -1421,6 +1421,7 @@ export class SectorRoom extends Room<SectorState> {
       mountFireHold: (pid, mountId, k, ox, oy, angle, weaponId, size) => this.fireLocks.mountFireHold(pid, mountId, k, ox, oy, angle, weaponId, size),
       hullLineBlocked: (sid, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(sid, fx, fy, dx, dy, weaponId, svx, svy, size),
       fireTractor: (pid, m) => this.forceFields.renewTractor(pid, m, lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, m.id), this.swarmRegistry)),
+      missileLockTarget: (pid, mountId) => lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, mountId), this.swarmRegistry),
     });
 
     // AI drone weapon-fire resolver. Composes the per-mount hitscan +
@@ -1458,8 +1459,8 @@ export class SectorRoom extends Room<SectorState> {
       broadcast: (type, msg) => this.broadcast(type, msg),
       spawnServerProjectile: (ownerId, x, y, vx, vy, dmg, r, mt, wId) =>
         this.spawnServerProjectile(ownerId, x, y, vx, vy, dmg, r, mt, wId),
-      spawnServerMissile: (ownerId, x, y, dx, dy, def) =>
-        this.spawnServerMissile(ownerId, x, y, dx, dy, def),
+      spawnServerMissile: (ownerId, x, y, dx, dy, def, lock) =>
+        this.spawnServerMissile(ownerId, x, y, dx, dy, def, lock),
     });
     // A brain holds its line while its charge winds up (view.isCharging).
     this.aiController.isCharging = (id) => this.mountTicker.charges.mask(id) !== 0;
@@ -2924,10 +2925,12 @@ export class SectorRoom extends Room<SectorState> {
     dirX: number,
     dirY: number,
     def: MissileWeaponDef,
+    lockTargetId: string | null = null,
   ): number | null {
     return this.missileSim.spawn(
       ownerId, spawnX, spawnY, dirX, dirY, def,
       this.turretTargeting.isMissileTargetHostile(ownerId),
+      lockTargetId,
     );
   }
 

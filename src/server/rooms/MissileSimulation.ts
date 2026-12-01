@@ -35,6 +35,7 @@ import type {
 } from '../../shared-types/messages/missileMessages.js';
 import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
+import { pilotLockKind, PILOT_LOCK_NO_SCAN } from './missilePilotLock.js';
 import { isFlatDeckKind } from '../../shared-types/structureKinds.js';
 
 /** Maximum simultaneous in-flight missiles per sector. 256 = ~4× the
@@ -289,6 +290,7 @@ export class MissileSimulation {
     dirY: number,
     weaponDef: MissileWeaponDef,
     isHostile: (id: string) => boolean,
+    lockTargetId: string | null = null,
   ): number | null {
     const idx = this.freeIndices.pop();
     if (idx === undefined) return null; // pool exhausted
@@ -313,10 +315,11 @@ export class MissileSimulation {
     rec.angvel = 0; // fresh missile hasn't turned yet
     rec.lastTick = this.deps.serverTick() - 1; // the first advance steps once
 
-    // Lock-at-launch: build candidate set (players + swarm) and pickTarget.
-    const lockResult = this.lockOnTarget(spawnX, spawnY, ownerId, isHostile, weaponDef);
-    rec.lockedTargetId = lockResult.lock?.id ?? null;
-    rec.lockedKind = lockResult.lock?.kind ?? null;
+    // Lock-at-launch: the group's lock (`lockTargetId`, missilePilotLock.ts), else pickTarget.
+    const pilotKind = lockTargetId === null ? null : pilotLockKind(lockTargetId, ownerId, this.deps);
+    const lockResult = pilotKind !== null ? PILOT_LOCK_NO_SCAN : this.lockOnTarget(spawnX, spawnY, ownerId, isHostile, weaponDef);
+    rec.lockedTargetId = pilotKind !== null ? lockTargetId : lockResult.lock?.id ?? null;
+    rec.lockedKind = pilotKind ?? lockResult.lock?.kind ?? null;
     rec.ticksRemaining = weaponDef.lifetimeTicks;
     rec.isHostile = isHostile; // for mid-flight re-acquisition (Issue 10)
     rec.alive = true;

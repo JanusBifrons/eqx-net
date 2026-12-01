@@ -203,4 +203,12 @@ describe('MissileMirror — detonation waits for the drawn missile', () => {
       { x: 1, y: 2, splashRadius: SPLASH, missileId: 99 },
     ]);
   });
+
+  it('a point-defence kill (intercepted) is flagged on its queued explosion (plan ordnance 1c)', () => {
+    const mirror: RenderMirror = { ships: new Map(), localPlayerId: null };
+    holdMissileDetonation(mirror, 99, 1, 2, 4, START_MS, true);
+    holdMissileDetonation(mirror, 98, 3, 4, SPLASH, START_MS);
+    expect(mirror.pendingMissileExplosions![0]!.intercepted).toBe(true);
+    expect(mirror.pendingMissileExplosions![1]!.intercepted).toBeUndefined();
+  });
 });

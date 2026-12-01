@@ -82,3 +82,63 @@ describe('capital point defence', () => {
     expect(pd.every((f) => f.target === 'missile-0')).toBe(true);
   });
 });
+
+describe('pilot point defence', () => {
+  it('a pilot-flown battleship fires PDC rounds at an inbound hostile missile with no player input', () => {
+    const kind = getShipKind('battleship');
+    const mounts = kind.mounts;
+    const ship = { alive: true, isActive: true, kind: 'battleship', energy: 1000 } as unknown as ShipState;
+    const missiles: Missile[] = [{ x: -1200, y: 300, hostileTo: (id) => id === 'p1' }];
+    let tick = 0;
+    const rounds: Array<{ owner: string; weaponId: string }> = [];
+    const t = new WeaponMountTicker({
+      sabF32: new Float32Array(new ArrayBuffer(SAB_TOTAL_BYTES)),
+      playerToSlot: new Map([['p1', 0]]),
+      swarmRegistry: { all: () => [], size: () => 0 },
+      shipPoseCache: new Map([['p1', { x: 0, y: 0, vx: 0, vy: 0, angle: 0 }]]),
+      getActiveShip: () => ship,
+      aiController: { getBehaviour: () => undefined },
+      swarmHealth: () => new Map(),
+      resolveSlotMounts: (k) => k.mounts,
+      resolveInstanceMounts: () => mounts,
+      resolveInstanceFireMounts: () => mounts,
+      currentTick: () => tick,
+      aimTargetFor: () => false, // no lock, no aim: the pilot does nothing
+      visitOrdnance: (v: MissileNearVisitor) => {
+        missiles.forEach((m, i) => v(i, m.x, m.y, 0, 0, 4, 'raider', m.hostileTo, `missile-${i}`));
+      },
+      spawnServerProjectile: (owner, _x, _y, _vx, _vy, _d, _r, _mt, weaponId) => { rounds.push({ owner, weaponId }); },
+    });
+    for (; tick < 600; tick++) t.tickPlayer();
+    expect(rounds.length).toBeGreaterThan(0);
+    expect(rounds.every((r) => r.owner === 'p1' && isOrdnanceOnlyWeapon(r.weaponId))).toBe(true);
+    expect(ship.energy).toBeLessThan(1000);
+    // The PD tubs swung off their rest angle onto the missile.
+    const angles = t.playerMountAngles.get('p1')!;
+    expect(mounts.some((m, i) => isOrdnanceOnlyWeapon(m.weaponId) && angles[i] !== 0)).toBe(true);
+  });
+
+  it('a friendly missile draws no pilot PDC fire', () => {
+    const mounts = getShipKind('battleship').mounts;
+    const ship = { alive: true, isActive: true, kind: 'battleship', energy: 1000 } as unknown as ShipState;
+    let tick = 0;
+    let rounds = 0;
+    const t = new WeaponMountTicker({
+      sabF32: new Float32Array(new ArrayBuffer(SAB_TOTAL_BYTES)),
+      playerToSlot: new Map([['p1', 0]]),
+      swarmRegistry: { all: () => [], size: () => 0 },
+      shipPoseCache: new Map([['p1', { x: 0, y: 0, vx: 0, vy: 0, angle: 0 }]]),
+      getActiveShip: () => ship,
+      aiController: { getBehaviour: () => undefined },
+      swarmHealth: () => new Map(),
+      resolveSlotMounts: (k) => k.mounts,
+      resolveInstanceMounts: () => mounts,
+      resolveInstanceFireMounts: () => mounts,
+      currentTick: () => tick,
+      visitOrdnance: (v: MissileNearVisitor) => v(0, -1200, 300, 0, 0, 4, 'raider', () => false, 'missile-0'),
+      spawnServerProjectile: () => { rounds++; },
+    });
+    for (; tick < 600; tick++) t.tickPlayer();
+    expect(rounds).toBe(0);
+  });
+});
