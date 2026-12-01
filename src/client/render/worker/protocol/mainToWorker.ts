@@ -317,6 +317,8 @@ export interface GlideCameraMsg {
   durationMs: number;
   /** > 0: also ease the zoom to this camera scale (build mode). */
   toScale?: number;
+  /** > 0: a look (missile FOCUS): hold this long, then glide back. */
+  holdMs?: number;
 }
 
 /**

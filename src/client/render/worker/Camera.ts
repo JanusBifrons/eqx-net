@@ -5,6 +5,7 @@ import { MomentumDecay } from './camera/momentumDecay.js';
 import { classifyTap } from './camera/tapVsDrag.js';
 import { zoomAround, wheelZoomFactor } from './camera/zoomAround.js';
 import { smoothDamp, type DampState } from '../camera/smoothDamp.js';
+import { lookProgress } from './cameraLook.js';
 
 /**
  * Pure camera math, designed to be a drop-in replacement for the
@@ -193,6 +194,8 @@ export class Camera {
   private glideToY = 0;
   private glideDurMs = 1;
   private glideElapsedMs = 0;
+  /** > 0: a look (`cameraLook.ts`): out, hold this long, back to the ship. */
+  private glideHoldMs = 0;
 
   // Screen size (for follow + moveCenter math)
   private screenW = 0;
@@ -296,6 +299,37 @@ export class Camera {
     this.followTarget = target;
   }
 
+  /** One glide frame; it owns the camera this frame (landing frame included). */
+  private tickGlide(): boolean {
+    const t = Math.min(1, this.glideElapsedMs / this.glideDurMs);
+    const e = glideEase(t); // ease-in-out cubic
+    if (this.glideToScale > 0) this.target.scale.set(this.glideFromScale * Math.pow(this.glideToScale / this.glideFromScale, e));
+    // Glide to the LIVE follow target when there is one (the ship you just
+    // took keeps flying during the glide): a fixed end point left the camera
+    // that far behind, and the follow snapped it on at the end (a jump the
+    // size of the ship's travel over the glide; RTS Part A seamless hand-over).
+    const toX = this.followTarget !== null ? this.followTarget.x : this.glideToX;
+    const toY = this.followTarget !== null ? this.followTarget.y : this.glideToY;
+    const cx = this.glideFromX + (toX - this.glideFromX) * e;
+    const cy = this.glideFromY + (toY - this.glideFromY) * e;
+    this.target.x = this.screenW / 2 - cx * this.target.scale.x;
+    this.target.y = this.screenH / 2 - cy * this.target.scale.y;
+    if (t >= 1) this.gliding = false;
+    return true;
+  }
+
+  /** One look frame (FOCUS): the centre between the live ship and the look
+   *  point. False once over (follow takes it from there). */
+  private tickLook(): boolean {
+    const p = lookProgress(this.glideElapsedMs, this.glideDurMs, this.glideHoldMs, glideEase);
+    if (p < 0) { this.gliding = false; this.glideHoldMs = 0; return false; }
+    const bx = this.followTarget !== null ? this.followTarget.x : this.glideFromX;
+    const by = this.followTarget !== null ? this.followTarget.y : this.glideFromY;
+    this.target.x = this.screenW / 2 - (bx + (this.glideToX - bx) * p) * this.target.scale.x;
+    this.target.y = this.screenH / 2 - (by + (this.glideToY - by) * p) * this.target.scale.y;
+    return true;
+  }
+
   /**
    * Phase 4 WS-A2 — kick off a ONE-SHOT eased camera glide from the current
    * screen-centre world point to `(worldX, worldY)` over `durationMs` (the
@@ -305,7 +339,8 @@ export class Camera {
    * passes the destination in the camera's own (pixi-down) world space.
    * `toScale` > 0 also eases the zoom there (log space, clamped).
    */
-  glideTo(worldX: number, worldY: number, durationMs: number, toScale = 0): void {
+  glideTo(worldX: number, worldY: number, durationMs: number, toScale = 0, holdMs = 0): void {
+    this.glideHoldMs = Math.max(0, holdMs);
     const c = this.center;
     this.glideFromScale = this.target.scale.x;
     this.glideToScale = toScale > 0 ? this.clampScale(toScale) : 0;
@@ -571,21 +606,7 @@ export class Camera {
     // ms, it snaps exactly to the destination at the end, then clears.
     if (this.gliding && this.screenW > 0 && this.screenH > 0) {
       this.glideElapsedMs += dtMs;
-      const t = Math.min(1, this.glideElapsedMs / this.glideDurMs);
-      const e = glideEase(t); // ease-in-out cubic
-      if (this.glideToScale > 0) this.target.scale.set(this.glideFromScale * Math.pow(this.glideToScale / this.glideFromScale, e));
-      // Glide to the LIVE follow target when there is one (the ship you just
-      // took keeps flying during the glide): a fixed end point left the camera
-      // that far behind, and the follow snapped it on at the end (a jump the
-      // size of the ship's travel over the glide; RTS Part A seamless hand-over).
-      const toX = this.followTarget !== null ? this.followTarget.x : this.glideToX;
-      const toY = this.followTarget !== null ? this.followTarget.y : this.glideToY;
-      const cx = this.glideFromX + (toX - this.glideFromX) * e;
-      const cy = this.glideFromY + (toY - this.glideFromY) * e;
-      this.target.x = this.screenW / 2 - cx * this.target.scale.x;
-      this.target.y = this.screenH / 2 - cy * this.target.scale.y;
-      if (t >= 1) this.gliding = false;
-      return;
+      if (this.glideHoldMs > 0 ? this.tickLook() : this.tickGlide()) return;
     }
 
     // Follow — lerp toward target, regardless of momentum state.

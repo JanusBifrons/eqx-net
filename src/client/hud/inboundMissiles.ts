@@ -30,12 +30,14 @@ export interface InboundScan {
   y: number;
   d: number;
   closing: number;
-  /** Its own speed (m/s). */
+  /** Its own speed (m/s) and velocity. */
   speed: number;
+  vx: number;
+  vy: number;
 }
 
 export function makeInboundScan(): InboundScan {
-  return { count: 0, x: 0, y: 0, d: 0, closing: 0, speed: 0 };
+  return { count: 0, x: 0, y: 0, d: 0, closing: 0, speed: 0, vx: 0, vy: 0 };
 }
 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -79,6 +81,8 @@ export function scanInbound(mirror: RenderMirror, out: InboundScan): boolean {
     // Closing speed: the missile's velocity toward you, less yours toward it.
     out.closing = d > 0 ? -((m.vx - mvx) * dx + (m.vy - mvy) * dy) / d : 0;
     out.speed = Math.hypot(m.vx, m.vy);
+    out.vx = m.vx;
+    out.vy = m.vy;
   }
   return out.count > 0;
 }
@@ -94,4 +98,29 @@ export function summariseInbound(mirror: RenderMirror): InboundSummary | null {
     etaS: scratch.closing > 1 ? scratch.d / scratch.closing : null,
     from: compassPoint(scratch.x - me.x, scratch.y - me.y),
   };
+}
+
+/** FOCUS (wireframe: "swings the camera to the salvo and back"): out over
+ *  this, hold, then back over the same time. */
+export const FOCUS_GLIDE_MS = 450;
+export const FOCUS_HOLD_MS = 1500;
+
+/** The camera surface FOCUS needs (`IRenderer.glideCameraTo`). */
+export interface FocusCamera {
+  glideCameraTo(gameX: number, gameY: number, durationMs: number, toScale?: number, holdMs?: number): void;
+}
+
+/**
+ * FOCUS tap: swing the camera to the nearest missile locked on you, hold, and
+ * swing back (a look glide on the one camera glide). The point leads the
+ * missile to where it will be mid-hold, never past your ship. False (and no
+ * camera move) when nothing is inbound.
+ */
+export function focusInbound(mirror: RenderMirror, cam: FocusCamera): boolean {
+  if (!scanInbound(mirror, scratch)) return false;
+  const lead = (FOCUS_GLIDE_MS + FOCUS_HOLD_MS / 2) / 1000;
+  // Never lead it past you: at most half its time to reach you.
+  const t = scratch.speed > 0 ? Math.min(lead, (scratch.d / scratch.speed) * 0.5) : 0;
+  cam.glideCameraTo(scratch.x + scratch.vx * t, scratch.y + scratch.vy * t, FOCUS_GLIDE_MS, 0, FOCUS_HOLD_MS);
+  return true;
 }
