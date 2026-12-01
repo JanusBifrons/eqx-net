@@ -40,7 +40,7 @@ const FADE_MS = 120;
 interface Sound { def: SfxDef; howls: Howl[]; kept: number }
 interface Voice { sound: Sound; soundId: string; howl: Howl; id: number; gain: number; x: number; y: number; frame: number }
 interface Held { sound: Sound; howl: Howl; id: number; seen: number }
-interface Ask { key: string; soundId: string; x: number; y: number; scale: number; rate: number; gain: number }
+interface Ask { key: string; soundId: string; x: number; y: number; scale: number; rate: number; gain: number; offset: number }
 
 export class SfxEngine {
   private readonly sounds = new Map<string, Sound>();
@@ -53,6 +53,9 @@ export class SfxEngine {
   readonly listener: Listener = { x: 0, y: 0, half: 900 };
   /** Plays per sound id since load (diagnostics + the film's cue list). */
   readonly counts = new Map<string, number>();
+  /** Starts and releases with their time (ms, `performance.now`), for the film's timing review. Capped. */
+  readonly log: Array<[number, string]> = [];
+  private note(what: string): void { if (this.log.length < 4000) this.log.push([performance.now(), what]); }
 
   async load(pack: string, base = '/sfx'): Promise<void> {
     const res = await fetch(`${base}/${pack}/manifest.json`);
@@ -119,15 +122,16 @@ export class SfxEngine {
     this.voices.push(voice);
     howl.once('end', () => this.dropVoice(voice), id);
     this.counts.set(soundId, (this.counts.get(soundId) ?? 0) + 1);
+    this.note(soundId);
   }
 
   /** Keep a held sound (keyed by its source) alive this frame. */
-  hold(key: string, soundId: string, x: number, y: number, scale = 1, rate = 1): void {
+  hold(key: string, soundId: string, x: number, y: number, scale = 1, rate = 1, offsetSec = 0): void {
     const s = this.sounds.get(soundId);
     if (!s) return;
     let a = this.asks[this.askCount];
-    if (!a) { a = { key: '', soundId: '', x: 0, y: 0, scale: 1, rate: 1, gain: 0 }; this.asks.push(a); }
-    a.key = key; a.soundId = soundId; a.x = x; a.y = y; a.scale = scale; a.rate = rate;
+    if (!a) { a = { key: '', soundId: '', x: 0, y: 0, scale: 1, rate: 1, gain: 0, offset: 0 }; this.asks.push(a); }
+    a.key = key; a.soundId = soundId; a.x = x; a.y = y; a.scale = scale; a.rate = rate; a.offset = offsetSec;
     a.gain = this.gainAt(s.def, x, y, scale);
     this.askCount++;
   }
@@ -155,11 +159,14 @@ export class SfxEngine {
       if (!h) {
         const howl = s.howls[(Math.random() * s.howls.length) | 0]!;
         const id = howl.play();
+        // Join a sound already under way (a charge seen part-way through) at its point.
+        if (a.offset > 0) howl.seek(Math.min(a.offset, Math.max(0, howl.duration() - 0.05)), id);
         howl.volume(0, id);
         howl.fade(0, a.gain, FADE_MS, id);
         h = { sound: s, howl, id, seen };
         this.held.set(a.key, h);
         this.counts.set(a.soundId, (this.counts.get(a.soundId) ?? 0) + 1);
+        this.note(a.offset > 0 ? `${a.soundId}@${a.offset.toFixed(2)}` : a.soundId);
       } else {
         h.howl.volume(a.gain, h.id);
       }
@@ -175,6 +182,17 @@ export class SfxEngine {
       howl.once('fade', () => howl.stop(id), id);
       this.held.delete(key);
     }
+  }
+
+  /** Cut a held sound now with a short fade (`fadeMs`), e.g. a charge the instant its gun fires. */
+  release(key: string, fadeMs: number): void {
+    const h = this.held.get(key);
+    if (!h) return;
+    const { howl, id } = h;
+    howl.fade(howl.volume(id) as number, 0, fadeMs, id);
+    howl.once('fade', () => howl.stop(id), id);
+    this.held.delete(key);
+    this.note(`release ${key.split(':')[0]}`);
   }
 
   private stopVoice(v: Voice): void { v.howl.stop(v.id); this.dropVoice(v); }

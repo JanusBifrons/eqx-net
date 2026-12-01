@@ -7,7 +7,9 @@ export interface IAudio {
   /** A one-shot sound from the pack at world (x, y) (UI sounds ignore the position). */
   play(soundId: string, x?: number, y?: number, scale?: number): void;
   /** Keep a held/looping sound for source `key` alive this frame; settled by `endFrame`. */
-  hold(key: string, soundId: string, x: number, y: number, scale?: number, rate?: number): void;
+  hold(key: string, soundId: string, x: number, y: number, scale?: number, rate?: number, offsetSec?: number): void;
+  /** Cut a held sound for `key` now with a short fade (it is not held this frame). */
+  release(key: string, fadeMs: number): void;
   endFrame(): void;
   /**
    * Plan: crispy-kazoo, Commit 4 — pause boundary.

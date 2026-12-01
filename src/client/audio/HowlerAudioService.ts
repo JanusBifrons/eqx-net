@@ -34,8 +34,12 @@ export class HowlerAudioService implements IAudio {
 
   play(soundId: string, x = 0, y = 0, scale = 1): void { this.sfx.play(soundId, x, y, scale); }
 
-  hold(key: string, soundId: string, x: number, y: number, scale = 1, rate = 1): void {
-    this.sfx.hold(key, soundId, x, y, scale, rate);
+  hold(key: string, soundId: string, x: number, y: number, scale = 1, rate = 1, offsetSec = 0): void {
+    this.sfx.hold(key, soundId, x, y, scale, rate, offsetSec);
+  }
+
+  release(key: string, fadeMs: number): void {
+    this.sfx.release(key, fadeMs);
   }
 
   endFrame(): void { this.sfx.endFrame(); }

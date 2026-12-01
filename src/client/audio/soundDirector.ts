@@ -17,6 +17,7 @@ import type { IAudio } from '@core/contracts/IAudio';
 import { isCapitalKindId } from '@core/combat/capitalHits.js';
 import { getWeapon } from '@core/combat/WeaponCatalogue';
 import { shellBurstSize } from '../render/art/fx/turretFx.js';
+import { DISPLAY_DELAY_MS } from '../net/swarmDelaySizing.js';
 
 /** A weapon's firing sound and how loud (pack ids). */
 function shotSound(weaponId: string | undefined): { id: string; scale: number } | null {
@@ -38,6 +39,27 @@ const LASER = { id: 'laser', scale: 1 };
 const RAIL_DEF = getWeapon('railgun');
 const RAIL_BURST = shellBurstSize('railgun', RAIL_DEF.mode !== 'hitscan' ? RAIL_DEF.radius : 3);
 
+/** Server ms per tick. */
+const TICK_MS = 1000 / 60;
+/**
+ * The railgun charge, timed to the SHOT the player sees. `rail_charge` builds
+ * for 6 s and peaks at 6.0 s (the railgun's 360-tick charge). The charge mask
+ * comes off the newest snapshot, but the slug is drawn `DISPLAY_DELAY_MS`
+ * later, so the sound runs that much behind the server's count: its peak
+ * lands on the drawn shot, not on the (unseen) server fire.
+ */
+const CHARGE_PEAK_S = 6.0;
+/** Past this point in `rail_charge` (a gun still waiting to bear, or a slow
+ *  shot), the steady peak loop `rail_charge_hold` takes over. */
+const CHARGE_LOOP_AT_S = 5.9;
+/** A cleared mask this close to the peak was a shot (not a cancelled charge). */
+const CHARGE_FULL_SLACK_S = 0.35;
+/** Longest a full charge keeps sounding after its mask clears with no shot seen. */
+export const CHARGE_WAIT_MAX_MS = 450;
+/** The charge cuts this fast the instant the shot shows (the shot's own attack covers it). */
+export const CHARGE_CUT_MS = 50;
+interface ChargeState { pos: number; clearedAt: number; done: boolean }
+
 /** A beam re-fired (its expiry jumped by at least this, ms) rather than kept burning. */
 const BEAM_REFIRE_MS = 150;
 /** A drone moving faster than this (world units/s) runs its engine. */
@@ -55,8 +77,12 @@ export class SoundDirector {
   private readonly wrecksSeen = new Set<number>();
   private readonly wreckWait = new Map<number, number>();
   private readonly keys = new Map<string, string>();
+  /** Per capital drone: how far through its charge the sound is (s), when its mask cleared. */
+  private readonly charges = new Map<number, ChargeState>();
+  /** Owners whose railgun slug first showed this frame. */
+  private readonly railShots = new Set<string>();
 
-  constructor(private readonly audio: IAudio) {}
+  constructor(private readonly audio: IAudio, private readonly now: () => number = () => performance.now()) {}
 
   private key(prefix: string, id: string | number): string {
     const raw = prefix + id; // TODO: alloc-debt (spike): string per lookup
@@ -97,12 +123,14 @@ export class SoundDirector {
     const local = m.localPlayerId;
     const next = this.projNext;
     next.clear();
+    this.railShots.clear();
     if (m.projectiles) for (const [id, p] of m.projectiles) {
       next.add(id);
       if (first || this.projSeen.has(id)) continue;
       if (!p.isGhost && p.ownerId === local && local !== null) continue;
       const s = shotSound(p.weaponId);
       if (s) a.play(s.id, p.x, p.y, s.scale);
+      if (p.weaponId === 'railgun') this.railShots.add(p.ownerId);
     }
     this.projNext = this.projSeen; this.projSeen = next;
 
@@ -153,9 +181,10 @@ export class SoundDirector {
           cap ? 1 : Math.min(1, 0.5 + speed / 400));
       }
       if (d.boosting) a.hold(this.key('b:', eid), 'boost', d.x, d.y);
-      if (d.chargingMask) {
-        // The railgun's 6 s charge on a capital; a lighter, faster whine for the robot's charge laser.
-        a.hold(this.key('c:', eid), 'rail_charge', d.x, d.y, cap ? 1 : 0.5, cap ? 1 : 2);
+      if (cap) this.railCharge(eid, d.chargingMask ?? 0, d.chargeStartTick, d.lastUpdateTick, d.x, d.y, first);
+      else if (d.chargingMask) {
+        // A lighter, faster whine for the robot's charge laser.
+        a.hold(this.key('c:', eid), 'rail_charge', d.x, d.y, 0.5, 2);
       }
     }
 
@@ -170,7 +199,51 @@ export class SoundDirector {
       else this.wreckWait.set(wid, n + 1);
     }
 
+    for (const eid of this.charges.keys()) if (!m.swarm?.has(eid)) this.charges.delete(eid);
+
     a.endFrame();
+  }
+
+  /**
+   * A capital's railgun charge: join at the point the charge has reached, peak
+   * on the drawn shot, cut the instant that shot shows. A cleared mask after a
+   * full charge keeps the sound until the slug appears (at most
+   * `CHARGE_WAIT_MAX_MS`); a cancelled charge just fades.
+   */
+  private railCharge(eid: number, mask: number, startTick: number | undefined, nowTick: number,
+    x: number, y: number, first: boolean): void {
+    let st = this.charges.get(eid);
+    const fired = !first && this.railShots.size > 0 && this.railShots.has(String(eid));
+    if (mask !== 0) {
+      const pos = Math.max(0, ((nowTick - (startTick ?? nowTick)) * TICK_MS - DISPLAY_DELAY_MS) / 1000);
+      if (!st) { st = { pos, clearedAt: -1, done: false }; this.charges.set(eid, st); }
+      if (st.clearedAt >= 0) { st.clearedAt = -1; st.done = false; } // a new charge
+      st.pos = pos;
+      if (st.done) return;
+      if (fired && pos >= CHARGE_PEAK_S - CHARGE_FULL_SLACK_S - DISPLAY_DELAY_MS / 1000) { this.cutCharge(eid); st.done = true; return; }
+      this.holdCharge(eid, pos, x, y);
+      return;
+    }
+    if (!st) return;
+    const t = this.now();
+    if (st.clearedAt < 0) {
+      st.clearedAt = t;
+      // Cancelled (well short of full): not held, so it fades out normally.
+      if (st.done || st.pos < CHARGE_PEAK_S - CHARGE_FULL_SLACK_S - DISPLAY_DELAY_MS / 1000) { this.charges.delete(eid); return; }
+    }
+    if (fired) { this.cutCharge(eid); this.charges.delete(eid); return; }
+    if (t - st.clearedAt > CHARGE_WAIT_MAX_MS) { this.charges.delete(eid); return; } // no shot seen: fades
+    this.holdCharge(eid, st.pos + (t - st.clearedAt) / 1000, x, y);
+  }
+
+  private holdCharge(eid: number, pos: number, x: number, y: number): void {
+    if (pos >= CHARGE_LOOP_AT_S) this.audio.hold(this.key('ch:', eid), 'rail_charge_hold', x, y);
+    else this.audio.hold(this.key('c:', eid), 'rail_charge', x, y, 1, 1, pos);
+  }
+
+  private cutCharge(eid: number): void {
+    this.audio.release(this.key('c:', eid), CHARGE_CUT_MS);
+    this.audio.release(this.key('ch:', eid), CHARGE_CUT_MS);
   }
 
   private wreckSound(m: RenderMirror, wid: number, x: number, y: number): void {
