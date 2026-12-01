@@ -22,7 +22,7 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
   getPlayerShipStore: () => ({ all: () => [{ shipId: 'old', lastSectorKey: 'battle-subcaps' }, { shipId: 'real', lastSectorKey: 'galaxy-a' }], delete: (id: string) => { purged.push(id); return true; } }),
   getHoldStore: () => ({ delete: () => undefined }),
 }));
-import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms } from './battleRooms.js';
+import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BATTLE_CRUISE_STRIKE_STARTS, BattleRoom, defineBattleRooms } from './battleRooms.js';
 import { BATTLE_SECTOR_KEYS, isSealedSectorKey } from '../sealedSectors.js';
 import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
@@ -87,7 +87,7 @@ describe('battle rooms', () => {
         for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
       });
 
-      it.runIf(!BATTLE_STARTS_IN_RANGE.has(key) && !BATTLE_MISSILE_STARTS.has(key))('starts with both fleets out of range, closing to contact within 30 s', () => {
+      it.runIf(!BATTLE_STARTS_IN_RANGE.has(key) && !BATTLE_MISSILE_STARTS.has(key) && !BATTLE_CRUISE_STRIKE_STARTS.has(key))('starts with both fleets out of range, closing to contact within 30 s', () => {
         const { own, enemy } = sides(key);
         expect(own.length).toBeGreaterThan(1);
         expect(enemy.length).toBeGreaterThan(1);
@@ -172,6 +172,44 @@ describe('battle rooms', () => {
           expect(centre - f.spread - getShipKind('battleship').radius - reach, `frigate at ${f.x},${f.y} starts in gun reach`).toBeGreaterThan(0);
           expect(centre - f.spread).toBeGreaterThan(43_000);
           expect(centre + f.spread).toBeLessThan(55_000);
+        }
+        for (const b of all) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
+      });
+    }
+  });
+
+  describe('cruise strike (plan ordnance 4e)', () => {
+    const count = (bodies: Body[]): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const b of bodies) out[b.kind] = (out[b.kind] ?? 0) + 1;
+      return out;
+    };
+
+    it('start A: you in a battleship with a heavy cruiser and 2 destroyers vs 2 missile cruisers', () => {
+      expect(BATTLE_PILOT_KIND['battle-cruise-strike']).toBe('battleship');
+      const { own, enemy } = sides('battle-cruise-strike');
+      expect(count(own)).toEqual({ battleship: 1, 'heavy-cruiser': 1, destroyer: 2 });
+      expect(count(enemy)).toEqual({ 'heavy-cruiser-missile': 2 });
+    });
+
+    it('start B: you in a missile cruiser beside another vs the battle line', () => {
+      expect(BATTLE_PILOT_KIND['battle-cruise-strike-cruiser']).toBe('heavy-cruiser-missile');
+      const { own, enemy } = sides('battle-cruise-strike-cruiser');
+      expect(count(own)).toEqual({ 'heavy-cruiser-missile': 2 });
+      expect(count(enemy)).toEqual({ battleship: 1, 'heavy-cruiser': 1, destroyer: 2 });
+    });
+
+    for (const key of BATTLE_CRUISE_STRIKE_STARTS) {
+      it(`${key}: every missile cruiser starts past the battleship's longest gun, inside the sector`, () => {
+        const { own, enemy } = sides(key);
+        const all = [...own, ...enemy];
+        const bs = all.find((b) => b.kind === 'battleship')!;
+        const reach = shipLockRange(getShipKind('battleship'));
+        const cruisers = all.filter((b) => b.kind === 'heavy-cruiser-missile');
+        expect(cruisers).toHaveLength(2);
+        for (const c of cruisers) {
+          const gap = Math.hypot(c.x - bs.x, c.y - bs.y) - c.spread - getShipKind('battleship').radius - getShipKind('heavy-cruiser-missile').radius;
+          expect(gap, `cruiser at ${c.x},${c.y} starts in gun reach`).toBeGreaterThan(reach);
         }
         for (const b of all) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
       });
