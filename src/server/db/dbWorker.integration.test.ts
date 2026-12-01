@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { bundleWorker } from '../workers/bundleWorker.js';
 import type { WorkerInbound, WorkerOutbound } from './workerProtocol.js';
+import { GALAXY_EPOCH } from '../../core/galaxy/legacySectors.js';
 
 interface SqliteStmt {
   run(...params: unknown[]): { lastInsertRowid: number | bigint };
@@ -250,6 +251,9 @@ describe('dbWorker (real worker, temp file DB)', () => {
           'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run('old-ship', 'p-old', null, 'scout', 1, 60, 'sol-prime', 0, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 0);
+    // Already at the current galaxy epoch, so the boot-time epoch wipe keeps the row.
+    seed.exec('CREATE TABLE server_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
+    seed.prepare('INSERT INTO server_meta (key, value, updated_at) VALUES (?, ?, 0)').run('galaxy_epoch', String(GALAXY_EPOCH));
     seed.close();
 
     // Boot the real worker against the column-less DB — the migrations run.

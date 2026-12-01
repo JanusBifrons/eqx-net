@@ -24,7 +24,6 @@ import { TERRAIN_RECORD_PUT_SQL, TERRAIN_RECORD_DELETE_SQL, terrainRecordPutArgs
 import { applyEconomyOp, prepareEconomyStatements } from './economySql.js';
 import { applyGalaxyEpochWipe } from './galaxyEpochWipe.js';
 import { GALAXY_EPOCH } from '../../core/galaxy/legacySectors.js';
-import { DEFAULT_SECTOR_KEY } from '../../core/galaxy/galaxy.js';
 
 interface WorkerData {
   dbPath: string;
@@ -57,7 +56,7 @@ for (const sql of PLAYER_SHIPS_MIGRATIONS) {
 
 // Galaxy epoch wipe: once per GALAXY_EPOCH bump, BEFORE READY (so before any
 // store hydrates or room restores). The result rides on READY to be logged.
-const galaxyWipe = applyGalaxyEpochWipe(db, { epoch: GALAXY_EPOCH, startSectorKey: DEFAULT_SECTOR_KEY });
+const galaxyWipe = applyGalaxyEpochWipe(db, { epoch: GALAXY_EPOCH });
 
 const econStmts = prepareEconomyStatements(db);
 

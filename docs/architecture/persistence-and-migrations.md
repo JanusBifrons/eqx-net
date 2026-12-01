@@ -301,27 +301,25 @@ The DB worker stores the applied epoch in `server_meta` (key `galaxy_epoch`;
 no row = epoch 1). At boot, after the schema and column migrations and before
 it posts READY (so before any store hydrates or room restores), it runs
 [`applyGalaxyEpochWipe`](../../src/server/db/galaxyEpochWipe.ts). When the
-stored epoch is older, ONE transaction:
+stored epoch is older, ONE transaction empties every table in
+`GALAXY_WIPE_TABLES` and writes the new epoch. It is a full reset:
 
-- clears the per-sector world: `game_snapshots`, `terrain_records`, `limbo`,
-  `director_state`, `allegiance_director_state`, `economy_state`,
-  `trade_deals`, and every `holds` row except ship cargo;
-- moves every kept `player_ships` row to `DEFAULT_SECTOR_KEY` at (0, 0),
-  stopped and inactive (the join path's clear-point nudge moves it off any
-  structure); sealed-sector rows stay put for the boot purge;
-- writes the new epoch.
+- the world: `game_snapshots`, `terrain_records`, `limbo`, `director_state`,
+  `allegiance_director_state`, `economy_state`, `trade_deals`, `holds`
+  (every hold, ship cargo included);
+- player progress: `player_ships`, `player_wallets`, `player_economy`.
 
 Accounts and identity (`users`, `auth_providers`, `account_players`,
 `player_aliases`, `push_subscriptions`, `login_events`, `game_sessions`,
-`player_kills`) are never touched. Ships, ship cargo, wallets and
-`player_economy` are kept unless `WIPE_PLAYER_STATE_ON_GALAXY_EPOCH` is
-`true`. A DB already at the epoch is untouched; a fresh DB just records it.
-The worker sends the per-table counts on READY and the sink logs one info line.
+`player_kills`) are never touched: a player logs in as before and starts
+fresh. A DB already at the epoch is untouched; a fresh DB just records it. The
+worker sends the per-table counts on READY and the sink logs one info line.
 
 **When to bump `GALAXY_EPOCH`:** when a sector key's place, links or contents
 change for a saved world (a new or re-generated map, a re-seed, sectors
 re-keyed). Not for a change a snapshot can migrate or a `schemaVersion` bump
-covers. A new per-sector table joins `GALAXY_WIPE_SECTOR_TABLES` in the same PR.
+covers. A new world or player-progress table joins `GALAXY_WIPE_TABLES` in
+the same PR.
 
 ## Director-state lane (Phase 5 — "restart from any state")
 
