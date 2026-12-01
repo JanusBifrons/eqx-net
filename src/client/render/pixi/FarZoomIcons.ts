@@ -149,6 +149,9 @@ export class FarZoomIcons {
   private readonly colours: FarIconColours = { ...DEFAULT_FAR_ICON_COLOURS };
   private gen = 0;
   private readonly fog: FogLook = newFogLook();
+  /** Sensors S2: sprite keys the fog hid (hidden or ghost) in the last
+   *  `update`. Reused, never reallocated (#14); empty with the switch off. */
+  private readonly fogged = new Set<string>();
   /** Entities whose sprite is replaced by its icon (diagnostic / E2E,
    *  `__eqxArtStats().lodDots`). */
   iconCount = 0;
@@ -186,9 +189,18 @@ export class FarZoomIcons {
     if (sprite !== undefined) sprite.renderable = true;
   }
 
+  /** Sensors S2: did the last `update` hide this sprite key for the fog?
+   *  Read by the death blasts (`spawnShipExplosions`), which run before this
+   *  frame's update and after the dead entry left the mirror, so the last
+   *  frame's verdict is the only one there is. */
+  hidByFog(key: string): boolean {
+    return this.fogged.has(key);
+  }
+
   /** Call after the ship + swarm sprites are posed this frame. */
   update(mirror: RenderMirror, sprites: Map<string, Container>, scale: number): void {
     const g = ++this.gen;
+    this.fogged.clear();
     let n = 0;
     for (const [id, ship] of mirror.ships) {
       // Every ship, ACTIVE and LINGERING (#17): a ship an AI pilot flies gets
@@ -200,7 +212,7 @@ export class FarZoomIcons {
       const own = isOwnedByMe(mirror, id, ship);
       const colour = this.colourOf(farIconRelation(own, !own, false, ship.kind));
       const fog = fogOfShip(mirror, id, ship, this.fog); // sensors S2
-      if (fog !== FOG_LIVE) sprite.visible = false;
+      if (fog !== FOG_LIVE) { sprite.visible = false; this.fogged.add(id); }
       if (fog === FOG_GHOST) this.ghost(this.ships, id, scale, colour, g);
       else if (this.apply(this.ships, id, sprite, radius, scale, colour, g)) n++;
     }
@@ -213,7 +225,7 @@ export class FarZoomIcons {
         if (!sprite) continue;
         const colour = this.colourOf(farIconRelation(false, false, e.isHostileToLocal === true, e.shipKind));
         const fog = fogOfSwarm(mirror, eid, e, this.fog); // sensors S2
-        if (fog !== FOG_LIVE) sprite.visible = false;
+        if (fog !== FOG_LIVE) { sprite.visible = false; this.fogged.add(key); }
         if (fog === FOG_GHOST) this.ghost(this.swarm, eid, scale, colour, g);
         else if (this.apply(this.swarm, eid, sprite, e.radius, scale, colour, g)) n++;
       }

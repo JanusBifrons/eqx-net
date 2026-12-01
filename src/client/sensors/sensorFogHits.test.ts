@@ -2,7 +2,9 @@
  * Sensors S2 hit leak: floating damage numbers, impact sparks / shield
  * flashes and taps never reveal a ship the side cannot see (hidden or a
  * FADING ghost, whose LIVE pose must not show). Same predicate as the
- * overlays (`fogHidesId`). Guide: docs/architecture/sensors.md "S2 client fog".
+ * overlays (`fogHidesId`). Nor do its death blast (`FarZoomIcons.hidByFog`,
+ * last frame's verdict: the dead entry has already left the mirror) or a
+ * beam it fires (the beam is drawn from its shooter's live barrel). Guide: docs/architecture/sensors.md "S2 client fog".
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -14,6 +16,11 @@ import { createHitEventCtx, updateHitEvents } from '../render/pixi/hitEventUpdat
 import type { DamageNumberManager } from '../render/DamageNumbers';
 import type { EffectsService } from '../effects/EffectsService';
 import { pickEntityAt } from '../render/pickEntity';
+import { Container } from 'pixi.js';
+import { FarZoomIcons } from '../render/pixi/FarZoomIcons';
+import { spawnShipExplosions } from '../render/pixi/worldSpriteUpdater';
+import type { RendererFrameCtx } from '../render/pixi/frameCtx';
+import { createBeamCtx, updateBeams, type RemoteBeamSlot } from '../render/pixi/beamUpdater';
 
 const fade = (age: number): number => encodeContactCode(SENSOR_FADING, age);
 
@@ -66,6 +73,44 @@ function hitFxDrawn(m: RenderMirror): { bursts: number; pulses: string[] } {
   return { bursts: effects.spawnBurst.mock.calls.length, pulses };
 }
 
+/** Every entity of `world` dies this frame; returns where blasts were drawn. */
+function blastsDrawn(m: RenderMirror): string[] {
+  const sprites = new Map<string, Container>();
+  for (const id of IDS) sprites.set(id, new Container());
+  const icons = new FarZoomIcons();
+  icons.update(m, sprites, 1); // last frame: the fog verdicts
+  m.ships.clear(); m.swarm!.clear(); // killEntity / killSwarmEntity: entries gone
+  m.explodingShips = new Set(IDS);
+  const drawn: string[] = [];
+  let i = 0;
+  for (const id of IDS) sprites.get(id)!.position.set(++i, 0);
+  const r = {
+    sprites, farIcons: icons, spriteShipKind: () => 'fighter', fxNow: () => 0, effects: null,
+    fxExplosions: { spawn: (x: number) => { drawn.push(IDS[x - 1]!); return true; } },
+  };
+  const ctx = { r, hullBlastsReplaced: 0, deathBlastScratch: { scale: 1, linger: 1, vaporise: false, tint: 0, seconds: 0 } };
+  spawnShipExplosions(m, ctx as unknown as RendererFrameCtx);
+  return drawn;
+}
+
+/** Each entity fires one beam; returns the shooters whose beam is drawn. */
+function beamsDrawn(m: RenderMirror): string[] {
+  const drawn: string[] = [];
+  const pool = { setBeams: (s: RemoteBeamSlot[], n: number) => { for (let i = 0; i < n; i++) drawn.push(s[i]!.shooterId); }, hideAll: () => {} };
+  const ctx = createBeamCtx({
+    beamsDisabled: false, fxNow: () => 0, remoteBeamPool: pool, remoteBeamGfx: { visible: false },
+    miningBeamPool: null, miningBeamGfx: null, liveBeamPool: null, liveBeamGfx: null,
+    fxRemoteBeams: null, fxLiveBeams: null, fxShields: null, fxFences: null, fxShieldPose: () => false,
+    swarmPoseScratch: { x: 0, y: 0, angle: 0 }, feedback: {},
+  } as never);
+  m.frameTimeMs = 0;
+  m.remoteLasers = new Map(IDS.map((id) => [id, new Map([['forward', {
+    fromX: 0, fromY: 0, toX: 100, toY: 0, range: 100, expiresAt: 1000, hit: false,
+  }]])])) as never;
+  updateBeams(m, ctx);
+  return drawn;
+}
+
 describe('sensors S2: hits never reveal an unseen ship', () => {
   it('damage numbers on hidden / ghost enemies are dropped; own and seen still show', () => {
     expect(numbersDrawn(world(true))).toEqual(['me', 'swarm-4']);
@@ -84,5 +129,13 @@ describe('sensors S2: hits never reveal an unseen ship', () => {
     expect(pickEntityAt(0, -500, m)?.id).toBe('swarm-4');
     expect(pickEntityAt(900, 0, world(false))?.id).toBe('them');
     expect(pickEntityAt(0, 500, world(false))?.id).toBe('swarm-1');
+  });
+  it('a hidden / ghost enemy dies with no blast at its live pose; own, seen and switch off still blast', () => {
+    expect(blastsDrawn(world(true))).toEqual(['me', 'swarm-4']);
+    expect(blastsDrawn(world(false))).toEqual(IDS);
+  });
+  it('a beam from a hidden / ghost shooter is not drawn; own, seen and switch off still are', () => {
+    expect(beamsDrawn(world(true))).toEqual(['me', 'swarm-4']);
+    expect(beamsDrawn(world(false))).toEqual(IDS);
   });
 });
