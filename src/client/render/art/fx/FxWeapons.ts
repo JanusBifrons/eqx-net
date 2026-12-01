@@ -136,7 +136,14 @@ const WAKE_MAX = 10;
 /** Slug wakes still fading after their slug has gone (oldest dropped). */
 const MAX_FADING = 16;
 
-const BOLT = { len: 30, width: 9, trail: 3, tint: 0xffc860 };
+/** Laser bolts (`laser`, `aa_bolt`) are hot RED round a white core (the core
+ *  sprite stays untinted white), owner 2026-12-01 (red flak bolts): clearly
+ *  apart from tracer yellow, shell orange (SHELL) and the blue-white slug.
+ *  Wide (14) and full-alpha so red reads as bright as the old gold under
+ *  additive blending (owner pass 2: "brighter + thicker"); warm red, not
+ *  pink (pass 3). */
+export const FX_BOLT_TINT = 0xff4030;
+const BOLT = { len: 40, width: 14, trail: 3, tint: FX_BOLT_TINT };
 const TRACER = { len: 38, width: 4, trail: 0, tint: 0xffe6a0 };
 /** Capital naval shells, per unit of the gun's shell radius (a 16" shell,
  *  radius 6, draws ~240 u long) so they read at capital zoom. */
@@ -220,7 +227,7 @@ export class FxProjectiles {
     const w = v.head.texture.width, h = v.head.texture.height;
     v.head.visible = true; v.core.visible = true;
     v.head.position.set(px, py); v.head.rotation = ang; v.head.tint = base.tint;
-    v.head.scale.set(spLen / w, spWid / h); v.head.alpha = alpha * (style === 'bolt' ? 0.85 : 1);
+    v.head.scale.set(spLen / w, spWid / h); v.head.alpha = alpha;
     v.core.position.set(px, py); v.core.rotation = ang;
     v.core.scale.set((spLen * 0.6) / w, (spWid * 0.33 + 0.8) / h); v.core.alpha = alpha;
     for (let k = 0; k < v.trail.length; k++) {
