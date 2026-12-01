@@ -26,6 +26,8 @@ export interface SfxDef {
   loop?: boolean;
   held?: boolean;
   ui?: boolean;
+  /** A hero sound (railgun charge/fire/hit, break-up): the battle bed ducks under it. */
+  hero?: boolean;
 }
 interface Manifest { name: string; sounds: Record<string, SfxDef> }
 
@@ -36,6 +38,14 @@ const MIN_GAIN = 0.02;
 /** Same sound, same frame, this close (view halves): one louder voice instead. */
 const MERGE_HALVES = 0.25;
 const FADE_MS = 120;
+/** Bed gain while a hero one-shot rings (about -10 dB), and under a heard charge (-6 dB). */
+const DUCK_SHOT = 0.32;
+const DUCK_CHARGE = 0.5;
+/** A hero one-shot holds the duck this long, then the bed comes back over DUCK_RELEASE_MS. */
+const DUCK_HOLD_MS = 1100;
+const DUCK_RELEASE_MS = 700;
+/** Only a hero sound at least this loud (after distance) ducks the bed. */
+const DUCK_MIN_GAIN = 0.25;
 
 interface Sound { def: SfxDef; howls: Howl[]; kept: number }
 interface Voice { sound: Sound; soundId: string; howl: Howl; id: number; gain: number; x: number; y: number; frame: number }
@@ -50,6 +60,8 @@ export class SfxEngine {
   private askCount = 0;
   private frame = 0;
   private clockRate = 1;
+  private duckUntil = -1e9;
+  private chargeHeard = false;
   readonly listener: Listener = { x: 0, y: 0, half: 900 };
   /** Plays per sound id since load (diagnostics + the film's cue list). */
   readonly counts = new Map<string, number>();
@@ -78,7 +90,15 @@ export class SfxEngine {
 
   private gainAt(def: SfxDef, x: number, y: number, scale: number): number {
     if (def.radius <= 0) return def.gain * scale;
-    return def.gain * scale * distanceGain(this.listener, x, y, def.radius) * zoomGain(this.listener);
+    const g = def.gain * scale * distanceGain(this.listener, x, y, def.radius) * zoomGain(this.listener);
+    return def.hero ? g : g * this.duck();
+  }
+
+  /** The bed gain now: down under a hero one-shot or a heard charge, else 1. */
+  private duck(): number {
+    const t = performance.now() - this.duckUntil;
+    const shot = t <= 0 ? DUCK_SHOT : t >= DUCK_RELEASE_MS ? 1 : DUCK_SHOT + (1 - DUCK_SHOT) * (t / DUCK_RELEASE_MS);
+    return this.chargeHeard && shot > DUCK_CHARGE ? DUCK_CHARGE : shot;
   }
 
   private rateFor(def: SfxDef, base = 1): number {
@@ -91,6 +111,7 @@ export class SfxEngine {
     if (!s) return;
     const g = this.gainAt(s.def, x, y, scale);
     if (g < MIN_GAIN) return;
+    if (s.def.hero && g >= DUCK_MIN_GAIN) { this.duckUntil = performance.now() + DUCK_HOLD_MS; this.duckVoices(); }
     // Same-frame merge.
     const mergeD = MERGE_HALVES * this.listener.half;
     let same = 0; let quietestSame: Voice | null = null;
@@ -148,6 +169,9 @@ export class SfxEngine {
     }
     this.frame++;
     const seen = this.frame;
+    let heard = false;
+    for (let i = 0; i < n; i++) { const a = asks[i]!; if (a.gain >= DUCK_MIN_GAIN && this.sounds.get(a.soundId)!.def.hero) { heard = true; break; } }
+    this.chargeHeard = heard;
     for (const s of this.sounds.values()) s.kept = 0;
     for (let i = 0; i < n; i++) {
       const a = asks[i]!;
@@ -193,6 +217,11 @@ export class SfxEngine {
     howl.once('fade', () => howl.stop(id), id);
     this.held.delete(key);
     this.note(`release ${key.split(':')[0]}`);
+  }
+
+  /** Turn down the bed one-shots already ringing when a hero sound starts. */
+  private duckVoices(): void {
+    for (const v of this.voices) if (!v.sound.def.hero && v.sound.def.radius > 0) v.howl.volume(v.gain * DUCK_SHOT, v.id);
   }
 
   private stopVoice(v: Voice): void { v.howl.stop(v.id); this.dropVoice(v); }
