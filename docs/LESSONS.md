@@ -3545,3 +3545,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** a player's 8 AI-flown missile frigates lost every missile ~3 km out to their OWN point defence, with no enemy missiles in the air.
 - **Cause:** a player missile's launch rule was `id !== ownerId`; a fleet hull fires under its shipInstanceId, so its wingmates (and the owner's piloted hull, a playerId) read the missile as hostile, and point defence asks that rule (`CapitalTargetList.hostileTo`).
 - **Rule:** a player's side is every hull they own: compare owning players (`fleet.ownerOfAttached(id) ?? id`, as `lockOwner` does), never one id.
+
+## 2026-12-01 — Torpedoes did no damage to capitals
+- **Symptom:** in the torpedo-run room, torpedoes struck the battleship's hull and its hull bar never moved.
+- **Cause:** the struck target took splash falloff by its CENTRE distance; a big hull is hit hundreds of units from its centre, outside `splashRadius`, so it was skipped (0 damage).
+- **Rule:** a direct hit is measured where it lands. Distance falloff applies to bystanders only; the struck entity takes full damage (`MissileSimulation.detonate` / `applySplash`).
