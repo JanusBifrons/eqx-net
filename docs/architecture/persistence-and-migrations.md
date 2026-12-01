@@ -289,6 +289,40 @@ table + a one-release `limbo`→roster backfill (in `initPlayerShipStore`) are
 kept for ONE release so in-flight entries from the pre-deploy build migrate into
 the roster, then both are dropped in a follow-up.
 
+## Galaxy epoch wipe
+
+`schemaVersion` re-seeds a sector whose save SHAPE changed; it cannot help
+when the galaxy itself changes and a sector key stops meaning the same place
+(new position, neighbours or contents). That is a galaxy epoch:
+`GALAXY_EPOCH` in [`legacySectors.ts`](../../src/core/galaxy/legacySectors.ts)
+(1 = the hand-made 21-sector map, 2 = the generated cluster map).
+
+The DB worker stores the applied epoch in `server_meta` (key `galaxy_epoch`;
+no row = epoch 1). At boot, after the schema and column migrations and before
+it posts READY (so before any store hydrates or room restores), it runs
+[`applyGalaxyEpochWipe`](../../src/server/db/galaxyEpochWipe.ts). When the
+stored epoch is older, ONE transaction:
+
+- clears the per-sector world: `game_snapshots`, `terrain_records`, `limbo`,
+  `director_state`, `allegiance_director_state`, `economy_state`,
+  `trade_deals`, and every `holds` row except ship cargo;
+- moves every kept `player_ships` row to `DEFAULT_SECTOR_KEY` at (0, 0),
+  stopped and inactive (the join path's clear-point nudge moves it off any
+  structure); sealed-sector rows stay put for the boot purge;
+- writes the new epoch.
+
+Accounts and identity (`users`, `auth_providers`, `account_players`,
+`player_aliases`, `push_subscriptions`, `login_events`, `game_sessions`,
+`player_kills`) are never touched. Ships, ship cargo, wallets and
+`player_economy` are kept unless `WIPE_PLAYER_STATE_ON_GALAXY_EPOCH` is
+`true`. A DB already at the epoch is untouched; a fresh DB just records it.
+The worker sends the per-table counts on READY and the sink logs one info line.
+
+**When to bump `GALAXY_EPOCH`:** when a sector key's place, links or contents
+change for a saved world (a new or re-generated map, a re-seed, sectors
+re-keyed). Not for a change a snapshot can migrate or a `schemaVersion` bump
+covers. A new per-sector table joins `GALAXY_WIPE_SECTOR_TABLES` in the same PR.
+
 ## Director-state lane (Phase 5 — "restart from any state")
 
 The process-global `LivingWorldDirector` owns the hunter-bot squads, and drones

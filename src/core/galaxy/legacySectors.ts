@@ -13,6 +13,14 @@ import type { LegacySectorName } from './clusterMapGen.js';
 /** Seed of the baked cluster map (owner-approved 2026-12-01). */
 export const GALAXY_SEED = 42;
 
+/**
+ * Galaxy epoch: the map generation the saved world belongs to. Bump it when
+ * sector keys stop meaning the same place (new positions, neighbours or
+ * contents); the next server boot then wipes all per-sector saves once
+ * (src/server/db/galaxyEpochWipe.ts). 1 = the hand-made 21-sector galaxy.
+ */
+export const GALAXY_EPOCH = 2;
+
 export const LEGACY_SECTORS: readonly LegacySectorName[] = [
   { key: 'sol-prime', name: 'Sol Prime', features: ['station', 'asteroid'], asteroidConfigKey: 'dense' },
   { key: 'vega-reach', name: 'Vega Reach', features: ['station'], asteroidConfigKey: 'sparse' },
