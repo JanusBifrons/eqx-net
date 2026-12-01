@@ -75,6 +75,8 @@ const GPU_ARGS = [
   '--disable-background-timer-throttling',
   '--disable-renderer-backgrounding',
   '--disable-backgrounding-occluded-windows',
+  // Sound spike: let Howler's audio context run without a user gesture.
+  '--autoplay-policy=no-user-gesture-required',
 ];
 
 export class Recorder {
