@@ -20,7 +20,7 @@
  * `canConnect`, checked AS the base is built (a slot that fails is skipped), so
  * the result is buildable by construction; `growBase.test.ts` re-checks it.
  */
-import { COASTAL_DEFENCE_KINDS, getStructureKind, type StructureKindId } from '../../shared-types/structureKinds.js';
+import { COASTAL_DEFENCE_KINDS, getStructureKind, isFreightDockKind, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { RECIPES, packRecipeFor } from '../../shared-types/recipes.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
 import { expectedDraw, summariseGrown, type GrownBase } from './grownSummary.js';
@@ -166,7 +166,7 @@ function planBuild(profile: BaseProfile, features: readonly SectorFeature[], rnd
   const counts = new Map<StructureKindId, number>();
   const buy = (w: Want): boolean => {
     const n = counts.get(w.kind) ?? 0;
-    const storage = w.kind === 'cargo_bay' || w.kind === 'freight_dock';
+    const storage = w.kind === 'cargo_bay' || isFreightDockKind(w.kind);
     if (n >= (storage ? storageCap : unitCap)) return false;
     // A purchase includes its share of the Solars that power it (per unit of draw).
     const c = generatedCost(w.kind) + powerShareCost(expectedDraw(w.kind));

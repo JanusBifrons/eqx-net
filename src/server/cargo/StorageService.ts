@@ -20,7 +20,7 @@ import { GOOD_DEFS, type GoodId, type Hold } from '../../shared-types/goods.js';
 import { fittedUid, isBlueprintUsedUp, moduleProduct } from '../../shared-types/blueprints.js';
 import type { BlueprintItem } from '../../shared-types/items.js';
 import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isFreightDockKind } from '../../shared-types/structureKinds.js';
 import { depositRangeOf, nearStorage, takesHoverDeposit } from './storageReach.js';
 import { fittedModuleIds, holdCapacityOf, intakeRequest, isOperationalStorage, isStorage, sig, stockOf } from './storageHolds.js';
 import { cloneHold, emptyHold, extractRequested, holdWeight, isHoldEmpty, mergeInto, transferInto, type CargoRequest } from '../../core/cargo/hold.js';
@@ -557,7 +557,7 @@ export class StorageService {
       // D4 — a cargo pad and the storage it unloads into: a jump can land there.
       const pad = r.uid !== undefined && isTeleporterKind(r.kind) && !isFreeTeleporterKind(r.kind);
       if (pad) nets.set(r.uid!, this.networkFor(r).flatMap((m) => (m.uid === undefined ? [] : [m.uid])));
-      if (pad || isStorage(r) || isNpcOwner(r.owner) || isShieldEmitterKind(r.kind) || r.kind === 'freight_dock') structures.push({ ...r });
+      if (pad || isStorage(r) || isNpcOwner(r.owner) || isShieldEmitterKind(r.kind) || isFreightDockKind(r.kind)) structures.push({ ...r });
     }
     return { structures, nets };
   }

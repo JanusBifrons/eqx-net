@@ -4,14 +4,14 @@
  * SectorRoom.ts; `SectorRoom.npcBaseTrade` delegates here).
  */
 import { TARGET_MINUTES as CONVOY_TARGET_MINUTES } from '../../core/economy/convoys.js';
-import { FREIGHT_DOCK_BAY, craneBayWorldCentre } from '../../core/articulation/rigCatalogue.js';
+import { craneBayFor, craneBayWorldCentre } from '../../core/articulation/rigCatalogue.js';
 import { isShieldEmitterKind } from '../../core/structures/gateGeometry.js';
 import { usesAmmo } from '../../shared-types/ammo.js';
 import type { GoodId } from '../../shared-types/goods.js';
 import { defaultRecipeFor, isProcessorKind } from '../../shared-types/production.js';
 import { RECIPES } from '../../shared-types/recipes.js';
 import { isNpcOwner } from '../../shared-types/relations.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { getStructureKind, isFreightDockKind } from '../../shared-types/structureKinds.js';
 import type { StorageService } from '../cargo/StorageService.js';
 import { isOperationalStorage } from '../cargo/storageHolds.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
@@ -74,7 +74,7 @@ export function npcBaseTrade(structures: Pick<StructureRegistry, 'all'>, storage
   // in the goods it has orders for: "use" is shaped so an import keeps the
   // network up to its level and an export offers anything above it.
   for (const r of structures.all()) {
-    if (r.kind !== 'freight_dock' || !r.isConstructed || !r.freightOrders?.length || isNpcOwner(r.owner) || r.uid === undefined) continue;
+    if (!isFreightDockKind(r.kind) || !r.isConstructed || !r.freightOrders?.length || isNpcOwner(r.owner) || r.uid === undefined) continue;
     const snap = storage.tradeSnapshot(r.owner, r.uid);
     if (snap === null) continue;
     const stock: Partial<Record<GoodId, number>> = {};
@@ -111,8 +111,10 @@ function convoyBayOf(recs: readonly StructureRecord[], only?: StructureRecord): 
   const fence: Array<{ x: number; y: number }> = [];
   for (const r of recs) if (r.isConstructed && isShieldEmitterKind(r.kind)) fence.push({ x: r.x, y: r.y });
   for (const r of only ? [only] : recs) {
-    if (r.kind !== FREIGHT_DOCK_BAY.kindId || !isOperationalStorage(r)) continue;
-    const at = craneBayWorldCentre(FREIGHT_DOCK_BAY, r.x, r.y, r.rot ?? 0);
+    // D4: the dock's first bay (D7 picks a free one).
+    const dockBay = isFreightDockKind(r.kind) && isOperationalStorage(r) ? craneBayFor(r.kind) : null;
+    if (dockBay === null) continue;
+    const at = craneBayWorldCentre(dockBay, r.x, r.y, r.rot ?? 0);
     if (!bayBehindFence(at.x, at.y, fence)) return { dockId: r.id, x: at.x, y: at.y };
   }
   return null;
