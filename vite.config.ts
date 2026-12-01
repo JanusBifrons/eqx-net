@@ -134,7 +134,7 @@ export default defineConfig({
   root: 'src/client',
   // Perf runs only: a server with EQX_GALAXY_SECTORS=xN has N copies of the
   // galaxy; bake the same N into the client so its map matches (galaxyCopies.ts).
-  ...(/^xd+$/.test((process.env['EQX_GALAXY_SECTORS'] ?? '').trim())
+  ...(/^x\d+$/.test((process.env['EQX_GALAXY_SECTORS'] ?? '').trim())
     ? { define: { __EQX_GALAXY_COPIES__: JSON.stringify(process.env['EQX_GALAXY_SECTORS']!.trim()) } }
     : {}),
   // Dep cache per worktree, not in node_modules: a seeded worktree's node_modules

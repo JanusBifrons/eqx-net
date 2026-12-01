@@ -120,6 +120,7 @@ async function openMap(browser: Browser, baseUrl: string, cpuRate: number): Prom
   if (cpuRate > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
   let polls = 0;
   page.on('requestfinished', (r) => { if (r.url().includes('/galaxy/snapshot')) polls++; });
+  page.on('request', (r) => { if (GALAXY_MODULE.test(r.url())) galaxyModuleUrl.set(page, r.url()); });
   const p = new URLSearchParams({ galaxy: 'sol-prime', startMode: 'fly', testId: randomUUID(), art: 'machined', fx: 'new', diag: '0', perfprobe: '1' });
   await page.goto(`${baseUrl}/?${p}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await page.waitForFunction(() => !!(globalThis as { __eqxPerf?: unknown }).__eqxPerf, null, { timeout: 180_000 });
@@ -139,12 +140,19 @@ async function openMap(browser: Browser, baseUrl: string, cpuRate: number): Prom
   return { page, polls: () => polls, resetPolls: () => { polls = 0; }, how };
 }
 
-/** Did the CLIENT map get the copies? Badge count of a copy vs its baked sector. */
-async function clientHasCopies(page: Page): Promise<{ baked: number; copy: number }> {
-  return page.evaluate(() => {
-    const f = (globalThis as { __eqxGalaxyBadgeCount?: (k: string) => number }).__eqxGalaxyBadgeCount;
-    return { baked: f?.('sol-prime') ?? -1, copy: f?.('sol-prime-x12') ?? -1 };
-  });
+/** The galaxy module URL the page loaded (Vite dev serves it under /@fs/). */
+const GALAXY_MODULE = /\/core\/galaxy\/galaxy\.ts(\?|$)/;
+const galaxyModuleUrl = new WeakMap<Page, string>();
+
+/** Did the CLIENT get the copies? Imports the very galaxy module the page
+ *  loaded (same Vite URL, so the same instance) and counts its sectors and
+ *  copy keys. Badges cannot tell: an empty copy sector shows no badges. */
+async function clientHasCopies(page: Page): Promise<{ sectors: number; copyKeys: number }> {
+  return page.evaluate(async (url) => {
+    if (!url) return { sectors: -1, copyKeys: -1 };
+    const mod = (await import(/* @vite-ignore */ url)) as { GALAXY_SECTORS: readonly { key: string }[] };
+    return { sectors: mod.GALAXY_SECTORS.length, copyKeys: mod.GALAXY_SECTORS.filter((x) => /-x\d+$/.test(x.key)).length };
+  }, galaxyModuleUrl.get(page) ?? null);
 }
 
 async function measureOnce(browser: Browser, baseUrl: string, cpuRate: number, log: (m: string) => void): Promise<RunMetrics> {
@@ -166,10 +174,10 @@ async function measureOnce(browser: Browser, baseUrl: string, cpuRate: number, l
     const client = await page.evaluate(() => (globalThis as unknown as { __eqxPerf: { read(): Promise<ProbeReading> } }).__eqxPerf.read());
     const copies = await clientHasCopies(page);
     const minutes = Math.max(1e-3, client.elapsedMs / 60_000);
-    const noCopies = copies.baked > 0 && copies.copy <= 0;
+    const noCopies = copies.sectors < 200;
     const reasons: string[] = [];
     if (polls() < MIN_POLLS) reasons.push(`only ${polls()} galaxy-stat polls in the window`);
-    if (noCopies) reasons.push(`client map has no copy sectors (badges sol-prime ${copies.baked}, sol-prime-x12 ${copies.copy})`);
+    if (noCopies) reasons.push(`client galaxy has ${copies.sectors} sectors, ${copies.copyKeys} copies (want 252)`);
     if (client.main.frames <= 30) reasons.push(`frames ${client.main.frames}`);
     if (!t0 || !tOut || tOut.scale >= t0.scale) reasons.push(`zoom-out did not shrink the map (${t0?.scale} → ${tOut?.scale})`);
     const m: RunMetrics = {
@@ -205,7 +213,7 @@ async function stills(browser: Browser, baseUrl: string, cpuRate: number, dir: s
   const shot = async (name: string): Promise<void> => {
     await sleep(1_200);
     await page.screenshot({ path: path.join(dir, `${name}.png`) });
-    log(`  ${name}.png · transform ${JSON.stringify(await readTransform(page))} · badges ${JSON.stringify(await clientHasCopies(page))}`);
+    log(`  ${name}.png · transform ${JSON.stringify(await readTransform(page))} · client galaxy ${JSON.stringify(await clientHasCopies(page))}`);
   };
   log(`  map opened by ${how} · browser has process: ${await page.evaluate(() => typeof (globalThis as { process?: unknown }).process)}`);
   await shot('open');
