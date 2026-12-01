@@ -294,6 +294,16 @@ The cost of the hex-edge fence ring on NPC deck bases. The scene takes the `?roo
 pnpm perf:scenes --scenes deck-bases --reps 4 --device phone-proxy
 ```
 
+## The freight-terminal scene (`freight-terminal`, freight dock)
+
+The `?room=rig-terminal` world as a perf room: the pilot's Capital and a Freight Terminal, with two trader haulers docked on bays 2 and 4. Each of the six pads has its own arm and word. The camera holds the terminal at Fly zoom (0.2). The no-terminal arm drops the terminal and keeps everything else:
+
+```
+pnpm perf:scenes --scenes freight-terminal --reps 4 --base HEAD --base-env EQX_SCENE_TERMINAL=0 --device phone-proxy --cpu-rate 2
+```
+
+**First reading (laptop phone-proxy, CPU ×2, 4 reps, no terminal → terminal):** GREEN on every gated metric. Frame p95 16.75 → 16.7 ms, render p95 0.6 → 0.7 ms, server tick p95 0.27 → 0.25 ms, hitches 1.5 → 3.0 a minute (p 0.11, within noise), rx 10.5 → 10.9 KB/s, display objects 764 → 831 (+67: the terminal, six arms and six words). Ledger: `perf/ledger/2026-12-01T15-08-22-554Z-ad268aee7-phone-proxy.json` (local). The real-phone reading (`pnpm perf:phone`) is still owed.
+
 ## Adding a scene
 
 Add one entry to `PERF_SCENES` with:

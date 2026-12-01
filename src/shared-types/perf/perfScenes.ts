@@ -8,6 +8,7 @@
  * consumer reads the same definition. Adding a scene = one entry here.
  */
 import type { SceneStep } from './sceneScript.js';
+import { FREIGHT_TERMINAL_SCENE } from './dockScenes.js';
 
 export interface PerfScene {
   id: string;
@@ -44,8 +45,9 @@ export interface PerfScene {
   galaxyField?: string;
   /** A prebuilt base laid on the deck from a kind list (`perfRooms.ts`):
    *  its structures and rocks join the room options. `deck-bases`: the
-   *  `?room=deck-bases` NPC base pair's world (`testRooms/deckBasesRoom.ts`). */
-  prebuiltLayout?: 'base-flow' | 'base-loop' | 'deck-bases';
+   *  `?room=deck-bases` NPC base pair's world (`testRooms/deckBasesRoom.ts`);
+   *  `rig-terminal`: its Capital and Freight Terminal (`EQX_SCENE_TERMINAL=0` drops the terminal). */
+  prebuiltLayout?: 'base-flow' | 'base-loop' | 'deck-bases' | 'rig-terminal';
   /** A moving director camera instead of the held `camera`: cinema holds,
    *  each eased in over `smoothMs` from its `atMs` (ms after the window
    *  starts). `scale` is the ABSOLUTE camera scale (screen px per world unit),
@@ -286,6 +288,7 @@ export const PERF_SCENES: readonly PerfScene[] = [
     minSwarm: 14,
   },
   DECK_BASES_SCENE,
+  FREIGHT_TERMINAL_SCENE,
   {
     id: 'wide-view',
     title: 'Fleet fight seen from the zoom-out floor',
