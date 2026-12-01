@@ -334,6 +334,22 @@ export function decodeRigHoldCargo(v: number): number {
 }
 
 /**
+ * Freight dock D5 — a crane kind with more than one arm plays one clip per
+ * arm (movement slots, `core/articulation/rigSlots.ts`). Slot 0 rides the
+ * `rig*` fields above; slot k + 1 rides the row's `rigArms` number list,
+ * `RIG_ARM_STRIDE` numbers per slot at offset k * stride: the `rigClip`
+ * byte (0 = the slot rests), start tick, host-frame target x / y (0 without
+ * the target bit) and the `rigHold` value, with the encodings above. Absent
+ * on every kind with one arm or none. Both sides index with these (#15).
+ */
+export const RIG_ARM_STRIDE = 5;
+export const RIG_ARM_CLIP = 0;
+export const RIG_ARM_START = 1;
+export const RIG_ARM_TX = 2;
+export const RIG_ARM_TY = 3;
+export const RIG_ARM_HOLD = 4;
+
+/**
  * Solid doors (docs/plans/door-power.md, slice 9): a shield gate's or
  * airlock's door motion rides EXISTING row fields, no new field. One door
  * segment `{p0, t0, dir, level}` (core `DoorSegment`; position is
@@ -475,4 +491,7 @@ export interface StructureStateView {
   /** 0d slice 6 — per `connTo` entry, the packed socket pair
    *  (`encodeConnSock`). Optional so a row without it reads as no sockets. */
   connSock?: { readonly length: number; at(i: number): number | undefined };
+  /** Freight dock D5 — extra crane arms' clips, `RIG_ARM_STRIDE` numbers
+   *  per movement slot 1+ (absent = none). */
+  rigArms?: { readonly length: number; at(i: number): number | undefined };
 }

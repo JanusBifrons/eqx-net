@@ -25,6 +25,12 @@ import {
   STRUCTURE_FLAG_MIRROR,
   STRUCTURE_DEFAULTS as D,
   STRUCTURE_RIG_CLIP_TARGET,
+  RIG_ARM_CLIP,
+  RIG_ARM_HOLD,
+  RIG_ARM_START,
+  RIG_ARM_STRIDE,
+  RIG_ARM_TX,
+  RIG_ARM_TY,
   CONN_SOCK_UNKNOWN,
   decodeConnSockOther,
   decodeConnSockSelf,
@@ -163,6 +169,7 @@ export function decodeStructureState(
   const stun = decodeGaugeSteps(v.stunFill);
   out.stunFill = stun > 0 ? stun : undefined;
   if (!door) decodeRigClip(v, out, rigKind);
+  if (!door && (v.rigArms !== undefined || out.rigArms !== undefined)) decodeRigArms(v, out, rigKind);
   const oi = v.ownerIdx ?? D.ownerIdx;
   out.owner = owners.ids[oi] ?? '';
   const name = owners.names[oi] ?? '';
@@ -217,6 +224,35 @@ function decodeConnSock(v: StructureStateView, out: StructureRenderState): void 
     const packed = cs !== undefined && i < cs.length ? cs.at(i)! : CONN_SOCK_UNKNOWN;
     self.push(decodeConnSockSelf(packed));
     other.push(decodeConnSockOther(packed));
+  }
+}
+
+/** Freight dock D5: the row's extra arm clips (`rigArms`, `RIG_ARM_STRIDE`
+ *  numbers per slot) onto `out.rigArms`, records reused in place. Entries
+ *  past the wire's slots read undefined (never shrinks, so `syncRigClips`
+ *  clears a slot that went away). */
+function decodeRigArms(v: StructureStateView, out: StructureRenderState, rigKind: string | undefined): void {
+  const list = v.rigArms;
+  const n = list !== undefined ? Math.floor(list.length / RIG_ARM_STRIDE) : 0;
+  const arms = (out.rigArms ??= []);
+  const rig = rigKind !== undefined ? rigForStructureKind(rigKind) : null;
+  for (let k = 0; k < Math.max(n, arms.length); k++) {
+    const b = k * RIG_ARM_STRIDE;
+    const code = k < n ? list!.at(b + RIG_ARM_CLIP) ?? 0 : 0;
+    const clip = code !== 0 && rig !== null ? rig.clips[decodeRigClipIndex(code)] : undefined;
+    if (clip === undefined) {
+      arms[k] = undefined;
+      continue;
+    }
+    const r = (arms[k] ??= { clipId: '', startTick: 0 });
+    r.clipId = clip.id;
+    r.startTick = list!.at(b + RIG_ARM_START) ?? 0;
+    const hold = list!.at(b + RIG_ARM_HOLD) ?? 0;
+    r.holdTicks = hold !== 0 ? decodeRigHoldTicks(hold) : undefined;
+    r.cargo = hold !== 0 ? decodeRigHoldCargo(hold) : undefined;
+    const t = (code & STRUCTURE_RIG_CLIP_TARGET) !== 0;
+    r.targetX = t ? list!.at(b + RIG_ARM_TX) ?? 0 : undefined;
+    r.targetY = t ? list!.at(b + RIG_ARM_TY) ?? 0 : undefined;
   }
 }
 

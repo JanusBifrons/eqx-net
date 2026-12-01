@@ -7,7 +7,7 @@
  * Only CHANGED rows are decoded. The schema decoder's change feed
  * (`decoder.triggerChanges`, the hook colyseus.js's own `getStateCallbacks`
  * uses) names every instance a patch touched; a row is re-decoded when it (or
- * its `connTo` / `connSock` array) is in that set, when it is new or replaced,
+ * its `connTo` / `connSock` / `rigArms` array) is in that set, when it is new or replaced,
  * when its swarm kind changed (the rig clip needs it), or when the owner
  * tables changed. With no change feed (no schema serializer) every row is
  * decoded every sync, as before. Every row is still walked each sync, so the
@@ -121,7 +121,8 @@ export class StructureRowSync {
     const d = this.dirty;
     if (
       fresh || this.all || this.decodedRow.get(id) !== v || this.decodedKind.get(id) !== kind ||
-      d.has(v) || d.has(v.connTo) || (v.connSock !== undefined && d.has(v.connSock))
+      d.has(v) || d.has(v.connTo) || (v.connSock !== undefined && d.has(v.connSock)) ||
+      (v.rigArms !== undefined && d.has(v.rigArms))
     ) {
       decodeStructureState(v, this.owners, row, kind);
       const sw = this.mirror.swarm?.get(id);

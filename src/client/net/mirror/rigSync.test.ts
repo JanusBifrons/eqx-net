@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { rigClockTick } from './rigSync.js';
+import { rigClockTick, syncRigClips } from './rigSync.js';
+import type { PhysicsWorld } from '@core/physics/World';
+import type { StructureRenderState } from '@core/contracts/IRenderer';
 import type { MirrorPassCtx } from './mirrorPassCtx.js';
 
 const TICK_MS = 1000 / 60;
@@ -38,5 +40,22 @@ describe('rigClockTick', () => {
 
   it('is undefined before welcome', () => {
     expect(rigClockTick(ctx({ inputTick: 0, lastLocalTickAtMs: -1, anchorTick: 0, anchorMs: 0, nowMs: 0 }), 0, false)).toBeUndefined();
+  });
+});
+
+describe('syncRigClips — freight dock D5 movement slots', () => {
+  it('posts each extra arm on its own slot (k + 1) and clears an arm that rests', () => {
+    const calls: unknown[][] = [];
+    const world = { setRigClip: (...a: unknown[]) => { calls.push(a); } } as unknown as PhysicsWorld;
+    const row = {
+      rigClip: { clipId: 'arm-reach', startTick: 5 },
+      rigArms: [undefined, { clipId: 'arm-b-hold', startTick: 9, targetX: 1, targetY: 2 }],
+    } as unknown as StructureRenderState;
+    syncRigClips(world, new Map([[3, row]]), new Map([[3, 'k3']]));
+    expect(calls).toEqual([
+      ['k3', 'arm-reach', 5, undefined, undefined, undefined, undefined],
+      ['k3', null, 0, undefined, undefined, undefined, undefined, 1],
+      ['k3', 'arm-b-hold', 9, 1, 2, undefined, undefined, 2],
+    ]);
   });
 });

@@ -247,6 +247,11 @@ export class StructureState extends Schema {
   /** Teleporter roles R5 — a jump between sectors waiting for its far sector
    *  (`encodeLockOn`, core/galaxy/teleportLock.ts; 0 = not waiting). Appended. */
   @type('uint16') tpLockOn?: number;
+  /** Freight dock D5 — extra crane arms' clips (movement slots 1+),
+   *  `RIG_ARM_STRIDE` numbers per slot (shared-types/structureStateWire.ts).
+   *  Created only on a kind with more than one arm (`writeRigArmsRow`).
+   *  Appended (append-only field order). */
+  @type(['number']) rigArms?: ArraySchema<number>;
 }
 
 /** A proximity mine (Mine Layer). Static, so room state carries it: the join

@@ -44,7 +44,7 @@ import { Container, Graphics } from 'pixi.js';
 import { drawLineLookFlow, lineLookScale, type LineLookOpts } from './connectorLineLooks.js';
 import { connectorVisualInto, type CometSegment, type ConnectorVisual } from './connectorVisual.js';
 import { TRANSFER_PULSE_MS } from '../../../core/structures/structureGridConstants.js';
-import { createRigPose, evaluateRig, type PlayingClip, type RigPose } from '../../../core/articulation/evaluate.js';
+import { createRigPose, type PlayingClip, type RigPose } from '../../../core/articulation/evaluate.js';
 import { CRANE_CARGO_OUT, craneArmPath, craneCargoFlow } from '../../../core/articulation/craneCargo.js';
 import { twoBoneIkSolve } from '../../../core/articulation/ikAdapter.js';
 import { JOINT_LIFT, liftProgress, rigClipIndex, type DrawLayer, type Rig } from '../../../core/articulation/rig.js';
@@ -64,26 +64,9 @@ export function readRigsFlag(search: string): boolean {
   return !/[?&]rigs=0(?![\w.])/.test(search);
 }
 
-/**
- * A clip input to `StructureRigView.update` (null = no clip:
- * the rig's idle pose, e.g. a pop-up turret deployed). The game fills it from the structure row's `rigClip`
- * (`StructureRigs.update`); the art lab sets its own. `targetX/Y` are WORLD game coordinates (Y-up) of a
- * targeted clip's goal (e.g. the parked ship's hold).
- */
-export interface StructureRigInput {
-  clipId: string;
-  startTick: number;
-  targetX?: number;
-  targetY?: number;
-  /** 3e: a holding clip's length (ticks) and cargo direction
-   *  (`CRANE_CARGO_*`); absent = no cargo shown. */
-  holdTicks?: number;
-  cargo?: number;
-  /** Scrubbed clip (doors): clip time at `startTick` and clip ticks per
-   *  game tick (`PlayingClip.from` / `rate`); absent = a plain clip. */
-  from?: number;
-  rate?: number;
-}
+export type { StructureRigInput } from './structureRigArms.js';
+import { createRigArmSlots, fillRigArmSlots, type MutablePlaying, type StructureRigInput } from './structureRigArms.js';
+import { evaluateRigSlots } from '../../../core/articulation/rigSlots.js';
 
 /** zIndex of the over band: above every hull (0), below the beams. */
 export const RIG_OVER_Z = BEAMS_OVER_HULL_Z / 2;
@@ -109,8 +92,6 @@ import { partLocalTransform, worldToHost, type PixiXform } from './structureRigX
 
 // ---------------------------------------------------------------- one structure
 
-/** A mutable `PlayingClip` (the evaluator reads it; nothing is allocated). */
-interface MutablePlaying { clipId: string; startTick: number; target: { x: number; y: number } | undefined; from?: number; rate?: number }
 
 /**
  * One structure's rig: its pose, its part graphics and its three layer
@@ -147,6 +128,8 @@ export class StructureRigView {
    *  `planeUnder` hook), or null. */
   readonly slot: Graphics | null;
   private readonly playing: MutablePlaying = { clipId: '', startTick: 0, target: undefined };
+  /** Freight dock D5: the extra crane arms' clips (`fillRigArmSlots`). */
+  readonly arms = createRigArmSlots();
   private readonly targetScratch = { x: 0, y: 0 };
   private readonly xf: PixiXform = { x: 0, y: 0, rotation: 0 };
   /** 3e: the goods flow pulse along the arm, redrawn per frame (null: no IK chain). */
@@ -311,7 +294,7 @@ export class StructureRigView {
     // Pixi azimuth -> game angle (y flips), then into the host frame; a
     // mirrored host draws angle φ (from +x) at π − φ, so aim at π − φ (4C).
     const sunHost = sunAz !== undefined ? -sunAz - ha : undefined;
-    evaluateRig(this.rig, playing, nowTick, this.pose, twoBoneIkSolve, sunHost !== undefined && this.row?.mirror === true ? Math.PI - sunHost : sunHost,
+    evaluateRigSlots(this.rig, playing, this.arms.slots, this.arms.count, nowTick, this.pose, twoBoneIkSolve, sunHost !== undefined && this.row?.mirror === true ? Math.PI - sunHost : sunHost,
       this.hasSpin ? this.spinClock : undefined);
     const xf = this.xf;
     const clipT = playing !== null ? nowTick - playing.startTick : Number.NaN;
@@ -561,6 +544,7 @@ export class StructureRigs {
     view.setRunningFrom(row);
     const f = this.clockFrame; f.hostX = hx; f.hostY = hy; // external spin clock (Ancients' gate rings)
     if (view.spinClockOf !== undefined) view.externalClock = view.spinClockOf(row, f, e.clock, view);
+    fillRigArmSlots(view.arms, view.rig, row?.rigArms, hx, hy, ha, view.coreScale, row?.mirror);
     view.update(input, nowTick, hx, hy, ha, view.coreScale, this.sunAz);
     e.word?.update(input, nowTick, hx, hy, ha, row?.mirror, this.ships);
     followHost(view.over, sprite, view.coreScale);

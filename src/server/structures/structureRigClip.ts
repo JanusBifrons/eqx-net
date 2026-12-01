@@ -18,7 +18,10 @@ import { rigClipIndex } from '../../core/articulation/rig.js';
 import { craneGripPoint } from '../../core/articulation/craneGrip.js';
 import { craneArmServing, craneArmSlotOfClip, hasCraneBay, rigForStructureKind, type CraneArm } from '../../core/articulation/rigCatalogue.js';
 import { structureWorldToLocal } from '../../shared-types/structureKinds/geometry.js';
-import { encodeRigClip, encodeRigHold, STRUCTURE_DEFAULTS as SD } from '../../shared-types/structureStateWire.js';
+import { ArraySchema } from '@colyseus/schema';
+import {
+  encodeRigClip, encodeRigHold, RIG_ARM_STRIDE, STRUCTURE_DEFAULTS as SD,
+} from '../../shared-types/structureStateWire.js';
 import type { StructureState } from '../rooms/schema/SectorState.js';
 import type { StructureRecord } from './StructureRegistry.js';
 
@@ -111,6 +114,7 @@ export function startStructureRigClip(
  * their last value (the client ignores them with no clip).
  */
 export function writeRigClipRow(rec: StructureRecord, st: StructureState): void {
+  if (rec.rigArms !== undefined) writeRigArmsRow(rec.rigArms, rec.kind, st);
   const p = rec.rigClip ?? null;
   const rig = p !== null ? rigForStructureKind(rec.kind) : null;
   const code = p !== null && rig !== null ? encodeRigClip(rigClipIndex(rig, p.clipId), p.target !== undefined) : 0;
@@ -123,6 +127,36 @@ export function writeRigClipRow(rec: StructureRecord, st: StructureState): void 
     if ((st.rigTx ?? SD.rigTx) !== p.target.x) st.rigTx = p.target.x;
     if ((st.rigTy ?? SD.rigTy) !== p.target.y) st.rigTy = p.target.y;
   }
+}
+
+/** Freight dock D5: wire number `j` (0..`RIG_ARM_STRIDE` - 1) of a slot
+ *  playing `p` (the encodings of the `rig*` fields; 0 when it rests). */
+function rigArmValue(p: PlayingClip | null, kind: string, j: number): number {
+  const rig = p !== null ? rigForStructureKind(kind) : null;
+  if (p === null || rig === null) return 0;
+  switch (j) {
+    case 0: return encodeRigClip(rigClipIndex(rig, p.clipId), p.target !== undefined);
+    case 1: return p.startTick;
+    case 2: return p.target?.x ?? 0;
+    case 3: return p.target?.y ?? 0;
+    default: return encodeRigHold(p.holdTicks ?? 0, p.cargo ?? 0);
+  }
+}
+
+/** Freight dock D5: mirror the extra arms' clips (`rec.rigArms`, slot k + 1)
+ *  into the row's `rigArms` list; rewritten only when a value changed
+ *  (a clip start or end), so an idle dock sends nothing. */
+export function writeRigArmsRow(arms: readonly (PlayingClip | null)[], kind: string, st: StructureState): void {
+  const n = arms.length * RIG_ARM_STRIDE;
+  const list = st.rigArms;
+  let same = list !== undefined && list.length === n;
+  for (let i = 0; same && i < n; i++) {
+    if (list!.at(i) !== rigArmValue(arms[(i / RIG_ARM_STRIDE) | 0] ?? null, kind, i % RIG_ARM_STRIDE)) same = false;
+  }
+  if (same) return;
+  const out = list ?? (st.rigArms = new ArraySchema<number>());
+  out.clear();
+  for (let i = 0; i < n; i++) out.push(rigArmValue(arms[(i / RIG_ARM_STRIDE) | 0] ?? null, kind, i % RIG_ARM_STRIDE));
 }
 
 /** World point (wx, wy) in `rec`'s host frame (its centre, turned by `rot`
