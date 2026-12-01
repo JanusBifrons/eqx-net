@@ -45,6 +45,7 @@ import {
 } from '../../shared-types/sabLayout.js';
 import { CELL_SIZE } from '../interest/SpatialGrid.js';
 import { ViewerInterestWindows } from '../interest/ViewerInterestWindows.js';
+import { SpectatorViews } from '../interest/SpectatorViews.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
 import {
@@ -427,6 +428,8 @@ export class SnapshotBroadcaster {
   readonly interestScratch = new Map<string, Set<number>>();
   /** Per-session window (centre + reach), noted by the swarm broadcast. */
   readonly interestWindows = new ViewerInterestWindows();
+  /** Spectators' camera views: where their interest window sits (SwarmBroadcaster `interestPointOf`). */
+  readonly spectatorViews = new SpectatorViews();
   forgetInterestWindow(sessionId: string): void { this.interestWindows.forget(sessionId); this.interestScratch.delete(sessionId); }
 
   // === Per-broadcast scratch (plan: quirky-rabbit, Phase 2 — invariant
@@ -911,6 +914,8 @@ export class SnapshotBroadcaster {
 
       // Projectile interest box = the cell window's half-width (reach 1 ⇒ 3×3, 1.5 cells).
       const interestRadius = CELL_SIZE * (this.interestWindows.reachOf(client.sessionId) + 0.5);
+      const vc = this.interestWindows.viewCentre(client.sessionId); // a spectator's camera, else their hull
+      const rx = vc !== null ? vc.vx : recipientPose.x, ry = vc !== null ? vc.vy : recipientPose.y;
       // Build per-recipient states map. The Record itself MUST be
       // freshly allocated (notepack.io would encode stale keys from a
       // reused Record). The VALUES inside are pooled in
@@ -1033,7 +1038,7 @@ export class SnapshotBroadcaster {
           // Shells as events (slice 4): naval shells reach viewers only as
           // shell_salvo / shell_end / keyframes (ShellEventHub), never here.
           if (NAVAL_SHELL_IDS.has(proj.weaponId)) continue;
-          if (Math.abs(proj.x - recipientPose.x) > interestRadius || Math.abs(proj.y - recipientPose.y) > interestRadius) {
+          if (Math.abs(proj.x - rx) > interestRadius || Math.abs(proj.y - ry) > interestRadius) {
             // Out of the box: still send it if a WIDE owner (a capital, seen
             // from several cells away) is in this viewer's interest, so its
             // salvo is seen leaving the barrels. Coastal defences: the same for a
@@ -1059,8 +1064,8 @@ export class SnapshotBroadcaster {
       const missilesScratch = this._missilesScratch;
       let missilesCount = 0;
       for (const m of d.missileSim.live()) {
-        if (Math.abs(m.x - recipientPose.x) > interestRadius) continue;
-        if (Math.abs(m.y - recipientPose.y) > interestRadius) continue;
+        if (Math.abs(m.x - rx) > interestRadius) continue;
+        if (Math.abs(m.y - ry) > interestRadius) continue;
         const lifePct = m.weaponDef.lifetimeTicks > 0
           ? m.ticksRemaining / m.weaponDef.lifetimeTicks
           : 0;
