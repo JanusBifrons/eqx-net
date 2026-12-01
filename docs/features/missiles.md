@@ -28,6 +28,9 @@ Heat-seekers stay on the Robot Hex and the Missile Turret structure.
   launch the missile commits to whatever it locked onto; if the target
   dies or leaves the sector, the missile keeps flying straight until it
   expires.
+- **Spread on capitals**: a missile locked on a capital ship aims at a
+  random spot on its hull, not its centre, so a salvo lands along the
+  whole length of a battleship. Smaller targets are still aimed at dead centre.
 - **Slow + dodgeable**: 400 u/s top speed (vs. 1600 u/s for a laser
   bolt), 1.5 rad/s yaw clamp. A sustained dodge can outrun a heat-
   seeker; a stationary or oblivious target will be tracked.
