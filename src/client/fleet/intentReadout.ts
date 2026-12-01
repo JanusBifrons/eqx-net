@@ -115,6 +115,10 @@ function holdText(h: FireHoldReason, g: FleetGroupWire, elapsed: number, lock: n
       return { text: left > 0 ? `RELOADING ${secsText(left)}` : 'RELOADING', named: true };
     }
     case 'no_energy': return { text: 'NO POWER', named: false };
+    case 'charging': {
+      const left = g.readySecs === undefined ? 0 : fleetGroupSecsNow(g.readySecs, elapsed);
+      return { text: left > 0 ? `CHARGING ${secsText(left)}` : 'CHARGED', named: true };
+    }
   }
 }
 
