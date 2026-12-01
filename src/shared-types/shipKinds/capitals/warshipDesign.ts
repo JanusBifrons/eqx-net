@@ -102,7 +102,7 @@ const PDC: Readonly<Record<CapitalClassId, Array<[number, number]>>> = {
   destroyer: [[0.34, 0.12]],
   'light-cruiser': [[0.35, 0.14], [0.83, 0.16]],
   'heavy-cruiser': [[0.35, 0.12], [0.71, 0.14]],
-  battlecruiser: [[0.17, 0.12], [0.36, 0.2], [0.72, 0.16]],
+  battlecruiser: [[0.14, 0.1], [0.36, 0.2], [0.72, 0.16]],
   battleship: [[0.17, 0.12], [0.65, 0.2], [0.75, 0.3]],
 };
 /** Point-defence traverse (rad/s): a modern CIWS's ~115°/s, to swing onto a missile. */
