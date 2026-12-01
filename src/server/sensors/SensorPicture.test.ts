@@ -14,7 +14,9 @@ import {
   SENSOR_SEEN,
   contactState,
   edgeDistance,
+  needsRoll,
   spotChance,
+  spotOutcome,
 } from '../../shared-types/sensors/spotting.js';
 
 const REF = REFERENCE_SIGNATURE;
@@ -36,6 +38,21 @@ describe('shared spotting rule', () => {
     expect(contactState(0, false, FADE_SECONDS * 1000 - 1)).toBe(SENSOR_FADING);
     expect(contactState(0, false, FADE_SECONDS * 1000)).toBe(SENSOR_GONE);
     expect(contactState(NaN, false, 0)).toBe(SENSOR_GONE);
+  });
+  it("spotOutcome: eye certain, held contact needs no roll, dice only to acquire, none outside detection", () => {
+    // Eye: certain, whatever the roll.
+    expect(spotOutcome(true, false, false, 0.99, 0)).toBe(true);
+    expect(needsRoll(true, true, false)).toBe(false);
+    // Held: seen last beat, still inside detection, a bad roll changes nothing.
+    expect(spotOutcome(false, true, true, 0.99, 0.01)).toBe(true);
+    expect(needsRoll(false, true, true)).toBe(false);
+    // Acquire: the die decides.
+    expect(needsRoll(false, true, false)).toBe(true);
+    expect(spotOutcome(false, true, false, 0.2, 0.5)).toBe(true);
+    expect(spotOutcome(false, true, false, 0.7, 0.5)).toBe(false);
+    // Outside every detection range: not spotted, even if held last beat.
+    expect(needsRoll(false, false, true)).toBe(false);
+    expect(spotOutcome(false, false, true, 0, 1)).toBe(false);
   });
 });
 
@@ -96,20 +113,62 @@ describe('SensorPicture', () => {
     expect(firstSeenBeat).toBeLessThan(3);
   });
 
-  it('a fighter-sized target far out is never seen; inside radar it is seen about half the beats', () => {
+  it('a fighter-sized target far out is never seen; acquisition inside radar uses the dice (about half on a first beat)', () => {
     const p = new SensorPicture();
-    let farSeen = 0;
-    let midSeen = 0;
-    const beats = 200;
-    for (let i = 0; i < beats; i++) {
-      const now = i * SENSOR_BEAT_MS;
-      beat(p, now, 0, 0, [['farF', RADAR * 35, 0, REF], ['midF', RADAR * 0.8, 0, REF]]);
-      if (p.stateOf('A', 'farF', now).state === SENSOR_SEEN) farSeen++;
-      if (p.stateOf('A', 'midF', now).state === SENSOR_SEEN) midSeen++;
+    const fresh: [string, number, number, number][] = [['farF', RADAR * 35, 0, REF]];
+    for (let j = 0; j < 200; j++) fresh.push([`mid${j}`, RADAR * 0.8, j * 3, REF]);
+    beat(p, 0, 0, 0, fresh);
+    expect(p.stateOf('A', 'farF', 0).state).toBe(SENSOR_GONE);
+    expect(p.stats.rolls).toBe(200); // one die per never-seen target in radar; none for farF
+    let seen = 0;
+    for (let j = 0; j < 200; j++) if (p.stateOf('A', `mid${j}`, 0).state === SENSOR_SEEN) seen++;
+    expect(seen / 200).toBeGreaterThan(0.35);
+    expect(seen / 200).toBeLessThan(0.65);
+  });
+
+  it('a held contact never flickers inside detection range, even at a low spot chance; once out of range it fades, then is GONE', () => {
+    const p = new SensorPicture();
+    const sig = REF * 0.1; // spotChance ~0.09; detectionRange(RADAR, sig) = RADAR / 10
+    const near = RADAR * 0.08; // inside detection, far past the small eye below
+    const feed = (now: number, x: number): void => {
+      p.begin();
+      p.add('scoutA', 'A', 0, 0, REF, REF, 50, RADAR);
+      p.add('sneak', 'B', x, 0, 10, sig, 0, 0);
+      p.run(now);
+    };
+    let t = 0;
+    let acquired = false;
+    for (let i = 0; i < 500 && !acquired; i++) {
+      t += SENSOR_BEAT_MS;
+      feed(t, near);
+      acquired = p.stateOf('A', 'sneak', t).state === SENSOR_SEEN;
     }
-    expect(farSeen).toBe(0);
-    expect(midSeen / beats).toBeGreaterThan(0.35);
-    expect(midSeen / beats).toBeLessThan(0.65);
+    expect(acquired).toBe(true);
+    for (let i = 0; i < 30; i++) {
+      t += SENSOR_BEAT_MS;
+      feed(t, near);
+      expect(p.stateOf('A', 'sneak', t).state).toBe(SENSOR_SEEN);
+      expect(p.stats.rolls).toBe(0); // held: no dice
+    }
+    // Out of every detection range: FADING at once, GONE after FADE_SECONDS.
+    const lost = t;
+    t += SENSOR_BEAT_MS;
+    feed(t, RADAR);
+    expect(p.stateOf('A', 'sneak', t).state).toBe(SENSOR_FADING);
+    while (t - lost < FADE_SECONDS * 1000 - SENSOR_BEAT_MS) { t += SENSOR_BEAT_MS; feed(t, RADAR); }
+    expect(p.stateOf('A', 'sneak', t).state).toBe(SENSOR_FADING);
+    t += SENSOR_BEAT_MS;
+    feed(t, RADAR);
+    expect(p.stateOf('A', 'sneak', t).state).toBe(SENSOR_GONE);
+  });
+
+  it('inside the eye spotting stays certain every beat, with no dice', () => {
+    const p = new SensorPicture();
+    for (let i = 0; i < 30; i++) {
+      beat(p, i * SENSOR_BEAT_MS, 0, 0, [['close', EYE * 0.5, 0, REF * 0.01]]);
+      expect(p.stateOf('A', 'close', i * SENSOR_BEAT_MS).state).toBe(SENSOR_SEEN);
+      expect(p.stats.rolls).toBe(0);
+    }
   });
 
   it('the dice are deterministic per (beat, side, target)', () => {

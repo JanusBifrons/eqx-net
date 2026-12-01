@@ -1,6 +1,7 @@
 import type { PackedChunk } from '../../terrain/packedChunk.js';
 import type { ChunkOpts } from '../../terrain/fieldLayout.js';
 import type { WreckDescriptor } from '../../../shared-types/messages/snapshotMessages.js';
+import type { SensorContactTable } from '../../../shared-types/sensors/sensorWire.js';
 import type { ShipRenderState } from './ShipRenderState.js';
 import type { SwarmRenderState } from './SwarmRenderState.js';
 import type { MineRenderState, StructureRenderState } from './StructureRenderState.js';
@@ -360,6 +361,11 @@ export interface RenderMirror {
   /** How many of those hold a completed lock (`lockedByL`); 0 ⇒ the locked
    *  `localLockedBy` rows are all of them. */
   localLockedByLocked?: number;
+  /** Sensors S1b: the room builds a sensor picture (welcome `sensors`). */
+  sensors?: boolean;
+  /** Sensors S1b: this side's picture from the snapshot `sns` (the contacts
+   *  list's SEEN / FADING chips). Read at UI cadence, never per frame. */
+  sensorContacts?: SensorContactTable;
   /** When false, the renderer hides the orange server-ghost diamond. Default true. */
   showServerGhost?: boolean;
   /**

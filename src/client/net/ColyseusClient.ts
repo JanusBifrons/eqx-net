@@ -14,6 +14,7 @@ import { REAL_CLOCK, type Clock } from '@core/clock/Clock';
 import { GameClock } from '@core/clock/GameClock';
 import { glideToward } from '@shared-types/timeScale';
 import type { SnapshotMessage, DamageEvent, DestroyEvent, RespawnAckMessage, ShieldEventMessage } from '@shared-types/messages';
+import { SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { depositReadout } from '@shared-types/messages/snapshotMessages';
 /** RTS slice 6a: the fleet command messages `sendFleetCommand` dispatches. */
 export type { FleetCommandMessage } from './connection/roomCommands.js';
@@ -343,6 +344,7 @@ export class ColyseusGameClient {
     pendingDamageNumberCancels: [],
     pendingHealthBarHits: [],
     pendingMissileExplosions: [],
+    sensorContacts: new SensorContactTable(() => this.gameClock.now()), // sensors S1b: ages count in game time (#20)
     pendingEffectTriggers: [],
     pendingLevelUps: [],
     pendingShipRekeys: [],
@@ -1707,6 +1709,7 @@ export class ColyseusGameClient {
       swarmBinaryEwma: this._swarmBinaryEwma,
     });
     this.lastSnapshotAt = wireArrivalAtMs;
+    this.mirror.sensorContacts!.apply(snap.sns); // sensors S1b: absent = no change
 
     // Re-anchor the input clock against this snapshot. Phase 6.5 Sub-phase B
     // EWMA-smooths the anchor instead of snapping on every packet — a 30 ms-
