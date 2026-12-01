@@ -68,8 +68,8 @@ describe('galaxy map hover card vs pan/zoom gestures', () => {
 
 describe('galaxy map names at the opening view', () => {
   it('Pixel 7 landscape (863×360): the opening view binds sector names', async () => {
-    // Stills from the real game showed NO names: 6 hexes across 360 px is
-    // exactly NAME_MIN_PX, and the float px-per-hex came out a hair under it.
+    // Stills from the real game showed NO names: the old 6 hexes across 360 px
+    // was exactly NAME_MIN_PX, and the float px-per-hex came out a hair under it.
     for (const mode of ['overlay', 'selector'] as const) {
           const layer = new GalaxyMapLayer({ onSelect: () => {} });
       layer.setCurrentSector('sol-prime');

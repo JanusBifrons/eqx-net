@@ -37,7 +37,7 @@ import type { HexLook } from './galaxyMapMotion';
 import type { SectorLiveState } from '../../../shared-types/galaxySnapshot.js';
 import type { SectorPresence } from '../../../shared-types/galaxyPresence.js';
 import { Camera } from '../worker/Camera';
-import { hexBounds, fitScale, zoomLimits, initialView } from './galaxyMapView.js';
+import { hexBounds, fitScale, zoomLimits, initialView, clampPanInto, type MapBounds } from './galaxyMapView.js';
 import { FOCUS_MAX_SCALE } from './galaxyFocus.js';
 import { GalaxyDetailPool } from './galaxyMapDetail.js';
 
@@ -215,6 +215,7 @@ export class GalaxyMapLayer extends Container {
   private pulsePhase = 0;
   private screenW = 0;
   private screenH = 0;
+  private mapBounds: MapBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private hexSize = HEX_SIZE_BASE;
   private disposed = false;
 
@@ -573,9 +574,9 @@ export class GalaxyMapLayer extends Container {
       this.backdrop.visible = false;
       this.nebulaBackdrop.visible = false;
     }
-    // Opens on the current sector (~6 hexes across), else the whole-map fit;
+    // Opens on the current sector (~5 hexes across), else the whole-map fit;
     // gestures zoom between the fit and ~3 hexes across (galaxyMapView.ts).
-    const bounds = hexBounds(this.entries, HEX_SIZE_BASE);
+    const bounds = this.mapBounds = hexBounds(this.entries, HEX_SIZE_BASE);
     const fit = fitScale(bounds, screenW, screenH, clusterFitFraction(this.mode));
     const lim = zoomLimits(fit, screenW, screenH, HEX_SIZE_BASE, this.mode === 'selector' ? FOCUS_MAX_SCALE : 0);
     const focal = this.currentSectorKey ? this.entries.find((e) => e.sector.key === this.currentSectorKey) ?? null : null;
@@ -808,6 +809,7 @@ export class GalaxyMapLayer extends Container {
   private readonly tick = (): void => {
     if (!this.visible) return;
     this.panZoomCamera.tick(Ticker.shared.deltaMS);
+    clampPanInto(this.clusterRoot, this.mapBounds, this.screenW, this.screenH); // zoomed out = map centred
 
     // Equinox Phase 9 (item 3) — redraw the zoom-aware starfield against the live
     // clusterRoot transform (full-page mode only; no-op otherwise).
