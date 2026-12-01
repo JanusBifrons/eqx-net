@@ -607,6 +607,14 @@ trigger (no locked target, or the pilot holds fire). Locks:
 `PlayerFireResolver.turretReload.test.ts` ("records why a group holds fire"),
 `fireControlLocks.fireHold.test.ts`, `fireHoldTrace.test.ts`.
 
+**Ledger cleanup.** A shooter that dies, leaves or is evicted never records
+again, and those exits have no shared seam, so `record()` prunes instead: once
+every `FIRE_HOLD_PRUNE_TICKS` (3600 ticks, 60 s) it drops each shooter whose
+newest entry is older than that. Readers already treat entries past
+`FIRE_HOLD_STALE_TICKS` as stale, so pruning changes nothing visible; it only
+bounds memory. `forget(id)` stays for a caller that knows the shooter is gone.
+Lock: `fireHoldLedger.test.ts`.
+
 ## Tests
 
 - Unit: `lockTime.test.ts`, `LockSubsystem.test.ts` (held/drain/resume, arc-aware

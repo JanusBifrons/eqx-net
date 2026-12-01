@@ -169,6 +169,9 @@ export interface AiFireResolverDeps {
     spawnX: number, spawnY: number,
     dirX: number, dirY: number,
     def: MissileWeaponDef,
+    /** The firing group's locked target (body id); the missile homes on it.
+     *  null / absent ⇒ the nearest-hostile pick (MissileSimulation.spawn). */
+    lockTargetId?: string | null,
   ) => number | null;
 }
 
@@ -575,9 +578,10 @@ export class AiFireResolver implements WeaponFireSink {
     this.deps.spawnServerProjectile(this._shooterId, ctx.fromX, ctx.fromY, vx, vy, damage, radius, maxTicks, weaponId);
   }
 
-  /** Missile: lock-at-launch + lifecycle owned by MissileSimulation. */
+  /** Missile: lock-at-launch + lifecycle owned by MissileSimulation. It homes
+   *  on the shot's target (the AI pilot's lock), not the nearest hostile. */
   spawnMissile(ctx: WeaponFireContext, def: MissileWeaponDef): void {
-    this.deps.spawnServerMissile(this._shooterId, ctx.fromX, ctx.fromY, ctx.dirX, ctx.dirY, def);
+    this.deps.spawnServerMissile(this._shooterId, ctx.fromX, ctx.fromY, ctx.dirX, ctx.dirY, def, this._targetId === '' ? null : this._targetId);
   }
 
   /** Tractor: renew the mount's lease on the shot's target (no ray, no damage). */

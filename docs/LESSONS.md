@@ -3535,3 +3535,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** on a phone, the Command selection bracket (and Target lines) sat ahead of a moving drone.
 - **Cause:** the WS `swarm` message decodes inline and writes the NEWEST pose into `mirror.swarm` between frames; sprites were placed earlier in the frame, and the ticker overlays read the mirror after that.
 - **Rule:** anything drawn in the Pixi ticker that marks an entity reads its DRAWN sprite pose (`render/drawnPose.ts`), never the mirror pose; the mirror only gives size.
+
+## 2026-12-01 — A dead capital's Target moved onto another ship's wreck piece
+- **Symptom:** after a fleet ship's target capital died, the readout said "HOLD FIRE · Wreck", the Target line pointed at an unrelated wreck piece, and no "target gone" cross appeared; the server Target and lock were still `swarm-7`, now a battlecruiser wreck piece.
+- **Cause:** `SwarmEntityRegistry` reused freed wire ids LIFO, and a capital's wreck pieces register on the tick it dies, so the first piece took the dead ship's id. Everything holding a swarm target by `swarm-<entityId>` (fleet Targets, locks, AI pilots, the client mirror) silently followed.
+- **Rule:** a freed swarm entityId is never handed out again at once: fresh ids first, then the longest-freed. Never key anything lasting on a recycled id without a death check. Lock: `SwarmEntityRegistry.idReuse.test.ts`.

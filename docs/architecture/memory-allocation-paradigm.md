@@ -107,7 +107,7 @@ No Set, no pool, no clear. Faster than even a pooled Set in every measured workl
 |---|---|---|
 | **Pre-allocated typed-array ring** | [`src/server/lagcomp/SnapshotRing.ts`](../../src/server/lagcomp/SnapshotRing.ts) | 192 KB Float32 buffer; zero allocs per record |
 | **Fixed-cap pool with state machine** | [`src/server/livingworld/director/HunterBotPool.ts`](../../src/server/livingworld/director/HunterBotPool.ts) | 25 hunter bots; idempotent state transitions |
-| **Freelist of integer slots** | [`src/server/net/SwarmEntityRegistry.ts:66-77`](../../src/server/net/SwarmEntityRegistry.ts) | `freeEntityIds.pop()` reuses entity slot indices |
+| **Freelist of integer ids (FIFO, fresh first)** | [`src/server/net/SwarmEntityRegistry.ts`](../../src/server/net/SwarmEntityRegistry.ts) | `freeEntityIds` queue: never-used ids first, then the longest-freed (never the one just freed: targets name `swarm-<entityId>`) |
 | **Single ArrayBuffer reused per tick** | [`src/server/net/BinarySwarmBroadcast.ts:54-56`](../../src/server/net/BinarySwarmBroadcast.ts) | Encoder owns its buffer; emits subarray views |
 | **In-place decode into pre-allocated ring** | [`src/client/net/BinarySwarmDecoder.ts`](../../src/client/net/BinarySwarmDecoder.ts) | `poseRing` slots are mutated, never recreated |
 | **Capped pool with LIFO eviction** | [`src/client/render/DamageNumbers.ts`](../../src/client/render/DamageNumbers.ts) | `POOL_CAP = 20`; oldest evicted under churn |
