@@ -41,17 +41,16 @@ import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
 import { pilotLockKind, PILOT_LOCK_NO_SCAN } from './missilePilotLock.js';
 import { isFlatDeckKind } from '../../shared-types/structureKinds.js';
+import { MissileRouter, type MissileRouteDeps } from './missileRouting.js';
 
-/** Maximum simultaneous in-flight missiles per sector (~4x the saturated
- *  steady state, ~160). On overflow `spawn()` returns null (a soft reject). */
+/** Max in-flight missiles per sector (~4x steady state); overflow: `spawn()` → null. */
 const POOL_CAPACITY = 256;
 
 const DT_SEC = 1 / 60;
 /** A hard stall moves a missile at most this many ticks in one update. */
 const MISSILE_MAX_CATCH_UP_TICKS = 30;
 
-/** Re-acquisition cadence for an unlocked missile: ~6 Hz, so the candidate
- *  scan isn't paid every tick for every dumb-flying missile. */
+/** Re-acquisition cadence for an unlocked missile (~6 Hz, not every tick). */
 const MISSILE_REACQUIRE_INTERVAL_TICKS = 10;
 
 /** Owner-skip predicate for splash query: missiles by default do not damage
@@ -148,7 +147,7 @@ interface SwarmRecLookup {
   all(): Iterable<{ id: string; slot: number; radius: number; kind: number; hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>; hitBound?: number; wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>; shipKind?: string | null; shieldDown?: boolean }>;
 }
 
-export interface MissileSimulationDeps {
+export interface MissileSimulationDeps extends MissileRouteDeps {
   /** SAB Float32 view — swarm pose source. */
   sabF32: Float32Array;
   serverTick: () => number;
@@ -217,6 +216,8 @@ export class MissileSimulation {
   private highWater = 0;
   /** Pending physics impulses drained by SectorRoom each tick. */
   private readonly pendingImpulses: PendingImpulse[] = [];
+  /** Cruise routing round obstacles (missileRouting.ts, plan ordnance 4b). */
+  private readonly router = new MissileRouter(POOL_CAPACITY);
 
   constructor(private readonly deps: MissileSimulationDeps) {
     this.pool = new Array<MissileRecord>(POOL_CAPACITY);
@@ -233,8 +234,7 @@ export class MissileSimulation {
       ownerId: '',
       weaponId: 'heat-seeker',
       hp: 0,
-      // Placeholder — overwritten in spawn(). The MissileWeaponDef shape
-      // is constant for any given weapon id, so a per-record cache is safe.
+      // Placeholder, overwritten in spawn() (the def is constant per weapon id).
       weaponDef: null as unknown as MissileWeaponDef,
       x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0,
       lockedTargetId: null,
@@ -478,7 +478,7 @@ export class MissileSimulation {
     const angleBefore = m.angle;
     const speed = missileSpeedAt(def, m.ageTicks);
     if (target !== null) {
-      const desired = Math.atan2(-(target.x - m.x), (target.y - m.y));
+      const desired = this.router.heading(m, target.x, target.y, this.deps.routes); // straight, or a waypoint
       const delta = wrapPi(desired - m.angle);
       const maxStep = def.turnRate * DT_SEC;
       const step = Math.abs(delta) <= maxStep ? delta : (delta > 0 ? maxStep : -maxStep);
