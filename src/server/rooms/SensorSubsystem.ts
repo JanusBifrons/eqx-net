@@ -69,13 +69,19 @@ export interface SensorHost {
   /** Warp (TRAVELLING): a pilot or NPC on its run neither sees nor is seen. */
   isTravelling(id: string): boolean;
   now(): number;
-  /** Sensors S3a: visit every COMPLETED lock (locker id, lock key): each is a
-   *  sensor for its locker's side (the player lock machine; S3b adds the rest). */
+  /** Sensors S3a/S3b: visit every COMPLETED lock: each is a sensor for its
+   *  locker's side. Player and wingman machines by lock key (`locked`); AI
+   *  pilots and ship / structure turrets by target id (`lockedOn`). */
   lockedTargets?(visitor: LockedVisitor): void;
 }
 
-/** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat). */
-export interface LockedVisitor { locked(lockerId: string, key: string): void }
+/** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat).
+ *  `locked`: a player's lock key (`s:<n>` / `p:<id>`), side = `parseOwner(lockerId)`.
+ *  `lockedOn`: a picture id (drone, structure, pilot hull), side = `sideOf(lockerId)`. */
+export interface LockedVisitor {
+  locked(lockerId: string, key: string): void;
+  lockedOn(lockerId: string, targetId: string): void;
+}
 
 /** Eye range, radar range and signature of one kind (cached by kind id). */
 interface KindSenses { eye: number; radar: number; sig: number }
@@ -176,6 +182,40 @@ export class SensorSubsystem implements LockedVisitor {
     if (id !== null) this.picture.holdSeen(parseOwner(lockerId).faction, id);
   }
 
+  /** `LockedVisitor` (S3b): an AI or turret lock on picture id `targetId`. */
+  lockedOn(lockerId: string, targetId: string): void {
+    this.picture.holdSeen(this.sideOf(lockerId), targetId);
+  }
+
+  /**
+   * Sensors S3b: the side a locker sees for, as `beat` lists it: an NPC
+   * drone → its patrol faction, else its kind's allegiance; a pilot hull
+   * (by mirror key) → its owner's faction; anything else (a playerId, a
+   * structure's owner string) → `parseOwner(id).faction`. O(1), no allocation.
+   */
+  sideOf(lockerId: string): string {
+    const rec = this.h.swarmRegistry.get(lockerId);
+    if (rec?.kind === SWARM_KIND_DRONE) return this.h.patrolFactionOf(lockerId) ?? allegianceOfKind(rec.shipKind);
+    const ship = this.h.ship(lockerId);
+    return parseOwner(ship !== undefined ? ship.playerId || lockerId : lockerId).faction;
+  }
+
+  /** Sensors S3b: does `side` SEE or see FADING picture id `targetId`
+   *  (`canLockState`)? Callers check `enabled` first (switch off: always). */
+  sideSees(side: string, targetId: string): boolean {
+    return canLockState(this.picture.stateOf(side, targetId, this.h.now()).state);
+  }
+
+  /**
+   * Sensors S3b (#19): `lockTrackable` for an AI pilot or a turret, by
+   * picture id (a drone or structure record id, a pilot's id or hull key):
+   * may `lockerId` start, or keep building, a lock on it? Switch off: always.
+   * Callers skip non-contacts (missiles), which are never on a picture.
+   */
+  trackableOn(lockerId: string, targetId: string): boolean {
+    return !this.enabled || this.sideSees(this.sideOf(lockerId), targetId);
+  }
+
   /**
    * Sensors S3a (#19): may `lockerId` start, or keep building, a lock on
    * `key`? Its side must SEE or see FADING the target (`canLockState`, the
@@ -185,8 +225,7 @@ export class SensorSubsystem implements LockedVisitor {
   lockTrackable(lockerId: string, key: string): boolean {
     if (!this.enabled) return true;
     const id = this.pictureIdOf(key);
-    if (id === null) return true;
-    return canLockState(this.picture.stateOf(parseOwner(lockerId).faction, id, this.h.now()).state);
+    return id === null || this.sideSees(parseOwner(lockerId).faction, id);
   }
 
   /** A lock key's picture id: `s:<n>` → its drone or structure record id;

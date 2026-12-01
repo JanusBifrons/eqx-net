@@ -43,6 +43,7 @@ import type { LockInputs } from '../../core/combat/lockTime.js';
 import { LOCK_TUNING, sensorFor } from '../../shared-types/combat/lockProfile.js';
 import { structureLockSecs } from './structureLockSecs.js';
 import { BlockedLineHold } from './BlockedLineHold.js';
+import { turretKeeps, turretSees, visitTurretLocks } from './turretSight.js';
 
 import {
   DEFAULT_SHIP_KIND,
@@ -186,6 +187,9 @@ export interface WeaponMountTickerDeps {
   visitOrdnance?: (visit: MissileNearVisitor) => void;
   /** Spawn a round: a pilot hull's point defence fires on its own through it. Absent ⇒ none. */
   spawnServerProjectile?: SpawnRound;
+  /** Sensors S3b (#19): the shooter's side sees contact `targetId` (`SensorSubsystem.trackableOn`;
+   *  `turretSight.ts`): no GONE pick, hold or lock build. Absent ⇒ always. */
+  trackable?: (shooterId: string, targetId: string) => boolean;
 }
 
 
@@ -345,6 +349,8 @@ export class WeaponMountTicker {
   /** Capitals: each turret's own lock on a STRUCTURE target, keyed by drone
    *  id (made once per drone, reused). */
   readonly droneMountLocks = new Map<string, LockEntry[]>();
+  /** Sensors S3b: every completed capital-turret lock, for `SensorSubsystem.beat`. */
+  forEachLocked(v: { lockedOn(lockerId: string, targetId: string): void }): void { visitTurretLocks(this.droneMountLocks, v); }
   /** Reused lock-time inputs (#14). */
   private readonly lockIn: LockInputs = {
     refSize: 1, tracking: 1, reach: 1, sensor: 1, pilotSpeed: 1, signature: 1, dx: 0, dy: 0, dvx: 0, dvy: 0,
@@ -691,6 +697,8 @@ export class WeaponMountTicker {
       const prev = per[i];
       if (prev !== null) {
         for (let j = 0; j < targets.length; j++) if (targets[j]!.id === prev) { best = j; break; }
+        // Sensors S3b: a held contact gone off the picture is let go, unless locked.
+        if (best >= 0 && !turretKeeps(d.trackable, droneId, locks[i]!, targets[best]!.id, cls[best])) best = -1;
         if (best >= 0) engageable = this.canEngage(kind, mount, targets[best]!, mx, my, ang, reach, selfVx, selfVy, list.hostileTo(best, droneId, isHostile));
         if (engageable) lastOk[i] = tick;
         else if (best < 0 || tick - lastOk[i]! > TARGET_HOLD_TICKS) { best = -1; per[i] = null; }
@@ -709,6 +717,7 @@ export class WeaponMountTicker {
           const dx = t.x - mx, dy = t.y - my;
           const d2 = dx * dx + dy * dy;
           if (pri === bestPri && d2 >= bestD2) continue;
+          if (!turretSees(d.trackable, droneId, t.id, cls[j])) continue; // sensors S3b: never a GONE contact
           if (!this.canEngage(kind, mount, t, mx, my, ang, reach, selfVx, selfVy, list.hostileTo(j, droneId, isHostile))) continue;
           // A structure this gun can't lock from here (out of reach, or past
           // `maxSeconds` for a sub-capital gun, by the shared ship lock rules)
@@ -741,7 +750,7 @@ export class WeaponMountTicker {
         else {
           const secs = cls[best] === ORDNANCE_TARGET_CLASS ? ORDNANCE_LOCK_SECS // a missile: a short fixed lock
             : structureLockSecs(this.lockIn, mount, reach, sensor, sig[best]!, t, mx, my, selfVx, selfVy, d.lockTimeCapS?.());
-          const ev = stepLock(lock, DT_SEC, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, true); // trackable: sensors S3b wires this path
+          const ev = stepLock(lock, DT_SEC, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, turretSees(d.trackable, droneId, t.id, cls[best])); // sensors S3b
           if (ev === 'dropped') resetLock(lock, t.id);
           structLocked = ev === 'locked';
         }

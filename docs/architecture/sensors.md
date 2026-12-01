@@ -50,13 +50,18 @@ Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to 
 - **A completed lock is a sensor.** While it holds, its target counts as SEEN for the locker's whole side: after each beat's `run`, `SensorSubsystem` visits every completed lock (`LockSubsystem.forEachLocked`, through the host's `lockedTargets` hook) and calls `SensorPicture.holdSeen(side, id)`, which stamps the target seen this beat. No closure or allocation per beat (the subsystem is the visitor; `p:` key slices are cached). The lock still breaks on the range rules and `lostGraceSeconds`; once it does, the target starts FADING.
 - **Keys to picture ids.** `s:<entityId>` → the swarm record id (drones, structures); `p:<mirrorKey>` → the hull's mirror key. Neutral terrain (rocks, pods, wreck pieces) is never on a picture and is always lockable.
 - **Client.** With `mirror.sensors` on, the lock line (`_lgVisitShip` / `_lgVisitSwarm`), the Lock action (`useTargetLock`) and `lockSelected` offer only SEEN / FADING contacts. Switch off: unchanged everywhere.
-- **Who is gated now.** The player lock machine only. AI pilots (`NpcLockSubsystem`, which runs its own progress loop), capital turrets (`WeaponMountTicker`) and structure turrets (`StructureMountTicker`) pass `trackable = true` until S3b wires them, and their locks do not yet feed the picture.
-- **Known gaps.** Before the first beat everything is GONE, so a sensors room refuses player locks for its first second. Allies would be SEEN on the server but are not in the client's `sns` list; moot while rooms use no alliances.
+- **AI + turrets (S3b).** The same rule for every locker. Its side is the owner for players, wingmen and structures, and the NPC allegiance (`patrolFactionOf ?? allegianceOfKind`) for drones (`SensorSubsystem.sideOf`). `SensorSubsystem.trackableOn(lockerId, targetId)` is the one check (switch off: always true), over picture ids (drone and structure record ids, pilot pids).
+  - **AI pilots.** `NpcLockSubsystem` runs its own progress loop, so it calls `unseenLockFails(locked, trackable)` (`lockState.ts`, the line `stepLock` uses) with its `trackable` dep: no lock starts on a GONE pilot, a building one fails at GONE (visited or swept), a completed one holds.
+  - **Wingmen** lock as their owner (`lockTrackable(owner, key)`). **Capital turrets** (`WeaponMountTicker`, `trackable` dep) and **structure turrets** (`StructureMountTicker`, sink `trackable` from `StructureGridSubsystem`'s `turretTrackable` hook) pass it to `stepLock`; `turretSight.ts` adapts it (a missile is no contact: always).
+  - **Pickers skip GONE**, one O(1) picture read per candidate and no allocation: `TargetPick` (`AiWorldView.sees`, set on `AiController`; a fleet attack order on a GONE contact never picks it, so it never locks), `autoPickFor` (wingman AUTO), and the capital and structure turret searches. A held turret target that goes GONE is let go unless its lock is complete.
+  - **Their completed locks are sensors too.** `lockedTargets` visits `FireControlLocks.forEachCompletedLock` (player; wingman re-keyed to its owner; `NpcLockSubsystem.forEachLocked`), `WeaponMountTicker.forEachLocked` and `StructureGridSubsystem.forEachTurretLock`; the visitor's `lockedOn(lockerId, id)` calls `holdSeen(sideOf(lockerId), id)`.
+  - Tests: `src/server/rooms/sensorsAiTurretLocks.test.ts`, `SensorSubsystem.test.ts` (S3b block).
+- **Known gaps.** A spectate-parked pilot is on the picture under its hull key, but AI locks and turret targets use the pid, so it reads GONE to them. Before the first beat everything is GONE, so a sensors room refuses player locks for its first second. Allies would be SEEN on the server but are not in the client's `sns` list; moot while rooms use no alliances.
 
 ## Future
 
 - The client hides or fades what its side does not see (GONE rows leave the Contacts list, the map and the view).
-- AI pilots and fire control read the picture instead of raw distance.
+- AI pilots read the picture for more than targets (where to search, what to flee).
 
 ## History
 
@@ -64,3 +69,4 @@ Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to 
 - S1a: the server picture, the switch and the welcome flag.
 - S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
 - S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
+- S3b: AI pilots, wingmen and turrets lock only what their side sees; their completed locks feed the picture too.
