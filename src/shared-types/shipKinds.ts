@@ -78,7 +78,7 @@ import { PATROL_FIGHTER } from './shipKinds/patrols.js';
 import {
   DESTROYER, LIGHT_CRUISER, HEAVY_CRUISER, BATTLECRUISER, BATTLESHIP,
   DESTROYER_B, DESTROYER_C, LIGHT_CRUISER_B, LIGHT_CRUISER_C, HEAVY_CRUISER_B, HEAVY_CRUISER_C,
-  BATTLECRUISER_B, BATTLECRUISER_C, BATTLESHIP_B, BATTLESHIP_C, BATTLESHIP_RAIL, HEAVY_CRUISER_BEAM, BATTLECRUISER_LANCE,
+  BATTLECRUISER_B, BATTLECRUISER_C, BATTLESHIP_B, BATTLESHIP_C, BATTLESHIP_RAIL, HEAVY_CRUISER_BEAM, BATTLECRUISER_LANCE, HEAVY_CRUISER_MISSILE,
   BARGE, BARGE_LOOK_KIND,
 } from './shipKinds/capitals/index.js';
 import { MINING_SKIFF } from './shipKinds/miningSkiff.js';
@@ -170,6 +170,7 @@ const CATALOGUE_KINDS = Object.freeze({
   'battlecruiser-lance': BATTLECRUISER_LANCE,
   barge: BARGE,
   'mining-skiff': MINING_SKIFF,
+  'heavy-cruiser-missile': HEAVY_CRUISER_MISSILE,
 } as const) satisfies Readonly<Record<string, ShipKind>>;
 
 /** The catalogue, plus the mining-barge look kind at the very end when the
@@ -218,7 +219,8 @@ export const SHIP_KINDS: typeof CATALOGUE_KINDS = BARGE_LOOK_KIND
 // 30 → 31 (2026-11-20): the mining skiff kind appended (playable base loop).
 // 31 → 32 (2026-12-01): the missile frigate's two racks carry `cruise-missile`,
 // not `heat-seeker` (plan ordnance cruise 4).
-export const SHIP_KIND_CATALOGUE_VERSION = 32;
+// 32 → 33 (2026-12-01): the missile cruiser kind appended (plan ordnance 4c).
+export const SHIP_KIND_CATALOGUE_VERSION = 33;
 
 // The shield bubble pad is `shipTuning(kind).shieldPad` (shipScale/tuning.ts),
 // and the bubble radius is `shieldBubbleRadius(kind)`. The fixed

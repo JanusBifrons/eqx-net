@@ -344,7 +344,7 @@ describe('styledKind (W2b: a hull style per ship)', () => {
         expect(k).toBe(styledKind(cls, `flagship-${i}-lead`));
         if (k === fitted) n++;
       }
-      // One of four even picks: a modest share, never zero, never most.
+      // One of four (heavy cruiser: five, with the missile cruiser) even picks: a modest share, never zero, never most.
       expect(n).toBeGreaterThan(60);
       expect(n).toBeLessThan(140);
     }
@@ -360,6 +360,7 @@ describe('classOf (a capital variant keeps its class)', () => {
     expect(classOf('battleship-rail')).toBe('battleship');
     expect(classOf('heavy-cruiser-beam')).toBe('heavy-cruiser');
     expect(classOf('battlecruiser-lance')).toBe('battlecruiser');
+    expect(classOf('heavy-cruiser-missile')).toBe('heavy-cruiser');
     expect(classOf('heavy-cruiser')).toBe('heavy-cruiser');
   });
 });

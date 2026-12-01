@@ -122,7 +122,7 @@ export function styledKind(kind: ShipKindId, shipId: string): ShipKindId {
  *  `battleship-rail` → `battleship`; `heavy-cruiser-beam` → `heavy-cruiser`,
  *  `battlecruiser-lance` → `battlecruiser`). Pure (tests). */
 export function classOf(kind: ShipKindId): string {
-  return kind.replace(/(?:-[bc])?(?:-rail|-lance)?(?:-beam)?$/, '');
+  return kind.replace(/(?:-[bc])?(?:-rail|-lance|-missile)?(?:-beam)?$/, '');
 }
 
 const CLASS_PREFIX: Partial<Record<string, string>> = {

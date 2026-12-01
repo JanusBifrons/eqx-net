@@ -216,17 +216,21 @@ export interface WarshipDesign {
  * per barrel, and their numbers are per mount.
  */
 export interface CapitalFit {
-  main: 'naval' | 'railgun' | 'beam';
+  main: 'naval' | 'railgun' | 'beam' | 'missile';
   secondary: 'naval' | 'beam';
 }
 
 /** The description's note for a main-battery fit. */
 const FIT_NOTE: Readonly<Record<CapitalFit['main'], string>> = {
   naval: '', railgun: ', railgun main battery', beam: ', heavy beam main battery',
+  missile: ', cruise-missile launch cells',
 };
 
 /** The all-naval fit every class is designed around (the default). */
 export const NAVAL_FIT: CapitalFit = { main: 'naval', secondary: 'naval' };
+
+/** A launch cell has no turret to swing: it bears at once. */
+const VLS_TRAVERSE = 6;
 
 export function warshipDesign(id: CapitalClassId, style: CapitalStyle, map: CapitalMap, fit: CapitalFit = NAVAL_FIT): WarshipDesign {
   const s = CAPITAL_STYLES[style];
@@ -263,11 +267,14 @@ export function warshipDesign(id: CapitalClassId, style: CapitalStyle, map: Capi
     const inner = fwd ? stations.filter((x) => x < 0.5).length > 1 && tt === Math.max(...stations.filter((x) => x < 0.5))
       : stations.filter((x) => x >= 0.5).length > 1 && tt === Math.min(...stations.filter((x) => x >= 0.5));
     part(circle(0, yAt(tt), B * geo.barbette * scale * (inner ? 1.12 : 1)), s.colors.barbette, inner ? 'barbette-raised' : 'barbette');
+    // Missile fit (plan ordnance 4c): vertical launch cells. The missile
+    // boosts out and turns onto its target, so a cell bears every way.
+    const vls = fit.main === 'missile';
     mounts.push({
       id: `main-${i + 1}`, localX: 0, localY: L / 2 - tt * L,
-      baseAngle: fwd ? 0 : Math.PI, arcMin: -MAIN_ARC, arcMax: MAIN_ARC,
-      rotationSpeed: TRAVERSE[mainSize],
-      weaponId: fit.main === 'naval' ? NAVAL_GUN[mainSize] : fit.main === 'railgun' ? 'railgun' : 'heavy_beam', size: mainSize,
+      baseAngle: fwd ? 0 : Math.PI, arcMin: vls ? -Math.PI : -MAIN_ARC, arcMax: vls ? Math.PI : MAIN_ARC,
+      rotationSpeed: vls ? VLS_TRAVERSE : TRAVERSE[mainSize],
+      weaponId: fit.main === 'naval' ? NAVAL_GUN[mainSize] : fit.main === 'railgun' ? 'railgun' : vls ? 'cruise-missile' : 'heavy_beam', size: mainSize,
       barrels: fit.main === 'naval' ? main.barrels : 1, ...(scale !== 1 ? { turretScale: scale } : {}),
     });
   });

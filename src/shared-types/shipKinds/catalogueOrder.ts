@@ -35,7 +35,7 @@ import {
   DESTROYER, LIGHT_CRUISER, HEAVY_CRUISER, BATTLECRUISER, BATTLESHIP,
   DESTROYER_B, DESTROYER_C, LIGHT_CRUISER_B, LIGHT_CRUISER_C, HEAVY_CRUISER_B, HEAVY_CRUISER_C,
   BATTLECRUISER_B, BATTLECRUISER_C, BATTLESHIP_B, BATTLESHIP_C, BATTLESHIP_RAIL, HEAVY_CRUISER_BEAM, BATTLECRUISER_LANCE,
-  BARGE, BARGE_LOOK_KIND,
+  BARGE, BARGE_LOOK_KIND, HEAVY_CRUISER_MISSILE,
 } from './capitals/index.js';
 import { MINING_SKIFF } from './miningSkiff.js';
 
@@ -91,6 +91,8 @@ export const SHIP_KINDS_LIST: readonly ShipKind[] = Object.freeze([
   // Playable base loop (job 1D): the small mining ship. APPEND ONLY, before
   // the dev-only barge look kind, which stays last (it exists only behind a switch).
   MINING_SKIFF,
+  // Ordnance plan 4c: the missile cruiser. APPEND ONLY, before the dev-only barge look kind.
+  HEAVY_CRUISER_MISSILE,
   // Mining-barge look R&D (plan partitioned-chasing-lark PR 14): ONLY when the
   // dev switch ?bargeLook= / EQX_BARGE_LOOK is set; unset, nothing is appended.
   ...(BARGE_LOOK_KIND ? [BARGE_LOOK_KIND] : []),

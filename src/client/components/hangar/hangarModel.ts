@@ -27,7 +27,7 @@ export interface HangarTile { id: string; displayName: string; sizeClass: SizeCl
 
 /** Player-facing name of each fit (toggle labels). */
 export const FIT_LABEL: Readonly<Record<CapitalFitName, string>> = {
-  naval: 'Guns', rail: 'Railguns', lance: 'Lances', beam: 'Beams',
+  naval: 'Guns', rail: 'Railguns', lance: 'Lances', beam: 'Beams', missile: 'Missiles',
 };
 
 /** Every hull a pilot can fly: the shared pilot-hull list (shipKinds/pilotHulls.ts). */
