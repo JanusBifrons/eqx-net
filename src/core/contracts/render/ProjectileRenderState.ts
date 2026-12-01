@@ -61,6 +61,9 @@ export interface MissileRenderState {
   detX?: number;
   detY?: number;
   detSplash?: number;
+  /** Held detonation was a point-defence kill (`cause` `intercepted`): it
+   *  pops small instead of blasting (plan ordnance 1c). */
+  detShot?: boolean;
 }
 
 export interface ProjectileRenderState {

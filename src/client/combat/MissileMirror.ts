@@ -349,17 +349,18 @@ export function removeMissile(mirror: RenderMirror, missileId: number): void {
  */
 export function holdMissileDetonation(
   mirror: RenderMirror, missileId: number, x: number, y: number, splashRadius: number, nowMs: number,
+  intercepted = false,
 ): void {
   const m = mirror.missiles?.get(missileId);
   const stampMs = missileEventStampMs(nowMs);
   if (m === undefined || Number.isNaN(stampMs)) {
     removeMissile(mirror, missileId);
-    pushMissileExplosion(mirror, missileId, x, y, splashRadius);
+    pushMissileExplosion(mirror, missileId, x, y, splashRadius, intercepted);
     return;
   }
   m.detStampMs = stampMs;
   m.detDeadlineMs = missileEventDeadlineMs(nowMs);
-  m.detX = x; m.detY = y; m.detSplash = splashRadius;
+  m.detX = x; m.detY = y; m.detSplash = splashRadius; m.detShot = intercepted;
 }
 
 /** A missile event's stamp: the newest JSON snapshot tick on the drone tick
@@ -400,7 +401,7 @@ function releaseMissileDetonations(mirror: RenderMirror, nowMs: number, readPoin
     const stampMs = m.detStampMs;
     if (stampMs === undefined || !(readPointMs >= stampMs || nowMs >= m.detDeadlineMs!)) continue;
     map.delete(id);
-    pushMissileExplosion(mirror, id, m.detX!, m.detY!, m.detSplash!);
+    pushMissileExplosion(mirror, id, m.detX!, m.detY!, m.detSplash!, m.detShot === true);
   }
 }
 
@@ -413,8 +414,11 @@ export function clearMissileDetonations(mirror: RenderMirror): void {
   for (const [id, m] of map) if (m.detStampMs !== undefined) map.delete(id);
 }
 
-function pushMissileExplosion(mirror: RenderMirror, missileId: number, x: number, y: number, splashRadius: number): void {
-  (mirror.pendingMissileExplosions ??= []).push({ x, y, splashRadius, missileId });
+/** `intercepted`: shot down by point defence (a small pop; plan ordnance 1c). */
+function pushMissileExplosion(mirror: RenderMirror, missileId: number, x: number, y: number, splashRadius: number, intercepted: boolean): void {
+  const q = (mirror.pendingMissileExplosions ??= []);
+  if (intercepted) q.push({ x, y, splashRadius, missileId, intercepted: true });
+  else q.push({ x, y, splashRadius, missileId });
 }
 
 /** Module scratch for the populated-ring gather (alloc-free per call; sized to
