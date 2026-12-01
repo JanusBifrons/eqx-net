@@ -152,6 +152,15 @@ entities), filtered by an injected `isHostile` predicate. The chosen
 target's **string id** (`playerId` for players, `swarm-${entityId}` for
 drones) is stored on the missile.
 
+**Missiles follow the lock (lock-to-fire #19).** A missile fired on a
+group lock is handed that lock's body id (`spawn(..., lockTargetId)`:
+the player path resolves the firing mount's group lock key via
+`lockKeyBodyId(aimKeyFor(pid, mountId))`; the AI path passes its shot
+target). When it resolves (`missilePilotLock.pilotLockKind`: a live active
+ship or a non-terrain swarm body, not the owner) it is the initial lock,
+with no nearest pick and no reach limit. No lock key (structures) or one
+that no longer resolves ⇒ the `pickTarget` path above.
+
 The hostile-review surfaced an id-reuse concern: the dense u16
 `entityId` space (`MAX_ENTITIES = 1024`) wraps, so a drone killed and
 respawned could share a slot. But `SwarmEntityRegistry.register`
@@ -161,11 +170,9 @@ The lock verifies each tick that `swarmRegistry.get(lockedTargetId)`
 still resolves; for players, that `getActiveShip(lockedTargetId)`
 returns an active+alive ship.
 
-If the lock resolves to nothing, the missile drops the lock and flies
-straight. It does not re-acquire — the user accepted that lost-lock
-missiles are dumb. (A future enhancement could re-pick on the next
-tick, but the simpler "commit" rule is closer to the player's mental
-model of a heat-seeker that "remembers" its target.)
+If the lock resolves to nothing, the missile drops the lock and
+re-acquires the nearest hostile every `MISSILE_REACQUIRE_INTERVAL_TICKS`
+(playtest Issue 10), whether the lost lock was the pilot's or picked.
 
 ## Impulse dispatch into the physics worker
 
