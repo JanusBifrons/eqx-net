@@ -92,6 +92,8 @@ export interface Candidate {
   /** Lock mark (own locked target / a ship locking you, `halo/lockMarks.ts`):
    *  never folded into a wedge, so the tint stays on the contact's own icon. */
   marked?: boolean;
+  /** Sensors S2: opacity factor (a FADING ghost < 1); absent = 1. */
+  dim?: number;
 }
 
 /** Caller-owned scratch for `partitionAndGroupCandidates` — paradigm

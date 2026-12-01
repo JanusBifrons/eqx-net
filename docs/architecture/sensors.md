@@ -41,9 +41,20 @@ The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sa
 - **Switch off:** `wireFor` returns undefined and no `sns` key is written: snapshots are byte-identical (`snapshotAbsentKeys.test.ts`).
 - **Client:** `SensorContactTable` on the render mirror (`mirror.sensorContacts`, next to `localLockedBy`; not the store, #2), filled in `ColyseusClient.handleSnapshot`, reset on welcome; `mirror.sensors` is the welcome flag. `elapsedSec()` is on the GAME clock (#20), so a FADING age counts up at the sector's speed between beats.
 
+## S2 client fog
+
+With the switch on, the client draws only what its side's picture holds. Fogged = an enemy mover (another player's ship, an NPC ship or sub-cap) that is not a capital; own and allied ships, structures, capitals (owner pick: visible until M5), projectiles and FX always draw. Switch off = everything draws as before.
+
+- **One rule:** `sensorFogDraw` (`src/shared-types/sensors/sensorFog.ts`) says LIVE (SEEN), GHOST (FADING, under `FADE_SECONDS` counting client game time since the list) or HIDDEN (GONE). `src/client/sensors/sensorFogView.ts` (`fogOfShip`, `fogOfSwarm`) applies it to mirror entries; every consumer asks there.
+- **World:** the gate is `FarZoomIcons.update` (runs right after the ship and swarm sprite passes): a fogged sprite is hidden (its mounts, engine FX and warp FX follow); a ghost is the existing far-icon chevron at the frozen last-seen pose plus a thin "could be here" ring (one unit-radius `Graphics` circle, `pixelLine`, scaled per frame; radius = last speed × age, at least the hull, capped at 4000 u); alpha 0.8 fading to 0 over 10 s. Labels are hidden for ghosts too (they would leak the live pose).
+- **Edge radar:** `render/halo/radarFog.ts`: GONE has no arrow; a ghost is an arrow at the frozen bearing at 0.6 × its fade alpha.
+- **Contacts list:** GONE enemy rows leave; FADING rows stay with their chip, ranged from the ghost.
+- **Ghost freeze:** `freezeSensorGhosts` runs once per received list (in `handleSnapshot`), storing the current pose wound back by velocity × fade age in pooled records on the table (`SensorGhosts`); SEEN or GONE releases them. `SensorContactTable.tick()` (each frame, game clock) refreshes the plain `elapsed` field, so the worker renderer's structured clone needs no methods. The table's clock lives in a module `WeakMap`, not a field: a function field made the mirror fail to clone.
+- Cost: one Map read per fogged entity per consumer; nothing allocated per frame.
+
 ## Future
 
-- The client hides or fades what its side does not see (GONE rows leave the Contacts list, the map and the view).
+- Capitals join the fog at M5; shield bubbles, health bars and the wedge group icon of fogged ships are not yet gated.
 - AI pilots and fire control read the picture instead of raw distance.
 
 ## History
@@ -51,3 +62,4 @@ The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sa
 - S0: shared ranges (`sensorRanges.ts`).
 - S1a: the server picture, the switch and the welcome flag.
 - S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
+- S2: client fog: GONE enemies hidden in the view, edge radar and Contacts; FADING ones drawn as ghosts.
