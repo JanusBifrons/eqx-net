@@ -134,6 +134,8 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
   'battle-railguns-close': 'battleship-rail',
   'battle-missile-storm': 'battleship',
   'battle-missile-storm-swarm': 'missile-frigate',
+  'battle-torpedo-run': 'battleship',
+  'battle-torpedo-run-bombers': 'torpedo-bomber',
 };
 
 /** Test rooms that start INSIDE weapons range (no fly-in): the fight is on
@@ -159,6 +161,9 @@ const STORM_SWARM_D = Math.round(BS_R + BS_GUN_REACH + 300 + 4000);
 /** Start B's destroyer escort: north of the hostile battleship, hull edge to
  *  hull edge CAPITAL_GAP apart. */
 const STORM_ESCORT_DY = Math.round(BS_R + CAPITAL_GAP + getShipKind('destroyer').radius);
+/** Torpedo run (plan ordnance 3d): ~43 km, 3 km past the battleship's guns,
+ *  so the bombers cross its whole gun reach before their ~6 km torpedoes bear. */
+const TORPEDO_RUN_D = Math.round(BS_R + BS_GUN_REACH + 400 + 3000);
 
 /** Every battle room, by sector key (= room name). Distances: the battleship's
  *  guns reach ~38.7 km, a destroyer's ~16.6 km, a sub-cap's ~1.4-1.8 km. */
@@ -208,6 +213,17 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
     [wing('missile-frigate', 4, 300), wing('missile-frigate', 3, 300)],
     [cap('battleship')],
     flank('escort', cap('destroyer'), STORM_SWARM_D / 2, STORM_ESCORT_DY)),
+  // Torpedo run, start A (plan ordnance 3d): you defend in a battleship with
+  // two destroyers against 6 torpedo bombers and a fighter escort. The fat teal
+  // torpedoes crawl in; the PDC tubs need 5 hits on each.
+  'battle-torpedo-run': battleOpts('battle-torpedo-run', TORPEDO_RUN_D,
+    [cap('destroyer'), cap('destroyer')],
+    [wing('torpedo-bomber', 6, 400), wing('fighter', 4, 300)]),
+  // Torpedo run, start B: the other side. You fly in a bomber wing (5 more
+  // bombers, 4 fighters) at a battleship and a destroyer. Join as a torpedo bomber.
+  'battle-torpedo-run-bombers': battleOpts('battle-torpedo-run-bombers', TORPEDO_RUN_D,
+    [wing('torpedo-bomber', 5, 300), wing('fighter', 4, 300)],
+    [cap('battleship'), cap('destroyer')]),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */
