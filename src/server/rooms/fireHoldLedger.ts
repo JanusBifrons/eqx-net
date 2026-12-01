@@ -11,6 +11,11 @@
  *
  * Allocation: one map per shooter and one entry per group, the first time
  * each is seen; every later record mutates in place (#14).
+ *
+ * A shooter that dies or leaves never records again, so `record` prunes:
+ * once per {@link FIRE_HOLD_PRUNE_TICKS} it drops every shooter silent that
+ * long (readers already treat such an entry as stale, so nothing visible
+ * changes). `forget` is the immediate path where a caller has one.
  */
 import type { FireHoldCode } from '../../shared-types/fireHold.js';
 
@@ -22,10 +27,15 @@ export interface FireHoldEntry {
   readyTick: number;
 }
 
+/** Prune period and silence window, server ticks (60 s at 60 Hz). */
+export const FIRE_HOLD_PRUNE_TICKS = 3600;
+
 export class FireHoldLedger {
   private readonly byShooter = new Map<string, Map<string, FireHoldEntry>>();
+  private lastPruneTick = 0;
 
   record(shooterId: string, groupKey: string, code: FireHoldCode, tick: number, readyTick = 0): void {
+    if (tick - this.lastPruneTick > FIRE_HOLD_PRUNE_TICKS) this.prune(tick);
     let groups = this.byShooter.get(shooterId);
     if (groups === undefined) {
       groups = new Map(); // once per shooter
@@ -49,5 +59,19 @@ export class FireHoldLedger {
   /** Forget a shooter (leave, death, transit). */
   forget(shooterId: string): void {
     this.byShooter.delete(shooterId);
+  }
+
+  /** Shooters held (test / diag hook). */
+  get shooterCount(): number { return this.byShooter.size; }
+
+  /** Drop every shooter with no record in the last FIRE_HOLD_PRUNE_TICKS. Alloc-free. */
+  private prune(tick: number): void {
+    this.lastPruneTick = tick;
+    for (const id of this.byShooter.keys()) {
+      const groups = this.byShooter.get(id)!;
+      let newest = -Infinity;
+      for (const e of groups.values()) if (e.tick > newest) newest = e.tick;
+      if (tick - newest > FIRE_HOLD_PRUNE_TICKS) this.byShooter.delete(id);
+    }
   }
 }
