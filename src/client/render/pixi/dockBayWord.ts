@@ -7,7 +7,9 @@
  * level, under every hull). The small dock's one word sits on the free deck
  * on the far side of the island from the park point; each Freight Terminal
  * bay's word sits on the outer part of its bay (freight dock D6b), clear of
- * the ship parked on the bay centre. Each word follows its own arm's
+ * the ship parked on the bay centre, running along that bay's outer edge
+ * (`bayWordRotation`: parallel to the edge, turned so it never reads upside
+ * down on screen, re-solved only when the host turns or flips). Each word follows its own arm's
  * movement slot (`craneArmSlotOfClip`: slot 0 the main clip, slot k the
  * row's `rigArms[k - 1]`) and its own bay's ship. The text and colour
  * change only when the word does; the "ship on the bay" test (every ship and
@@ -49,6 +51,28 @@ let style: TextStyle | undefined;
  *  `rigClip` / `rigArms` entry). */
 export type BayWordClip = Pick<NonNullable<StructureRenderState['rigClip']>, 'clipId' | 'startTick' | 'holdTicks' | 'cargo'>;
 
+/**
+ * D8: the local rotation (Pixi, radians) that lays a word along the edge
+ * whose direction in its group's frame is (ux, uy) (Pixi, y-down), reading
+ * left to right on screen (never upside down). The group draws turned by
+ * `groupRot` with its x flipped when `flipX` (the build mirror); the word
+ * un-flips its own x on a flipped group (`DockBayWord.update`). Pure.
+ */
+export function bayWordRotation(ux: number, uy: number, groupRot: number, flipX: boolean): number {
+  const m = flipX ? -1 : 1;
+  const c = Math.cos(groupRot), s = Math.sin(groupRot);
+  // Screen direction d = R(groupRot) · S(m) · u.
+  let dx = c * m * ux - s * uy;
+  let dy = s * m * ux + c * uy;
+  // Read left to right; a vertical edge reads bottom to top (Pixi y-down).
+  if (dx < -1e-6 || (Math.abs(dx) <= 1e-6 && dy > 0)) { dx = -dx; dy = -dy; }
+  // Back to the group frame: v = S(m) · R(-groupRot) · d; the word's own
+  // x flip (m) maps its baseline (1, 0) to m · (cos t, sin t) = v.
+  const vx = m * (c * dx + s * dy);
+  const vy = -s * dx + c * dy;
+  return Math.atan2(m * vy, m * vx);
+}
+
 /** One bay's deck word. */
 export class DockBayWord {
   readonly text: Text;
@@ -56,6 +80,12 @@ export class DockBayWord {
   word = -1;
   private shipOn = false;
   private lastCheck = Number.NEGATIVE_INFINITY;
+  /** The bay's outer-edge direction in the group frame (Pixi; 0, 0: the
+   *  one-bay dock, whose word lies level with the dock). */
+  private edgeX = 0;
+  private edgeY = 0;
+  private lastRot = Number.NaN;
+  private lastFlip = false;
 
   /**
    * `slot`: the movement slot of the bay's arm (0: the main clip). `lx, ly`:
@@ -74,6 +104,14 @@ export class DockBayWord {
     this.text.label = 'bay-word';
     this.text.position.set(lx / coreScale, -ly / coreScale); // Pixi y-down, in the scaled group
     this.text.scale.set(1 / coreScale);
+  }
+
+  /** D8: lay the word along the edge with direction (ex, ey) (Pixi, the
+   *  group frame); set once, for a several-bay kind's word. */
+  alongEdge(ex: number, ey: number): this {
+    this.edgeX = ex;
+    this.edgeY = ey;
+    return this;
   }
 
   /**
@@ -96,6 +134,14 @@ export class DockBayWord {
     // Keep the word readable on a mirrored dock (the group flips with the host).
     const sx = (mirror === true ? -1 : 1) / this.coreScale;
     if (this.text.scale.x !== sx) this.text.scale.x = sx;
+    // D8: along its bay's outer edge, re-solved only when the group turns or
+    // flips (its pose follows the host after this call: one frame late at most).
+    const g = this.text.parent;
+    if ((this.edgeX !== 0 || this.edgeY !== 0) && g !== null && (g.rotation !== this.lastRot || (g.scale.x < 0) !== this.lastFlip)) {
+      this.lastRot = g.rotation;
+      this.lastFlip = g.scale.x < 0;
+      this.text.rotation = bayWordRotation(this.edgeX, this.edgeY, g.rotation, this.lastFlip);
+    }
     if (w !== this.word) {
       this.word = w;
       this.text.text = BAY_WORD_TEXT[w]!;
@@ -149,7 +195,9 @@ export function dockBayWordsFor(kindId: string | undefined, under: Container, co
     else {
       const d = Math.hypot(bay.ox, bay.oy) || 1;
       const out = bay.apronInradius * BAY_WORD_OUT;
-      w = new DockBayWord(bay, kindId, coreScale, slot, bay.ox + (bay.ox / d) * out, bay.oy + (bay.oy / d) * out);
+      // Along the outer edge: perpendicular to the hub-to-bay line, in the
+      // group's Pixi frame (y-down: the bay sits at (ox, -oy)).
+      w = new DockBayWord(bay, kindId, coreScale, slot, bay.ox + (bay.ox / d) * out, bay.oy + (bay.oy / d) * out).alongEdge(bay.oy / d, bay.ox / d);
     }
     under.addChild(w.text);
     words.push(w);
