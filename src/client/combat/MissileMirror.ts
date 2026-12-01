@@ -273,6 +273,7 @@ export function applyMissileSnapshot(
           noteMissileHpDrop(mirror, entry.id, existing.hp - entry.hp, entry.x, entry.y, tickStampMs, missileEventDeadlineMs(nowMs));
         }
         if (entry.hp !== undefined) existing.hp = entry.hp;
+        existing.atYou = entry.atYou === true;
         existing.lastUpdateTick = serverTick;
         existing.latestArrivalMs = nowMs;
         if (stampWentBack || !isRingWriteThinned(existing, stampMs, spacingMs)) {
@@ -292,6 +293,7 @@ export function applyMissileSnapshot(
           ownerId: entry.ownerId,
           weaponId: entry.weaponId,
           lifePct: entry.lifePct,
+          atYou: entry.atYou === true,
         };
         if (entry.hp !== undefined) fresh.hp = entry.hp;
         writeRing(fresh, entry.x, entry.y, entry.vx, entry.vy, entry.angle, angvel, stampMs, serverTick);

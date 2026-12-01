@@ -55,6 +55,7 @@ export function updateEntitySprites(mirror: RenderMirror, ctx: RendererFrameCtx)
   // Seamless hand-over (RTS Part A): move re-keyed ships' state BEFORE the
   // sprite pass, so it finds each sprite under its new key (no rebuild).
   forEachShipRekey(mirror.pendingShipRekeys, r.rekeyShip);
+  r.shipUpdaterCtx.fxNowMs = r.fxNow(); // charge telegraph: game clock
   updateShipSprites(mirror, r.shipUpdaterCtx);
 
   // Explosion sprites spawned this frame for destroyed ships.

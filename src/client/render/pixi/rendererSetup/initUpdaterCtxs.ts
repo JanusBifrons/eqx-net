@@ -74,6 +74,7 @@ export function buildSpriteUpdaterCtxs(deps: SpriteUpdaterCtxDeps): SpriteUpdate
     localHitTargets: deps.localHitTargets,
     seenScratch: deps.seenScratch,
     art: deps.art,
+    fxNowMs: 0,
   };
   const swarm: SwarmSpriteCtx = {
     shipContainer: deps.shipContainer,

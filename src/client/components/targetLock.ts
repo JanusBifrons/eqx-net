@@ -17,6 +17,7 @@ import type { IFleetView } from '@core/contracts/render/IFleetView';
 import { useUIStore } from '../state/store.js';
 import { getGameClient } from '../net/clientSingleton.js';
 import type { SelectionFocusKind, UISelection } from '../state/storeTypes.js';
+import { keyLockSighted } from '../net/fireControl/sensorLockSight.js';
 
 /** Focus kinds the fleet can be ordered to attack (the renderer's
  *  `isAttackable`: ships, parked hulls, drones, structures; never rocks or pods). */
@@ -85,6 +86,8 @@ export function useTargetLock(isOwn: boolean): TargetLock | null {
   if (group === undefined) return null;
   const key = lockKeyFor(selected);
   const lock = group.locks.find((l) => l.target === key);
+  // Sensors S3a (#19): no new lock on a contact your side has lost (GONE).
+  if (lock === undefined && !keyLockSighted(client.mirror, key)) return null;
   const state: TargetLockState =
     lock === undefined ? 'lock' : lock.stage === 2 ? 'unlock' : lock.blocked ? 'blocked' : 'cancel';
   const tooltip =

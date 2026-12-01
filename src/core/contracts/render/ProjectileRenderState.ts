@@ -54,6 +54,9 @@ export interface MissileRenderState {
   /** Hit points left as last snapshotted (absent: an old server). A drop is a
    *  point-defence hit that did not kill (`missileHitSparks.ts`). */
   hp?: number;
+  /** Locked on the local player's piloted ship (snapshot `atYou`): feeds the
+   *  inbound-missile warning. Refreshed every snapshot. */
+  atYou?: boolean;
   /** Set when its `missile_detonated` arrived before the drawn missile got
    *  there (off-pilot event timing, slice 3/6): it keeps flying until the
    *  missile read point reaches `detStampMs` (or `detDeadlineMs`, wall ms),
