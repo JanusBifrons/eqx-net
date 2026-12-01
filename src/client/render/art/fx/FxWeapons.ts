@@ -136,7 +136,11 @@ const WAKE_MAX = 10;
 /** Slug wakes still fading after their slug has gone (oldest dropped). */
 const MAX_FADING = 16;
 
-const BOLT = { len: 30, width: 9, trail: 3, tint: 0xffc860 };
+/** Laser bolts (`laser`, `aa_bolt`) are hot RED round a white core (the core
+ *  sprite stays untinted white), owner 2026-12-01 (red flak bolts): clearly
+ *  apart from tracer yellow, shell orange (SHELL) and the blue-white slug. */
+export const FX_BOLT_TINT = 0xff3b5c;
+const BOLT = { len: 30, width: 9, trail: 3, tint: FX_BOLT_TINT };
 const TRACER = { len: 38, width: 4, trail: 0, tint: 0xffe6a0 };
 /** Capital naval shells, per unit of the gun's shell radius (a 16" shell,
  *  radius 6, draws ~240 u long) so they read at capital zoom. */

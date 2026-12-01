@@ -241,6 +241,14 @@ describe('WeaponCatalogue — capital AA bolt (owner 2026-11-28)', () => {
     expect(aa.cooldownTicks).toBe(bolt.cooldownTicks);
     expect(aa.energyCost).toBe(bolt.energyCost);
   });
+  it('flies fast (red flak bolts, owner 2026-12-01) with its 3 km reach kept', () => {
+    if (aa.mode !== 'projectile' || bolt.mode !== 'projectile') throw new Error('projectile');
+    expect(aa.speed).toBeGreaterThanOrEqual(3000);
+    expect(aa.speed).toBeGreaterThan(bolt.speed * 1.8);
+    // Was 2000 u/s × 106 ticks (3,003 u): the reach moves by under 5 u.
+    expect(Math.abs(weaponAutoFireRange(aa) - (2000 * 106 / 60) * 0.85)).toBeLessThan(5);
+    expect(aa.maxTicks / 60, 'flight under 1.2 s').toBeLessThan(1.2);
+  });
   it('every capital AA mount carries it; no fighter does', () => {
     expect((getShipKind('battleship')!.mounts ?? []).filter((m) => m.id.startsWith('aa-')).every((m) => m.weaponId === 'aa_bolt')).toBe(true);
     expect((getShipKind('fighter')!.mounts ?? []).some((m) => m.weaponId === 'aa_bolt')).toBe(false);
