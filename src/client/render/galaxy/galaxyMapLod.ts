@@ -47,9 +47,15 @@ export function pxPerHex(scale: number, hexR: number): number {
   return SQRT3 * hexR * scale;
 }
 
+/** Float slack on the tier thresholds. The warp map opens at exactly
+ *  `OPEN_HEXES_ACROSS` hexes across the short side, and on a 360 px phone that
+ *  is exactly NAME_MIN_PX — but √3·hexR·scale comes out a hair under it, which
+ *  dropped every name at the opening view. */
+const TIER_EPS_PX = 1e-6;
+
 export function detailTier(px: number): DetailTier {
-  if (px >= BADGE_MIN_PX) return TIER_FULL;
-  if (px >= NAME_MIN_PX) return TIER_NAMES;
+  if (px + TIER_EPS_PX >= BADGE_MIN_PX) return TIER_FULL;
+  if (px + TIER_EPS_PX >= NAME_MIN_PX) return TIER_NAMES;
   return TIER_SHAPE;
 }
 

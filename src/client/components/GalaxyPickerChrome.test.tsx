@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { LayoutProvider } from '../layout/LayoutProvider';
 import { GalaxyPickerChrome, type GalaxyPickerApi } from './GalaxyPickerChrome';
 import { useUIStore } from '../state/store';
 import { useAuthStore } from '../auth/authStore';
@@ -170,10 +171,16 @@ describe('GalaxyPickerChrome', () => {
     }
   });
 
+  it('warp map: the hint sits in the top-centre prompt column, clear of the bottom credits bar', () => {
+    render(<LayoutProvider><GalaxyPickerChrome activeLimboSectorKey={null} context="warp" /></LayoutProvider>);
+    const hint = screen.getByText(/highlighted neighbours are warp targets/);
+    expect(screen.getByTestId('slot-anchor-top-center-prompt')).toContainElement(hint);
+  });
+
   it('Quick launch is hidden on the in-game warp map and while a sector is selected', () => {
     useUIStore.setState({ galaxyStatsLoaded: true });
     act(() => { useUIStore.getState().setGalaxyStats([{ key: 'sol-prime', players: 1, enemies: 0, neutrals: 0, structures: 0, owner: null }]); });
-    const { unmount } = render(<GalaxyPickerChrome activeLimboSectorKey={null} context="warp" />);
+    const { unmount } = render(<LayoutProvider><GalaxyPickerChrome activeLimboSectorKey={null} context="warp" /></LayoutProvider>);
     expect(screen.queryByTestId('galaxy-quick-launch')).not.toBeInTheDocument();
     unmount();
     const apiRef = { current: null as GalaxyPickerApi | null };
