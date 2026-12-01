@@ -32,7 +32,7 @@ import { isOwnStructureId } from './fleetSelection';
 import type { StructureRenderState } from '@core/contracts/render/StructureRenderState';
 
 /** The fog's look, in one place. Alphas 0..1. The two washes stack: beyond
- *  every radar both show, 1 − (1 − band)(1 − outer) ≈ 0.55 in all. */
+ *  every radar both show, 1 − (1 − band)(1 − outer) ≈ 0.76 in all. */
 export const FOG_LOOK = {
   /** Dark, slightly blue-grey; drawn with `blend`, so it tints and dims. */
   colour: 0x0b1220,
@@ -42,9 +42,9 @@ export const FOG_LOOK = {
    *  eye circles and the fog looked absent (docs/LESSONS.md). */
   blend: 'multiply',
   /** Wash outside every eye (the radar band shows only this one). */
-  bandAlpha: 0.28,
+  bandAlpha: 0.4,
   /** Extra wash outside every radar circle. */
-  outerAlpha: 0.375,
+  outerAlpha: 0.6,
   /** Redraw the masks when an eye moved this fraction of its eye radius. */
   redrawMoveFrac: 0.05,
   /** The wash rect overhangs the visible view by this fraction per side (the
