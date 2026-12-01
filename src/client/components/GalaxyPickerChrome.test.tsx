@@ -177,6 +177,13 @@ describe('GalaxyPickerChrome', () => {
     expect(screen.getByTestId('slot-anchor-top-center-prompt')).toContainElement(hint);
   });
 
+  it('warp map: the hint is a dim readout prompt (its paper keeps it readable over the hexes)', () => {
+    render(<LayoutProvider><GalaxyPickerChrome activeLimboSectorKey={null} context="warp" /></LayoutProvider>);
+    const hint = screen.getByTestId('galaxy-map-hint');
+    expect(hint).toHaveAttribute('data-tone', 'plain');
+    expect(hint).toHaveAttribute('role', 'status');
+  });
+
   it('Quick launch is hidden on the in-game warp map and while a sector is selected', () => {
     useUIStore.setState({ galaxyStatsLoaded: true });
     act(() => { useUIStore.getState().setGalaxyStats([{ key: 'sol-prime', players: 1, enemies: 0, neutrals: 0, structures: 0, owner: null }]); });
