@@ -315,6 +315,8 @@ pnpm perf:galaxy-map --stills <dir>     # open.png, mid.png, out.png of the over
 
 The base checkout must carry the two-file client hook (`galaxyCopies.ts`, `vite.config.ts`), else its map shows 21 sectors and the run is INVALID.
 
+**First reading (laptop, CPU ×2, 4 reps, origin/main → the step-2 galaxy-map stack): INVALID.** 7 of 8 runs were refused for a busy host (other sessions' load 26–39 % against the 25 % gate, and a foreign Vite on :24678); valid runs base 1, head 0. Unjudged readings: frame p50/p95/p99 16.7/16.7/16.8 ms and 0 hitches a minute in every run on both arms; render p95 0.7–0.8 ms base vs 0.8–1.0 ms head; display objects 6116–8037 base vs 1900–3821 head. The arms do not reach the same zoom: main's floor is scale 0.120, the stack's 0.024 (the whole 252-sector galaxy on screen). Ledger: `perf/ledger/2026-12-01T18-03-23-903Z-54fc90dcc-galaxy-map-250.json`. Rerun on a quiet host before calling it.
+
 ## Adding a scene
 
 Add one entry to `PERF_SCENES` with:
