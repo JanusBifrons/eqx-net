@@ -304,6 +304,17 @@ pnpm perf:scenes --scenes freight-terminal --reps 4 --base HEAD --base-env EQX_S
 
 **First reading (laptop phone-proxy, CPU ×2, 4 reps, no terminal → terminal):** GREEN on every gated metric. Frame p95 16.75 → 16.7 ms, render p95 0.6 → 0.7 ms, server tick p95 0.27 → 0.25 ms, hitches 1.5 → 3.0 a minute (p 0.11, within noise), rx 10.5 → 10.9 KB/s, display objects 764 → 831 (+67: the terminal, six arms and six words). Ledger: `perf/ledger/2026-12-01T15-08-22-554Z-ad268aee7-phone-proxy.json` (local). The real-phone reading (`pnpm perf:phone`) is still owed.
 
+## The galaxy map scene (`galaxy-map-250`, galaxy map at scale)
+
+The in-game galaxy map overlay at 252 sectors on a sideways phone. The server boots with `EQX_GALAXY_SECTORS=x12` (12 copies of the 21-sector galaxy); a Vite dev server started with an `xN` value bakes the same copies into the client (`__EQX_GALAXY_COPIES__`, `galaxyCopies.ts`), so the map draws what the server serves. Each run joins sol-prime (Pixel 7 landscape, touch, CPU ×2, `art=machined&fx=new`, main-thread renderer), opens the map from the right rail and measures one window: hold the opening view 5 s, pan with touch drags, pinch until the scale stops shrinking, hold 5 s, then wait for at least two 10 s galaxy-stat polls. It is a client gesture script, not a server scene, so it has its own runner (`perf/run-galaxy-map.ts`) on the same pieces (CaptureServers, `?perfprobe=1`, the host-load sample, `perf/verdict.ts`). The host CPU gate is judged before each arm's server boots (the 252-sector server is part of the scene). Display objects count the whole Pixi stage, the world behind the map included; there is no Text-count hook.
+
+```
+pnpm heavy run --kind perf -- pnpm perf:galaxy-map --reps 4 --base-dir <base checkout with the copies hook>
+pnpm perf:galaxy-map --stills <dir>     # open.png, mid.png, out.png of the overlay, no A/B
+```
+
+The base checkout must carry the two-file client hook (`galaxyCopies.ts`, `vite.config.ts`), else its map shows 21 sectors and the run is INVALID.
+
 ## Adding a scene
 
 Add one entry to `PERF_SCENES` with:
