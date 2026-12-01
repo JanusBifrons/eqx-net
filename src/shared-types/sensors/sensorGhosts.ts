@@ -5,9 +5,11 @@
  * docs/architecture/sensors.md "S2 client fog".
  *
  * A ghost is frozen ONCE, when a contact is first received as FADING
- * (`freezeSensorGhosts`, client, once per sensor beat), and released when the
- * contact is SEEN again or GONE. Records are pooled, so a beat allocates
- * nothing once the pool has grown to the high-water mark (#14).
+ * (`freezeSensorGhosts`, client, once per sensor beat), from the pose it had
+ * on its last SEEN beat; and released when the contact is SEEN again or GONE.
+ * The client keeps those last-SEEN poses in a second `SensorGhosts` that is
+ * not on the mirror. Records are pooled, so a beat allocates nothing once the
+ * pool has grown to the high-water mark (#14).
  */
 
 /** A contact's last-seen pose and the speed it had then. */
@@ -15,8 +17,24 @@ export interface SensorGhost {
   x: number;
   y: number;
   angle: number;
+  vx: number;
+  vy: number;
   /** Speed (u/s) when lost: the "could be here" ring grows at this rate. */
   speed: number;
+}
+
+/** Overwrite `g` with a pose wound back by `ageSec` of its velocity. */
+export function writeSensorGhost(
+  g: SensorGhost, x: number, y: number, angle: number, vx: number, vy: number, ageSec: number,
+): SensorGhost {
+  const a = ageSec > 0 ? ageSec : 0;
+  g.x = x - vx * a;
+  g.y = y - vy * a;
+  g.angle = angle;
+  g.vx = vx;
+  g.vy = vy;
+  g.speed = Math.hypot(vx, vy);
+  return g;
 }
 
 export class SensorGhosts {
@@ -32,13 +50,7 @@ export class SensorGhosts {
    * age, so the pip sits where it was lost, not where it is now.
    */
   take(x: number, y: number, angle: number, vx: number, vy: number, ageSec: number): SensorGhost {
-    const g = this.pool.pop() ?? { x: 0, y: 0, angle: 0, speed: 0 };
-    const a = ageSec > 0 ? ageSec : 0;
-    g.x = x - vx * a;
-    g.y = y - vy * a;
-    g.angle = angle;
-    g.speed = Math.hypot(vx, vy);
-    return g;
+    return writeSensorGhost(this.pool.pop() ?? { x: 0, y: 0, angle: 0, vx: 0, vy: 0, speed: 0 }, x, y, angle, vx, vy, ageSec);
   }
 
   /** Return a released ghost to the pool. */

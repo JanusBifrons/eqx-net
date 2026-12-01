@@ -47,14 +47,15 @@ With the switch on, the client draws only what its side's picture holds. Fogged 
 
 - **One rule:** `sensorFogDraw` (`src/shared-types/sensors/sensorFog.ts`) says LIVE (SEEN), GHOST (FADING, under `FADE_SECONDS` counting client game time since the list) or HIDDEN (GONE). `src/client/sensors/sensorFogView.ts` (`fogOfShip`, `fogOfSwarm`) applies it to mirror entries; every consumer asks there.
 - **World:** the gate is `FarZoomIcons.update` (runs right after the ship and swarm sprite passes): a fogged sprite is hidden (its mounts, engine FX and warp FX follow); a ghost is the existing far-icon chevron at the frozen last-seen pose plus a thin "could be here" ring (one unit-radius `Graphics` circle, `pixelLine`, scaled per frame; radius = last speed × age, at least the hull, capped at 4000 u); alpha 0.8 fading to 0 over 10 s. Labels are hidden for ghosts too (they would leak the live pose).
-- **Edge radar:** `render/halo/radarFog.ts`: GONE has no arrow; a ghost is an arrow at the frozen bearing at 0.6 × its fade alpha.
+- **Per-ship overlays:** a hidden or ghost ship shows none of them (`fogHidesShip` / `fogHidesSwarm` / `fogHidesId`): shield aura and its hit / break flashes (`fxShieldPose` is false for a hidden sprite), legacy thrust / boost particles, health bar, selection and hover brackets, the selection tag, fleet order and target lines (`resolveDrawnSelectable`, FleetOverlay's resolver), the tactical overlay round a fogged Command focus and its in-range brackets. The focus itself, and what acts on it, still resolves (`resolveSelectable`). Lock marks are left to S3a.
+- **Edge radar:** `render/halo/radarFog.ts`: GONE has no arrow; a ghost is an arrow at the frozen bearing at 0.6 × its fade alpha; a wedge group of only ghosts takes its brightest ghost's dim, any live member keeps it full.
 - **Contacts list:** GONE enemy rows leave; FADING rows stay with their chip, ranged from the ghost.
-- **Ghost freeze:** `freezeSensorGhosts` runs once per received list (in `handleSnapshot`), storing the current pose wound back by velocity × fade age in pooled records on the table (`SensorGhosts`); SEEN or GONE releases them. `SensorContactTable.tick()` (each frame, game clock) refreshes the plain `elapsed` field, so the worker renderer's structured clone needs no methods. The table's clock lives in a module `WeakMap`, not a field: a function field made the mirror fail to clone.
+- **Ghost freeze:** `freezeSensorGhosts` runs once per received list (in `handleSnapshot`), freezing each newly FADING contact at the pose it had on its last SEEN beat (recorded every beat in a client-only, pooled `SensorGhosts` kept per table in a `WeakMap`, so it never rides the mirror); a contact that arrives already FADING (a late joiner) falls back to its current pose wound back by velocity × fade age. Ghosts are pooled records on the table (`SensorGhosts`); SEEN or GONE releases them. `SensorContactTable.tick()` (each frame, game clock) refreshes the plain `elapsed` field, so the worker renderer's structured clone needs no methods. The table's clock lives in a module `WeakMap`, not a field: a function field made the mirror fail to clone.
 - Cost: one Map read per fogged entity per consumer; nothing allocated per frame.
 
 ## Future
 
-- Capitals join the fog at M5; shield bubbles, health bars and the wedge group icon of fogged ships are not yet gated.
+- Capitals join the fog at M5. Hit sparks, beams and damage numbers on a fogged ship still draw (FX are unchanged); lock marks and tap-picking a hidden ship are S3a's.
 - AI pilots and fire control read the picture instead of raw distance.
 
 ## History

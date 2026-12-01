@@ -16,7 +16,7 @@ import { getShipKind } from '@shared-types/shipKinds';
 import {
   FOG_GHOST, FOG_LIVE, ghostAlpha, ghostRingRadius, sensorFogDraw, type FogDraw,
 } from '@shared-types/sensors/sensorFog';
-import type { SensorGhost, SensorGhosts } from '@shared-types/sensors/sensorGhosts';
+import { SensorGhosts, writeSensorGhost, type SensorGhost } from '@shared-types/sensors/sensorGhosts';
 import { codeAgeSec, isFadingCode, type SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { isOwnedByMe } from '../render/shipOwnership';
 
@@ -79,23 +79,97 @@ export function fogOfShip(mirror: RenderMirror, key: string, s: ShipRenderState,
   return d;
 }
 
+const _hide = newFogLook();
+
+/** Not drawn live: hidden (GONE) or a ghost. Per-ship overlays (shield
+ *  bubble, health bar, selection, tactical brackets) skip these, so nothing
+ *  shows a fogged ship's real position. Allocation-free. */
+export function fogHidesShip(mirror: RenderMirror, key: string, s: ShipRenderState): boolean {
+  return mirror.sensors === true && fogOfShip(mirror, key, s, _hide) !== FOG_LIVE;
+}
+
+/** As `fogHidesShip`, for a swarm entity (only NPC ships are ever fogged). */
+export function fogHidesSwarm(mirror: RenderMirror, id: number, e: SwarmRenderState): boolean {
+  return mirror.sensors === true && e.kind === 1 && fogOfSwarm(mirror, id, e, _hide) !== FOG_LIVE;
+}
+
+/** As `fogHidesShip` / `fogHidesSwarm`, by pick id (a `mirror.ships` key or
+ *  `swarm-<n>`); false for an unknown id. Alloc-free (the id is parsed by hand). */
+export function fogHidesId(mirror: RenderMirror, id: string): boolean {
+  if (mirror.sensors !== true) return false;
+  const s = mirror.ships.get(id);
+  if (s !== undefined) return fogHidesShip(mirror, id, s);
+  if (mirror.swarm === undefined || id.length <= 6 || !id.startsWith('swarm-')) return false;
+  let n = 0;
+  for (let i = 6; i < id.length; i++) {
+    const c = id.charCodeAt(i) - 48;
+    if (c < 0 || c > 9) return false;
+    n = n * 10 + c;
+  }
+  const e = mirror.swarm.get(n);
+  return e !== undefined && fogHidesSwarm(mirror, n, e);
+}
+
 // ── Ghost freeze: once per received list (1 Hz), never per frame ────────
+/** Per table: each SEEN contact's pose on its latest SEEN beat (client only,
+ *  not on the mirror, so the worker clone does not carry it). */
+const LAST_SEEN = new WeakMap<SensorContactTable, SensorGhosts>();
 let _m: RenderMirror | null = null;
 let _g: SensorGhosts | null = null;
+let _l: SensorGhosts | null = null;
 let _t: SensorContactTable | null = null;
+
+/** The ghost of a newly FADING contact: its last SEEN pose when we had one;
+ *  else (it arrived already FADING, e.g. a late joiner) the current pose
+ *  wound back by its fade age. */
+function freezeAt(last: SensorGhost | undefined, x: number, y: number, angle: number, vx: number, vy: number, code: number): SensorGhost {
+  return last !== undefined
+    ? _g!.take(last.x, last.y, last.angle, last.vx, last.vy, 0)
+    : _g!.take(x, y, angle, vx, vy, codeAgeSec(code));
+}
 
 function freezeSwarm(code: number, id: number): void {
   if (!isFadingCode(code) || _g!.swarm.has(id)) return;
   const e = _m!.swarm?.get(id);
   if (e === undefined || e.kind !== 1) return;
-  _g!.swarm.set(id, _g!.take(e.x, e.y, e.angle, e.vx, e.vy, codeAgeSec(code)));
+  _g!.swarm.set(id, freezeAt(_l!.swarm.get(id), e.x, e.y, e.angle, e.vx, e.vy, code));
 }
 
 function freezeShip(code: number, key: string): void {
   if (!isFadingCode(code) || _g!.ships.has(key)) return;
   const s = _m!.ships.get(key);
   if (s === undefined) return;
-  _g!.ships.set(key, _g!.take(s.x, s.y, s.angle, s.vx, s.vy, codeAgeSec(code)));
+  _g!.ships.set(key, freezeAt(_l!.ships.get(key), s.x, s.y, s.angle, s.vx, s.vy, code));
+}
+
+function recordSwarm(code: number, id: number): void {
+  if (code !== 0) return;
+  const e = _m!.swarm?.get(id);
+  if (e === undefined || e.kind !== 1) return;
+  const r = _l!.swarm.get(id);
+  if (r !== undefined) writeSensorGhost(r, e.x, e.y, e.angle, e.vx, e.vy, 0);
+  else _l!.swarm.set(id, _l!.take(e.x, e.y, e.angle, e.vx, e.vy, 0));
+}
+
+function recordShip(code: number, key: string): void {
+  if (code !== 0) return;
+  const s = _m!.ships.get(key);
+  if (s === undefined) return;
+  const r = _l!.ships.get(key);
+  if (r !== undefined) writeSensorGhost(r, s.x, s.y, s.angle, s.vx, s.vy, 0);
+  else _l!.ships.set(key, _l!.take(s.x, s.y, s.angle, s.vx, s.vy, 0));
+}
+
+function dropUnseenSwarm(r: SensorGhost, id: number): void {
+  if (_t!.swarm.get(id) === 0) return;
+  _l!.release(r);
+  _l!.swarm.delete(id);
+}
+
+function dropUnseenShip(r: SensorGhost, key: string): void {
+  if (_t!.ships.get(key) === 0) return;
+  _l!.release(r);
+  _l!.ships.delete(key);
 }
 
 function pruneSwarm(g: SensorGhost, id: number): void {
@@ -114,16 +188,22 @@ function pruneShip(g: SensorGhost, key: string): void {
 
 /**
  * After a list is applied: freeze a ghost for each newly FADING contact at
- * its current pose wound back by its fade age (where it was lost), and drop
- * the ghosts of contacts SEEN again or GONE. Off: nothing to do.
+ * its last SEEN pose (`freezeAt`), drop the ghosts of contacts SEEN again or
+ * GONE, then record this beat's SEEN poses. Off: nothing to do.
  */
 export function freezeSensorGhosts(mirror: RenderMirror): void {
   const t = mirror.sensorContacts;
   if (mirror.sensors !== true || t === undefined) return;
-  _m = mirror; _t = t; _g = t.ghosts;
+  let last = LAST_SEEN.get(t);
+  if (last === undefined) { last = new SensorGhosts(); LAST_SEEN.set(t, last); } // once per table
+  _m = mirror; _t = t; _g = t.ghosts; _l = last;
   t.ghosts.swarm.forEach(pruneSwarm);
   t.ghosts.ships.forEach(pruneShip);
   t.swarm.forEach(freezeSwarm);
   t.ships.forEach(freezeShip);
-  _m = null; _t = null; _g = null;
+  last.swarm.forEach(dropUnseenSwarm);
+  last.ships.forEach(dropUnseenShip);
+  t.swarm.forEach(recordSwarm);
+  t.ships.forEach(recordShip);
+  _m = null; _t = null; _g = null; _l = null;
 }

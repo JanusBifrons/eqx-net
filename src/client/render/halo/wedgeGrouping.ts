@@ -125,6 +125,15 @@ for (let i = 0; i < 64; i++) _wedgeKeys.push(`wedge:${i}`);
 
 /** Per-call member count per wedge (module scratch — invariant #14). */
 const _wedgeCounts = new Int32Array(64);
+/** Per-call brightest member `dim` per wedge (sensors S2): a group of only
+ *  ghosts is drawn as dim as its brightest ghost; any live member = 1. */
+const _wedgeDim = new Float32Array(64);
+
+/** The `dim` a wedge's group icon takes (absent = 1, live). */
+function wedgeDim(idx: number): number | undefined {
+  const d = _wedgeDim[idx] ?? 1;
+  return d < 1 ? d : undefined;
+}
 
 function wedgeKey(idx: number): string {
   return _wedgeKeys[idx] ?? `wedge:${idx}`;
@@ -175,6 +184,7 @@ export function partitionAndGroupCandidates(
     wedges.clear();
   }
   _wedgeCounts.fill(0);
+  _wedgeDim.fill(0);
   for (const c of candidates) {
     if (c.dist > maxDistance) continue;
     if (c.dist <= groupingDistance || c.marked === true) {
@@ -182,7 +192,11 @@ export function partitionAndGroupCandidates(
       continue;
     }
     const idx = wedgeIndex(c.x - local.x, c.y - local.y, wedgeCount);
-    if (idx < _wedgeCounts.length) _wedgeCounts[idx]! += 1;
+    if (idx < _wedgeCounts.length) {
+      _wedgeCounts[idx]! += 1;
+      const d = c.dim ?? 1;
+      if (d > _wedgeDim[idx]!) _wedgeDim[idx] = d;
+    }
     const existing = wedges.get(idx);
     if (!existing || c.dist < existing.dist) {
       wedges.set(idx, c);
@@ -220,6 +234,7 @@ export function partitionAndGroupCandidates(
       rep.kind = c.kind;
       rep.cat = c.cat;
       rep.radius = c.radius;
+      rep.dim = wedgeDim(idx);
       result.push(rep);
       repIdx++;
     } else {
@@ -234,6 +249,7 @@ export function partitionAndGroupCandidates(
         radius: c.radius,
         hostile: c.hostile,
         grouped: true,
+        dim: wedgeDim(idx),
       });
     }
   }

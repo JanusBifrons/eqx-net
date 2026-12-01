@@ -12,7 +12,9 @@ import {
 } from '@shared-types/sensors/sensorFog';
 import { SensorContactTable, encodeContactCode } from '@shared-types/sensors/sensorWire';
 import { SENSOR_FADING } from '@shared-types/sensors/spotting';
-import { fogOfShip, fogOfSwarm, freezeSensorGhosts, newFogLook } from './sensorFogView';
+import { fogHidesId, fogHidesSwarm, fogOfShip, fogOfSwarm, freezeSensorGhosts, newFogLook } from './sensorFogView';
+import { resolveDrawnSelectable, resolveSelectable } from '../render/SelectionBracket';
+import { partitionAndGroupCandidates, type Candidate } from '../render/halo/wedgeGrouping';
 import { RADAR_GHOST_DIM, radarFogPos, radarFogShip, radarFogSwarm } from '../render/halo/radarFog';
 import { buildContactRows } from '../components/contactRows';
 
@@ -165,5 +167,75 @@ describe('edge radar + Contacts filtering', () => {
     expect(on.get('s:1')!.sensor).toMatch(/^FADING/);
     const off = buildContactRows(world(false).m, null, []);
     expect(off.length).toBe(5);
+  });
+});
+
+describe('ghost pose = the true last SEEN pose', () => {
+  it('a contact SEEN on a beat, then FADING, freezes where it was on that beat', () => {
+    const { m, table } = world(true);
+    table.apply(['them', 0]);
+    freezeSensorGhosts(m); // records x = 900
+    const s = sh(m, 'them') as { x: number; vx: number };
+    s.x = 1500; s.vx = 300; // it moved and sped up after being lost
+    table.apply(['them', fade(1)]);
+    freezeSensorGhosts(m);
+    const look = newFogLook();
+    expect(fogOfShip(m, 'them', sh(m, 'them'), look)).toBe(FOG_GHOST);
+    expect(look.x).toBeCloseTo(900); // not 1500 - 300 x 1
+    expect(look.ring).toBeCloseTo(100); // the speed it had when seen (100) x age 1
+  });
+  it('arriving already FADING (late joiner) falls back to the wound-back pose', () => {
+    const { m, table } = world(true);
+    table.apply(['them', fade(2)]);
+    freezeSensorGhosts(m);
+    const look = newFogLook();
+    fogOfShip(m, 'them', sh(m, 'them'), look);
+    expect(look.x).toBeCloseTo(700);
+  });
+  it('the last-SEEN store is not on the mirror (nothing extra rides the worker clone)', () => {
+    const { m, table } = world(true);
+    table.apply([1, 0, 'them', 0]);
+    freezeSensorGhosts(m);
+    expect(table.ghosts.swarm.size + table.ghosts.ships.size).toBe(0);
+  });
+});
+
+describe('per-ship overlays follow the fog', () => {
+  it('fogHidesId: hidden and ghost ships hide overlays; live, own, capital and off do not', () => {
+    const { m, table } = world(true);
+    table.apply([1, fade(2), 4, 0]);
+    freezeSensorGhosts(m);
+    expect(fogHidesId(m, 'swarm-1')).toBe(true); // ghost
+    expect(fogHidesId(m, 'swarm-2')).toBe(true); // GONE
+    expect(fogHidesId(m, 'swarm-3')).toBe(false); // capital
+    expect(fogHidesId(m, 'swarm-4')).toBe(false); // SEEN
+    expect(fogHidesId(m, 'them')).toBe(true);
+    expect(fogHidesId(m, 'me')).toBe(false);
+    expect(fogHidesId(m, 'swarm-x')).toBe(false);
+    expect(fogHidesId(world(false).m, 'swarm-2')).toBe(false);
+  });
+  it('selection bracket / hover / tag resolve only live entities; the focus itself still resolves', () => {
+    const { m, table } = world(true);
+    table.apply([4, 0]);
+    const t = { x: 0, y: 0, r: 0, hw: 0, hh: 0 };
+    expect(resolveDrawnSelectable(m, 'swarm-2', t)).toBe(false);
+    expect(resolveSelectable(m, 'swarm-2', t)).toBe(true);
+    expect(resolveDrawnSelectable(m, 'swarm-4', t)).toBe(true);
+  });
+  it('tactical brackets skip a fogged hostile', () => {
+    const { m, table } = world(true);
+    table.apply([4, 0]);
+    expect(fogHidesSwarm(m, 2, sw(m, 2))).toBe(true);
+    expect(fogHidesSwarm(m, 4, sw(m, 4))).toBe(false);
+  });
+  it('a radar wedge of only ghosts is dimmed; any live member keeps it full', () => {
+    const c = (key: string, x: number, dim?: number): Candidate =>
+      ({ key, x, y: 0, color: 0, dist: x, dim } as Candidate);
+    const ghosts = partitionAndGroupCandidates({ x: 0, y: 0 }, [c('a', 5000, 0.3), c('b', 5100, 0.5)], 100, 1e9);
+    expect(ghosts).toHaveLength(1);
+    expect(ghosts[0]!.grouped).toBe(true);
+    expect(ghosts[0]!.dim).toBe(0.5);
+    const mixed = partitionAndGroupCandidates({ x: 0, y: 0 }, [c('a', 5000, 0.3), c('b', 5100)], 100, 1e9);
+    expect(mixed[0]!.dim).toBeUndefined();
   });
 });
