@@ -141,3 +141,29 @@ describe('TacticalFogLayer (Sensors S6)', () => {
     expect(f.drawn.redraws).toBe(3);
   });
 });
+
+describe('TacticalFogLayer wash compositing (Sensors S6)', () => {
+  /** One channel (0..1) of the wash composited over `dst`, the way the GPU
+   *  blends it: 'multiply' is dst × (1 − a + a·src); anything else (Pixi's
+   *  'normal' / 'inherit') is src·a + dst·(1 − a). */
+  function over(dst: number, src: number, a: number, blend: string): number {
+    return blend === 'multiply' ? dst * (1 - a + a * src) : src * a + dst * (1 - a);
+  }
+  function channels(c: number): number[] { return [(c >> 16) & 255, (c >> 8) & 255, c & 255].map(v => v / 255); }
+
+  it('only ever darkens the sky: the fogged sky never reads lighter than a clear eye circle', () => {
+    const kids: unknown[] = [];
+    new TacticalFogLayer({ addChild: (...c: unknown[]) => { kids.push(...c); } } as never);
+    // [bandMask, bandFill, outerMask, outerFill]
+    const washes = [[kids[1], FOG_LOOK.bandAlpha], [kids[3], FOG_LOOK.outerAlpha]] as const;
+    const col = channels(FOG_LOOK.colour);
+    // Backdrops: black space, the near-black sky, a nebula, a lit hull, white.
+    for (const bg of [0x000000, 0x05070d, 0x202840, 0x808080, 0xffffff]) {
+      const sky = channels(bg);
+      const fogged = sky.map((d, i) => washes.reduce((v, [g, a]) => over(v, col[i]!, a, String((g as { blendMode: string }).blendMode)), d));
+      fogged.forEach((v, i) => expect(v).toBeLessThanOrEqual(sky[i]! + 1e-9));
+      // Beyond every radar a lit backdrop is clearly dimmed (both washes).
+      if (bg === 0x808080) expect(fogged[1]! / sky[1]!).toBeLessThan(0.6);
+    }
+  });
+});

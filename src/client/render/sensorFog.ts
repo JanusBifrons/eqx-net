@@ -34,8 +34,13 @@ import type { StructureRenderState } from '@core/contracts/render/StructureRende
 /** The fog's look, in one place. Alphas 0..1. The two washes stack: beyond
  *  every radar both show, 1 − (1 − band)(1 − outer) ≈ 0.55 in all. */
 export const FOG_LOOK = {
-  /** Dark, slightly blue-grey. */
+  /** Dark, slightly blue-grey; drawn with `blend`, so it tints and dims. */
   colour: 0x0b1220,
+  /** Multiply: the wash only ever darkens (dst × (1 − a + a·colour)). A
+   *  normal-blend wash of this colour LIFTS the near-black sky (the sky is
+   *  darker than the colour), so the fogged sky read lighter than the clear
+   *  eye circles and the fog looked absent (docs/LESSONS.md). */
+  blend: 'multiply',
   /** Wash outside every eye (the radar band shows only this one). */
   bandAlpha: 0.28,
   /** Extra wash outside every radar circle. */
