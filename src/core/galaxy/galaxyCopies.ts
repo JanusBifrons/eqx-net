@@ -33,8 +33,8 @@ declare const __EQX_GALAXY_COPIES__: string | undefined;
 /** Copies asked for by this process's env (in a browser: the perf build
  *  constant above, else 1). */
 export function envGalaxyCopies(): number {
-  if (typeof process !== 'undefined') return galaxyCopiesFrom(process.env['EQX_GALAXY_SECTORS']);
-  return galaxyCopiesFrom(typeof __EQX_GALAXY_COPIES__ === 'undefined' ? undefined : __EQX_GALAXY_COPIES__);
+  const env = typeof process === 'undefined' ? undefined : process.env?.['EQX_GALAXY_SECTORS'];
+  return galaxyCopiesFrom(env ?? (typeof __EQX_GALAXY_COPIES__ === 'undefined' ? undefined : __EQX_GALAXY_COPIES__));
 }
 
 /** Copy `i`'s key for a baked key (copy 1 is the baked sector itself). */

@@ -12,7 +12,7 @@
  * galaxyCopies.ts). Each run joins sol-prime as a pilot (Pixel 7 landscape,
  * touch, CPU throttled ×`--cpu-rate`, art=machined&fx=new, main-thread
  * renderer), opens the map from the right rail, then measures one window:
- *   hold the opening view 5 s → pan across (touch drags) → pinch fully out →
+ *   hold the opening view 5 s → pan across (touch drags) → zoom fully out →
  *   hold until at least two 10 s galaxy-stat polls landed in the window.
  * The perf:scenes runner is room-and-camera shaped (a server scene script, a
  * camera hold); this scene is a client gesture script, so it has its own
@@ -27,7 +27,7 @@
  * few frames were drawn.
  *
  * `--stills <dir>`: no A/B; boots the head arm once and writes open.png,
- * mid.png (after a pan and one pinch) and out.png (fully out) of the overlay.
+ * mid.png (after a pan and one wheel zoom-out) and out.png (fully out) of the overlay.
  *
  * Ports: EQX_SHOWCASE_PORT_OFFSET as perf:scenes (base 2767+off / 5373+off,
  * head +1). Only this run's servers are started and stopped.
@@ -94,30 +94,23 @@ async function touchDrag(page: Page, x0: number, y0: number, dx: number, dy: num
   await cdp.detach();
 }
 
-/** Two-finger pinch about (cx,cy): fingers from `from` px apart to `to` px apart. */
-async function pinch(page: Page, cx: number, cy: number, from: number, to: number, steps = 12): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  const pts = (d: number): Array<{ x: number; y: number; id: number }> => [{ x: cx - d / 2, y: cy, id: 1 }, { x: cx + d / 2, y: cy, id: 2 }];
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(from) });
-  for (let i = 1; i <= steps; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(from + ((to - from) * i) / steps) });
-    await sleep(16);
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await cdp.detach();
-}
-
-/** Pinch out until the map's scale stops shrinking (the zoom-out floor). */
+/** Wheel out until the map's scale stops shrinking (the zoom-out floor). */
 async function zoomFullyOut(page: Page, cx: number, cy: number): Promise<Transform | null> {
   let prev = await readTransform(page);
-  for (let i = 0; i < 10; i++) {
-    await pinch(page, cx, cy, 300, 60);
-    await sleep(250);
+  for (let i = 0; i < 20; i++) {
+    await wheelOut(page, cx, cy);
     const t = await readTransform(page);
     if (!t || !prev || t.scale > prev.scale * 0.99) return t;
     prev = t;
   }
   return prev;
+}
+
+/** One zoom-out step: wheel ticks at (cx,cy), then let the eased zoom land. */
+async function wheelOut(page: Page, cx: number, cy: number): Promise<void> {
+  await page.mouse.move(cx, cy);
+  for (let k = 0; k < 4; k++) { await page.mouse.wheel(0, 150); await sleep(30); }
+  await sleep(400);
 }
 
 /** Join sol-prime as a pilot on the phone and open the map overlay from the right rail. */
@@ -214,10 +207,10 @@ async function stills(browser: Browser, baseUrl: string, cpuRate: number, dir: s
     await page.screenshot({ path: path.join(dir, `${name}.png`) });
     log(`  ${name}.png · transform ${JSON.stringify(await readTransform(page))} · badges ${JSON.stringify(await clientHasCopies(page))}`);
   };
-  log(`  map opened by ${how}`);
+  log(`  map opened by ${how} · browser has process: ${await page.evaluate(() => typeof (globalThis as { process?: unknown }).process)}`);
   await shot('open');
   await touchDrag(page, vp.width * 0.8, cy, -vp.width * 0.5, 0);
-  await pinch(page, cx, cy, 300, 150);
+  await wheelOut(page, cx, cy);
   await shot('mid');
   await zoomFullyOut(page, cx, cy);
   await shot('out');
