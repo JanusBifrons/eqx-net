@@ -50,6 +50,8 @@ import { canAfford, spendEnergy, resolveSlotEnergyCost } from '../../core/combat
 import { FIRE_HOLD, type FireHoldCode } from '../../shared-types/fireHold.js';
 import { FireHoldLedger } from './fireHoldLedger.js';
 import { groupBearMask, type BearMaskOut } from './fireBearMask.js';
+import { gateMountSalvo, spendFiredCharges, releaseFullCharges, type MountSalvoOut } from './mountSalvoGate.js';
+import type { MountCharges } from './WeaponMountTicker.js';
 import { deriveStatMultipliers } from '../../core/leveling/shipStats.js';
 import {
   SLOT_X_OFF,
@@ -147,6 +149,9 @@ export interface PlayerFireResolverDeps {
   /** Body id of the target `mountId`'s group has LOCKED (null = none): a
    *  missile the mount launches homes on it (lock-to-fire #19). */
   missileLockTarget?: (playerId: string, mountId: string) => string | null;
+  /** THE charge store (`WeaponMountTicker.charges`) + testMode cap: a charge weapon winds up first (`mountSalvoGate.ts`). */
+  mountCharges?: MountCharges;
+  chargeTicksCap?: () => number | undefined;
   /** Lag-comp pose ring. */
   snapshotRing: SnapshotRingReader;
   /** Per-tick cached player poses (fallback when ring misses). */
@@ -262,6 +267,8 @@ export class PlayerFireResolver implements WeaponFireSink {
   private _ackClient: Client | null = null;
   /** True inside `fireHull`: the shooter pose is live, never the ring's. */
   private _hullShot = false;
+  private _releasing = false; // inside `releaseCharges`: full charges only, live pose
+  private readonly _salvo: MountSalvoOut = { bearMask: 0, bearing: 0, fired: 0, charging: 0, ready: 0, chargeReady: 0 };
   private _ackShotId = '';
   /** The weapon of the barrel now resolving (set per mount before
    *  `resolveFire`), so a beam hit tells applyDamage what landed it. */
@@ -333,6 +340,13 @@ export class PlayerFireResolver implements WeaponFireSink {
     }
   }
 
+  /** Fire every pilot / AI-flown hull's full charge whose gun bears (room, each tick). */
+  releaseCharges(): void { releaseFullCharges(this.deps, this._fireRelease); }
+  private readonly _fireRelease = (id: string, ship: ShipState, slotId: string, hull: boolean): void => {
+    const t = this.deps.serverTick();
+    this._ackClient = null; this._releasing = true; this._hullShot = hull;
+    try { this.fireCore(id, ship, slotId, t, t, t, 0, 'release'); } finally { this._releasing = false; this._hullShot = false; }
+  };
   /** The shooter's live pose: an active pilot (playerId key) or a lingering hull. */
   private livePose(shooterId: string): ShipPhysicsState | undefined {
     return this.deps.shipPoseCache.get(shooterId) ?? this.deps.lingeringPoseCache.get(shooterId);
@@ -426,23 +440,13 @@ export class PlayerFireResolver implements WeaponFireSink {
       // An empty mount map (a restored ship) falls back to the per-shooter
       // tick, so a restored ship can't skip its reload.
       const fallback = mountTicks && mountTicks.size > 0 ? NEVER_FIRED : (d.lastFireClientTick.get(shooterId) ?? NEVER_FIRED);
-      let fired = 0;
-      let bearing = 0;
-      let ready = Infinity; // the soonest bearing mount's ready tick (claim clock)
-      for (let mIdx = 0; mIdx < slotMounts.length && mIdx < 31; mIdx++) {
-        if ((bearMask & (1 << mIdx)) === 0) continue;
-        bearing++;
-        const mount = slotMounts[mIdx]!;
-        const last = mountTicks?.get(mount.id) ?? fallback;
-        const cd = getWeapon(mount.weaponId).cooldownTicks;
-        if (tick - last < cd) {
-          bearMask &= ~(1 << mIdx);
-          if (last + cd < ready) ready = last + cd;
-        } else fired++;
-      }
-      if (bearing === 0 || fired === 0) return this.hold(shooterId, groupKey, FIRE_HOLD.reloading, serverTick, serverTick + ready - tick);
+      // Reload per mount; a charge weapon winds up first (`mountSalvoGate.ts`).
+      const g = this._salvo;
+      bearMask = gateMountSalvo(slotMounts, d.resolveInstanceMounts(ship), bearMask, tick, serverTick, mountTicks, fallback, d.mountCharges, shooterId, d.chargeTicksCap?.(), this._releasing, g);
+      if (g.fired === 0 && g.charging > 0) return this.hold(shooterId, groupKey, FIRE_HOLD.charging, serverTick, g.chargeReady);
+      if (g.bearing === 0 || g.fired === 0) return this.hold(shooterId, groupKey, FIRE_HOLD.reloading, serverTick, serverTick + g.ready - tick);
       // A partial salvo pays its share of the group's energy cost.
-      slotEnergyCost = (slotEnergyCost * fired) / Math.min(slotMounts.length, 31);
+      slotEnergyCost = (slotEnergyCost * g.fired) / Math.min(slotMounts.length, 31);
     } else {
       const lastFireCt = groupTicks && groupTicks.size > 0
         ? (groupTicks.get(groupKey) ?? NEVER_FIRED)
@@ -469,6 +473,7 @@ export class PlayerFireResolver implements WeaponFireSink {
       for (let mIdx = 0; mIdx < slotMounts.length && mIdx < 31; mIdx++) {
         if ((bearMask & (1 << mIdx)) !== 0) mountTicks.set(slotMounts[mIdx]!.id, tick);
       }
+      spendFiredCharges(slotMounts, d.resolveInstanceMounts(ship), bearMask, d.mountCharges, shooterId);
     }
     d.lastFireClientTick.set(shooterId, tick);
     ship.energy = spendEnergy(ship.energy, slotEnergyCost);
@@ -479,7 +484,7 @@ export class PlayerFireResolver implements WeaponFireSink {
     // through a player slot) reads back an unwritten (0, 0, angle 0) entry, so
     // every bolt left the world origin heading north (RTS take 2026-11-14:
     // 2 hits on the robots, 29 on the wingmen near the origin).
-    const rewoundShooter = this._hullShot ? null : d.snapshotRing.getPoseAt(shooterId, effTick);
+    const rewoundShooter = this._hullShot || this._releasing ? null : d.snapshotRing.getPoseAt(shooterId, effTick);
     const fallbackShooter = this.livePose(shooterId);
     const sx = rewoundShooter?.x ?? fallbackShooter?.x;
     const sy = rewoundShooter?.y ?? fallbackShooter?.y;
