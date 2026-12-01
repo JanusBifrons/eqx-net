@@ -143,11 +143,21 @@ const MAX_FADING = 16;
 /** `step`: how far back (u, at size 1) each trail piece sits. */
 const BOLT = { len: 30, width: 9, trail: 3, step: 12, tint: 0xffc860 };
 const TRACER = { len: 38, width: 4, trail: 0, step: 12, tint: 0xffe6a0 };
-/** Point-defence rounds (plan ordnance 1c): thin, saturated "Expanse" yellow
- *  dashes, each half the round spacing (2400 u/s × 4 ticks = 160 u), so a
- *  burst reads as a dashed stream with equal gaps; no trail pieces. Every
- *  round flies down the barrel it left, so the stream bends as the tub sweeps. */
-export const FX_PDC_STYLE = { len: 80, width: 4, trail: 0, step: 12, tint: 0xffd23f } as const;
+/** Point-defence rounds (plan ordnance 1c, owner pick "A · Solid yellow"):
+ *  saturated "Expanse" yellow dashes that nearly fill the round spacing
+ *  (2400 u/s × 4 ticks = 160 u), so a burst reads as one bright line with
+ *  hairline gaps; no trail pieces. `width` is the glow; a pale-yellow core
+ *  runs down its middle. Every round flies down the barrel it left, so the
+ *  stream bends as the tub sweeps. */
+export const FX_PDC_STYLE = { len: 140, width: 6, trail: 0, step: 12, tint: 0xffd23f } as const;
+/** The PDC dash's core: pale yellow (option A), never white. */
+export const FX_PDC_CORE_TINT = 0xffe27a;
+/** The PDC core's width as a share of its glow width. */
+export const FX_PDC_CORE_SHARE = 0.4;
+/** Fewest CSS px a PDC glow is drawn across: at play zoom a 6 u glow is
+ *  under half a pixel (owner: "I can't even see the PDCs"). Width only: the
+ *  length keeps the streak floor so dashes never overrun the next round. */
+export const PDC_MIN_GLOW_PX = 4;
 /** Capital naval shells, per unit of the gun's shell radius (a 16" shell,
  *  radius 6, draws ~240 u long) so they read at capital zoom. */
 const SHELL = { len: 40, width: 4, trail: 3, step: 12, tint: 0xffb347 };
@@ -211,7 +221,7 @@ export class FxProjectiles {
    * through the target before the shell landed (owner 2026-11-12, "the shots
    * fired show even after they hit"). Bolts and tracers stay centred.
    */
-  draw(id: string, style: FxProjStyle, x: number, y: number, vx: number, vy: number, alpha: number, size = 1, flown = Infinity): void {
+  draw(id: string, style: FxProjStyle, x: number, y: number, vx: number, vy: number, alpha: number, size = 1, flown = Infinity, wsize = size): void {
     let v = this.live.get(id);
     if (!v) {
       v = this.free.pop() ?? this.make();
@@ -230,7 +240,7 @@ export class FxProjectiles {
     const spLen = Math.min(fullLen, maxLen);
     // A streak still growing (just fired) keeps its proportions, thin as well
     // as short: capping only its length drew a fat block at the turret.
-    const spWid = base.width * k0 * (spLen / fullLen);
+    const spWid = base.width * wsize * (spLen / fullLen);
     v.head.anchor.x = ax; v.core.anchor.x = ax;
     const px = x, py = -y;
     const sl = Math.hypot(vx, vy) || 1;
@@ -241,7 +251,11 @@ export class FxProjectiles {
     v.head.position.set(px, py); v.head.rotation = ang; v.head.tint = base.tint;
     v.head.scale.set(spLen / w, spWid / h); v.head.alpha = alpha * (style === 'bolt' ? 0.85 : 1);
     v.core.position.set(px, py); v.core.rotation = ang;
-    v.core.scale.set((spLen * 0.6) / w, (spWid * 0.33 + 0.8) / h); v.core.alpha = alpha;
+    // A PDC dash is a pale-yellow core almost its full length inside the glow
+    // (option A); every other style keeps its short white core.
+    const pdc = style === 'pdc';
+    v.core.tint = pdc ? FX_PDC_CORE_TINT : 0xffffff;
+    v.core.scale.set((spLen * (pdc ? 0.9 : 0.6)) / w, (pdc ? spWid * FX_PDC_CORE_SHARE : spWid * 0.33 + 0.8) / h); v.core.alpha = alpha;
     for (let k = 0; k < v.trail.length; k++) {
       const tr = v.trail[k]!;
       const back = (k + 1) * base.step * k0;

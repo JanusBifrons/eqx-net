@@ -1,13 +1,13 @@
 /**
- * Point-defence rounds (plan ordnance 1c): a thin, dashed stream in a
- * saturated "Expanse" yellow, picked by the weapon's ordnance-only flag through
+ * Point-defence rounds (plan ordnance 1c, owner pick "A · Solid yellow"): a
+ * near-solid glowing stream in a saturated "Expanse" yellow, picked by the weapon's ordnance-only flag through
  * the per-weapon style lookup. Every other style keeps its look.
  */
 import { describe, expect, it } from 'vitest';
 import { Texture, type Sprite } from 'pixi.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
 import { getWeapon } from '@core/combat/WeaponCatalogue';
-import { FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase } from './FxWeapons.js';
+import { FX_PDC_CORE_SHARE, FX_PDC_CORE_TINT, FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase } from './FxWeapons.js';
 
 function fakeArt(): ArtService {
   const h = (): ArtHandle => ({ key: 'k', job: { type: 'fx', id: 'x' }, rig: undefined as never, state: 'ready', ship: null, struct: null,
@@ -52,20 +52,51 @@ describe('the PDC round look', () => {
     expect(rgb(fxStyleBase('tracer').tint)[2]).toBeGreaterThan(b + 60);
   });
 
-  it('a dashed stream: each dash is at most half the round spacing, so gaps show', () => {
+  it('a near-solid stream: each dash nearly fills the round spacing, with a hairline gap', () => {
     // Rounds leave one every cooldownTicks at speed u/s: spacing = speed × cooldown / 60.
     const def = getWeapon('pdc');
     if (def.mode !== 'projectile') throw new Error('pdc is a projectile');
     const spacing = (def.speed * def.cooldownTicks) / 60;
-    expect(fxStreakLen('pdc')).toBeLessThanOrEqual(spacing / 2);
-    // Long enough to read as a stream at play zoom, not a speck.
-    expect(fxStreakLen('pdc')).toBeGreaterThanOrEqual(spacing / 4);
+    // Shorter than the spacing, so a dash never overruns the next round.
+    expect(fxStreakLen('pdc')).toBeLessThan(spacing);
+    // Long enough that a burst reads as one line at play zoom, not specks
+    // (the 80 u half-spacing dash was ~5 px on a phone: invisible).
+    expect(fxStreakLen('pdc')).toBeGreaterThanOrEqual(spacing * 0.8);
     expect(FX_PDC_STYLE.trail, 'no trail piece: the next round is the next dash').toBe(0);
   });
 
-  it('thin: no wider than the tracer, thinner than the bolt', () => {
-    expect(fxStreakWidth('pdc')).toBeLessThanOrEqual(fxStreakWidth('tracer'));
+  it('a glow thinner than the bolt, with a pale-yellow core down its middle', () => {
     expect(fxStreakWidth('pdc')).toBeLessThan(fxStreakWidth('bolt'));
+    const [r, g, b] = rgb(FX_PDC_CORE_TINT);
+    expect(r).toBe(255);
+    expect(g).toBeGreaterThan(rgb(FX_PDC_STYLE.tint)[1]);
+    expect(b, 'yellow, not white').toBeLessThan(160);
+  });
+
+  it('the core is pale yellow for a PDC round and white again for the next style', () => {
+    const p = new FxProjectiles(fakeArt());
+    p.beginFrame();
+    p.draw('r', 'pdc', 0, 0, 2400, 0, 1);
+    p.endFrame();
+    const core = (p.container.children as Sprite[])[1]!;
+    expect(core.tint).toBe(FX_PDC_CORE_TINT);
+    expect(core.scale.y).toBeCloseTo(FX_PDC_STYLE.width * FX_PDC_CORE_SHARE);
+    // The pooled view is reused by a tracer: its core is white again.
+    p.beginFrame(); p.endFrame();
+    p.beginFrame();
+    p.draw('t', 'tracer', 0, 0, 2400, 0, 1);
+    p.endFrame();
+    expect(core.tint).toBe(0xffffff);
+  });
+
+  it('the glow width floors apart from the length (wsize), so a dash never stretches', () => {
+    const p = new FxProjectiles(fakeArt());
+    p.beginFrame();
+    p.draw('r', 'pdc', 0, 0, 2400, 0, 1, 1, Infinity, 10);
+    p.endFrame();
+    const head = (p.container.children as Sprite[])[0]!;
+    expect(head.scale.x).toBeCloseTo(FX_PDC_STYLE.len);
+    expect(head.scale.y).toBeCloseTo(FX_PDC_STYLE.width * 10);
   });
 
   it('draws one yellow dash per round, no trail sprites', () => {

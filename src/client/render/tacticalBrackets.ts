@@ -19,6 +19,7 @@ import type { SwarmRenderState } from '../../core/contracts/render/SwarmRenderSt
 import { fillRangeShape } from '../../core/combat/fireControlBearing.js';
 import type { MountRangeTarget } from '../../core/combat/mountReach.js';
 import { turretCanEngage } from '../../core/combat/turretLockPick.js';
+import { isOrdnanceOnlyWeapon } from '../../core/combat/pointDefence.js';
 import type { TacticalOverlayGeom, TacticalSink, TacticalStroke } from './tacticalOverlay.js';
 
 /** The brackets' look (owner 2026-11-28), screen px. */
@@ -53,7 +54,8 @@ export class TacticalBracketScratch {
 /**
  * The longest-reach group of `geom` that can hit a target at game (tx, ty)
  * with hit shape `shape`, from a subject at game (sx, sy) heading `sa`; -1
- * when none can. Allocation-free.
+ * when none can. Point defence (ordnance-only guns) never counts: it shoots
+ * missiles, not ships. Allocation-free.
  */
 export function bracketGroup(
   geom: TacticalOverlayGeom, sx: number, sy: number, sa: number, tx: number, ty: number, shape: MountRangeTarget,
@@ -69,6 +71,7 @@ export function bracketGroup(
       const gm = mounts[k]!;
       if (gm.reach <= 0) continue;
       const m = gm.mount;
+      if (isOrdnanceOnlyWeapon(m.weaponId)) continue;
       const mx = sx + m.localX * ca - m.localY * sn;
       const my = sy + m.localX * sn + m.localY * ca;
       if (turretCanEngage(m, sa, tx - mx, ty - my, gm.reach, shape)) return gi;
