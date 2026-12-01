@@ -45,10 +45,12 @@ function fieldsHash(f: Fields): string {
 const LIVERY: Livery = { treatment: 'a', team: 0x3a7bff, sigil: 0xffd23a };
 
 // Recorded with livery undefined on the code BEFORE the livery change (ppuFor,
-// shipping ship scale; an authored-scale run forges different sizes).
+// shipping ship scale; an authored-scale run forges different sizes). The
+// capital hashes were re-recorded when point-defence tubs joined every
+// capital's deck (plan ordnance 1b).
 const BASELINE: Record<string, string> = {
   fighter: 'eb9574d0', 'robot-square': '3d48e441', havok: '55a5cc80', 'trader-hauler': '7d84aabf',
-  destroyer: 'ac96ad9e', 'light-cruiser': 'c9e8edcd', battleship: 'f7e19b23', 'battlecruiser-b': 'a037319a', 'heavy-cruiser-c': '45f8a0b5',
+  destroyer: '11f0224', 'light-cruiser': '1284c39b', battleship: '105c952f', 'battlecruiser-b': 'ae3fa9af', 'heavy-cruiser-c': '5809cc67',
 };
 
 describe.skipIf(AT_AUTHORED_SHIP_SCALE)('livery: no-livery output is unchanged', () => {

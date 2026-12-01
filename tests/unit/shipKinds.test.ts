@@ -225,7 +225,7 @@ describe('weapon mounts + slots (Phase 1, 2026-05-11)', () => {
     expect(weaponOf('gunship')).toEqual(new Set(['laser']));
     expect(weaponOf('interceptor')).toEqual(new Set(['hitscan']));
     // exp/fire-control: the frigate gained a point-defence laser turret.
-    expect(weaponOf('missile-frigate')).toEqual(new Set(['heat-seeker', 'laser']));
+    expect(weaponOf('missile-frigate')).toEqual(new Set(['heat-seeker', 'pdc'])); // its pd turret is a PDC (ordnance 1b)
   });
 
   it('every gameplay kind defines a positive energy pool + regen rate (§3)', () => {

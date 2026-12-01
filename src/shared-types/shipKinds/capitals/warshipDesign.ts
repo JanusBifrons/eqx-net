@@ -94,6 +94,21 @@ const AA: Readonly<Record<CapitalClassId, Array<[number, number]>>> = {
   battlecruiser: [[0.34, 0.26], [0.69, 0.3], [0.88, 0.22]],
   battleship: [[0.34, 0.24], [0.68, 0.3], [0.74, 0.22], [0.9, 0.2], [0.14, 0.14]],
 };
+/** Point-defence tubs per side (t, x × beam), plan ordnance 1b: 2 on a
+ *  destroyer, 4 on the cruisers, 6 on the big ships, spread fore to aft so
+ *  every quarter is covered (the wide outboard arc covers the bow). Clear of
+ *  the turrets, tubs and superstructure, and never under a main turret's
+ *  barrels at rest: the big ships' first pair sits at the deck edge beside
+ *  the bridge, not under turret A's guns (tests/unit/pointDefenceMounts.test.ts). */
+const PDC: Readonly<Record<CapitalClassId, Array<[number, number]>>> = {
+  destroyer: [[0.34, 0.12]],
+  'light-cruiser': [[0.35, 0.14], [0.83, 0.28]],
+  'heavy-cruiser': [[0.35, 0.12], [0.71, 0.14]],
+  battlecruiser: [[0.53, 0.36], [0.36, 0.2], [0.72, 0.16]],
+  battleship: [[0.53, 0.36], [0.65, 0.2], [0.75, 0.3]],
+};
+/** Point-defence traverse (rad/s): a modern CIWS's ~115°/s, to swing onto a missile. */
+const PDC_TRAVERSE = 2;
 /** Turret traverse (rad/s), near the real rates (review round, 2026-11-06):
  *  16" ~4°/s, 12" ~5°/s, 8" ~8°/s, 5"/38 ~15°/s. */
 const TRAVERSE: Readonly<Record<CapitalMountSize, number>> = { S: 0.26, M: 0.14, L: 0.087, XL: 0.07 };
@@ -288,6 +303,20 @@ export function warshipDesign(id: CapitalClassId, style: CapitalStyle, map: Capi
     }
   });
 
+  // Point defence (plan ordnance 1b): twin `pdc` tubs that shoot down missiles
+  // and nothing else (core/combat/pointDefence.ts); facing outboard, wide arc.
+  PDC[id].forEach(([tt, xb], i) => {
+    for (const side of [1, -1] as const) {
+      const cx = side * B * xb, cy = yAt(tt);
+      part(circle(cx, cy, B * CAPITAL_TURRETS.AA.barbette * 0.8, 10), s.colors.aa, 'barbette');
+      mounts.push({
+        id: `pdc-${side > 0 ? 's' : 'p'}${i + 1}`, localX: cx, localY: L / 2 - tt * L,
+        baseAngle: side > 0 ? -Math.PI / 2 : Math.PI / 2, arcMin: -2.6, arcMax: 2.6,
+        rotationSpeed: PDC_TRAVERSE, weaponId: 'pdc', size: 'AA', barrels: 2,
+      });
+    }
+  });
+
   const hull = convexHull(parts.flatMap((q) => q['points'] as Pt[]));
   const massRatio = t.mass / CAPITAL_MAPPINGS[map].destroyerMass;
   const health = Math.round(900 * Math.pow(massRatio, 0.85));
@@ -331,14 +360,15 @@ export function warshipDesign(id: CapitalClassId, style: CapitalStyle, map: Capi
   return { record, length: L, beam: B, mainMountSize: mainSize, mountCount: mounts.length };
 }
 
-/** Split a capital's mounts into Main / Secondary / AA weapon groups by id
- *  prefix (main-, sec-, aa-). A group with no mounts (a destroyer has no
+/** Split a capital's mounts into Main / Secondary / AA / Point defence
+ *  groups by id prefix (main-, sec-, aa-, pdc-). A group with no mounts (a destroyer has no
  *  secondaries) is left out. */
 function capitalGroups(ids: string[]): Array<{ id: string; displayName: string; mountIds: string[]; colour: number }> {
   const groups = [
     { id: 'main', displayName: 'Main battery', mountIds: ids.filter((i) => i.startsWith('main-')), colour: 0 },
     { id: 'sec', displayName: 'Secondaries', mountIds: ids.filter((i) => i.startsWith('sec-')), colour: 1 },
     { id: 'aa', displayName: 'AA', mountIds: ids.filter((i) => i.startsWith('aa-')), colour: 2 },
+    { id: 'pd', displayName: 'Point defence', mountIds: ids.filter((i) => i.startsWith('pdc-')), colour: 3 },
   ];
   return groups.filter((g) => g.mountIds.length > 0);
 }

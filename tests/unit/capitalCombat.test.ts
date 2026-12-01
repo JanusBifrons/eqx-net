@@ -58,6 +58,7 @@ describe('capital mounts', () => {
       expect(kind.mounts.length).toBeGreaterThan(0);
       expect(kind.mounts.some((m) => m.size === 'AA')).toBe(true);
       for (const m of kind.mounts) {
+        if (m.weaponId === 'pdc') { expect(m.id.startsWith('pdc-')).toBe(true); continue; } // point defence (ordnance 1b)
         if (m.size === 'AA') { expect(m.weaponId).toBe('aa_bolt'); expect(m.barrels).toBe(4); continue; }
         expect(m.weaponId).toBe(`naval_${m.size!.toLowerCase()}`);
       }
@@ -78,7 +79,8 @@ describe('capital mounts', () => {
       const kind = getShipKind(id);
       const mains = kind.mounts.filter((m) => m.id.startsWith('main-'));
       const realMax: Record<string, number> = { AA: 0.5, S: 0.27, M: 0.15, L: 0.09, XL: 0.075 }; // ~15/8/5/4 °/s
-      for (const m of kind.mounts) expect(m.rotationSpeed).toBeLessThanOrEqual(realMax[m.size!]!);
+      // A point-defence tub slews like a modern CIWS (~115°/s), not a WW2 gun.
+      for (const m of kind.mounts) expect(m.rotationSpeed).toBeLessThanOrEqual(m.weaponId === 'pdc' ? 2 : realMax[m.size!]!);
       for (const m of mains) {
         expect(m.arcMax).toBeCloseTo((3 * Math.PI) / 4, 5);
         expect(m.arcMin).toBeCloseTo(-(3 * Math.PI) / 4, 5);

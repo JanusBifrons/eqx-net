@@ -100,9 +100,9 @@ export const MISSILE_FRIGATE: ShipKind = defineShipKind({
       rotationSpeed: 1.5,
       weaponId: 'heat-seeker',
     },
-    // exp/fire-control: a point-defence turret on the bow — a light, fast
-    // all-round gun so the frigate has a second group to lock fighters with
-    // while its missile racks hold a slower target.
+    // A point-defence turret on the bow (plan ordnance 1b): a fast all-round
+    // `pdc` that shoots down incoming missiles and nothing else
+    // (core/combat/pointDefence.ts).
     {
       id: 'pd',
       localX: 0,
@@ -111,7 +111,7 @@ export const MISSILE_FRIGATE: ShipKind = defineShipKind({
       arcMin: -Math.PI * 0.85,
       arcMax: Math.PI * 0.85,
       rotationSpeed: 4,
-      weaponId: 'laser',
+      weaponId: 'pdc',
       size: 'AA',
     },
   ],

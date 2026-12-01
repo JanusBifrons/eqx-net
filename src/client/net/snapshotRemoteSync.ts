@@ -33,6 +33,7 @@ import { SWARM_KIND_DRONE, SWARM_KIND_SCRAP, SWARM_KIND_WRECK } from '@shared-ty
 import { shouldForwardPredict, type RemotePredictionGuard } from './remotePredictionGuard';
 import { remoteForwardTickCap } from './predictionTuning';
 import { isParkedHull } from '../render/shipOwnership';
+import { syncLocalPdAngles } from './localPdAngles';
 
 /**
  * A remote ship's control bits as the latest snapshot gave them, kept per
@@ -94,7 +95,7 @@ export function preResetRemoteShips(
   let preResetEntryIdx = 0;
   // step 4: for…in (no tuple-array alloc).
   for (const remoteId in snap.states) {
-    if (remoteId === localId) continue;
+    if (remoteId === localId) { syncLocalPdAngles(ctx.mirror.ships.get(localId), snap.states[localId]!.mountAngles); continue; }
     if (!ctx.predWorld?.hasShip(remoteId)) continue;
     const state = snap.states[remoteId]!;
     const current = ctx.predWorld.getShipState(remoteId);

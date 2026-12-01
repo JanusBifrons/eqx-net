@@ -153,6 +153,7 @@ import { RoomHitStanding, adjustStanding } from './features/hitStanding.js';
 import { ShipProgression } from './features/shipProgression.js';
 import { ProjectilePipeline } from './ProjectilePipeline.js';
 import { MissileSimulation } from './MissileSimulation.js';
+import { PdcRoundSweep } from './pdcRoundSweep.js';
 import { ShieldHullRouter } from './ShieldHullRouter.js';
 import { AiFireResolver } from './AiFireResolver.js';
 import { PlayerFireResolver } from './PlayerFireResolver.js';
@@ -1374,7 +1375,7 @@ export class SectorRoom extends Room<SectorState> {
       hostileStructures: () => this.aiStructures.circles,
       lockTimeCapS: () => this.testLockTimeCapS,
       chargeTicksCap: () => this.testChargeTicksCap,
-      traverseTicksCap: () => this.testTraverseTicksCap,
+      traverseTicksCap: () => this.testTraverseTicksCap, visitOrdnance: (v) => this.missileSim.forEachMissileNear(0, 0, Infinity, v), spawnServerProjectile: (o, x, y, vx, vy, dm, r, mt, w) => this.spawnServerProjectile(o, x, y, vx, vy, dm, r, mt, w),
       onClearPlayer: (pid) => this.locks.clearLocks(pid),
       aimTargetFor: (pid, mountId, out) => this.fireLocks.lockAimTarget(pid, mountId, out),
       visitParkedPilotHulls: this.pilotSwap.visitParkedPilotHulls,
@@ -1597,7 +1598,7 @@ export class SectorRoom extends Room<SectorState> {
         this.playerProjectileSweep(ship, fx, fy, sx, sy, r, cx, cy, ang),
       swarmRegistry: this.swarmRegistry,
       lingeringSlots: this.lingeringSlots,
-      lingeringShip: (sid) => this.state.ships.get(sid),
+      lingeringShip: (sid) => this.state.ships.get(sid), ordnance: new PdcRoundSweep(() => this.missileSim), // point defence (ordnance 1b)
       applyDamage: (targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId, passHits) =>
         this.applyDamage(targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId, passHits),
       wallBlocksProjectile: (x, y, sx, sy, damage) => {
@@ -2787,7 +2788,6 @@ export class SectorRoom extends Room<SectorState> {
     }
     this.playerFireResolver.resolve(client, raw);
   }
-
 
   /**
    * Build a read-only AiEntity snapshot for the given swarm id by reading SAB.

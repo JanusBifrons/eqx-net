@@ -559,7 +559,16 @@ payloads silently (invariant #3).
 
 ## Shootable missiles (plan ordnance, slice 1a)
 
-A missile has hit points: `MissileWeaponDef.interceptHp` (default `DEFAULT_MISSILE_INTERCEPT_HP` = 1; the heat-seeker is 1). `MissileSimulation.damageMissile(id, amount)` subtracts it; at 0 the missile detonates with cause `'intercepted'`: it deals NO damage and NO impulse, and `missile_detonated` carries `cause: 'intercepted'` with `splashRadius` = the missile's own radius (a pop). Only `sweep` / `fuse` detonations splash. `forEachMissileNear(x, y, r, visit)` is the alloc-free point-defence query (positional visitor: id, x, y, vx, vy, radius, ownerId). Targeting ranks a missile as the `ordnance` class, which every existing gun mount ranks 9 (never); only a point-defence mount will prefer it. Missile weapon ids are `MISSILE_WEAPON_IDS` in `shared-types/messages/missileMessages.ts` (parity with the catalogue's missile-mode records is tested); the wire validates them with `MissileWeaponIdSchema`.
+A missile has hit points: `MissileWeaponDef.interceptHp` (default `DEFAULT_MISSILE_INTERCEPT_HP` = 1; the heat-seeker is 1). `MissileSimulation.damageMissile(id, amount)` subtracts it; at 0 the missile detonates with cause `'intercepted'`: it deals NO damage and NO impulse, and `missile_detonated` carries `cause: 'intercepted'` with `splashRadius` = the missile's own radius (a pop). Only `sweep` / `fuse` detonations splash. `forEachMissileNear(x, y, r, visit)` is the alloc-free point-defence query (positional visitor; slice 1b added `isHostile` and `key`, below). Targeting ranks a missile as the `ordnance` class, which every existing gun mount ranks 9 (never); only a point-defence mount will prefer it. Missile weapon ids are `MISSILE_WEAPON_IDS` in `shared-types/messages/missileMessages.ts` (parity with the catalogue's missile-mode records is tested); the wire validates them with `MissileWeaponIdSchema`.
+
+## Point defence (plan ordnance, slice 1b)
+
+Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (weapon side: [weapon-mounts](weapon-mounts.md#point-defence-plan-ordnance-slice-1b)). What this simulation provides:
+
+- **The candidate query.** `forEachMissileNear`'s visitor is `(id, x, y, vx, vy, radius, ownerId, isHostile, key)`. `isHostile` is the missile's own launch rule; `key` is `MissileRecord.targetKey` (`missile-<id>`), made once at `spawn` so the turret pass allocates no id string per tick. `SectorRoom` hands the ticker `visitOrdnance` = a sector-wide walk (`forEachMissileNear(0, 0, Infinity, v)`).
+- **Hostility.** A missile is hostile to a capital when the missile's own launch rule would home on that capital (`CapitalTargetList.hostileTo`), so point defence needs no new hostility source.
+- **PDC rounds** are ordinary `ProjectilePipeline` projectiles. An ordnance-only round skips ships, structures, rocks and walls and is handed to `PdcRoundSweep` (`src/server/rooms/pdcRoundSweep.ts`): a swept circle in the missile's frame (both move over the step, so a fast round can't tunnel past a crossing missile), earliest hit wins, the shooter's own missiles are skipped, and the hit is applied through `damageMissile` AFTER the walk returns (`damageMissile` swap-pops the live list). One 1-damage round downs a 1-hp heat-seeker (`cause: 'intercepted'`).
+- **Cost.** One sector-wide missile walk per tick builds the candidate list (shared by every capital that tick); each PD search is O(missiles). Fine at today's counts; a spatial cut is the first step if salvos grow large.
 
 ## Future work
 
