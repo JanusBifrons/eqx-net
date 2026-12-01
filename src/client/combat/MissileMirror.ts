@@ -57,6 +57,8 @@ import {
 } from '../net/displayDelayHold.js';
 // The stamped-hold deadline shared with held hits (off-pilot event timing).
 import { STAMPED_HOLD_MARGIN_MS, matchedHoldMs } from '../net/navalHitHold.js';
+import { getWeapon, type MissileWeaponDef } from '../../core/combat/WeaponCatalogue.js';
+import { missileMeanSpeedOver, type MissileSpeedSpec } from '../../core/combat/missileFlight.js';
 import { clearWallHits, holdWallHit, pushWallHit, releaseWallHits } from './missileWallHits.js';
 
 /**
@@ -452,7 +454,11 @@ const _curveOut = { x: 0, y: 0, angle: 0 };
 const ANGVEL_EPS = 1e-4; // below this, treat as straight (avoid s/ω blow-up)
 function curveDeadReckon(
   x: number, y: number, vx: number, vy: number, angle: number, angvel: number, dtSec: number,
+  spec: MissileSpeedSpec,
 ): { x: number; y: number; angle: number } {
+  // Boost: fly the mean speed of the server's ramp (#15); k = 1 with no boost.
+  const s0 = Math.hypot(vx, vy), k = s0 > 1e-6 ? missileMeanSpeedOver(spec, s0, dtSec) / s0 : 1;
+  vx *= k; vy *= k;
   const newAngle = angle + angvel * dtSec;
   if (Math.abs(angvel) < ANGVEL_EPS) {
     _curveOut.x = x + vx * dtSec;
@@ -481,6 +487,7 @@ export function resolveMissileDisplayPose(
 ): { x: number; y: number; angle: number; lifePct: number } | null {
   const m = mirror.missiles?.get(missileId);
   if (!m) return null;
+  const spec = getWeapon(m.weaponId) as MissileWeaponDef;
 
   // Gather populated ring entries in arrivalMs-ascending order (insertion sort
   // during fill — zero alloc, beats Array.sort for n ≤ depth).
@@ -529,7 +536,7 @@ export function resolveMissileDisplayPose(
     // delay is at most the hold bound, `swarmHoldBoundWallMs`, there).
     if (rawDtMs < -swarmHoldBoundWallMs(speed)) return null;
     const dtMs = Math.max(-delayMs, Math.min(capWallMs, rawDtMs));
-    const c = curveDeadReckon(oldest.x, oldest.y, oldest.vx, oldest.vy, oldest.angle, oldest.angvel, dtMs * speed / 1000);
+    const c = curveDeadReckon(oldest.x, oldest.y, oldest.vx, oldest.vy, oldest.angle, oldest.angvel, dtMs * speed / 1000, spec);
     return { x: c.x, y: c.y, angle: c.angle, lifePct: m.lifePct };
   }
 
@@ -540,7 +547,7 @@ export function resolveMissileDisplayPose(
   if (targetMs >= newest.arrivalMs) {
     const overshootMs = Math.min(capWallMs, targetMs - newest.arrivalMs);
     const dt = overshootMs * speed / 1000;
-    const c = curveDeadReckon(newest.x, newest.y, newest.vx, newest.vy, newest.angle, newest.angvel, dt);
+    const c = curveDeadReckon(newest.x, newest.y, newest.vx, newest.vy, newest.angle, newest.angvel, dt, spec);
     return { x: c.x, y: c.y, angle: c.angle, lifePct: m.lifePct };
   }
 
@@ -587,6 +594,6 @@ export function resolveMissileDisplayPose(
       lifePct: m.lifePct,
     };
   }
-  const c = curveDeadReckon(a.x, a.y, a.vx, a.vy, a.angle, a.angvel, dt);
+  const c = curveDeadReckon(a.x, a.y, a.vx, a.vy, a.angle, a.angvel, dt, spec);
   return { x: c.x, y: c.y, angle: c.angle, lifePct: m.lifePct };
 }
