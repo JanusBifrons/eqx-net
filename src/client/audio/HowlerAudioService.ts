@@ -1,6 +1,8 @@
 import { Howler } from 'howler';
 import type { IAudio } from '@core/contracts/IAudio';
 import { SfxEngine } from './SfxEngine.js';
+import { SfxTape } from './sfxTape.js';
+import { sfxFlag } from './soundHub.js';
 
 /**
  * Howler concretion for `IAudio`. Sound spike: the pack + voice manager live
@@ -21,6 +23,8 @@ export class HowlerAudioService implements IAudio {
   constructor(pack: string | null = 'sonniss') {
     // Spike: the showcase shot reads `counts` (how often each sound started).
     (globalThis as { __eqxSfx?: SfxEngine }).__eqxSfx = this.sfx;
+    // Spike: `?sfxrec=1` tapes every call for the sound lab's replay.
+    if (sfxFlag('sfxrec')) this.sfx.tape = new SfxTape();
     if (pack) void this.sfx.load(pack).catch(() => { /* no pack: silent */ });
   }
 

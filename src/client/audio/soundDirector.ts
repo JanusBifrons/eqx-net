@@ -31,8 +31,8 @@ function shotSound(weaponId: string | undefined): { id: string; scale: number } 
   }
 }
 const RAIL = { id: 'rail_fire', scale: 1 };
-const NAVAL_S = { id: 'rail_fire', scale: 0.35 };
-const NAVAL_L = { id: 'rail_fire', scale: 0.6 };
+const NAVAL_S = { id: 'rail_fire_bed', scale: 0.5 };
+const NAVAL_L = { id: 'rail_fire_bed', scale: 0.8 };
 const SMALL = { id: 'laser', scale: 0.6 };
 const LASER = { id: 'laser', scale: 1 };
 /** A railgun hit's burst size (the third value of a `pendingShellEnds` triple). */
