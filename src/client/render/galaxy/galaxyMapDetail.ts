@@ -106,17 +106,27 @@ export class GalaxyDetailPool {
     }
   }
 
-  /** Re-apply an entry's alpha / counts / combat mark if it holds a slot
-   *  (feed / hover cadence, not per frame). */
+  /** Re-apply an entry's alpha / counts / combat mark / owner sigil if it
+   *  holds a slot (feed / hover cadence, not per frame). */
   refresh(i: number, e: DetailHex): void {
     const slot = this.slotOf[i];
     if (!slot) return;
     slot.label.alpha = e.labelAlpha;
     const b = slot.badges;
     if (b && b.root.parent) {
+      applyOwnerSigil(b.sigil, this.sigils, e.ownerId);
       b.combat.visible = e.combat;
       this.layoutCounts(b, e.counts);
     }
+  }
+
+  /** Entry `i`'s hex moved to `container` (an owner flip re-grouped it):
+   *  move its bound label + badges along with it. */
+  rebind(i: number, e: DetailHex, container: Container): void {
+    const slot = this.slotOf[i];
+    if (!slot) return;
+    this.release(i, slot);
+    this.bind(i, e, container);
   }
 
   /** Unbind every slot (call BEFORE the territory containers are destroyed);
