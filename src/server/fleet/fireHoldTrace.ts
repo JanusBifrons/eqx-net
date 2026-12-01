@@ -71,7 +71,7 @@ export class FireHoldTrace {
         reason,
         lockStage: stage,
         target,
-        readyInTicks: e !== undefined && e.code === FIRE_HOLD.reloading ? Math.max(0, e.readyTick - now) : undefined,
+        readyInTicks: e !== undefined && (e.code === FIRE_HOLD.reloading || e.code === FIRE_HOLD.charging) ? Math.max(0, e.readyTick - now) : undefined,
       });
     }
   }

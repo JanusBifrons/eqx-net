@@ -18,7 +18,7 @@
  * fill (`fillWarpStructureFootprint`, #15). No allocation per request (#14).
  */
 import { CoarseFieldMap } from '../../core/nav/coarseField.js';
-import type { WarpStructureFootprint, WarpStructureSource } from '../../core/nav/warpLineStop.js';
+import { warpLineStop, type WarpLineStop, type WarpStructureFootprint, type WarpStructureSource } from '../../core/nav/warpLineStop.js';
 import { fillWarpStructureFootprint, isWarpTarget, warpStopMargin, warpTargetFor, type WarpTarget } from '../../core/galaxy/warpTarget.js';
 import { sectorSites, warpDropPointInto, type SectorSite } from '../../core/galaxy/sectorSites.js';
 import type { ChunkOpts } from '../../core/terrain/fieldLayout.js';
@@ -89,6 +89,15 @@ export class WarpRouteCheck implements WarpStructureSource {
     const field = this.fieldMap();
     this.gather();
     return warpTargetFor(toX, toY, fromX, fromY, field, this, warpStopMargin(getShipKind(kind)), out);
+  }
+
+  /** The first obstacle (field rock body or structure) on the line
+   *  (fromX, fromY) → (toX, toY), margin 0 (`warpLineStop`): the cruise
+   *  missile's route query (`missileRouting.ts`). Writes and returns `out`. */
+  lineStop(fromX: number, fromY: number, toX: number, toY: number, out: WarpLineStop): WarpLineStop {
+    const field = this.fieldMap();
+    this.gather();
+    return warpLineStop(field, this, fromX, fromY, toX, toY, 0, out);
   }
 
   /** The room's field map, built once (generation-time cost, never per tick). */

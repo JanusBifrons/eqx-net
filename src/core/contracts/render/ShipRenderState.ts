@@ -71,4 +71,15 @@ export interface ShipRenderState {
    *  schema brings them. Discrete scalars, never spatial (#2). */
   health?: number;
   maxHealth?: number;
+  /** Charge-up (a pilot's or AI-flown hull's railgun): bit i set while
+   *  instance mount i charges (snapshot `states[].chargingMask`; absent =
+   *  none). Same telegraph as a drone's (`SwarmRenderState.chargingMask`). */
+  chargingMask?: number;
+  /** Server tick the earliest charge began (`states[].chargeStartTick`). */
+  chargeStartTick?: number;
+  /** Per-mount starts after `chargeStartTick` (`states[].chargeOffsets`). */
+  chargeOffsets?: readonly number[];
+  /** The snapshot tick that last wrote the charge (latches its start on the
+   *  game clock, like a drone's `lastUpdateTick`). */
+  chargeTick?: number;
 }

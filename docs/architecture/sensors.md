@@ -41,6 +41,18 @@ The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sa
 - **Switch off:** `wireFor` returns undefined and no `sns` key is written: snapshots are byte-identical (`snapshotAbsentKeys.test.ts`).
 - **Client:** `SensorContactTable` on the render mirror (`mirror.sensorContacts`, next to `localLockedBy`; not the store, #2), filled in `ColyseusClient.handleSnapshot`, reset on welcome; `mirror.sensors` is the welcome flag. `elapsedSec()` is on the GAME clock (#20), so a FADING age counts up at the sector's speed between beats.
 
+## Locks
+
+Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to see the target.
+
+- **One predicate** (#15): `canLockState` in `src/shared-types/sensors/lockGate.ts`, true for SEEN or FADING. The server calls it in `SensorSubsystem.lockTrackable(lockerId, key)`; the client in `src/client/net/fireControl/sensorLockSight.ts` over its `SensorContactTable` (`liveCodeState` counts the FADING age up between beats as the server does). `tests/unit/sensorLockGateParity.test.ts` checks both agree through a fade-out.
+- **Starting and building.** `lock_request`, a held lock line (`lock_track`) and an AUTO pick are refused when the target is GONE for the locker's side (on top of the range rule). An unfinished lock keeps building while the target stays SEEN or FADING and fails the moment it goes GONE. The gate lives once, in the shared `stepLock` (`src/core/combat/lockState.ts`) as its `trackable` input; `LockSubsystem` gets it through its optional `trackable` dep (wired in `fireControlLocks.ts`).
+- **A completed lock is a sensor.** While it holds, its target counts as SEEN for the locker's whole side: after each beat's `run`, `SensorSubsystem` visits every completed lock (`LockSubsystem.forEachLocked`, through the host's `lockedTargets` hook) and calls `SensorPicture.holdSeen(side, id)`, which stamps the target seen this beat. No closure or allocation per beat (the subsystem is the visitor; `p:` key slices are cached). The lock still breaks on the range rules and `lostGraceSeconds`; once it does, the target starts FADING.
+- **Keys to picture ids.** `s:<entityId>` → the swarm record id (drones, structures); `p:<mirrorKey>` → the hull's mirror key. Neutral terrain (rocks, pods, wreck pieces) is never on a picture and is always lockable.
+- **Client.** With `mirror.sensors` on, the lock line (`_lgVisitShip` / `_lgVisitSwarm`), the Lock action (`useTargetLock`) and `lockSelected` offer only SEEN / FADING contacts. Switch off: unchanged everywhere.
+- **Who is gated now.** The player lock machine only. AI pilots (`NpcLockSubsystem`, which runs its own progress loop), capital turrets (`WeaponMountTicker`) and structure turrets (`StructureMountTicker`) pass `trackable = true` until S3b wires them, and their locks do not yet feed the picture.
+- **Known gaps.** Before the first beat everything is GONE, so a sensors room refuses player locks for its first second. Allies would be SEEN on the server but are not in the client's `sns` list; moot while rooms use no alliances.
+
 ## Future
 
 - The client hides or fades what its side does not see (GONE rows leave the Contacts list, the map and the view).
@@ -51,3 +63,4 @@ The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sa
 - S0: shared ranges (`sensorRanges.ts`).
 - S1a: the server picture, the switch and the welcome flag.
 - S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
+- S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
