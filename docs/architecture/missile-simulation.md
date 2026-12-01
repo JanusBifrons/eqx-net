@@ -288,6 +288,22 @@ proximity-fusing, the target's evasive arc still costs them — they
 feel the explosion even on a successful dodge, just at a reduced
 falloff.
 
+## Hull aim points on capitals
+
+A missile does not home on a capital's centre. When it locks a capital-class
+ship (`isCapitalKindId`), at launch and again on every re-acquire,
+`pickMissileAimOffset` (`core/combat/missileAimPoint.ts`) rejection-samples one
+random point inside the kind's hull polygon (`shipCollisionParts`, the physics
+collider, so the spread scales with the hull, #18) and stores it target-local on
+the record (`aimLx` / `aimLy`). Each tick `resolveLockPose` also returns the
+target's heading and kind; guidance and the proximity fuse aim at the centre plus
+that offset turned by the heading (`aimOffsetX` / `aimOffsetY`, plain numbers,
+no allocation). A salvo on a battleship therefore spreads along the hull instead
+of converging on one point. Any other target (fighters, drones, structures) keeps
+offset 0, 0. The pick draws from `deps.random` (default `Math.random`; tests
+inject a seeded one). Server-only: the snapshot and wire are unchanged. Locks:
+`missileAimPoint.test.ts`, `MissileSimulation.hullAim.test.ts`.
+
 ## One-pose-per-frame on the client
 
 `MissileMirror.resolveMissileDisplayPose` is the **single ownership
