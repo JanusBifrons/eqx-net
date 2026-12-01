@@ -39,6 +39,7 @@ import { recordGameJoin } from '../../stats/StatsService.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import { ShipState } from '../schema/SectorState.js';
 import { shouldHonourResumedCooldown } from '../cooldownRestore.js';
+import { parkedResumeShipId } from './parkedResume.js';
 import {
   ALLOW_DEV_OVERRIDES,
   CLIENT_READY_TIMEOUT_TICKS,
@@ -105,9 +106,10 @@ export function joinFreshSpawn(
   // specific roster entry from the galaxy-map panel; hydrate from that row
   // and skip the Limbo path entirely. Owned-by-this-player check guards
   // against a malicious client claiming someone else's roster row.
-  const requestedShipId = parsed.success && typeof parsed.data.shipId === 'string'
+  // An auto-join (no shipId, not a new ship) resumes a hull parked here by id (parkedResume.ts).
+  const requestedShipId = parsed.success && typeof parsed.data.shipId === 'string' && parsed.data.shipId !== ''
     ? parsed.data.shipId
-    : '';
+    : (parsed.success && parsed.data.isNewShip === true ? '' : parkedResumeShipId(d, playerId));
   if (d.sectorKey !== null && requestedShipId !== '') {
     let rec = getPlayerShipStore().get(requestedShipId);
     if (rec !== null && rec.playerId === playerId && rec.lastSectorKey === d.sectorKey) {
