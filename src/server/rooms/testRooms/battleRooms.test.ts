@@ -22,12 +22,13 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
   getPlayerShipStore: () => ({ all: () => [{ shipId: 'old', lastSectorKey: 'battle-subcaps' }, { shipId: 'real', lastSectorKey: 'galaxy-a' }], delete: (id: string) => { purged.push(id); return true; } }),
   getHoldStore: () => ({ delete: () => undefined }),
 }));
-import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BattleRoom, defineBattleRooms } from './battleRooms.js';
+import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms } from './battleRooms.js';
 import { BATTLE_SECTOR_KEYS, isSealedSectorKey } from '../sealedSectors.js';
 import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
-import { shipLockRange } from '../../../core/combat/mountReach.js';
+import { shipLockRange, mountWeaponReach } from '../../../core/combat/mountReach.js';
+import { getWeapon } from '../../../core/combat/WeaponCatalogue.js';
 import { SECTOR_PLAYABLE_HALF_EXTENT } from '../../../shared-types/sectorBounds.js';
 
 interface Body { kind: ShipKindId; x: number; y: number; spread: number }
@@ -79,7 +80,7 @@ describe('battle rooms', () => {
         for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
       });
 
-      it.runIf(!BATTLE_STARTS_IN_RANGE.has(key))('starts with both fleets out of range, closing to contact within 30 s', () => {
+      it.runIf(!BATTLE_STARTS_IN_RANGE.has(key) && !BATTLE_MISSILE_STARTS.has(key))('starts with both fleets out of range, closing to contact within 30 s', () => {
         const { own, enemy } = sides(key);
         expect(own.length).toBeGreaterThan(1);
         expect(enemy.length).toBeGreaterThan(1);
@@ -105,6 +106,74 @@ describe('battle rooms', () => {
       });
     });
   }
+
+  describe('missile storm (plan ordnance 1d)', () => {
+    /** Heat-seeker reach of a kind (0 = no launcher). */
+    const seekerReach = (k: ShipKindId): number =>
+      Math.max(0, ...getShipKind(k).mounts.filter((m) => m.weaponId === 'heat-seeker').map((m) => mountWeaponReach(m)));
+    /** Ships per kind on each side, the pilot's hull included. */
+    function roster(key: (typeof BATTLE_SECTOR_KEYS)[number]): { own: Record<string, number>; enemy: Record<string, number> } {
+      const own: Record<string, number> = { [BATTLE_PILOT_KIND[key]]: 1 };
+      const enemy: Record<string, number> = {};
+      for (const s of SceneScriptSchema.parse(BATTLE_ROOMS[key].sceneScript)) {
+        if (s.action === 'fleet') own[s.kind] = (own[s.kind] ?? 0) + s.count;
+        if (s.action === 'spawn') enemy[s.kind] = (enemy[s.kind] ?? 0) + s.count;
+      }
+      return { own, enemy };
+    }
+
+    it('start A: you in a battleship + 2 destroyers vs 6 missile frigates and 4 hexagon robots', () => {
+      expect(BATTLE_PILOT_KIND['battle-missile-storm']).toBe('battleship');
+      const r = roster('battle-missile-storm');
+      expect(r.own).toEqual({ battleship: 1, destroyer: 2 });
+      expect(r.enemy).toEqual({ 'missile-frigate': 6, 'robot-hexagon': 4 });
+      // Every hostile ship carries heat-seekers: 10 launchers, none on your side.
+      let launchers = 0;
+      for (const [k, n] of Object.entries(r.enemy)) { expect(seekerReach(k as ShipKindId), k).toBeGreaterThan(0); launchers += n; }
+      expect(launchers).toBeGreaterThanOrEqual(6);
+      expect(launchers).toBeLessThanOrEqual(10);
+      for (const k of Object.keys(r.own)) expect(seekerReach(k as ShipKindId), k).toBe(0);
+    });
+
+    it('start B: you in a missile frigate + 7 more vs a battleship and a destroyer', () => {
+      expect(BATTLE_PILOT_KIND['battle-missile-storm-swarm']).toBe('missile-frigate');
+      const r = roster('battle-missile-storm-swarm');
+      expect(r.own).toEqual({ 'missile-frigate': 8 });
+      expect(r.enemy).toEqual({ battleship: 1, destroyer: 1 });
+    });
+
+    // The robots (one side) and the drone frigates (another) fight each other
+    // on sight: in A they start on opposite sides of your battleship.
+    it('start A: the robot flank and the frigates start on opposite sides of you', () => {
+      const o = BATTLE_ROOMS['battle-missile-storm'];
+      const steps = SceneScriptSchema.parse(o.sceneScript);
+      const xOf = (kind: string): number => steps.find((s) => s.action === 'spawn' && s.kind === kind)!.x as number;
+      expect(xOf('robot-hexagon')).toBeLessThan(o.defaultSpawnX!);
+      expect(xOf('missile-frigate')).toBeGreaterThan(o.defaultSpawnX!);
+    });
+
+    for (const key of BATTLE_MISSILE_STARTS) {
+      it(`${key}: every launcher starts outside missile reach; the first salvo lands within 15 s`, () => {
+        const { own, enemy } = sides(key);
+        const seeker = getWeapon('heat-seeker');
+        const speed = 'speed' in seeker ? seeker.speed : 0;
+        let first = Infinity;
+        for (const [shooters, targets] of [[own, enemy], [enemy, own]] as const) {
+          for (const a of shooters) {
+            const reach = seekerReach(a.kind);
+            if (reach === 0) continue;
+            for (const b of targets) {
+              const clear = Math.hypot(a.x - b.x, a.y - b.y) - a.spread - b.spread - getShipKind(b.kind).radius - reach;
+              expect(clear, `${a.kind} already has ${b.kind} in missile reach`).toBeGreaterThan(0);
+              first = Math.min(first, clear / (getShipKind(a.kind).maxSpeed + getShipKind(b.kind).maxSpeed) + reach / speed);
+            }
+          }
+        }
+        expect(first).toBeLessThan(15);
+        for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
+      });
+    }
+  });
 
   it('onCreate keeps only its battle (client options dropped), clears the last run, and auto-disposes', async () => {
     const room = new BattleRoom() as unknown as { onCreate(o: unknown): Promise<void>; autoDispose: boolean };
