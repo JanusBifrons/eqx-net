@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { DEFAULT_BASE_URL } from './helpers/ports';
+import { getSector, isNeighbour } from '../../src/core/galaxy/galaxy';
 
 /**
  * #17 — sector-transit ADJACENCY regression lock. The galaxy graph is correct
- * (Thornfield and Cygnus-Arm are in different regions and share NO edge) and the
+ * (Thornfield and Cygnus-Arm share NO edge) and the
  * server's TransitOrchestrator rejects a non-neighbour `engage_transit` with
  * `reason: 'not_neighbour'`. A same-tick jump between two non-adjacent sectors is
  * therefore impossible; any live log showing such a hop is an INTERMEDIATE-hop
@@ -13,7 +14,7 @@ import { DEFAULT_BASE_URL } from './helpers/ports';
  * live room, and asserts: (a) the server replies `transit_state DOCKED` with
  * `reason: 'not_neighbour'`, and (b) the SPOOLING HyperspaceOverlay never mounts
  * (the rejected transit cannot start). A CONTROL jump to a real neighbour
- * (orion-belt) then DOES spool — proving the rejection is adjacency-specific, not
+ * (read from the map) then DOES spool — proving the rejection is adjacency-specific, not
  * a dead engage path.
  *
  * NOTE (orchestrator): WRITTEN-NOT-RUN in the worktree — E2E/dev-server are not
@@ -24,6 +25,8 @@ import { DEFAULT_BASE_URL } from './helpers/ports';
  * `galaxy.test.ts` (#17 thornfield/cygnus-arm non-neighbour).
  */
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
+/** A real Thornfield neighbour, read from the map so a regenerated galaxy keeps the control honest. */
+const CONTROL_NEIGHBOUR = [...getSector('thornfield')!.neighbours].sort()[0]!;
 
 async function waitForGameSurface(page: Page): Promise<void> {
   await page.waitForSelector('[data-testid="game-surface"]', { timeout: 15_000 });
@@ -53,8 +56,9 @@ test('engage_transit to a NON-neighbour is rejected with not_neighbour (#17)', a
   await waitForGameSurface(page);
 
   // Capture transit_state replies on the live room, then engage to a NON-neighbour.
-  // Thornfield's graph neighbours are orion-belt / bloomgate / verdance — NOT
-  // cygnus-arm, so the orchestrator must reply DOCKED / not_neighbour.
+  // Cygnus-Arm is NOT one of Thornfield's graph neighbours (checked against the
+  // map here), so the orchestrator must reply DOCKED / not_neighbour.
+  expect(isNeighbour('thornfield', 'cygnus-arm')).toBe(false);
   const reason = await page.evaluate(async () => {
     const client = (window as unknown as { __eqxClient?: ClientWithRoom }).__eqxClient;
     const room = client?.getRoom?.();
@@ -77,15 +81,15 @@ test('engage_transit to a NON-neighbour is rejected with not_neighbour (#17)', a
   // The rejected transit must NOT start a spool — no HyperspaceOverlay.
   await expect(page.locator('[data-testid="hyperspace-overlay"]')).toHaveCount(0);
 
-  // CONTROL: a real neighbour (orion-belt) DOES start spooling, proving the
+  // CONTROL: a real neighbour DOES start spooling, proving the
   // rejection above is adjacency-specific and the engage path is live.
-  await page.evaluate(() => {
+  await page.evaluate((target) => {
     const client = (window as unknown as { __eqxClient?: ClientWithRoom }).__eqxClient;
     client?.getRoom?.()?.send('engage_transit', {
       type: 'engage_transit',
-      targetSectorKey: 'orion-belt',
+      targetSectorKey: target,
     });
-  });
+  }, CONTROL_NEIGHBOUR);
   const overlay = page.locator('[data-testid="hyperspace-overlay"]');
   await expect(overlay).toBeVisible({ timeout: 5_000 });
   await expect(overlay).toHaveAttribute('data-transit-state', 'SPOOLING');

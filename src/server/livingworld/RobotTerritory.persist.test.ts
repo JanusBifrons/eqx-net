@@ -19,6 +19,13 @@ import {
   DirectorPersistence,
   type DirectorStatePayload,
 } from './DirectorPersistence.js';
+import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
+import { isNeutralSector, regionHeart } from '../../core/galaxy/control.js';
+
+// Derived from the map: a neutral sector (no power holds it) and a frontier
+// power's heart (its power holds it from the seed).
+const NEUTRAL = GALAXY_SECTORS.find((s) => isNeutralSector(s.key))!.key;
+const HEART = regionHeart('verdant-reach');
 
 const noopLogger = { info: () => undefined, warn: () => undefined } as unknown as Logger;
 
@@ -32,7 +39,7 @@ function mockRoom(byFaction: () => FactionPresenceMap): LivingWorldRoom {
   } as unknown as LivingWorldRoom;
 }
 
-const SECTORS = ['sol-prime', 'bloomgate', 'orion-belt'] as const;
+const SECTORS = ['sol-prime', HEART, NEUTRAL] as const;
 
 function build(presence: Record<string, FactionPresenceMap> = {}, startMs = 0) {
   const clock = { now: startMs };
@@ -65,14 +72,14 @@ const sides = (o: Record<string, number>): FactionPresenceMap =>
 
 describe('RobotTerritory — sector control persists across a restart', () => {
   it('a captured sector is saved and restored by a fresh territory', () => {
-    const { t, run } = build({ 'orion-belt': sides({ alice: 6 }), 'sol-prime': sides({ bob: 5 }) });
-    run(90); // alice takes orion-belt; bob fights for Sol's sector
-    expect(t.sectorOwner('orion-belt')?.factionId).toBe('alice');
+    const { t, run } = build({ [NEUTRAL]: sides({ alice: 6 }), 'sol-prime': sides({ bob: 5 }) });
+    run(90); // alice takes NEUTRAL; bob fights for Sol's sector
+    expect(t.sectorOwner(NEUTRAL)?.factionId).toBe('alice');
     const saved = t.saveControl();
     t.stop();
-    // Every sector carries its hour of history; bloomgate's control is still its seed.
-    expect(saved.map((e) => e.sectorKey).sort()).toEqual(['bloomgate', 'orion-belt', 'sol-prime']);
-    const bloom = saved.find((e) => e.sectorKey === 'bloomgate')!;
+    // Every sector carries its hour of history; HEART's control is still its seed.
+    expect(saved.map((e) => e.sectorKey).sort()).toEqual([HEART, NEUTRAL, 'sol-prime'].sort());
+    const bloom = saved.find((e) => e.sectorKey === HEART)!;
     expect(bloom.holder).toBe('verdant-reach');
     expect(bloom.flippedAtMs).toBeUndefined();
     expect(bloom.history?.length).toBe(2);
@@ -91,8 +98,8 @@ describe('RobotTerritory — sector control persists across a restart', () => {
     // "Restart": a fresh territory (seeded) overlaid with the saved control.
     const { t: t2 } = build({}, 90_000);
     t2.restoreControl(hydrated!.sectorControl!);
-    expect(t2.sectorOwner('orion-belt')?.factionId).toBe('alice');
-    expect(t2.sectorOwner('bloomgate')?.factionId).toBe('verdant-reach');
+    expect(t2.sectorOwner(NEUTRAL)?.factionId).toBe('alice');
+    expect(t2.sectorOwner(HEART)?.factionId).toBe('verdant-reach');
     // Sol's sector mid-fight: holder and every saved share come back as saved.
     const solSaved = saved.find((e) => e.sectorKey === 'sol-prime')!;
     const sol = t2.controlState('sol-prime')!;
@@ -116,10 +123,10 @@ describe('RobotTerritory — sector control persists across a restart', () => {
   });
 
   it('the sector panel keeps its last hour and last flip across a restart', () => {
-    const { t, run, clock } = build({ 'orion-belt': sides({ alice: 6 }) });
-    run(30 * 60); // half an hour: alice takes orion-belt, ~30 samples
-    const flipped = t.sectorControl('orion-belt')?.flippedAtMs ?? null;
-    const before = t.history('orion-belt')!;
+    const { t, run, clock } = build({ [NEUTRAL]: sides({ alice: 6 }) });
+    run(30 * 60); // half an hour: alice takes NEUTRAL, ~30 samples
+    const flipped = t.sectorControl(NEUTRAL)?.flippedAtMs ?? null;
+    const before = t.history(NEUTRAL)!;
     expect(before.length).toBeGreaterThan(25);
     expect(before.at(-1)!.holder).toBe('alice');
     const { dp, base } = rowStore();
@@ -129,15 +136,15 @@ describe('RobotTerritory — sector control persists across a restart', () => {
     // Restart five minutes later: every sample is still within the hour.
     const { t: t2 } = build({}, clock.now + 5 * 60_000);
     t2.restoreControl(dp.hydrate()!.sectorControl!);
-    expect(t2.history('orion-belt')).toEqual(before);
+    expect(t2.history(NEUTRAL)).toEqual(before);
     expect(flipped).not.toBeNull();
-    expect(t2.sectorControl('orion-belt')?.flippedAtMs).toBe(flipped);
+    expect(t2.sectorControl(NEUTRAL)?.flippedAtMs).toBe(flipped);
     t2.stop();
 
     // Restart 50 minutes later: samples older than an hour are dropped.
     const { t: t3 } = build({}, clock.now + 50 * 60_000);
     t3.restoreControl(dp.hydrate()!.sectorControl!);
-    const kept = t3.history('orion-belt')!;
+    const kept = t3.history(NEUTRAL)!;
     expect(kept.length).toBeLessThan(before.length);
     expect(kept.every((h) => h.atMs > clock.now + 50 * 60_000 - 3_600_000)).toBe(true);
     t3.stop();
@@ -152,8 +159,8 @@ describe('RobotTerritory — sector control persists across a restart', () => {
     const { t } = build();
     t.restoreControl(hydrated!.sectorControl ?? []);
     expect(t.sectorOwner('sol-prime')?.factionId).toBe('core');
-    expect(t.sectorOwner('bloomgate')?.factionId).toBe('verdant-reach');
-    expect(t.sectorOwner('orion-belt')).toBeNull();
+    expect(t.sectorOwner(HEART)?.factionId).toBe('verdant-reach');
+    expect(t.sectorOwner(NEUTRAL)).toBeNull();
     t.stop();
   });
 
@@ -162,21 +169,21 @@ describe('RobotTerritory — sector control persists across a restart', () => {
     setRaw(JSON.stringify({
       version: DIRECTOR_STATE_VERSION, savedAtMs: 0, squads: [], waveCount: [], lastDispatchAtMs: [],
       sectorControl: [
-        { sectorKey: 'orion-belt', holder: 'alice', shares: [['alice', 87.5]] },
+        { sectorKey: NEUTRAL, holder: 'alice', shares: [['alice', 87.5]] },
         { sectorKey: 'sol-prime', holder: 42, shares: [] },
-        { sectorKey: 'bloomgate', holder: null, shares: [['x', 'lots']] },
-        { sectorKey: 'bloomgate', holder: null, shares: [['x', 250]] },
+        { sectorKey: HEART, holder: null, shares: [['x', 'lots']] },
+        { sectorKey: HEART, holder: null, shares: [['x', 250]] },
         'garbage',
         null,
       ],
     }));
     const hydrated = dp.hydrate();
-    expect(hydrated!.sectorControl).toEqual([{ sectorKey: 'orion-belt', holder: 'alice', shares: [['alice', 87.5]] }]);
+    expect(hydrated!.sectorControl).toEqual([{ sectorKey: NEUTRAL, holder: 'alice', shares: [['alice', 87.5]] }]);
     const { t } = build();
     t.restoreControl(hydrated!.sectorControl!);
-    expect(t.sectorOwner('orion-belt')?.factionId).toBe('alice');
+    expect(t.sectorOwner(NEUTRAL)?.factionId).toBe('alice');
     expect(t.sectorOwner('sol-prime')?.factionId).toBe('core');
-    expect(t.sectorOwner('bloomgate')?.factionId).toBe('verdant-reach');
+    expect(t.sectorOwner(HEART)?.factionId).toBe('verdant-reach');
     t.stop();
   });
 
@@ -199,8 +206,8 @@ describe('RobotTerritory — sector control persists across a restart', () => {
 
   it('a saved Ancients share or hold is dropped on restore (they never count for control)', () => {
     const { t } = build();
-    t.restoreControl([{ sectorKey: 'bloomgate', holder: 'ancients', shares: [['ancients', 70], ['alice', 30]] }]);
-    const s = t.controlState('bloomgate')!;
+    t.restoreControl([{ sectorKey: HEART, holder: 'ancients', shares: [['ancients', 70], ['alice', 30]] }]);
+    const s = t.controlState(HEART)!;
     expect(s.holder).toBeNull();
     expect([...s.shares.keys()]).toEqual(['alice']);
     t.stop();
@@ -212,8 +219,8 @@ describe('RobotTerritory — sector control persists across a restart', () => {
     list.add('sol-prime', mockRoom(() => new Map()));
     const rooms = list.viewOf(new Set(SECTORS));
     const t = new RobotTerritory(rooms, () => new Map(), { nowMs: () => 0, nexusSector: '__none__' });
-    t.restoreControl([{ sectorKey: 'orion-belt', holder: 'alice', shares: [['alice', 87.5]] }]);
-    expect(t.sectorOwner('orion-belt')?.factionId).toBe('alice');
-    expect(t.saveControl().find((e) => e.sectorKey === 'orion-belt')?.holder).toBe('alice');
+    t.restoreControl([{ sectorKey: NEUTRAL, holder: 'alice', shares: [['alice', 87.5]] }]);
+    expect(t.sectorOwner(NEUTRAL)?.factionId).toBe('alice');
+    expect(t.saveControl().find((e) => e.sectorKey === NEUTRAL)?.holder).toBe('alice');
   });
 });

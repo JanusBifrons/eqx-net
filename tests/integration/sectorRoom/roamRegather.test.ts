@@ -19,6 +19,11 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
 
 describe('SectorRoom integration — roaming squad keeps flock roles (WS-E #9)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -29,7 +34,7 @@ describe('SectorRoom integration — roaming squad keeps flock roles (WS-E #9)',
 
   it('keeps assigning leader + follower flock roles to a roaming squad (anti-scatter)', async () => {
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'verdance'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 11,
       director: { roamIntervalMs: 1000, hopTravelMs: 40 },
@@ -37,18 +42,18 @@ describe('SectorRoom integration — roaming squad keeps flock roles (WS-E #9)',
 
     // Gather at the home entry edge, then roam (a real hop) into the interior.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       6000,
       'squad gathered at its home edge',
     );
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['verdance']!.bots >= 7,
+      () => h!.director.snapshot().perSector[INNER]!.bots >= 7,
       8000,
       'roaming squad hopped into the interior neighbour',
     );
 
     // Spy on the role assignments the director pushes to the DESTINATION room.
-    const room = h.getRoom('verdance');
+    const room = h.getRoom(INNER);
     const leaderCourses: string[] = [];
     const followAssigns: Array<{ botId: string; leaderId: string }> = [];
     const origCourse = room.setBotFlockLeaderCourse.bind(room);

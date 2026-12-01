@@ -19,7 +19,7 @@ import { GALAXY_SEED, LEGACY_SECTORS } from './legacySectors.js';
 /** Current baked sector count: the cluster-and-neck map at GALAXY_SEED (aimed
  *  at ~250 by APPROVED_CLUSTER_MAP_OPTIONS.target). Bump this when
  *  scripts/generate-galaxy.ts is re-run with a different seed or size. */
-const EXPECTED_SECTOR_COUNT = 275;
+const EXPECTED_SECTOR_COUNT = 281;
 /** The approved cluster map's size band (owner: "~270 sectors"). */
 const SECTOR_COUNT_MIN = 200;
 const SECTOR_COUNT_MAX = 350;
@@ -33,9 +33,9 @@ const LEGACY_KEYS = LEGACY_SECTORS.map((l) => l.key);
 
 /** The core end of each frontier region's one chokepoint, for seed 42. */
 const CHOKEPOINTS: ReadonlyArray<[core: string, frontier: string]> = [
-  ['coralward', 'neck-5-1'], // Azure Deep
-  ['scoria-drift', 'neck-9-1'], // Verdant Reach
-  ['andromeda-rim', 'neck-12-1'], // Crimson Expanse
+  ['coralward', 'neck-0-1'], // Crimson Expanse
+  ['scoria-drift', 'neck-2-1'], // Azure Deep
+  ['andromeda-rim', 'neck-1-1'], // Verdant Reach
 ];
 
 const hexDistance = (a: AxialHex, b: AxialHex): number =>

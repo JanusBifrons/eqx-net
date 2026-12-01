@@ -10,6 +10,13 @@ import { RobotTerritory } from './RobotTerritory.js';
 import { controlOpposes, fillSectorPresence, type FactionPresenceMap } from './factionPresence.js';
 import type { LivingWorldRoom, SectorLiveCounts } from './LivingWorldRoom.js';
 import type { SidePresence } from '../../core/territory/sectorControl.js';
+import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
+import { isNeutralSector, regionHeart } from '../../core/galaxy/control.js';
+
+// Derived from the map: a neutral sector (no power holds it) and a frontier
+// power's heart (its power holds it from the seed).
+const NEUTRAL = GALAXY_SECTORS.find((s) => isNeutralSector(s.key))!.key;
+const HEART = regionHeart('verdant-reach');
 
 function mockRoom(byFaction: () => FactionPresenceMap, lockSides?: () => string[] | undefined): LivingWorldRoom {
   const bus = new Bus();
@@ -41,18 +48,18 @@ const sides = (o: Record<string, [number, number]>): FactionPresenceMap =>
 
 describe('RobotTerritory — control for every side', () => {
   it('a player with 4 ships + 2 structures claims a neutral sector', () => {
-    const { t, run } = setup({ 'orion-belt': sides({ alice: [4, 2] }) });
-    expect(t.sectorOwner('orion-belt')).toBeNull();
+    const { t, run } = setup({ [NEUTRAL]: sides({ alice: [4, 2] }) });
+    expect(t.sectorOwner(NEUTRAL)).toBeNull();
     run(60);
-    expect(t.sectorOwner('orion-belt')).toEqual({ factionId: 'alice', contested: false });
+    expect(t.sectorOwner(NEUTRAL)).toEqual({ factionId: 'alice', contested: false });
     t.stop();
   });
 
   it('a seeded Sol sector starts Sol\'s and stays Sol\'s while empty', () => {
-    const { t, run } = setup({ 'sol-prime': new Map(), bloomgate: new Map(), 'orion-belt': new Map() });
+    const { t, run } = setup({ 'sol-prime': new Map(), [HEART]: new Map(), [NEUTRAL]: new Map() });
     expect(t.sectorOwner('sol-prime')).toEqual({ factionId: 'core', contested: false });
-    expect(t.sectorOwner('bloomgate')).toEqual({ factionId: 'verdant-reach', contested: false });
-    expect(t.sectorOwner('orion-belt')).toBeNull();
+    expect(t.sectorOwner(HEART)).toEqual({ factionId: 'verdant-reach', contested: false });
+    expect(t.sectorOwner(NEUTRAL)).toBeNull();
     run(600);
     expect(t.sectorOwner('sol-prime')).toEqual({ factionId: 'core', contested: false });
     expect(t.heldSectors('core')).toEqual(['sol-prime']);
@@ -79,9 +86,9 @@ describe('RobotTerritory — control for every side', () => {
   it('robots (the director count) claim a neutral sector; robot hulls are not also counted as ships', () => {
     // The room tallies the same 6 robot hulls under `robots` ships; the meter
     // must use the director's 6 robots (×12), not add 6×15 ships on top.
-    const { t, run } = setup({ 'orion-belt': sides({ robots: [6, 0] }) }, { 'orion-belt': 6 });
+    const { t, run } = setup({ [NEUTRAL]: sides({ robots: [6, 0] }) }, { [NEUTRAL]: 6 });
     run(60);
-    expect(t.sectorOwner('orion-belt')).toEqual({ factionId: 'robots', contested: false });
+    expect(t.sectorOwner(NEUTRAL)).toEqual({ factionId: 'robots', contested: false });
     t.stop();
   });
 });
@@ -90,27 +97,27 @@ describe('RobotTerritory — Territory Lock (a built lock structure)', () => {
   it('a locked player sector holds against a big robot force, then falls once the lock is gone', () => {
     const clock = { now: 0 };
     let locks: string[] | undefined = ['alice'];
-    const rooms = new Map<string, LivingWorldRoom>([['orion-belt', mockRoom(() => sides({ alice: [0, 2] }), () => locks)]]);
-    const t = new RobotTerritory(rooms, () => new Map([['orion-belt', 30]]), { nowMs: () => clock.now, nexusSector: '__none__' });
+    const rooms = new Map<string, LivingWorldRoom>([[NEUTRAL, mockRoom(() => sides({ alice: [0, 2] }), () => locks)]]);
+    const t = new RobotTerritory(rooms, () => new Map([[NEUTRAL, 30]]), { nowMs: () => clock.now, nexusSector: '__none__' });
     t.start();
-    t.restoreControl([{ sectorKey: 'orion-belt', holder: 'alice', shares: [['alice', 100]] }]);
+    t.restoreControl([{ sectorKey: NEUTRAL, holder: 'alice', shares: [['alice', 100]] }]);
     const run = (s: number): void => { for (let i = 0; i < s; i++) { clock.now += 1000; t.tick(clock.now); } };
     run(300);
-    expect(t.sectorOwner('orion-belt')).toEqual({ factionId: 'alice', contested: true });
+    expect(t.sectorOwner(NEUTRAL)).toEqual({ factionId: 'alice', contested: true });
     locks = undefined; // the lock is destroyed
     run(300);
-    expect(t.sectorOwner('orion-belt')?.factionId).toBe('robots');
+    expect(t.sectorOwner(NEUTRAL)?.factionId).toBe('robots');
     t.stop();
   });
 
   it('a lock owned by a non-holder does not stop the holder losing the sector', () => {
     const clock = { now: 0 };
-    const rooms = new Map<string, LivingWorldRoom>([['orion-belt', mockRoom(() => sides({ alice: [0, 2] }), () => ['bob'])]]);
-    const t = new RobotTerritory(rooms, () => new Map([['orion-belt', 30]]), { nowMs: () => clock.now, nexusSector: '__none__' });
+    const rooms = new Map<string, LivingWorldRoom>([[NEUTRAL, mockRoom(() => sides({ alice: [0, 2] }), () => ['bob'])]]);
+    const t = new RobotTerritory(rooms, () => new Map([[NEUTRAL, 30]]), { nowMs: () => clock.now, nexusSector: '__none__' });
     t.start();
-    t.restoreControl([{ sectorKey: 'orion-belt', holder: 'alice', shares: [['alice', 100]] }]);
+    t.restoreControl([{ sectorKey: NEUTRAL, holder: 'alice', shares: [['alice', 100]] }]);
     for (let i = 0; i < 300; i++) { clock.now += 1000; t.tick(clock.now); }
-    expect(t.sectorOwner('orion-belt')?.factionId).toBe('robots');
+    expect(t.sectorOwner(NEUTRAL)?.factionId).toBe('robots');
     t.stop();
   });
 });
@@ -160,25 +167,25 @@ describe('RobotTerritory — the nexus locks a robot-held sector', () => {
       liveCounts: (): SectorLiveCounts => ({ players: 0, enemies: 0, neutrals: 0, structures: 0, byFaction: fleet }),
     } as unknown as LivingWorldRoom;
     const clock = { now: 0 };
-    const t = new RobotTerritory(new Map([['orion-belt', room]]), () => new Map(), {
+    const t = new RobotTerritory(new Map([[NEUTRAL, room]]), () => new Map(), {
       nowMs: () => clock.now,
-      nexusSector: 'orion-belt',
+      nexusSector: NEUTRAL,
     });
     t.start();
     const run = (seconds: number): void => {
       for (let i = 0; i < seconds; i++) { clock.now += 1000; t.tick(clock.now); }
     };
     run(60); // the nexus alone claims its sector
-    expect(t.sectorOwner('orion-belt')).toEqual({ factionId: 'robots', contested: false });
+    expect(t.sectorOwner(NEUTRAL)).toEqual({ factionId: 'robots', contested: false });
 
     fleet.set('alice', { ships: 30, structures: 10 });
     run(600);
-    expect(t.sectorOwner('orion-belt')).toEqual({ factionId: 'robots', contested: true });
-    expect(t.controlState('orion-belt')!.shares.get('alice')).toBe(100);
+    expect(t.sectorOwner(NEUTRAL)).toEqual({ factionId: 'robots', contested: true });
+    expect(t.controlState(NEUTRAL)!.shares.get('alice')).toBe(100);
 
     bus.emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: 'rbot-nexus' });
     run(1);
-    expect(t.sectorOwner('orion-belt')).toEqual({ factionId: 'alice', contested: false });
+    expect(t.sectorOwner(NEUTRAL)).toEqual({ factionId: 'alice', contested: false });
     t.stop();
   });
 });

@@ -8,9 +8,11 @@
  *  - A spawn requested on top of a structure is nudged clear of every box.
  *  - The ops kill switch leaves the sector without a base.
  *
- * bloomgate's base is a citadel (the largest; it holds its sector alone), and
- * deepcurrent holds TWO bases (galaxyBasePlan: one per pocket, home and outer
- * base pocket), each its own owner and kept apart.
+ * The sectors come from the map: one whose base is a stronghold or citadel
+ * (the largest; it holds its sector alone), and one holding TWO plain bases
+ * (galaxyBasePlan: one per pocket, home and outer base pocket), each its own
+ * owner and kept apart. The garrison test uses the first region heart whose
+ * power keeps a separate military base there.
  *
  * Deck only 9: every room is a deck room, so each base grows on plates (dense
  * in a field clearing), as `seedOneGalaxyBase` grows it.
@@ -22,12 +24,29 @@ import { resolveSectorConfig } from '../../../src/server/galaxy/GalaxyRegistry.j
 import { MILITARY_BASE_ID, galaxyBasePlan } from '../../../src/core/bases/galaxyBases.js';
 import { gateAccessFromIndex } from '../../../src/shared-types/gateAccess.js';
 import { TURRET_KINDS } from '../../../src/core/bases/growBase.js';
-import { getSector } from '../../../src/core/galaxy/galaxy.js';
-import { sectorSites } from '../../../src/core/galaxy/sectorSites.js';
+import { GALAXY_SECTORS, getSector } from '../../../src/core/galaxy/galaxy.js';
+import { regionHeart } from '../../../src/core/galaxy/control.js';
+import { pocketPadPair, sectorSites } from '../../../src/core/galaxy/sectorSites.js';
 import { SECTOR_PLAYABLE_HALF_EXTENT, SOLAR_SECTORS } from '../../../src/shared-types/sectorBounds.js';
 import { galaxyBaseClearing, growNpcBase } from '../../../src/server/bases/NpcBaseSubsystem.js';
 
-const KEY = 'bloomgate';
+// Sectors with no transit pads: the pads are the Traders' (not a base), so a
+// pad-free sector keeps 'nothing but the planned bases' and the kill switch exact.
+/** The first pad-free sector (galaxy order) whose plan is one big base holding it alone. */
+const SOLO = GALAXY_SECTORS.find((s) => {
+  const plan = galaxyBasePlan(s.key);
+  return pocketPadPair(s.key) === null && plan.length === 1 && (plan[0]!.profile.tier === 'stronghold' || plan[0]!.profile.tier === 'citadel');
+})!.key;
+/** The first pad-free sector (galaxy order) holding two plain bases (no hub, no garrison). */
+const PAIR = GALAXY_SECTORS.find((s) => {
+  const plan = galaxyBasePlan(s.key);
+  return pocketPadPair(s.key) === null && plan.length === 2 && plan.every((b) => /^b\d+$/.test(b.baseId));
+})!.key;
+/** The first region heart (core first) whose power keeps a separate garrison there. */
+const GARRISON = ['core', 'verdant-reach', 'crimson-expanse', 'azure-deep']
+  .map((r) => regionHeart(r))
+  .find((k) => galaxyBasePlan(k).some((b) => b.baseId === MILITARY_BASE_ID))!;
+const KEY = SOLO;
 
 /** How many structures the seeder grows for plan `i` of a sector: on the
  *  deck, dense when its pocket has a clearing (the last of two or more bases
@@ -55,7 +74,7 @@ describe('SectorRoom integration — galaxy NPC bases (T1)', () => {
     harness = undefined;
   });
 
-  for (const [KEY, bases] of [['bloomgate', 1], ['deepcurrent', 2]] as const) it(`${KEY}: grows its ${bases} planned base(s) in full, each its own owner, inside the sector, apart; spawns are nudged clear`, { timeout: 40_000 }, async () => {
+  for (const [KEY, bases] of [[SOLO, 1], [PAIR, 2]] as const) it(`${KEY}: grows its ${bases} planned base(s) in full, each its own owner, inside the sector, apart; spawns are nudged clear`, { timeout: 40_000 }, async () => {
     harness = await boot(KEY);
     const plan = galaxyBasePlan(KEY);
     expect(plan.length).toBe(bases);
@@ -118,7 +137,7 @@ describe('SectorRoom integration — galaxy NPC bases (T1)', () => {
   });
 
   it('v4 M: the region power\u2019s garrison grows in full: fenced, guns outside, gates for owner + allies', { timeout: 40_000 }, async () => {
-    const key = 'sol-prime';
+    const key = GARRISON;
     const milAt = galaxyBasePlan(key).findIndex((b) => b.baseId === MILITARY_BASE_ID);
     const mil = galaxyBasePlan(key)[milAt]!;
     expect(mil.profile.role).toBe('military');

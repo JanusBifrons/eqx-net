@@ -71,6 +71,33 @@ describe('generateGalaxySectors', () => {
     expect(g.sectors.find((s) => s.key === DEFAULT_SECTOR_KEY)!.region).toBe('core');
   });
 
+  it.each(SEEDS)('seed %i: the start cluster has exactly 3 necks leading out', (seed) => {
+    const m = galaxyFor(seed).map;
+    const kind = new Map(m.sectors.map((s) => [s.key, s.kind]));
+    let out = 0;
+    for (const s of m.sectors)
+      if (s.kind === 'start') for (const n of s.neighbours) if (kind.get(n) !== 'start') out++;
+    expect(out).toBe(FRONTIER.length);
+  });
+
+  // Same count as galaxy.test.ts "each frontier region connects to the core
+  // through exactly one chokepoint": routes from the region's sectors into core.
+  it.each(SEEDS)(
+    'seed %i: each frontier region connects to the core through exactly one chokepoint',
+    (seed) => {
+      const g = galaxyFor(seed);
+      const byKey = new Map(g.sectors.map((s) => [s.key, s]));
+      for (const r of FRONTIER) {
+        let coreEdges = 0;
+        for (const s of g.sectors) {
+          if (s.region !== r) continue;
+          for (const n of s.neighbours) if (byKey.get(n)!.region === 'core') coreEdges++;
+        }
+        expect(coreEdges, `region '${r}' should have exactly one core edge`).toBe(1);
+      }
+    },
+  );
+
   it.each(SEEDS)(
     'seed %i: every frontier region has a dead-end entry sector, none in the core',
     (seed) => {
