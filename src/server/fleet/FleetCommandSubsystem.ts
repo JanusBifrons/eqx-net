@@ -144,7 +144,7 @@ export class FleetCommandSubsystem {
    *  reads them and completes orders through the `fleetShipOrders` helpers;
    *  owner commands go through the owner-checked methods below. */
   ordersOf(shipId: string): FleetShipOrders | null { return this.byId.get(shipId)?.orders ?? null; }
-
+  /** The order a ship is flying: its own, or a temporary-squad follower's slot Move. */ runningOrder(shipId: string): FleetOrder | null { const e = this.byId.get(shipId); if (e === undefined) return null; const sq = e.squadId !== null ? this.squads.get(e.squadId) : undefined; return sq?.temporary === true && e.orders.order === null ? e.moveOrder : e.orders.order; }
   squad(squadId: string): Readonly<FleetSquad> | null { return this.squads.get(squadId) ?? null; }
 
   /** The squad `shipId` belongs to (attached or owner-flown), or null. */
@@ -619,7 +619,7 @@ export class FleetCommandSubsystem {
       s.targetId = fleetOrderTarget(o);
       const sq = e.squadId !== null ? this.squads.get(e.squadId) : undefined;
       const temp = sq !== undefined && sq.temporary;
-      s.order = temp && o.order === null ? e.moveOrder : o.order;
+      s.order = this.runningOrder(e.id);
       s.squadId = sq !== undefined && !temp ? sq.id : null;
       s.squadLeaderId = sq !== undefined && !temp ? sq.leaderId : null;
       out.push(s);

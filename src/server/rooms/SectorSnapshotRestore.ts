@@ -73,7 +73,7 @@ export interface SectorSnapshotRestoreHost {
   playerToSlot(): ReadonlyMap<string, number>;
   playerToSession(): ReadonlyMap<string, string>;
   snapshotRing: Pick<SnapshotRing, 'registerEntity'>;
-  fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip' | 'ordersOf' | 'applyOrder'>;
+  fleet: Pick<FleetCommandSubsystem, 'exportShip' | 'isAttached' | 'restoreShip' | 'runningOrder' | 'applyOrder'>;
   logger: Pick<Logger, 'warn' | 'error'>;
   structureGridTick(): void;
   shipHullMax(kindMax: number, alloc: CoreStatAlloc | undefined, shipInstanceId: string): number;
@@ -237,8 +237,9 @@ export class SectorSnapshotRestore {
   parkedHulls(): ParkedBot[] {
     const out: ParkedBot[] = [];
     for (const r of this.lingeringHulls()) {
-      // S4b — a running Move order goes with it (direct orders are not in the save).
-      const o = this.h.fleet.ordersOf(r.shipInstanceId)?.order;
+      // S4b — a running Move order goes with it (direct orders are not in the save),
+      // a temporary-squad follower's slot Move too: the squad ends, each flies its own.
+      const o = this.h.fleet.runningOrder(r.shipInstanceId);
       out.push({
         botId: r.shipInstanceId, owner: r.playerId,
         carry: { kind: r.kind as ShipKindId, health: r.health, x: r.x, y: r.y, vx: r.vx, vy: r.vy, angle: r.angle, angvel: r.angvel },
