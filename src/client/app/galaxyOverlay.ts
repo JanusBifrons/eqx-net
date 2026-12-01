@@ -169,6 +169,8 @@ export function installGalaxyOverlay(opts: InstallGalaxyOverlayOpts): GalaxyMapL
   (window as unknown as { __eqxGalaxyTransform?: () => { x: number; y: number; scale: number } })
     .__eqxGalaxyTransform = () => galaxyLayer.getDebugTransform();
   (window as unknown as { __eqxGalaxyFocus?: () => unknown }).__eqxGalaxyFocus = () => galaxyLayer.getDebugFocus();
+  // DEV/E2E hook: how many sector-name Texts are on screen (level of detail).
+  (window as unknown as { __eqxGalaxyLabelCount?: () => number }).__eqxGalaxyLabelCount = () => galaxyLayer.getDebugLabelCount();
   // DEV/E2E hook (2026-06-19 pop-in lock): the REAL count of drawn count badges
   // for a sector, so a spec can assert the icons are present the instant the map
   // reveals (hexes + icons together) — no flaky pixel screenshots. DOM path only;

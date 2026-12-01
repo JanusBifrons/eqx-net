@@ -817,7 +817,7 @@ export class Camera {
 
   // ---------- Test / debug accessors ----------
 
-  /** Test-only — current panning state. */
+  /** Current panning state (tests; the galaxy map hides its hover card on it). */
   isPanningNow(): boolean {
     return this.drag.isPanning();
   }
@@ -827,7 +827,7 @@ export class Camera {
     return this.momentum.velocity();
   }
 
-  /** Test-only — active pointer count. */
+  /** Active pointer count (tests; the galaxy map hover card hides on a pinch). */
   getPointerCount(): number {
     return this.pointers.size;
   }
