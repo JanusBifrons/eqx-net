@@ -34,6 +34,6 @@ export function registerMissileHandlers(room: Room, ctx: MissileHandlerCtx): voi
     const result = ServerMessageSchemas.missile_detonated.safeParse(raw);
     if (!result.success) return;
     const d = result.data;
-    holdMissileDetonation(mirror, d.missileId, d.x, d.y, d.splashRadius, ctx.now());
+    holdMissileDetonation(mirror, d.missileId, d.x, d.y, d.splashRadius, ctx.now(), d.cause === 'intercepted');
   });
 }

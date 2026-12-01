@@ -16,7 +16,7 @@ const mount = (weaponId: WeaponMount['weaponId'], size: WeaponMount['size'] = 'A
 
 describe('pdc catalogue row', () => {
   it('is a light, fast, ordnance-only projectile appended to WEAPON_IDS', () => {
-    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('pdc');
+    expect(WEAPON_IDS.indexOf('pdc')).toBe(WEAPON_IDS.indexOf('aa_bolt') + 1); // append-only order
     const w = getWeapon('pdc');
     expect(w.mode).toBe('projectile');
     if (w.mode !== 'projectile') return;
