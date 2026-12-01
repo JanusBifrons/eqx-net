@@ -269,18 +269,25 @@ function makeSigilTexture(owner: string): Texture {
   }) });
 }
 
-/** A held sector's owner sigil centred at (x, y), its texture baked once per
- *  owner into `cache`; null on neutral ground (no sigil). */
-export function ownerSigilSprite(cache: Map<string, Texture>, owner: string, x: number, y: number): Sprite | null {
+/** A held sector's owner sigil texture, baked once per owner into `cache`;
+ *  null on neutral ground (no sigil). */
+export function ownerSigilTexture(cache: Map<string, Texture>, owner: string): Texture | null {
   if (owner === NEUTRAL_OWNER || owner === '') return null;
   let tex = cache.get(owner);
   if (!tex) cache.set(owner, (tex = makeSigilTexture(owner)));
-  const s = new Sprite(tex);
-  s.anchor.set(0.5);
-  s.width = SIGIL_SIZE;
-  s.height = SIGIL_SIZE;
-  s.position.set(x, y);
-  return s;
+  return tex;
+}
+
+/** Show `owner`'s sigil on a reused sprite (centred, {@link SIGIL_SIZE} map px),
+ *  or hide it on neutral ground. */
+export function applyOwnerSigil(sprite: Sprite, cache: Map<string, Texture>, owner: string): void {
+  const tex = ownerSigilTexture(cache, owner);
+  sprite.visible = tex !== null;
+  if (!tex) return;
+  sprite.texture = tex;
+  sprite.anchor.set(0.5);
+  sprite.width = SIGIL_SIZE;
+  sprite.height = SIGIL_SIZE;
 }
 
 /** Fit a sector name inside its hex (`labelFit`): shrink a little, else wrap

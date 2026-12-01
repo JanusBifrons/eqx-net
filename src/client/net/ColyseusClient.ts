@@ -15,6 +15,7 @@ import { GameClock } from '@core/clock/GameClock';
 import { glideToward } from '@shared-types/timeScale';
 import type { SnapshotMessage, DamageEvent, DestroyEvent, RespawnAckMessage, ShieldEventMessage } from '@shared-types/messages';
 import { SensorContactTable } from '@shared-types/sensors/sensorWire';
+import { freezeSensorGhosts } from '../sensors/sensorFogView';
 import { depositReadout } from '@shared-types/messages/snapshotMessages';
 /** RTS slice 6a: the fleet command messages `sendFleetCommand` dispatches. */
 export type { FleetCommandMessage } from './connection/roomCommands.js';
@@ -1711,6 +1712,7 @@ export class ColyseusGameClient {
     });
     this.lastSnapshotAt = wireArrivalAtMs;
     this.mirror.sensorContacts!.apply(snap.sns); // sensors S1b: absent = no change
+    if (snap.sns !== undefined) freezeSensorGhosts(this.mirror); // S2: last-seen poses, once a beat
 
     // Re-anchor the input clock against this snapshot. Phase 6.5 Sub-phase B
     // EWMA-smooths the anchor instead of snapping on every packet — a 30 ms-
@@ -2429,6 +2431,7 @@ export class ColyseusGameClient {
     // handleShield) just stash the latest pending value; this is the
     // single dispatch site. Owned by `HudDispatcher.ts`.
     this.hudDispatcher.tick(this.clock.now());
+    this.mirror.sensorContacts!.tick(); // S2: fade ages for the fog (game clock)
     // F1 (warp-spool perf — `docs/HANDOFF-warp-spool-perf-followup.md`).
     // Per-frame mirror rebuild + snapshot-apply is a candidate for the
     // in-game-vs-sandbox differential (sandbox has 1 ship). Single exit
