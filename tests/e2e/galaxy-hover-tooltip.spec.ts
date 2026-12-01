@@ -43,7 +43,7 @@ test('hovering a sector shows the tooltip + pointer cursor; leaving clears it', 
 
   // Sol Prime sits at axial (0,0) → pixel (0,0) → the clusterRoot origin, so its
   // on-canvas screen position is exactly the transform origin (same trick as
-  // galaxy-living-map.spec.ts — the 21-sector bbox centre is NOT sol-prime).
+  // galaxy-living-map.spec.ts — the galaxy's bbox centre is NOT sol-prime).
   const t = await page.evaluate(() => window.__eqxGalaxyTransform!());
   const solX = box.x + t.x;
   const solY = box.y + t.y;
@@ -62,7 +62,7 @@ test('hovering a sector shows the tooltip + pointer cursor; leaving clears it', 
   expect(cursor).toBe('pointer');
 
   // Moving to the canvas centre (a DIFFERENT sector than Sol Prime, which sits
-  // off-centre in the 21-sector bbox — or a gap) updates the live hover, proving
+  // off-centre in the galaxy's bbox — or a gap) updates the live hover, proving
   // the worker→main hover channel tracks movement and isn't a one-shot. (A clean
   // gap → null clear is structurally guaranteed by the React conditional +
   // unit-covered; this avoids the AppHeader-occluded corner that hid the move.)
