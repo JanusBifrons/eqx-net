@@ -20,6 +20,12 @@ export function isOrdnanceOnlyWeapon(id: WeaponId | undefined): boolean {
   return WEAPONS.get(id)?.ordnanceOnly === true;
 }
 
+/** Energy one mount's round costs: a point-defence round pays its own
+ *  weapon's `energyCost`, any other mount `slotShare` (its share of the slot's). */
+export function mountShotCost(id: WeaponId | undefined, slotShare: number): number {
+  return id !== undefined && isOrdnanceOnlyWeapon(id) ? WEAPONS.get(id)!.energyCost : slotShare;
+}
+
 /** Does any of `mounts` carry an ordnance-only weapon? */
 export function hasPointDefence(mounts: ReadonlyArray<WeaponMount>): boolean {
   for (let i = 0; i < mounts.length; i++) if (isOrdnanceOnlyWeapon(mounts[i]!.weaponId)) return true;

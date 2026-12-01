@@ -33,7 +33,7 @@ import type { ShipState } from './schema/SectorState.js';
 import { shipShotMuzzle, navalTurret, navalBarrelOffset } from '../../core/combat/muzzle.js';
 import { NEVER_FIRED } from '../../core/combat/fireTemporal.js';
 import { resolveSlotEnergyCost } from '../../core/combat/Energy.js';
-import { isOrdnanceOnlyWeapon, weaponSpreadAngle } from '../../core/combat/pointDefence.js';
+import { isOrdnanceOnlyWeapon, mountShotCost, weaponSpreadAngle } from '../../core/combat/pointDefence.js';
 import { NOT_CHARGING, type MountCharges } from './WeaponMountTicker.js';
 
 /** Per-player pose the resolver reads to test target hits. */
@@ -342,10 +342,8 @@ export class AiFireResolver implements WeaponFireSink {
     if (!self) return false;
     if (d.trySpendEnergy !== undefined) {
       const kind = getShipKind(d.swarmRegistry.get(shooterId)?.shipKind ?? DEFAULT_SHIP_KIND);
-      const mounts = d.resolveSlotMounts(kind), n = Math.min(mounts.length, 31), w = mounts[mountIdx]?.weaponId;
-      // A point-defence round pays its own weapon's cost, not a share of the slot's.
-      const cost = w !== undefined && isOrdnanceOnlyWeapon(w) ? getWeapon(w).energyCost : resolveSlotEnergyCost(kind) / n;
-      if (n > 0 && !d.trySpendEnergy(shooterId, cost)) return false;
+      const mounts = d.resolveSlotMounts(kind), n = Math.min(mounts.length, 31);
+      if (n > 0 && !d.trySpendEnergy(shooterId, mountShotCost(mounts[mountIdx]?.weaponId, resolveSlotEnergyCost(kind) / n))) return false;
     }
     this._shotKilled = false;
     this._targetId = targetId;
@@ -355,8 +353,7 @@ export class AiFireResolver implements WeaponFireSink {
     if (killAt !== undefined) { killAt.x = this._killX; killAt.y = this._killY; }
     return 'killed';
   }
-  /** Shot counter for `weaponSpreadAngle` (deterministic dispersion). */
-  private _spreadSeq = 0;
+  private _spreadSeq = 0; // shot counter for `weaponSpreadAngle` (deterministic dispersion)
   /** Quad AA: the next barrel to fire, per shooter and mount index. */
   private readonly aaBarrel = new Map<string, Uint8Array>();
 
