@@ -95,7 +95,10 @@ export const soundSlice: Shot = {
   async run(ctx) {
     const t0 = Date.now();
     const mark = (s: string): void => ctx.log(`  [sound-slice ${((Date.now() - t0) / 1000).toFixed(1)} s] ${s}`);
-    await ctx.page.evaluate(() => { (globalThis as unknown as { __sfxRec: { rec: MediaRecorder } }).__sfxRec.rec.start(1000); });
+    await ctx.page.evaluate(() => {
+      const r = (globalThis as unknown as { __sfxRec: { rec: MediaRecorder; t0: number } }).__sfxRec;
+      r.rec.start(1000); r.t0 = performance.now();
+    });
     mark('audio tap recording');
     const vw = ctx.page.viewportSize()!.width;
     const zoomFor = (kind: string, k = 4): number => vw / (getShipKind(kind as ShipKindId).radius * k);
@@ -159,6 +162,14 @@ export const soundSlice: Shot = {
       return e ? [...e.counts].map(([k, v]) => `${k}=${v}`).join(' ') : 'no engine';
     });
     mark(`sounds started: ${counts}`);
+    // The railgun cues with their time in the audio (s): the timing review reads these.
+    const cues = await ctx.page.evaluate(() => {
+      const g = globalThis as unknown as { __eqxSfx?: { log: Array<[number, string]> }; __sfxRec: { t0: number } };
+      const t0 = g.__sfxRec.t0;
+      return (g.__eqxSfx?.log ?? []).filter(([, w]) => /rail|release/.test(w)).map(([t, w]) => `${((t - t0) / 1000).toFixed(3)} ${w}`).join('\n');
+    });
+    writeFileSync(`${out}.cues.txt`, cues);
+    mark(`railgun cues -> ${out}.cues.txt (${cues.split('\n').length} lines)`);
     mark(`audio ${(b64.length * 0.75 / 1024).toFixed(0)} KB -> ${out}; ${kills} kills`);
   },
 };
