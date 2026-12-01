@@ -9,7 +9,8 @@ import { DOCK_BAY_CX, DOCK_BAY_CY, craneBayFor } from '../../../core/articulatio
 import type { ShipRenderState } from '../../../core/contracts/render/ShipRenderState.js';
 import type { SwarmRenderState } from '../../../core/contracts/render/SwarmRenderState.js';
 import { StructureRigs } from './structureRigs.js';
-import { BAY_WORD_COLOR, BAY_WORD_Y, DockBayWord, SHIP_CHECK_TICKS, shipOnBay } from './dockBayWord.js';
+import { BAY_WORD_COLOR, BAY_WORD_Y, DockBayWord, SHIP_CHECK_TICKS, dockBayWordsFor, shipOnBay, updateDockBayWords } from './dockBayWord.js';
+import { FREIGHT_TERMINAL_BAYS } from '../../../core/articulation/craneRig.js';
 
 const ship = (x: number, y: number, vx = 0): ShipRenderState => ({ x, y, angle: 0, vx, vy: 0 });
 
@@ -67,5 +68,38 @@ describe('dock bay word (D3)', () => {
     const rock = { kind: 0, x: bx, y: by, vx: 0, vy: 0 } as SwarmRenderState;
     expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { swarm: new Map([[1, drone]]) })).toBe(true);
     expect(shipOnBay('freight_dock', hx, hy, ha, undefined, { swarm: new Map([[1, rock]]) })).toBe(false);
+  });
+});
+
+describe('Freight Terminal bay words (D6b)', () => {
+  it('one word per bay, each on the outer part of its own bay', () => {
+    const under = new Container();
+    const words = dockBayWordsFor('freight_terminal', under, 0.8);
+    expect(words.length).toBe(6);
+    expect(under.children.length).toBe(6);
+    words.forEach((w, i) => {
+      const b = FREIGHT_TERMINAL_BAYS[i]!;
+      expect(w.bay).toBe(b);
+      expect(w.slot).toBe(i);
+      const lx = w.text.x * 0.8, ly = -w.text.y * 0.8;
+      expect(Math.hypot(lx, ly)).toBeGreaterThan(Math.hypot(b.ox, b.oy)); // out past the bay centre
+      expect(Math.hypot(lx - b.ox, ly - b.oy)).toBeLessThan(b.apronInradius); // still on the bay
+    });
+    expect(dockBayWordsFor('solar', new Container(), 1).length).toBe(0);
+    expect(dockBayWordsFor('freight_dock', new Container(), 0.5).length).toBe(1);
+  });
+
+  it('each word follows its own arm slot and its own bay ship', () => {
+    const words = dockBayWordsFor('freight_terminal', new Container(), 0.8);
+    const b2 = FREIGHT_TERMINAL_BAYS[2]!;
+    const ships = new Map([['a', ship(b2.cx, b2.cy)]]);
+    updateDockBayWords(words, null, undefined, 0, 0, 0, 0, undefined, { ships });
+    expect(words.map((w) => w.text.text)).toEqual(['FREE', 'FREE', 'DOCKED', 'FREE', 'FREE', 'FREE']);
+    // Slot 2 = rigArms[1]: bay 2's arm reaching to unload; slot 0 = bay 0's arm loading.
+    const a0 = FREIGHT_TERMINAL_BAYS[0]!.arms[0]!;
+    const arms = [undefined, { clipId: b2.arms[0]!.reachClip, startTick: 1, holdTicks: 0, cargo: CRANE_CARGO_BOTH }];
+    const main = { clipId: a0.reachClip, startTick: 1, holdTicks: 0, cargo: CRANE_CARGO_OUT };
+    updateDockBayWords(words, main, arms, 2 * SHIP_CHECK_TICKS, 0, 0, 0, undefined, { ships });
+    expect(words.map((w) => w.text.text)).toEqual(['LOADING', 'FREE', 'UNLOADING', 'FREE', 'FREE', 'FREE']);
   });
 });
