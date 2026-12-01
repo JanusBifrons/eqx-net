@@ -26,6 +26,10 @@ export interface NpcBaseTrade {
   /** structure-restyle 3h — a Freight Dock bay a hauler can reach (world
    *  centre); absent = dock at the footprint box's edge (`dockPoint`). */
   bay?: ConvoyBay;
+  /** Freight dock D7 — every bay a hauler can reach at this base (all its
+   *  docks' bays, the Freight Terminal's six included; `bay` is the first).
+   *  The director picks the least-claimed one per hauler (`pickConvoyBay`). */
+  bays?: readonly ConvoyBay[];
 }
 
 /** 3h — a dock's crane bay a convoy hauler parks on. */
