@@ -24,19 +24,20 @@ interface Target { id: number; kind: string; x: number; y: number; hp: number; c
 
 const hold = (x: number, y: number, zoom: number, smoothMs: number): CameraCue => ({ atMs: 0, smoothMs, shot: { kind: 'hold', x, y, zoom } });
 
-/** A rail battleship (ours) charging right now, else any rail battleship. */
-async function charger(ctx: ShotContext): Promise<Target | null> {
-  return ctx.page.evaluate(() => {
+/** A rail battleship charging right now (an NPC one: a fleet hull's railgun
+ *  has no charge), else the last one that charged, else any. */
+async function charger(ctx: ShotContext, last: number | null = null): Promise<Target | null> {
+  return ctx.page.evaluate((last) => {
     const m = (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror;
     if (!m) return null;
-    let charging: Target | null = null, any: Target | null = null;
+    let charging: Target | null = null, kept: Target | null = null, any: Target | null = null;
     m.swarm.forEach((e, id) => {
       if (e.kind === 4 || e.shipKind !== 'battleship-rail') return;
       const t = { id, kind: e.shipKind, x: e.x, y: e.y, hp: e.healthFrac ?? 1, charging: !!e.chargingMask };
-      if (e.chargingMask) charging = t; else any = any ?? t;
+      if (e.chargingMask) charging = t; else if (id === last) kept = t; else any = any ?? t;
     });
-    return charging ?? any;
-  }).catch(() => null);
+    return charging ?? kept ?? any;
+  }, last).catch(() => null);
 }
 
 /** The followed ship while alive, else the biggest, most damaged non-rail ship. */
@@ -103,11 +104,11 @@ export const soundSlice: Shot = {
     const vw = ctx.page.viewportSize()!.width;
     const zoomFor = (kind: string, k = 4): number => vw / (getShipKind(kind as ShipKindId).radius * k);
 
-    // 1. Our rail battleship charging and firing (~20 s).
-    let chargeSeen = 0;
-    while (Date.now() - t0 < 20_000) {
-      const c = await charger(ctx);
-      if (c?.charging) chargeSeen++;
+    // 1. Our rail battleship charging and firing (~30 s).
+    let chargeSeen = 0, last: number | null = null;
+    while (Date.now() - t0 < 30_000) {
+      const c = await charger(ctx, last);
+      if (c?.charging) { chargeSeen++; last = c.id; }
       if (c) await ctx.cinema.play([hold(c.x, c.y, zoomFor(c.kind, 5), 600)]);
       await ctx.sleep(250);
     }

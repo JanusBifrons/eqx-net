@@ -161,7 +161,9 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
   // sit in front of the next ones.
   'battle-railguns-close': battleOpts('battle-railguns-close', 20_000,
     [cap('battleship-rail'), cap('battleship-rail')],
-    [cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('light-cruiser'), cap('destroyer')]),
+    // Sound spike only: two NPC rail battleships in the enemy line (a fleet
+    // hull's railgun fires through PlayerFireResolver, which has no charge).
+    [cap('battleship-rail'), cap('heavy-cruiser'), cap('light-cruiser'), cap('destroyer'), cap('battleship-rail')]),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */
