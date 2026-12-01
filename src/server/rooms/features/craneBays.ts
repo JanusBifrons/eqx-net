@@ -8,7 +8,7 @@
  * Docs: docs/features/loot-and-cargo.md, docs/architecture/server-thresholds.md.
  */
 import { CRANE_CARGO_IN, CRANE_CARGO_OUT, craneCargoReadout } from '../../../core/articulation/craneCargo.js';
-import { DOCK_CRANE_REACH_TICKS, DOCK_SETTLE_TICKS, craneAbortRetract, craneArmOfKindClip, craneBaysOf, dockUnloadHoldTicks, hasCraneBay, isStillForDock, onStructureCraneBay } from '../../../core/articulation/rigCatalogue.js';
+import { DOCK_CRANE_REACH_TICKS, DOCK_SETTLE_TICKS, craneAbortRetract, craneArmOfKindClip, craneArmSlotOfClip, craneBaysOf, dockUnloadHoldTicks, hasCraneBay, isStillForDock, onStructureCraneBay } from '../../../core/articulation/rigCatalogue.js';
 import { holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
 import type { Hold } from '../../../shared-types/goods.js';
 import { DEPOSIT_FLOW_STEP, DEPOSIT_WAITING } from '../../../shared-types/messages/snapshotMessages.js';
@@ -20,7 +20,7 @@ import { holdHasIntake, holdIntakeWeight, isOperationalStorage } from '../../car
 import { DEPOSIT_DWELL_TICKS } from '../../cargo/storageReach.js';
 import type { CraneHaulJob } from '../../economy/convoyRoom.js';
 import { dockIntakeGoods, type StructureRecord, type StructureRegistry } from '../../structures/StructureRegistry.js';
-import { craneArmAt, craneGripTarget, rigClipTip } from '../../structures/structureRigClip.js';
+import { craneArmAt, craneGripTarget, rigClipTip, rigSlotClip } from '../../structures/structureRigClip.js';
 
 /** One auto-deposit dwell (`CraneBays.depositDwell`). `phase` is set only on
  *  a freight dock's bay (structure-restyle 3b); absent = the plain hover dwell. */
@@ -31,6 +31,9 @@ interface DepositDwell {
   phase?: 'settle' | 'reach' | 'hold' | 'done';
   /** Tick the current crane clip (reach / hold) started. */
   clipTick?: number;
+  /** D6b: the serving arm's movement slot (`craneArmSlotOfClip`), fixed at
+   *  reach start; hold, retract and abort play on this slot only. */
+  slot?: number;
   /** Clamp hold length (`dockUnloadHoldTicks`), fixed at reach start. */
   holdTicks?: number;
   /** 3e: which way the cargo goes during the hold (`CRANE_CARGO_*`). */
@@ -108,7 +111,7 @@ export class CraneBays {
   private readonly sweepDepositDwell = (d: DepositDwell, pid: string): void => {
     if ((d.phase === 'reach' || d.phase === 'hold') && d.seenTick !== this.h.serverTick()) {
       const dock = this.h.structures().get(d.targetId);
-      if (dock) this.retractDockCrane(dock);
+      if (dock) this.retractDockCrane(dock, d.slot ?? 0);
       this.depositDwell.delete(pid);
       this.depositProgress.delete(d.shipId);
     }
@@ -210,11 +213,11 @@ export class CraneBays {
         if (tick - d.clipTick! < DOCK_CRANE_REACH_TICKS) { this.setDockProgress(d, tick); return; }
         d.phase = 'hold';
         d.clipTick = tick;
-        this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'hold'), dock.rigClip?.target, { holdTicks: d.holdTicks!, cargo: d.cargo ?? 0 });
+        this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'hold', d.slot ?? 0), rigSlotClip(dock, d.slot ?? 0)?.target, { holdTicks: d.holdTicks!, cargo: d.cargo ?? 0 });
       }
       if (tick - d.clipTick! < d.holdTicks!) { this.setDockProgress(d, tick); return; }
       if (job !== undefined) {
-        this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract'), dock.rigClip?.target);
+        this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract', d.slot ?? 0), rigSlotClip(dock, d.slot ?? 0)?.target);
         this.depositDwell.delete(c.playerId);
         this.depositProgress.delete(c.shipInstanceId);
         this.haulerCraneJobs.delete(c.playerId);
@@ -224,7 +227,7 @@ export class CraneBays {
       const moved = storage.deposit(c.shipInstanceId, c.playerId, dock, dockIntakeGoods(dock));
       const after = this.h.shipHold(c.shipInstanceId);
       const loaded = storage.loadOutlet(c.shipInstanceId, c.playerId, dock, c.capacity - (after ? holdWeight(after) : 0));
-      this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract'), dock.rigClip?.target);
+      this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract', d.slot ?? 0), rigSlotClip(dock, d.slot ?? 0)?.target);
       d.phase = 'done';
       this.depositProgress.delete(c.shipInstanceId);
       this.h.noteDeposited(c, dock, moved);
@@ -259,13 +262,17 @@ export class CraneBays {
     // Settling: progress 0. Waiting for the crane (another ship's cycle):
     // the readout says so (3e), not a stuck 0 % bar.
     if (tick - d.sinceTick < DOCK_SETTLE_TICKS) return;
-    if (this.dockCraneBusy(dock)) { this.depositProgress.set(c.shipInstanceId, DEPOSIT_WAITING); return; }
-    // S8b: a two-arm bay (the freight dock) serves with the arm nearer the ship.
+    // S8b: a two-arm bay serves with the arm nearer the ship. D6b: each arm
+    // has its own movement slot, so only THIS arm being out makes the ship
+    // wait (a Freight Terminal serves its six bays at once).
     const arm = craneArmAt(dock, c.x, c.y);
     if (arm === null) return;
+    const slot = craneArmSlotOfClip(dock.kind, arm.reachClip);
+    if (this.dockCraneBusy(dock, slot)) { this.depositProgress.set(c.shipInstanceId, DEPOSIT_WAITING); return; }
     // D3: the reach carries the cargo direction (no hold yet) for the bay word.
     if (!this.h.startStructureRigClip(dock.id, arm.reachClip, craneGripTarget(dock, c.x, c.y, c.angle, c.kind.id, arm), { holdTicks: 0, cargo })) return;
     d.phase = 'reach';
+    d.slot = slot;
     d.clipTick = tick;
     d.seenTick = tick;
     d.holdTicks = dockUnloadHoldTicks(Math.max(0, unloadW) + loadW, c.capacity);
@@ -281,11 +288,11 @@ export class CraneBays {
     this.depositProgress.set(d.shipId, craneCargoReadout(elapsed, d.holdTicks!, d.cargo ?? 0, DEPOSIT_FLOW_STEP));
   }
 
-  /** The hold / retract clip of the arm playing `dock`'s current clip (S8b:
-   *  a bay may have several arms; one clip channel, so one arm moves at a time).
+  /** The hold / retract clip of the arm playing `dock`'s slot `slot` clip
+   *  (S8b: a bay may have several arms; D6b: each arm on its own slot).
    *  Falls back to arm 0's ids. Alloc-free. */
-  private dockArmClip(dock: StructureRecord, which: 'hold' | 'retract'): string {
-    const p = dock.rigClip;
+  private dockArmClip(dock: StructureRecord, which: 'hold' | 'retract', slot: number): string {
+    const p = rigSlotClip(dock, slot);
     const arm = (p ? craneArmOfKindClip(dock.kind, p.clipId) : null) ?? craneBaysOf(dock.kind)[0]?.arms[0] ?? null;
     if (arm === null) return which === 'hold' ? 'arm-hold' : 'arm-retract';
     return which === 'hold' ? arm.holdClip : arm.retractClip;
@@ -297,23 +304,23 @@ export class CraneBays {
     return arm === null ? clipId === 'arm-retract' : arm.retractClip === clipId;
   }
 
-  /** The arm is out (reaching, holding, or still retracting). */
-  private dockCraneBusy(dock: StructureRecord): boolean {
-    const p = dock.rigClip;
-    if (p === undefined || p === null) return false;
+  /** The slot `slot` arm is out (reaching, holding, or still retracting). */
+  private dockCraneBusy(dock: StructureRecord, slot: number): boolean {
+    const p = rigSlotClip(dock, slot);
+    if (p === null) return false;
     return !this.isRetractClip(dock, p.clipId) || this.h.serverTick() - p.startTick < DOCK_CRANE_REACH_TICKS;
   }
 
   /** Abort: retract from where the arm is (mid-reach) or its target
    *  (holding); S8b: a reach plays its retract backwards (`craneAbortRetract`). */
-  private retractDockCrane(dock: StructureRecord): void {
-    const p = dock.rigClip;
-    if (p === undefined || p === null || this.isRetractClip(dock, p.clipId)) return;
+  private retractDockCrane(dock: StructureRecord, slot: number): void {
+    const p = rigSlotClip(dock, slot);
+    if (p === null || this.isRetractClip(dock, p.clipId)) return;
     const arm = craneArmOfKindClip(dock.kind, p.clipId);
     const now = this.h.serverTick();
     const r = arm === null ? null : craneAbortRetract(arm, p.clipId, p.startTick, p.target, now);
     if (r === null) {
-      this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract'), rigClipTip(dock, now) ?? p.target);
+      this.h.startStructureRigClip(dock.id, this.dockArmClip(dock, 'retract', slot), rigClipTip(dock, now, slot) ?? p.target);
       return;
     }
     this.h.startStructureRigClip(dock.id, r.clipId, r.target, undefined, r.startTick);
@@ -325,7 +332,7 @@ export class CraneBays {
     if (d === undefined) return;
     if (d.phase === 'reach' || d.phase === 'hold') {
       const dock = this.h.structures().get(d.targetId);
-      if (dock) this.retractDockCrane(dock);
+      if (dock) this.retractDockCrane(dock, d.slot ?? 0);
     }
     this.depositDwell.delete(playerId);
     this.depositProgress.delete(d.shipId);
