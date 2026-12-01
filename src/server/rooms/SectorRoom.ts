@@ -1873,7 +1873,7 @@ export class SectorRoom extends Room<SectorState> {
       ownerlessShips: this.ownerlessShips,
       lingerMs: (pid) => this.playerToLingerMs.get(pid),
       clearLingerMs: (pid) => { this.playerToLingerMs.delete(pid); },
-      forgetLocks: (pid) => { this.locks.forget(pid); this.npcLocks.forget(pid); this.spectateParkedHull.delete(pid); },
+      forgetLocks: (pid) => { this.locks.forget(pid); this.npcLocks.forget(pid); this.spectateParkedHull.delete(pid); this.snapshotBroadcaster.spectatorViews.forget(pid); },
       boostingPlayers: this.boostingPlayers,
       thrustingPlayers: this.thrustingPlayers,
       snapshotBroadcaster: this.snapshotBroadcaster,
@@ -1973,7 +1973,7 @@ export class SectorRoom extends Room<SectorState> {
       snapshotBroadcaster: this.snapshotBroadcaster,
       logger,
       viewerRadius: (playerId) => getShipKind(this.getActiveShip(playerId)?.kind).radius,
-      interestPointOf: (playerId) => this.warpTravel.interestPoint(playerId),
+      interestPointOf: (playerId, spectating) => this.warpTravel.interestPoint(playerId) ?? this.snapshotBroadcaster.spectatorViews.pointOf(playerId, spectating),
     });
 
     // GEP B4 — the single orchestration entry point for per-tick entity sync.
@@ -2561,7 +2561,7 @@ export class SectorRoom extends Room<SectorState> {
       handleRespawn: (client) => this.handleRespawn(client),
       handleClientReady: (client) => this.joinHandler.clientReady(client),
       reclaimLingeringHull: (client, pid, shipId) => this.pilotSwap.reclaimLingeringHull(client, pid, shipId),
-      enterSpectate: (pid) => this.fleetHooks.enterSpectate(pid),
+      enterSpectate: (pid) => this.fleetHooks.enterSpectate(pid), isSpectating: (pid) => !this.playerToSlot.has(pid), spectatorViews: this.snapshotBroadcaster.spectatorViews,
       fleetStatusSoon: this.fleetHooks.fleetStatusSoon,
       serverTick: () => this.serverTick, noteInputMargin: (pid, m) => this.snapshotBroadcaster.inputMargins.set(pid, m),
       playerToActiveShipInstance: this.playerToActiveShipInstance,
