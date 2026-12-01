@@ -4,8 +4,9 @@
  * sleeping sectors can be measured. Copy i (2..N) of `sol-prime` is
  * `sol-prime-x2`; each copy is its own island (neighbours point into the same
  * copy) shifted along the map. Unset, or any value not shaped `xN`, leaves the
- * galaxy as baked. The client never reads the env, so it always shows the baked
- * galaxy: this is for perf runs, not play.
+ * galaxy as baked. The client never reads the env; a Vite dev server started
+ * with `xN` bakes it in (`__EQX_GALAXY_COPIES__`) so a perf run's map matches
+ * its server. This is for perf runs, not play.
  *
  * Pure: no I/O. The env is read once here, guarded so the browser build (no
  * `process`) sees one copy.
@@ -24,9 +25,16 @@ export function galaxyCopiesFrom(value: string | undefined): number {
   return Math.max(1, Math.min(MAX_GALAXY_COPIES, Number(m[1])));
 }
 
-/** Copies asked for by this process's env (1 in a browser). */
+/** Build-time copy of the dev server's `EQX_GALAXY_SECTORS`, set by
+ *  vite.config's `define` ONLY when it is `xN` (a perf run), so that run's
+ *  browser draws the same N-copy galaxy as its server. Absent everywhere else. */
+declare const __EQX_GALAXY_COPIES__: string | undefined;
+
+/** Copies asked for by this process's env (in a browser: the perf build
+ *  constant above, else 1). */
 export function envGalaxyCopies(): number {
-  return galaxyCopiesFrom(typeof process === 'undefined' ? undefined : process.env['EQX_GALAXY_SECTORS']);
+  if (typeof process !== 'undefined') return galaxyCopiesFrom(process.env['EQX_GALAXY_SECTORS']);
+  return galaxyCopiesFrom(typeof __EQX_GALAXY_COPIES__ === 'undefined' ? undefined : __EQX_GALAXY_COPIES__);
 }
 
 /** Copy `i`'s key for a baked key (copy 1 is the baked sector itself). */
