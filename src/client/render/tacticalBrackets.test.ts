@@ -11,6 +11,7 @@ import { gunGroupModel } from '../../core/combat/gunGroupModel.js';
 import { shipHitBound } from '../../core/combat/shipHitShape.js';
 import type { SwarmRenderState } from '../../core/contracts/render/SwarmRenderState.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
+import { isOrdnanceOnlyWeapon } from '../../core/combat/pointDefence.js';
 import { TacticalOverlayGeom, type TacticalSink, type TacticalStroke } from './tacticalOverlay.js';
 import { groupSectors, insideSector, type Sector } from './tacticalStencil.js';
 import { drawTacticalBrackets, TacticalBracketScratch, TACTICAL_BRACKET_LOOK } from './tacticalBrackets.js';
@@ -39,7 +40,9 @@ geom.set(model);
 const SCALE = 0.02;
 const fighter = getShipKind('fighter');
 const bound = shipHitBound('fighter');
-const sectorsByGroup: Sector[][] = model.groups.map((g) => groupSectors(g.mounts, null));
+/** Point defence can't hit a ship, so its arcs are no reach for a bracket. */
+const shipGuns = (g: (typeof model.groups)[number]) => g.mounts.filter((m) => !isOrdnanceOnlyWeapon(m.mount.weaponId));
+const sectorsByGroup: Sector[][] = model.groups.map((g) => groupSectors(shipGuns(g), null));
 const margin = bound + 60;
 /** Groups whose stencil surely contains (x, y) (shrunk by the target's bound + margin). */
 const surelyIn = (x: number, y: number): number[] =>
@@ -119,12 +122,22 @@ describe('tactical in-range brackets (battleship)', () => {
   });
 
   it('a hostile within reach but in a blind spot gets none', () => {
-    const maxReach = Math.max(...model.groups.map((g) => g.reach));
+    const maxReach = Math.max(...model.groups.map((g) => Math.max(0, ...shipGuns(g).map((m) => m.reach))));
     const p = scan((x, y) => Math.hypot(x, y) < maxReach - 2_000 && surelyOut(x, y));
     expect(p).not.toBeNull();
     const { g, s } = draw(new Map([[7, hostile(p!.x, p!.y)]]));
     expect(s.count).toBe(0);
     expect(g.strokes).toHaveLength(0);
+  });
+
+  it('a hostile only point defence can reach gets none (PD shoots missiles, not ships)', () => {
+    const pd = model.groups.flatMap((g) => g.mounts).filter((m) => isOrdnanceOnlyWeapon(m.mount.weaponId));
+    expect(pd.length, 'the battleship has PD tubs').toBeGreaterThan(0);
+    const pdSectors = groupSectors(pd, null);
+    const p = scan((x, y) => surelyOut(x, y) && pdSectors.some((s) => s.r > margin && insideSector({ ...s, r: s.r - margin }, x, y, 2)));
+    expect(p).not.toBeNull();
+    const { s } = draw(new Map([[7, hostile(p!.x, p!.y)]]));
+    expect(s.count).toBe(0);
   });
 
   it('a locked (or locking) target keeps its lock ring: no brackets', () => {
