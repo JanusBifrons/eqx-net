@@ -25,7 +25,9 @@ import { detectionRange } from '../../shared-types/sensors/sensorRanges.js';
 import {
   contactState,
   edgeDistance,
+  needsRoll,
   spotChance,
+  spotOutcome,
   withinEye,
   SENSOR_GONE,
   SENSOR_SEEN,
@@ -234,8 +236,9 @@ export class SensorPicture {
 
   // ── the spotting pass ─────────────────────────────────────────────────
 
-  /** Does side `s` spot entity `i` this beat? Certain inside an eye; else one
-   *  die per (side, target) if any radar of the side reaches it. */
+  /** Does side `s` spot entity `i` this beat? Certain inside an eye; held
+   *  without a roll if the side saw it last beat and a radar still reaches it;
+   *  else one die per (side, target) to acquire it (`spotOutcome`). */
   private spots(s: number, i: number): boolean {
     const tx = this.eX[i]!, ty = this.eY[i]!, tr = this.eR[i]!, sig = this.eSig[i]!;
     const st = this.stats;
@@ -261,10 +264,17 @@ export class SensorPicture {
         if (!radarHit && d <= detectionRange(this.eRadar[e]!, sig)) radarHit = true;
       }
     }
-    if (!radarHit) return false;
-    st.rolls++;
-    const seed = fnvMixU32(fnvMixU32(fnvMixU32(DICE_SALT, this.beatIndex), this.sideHash[s]!), this.slotHash[this.eSlot[i]!]!);
-    return this.rng.reseed(seed).u32() / 4294967296 < spotChance(sig);
+    // Seen on the previous beat: the existing seenBeat column (no new map;
+    // 0 = never, and beats count from 1).
+    const prev = this.beatIndex - 1;
+    const held = prev > 0 && this.seenBeat[s * this.slotCap + this.eSlot[i]!] === prev;
+    let roll = 1;
+    if (needsRoll(false, radarHit, held)) {
+      st.rolls++;
+      const seed = fnvMixU32(fnvMixU32(fnvMixU32(DICE_SALT, this.beatIndex), this.sideHash[s]!), this.slotHash[this.eSlot[i]!]!);
+      roll = this.rng.reseed(seed).u32() / 4294967296;
+    }
+    return spotOutcome(false, radarHit, held, roll, spotChance(sig));
   }
 
   /** Allies share one picture: what either spotted this beat, both did. */
