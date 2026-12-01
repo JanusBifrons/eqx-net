@@ -90,7 +90,7 @@ export type WorkerCmd =
    *  `startTick` in game ticks, target in the structure's frame; optional
    *  `from` / `rate` scrub the clip, `PlayingClip`). */
   | { type: 'RIG_ATTACH'; id: string; rigId: string }
-  | { type: 'RIG_CLIP';   id: string; clipId: string | null; startTick: number; targetX?: number; targetY?: number; from?: number; rate?: number }
+  | { type: 'RIG_CLIP';   id: string; clipId: string | null; startTick: number; targetX?: number; targetY?: number; from?: number; rate?: number; slot?: number }
   /** Several commands in ONE message, handled in order with no physics step
    *  between them (`beginBatch` / `endBatch`): one wreck's piece spawns and
    *  kicks, so every piece starts on the same step. */
