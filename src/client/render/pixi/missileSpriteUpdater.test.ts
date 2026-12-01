@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Container, Graphics } from 'pixi.js';
 
 vi.mock('./spriteBuilders.js', () => ({
-  buildMissileGfx: (): unknown => ({ x: 0, y: 0, rotation: 0, alpha: 1, destroy: (): void => {} }),
+  buildMissileGfx: (): unknown => ({ label: 'missile', x: 0, y: 0, rotation: 0, alpha: 1, destroy: (): void => {} }),
   buildMissileExplosionGfx: (): unknown => ({ x: 0, y: 0, alpha: 1, scale: { x: 1, set: (): void => {} }, destroy: (): void => {} }),
 }));
 

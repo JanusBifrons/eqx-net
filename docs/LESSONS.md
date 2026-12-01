@@ -3540,3 +3540,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** after a fleet ship's target capital died, the readout said "HOLD FIRE · Wreck", the Target line pointed at an unrelated wreck piece, and no "target gone" cross appeared; the server Target and lock were still `swarm-7`, now a battlecruiser wreck piece.
 - **Cause:** `SwarmEntityRegistry` reused freed wire ids LIFO, and a capital's wreck pieces register on the tick it dies, so the first piece took the dead ship's id. Everything holding a swarm target by `swarm-<entityId>` (fleet Targets, locks, AI pilots, the client mirror) silently followed.
 - **Rule:** a freed swarm entityId is never handed out again at once: fresh ids first, then the longest-freed. Never key anything lasting on a recycled id without a death check. Lock: `SwarmEntityRegistry.idReuse.test.ts`.
+
+## 2026-12-01 — A missile wing shot down its own missiles
+- **Symptom:** a player's 8 AI-flown missile frigates lost every missile ~3 km out to their OWN point defence, with no enemy missiles in the air.
+- **Cause:** a player missile's launch rule was `id !== ownerId`; a fleet hull fires under its shipInstanceId, so its wingmates (and the owner's piloted hull, a playerId) read the missile as hostile, and point defence asks that rule (`CapitalTargetList.hostileTo`).
+- **Rule:** a player's side is every hull they own: compare owning players (`fleet.ownerOfAttached(id) ?? id`, as `lockOwner` does), never one id.

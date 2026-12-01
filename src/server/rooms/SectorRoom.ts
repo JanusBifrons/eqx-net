@@ -3340,7 +3340,7 @@ export class SectorRoom extends Room<SectorState> {
     relationCtx: this.relationCtx, hostileActs: this.hostileActs, isTurretTargetable: this._isTurretTargetable,
     structureRegistry: this.structureRegistry, npcHostileTo: (e, p) => this.npcHostileTo(e, p),
     writeSwarmRangeShape: (v, rec) => this.writeSwarmRangeShape(v, rec), npcSideParty: NPC_SIDE_PARTY,
-    policyOf: ROOM_POLICY, gridBounds: DRONE_MAX_BOUNDS,
+    policyOf: ROOM_POLICY, gridBounds: DRONE_MAX_BOUNDS, hullOwnerOf: (id) => this.fleet.ownerOfAttached(id),
   });
   /** Mine Layers — spot check and blast (`features/mineHooks.ts`). */
   private readonly mineHooks = new MineHooks({

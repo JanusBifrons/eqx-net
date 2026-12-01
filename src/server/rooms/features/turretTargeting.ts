@@ -44,6 +44,8 @@ export interface TurretTargetingHost {
   policyOf(faction: string): FactionPolicy;
   /** Extent of the target grids (the sector's playable width). */
   gridBounds: number;
+  /** The owning player of an AI-flown owned hull (a fleet hull's shipInstanceId), else null. */
+  hullOwnerOf(id: string): string | null;
 }
 
 /** An ownerless base's missile homes on nothing (capture 4E). */
@@ -348,7 +350,8 @@ export class TurretTargeting {
 
   /** Hostility predicate the missile lock-on uses.
    *
-   *  Player-fired missiles target any non-owner entity. Asteroid
+   *  Player-fired missiles target anything not on the owner's side (any hull
+ *  the owning player pilots or owns). Asteroid
    *  exclusion is handled at the candidate-build site in
    *  `MissileSimulation.lockOnTarget` (filtered by `rec.kind === 0`)
    *  rather than here, because galaxy asteroids spawn with bare
@@ -394,7 +397,11 @@ export class TurretTargeting {
     const isAiShooter = (ownerRec != null && ownerRec.kind === 1)
       || ownerId.startsWith('swarm-') || isDirectorBotId(ownerId);
     if (!isAiShooter) {
-      return (id) => id !== ownerId;
+      // A player's side is every hull they own, piloted (playerId) or AI-flown
+      // (shipInstanceId): never home on it, and point defence (which asks this
+      // rule, `CapitalTargetList.hostileTo`) never shoots the side's own missiles.
+      const side = this.h.hullOwnerOf(ownerId) ?? ownerId;
+      return (id) => id !== ownerId && (this.h.hullOwnerOf(id) ?? id) !== side;
     }
     const ownerAllegiance = allegianceOfKind(ownerRec?.shipKind);
     return (id) => {
