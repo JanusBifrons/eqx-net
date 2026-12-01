@@ -121,6 +121,11 @@ export interface StructureRecord {
    *  ⇒ the rig rests. Not on the wire yet: slice 2e adds it to the
    *  `structureStateWire.ts` row (late join, invariant #16). */
   rigClip?: PlayingClip | null;
+  /** Freight dock D5: extra movement slots, one per extra crane arm
+   *  (`rigArms[k]` = slot k + 1, `craneArmSlotOfClip`); same rules as
+   *  `rigClip` (set only by `startStructureRigClip`). Absent on kinds with
+   *  one arm or none. */
+  rigArms?: (PlayingClip | null)[];
   /** Gates: who the gate opens for (GATE_ACCESS_IDS index; absent ⇒ default). */
   gateAccess?: number;
   /** Gates: a hydrated save's door position, consumed by the GateController

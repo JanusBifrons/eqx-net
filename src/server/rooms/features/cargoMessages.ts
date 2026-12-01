@@ -25,6 +25,7 @@ import type { HolderType } from '../../cargo/HoldStore.js';
 import { GOOD_DEFS, GOOD_IDS, type Hold } from '../../../shared-types/goods.js';
 import type { GoodId } from '../../../shared-types/goods.js';
 import { cargoOpensFor, isNpcOwner, relationOf, type RelationContext } from '../../../shared-types/relations.js';
+import { isFreightDockKind } from '../../../shared-types/structureKinds.js';
 import {
   BreakInCancelSchema, BreakInSchema, MAX_FREIGHT_ORDERS, SetFreightOrdersSchema, type CargoState,
 } from '../../../shared-types/messages/cargoMessages.js';
@@ -163,7 +164,7 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
     if (!owner) return;
     const swarmRec = h.swarmRegistry.getByEntityId(p.data.entityId);
     const rec = swarmRec ? h.structureRegistry.get(swarmRec.id) : undefined;
-    if (!rec || rec.owner !== owner || rec.kind !== 'freight_dock' || !rec.isConstructed) return;
+    if (!rec || rec.owner !== owner || !isFreightDockKind(rec.kind) || !rec.isConstructed) return;
     const byGood = new Map<GoodId, { good: GoodId; mode: 'import' | 'export'; level: number }>();
     for (const o of p.data.orders) byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level });
     rec.freightOrders = [...byGood.values()].slice(0, MAX_FREIGHT_ORDERS);
@@ -203,7 +204,7 @@ function cargoAccess(h: CargoMessageHost, playerId: string, entityId: number):
   // C2 — a successful break-in opens it for a short window.
   if (!cargoOpensFor(relation, false) && !h.breakIns.hasGrant(playerId, rec.id)) {
     // T4 — an NPC Freight Dock trades with anyone who isn't hostile.
-    if (isNpcOwner(rec.owner) && rec.kind === 'freight_dock' && relation !== 'hostile' && getTradeSink() !== null) {
+    if (isNpcOwner(rec.owner) && isFreightDockKind(rec.kind) && relation !== 'hostile' && getTradeSink() !== null) {
       market = true;
     } else {
       return { ok: false, locked: rec, message: relation === 'hostile' ? 'Locked. They will not trade with you.' : 'Locked. That cargo is not yours.' };

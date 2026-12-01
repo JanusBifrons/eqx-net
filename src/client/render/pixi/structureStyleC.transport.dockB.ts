@@ -7,9 +7,10 @@
  *  - under the island (`dockUnder`): a dark plinth deck (the bbox of the
  *    island and the tubs) and the storage tubs: octagon tanks with a
  *    gauge-ring track (a tub is a concentric pair: tank box + ring box);
- *  - over it (`dockOver`): the two crane bases, raised slew-seat blocks on
- *    the crane pivots (`structureBCranes`), hazard flanks, a bolt ring,
- *    corner lamps and an owner livery band.
+ *  - over it (`dockOver`): a crane base on each crane pivot
+ *    (`structureBCranes`; freight dock D1: one, on the island's centre), a
+ *    raised slew-seat block with hazard flanks, a bolt ring, corner lamps
+ *    and an owner livery band.
  * The moving crane arms are the rig's; the keep-clear apron and its approach
  * lights are floor paint (`structureDeckZones.ts`), under parked hulls.
  */
@@ -34,6 +35,9 @@ export interface BCraneBase { x: number; y: number; hw: number; hh: number }
 export interface DockParts { tubs: BTub[]; craneBases: BCraneBase[]; other: PartBox[] }
 
 const EPS = 1;
+/** Half size of a crane base on a pivot with no part box of its own (the
+ *  centre arm stands on the island): the old side bases' size. */
+export const CRANE_SEAT_HALF = 48;
 
 /** Sort the part boxes (`boxes[0]` = the core) into tubs, crane bases and
  *  anything else. Build time only. */
@@ -45,6 +49,11 @@ export function dockPartsOf(kindId: string, boxes: readonly PartBox[]): DockPart
   for (const q of cen) {
     if (pivots.some(([px, py]) => Math.abs(px - q.x) < EPS && Math.abs(py - q.y) < EPS)) craneBases.push({ x: q.x, y: q.y, hw: q.hw, hh: q.hh });
     else rest.push(q);
+  }
+  // A pivot with no base box of its own (the centre arm on the island) gets a
+  // seat of the standard size.
+  for (const [px, py] of pivots) {
+    if (!craneBases.some((b) => Math.abs(b.x - px) < EPS && Math.abs(b.y - py) < EPS)) craneBases.push({ x: px, y: py, hw: CRANE_SEAT_HALF, hh: CRANE_SEAT_HALF });
   }
   const tubs: BTub[] = [];
   const used = new Set<number>();

@@ -78,9 +78,10 @@ export interface RemoveForceFieldCmd { type: 'REMOVE_FORCE_FIELD'; id: string }
 /** Structure-restyle 2d: give a structure body its rig's solid parts
  *  (`PhysicsWorld.attachRig`, rig from `rigById`), and start / clear the clip
  *  playing on it (`setRigClip`; game ticks, target in the host frame;
- *  optional `from` / `rate` scrub the clip, `PlayingClip`). */
+ *  optional `from` / `rate` scrub the clip, `PlayingClip`; `slot` = the
+ *  movement slot, freight dock D5: absent/0 the main clip, 1+ an extra arm). */
 export interface RigAttachCmd { type: 'RIG_ATTACH'; id: string; rigId: string }
-export interface RigClipCmd   { type: 'RIG_CLIP';   id: string; clipId: string | null; startTick: number; targetX?: number; targetY?: number; from?: number; rate?: number }
+export interface RigClipCmd   { type: 'RIG_CLIP';   id: string; clipId: string | null; startTick: number; targetX?: number; targetY?: number; from?: number; rate?: number; slot?: number }
 export interface BatchCmd { type: 'BATCH'; cmds: WorkerCommand[] } // in order, no step between (one wreck's pieces)
 export type WorkerCommand = SpawnCmd | DespawnCmd | InputCmd | SpawnObstacleCmd | AiIntentCmd | AiInputsCmd | ClockRateCmd | SetPositionCmd | WarpRetargetCmd | RekeyShipCmd | SetHullExposedCmd | SetStatMulCmd | SetCollisionGroupsCmd | MissileImpulseCmd | WreckKickCmd | UnfixBodyCmd | WreckImpulseCmd | WreckRigidImpulseCmd | SpawnWallCmd | SetWallActiveCmd | RemoveWallCmd | SetForceFieldCmd | RemoveForceFieldCmd | RigAttachCmd | RigClipCmd | BotWarpCmd | SetTimeScaleCmd | SetPausedCmd | BatchCmd;
 

@@ -25,6 +25,14 @@ export function syncRigClips(
     // and a rig attached after the row arrived (streamed in) picks it up.
     if (c === undefined) world.setRigClip(key, null);
     else world.setRigClip(key, c.clipId, c.startTick, c.targetX, c.targetY, c.from, c.rate);
+    // Freight dock D5: each extra arm's clip on its own movement slot.
+    const arms = st.rigArms;
+    if (arms === undefined) continue;
+    for (let k = 0; k < arms.length; k++) {
+      const a = arms[k];
+      if (a === undefined) world.setRigClip(key, null, 0, undefined, undefined, undefined, undefined, k + 1);
+      else world.setRigClip(key, a.clipId, a.startTick, a.targetX, a.targetY, a.from, a.rate, k + 1);
+    }
   }
 }
 

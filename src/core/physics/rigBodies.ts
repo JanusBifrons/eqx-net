@@ -1,8 +1,50 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { RIG_PART_COLLISION_GROUPS, withoutRigParts } from './collisionGroups.js';
 import type { Rig } from '../articulation/rig.js';
-import { clipFinished, createRigPose, evaluateRig, type RigPose } from '../articulation/evaluate.js';
+import { clipFinished, createRigPose, type RigPose } from '../articulation/evaluate.js';
 import { twoBoneIkSolve } from '../articulation/ikAdapter.js';
+import { createRigSlot, evaluateRigSlots, type RigSlot } from '../articulation/rigSlots.js';
+
+/** A clip record, owned and reused (`setRigClip` copies into it). */
+interface ClipRec {
+  clipId: string; startTick: number; target: { x: number; y: number } | undefined;
+  /** Scrub (`PlayingClip.from` / `.rate`); undefined = a plain clip. */
+  from: number | undefined; rate: number | undefined;
+}
+
+/** Freight dock D5: an extra movement slot (slot 1+, one per extra crane
+ *  arm): its record and target scratch, and its `RigSlot` (playing = rec
+ *  while a clip plays, else null). */
+interface ExtraSlot {
+  readonly rec: ClipRec;
+  readonly targetScratch: { x: number; y: number };
+  readonly slot: RigSlot;
+}
+
+/** Copy a clip into `rec` (target into `scratch`). False when `rec`
+ *  already holds exactly that record (`hasClip` = it holds one). */
+function copyClip(
+  rec: ClipRec, scratch: { x: number; y: number }, hasClip: boolean, clipId: string | null, startTick: number,
+  targetX: number | undefined, targetY: number | undefined, from: number | undefined, rate: number | undefined,
+): boolean {
+  if (clipId === null ? !hasClip : hasClip && rec.clipId === clipId && rec.startTick === startTick
+    && rec.from === from && rec.rate === rate
+    && (targetX !== undefined && targetY !== undefined
+      ? rec.target !== undefined && rec.target.x === targetX && rec.target.y === targetY
+      : rec.target === undefined)) return false;
+  rec.clipId = clipId ?? '';
+  rec.startTick = startTick;
+  rec.from = clipId !== null ? from : undefined;
+  rec.rate = clipId !== null ? rate : undefined;
+  if (targetX !== undefined && targetY !== undefined) {
+    scratch.x = targetX;
+    scratch.y = targetY;
+    rec.target = scratch;
+  } else {
+    rec.target = undefined;
+  }
+  return true;
+}
 
 /** One rigged host's solid parts (`PhysicsWorld.attachRig`). */
 interface RigBodies {
@@ -10,14 +52,13 @@ interface RigBodies {
   readonly pose: RigPose;
   /** Kinematic body per part (rig order), or null (no collider). */
   readonly parts: (RAPIER.RigidBody | null)[];
-  /** The clip record, owned and reused (`setRigClip` copies into it). */
-  readonly playing: {
-    clipId: string; startTick: number; target: { x: number; y: number } | undefined;
-    /** Scrub (`PlayingClip.from` / `.rate`); undefined = a plain clip. */
-    from: number | undefined; rate: number | undefined;
-  };
+  /** The main slot's clip record (`setRigClip` copies into it). */
+  readonly playing: ClipRec;
   readonly targetScratch: { x: number; y: number };
   hasClip: boolean;
+  /** Extra movement slots (slot 1+), grown on first use. */
+  readonly extra: ExtraSlot[];
+  readonly extraSlots: RigSlot[];
   /** Host world pose, cached (structures are static; `setShipState` updates it). */
   hostX: number;
   hostY: number;
@@ -102,7 +143,7 @@ export class RigBodySet {
     const rec: RigBodies = {
       rig, pose: createRigPose(rig), parts,
       playing: { clipId: '', startTick: 0, target: undefined, from: undefined, rate: undefined },
-      targetScratch: { x: 0, y: 0 }, hasClip: false,
+      targetScratch: { x: 0, y: 0 }, hasClip: false, extra: [], extraSlots: [],
       hostX: t.x, hostY: t.y, hostAngle: hb.rotation(),
       dirty: true, idle: false,
     };
@@ -118,29 +159,31 @@ export class RigBodySet {
    *  (game ticks; target in the host frame; `from` / `rate` scrub the clip,
    *  `clipTime`; both absent = a plain clip). Copied: no reference is kept.
    *  No-op for a host without a rig, and for the record already playing (the
-   *  client re-applies its room-state record every snapshot). */
+   *  client re-applies its room-state record every snapshot).
+   *  Freight dock D5: `slot` 0 is the main clip; slot 1+ is an extra crane
+   *  arm's own clip (`evaluateRigSlots`), grown on first use. */
   setRigClip(
     hostId: string, clipId: string | null, startTick = 0, targetX?: number, targetY?: number,
-    from?: number, rate?: number,
+    from?: number, rate?: number, slot = 0,
   ): void {
     const r = this.rigs.get(hostId);
     if (!r) return;
-    if (clipId === null ? !r.hasClip : r.hasClip && r.playing.clipId === clipId && r.playing.startTick === startTick
-      && r.playing.from === from && r.playing.rate === rate
-      && (targetX !== undefined && targetY !== undefined
-        ? r.playing.target !== undefined && r.playing.target.x === targetX && r.playing.target.y === targetY
-        : r.playing.target === undefined)) return;
-    r.hasClip = clipId !== null;
-    r.playing.clipId = clipId ?? '';
-    r.playing.startTick = startTick;
-    r.playing.from = clipId !== null ? from : undefined;
-    r.playing.rate = clipId !== null ? rate : undefined;
-    if (targetX !== undefined && targetY !== undefined) {
-      r.targetScratch.x = targetX;
-      r.targetScratch.y = targetY;
-      r.playing.target = r.targetScratch;
+    if (slot > 0) {
+      if (clipId === null && slot > r.extra.length) return;
+      while (r.extra.length < slot) {
+        const s: ExtraSlot = {
+          rec: { clipId: '', startTick: 0, target: undefined, from: undefined, rate: undefined },
+          targetScratch: { x: 0, y: 0 }, slot: createRigSlot(r.rig),
+        };
+        r.extra.push(s);
+        r.extraSlots.push(s.slot);
+      }
+      const e = r.extra[slot - 1]!;
+      if (!copyClip(e.rec, e.targetScratch, e.slot.playing !== null, clipId, startTick, targetX, targetY, from, rate)) return;
+      e.slot.playing = clipId !== null ? e.rec : null;
     } else {
-      r.playing.target = undefined;
+      if (!copyClip(r.playing, r.targetScratch, r.hasClip, clipId, startTick, targetX, targetY, from, rate)) return;
+      r.hasClip = clipId !== null;
     }
     r.dirty = true;
     r.idle = false;
@@ -178,7 +221,7 @@ export class RigBodySet {
    *  outright (attach), otherwise it is the next kinematic target. */
   private poseRig(r: RigBodies, nowTick: number, teleport: boolean): void {
     const playing = r.hasClip ? r.playing : null;
-    evaluateRig(r.rig, playing, nowTick, r.pose, twoBoneIkSolve);
+    evaluateRigSlots(r.rig, playing, r.extraSlots, r.extraSlots.length, nowTick, r.pose, twoBoneIkSolve);
     const pose = r.pose;
     const c = Math.cos(r.hostAngle), s = Math.sin(r.hostAngle);
     const tr = this._rigTranslationScratch;
@@ -201,7 +244,12 @@ export class RigBodySet {
     r.dirty = false;
     // Idle once nothing will move until a new clip or a host move: no clip,
     // or the clip has reached its last key (it holds).
-    r.idle = playing === null || clipFinished(r.rig, playing, nowTick);
+    let idle = playing === null || clipFinished(r.rig, playing, nowTick);
+    for (let k = 0; idle && k < r.extraSlots.length; k++) {
+      const p = r.extraSlots[k]!.playing;
+      if (p !== null && !clipFinished(r.rig, p, nowTick)) idle = false;
+    }
+    r.idle = idle;
   }
 
   /** Host moved (`setShipState` on a rigged body): re-pose its parts on the

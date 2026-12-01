@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { Texture, type Sprite } from 'pixi.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
-import { FxBeams, FxProjectiles, fxProjectileStyle, FX_GLOW_OVER_CORE } from './FxWeapons.js';
+import { FxBeams, FxProjectiles, fxProjectileStyle, FX_BOLT_TINT, FX_GLOW_OVER_CORE } from './FxWeapons.js';
 import { HEAVY_BEAM_MIN_SCREEN_PX, HEAVY_BEAM_STYLE } from '../../beamStyles.js';
 import * as turretFx from './turretFx.js';
 
@@ -55,6 +55,33 @@ describe('fxProjectileStyle', () => {
     const kids = p.container.children as Array<{ visible: boolean; scale: { x: number } }>;
     // Each view adds head, core and 3 trail sprites, in that order.
     expect(kids[5]!.scale.x).toBeCloseTo(kids[0]!.scale.x * 2, 5);
+  });
+});
+
+describe('red laser bolts (owner 2026-12-01)', () => {
+  it('the fighter laser and the capital AA bolt both fly as bolts', () => {
+    expect(fxProjectileStyle('laser', false)).toBe('bolt');
+    expect(fxProjectileStyle('aa_bolt', false)).toBe('bolt');
+    expect(fxProjectileStyle('railgun', false)).toBe('slug');
+  });
+  it('a bolt is drawn hot red round a white core, unlike shell orange and tracer yellow', () => {
+    const [r, g, b] = rgb(FX_BOLT_TINT);
+    expect(r).toBeGreaterThanOrEqual(240);
+    expect(g, 'green well under red').toBeLessThanOrEqual(0.35 * r);
+    expect(b, 'blue well under red').toBeLessThanOrEqual(0.45 * r);
+    const p = new FxProjectiles(fakeArt());
+    p.beginFrame();
+    p.draw('aa', 'bolt', 0, 0, 3030, 0, 1);
+    p.draw('sh', 'shell', 0, 0, 100, 0, 1, 3);
+    p.draw('tr', 'tracer', 0, 0, 100, 0, 1);
+    p.endFrame();
+    const kids = p.container.children as Sprite[];
+    // Each view adds head, core and 3 trail sprites, in that order.
+    expect(kids[0]!.tint).toBe(FX_BOLT_TINT);
+    expect(kids[1]!.tint, 'white core').toBe(0xffffff);
+    expect(kids[2]!.tint).toBe(FX_BOLT_TINT);
+    expect(kids[5]!.tint).not.toBe(FX_BOLT_TINT);
+    expect(kids[10]!.tint).not.toBe(FX_BOLT_TINT);
   });
 });
 

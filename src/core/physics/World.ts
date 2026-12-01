@@ -224,8 +224,8 @@ export class PhysicsWorld {
   }
 
   setRigClip(
-    hostId: string, clipId: string | null, startTick = 0, targetX?: number, targetY?: number, from?: number, rate?: number,
-  ): void { this.rigs.setRigClip(hostId, clipId, startTick, targetX, targetY, from, rate); }
+    hostId: string, clipId: string | null, startTick = 0, targetX?: number, targetY?: number, from?: number, rate?: number, slot = 0,
+  ): void { this.rigs.setRigClip(hostId, clipId, startTick, targetX, targetY, from, rate, slot); }
 
   stepRigs(nowTick: number): void { this.rigs.stepRigs(nowTick); }
 
