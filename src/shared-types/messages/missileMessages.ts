@@ -27,7 +27,7 @@ import { z } from 'zod';
 /** Catalogue ids of every missile-mode weapon. Kept here so shared-types stays
  *  a leaf zone; parity with the catalogue's `mode: 'missile'` records is
  *  asserted in `src/core/combat/WeaponCatalogue.test.ts`. */
-export const MISSILE_WEAPON_IDS = ['heat-seeker'] as const;
+export const MISSILE_WEAPON_IDS = ['heat-seeker', 'cruise-missile'] as const;
 export type MissileWeaponId = (typeof MISSILE_WEAPON_IDS)[number];
 export const MissileWeaponIdSchema = z.enum(MISSILE_WEAPON_IDS);
 
