@@ -11,8 +11,17 @@
  * Not per frame — runs on resize / open / mode change only.
  */
 
+import { NAME_MIN_PX } from './galaxyMapLod.js';
+
 /** Hexes across the short side the map opens at (current sector centred). */
-export const OPEN_HEXES_ACROSS = 6;
+export const OPEN_HEXES_ACROSS = 5;
+/**
+ * The opening view is never closer than this to the names threshold: hexes
+ * open at least `NAME_MIN_PX × OPEN_NAME_HEADROOM` px wide, so a short phone
+ * (or a taller status bar) still opens with names (6 across a 360 px side
+ * sat exactly on the threshold and showed none).
+ */
+export const OPEN_NAME_HEADROOM = 1.2;
 /** Zoom-in limit: about this many hexes across the short side. */
 export const MAX_ZOOM_HEXES_ACROSS = 3;
 
@@ -71,6 +80,35 @@ export function initialView(
   screenW: number, screenH: number, hexR: number,
 ): MapView {
   if (current === null) return { scale: fit, cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2 };
-  const scale = clampZoom(scaleForHexesAcross(OPEN_HEXES_ACROSS, screenW, screenH, hexR), lim);
+  const named = (NAME_MIN_PX * OPEN_NAME_HEADROOM) / (SQRT3 * hexR);
+  const scale = clampZoom(Math.max(scaleForHexesAcross(OPEN_HEXES_ACROSS, screenW, screenH, hexR), named), lim);
   return { scale, cx: current.x, cy: current.y };
+}
+
+/**
+ * Allowed view centre on one axis. The map always covers the screen centre;
+ * as it shrinks on screen the allowed band narrows (continuously) to the
+ * map's middle, reached once the map fits the screen on that axis — so the
+ * fully zoomed-out view is the map's bounds centred, whatever the origin.
+ * `visible` is the screen extent in world units.
+ */
+export function clampCentreAxis(c: number, visible: number, min: number, max: number): number {
+  const span = max - min;
+  const inset = Math.min(span / 2, Math.max(0, visible - span / 2));
+  return Math.max(min + inset, Math.min(max - inset, c));
+}
+
+/**
+ * Clamp a camera target (`clusterRoot`) so its view centre obeys
+ * {@link clampCentreAxis} on both axes. Per frame, allocates nothing.
+ */
+export function clampPanInto(
+  t: { x: number; y: number; readonly scale: { readonly x: number } }, b: MapBounds, screenW: number, screenH: number,
+): void {
+  const s = t.scale.x;
+  if (!(s > 0) || b.maxX <= b.minX) return;
+  const cx = clampCentreAxis((screenW / 2 - t.x) / s, screenW / s, b.minX, b.maxX);
+  const cy = clampCentreAxis((screenH / 2 - t.y) / s, screenH / s, b.minY, b.maxY);
+  t.x = screenW / 2 - cx * s;
+  t.y = screenH / 2 - cy * s;
 }

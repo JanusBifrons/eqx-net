@@ -24,6 +24,7 @@ import { isSectorWarpable } from '../render/galaxy/galaxyLayerDecisions';
 import { isTouchDevice } from '../input/TouchInput';
 import { Z } from '../layout/zIndex';
 import { Slot } from '../layout/Slot';
+import { EqxPrompt } from '../../ui/index.js';
 import { useFreshPressSurface } from './touchClickActivate';
 import type { MutableRefObject } from 'react';
 
@@ -405,12 +406,11 @@ export function GalaxyPickerChrome({
       <Box sx={{ flex: 1, minHeight: 0 }} />
 
       {/* In the warp map the bottom edge belongs to the HUD (credits bar), so
-       *  the hint sits in the top-centre prompt column, the one free zone. */}
+       *  the hint sits in the top-centre prompt column, the one free zone, as a
+       *  dim readout prompt (its paper keeps it readable over the hexes). */}
       {isWarp ? (
         <Slot anchor="top-center-prompt" order={20} pointerEvents="none">
-          <Typography data-testid="galaxy-map-hint" variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10, whiteSpace: 'nowrap' }}>
-            Tap a sector for info · highlighted neighbours are warp targets.
-          </Typography>
+          <EqxPrompt dim data-testid="galaxy-map-hint" message="Tap a sector for info · highlighted neighbours are warp targets." />
         </Slot>
       ) : (
         <Box sx={{ minHeight: 24, px: 3, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
