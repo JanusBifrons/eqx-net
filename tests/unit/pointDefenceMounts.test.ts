@@ -2,7 +2,7 @@
  * Point-defence mounts (plan ordnance 1b): every capital class carries `pdc`
  * tubs (2 on a destroyer, 4 on the cruisers, 6 on the big ships), each on the
  * deck and clear of every other gun, its training circle and the
- * superstructure; the missile frigate's point-defence mount is a PDC.
+ * superstructure, never under a main turret's barrels at rest; the missile frigate's point-defence mount is a PDC.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -61,6 +61,18 @@ describe('point-defence tubs on every capital class', () => {
                 : m.id.startsWith('sec') ? B * CAPITAL_TURRETS.S.barbette
                   : B * CAPITAL_TURRETS.AA.barbette;
               expect(dist, `${p.id} clear of ${m.id}`).toBeGreaterThanOrEqual(rp + other);
+            }
+            // Not under a main turret's barrels at rest (owner 2026-12-01: the
+            // forward pair sat under turret A's guns). Turrets sit on the
+            // centreline and rest pointing to the nearer end of the hull; the
+            // barrels run from the gunhouse face out to the muzzle.
+            for (const m of mounts) {
+              if (!m.id.startsWith('main')) continue;
+              const toEnd = Math.sign(m.localY) || 1;
+              const along = (p.localY - m.localY) * toEnd;
+              const reach = (geo.houseL / 2 + geo.len) * B * scale;
+              const under = along > 0 && along < reach + rp && Math.abs(p.localX - m.localX) < (geo.houseW / 2) * B * scale + rp;
+              expect(under, `${p.id} under ${m.id}'s barrels`).toBe(false);
             }
             for (const part of parts) {
               if (part.role !== 'superstructure' && part.role !== 'stack') continue;

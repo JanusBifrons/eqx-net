@@ -96,14 +96,16 @@ const AA: Readonly<Record<CapitalClassId, Array<[number, number]>>> = {
 };
 /** Point-defence tubs per side (t, x × beam), plan ordnance 1b: 2 on a
  *  destroyer, 4 on the cruisers, 6 on the big ships, spread fore to aft so
- *  every quarter is covered. Clear of the turrets, tubs and superstructure
- *  (tests/unit/pointDefenceMounts.test.ts). */
+ *  every quarter is covered (the wide outboard arc covers the bow). Clear of
+ *  the turrets, tubs and superstructure, and never under a main turret's
+ *  barrels at rest: the big ships' first pair sits at the deck edge beside
+ *  the bridge, not under turret A's guns (tests/unit/pointDefenceMounts.test.ts). */
 const PDC: Readonly<Record<CapitalClassId, Array<[number, number]>>> = {
   destroyer: [[0.34, 0.12]],
-  'light-cruiser': [[0.35, 0.14], [0.83, 0.16]],
+  'light-cruiser': [[0.35, 0.14], [0.83, 0.28]],
   'heavy-cruiser': [[0.35, 0.12], [0.71, 0.14]],
-  battlecruiser: [[0.17, 0.12], [0.36, 0.2], [0.72, 0.16]],
-  battleship: [[0.17, 0.12], [0.65, 0.2], [0.75, 0.3]],
+  battlecruiser: [[0.53, 0.36], [0.36, 0.2], [0.72, 0.16]],
+  battleship: [[0.53, 0.36], [0.65, 0.2], [0.75, 0.3]],
 };
 /** Point-defence traverse (rad/s): a modern CIWS's ~115°/s, to swing onto a missile. */
 const PDC_TRAVERSE = 2;
