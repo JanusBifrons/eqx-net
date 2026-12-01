@@ -169,6 +169,16 @@ export const FREIGHT_DOCK: StructureKind = {
   color: 0x44bbaa,
 };
 
+/** Freight dock D4: every kind that is a freight dock (takes convoys, holds
+ *  import and export orders, unloads ships parked on its crane bays). The
+ *  one check: gameplay never compares a kind id with 'freight_dock'. */
+export const FREIGHT_DOCK_KINDS: ReadonlySet<string> = new Set<string>([FREIGHT_DOCK.id]);
+
+/** Is `kind` a freight dock (`FREIGHT_DOCK_KINDS`)? Alloc-free. */
+export function isFreightDockKind(kind: string | null | undefined): boolean {
+  return kind != null && FREIGHT_DOCK_KINDS.has(kind);
+}
+
 export const DEEP_CORE_RIG: StructureKind = {
   id: 'deep_core_rig',
   displayName: 'Deep Core Rig',

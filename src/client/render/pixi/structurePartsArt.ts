@@ -15,7 +15,7 @@
  */
 import { getStructureKind, isStructureKindId, structureFootprintHalf, structureParts, type StructureKindId } from '../../../shared-types/structureKinds.js';
 import { STRUCTURE_B_SHAPES, STRUCTURE_B_SHAPES_LIVE } from '../../../shared-types/structureKinds/outline.js';
-import { craneBayFor } from '../../../core/articulation/craneRig.js';
+import { hasCraneBay } from '../../../core/articulation/craneRig.js';
 import { artFramePx, scalePts, type PolyOp, type Pts, type StyleCtx, type StyleDrawer } from './structureStyleKit.js';
 import type { StructureVisual, StructureVisualOpts } from './structureVisuals.js';
 import { HEAVY_PARTS } from './structurePartsArt.heavy.js';
@@ -53,7 +53,7 @@ export function structureArtCoreScale(kindId: string | null | undefined): number
  *  authored in the parts frame, true units, the server's reach and grip
  *  frame, so it draws at 1. */
 export function structureRigScale(kindId: string | null | undefined): number {
-  return kindId != null && craneBayFor(kindId) !== null ? 1 : structureArtCoreScale(kindId);
+  return kindId != null && hasCraneBay(kindId) ? 1 : structureArtCoreScale(kindId);
 }
 
 const BOXES = new Map<StructureKindId, readonly PartBox[]>();
