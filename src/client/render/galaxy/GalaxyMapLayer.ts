@@ -302,7 +302,9 @@ export class GalaxyMapLayer extends Container {
     this.panZoomCamera.onPointerMove(pointerId, screenX, screenY);
     // Desktop hover: shrink whatever territory is under the pointer (never on touch).
     if (!this.isTouch) this.hoveredTerritory = this.territoryIndexAtScreen(screenX, screenY);
-    this.updateHover(screenX, screenY);
+    // A pan or pinch hides the hover card; plain pointer motion re-picks it.
+    if (this.panZoomCamera.isPanningNow() || this.panZoomCamera.getPointerCount() > 1) this.clearHover();
+    else this.updateHover(screenX, screenY);
   }
   /** Returns true if the pointer cycle was a tap (and a sector was selected). */
   onPointerUp(pointerId: number, screenX: number, screenY: number, stamp: number): boolean {
@@ -323,6 +325,7 @@ export class GalaxyMapLayer extends Container {
     this.hoveredTerritory = -1;
   }
   onWheel(deltaY: number, screenX: number, screenY: number): void {
+    this.clearHover(); // a zoom moves the map under the card
     this.panZoomCamera.onWheel(deltaY, screenX, screenY);
   }
 
@@ -330,6 +333,8 @@ export class GalaxyMapLayer extends Container {
   getDebugTransform(): { x: number; y: number; scale: number } {
     return { x: this.clusterRoot.x, y: this.clusterRoot.y, scale: this.clusterRoot.scale.x };
   }
+  /** Sector-name Texts bound on screen (DEV `__eqxGalaxyLabelCount` E2E hook). */
+  getDebugLabelCount(): number { return this.detail.boundCount(); }
   /** DEV `__eqxGalaxyFocus` E2E hook: focus phase, sector, lit neighbours. */
   getDebugFocus(): { phase: string; key: string | null; neighbours: string[] } { return this.focus.debug(); }
 

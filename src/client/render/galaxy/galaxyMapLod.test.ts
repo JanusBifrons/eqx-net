@@ -3,7 +3,7 @@ import {
   pxPerHex, detailTier, visibleHexRange, hexInRange, sameRange, copyRange, emptyRange,
   NAME_MIN_PX, BADGE_MIN_PX, TIER_SHAPE, TIER_NAMES, TIER_FULL,
 } from './galaxyMapLod.js';
-import { scaleForHexesAcross, OPEN_HEXES_ACROSS, fitScale, hexBounds } from './galaxyMapView.js';
+import { scaleForHexesAcross, OPEN_HEXES_ACROSS, fitScale, hexBounds, zoomLimits, initialView } from './galaxyMapView.js';
 import { axialToPixel } from '../../../core/hex/hex.js';
 
 const R = 64;
@@ -50,6 +50,19 @@ describe('galaxyMapLod', () => {
     expect(detailTier(open)).toBe(TIER_NAMES);
     const fit = fitScale(hexBounds(blob(9), R), w, h, 0.9);
     expect(detailTier(pxPerHex(fit, R))).toBe(TIER_SHAPE);
+  });
+
+  it('names show at the real opening view: Pixel 7 landscape (863×360 layer), current sector at 0,0', () => {
+    // The in-game warp map as the layer opens it (GalaxyMapLayer.resize): 6 hexes
+    // across a 360 px short side is EXACTLY 60 px per hex, and the float maths
+    // (√3·64·scale) lands a hair under NAME_MIN_PX — the stills showed no names.
+    const [w, h] = [863, 360];
+    const pts = blob(9);
+    const bounds = hexBounds(pts, R);
+    const fit = fitScale(bounds, w, h, 0.9);
+    const view = initialView({ x: 0, y: 0 }, bounds, fit, zoomLimits(fit, w, h, R), w, h, R);
+    expect(detailTier(pxPerHex(view.scale, R))).toBeGreaterThanOrEqual(TIER_NAMES);
+    expect(countVisible(pts, view.scale, view.cx, view.cy, w, h)).toBeGreaterThan(20);
   });
 
   it('visibleHexRange covers the screen plus a one-hex margin', () => {
