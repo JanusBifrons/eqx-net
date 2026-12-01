@@ -5,8 +5,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { HostileDroneBehaviour } from '../HostileDroneBehaviour.js';
-import { getShipKind } from '../../../shared-types/shipKinds.js';
-import type { AiEntity, AiStructureView, AiWorldView } from '../../contracts/IAiBehaviour.js';
+import { getShipKind, type ShipKind } from '../../../shared-types/shipKinds.js';
+import { shipAimRadius } from '../../combat/shipHitShape.js';
+import type { AiEntity, AiPlayerView, AiStructureView, AiSwarmView, AiWorldView } from '../../contracts/IAiBehaviour.js';
 
 const KIND = getShipKind('fighter');
 const OWNER = 'owner-1';
@@ -90,5 +91,60 @@ describe('TargetPick — enemy bases on sight (capital fixes S6)', () => {
     d2.markHostile('raid', 100);
     run(d2, view([struct('raid', ENEMY, 400, false)]));
     expect(d2.getTargetId()).toBe('raid');
+  });
+});
+/**
+ * Spot by hull edge (plan ordnance sight): a hunter sights a ship once the
+ * ship's HULL EDGE is inside its sensor range, not its centre. A missile
+ * frigate's sensor range is smaller than a battleship's hull radius, so a
+ * centre test let it sit against the hull and never sight, lock or launch.
+ * Sizes come from the kinds (#18).
+ */
+describe('TargetPick — sight by hull edge (plan ordnance sight)', () => {
+  const FRIGATE = getShipKind('missile-frigate');
+  const BS = getShipKind('battleship');
+  const R = shipAimRadius('battleship', false);
+
+  function hunter(kind: ShipKind, opts?: ConstructorParameters<typeof HostileDroneBehaviour>[1]): HostileDroneBehaviour {
+    const b = new HostileDroneBehaviour(kind, opts);
+    b.setHunt(true);
+    return b;
+  }
+
+  function foeShip(d: number): AiSwarmView {
+    return { id: 'bs1', x: 0, y: d, vx: 0, vy: 0, allegiance: 'robots', kindId: BS.id };
+  }
+
+  function swarmView(d: number): Mut<AiWorldView> {
+    return { players: [], swarms: [foeShip(d)], tick: 0, dtSec: 1 / 60 };
+  }
+
+  function playerView(d: number): Mut<AiWorldView> {
+    const p: AiPlayerView = { id: 'p1', x: 0, y: d, vx: 0, vy: 0, kindId: BS.id };
+    return { players: [p], tick: 0, dtSec: 1 / 60 };
+  }
+
+  it('a hunting missile frigate sights a battleship whose centre is out of range but whose hull edge is in', () => {
+    const b = hunter(FRIGATE, { side: 'players', ownerId: OWNER });
+    const S = b.getSensorRange();
+    run(b, swarmView(S + R - 100));
+    expect(b.getTargetId()).toBe('bs1');
+  });
+
+  it('a robot missile frigate sights a player battleship by its hull edge', () => {
+    const b = hunter({ ...FRIGATE, allegiance: 'robots' });
+    const S = b.getSensorRange();
+    run(b, playerView(S + R - 100));
+    expect(b.getTargetId()).toBe('p1');
+  });
+
+  it('guard: a battleship whose hull edge is past sensor range is not sighted', () => {
+    const b = hunter(FRIGATE, { side: 'players', ownerId: OWNER });
+    const S = b.getSensorRange();
+    run(b, swarmView(S + R + 500));
+    expect(b.getTargetId()).toBeNull();
+    const r = hunter({ ...FRIGATE, allegiance: 'robots' });
+    run(r, playerView(S + R + 500));
+    expect(r.getTargetId()).toBeNull();
   });
 });
