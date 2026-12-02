@@ -73,6 +73,10 @@ export interface SensorHost {
    *  locker's side. Player and wingman machines by lock key (`locked`); AI
    *  pilots and ship / structure turrets by target id (`lockedOn`). */
   lockedTargets?(visitor: LockedVisitor): void;
+  /** Sensors S3b: pilot `id`'s spectate-parked hull key (listed under it
+   *  above), while the pilot has no active hull; else undefined. Turrets and
+   *  AI pilot locks name that hull by the pilot's id. */
+  parkedHullOf?(id: string): string | undefined;
 }
 
 /** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat).
@@ -184,7 +188,13 @@ export class SensorSubsystem implements LockedVisitor {
 
   /** `LockedVisitor` (S3b): an AI or turret lock on picture id `targetId`. */
   lockedOn(lockerId: string, targetId: string): void {
-    this.picture.holdSeen(this.sideOf(lockerId), targetId);
+    this.picture.holdSeen(this.sideOf(lockerId), this.contactIdOf(targetId));
+  }
+
+  /** A turret / AI-pilot target id → its picture id: a spectate-parked
+   *  pilot's id → its hull key (as `beat` lists it); anything else as is. */
+  private contactIdOf(targetId: string): string {
+    return this.h.parkedHullOf?.(targetId) ?? targetId;
   }
 
   /**
@@ -213,7 +223,7 @@ export class SensorSubsystem implements LockedVisitor {
    * Callers skip non-contacts (missiles), which are never on a picture.
    */
   trackableOn(lockerId: string, targetId: string): boolean {
-    return !this.enabled || this.sideSees(this.sideOf(lockerId), targetId);
+    return !this.enabled || this.sideSees(this.sideOf(lockerId), this.contactIdOf(targetId));
   }
 
   /**

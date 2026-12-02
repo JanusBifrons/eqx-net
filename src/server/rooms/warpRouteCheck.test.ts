@@ -12,6 +12,7 @@ import { sectorSites, warpDropPoint } from '../../core/galaxy/sectorSites.js';
 import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
 import { newWarpTarget, warpStopMargin, warpTargetFor, WARP_MIN_DISTANCE } from '../../core/galaxy/warpTarget.js';
 import { CoarseFieldMap } from '../../core/nav/coarseField.js';
+import { newWarpLineStop } from '../../core/nav/warpLineStop.js';
 import { cutFieldOpts } from '../../core/terrain/chunkStreamer.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { STRUCTURE_KINDS_LIST, structureHalfExtents } from '../../shared-types/structureKinds.js';
@@ -115,5 +116,17 @@ describe('WarpRouteCheck.targetFor', () => {
     const { hw } = structureHalfExtents(KIND, 0);
     const close = check.targetFor('fighter', (P.x + R.x) / 2 + hw + WARP_MIN_DISTANCE / 2, P.y, R.x, R.y, newWarpTarget());
     expect(close.reachable).toBe(false);
+  });
+});
+
+describe('WarpRouteCheck.lineStop (cruise missile route query)', () => {
+  it('finds the structure on the line at margin 0, clear without it', () => {
+    const { check, structures } = setup();
+    expect(check.lineStop(P.x, P.y, R.x, R.y, newWarpLineStop()).blocked).toBe(false);
+    structures.set('s1', structureAt('s1', (P.x + R.x) / 2, P.y));
+    const s = check.lineStop(P.x, P.y, R.x, R.y, newWarpLineStop());
+    const { hw } = structureHalfExtents(KIND, 0);
+    expect(s.blocked).toBe(true);
+    expect(s.x).toBeCloseTo((P.x + R.x) / 2 + hw, 0);
   });
 });

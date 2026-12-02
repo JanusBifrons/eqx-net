@@ -208,6 +208,15 @@ land at the catalogue maximum. At `dist == splashRadius == 60`,
 `falloff == (10/60)² ≈ 0.028` — about 3 % of the peak damage and
 impulse. Outside `splashRadius` the target is skipped entirely.
 
+**The struck target is hit, not splashed.** The primary (the entity the
+sweep or fuse found) always takes `falloff = 1.0` — full `baseDamage`
+plus `directImpulseBonus` — and is never skipped for being outside
+`splashRadius`. Its centre distance says nothing about where the hull
+was hit: a torpedo meets a battleship's hull ~500 u from its centre.
+Until 2026-12-01 the primary took centre-distance falloff like everyone
+else, so torpedoes did no damage to capitals
+(`MissileSimulation.directHit.test.ts`).
+
 The `splashFalloffMin` clamp is what keeps the formula numerically
 stable AND keeps direct hits from delivering wildly variable damage
 based on sub-unit position differences.
@@ -287,6 +296,22 @@ splash radius before the next-tick sweep can intersect anything. With
 proximity-fusing, the target's evasive arc still costs them — they
 feel the explosion even on a successful dodge, just at a reduced
 falloff.
+
+## Hull aim points on capitals
+
+A missile does not home on a capital's centre. When it locks a capital-class
+ship (`isCapitalKindId`), at launch and again on every re-acquire,
+`pickMissileAimOffset` (`core/combat/missileAimPoint.ts`) rejection-samples one
+random point inside the kind's hull polygon (`shipCollisionParts`, the physics
+collider, so the spread scales with the hull, #18) and stores it target-local on
+the record (`aimLx` / `aimLy`). Each tick `resolveLockPose` also returns the
+target's heading and kind; guidance and the proximity fuse aim at the centre plus
+that offset turned by the heading (`aimOffsetX` / `aimOffsetY`, plain numbers,
+no allocation). A salvo on a battleship therefore spreads along the hull instead
+of converging on one point. Any other target (fighters, drones, structures) keeps
+offset 0, 0. The pick draws from `deps.random` (default `Math.random`; tests
+inject a seeded one). Server-only: the snapshot and wire are unchanged. Locks:
+`missileAimPoint.test.ts`, `MissileSimulation.hullAim.test.ts`.
 
 ## One-pose-per-frame on the client
 
@@ -579,6 +604,32 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 - **Life clock.** With `lostTargetTicks` set (1800), the clock is paused while the missile has its target: it flies until it hits. Once the target is gone it keeps its heading, does NOT re-acquire (`missileReacquires`), and is cleared within `lostTargetTicks`. `lifetimeTicks` (1800) is not profiled.
 - **Numbers.** Absolute, not ship-scaled: damage 300 and cooldown 180 ticks (2x the heat-seeker), energy 60, turn rate 0.5, interceptHp 3; splash follows the combat profile as the heat-seeker's does.
 
+### Routing round obstacles (plan ordnance 4b)
+
+A missile whose def sets `steersAroundObstacles` (only `CRUISE_MISSILE_DEF`; heat-seekers and torpedoes home straight) checks its line to its target at launch and about once a second of game time (`ROUTE_RECHECK_TICKS` 60) and bends round what is in the way. It can't brake, so it can't thread a field: that is intended.
+
+- **One obstacle test.** The route query is the warp route check: `WarpRouteCheck.lineStop` (`warpLineStop` at margin 0: the asteroid field's rock body from the room's `CoarseFieldMap` and every structure footprint). SectorRoom passes its `warpRoute` as the optional `routes` dep; absent (unit harnesses, by default) means no routing.
+- **Waypoint.** `MissileRouter` (`src/server/rooms/missileRouting.ts`, per-pool-slot typed arrays, no tick allocation) takes the first blocked point on the line and tries offsets perpendicular to it (`ROUTE_OFFSETS` 600 to 19 200 u, both sides, smallest first). The first whose two legs (missile to waypoint, waypoint to target) are both clear wins; on a tie the side nearer the missile's heading. None clear: fly straight at the target. The missile yaws at its own `turnRate` toward the waypoint; within `WAYPOINT_REACHED` (400 u) it rechecks at once.
+- **Target slack.** A line blocked only within `ROUTE_TARGET_SLACK` (1500 u, about the cruise turn radius) of the target counts as clear, so a structure target's own footprint never reads as an obstacle.
+- **Cost.** At most 1 + 24 line tests per routed missile per second; each structure test walks the room's structures, the field test marches the coarse map.
+
+Locks: `missileRouting.test.ts` (bends round a blocking obstacle and hits the target; a clear line flies the same track as without routing; a heat-seeker never queries) and `warpRouteCheck.test.ts` (`lineStop`).
+
+History: 2026-12-01, plan ordnance 4b: cruise missiles route round the field and structures.
+
+## Torpedo (plan ordnance 3b)
+
+`torpedo` (appended after `cruise-missile` in `WEAPON_IDS`, `MISSILE_WEAPON_IDS` and `MountWeaponIdSchema`) is the owner's "lock on + slow turn" row, built from the same `MissileWeaponDef` fields with no new flight code:
+
+- **Dodgeable by fighters, not by capitals.** `speed` 300 u/s is about half a fighter's top speed (530 to 670) and nearly twice a capital's (~165); `turnRate` 0.25 rad/s is a 1.2 km turn circle. A fighter out-runs or out-turns it; a capital cannot. Locked by `MissileSimulation.torpedo.test.ts`.
+- **Life.** Finite: `lifetimeTicks` 2400 (40 s, 12 km of run), so its reach is 300 x 2400 / 60 x 0.5 = 6 km, the bomber's release distance. No `lostTargetTicks`: like the heat-seeker it re-acquires if its target dies.
+- **Numbers.** Absolute: damage 4000 (railgun 7500; two or three hits break a battleship's 11.3k hull), cooldown 600 ticks, energy 120, radius 10, `interceptHp` 5 (five PDC rounds).
+- **Look.** `TORPEDO_LOOK` in `client/render/pixi/missileLooks.ts`: a fat teal body on a thick wake that fades at end of life.
+
+## Inbound-missile flag `atYou` (plan ordnance 4d)
+
+Each snapshot missile entry carries `atYou: true` only when that missile is locked on the RECIPIENT's piloted ship (`lockedTargetId === recipientPlayerId`). It is per recipient, so no target id goes on the wire; absent means aimed elsewhere or flying dumb, and the key is deleted on slot reuse (msgpackr encodes `undefined`). `MissileMirror` copies it to `MissileRenderState.atYou` every snapshot, so the inbound-missile warning reads the mirror and a late joiner converges (#16). Locks: `SnapshotBroadcaster.missileAtYou.test.ts` (server) and `MissileMirror.atYou.test.ts` (client).
+
 ## Future work
 
 - **Binary wire promotion** when sustained in-flight count crosses ~50.
@@ -604,6 +655,7 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 - [src/core/combat/WeaponCatalogue.ts](../../src/core/combat/WeaponCatalogue.ts) — `HEAT_SEEKER_DEF`, `CRUISE_MISSILE_DEF` (`MissileWeaponDef` variant)
 - [src/core/combat/missileFlight.ts](../../src/core/combat/missileFlight.ts) — boost ramp, lock reach, life clock (server + client)
 - [src/server/rooms/MissileSimulation.ts](../../src/server/rooms/MissileSimulation.ts) — the simulation itself
+- [src/server/rooms/missileRouting.ts](../../src/server/rooms/missileRouting.ts) — cruise routing round obstacles (`MissileRouter`)
 - [src/server/rooms/SectorRoom.ts](../../src/server/rooms/SectorRoom.ts) — wiring + impulse drain
 - [src/server/rooms/SnapshotBroadcaster.ts](../../src/server/rooms/SnapshotBroadcaster.ts) — `missiles[]` AOI encode
 - [src/server/rooms/PlayerFireResolver.ts](../../src/server/rooms/PlayerFireResolver.ts) + [AiFireResolver.ts](../../src/server/rooms/AiFireResolver.ts) — the `'missile'` mode branch
