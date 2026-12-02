@@ -16,6 +16,7 @@ import type { HunterBotPool } from './HunterBotPool.js';
 import type { SquadPool, SquadRecord } from './SquadPool.js';
 import { planClusterJoins, type ClusterCandidate } from './clusterJoins.js';
 import type { DirectorActivity } from './DirectorActivity.js';
+import { aiWarpGroup, aiWarpUnderWay } from '../aiWarpLegs.js';
 
 /** Leader-course tunables (non-combat herding). Radius (game units) of the ring
  *  the LEADER's in-sector A→B course points are drawn from, centred on origin.
@@ -397,7 +398,13 @@ export class SquadHerding implements DirectorActivity {
           destX: Math.round(dest.x),
           destY: Math.round(dest.y),
         });
-      if (gathered) {
+      // Bigger sectors Z3: a long course is warped by the whole flock
+      // together (`aiWarpGroup`); a jump under way is left to finish.
+      const leaderKind = this.pool.get(leaderId)?.kind;
+      if (aiWarpUnderWay(room, leaderId)) {
+        // spooling or on its run: the course stays as sent
+      } else if (gathered) {
+        if (leaderKind !== undefined) aiWarpGroup(room, members, leaderKind, leaderPose.x, leaderPose.y, dest.x, dest.y);
         room.setBotFlockLeaderCourse(leaderId, dest.x, dest.y);
       } else {
         room.setBotFlockLeaderCourse(leaderId, leaderPose.x, leaderPose.y);

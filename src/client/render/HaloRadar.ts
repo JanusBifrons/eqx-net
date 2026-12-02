@@ -54,7 +54,8 @@ import {
 } from './halo/arrowGraphics.js';
 import { resolveRadarReference } from './halo/radarReference.js';
 import { radarLockTint, LOCK_TINT_NONE } from './halo/lockMarks.js';
-import { tagSkipSwarmId } from './halo/tagSkip.js'; import { LockBearingTicks } from './halo/lockBearingTicks.js';
+import { tagSkipSwarmId } from './halo/tagSkip.js'; import { LockBearingTicks } from './halo/lockBearingTicks.js';
+import { radarFogPos, radarFogShip, radarFogSwarm } from './halo/radarFog.js';
 import {
   circleTouchesViewport,
   deOverlapAlongTrack,
@@ -107,19 +108,19 @@ function compareCandidates(a: Candidate, b: Candidate): number {
 
 function writeCandidate(
   arr: Candidate[], i: number, key: string, x: number, y: number,
-  cat: RadarCategory, color: number, dist: number, radius: number, tint: number,
+  cat: RadarCategory, color: number, dist: number, radius: number, tint: number, dim: number,
 ): void {
   const slot = arr[i];
   const hostile = cat === 'hostile';
   const marked = tint !== LOCK_TINT_NONE;
   const c = marked ? tint : color;
   if (!slot) {
-    arr[i] = { key, x, y, color: c, cat, dist, radius, hostile, grouped: false, marked };
+    arr[i] = { key, x, y, color: c, cat, dist, radius, hostile, grouped: false, marked, dim };
     return;
   }
   slot.key = key; slot.x = x; slot.y = y; slot.color = c; slot.cat = cat;
   slot.dist = dist; slot.radius = radius; slot.hostile = hostile; slot.grouped = false;
-  slot.marked = marked;
+  slot.marked = marked; slot.dim = dim;
 }
 
 interface IconEntry {
@@ -323,7 +324,8 @@ export class HaloRadar {
 
     if (mirror.swarm) {
       for (const [id, e] of mirror.swarm) {
-        if (id === tagSkipSwarm) continue;
+        const fog = radarFogSwarm(mirror, id, e); // sensors S2: 0 hidden, <1 a ghost at radarFogPos
+        if (fog === 0 || id === tagSkipSwarm) continue;
         if (n >= MAX_CANDIDATES * 4) break;
         const hostile = e.kind === 1 && (e.isHostileToLocal ?? false);
         const cat = radarCategoryForSwarm(e.kind, hostile, e.shipKind);
@@ -333,8 +335,8 @@ export class HaloRadar {
         // Extrapolation is capped instead (a stale contact freezes in place).
         const ageMs = now - e.latestArrivalMs;
         const dtSec = Math.min(EXTRAP_CAP_MS, Math.max(0, ageMs)) / 1000;
-        const x = e.x + e.vx * dtSec;
-        const y = e.y + e.vy * dtSec;
+        const x = fog < 1 ? radarFogPos.x : e.x + e.vx * dtSec;
+        const y = fog < 1 ? radarFogPos.y : e.y + e.vy * dtSec;
         let key = this.swarmKeys.get(id);
         if (key === undefined) { key = `swarm:${id}`; this.swarmKeys.set(id, key); }
         if (this.consider(key, x, y, e.radius > 0 ? e.radius : DEFAULT_RADIUS, refX, refY, W, H, s, maxRange, hyst, frameId)) {
@@ -346,7 +348,7 @@ export class HaloRadar {
             if (lk === undefined) { lk = `s:${id}`; this.swarmLockKeys.set(id, lk); }
             tint = radarLockTint(lk, lockGroups, lockedBy);
           }
-          writeCandidate(raw, n++, key, x, y, cat, cats[cat].color, dist, e.radius, tint);
+          writeCandidate(raw, n++, key, x, y, cat, cats[cat].color, dist, e.radius, tint, fog);
         }
       }
     }
@@ -355,13 +357,14 @@ export class HaloRadar {
       // ship like any other (RTS Part A owner decision). Your own fleet draws
       // in the own colour; anyone else's ship in the player colour.
       for (const [id, sh] of mirror.ships) {
-        if (id === localId || id === tagSkip) continue;
+        const fog = radarFogShip(mirror, id, sh), sx = fog < 1 ? radarFogPos.x : sh.x, sy = fog < 1 ? radarFogPos.y : sh.y; // sensors S2
+        if (id === localId || id === tagSkip || fog === 0) continue;
         const colour = isOwnedByMe(mirror, id, sh) ? OWN_SHIP_COLOUR : cats.player.color;
         let key = this.shipKeys.get(id);
         if (key === undefined) { key = `ship:${id}`; this.shipKeys.set(id, key); }
         const r = getShipKind(sh.kind).radius;
-        if (this.consider(key, sh.x, sh.y, r, refX, refY, W, H, s, maxRange, hyst, frameId)) {
-          const dist = Math.hypot(sh.x - refX, sh.y - refY);
+        if (this.consider(key, sx, sy, r, refX, refY, W, H, s, maxRange, hyst, frameId)) {
+          const dist = Math.hypot(sx - refX, sy - refY);
           if (dist < closest) closest = dist;
           let tint = LOCK_TINT_NONE;
           if (anyLocks) {
@@ -369,7 +372,7 @@ export class HaloRadar {
             if (lk === undefined) { lk = `p:${id}`; this.shipLockKeys.set(id, lk); }
             tint = radarLockTint(lk, lockGroups, lockedBy);
           }
-          writeCandidate(raw, n++, key, sh.x, sh.y, 'player', colour, dist, r, tint);
+          writeCandidate(raw, n++, key, sx, sy, 'player', colour, dist, r, tint, fog);
         }
       }
     }
@@ -432,7 +435,7 @@ export class HaloRadar {
       const k = drawn.length;
       this.param[k] = p;
       this.sizePx[k] = size;
-      this.alpha[k] = a;
+      this.alpha[k] = a * (c.dim ?? 1); // sensors S2: a ghost is dimmed
       drawn.push(c);
     }
     deOverlapAlongTrack(this.param, drawn.length, prefs.minSpacingPx, this.order, this.sizePx, perimeter);

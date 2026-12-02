@@ -2,6 +2,7 @@ import { combatDistanceScale } from '../../shared-types/shipScale/tuning.js';
 import { projectileEngageReach } from '../../shared-types/combat/navalGuns.js';
 import { CAPITAL_TURRET_DEFS } from './capitalTurretDefs.js';
 import { TRACTOR_DEF, type TractorSpec } from './tractorSpec.js';
+import { CRUISE_MISSILE_DEF, TORPEDO_DEF } from './ordnanceDefs.js';
 import { SECTOR_SPAN_REACH } from '../../shared-types/sectorBounds.js';
 import type { MissileWeaponId } from '../../shared-types/messages/missileMessages.js';
 export type WeaponMode = 'hitscan' | 'projectile' | 'missile';
@@ -20,7 +21,9 @@ export type WeaponId = 'hitscan' | 'laser' | 'heat-seeker' | 'pulse-orb' | 'char
   // Point defence (plan ordnance 1b): shoots missiles in flight, nothing else.
   | 'pdc'
   // Cruise missile (plan ordnance cruise 1): boosts, then coasts; no range limit.
-  | 'cruise-missile';
+  | 'cruise-missile'
+  // Torpedo (plan ordnance 3b): slow, fat, turns slowly; fighters dodge it, capitals can't.
+  | 'torpedo';
 
 interface WeaponDefBase {
   id: WeaponId;
@@ -38,9 +41,10 @@ interface WeaponDefBase {
   energyCost: number;
   /** Charge-up (any weapon mode): the shot fires `chargeTicks` after the
    *  trigger instead of at once. The per-mount charge state lives in ONE
-   *  store (`WeaponMountTicker.droneMountChargeStart`), shared by the AI salvo
-   *  path and capital turrets; it rides the snapshot as `drones[].chargingMask`
-   *  + `chargeStartTick`. AI pilots only. Absent ⇒ instant. */
+   *  store (`WeaponMountTicker.charges`, a `MountCharges`), shared by the AI
+   *  salvo path, capital turrets, pilots and AI-flown owned hulls
+   *  (`mountSalvoGate.ts`); it rides the snapshot as `drones[].chargingMask` /
+   *  `states[].chargingMask` + `chargeStartTick`. Absent ⇒ instant. */
   chargeTicks?: number;
   /** What a completed charge does. 'locked-direction' (default): fire at once
    *  down the barrel, so a target that moved during the wind-up is missed
@@ -207,6 +211,11 @@ export interface MissileWeaponDef extends WeaponDefBase {
    *  re-acquires (no per-missile sector scan). Absent = `lifetimeTicks` from
    *  launch plus re-acquire (the heat-seeker). */
   lostTargetTicks?: number;
+  /** Route around obstacles (plan ordnance 4b): at launch and about once a
+   *  second the missile checks its line to its target with the warp route
+   *  check (field rock body, structures) and bends to a clear waypoint
+   *  (`server/rooms/missileRouting.ts`). Absent = straight homing. */
+  steersAroundObstacles?: boolean;
 }
 
 /** A missile's hit points when its def sets no `interceptHp`. */
@@ -302,11 +311,14 @@ const AA_BOLT_DEF: ProjectileWeaponDef = {
 
 /**
  * Point-defence cannon (plan ordnance 1b): fast, light rounds that shoot down
- * missiles in flight and nothing else (`ordnanceOnly`). Short reach next to
- * the 3 km AA: 2400 × 74 / 60 × 0.85 ≈ 2,516 u (`weaponAutoFireRange`). Short
- * bursts (4 rounds, 4 ticks apart, once a second) at a modest overall rate, with
- * a little dispersion: real rounds that lead the missile and can miss, so
- * point defence thins a salvo and never wipes it out. One hit downs a
+ * missiles in flight and nothing else (`ordnanceOnly`). Long reach so missiles
+ * die well out (owner, take 4): 1700 × 169 / 60 × 0.85 ≈ 4,070 u (`weaponAutoFireRange`);
+ * slower rounds hang in the air longer, so a swinging tub's stream visibly bends. Long
+ * streams (PDC redo, owner 2026-12-01): 60 rounds/s (every tick) for 0.9 s
+ * of every second (54 rounds), rounds 28 u apart, so a swinging tub draws a
+ * dense bending stream (owner take 15: "don't fire frequently enough"). A spray (±0.015 rad, ±60 u at 4 km) that covers the turret's tracking lag: owner
+ * take 10, "PDCs are effective, they should only let a few through". Energy: a quarter point a round, 54 rounds/s × 8 battleship tubs = 108/s
+ * under the capital pool's 120/s regen, so the streams never run dry. One hit downs a
  * heat-seeker (`interceptHp` 1). Absolute like the AA (never `profiled`).
  */
 const PDC_DEF: ProjectileWeaponDef = {
@@ -314,14 +326,14 @@ const PDC_DEF: ProjectileWeaponDef = {
   displayName: 'Point Defence Cannon',
   mode: 'projectile',
   damage: 1,
-  cooldownTicks: 4,
-  speed: 2400,
+  cooldownTicks: 1,
+  speed: 1700,
   radius: 2,
-  maxTicks: 74,
-  energyCost: 1,
+  maxTicks: 169,
+  energyCost: 0.25,
   ordnanceOnly: true,
-  burst: { onTicks: 16, periodTicks: 60 },
-  spread: 0.02,
+  burst: { onTicks: 54, periodTicks: 60 },
+  spread: 0.015,
 };
 
 /** P2d (plan soft-leaping-truffle v3) — kinetic shells from the Autocannon
@@ -401,40 +413,6 @@ const HEAT_SEEKER_DEF: MissileWeaponDef = {
 };
 
 /**
- * Cruise missile (plan ordnance cruise 1, owner-approved): leaves the tube at
- * 150 u/s, boosts to 900 u/s over 3 s, then cruises with no drag to its target
- * anywhere in the sector. ABSOLUTE (not `profiled`): its reach is the sector,
- * not a ship-scale distance. Lost target: coasts and is cleared after 30 s.
- * The missile frigate's two racks carry it (plan ordnance cruise 4).
- */
-const CRUISE_MISSILE_DEF: MissileWeaponDef = {
-  id: 'cruise-missile',
-  displayName: 'Cruise Missile',
-  mode: 'missile',
-  damage: 300, // 2x heat-seeker
-  cooldownTicks: 180, // 2x heat-seeker
-  energyCost: 60, // as heat-seeker
-  speed: 900, // cruise speed
-  launchSpeed: 150,
-  boostTicks: 180,
-  radius: 4,
-  // = lostTargetTicks, so the snapshot's lifePct reads 1 while it has its
-  // target and runs down over the lost-target coast.
-  lifetimeTicks: 1800,
-  lostTargetTicks: 1800,
-  unlimitedReach: true,
-  // A third of the heat-seeker's 1.5 rad/s: a wide, gentle turn.
-  turnRate: 0.5,
-  splashRadius: 60,
-  splashFalloffMin: 10,
-  splashImpulse: 30,
-  directImpulseBonus: 20,
-  splashExcludeOwner: true,
-  proximityFuseRadius: 0,
-  interceptHp: 3,
-};
-
-/**
  * Living World P3 — the robot NEXUS's weapon: a slow, fat, hard-hitting orb.
  * Easy to see coming and dodge (speed 700, radius 10) but punishing to tank
  * (45 per hit). NPC-only — not in the player mount/fire schemas. Range ≈
@@ -507,9 +485,10 @@ export const WEAPONS: ReadonlyMap<WeaponId, WeaponDef> = new Map<WeaponId, Weapo
   ['pdc', PDC_DEF],
   // Absolute reach (no ship-scale factor); splash follows the profile like the heat-seeker's.
   ['cruise-missile', scaleWeaponDef(CRUISE_MISSILE_DEF, 1, COMBAT.splash)],
+  ['torpedo', scaleWeaponDef(TORPEDO_DEF, 1, COMBAT.splash)],
 ]);
 
-export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc', 'cruise-missile'] as const;
+export const WEAPON_IDS: readonly WeaponId[] = ['hitscan', 'laser', 'heat-seeker', 'pulse-orb', 'charge-laser', 'autocannon', 'naval_s', 'naval_m', 'naval_l', 'naval_xl', 'naval_xxl', 'naval_siege', 'railgun', 'heavy_beam', 'mining_laser', 'tractor', 'aa_bolt', 'pdc', 'cruise-missile', 'torpedo'] as const;
 
 export const DEFAULT_WEAPON: WeaponId = 'hitscan';
 

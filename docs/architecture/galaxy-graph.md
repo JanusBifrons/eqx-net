@@ -185,6 +185,72 @@ still shows the baked galaxy: it is for measuring, not playing. The generated
 file builds `GALAXY_SECTORS` from the baked list through this helper, so an
 unset env is exactly the baked galaxy.
 
+### Cluster-and-neck generator (bigger map, step 1: pictures only)
+
+`core/galaxy/clusterMapGen.ts` makes a seeded random map of about 250–290
+sectors: chunky round **clusters** joined by **necks** 2–3 sectors wide. A neck
+is a route path plus one ring of widened cells; routes inside a neck are a tree
+(seeded with the path), so one route runs through and the neck stays a choke.
+No one-sector-wide strings.
+
+- **Start cluster, old keys as names only.** Cluster 0 is an ordinary
+  generated cluster centred on hex (0, 0), at least as big as today's galaxy.
+  Its cells nearest the centre take today's 21 keys and names
+  (`legacyNamesFrom(GALAXY_SECTORS, DEFAULT_SECTOR_KEY)`: `sol-prime` at the
+  centre, the rest by their old distance from it), so code naming those keys
+  still resolves. Their hexes, routes, pockets and gates all come from the new
+  map: nothing else of the old layout is kept.
+- **The map switch wipes saves.** When the game moves to this map (a later
+  step), persisted sector state is wiped and every sector starts fresh.
+- **Keys.** `g-<cluster>-<n>` and `neck-<id>-<n>`, stable per seed, never ending
+  in `-x<digits>` (reserved for copies). Names are placeholders.
+- **Dials** (`APPROVED_CLUSTER_MAP_OPTIONS`, owner-approved prototype gen3):
+  `target` 250, `clusters` 13 (start included), `minSize`/`maxSize` 10/30
+  (relative cluster sizes), `spacing` 4.8 (centre gap), `loops` 0.35 (extra
+  necks between near clusters), `inner` 1.2 (extra routes inside a cluster),
+  `compact` 0.9 (rounder clusters), `neckWidth` 1 (rings round a neck path),
+  `share` 0.78 (share of `target` in clusters), `maxHomeNecks` 3, `homeGap` 5.
+  With the irregular home group the totals land ~5–15 % over `target`
+  (seeds 1–10: 253–288).
+- **Stats:** count, clusters, necks, neck sectors, choke sectors
+  (articulation points with ≥ 6 sectors on both sides), average routes, dead
+  ends, widest (diameter in jumps), connected.
+- **Validation:** `validateClusterMap` (in `clusterMapCheck.ts`) throws unless
+  keys and hexes are unique, routes are two-way and hex-adjacent, every sector
+  is reachable and no key ends in `-x<digits>`.
+- **Picture:** `pnpm tsx scripts/galaxy-picture.ts --seed 42 > out.svg` (or
+  `--out out.svg`): clusters by hue, necks grey, the start cluster pale gold, choke sectors
+  outlined gold, routes white; stats on stderr. `--by region` tints by power
+  region instead (faction colours, necks paler) and rings entry sectors red.
+- **Per-sector game data** (`clusterMapSectors.ts`, `generateGalaxySectors`):
+  the full `GalaxySector` list plus `entrySectorKeys`, same shapes as the baked
+  galaxy.
+  - *Regions:* the start cluster is `core`. The other clusters are adjacent
+    when one neck (a connected run of neck sectors) touches both; three seed
+    clusters far apart (farthest from the start, then farthest from those, one
+    per piece if the start's removal splits them) grow, smallest group first,
+    into the three frontier powers. A neck a group grew through is that
+    group's; any other neck takes its lowest-id non-start cluster's region.
+    Every region is contiguous. Unlike the baked map, a frontier region may
+    meet the core across more than one route.
+  - *Features:* kept keys keep their old features and asteroid config; other
+    sectors draw a pair from the kept sectors' mix (not the start sector's
+    own) by the shared seeded hash (`seededPick.ts`, the `wrecks:v1` hash);
+    necks draw only non-dense, station-less pairs. Wreck fields: a seeded pick
+    over all sectors at the baked share, 4 of 21.
+  - *Entries:* per frontier region, up to 2 dead ends within 2 hexes of the
+    region's farthest sector (fallback: its farthest, least-linked sector).
+  - *Names:* kept keys keep their names; others come from a seeded syllable
+    list (`clusterMapNames.ts`), unique, no digits. Descriptions are built
+    from the features. `droneCount` and `defaultSpawn` take the baked defaults.
+  - *Validation:* `validateGeneratedGalaxy` = `validateClusterMap` plus
+    `validateGalaxy` (`galaxyValidate.ts`), the same check
+    `generate-galaxy.ts` runs on the baked galaxy (which also demands its
+    legacy keys and one chokepoint per region).
+
+The game does **not** use this map yet: `galaxy.ts` is still baked by
+`generate-galaxy.ts`. Switching the game over is a later step.
+
 ## Runtime APIs
 
 - `GET /galaxy/sectors` — public route, the static graph.

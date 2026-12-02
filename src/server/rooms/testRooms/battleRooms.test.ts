@@ -151,8 +151,8 @@ describe('battle rooms', () => {
       for (const k of Object.keys(r.own)) expect(cruiseRacks(k as ShipKindId), k).toBeGreaterThan(0);
     });
 
-    it('point defence needs 3 hits per cruise missile; no room overrides it', () => {
-      expect(getWeapon('cruise-missile').interceptHp).toBe(3);
+    it('point defence needs 2 hits per cruise missile; no room overrides it', () => {
+      expect(getWeapon('cruise-missile').interceptHp).toBe(2);
       for (const key of BATTLE_MISSILE_STARTS) expect(JSON.stringify(BATTLE_ROOMS[key])).not.toContain('interceptHp');
     });
 

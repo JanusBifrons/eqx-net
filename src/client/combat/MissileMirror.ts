@@ -60,6 +60,7 @@ import { STAMPED_HOLD_MARGIN_MS, matchedHoldMs } from '../net/navalHitHold.js';
 import { getWeapon, type MissileWeaponDef } from '../../core/combat/WeaponCatalogue.js';
 import { ANGVEL_EPS, curveDeadReckon } from './missileCurve.js';
 import { clearWallHits, holdWallHit, pushWallHit, releaseWallHits } from './missileWallHits.js';
+import { clearHitSparks, noteMissileHpDrop, releaseHitSparks } from './missileHitSparks.js';
 
 /**
  * FALLBACK display delay (GAME ms; wall = 100 / time scale), used only before
@@ -267,6 +268,12 @@ export function applyMissileSnapshot(
         existing.vy = entry.vy;
         existing.angle = entry.angle;
         existing.lifePct = entry.lifePct;
+        // A point-defence hit that did not kill: sparks on the drawn missile.
+        if (entry.hp !== undefined && existing.hp !== undefined && entry.hp < existing.hp) {
+          noteMissileHpDrop(mirror, entry.id, existing.hp - entry.hp, entry.x, entry.y, tickStampMs, missileEventDeadlineMs(nowMs));
+        }
+        if (entry.hp !== undefined) existing.hp = entry.hp;
+        existing.atYou = entry.atYou === true;
         existing.lastUpdateTick = serverTick;
         existing.latestArrivalMs = nowMs;
         if (stampWentBack || !isRingWriteThinned(existing, stampMs, spacingMs)) {
@@ -286,7 +293,9 @@ export function applyMissileSnapshot(
           ownerId: entry.ownerId,
           weaponId: entry.weaponId,
           lifePct: entry.lifePct,
+          atYou: entry.atYou === true,
         };
+        if (entry.hp !== undefined) fresh.hp = entry.hp;
         writeRing(fresh, entry.x, entry.y, entry.vx, entry.vy, entry.angle, angvel, stampMs, serverTick);
         map.set(entry.id, fresh);
       }
@@ -397,6 +406,7 @@ export function holdMissileWallHit(mirror: RenderMirror, x: number, y: number, n
  *  remove the missile and queue its explosion. Run by the per-frame step. */
 function releaseMissileDetonations(mirror: RenderMirror, nowMs: number, readPointMs: number): void {
   releaseWallHits(mirror, nowMs, readPointMs);
+  releaseHitSparks(mirror, nowMs, readPointMs);
   const map = mirror.missiles;
   if (map === undefined) return;
   for (const [id, m] of map) {
@@ -411,12 +421,13 @@ function releaseMissileDetonations(mirror: RenderMirror, nowMs: number, readPoin
  *  sector change: those missiles belong to the old room). */
 export function clearMissileDetonations(mirror: RenderMirror): void {
   clearWallHits();
+  clearHitSparks();
   const map = mirror.missiles;
   if (map === undefined) return;
   for (const [id, m] of map) if (m.detStampMs !== undefined) map.delete(id);
 }
 
-/** `intercepted`: shot down by point defence (a small pop; plan ordnance 1c). */
+/** `intercepted`: shot down by point defence (a bright burst; plan ordnance 1c). */
 function pushMissileExplosion(mirror: RenderMirror, missileId: number, x: number, y: number, splashRadius: number, intercepted: boolean): void {
   const q = (mirror.pendingMissileExplosions ??= []);
   if (intercepted) q.push({ x, y, splashRadius, missileId, intercepted: true });
