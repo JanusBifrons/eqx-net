@@ -15,8 +15,10 @@ import { TERRITORY_LOCK_COST } from '../../../src/shared-types/structureKinds.js
 import { CONSTRUCTION_PULSE_AMOUNT } from '../../../src/core/structures/structureGridConstants.js';
 import { LOCK_NOT_HELD_REASON, LOCK_TAKEN_REASON } from '../../../src/server/structures/territoryLockRules.js';
 import { deckSpot, siteAnchor, siteHex } from '../../../src/server/structures/deckScene.testutil.js';
+import { neutralSector } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 
-const KEY = 'orion-belt';
+/** Derived from the map: neutral ground (no power holds it from the seed). */
+const KEY = neutralSector();
 
 describe('SectorRoom integration — Territory Lock (sector control)', () => {
   let harness: SectorTestHarness | undefined;

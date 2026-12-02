@@ -9,6 +9,7 @@ import {
 } from '../../shared-types/sabLayout.js';
 import { SPOOL_DURATION_MS } from '../../core/transit/TransitStateMachine.js';
 import { setAuditSink, type AuditEvent } from '../audit/GameplayAuditLog.js';
+import { nonNeighbourOf } from '../../core/galaxy/galaxyRoutes.testutil.js';
 
 interface FakeClientSent {
   channel: string;
@@ -124,7 +125,8 @@ describe('TransitOrchestrator', () => {
     it('rejects when target is not a neighbour', () => {
       const { room, sent } = makeRoom({ sectorKey: 'orion-belt', playerId: 'p1' });
       const orch = new TransitOrchestrator(room);
-      const ok = orch.beginTransit('p1', 'cygnus-arm');
+      // A sector with no edge to orion-belt, derived from the map.
+      const ok = orch.beginTransit('p1', nonNeighbourOf('orion-belt'));
       expect(ok).toBe(false);
       const msg = sent[0]!.msg as { state: string; reason?: string };
       expect(msg.reason).toBe('not_neighbour');

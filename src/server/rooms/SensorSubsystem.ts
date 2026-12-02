@@ -13,14 +13,11 @@
  * Off unless the room's `sensors` switch is on (`sensorsOnFor`): a room with
  * it off never arms the beat, and `beat()` returns at once.
  */
-import { engagementProfile } from '../../core/ai/pilot/engagementProfile.js';
 import { isLingeringHull, isPilotedActive } from '../../core/entity/shipLiveness.js';
-import { signatureFor } from '../../shared-types/combat/lockProfile.js';
 import { parseOwner, type AllianceProvider } from '../../shared-types/relations.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
-import { eyeRangeFor, roleSensorRange } from '../../shared-types/sensors/sensorRanges.js';
-import { allegianceOfKind, getShipKind } from '../../shared-types/shipKinds.js';
-import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { shipSenses, structureSenses, type KindSenses } from '../../core/sensors/kindSenses.js';
+import { allegianceOfKind } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
@@ -87,32 +84,8 @@ export interface LockedVisitor {
   lockedOn(lockerId: string, targetId: string): void;
 }
 
-/** Eye range, radar range and signature of one kind (cached by kind id). */
-interface KindSenses { eye: number; radar: number; sig: number }
-
-/** A ship kind's senses: the eye of its flying view; the radar the AI pilot
- *  brain uses (`HostileDroneBehaviour`: `roleSensorRange(aiRole,
- *  engagementProfile(kind).fireRange)`); its hull radius as signature. */
-function shipSenses(kindId: string): KindSenses {
-  const k = getShipKind(kindId);
-  return { eye: eyeRangeFor(k), radar: roleSensorRange(k.aiRole, engagementProfile(k).fireRange), sig: signatureFor(k) };
-}
-
-/**
- * A structure kind's senses. Structures have no AI role or flying view, so:
- *  - EYE = `eyeRangeFor({ radius })`: the hull-floor view a ship of the same
- *    size would have (~1.4 km for every building; wider only for a footprint
- *    past `HULL_ZOOM_REF_RADIUS`). A base sees what is around it.
- *  - RADAR = `roleSensorRange('capital', weaponRange ?? 0)`: a fixed gun
- *    platform reads like a capital (1.5 × its weapon reach), floored at
- *    `ON_SIGHT_ENGAGE_RANGE` for unarmed buildings, so every base has the
- *    same baseline radar a ship has.
- *  - signature = its bounding radius (`signatureFor`, as lock code uses).
- */
-function structureSenses(kindId: string): KindSenses {
-  const k = getStructureKind(kindId);
-  return { eye: eyeRangeFor({ radius: k.radius }), radar: roleSensorRange('capital', k.weaponRange ?? 0), sig: k.radius };
-}
+/** Per-kind senses live in core (#15: the client's Command-view fog reads them too); re-exported here. */
+export { shipSenses, structureSenses, type KindSenses };
 
 export class SensorSubsystem implements LockedVisitor {
   readonly picture: SensorPicture;
@@ -236,6 +209,18 @@ export class SensorSubsystem implements LockedVisitor {
     if (!this.enabled) return true;
     const id = this.pictureIdOf(key);
     return id === null || this.sideSees(parseOwner(lockerId).faction, id);
+  }
+
+  /** Sensors S4: picture id `id`'s live position (a drone, an active pilot
+   *  by pid, a lingering hull by key) from the SAB, into `out`; false when
+   *  it has no slot. O(1), no allocation. */
+  positionOf(id: string, out: { x: number; y: number }): boolean {
+    const rec = this.h.swarmRegistry.get(id);
+    const slot = rec != null ? rec.slot : (this.h.playerToSlot().get(id) ?? this.h.lingeringSlots().get(id));
+    if (slot === undefined) return false;
+    const f = this.h.sabF32(), b = slotBase(slot);
+    out.x = f[b + SLOT_X_OFF]!; out.y = f[b + SLOT_Y_OFF]!;
+    return true;
   }
 
   /** A lock key's picture id: `s:<n>` → its drone or structure record id;

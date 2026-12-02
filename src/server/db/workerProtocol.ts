@@ -1,4 +1,5 @@
 import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
+import type { GalaxyWipeResult } from './galaxyEpochWipe.js';
 
 /** Main thread → DB worker. */
 export type WorkerInbound =
@@ -9,7 +10,8 @@ export type WorkerInbound =
 
 /** DB worker → main thread. */
 export type WorkerOutbound =
-  | { type: 'READY' }
+  /** galaxyWipe: the boot-time galaxy epoch wipe's counts (null: none ran). */
+  | { type: 'READY'; galaxyWipe?: GalaxyWipeResult | null }
   | { type: 'BATCH_ACK'; batchId: number }
   | { type: 'AWAITABLE_ACK'; opId: string; rowId?: number }
   | { type: 'BATCH_ERROR'; batchId: number; message: string }

@@ -90,7 +90,27 @@ describe('SceneScriptRunner', () => {
     const bare = new SceneScriptRunner(fleet, harness().hooks);
     bare.start(0); bare.tick(0);
     expect(bare.getStatus()).toMatchObject({ spawned: 0, refused: 3 });
-    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'fleet', tag: 'w', kind: 'fighter', count: 1, x: 0, y: 0, mode: 'escort' }]).success).toBe(false);
+    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'fleet', tag: 'w', kind: 'fighter', count: 1, x: 0, y: 0, mode: 'patrol' }]).success).toBe(false);
+    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'fleet', tag: 'w', kind: 'fighter', count: 1, x: 0, y: 0, shape: 'blob' }]).success).toBe(false);
+  });
+
+  it('fleet escort (trailer B1): the step\'s hulls escort the pilot\'s ship as one squad in the step shape (default wedge)', () => {
+    const run = (script: unknown): Array<{ ids: string[]; shape: string }> => {
+      const squads: Array<{ ids: string[]; shape: string }> = [];
+      let n = 0;
+      const r = new SceneScriptRunner(SceneScriptSchema.parse(script), {
+        ...harness().hooks,
+        ownedHull: (_k, _x, _y, o) => { o.ids.push(`ship-${n++}`); return true; },
+        escortSquad: (ids, shape) => { squads.push({ ids: [...ids], shape }); return true; },
+      });
+      r.start(0); r.tick(0);
+      return squads;
+    };
+    expect(run([{ atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 3, x: 0, y: 0, mode: 'escort', shape: 'lineAbreast' }]))
+      .toEqual([{ ids: ['ship-0', 'ship-1', 'ship-2'], shape: 'lineAbreast' }]);
+    expect(run([{ atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 2, x: 0, y: 0, mode: 'escort' }]))
+      .toEqual([{ ids: ['ship-0', 'ship-1'], shape: 'wedge' }]);
+    expect(run([{ atMs: 0, action: 'fleet', tag: 'd', kind: 'fighter', count: 2, x: 0, y: 0, mode: 'defend' }]), 'defend forms no squad').toEqual([]);
   });
 
   it('fleet moveTo: each hull gets the MOVE point (navigation slice 16); absent ⇒ null', () => {

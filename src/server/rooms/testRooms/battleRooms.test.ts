@@ -22,7 +22,7 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
   getPlayerShipStore: () => ({ all: () => [{ shipId: 'old', lastSectorKey: 'battle-subcaps' }, { shipId: 'real', lastSectorKey: 'galaxy-a' }], delete: (id: string) => { purged.push(id); return true; } }),
   getHoldStore: () => ({ delete: () => undefined }),
 }));
-import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms } from './battleRooms.js';
+import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms, spotReach } from './battleRooms.js';
 import { BATTLE_SECTOR_KEYS, isSealedSectorKey } from '../sealedSectors.js';
 import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
@@ -151,8 +151,8 @@ describe('battle rooms', () => {
       for (const k of Object.keys(r.own)) expect(cruiseRacks(k as ShipKindId), k).toBeGreaterThan(0);
     });
 
-    it('point defence needs 3 hits per cruise missile; no room overrides it', () => {
-      expect(getWeapon('cruise-missile').interceptHp).toBe(3);
+    it('point defence needs 2 hits per cruise missile; no room overrides it', () => {
+      expect(getWeapon('cruise-missile').interceptHp).toBe(2);
       for (const key of BATTLE_MISSILE_STARTS) expect(JSON.stringify(BATTLE_ROOMS[key])).not.toContain('interceptHp');
     });
 
@@ -176,6 +176,68 @@ describe('battle rooms', () => {
         for (const b of all) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
       });
     }
+  });
+
+  describe('scout race (sensors S3c)', () => {
+    const KEY = 'battle-scout-race';
+    /** Clearance from `a` to the nearest hull of group `b` past what `a`
+     *  spots (sensors.md: distance to the hull edge), at t = 0. */
+    const unseen = (a: Body, b: Body): number =>
+      Math.hypot(a.x - b.x, a.y - b.y) - a.spread - b.spread - getShipKind(b.kind).radius - spotReach(a.kind, b.kind);
+    const speed = (k: ShipKindId): number => getShipKind(k).maxSpeed;
+    function race(): { ownScout: Body; enemyScout: Body; ownStrike: Body[]; enemyStrike: Body[] } {
+      const { own, enemy } = sides(KEY);
+      const isScout = (b: Body): boolean => b.kind === 'scout';
+      expect(own.filter(isScout)).toHaveLength(1);
+      expect(enemy.filter(isScout)).toHaveLength(1);
+      return { ownScout: own.find(isScout)!, enemyScout: enemy.find(isScout)!, ownStrike: own.filter((b) => !isScout(b)), enemyStrike: enemy.filter((b) => !isScout(b)) };
+    }
+
+    it('you join as a scout, ahead of your strike group; the enemy mirrors it', () => {
+      expect(BATTLE_PILOT_KIND[KEY]).toBe('scout');
+      const r = race();
+      const roster = (bs: Body[]): string => bs.map((b) => b.kind).sort().join(',');
+      expect(roster(r.ownStrike)).toBe(roster(r.enemyStrike));
+      expect(r.ownStrike.length).toBeGreaterThanOrEqual(4);
+      for (const b of r.ownStrike) expect(r.ownScout.x, 'own scout leads').toBeGreaterThan(b.x + b.spread);
+      for (const b of r.enemyStrike) expect(r.enemyScout.x, 'enemy scout leads').toBeLessThan(b.x - b.spread);
+    });
+
+    it('at the start no strike-group ship can spot any ship of the enemy strike group', () => {
+      const r = race();
+      for (const a of r.ownStrike) for (const b of r.enemyStrike) {
+        expect(unseen(a, b), `${a.kind} spots ${b.kind}`).toBeGreaterThan(0);
+        expect(unseen(b, a), `${b.kind} spots ${a.kind}`).toBeGreaterThan(0);
+      }
+    });
+
+    it('at the start nobody spots any enemy at all (scouts included): no enemy on screen', () => {
+      const { own, enemy } = sides(KEY);
+      for (const a of own) for (const b of enemy) {
+        expect(unseen(a, b), `${a.kind} spots ${b.kind}`).toBeGreaterThan(0);
+        expect(unseen(b, a), `${b.kind} spots ${a.kind}`).toBeGreaterThan(0);
+      }
+      for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
+    });
+
+    it('each scout spots the enemy strike group before the strike groups could spot each other at full closing speed', () => {
+      const r = race();
+      // Strike groups flying straight at each other at their top speeds.
+      let groupsMeet = Infinity;
+      for (const a of r.ownStrike) for (const b of r.enemyStrike) {
+        for (const [s, t] of [[a, b], [b, a]] as const) groupsMeet = Math.min(groupsMeet, unseen(s, t) / (speed(s.kind) + speed(t.kind)));
+      }
+      // A scout flying at the enemy group, which flies at it (worst case for the scout: none).
+      for (const [scout, strike] of [[r.ownScout, r.enemyStrike], [r.enemyScout, r.ownStrike]] as const) {
+        let finds = Infinity;
+        for (const b of strike) finds = Math.min(finds, unseen(scout, b) / (speed(scout.kind) + speed(b.kind)));
+        expect(finds, 'scout spots the enemy group').toBeLessThan(groupsMeet);
+        // Even flying alone at an idle group it still wins.
+        let alone = Infinity;
+        for (const b of strike) alone = Math.min(alone, unseen(scout, b) / speed(scout.kind));
+        expect(alone, 'scout alone spots the enemy group').toBeLessThan(groupsMeet);
+      }
+    });
   });
 
   it('onCreate keeps only its battle (client options dropped), clears the last run, and auto-disposes', async () => {

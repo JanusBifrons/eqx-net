@@ -5,7 +5,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import { GALAXY_SECTORS, ENTRY_SECTOR_KEYS } from './galaxy.js';
-import { bakedSectorKey, copyKey, galaxyCopiesFrom, withCopyKeys, withGalaxyCopies } from './galaxyCopies.js';
+import {
+  COPY_HEX_STRIDE,
+  bakedSectorKey,
+  copyHexStride,
+  copyKey,
+  galaxyCopiesFrom,
+  withCopyKeys,
+  withGalaxyCopies,
+} from './galaxyCopies.js';
 
 describe('galaxyCopies (EQX_GALAXY_SECTORS=xN)', () => {
   it('reads xN, and treats anything else as one copy', () => {
@@ -37,6 +45,23 @@ describe('galaxyCopies (EQX_GALAXY_SECTORS=xN)', () => {
     }
     const copy = all.find((s) => s.key === copyKey('sol-prime', 2))!;
     expect(bakedSectorKey(copy.key)).toBe('sol-prime');
+  });
+
+  it('the stride is sized from the map width: copies never overlap on screen', () => {
+    const stride = copyHexStride(GALAXY_SECTORS);
+    expect(stride).toBeGreaterThanOrEqual(COPY_HEX_STRIDE);
+    const all = withGalaxyCopies(GALAXY_SECTORS, 3);
+    const span = (suffix: (k: string) => boolean): [number, number] => {
+      const cols = all.filter((s) => suffix(s.key)).map((s) => s.hex.q + s.hex.r / 2);
+      return [Math.min(...cols), Math.max(...cols)];
+    };
+    const one = span((k) => bakedSectorKey(k) === k);
+    const two = span((k) => k.endsWith('-x2'));
+    const three = span((k) => k.endsWith('-x3'));
+    expect(two[0]).toBeGreaterThan(one[1] + 1);
+    expect(three[0]).toBeGreaterThan(two[1] + 1);
+    // A tiny map keeps the old stride.
+    expect(copyHexStride(GALAXY_SECTORS.slice(0, 1))).toBe(COPY_HEX_STRIDE);
   });
 
   it('entry sectors are copied with their sectors', () => {

@@ -194,6 +194,12 @@ export interface RenderMirror {
    *  `splashRadius`, and triggers a camera shake with magnitude inverse
    *  to distance-from-camera (with a min-distance floor to prevent
    *  divide-by-zero / point-blank shake explosion). Cleared each frame. */
+  /** Point-defence rounds that ended this snapshot (their proximity or
+   *  end-of-flight fuse burst, owner take 15: "explode like a CIWS"), flat
+   *  `[x, y, ...]` in game space: a small flak puff at each. Derived from
+   *  the projectile list (a round left it), so no wire field. Cleared each
+   *  frame like `pendingMissileExplosions`. */
+  pendingPdcFlak?: number[];
   pendingMissileExplosions?: Array<{
     x: number;
     y: number;
@@ -364,6 +370,10 @@ export interface RenderMirror {
   /** How many of those hold a completed lock (`lockedByL`); 0 ⇒ the locked
    *  `localLockedBy` rows are all of them. */
   localLockedByLocked?: number;
+  /** Sensors S4: completed locks on the local pilot by lockers its side can't
+   *  see, as quantised bearings (own-ship `lockedByB`, shared ref; decode with
+   *  `decodeLockedByBearing`). No id. Absent / empty ⇒ none. */
+  localLockedByBearings?: ReadonlyArray<number>;
   /** Sensors S1b: the room builds a sensor picture (welcome `sensors`). */
   sensors?: boolean;
   /** Sensors S1b: this side's picture from the snapshot `sns` (the contacts

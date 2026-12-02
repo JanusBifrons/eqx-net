@@ -17,9 +17,14 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { getRecentAudit, clearAuditRing } from '../../../src/server/audit/GameplayAuditLog.js';
 
 const OFFLINE_OWNER = 'offline-owner';
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
 
 describe('SectorRoom integration — a wave shows as hostile on the galaxy snapshot (offline owner)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -31,14 +36,14 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
   it('a wave dispatched at an OFFLINE ready base shows enemies>0 (players:0) in the galaxy snapshot', async () => {
     clearAuditRing();
     h = await bootLivingWorldTestServer({
-      // greenfall is the only galaxy ENTRY sector here (the squad homes there);
-      // emerald-span is its interior neighbour where the base lives.
-      sectors: ['greenfall', 'emerald-span'],
+      // ENTRY is the only galaxy ENTRY sector here (the squad homes there);
+      // INNER is its interior neighbour where the base lives.
+      sectors: [ENTRY, INNER],
       botCount: 8, // one full squad (squad-0)
       seed: 5,
       bases: [
         {
-          sector: 'emerald-span',
+          sector: INNER,
           owner: OFFLINE_OWNER,
           // A READY base (isBaseReady: Capital + ≥1 Miner + ≥1 Solar + ≥1
           // Turret), seeded PRE-BUILT (isConstructed). Kinds only: the deck
@@ -53,19 +58,19 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
         },
       ],
       // Fast wave: immediate dispatch (no rate cap) + short spool/hop so the
-      // squad warps greenfall→emerald-span and attacks within the test window.
+      // squad warps ENTRY→INNER and attacks within the test window.
       director: { dispatchIntervalMs: 1, controlIntervalMs: 50, spoolMs: 40, hopTravelMs: 40 },
     });
 
     // NO player connects — the base owner is OFFLINE. Equinox: a ready base
     // draws a wave regardless of presence, and the map MUST reflect it.
     await h.waitUntil(
-      () => (h!.director.galaxySnapshot().find((s) => s.key === 'emerald-span')?.enemies ?? 0) > 0,
+      () => (h!.director.galaxySnapshot().find((s) => s.key === INNER)?.enemies ?? 0) > 0,
       8000,
       'the offline base sector shows hostile ships on the galaxy snapshot',
     );
 
-    const target = h.director.galaxySnapshot().find((s) => s.key === 'emerald-span')!;
+    const target = h.director.galaxySnapshot().find((s) => s.key === INNER)!;
     expect(target.players).toBe(0); // owner is offline — nobody present
     expect(target.enemies).toBeGreaterThan(0); // …yet the wave is visibly hostile
 
@@ -77,12 +82,12 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
   it('drives the wave lifecycle dispatch → attacking → stand-down (base destroyed) → enemies clear', async () => {
     clearAuditRing();
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 9,
       bases: [
         {
-          sector: 'emerald-span',
+          sector: INNER,
           owner: OFFLINE_OWNER,
           structures: [
             { kind: 'capital' },
@@ -95,7 +100,7 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
       director: { dispatchIntervalMs: 1, controlIntervalMs: 50, spoolMs: 40, hopTravelMs: 40 },
     });
 
-    const room = h.getRoom('emerald-span') as unknown as {
+    const room = h.getRoom(INNER) as unknown as {
       _internals: {
         structureRegistry: { all(): Iterable<{ id: string }> };
         applyDamage(targetId: string, shooterId: string, damage: number): void;
@@ -137,7 +142,7 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
     );
     // …and the galaxy snapshot clears the hostiles (target cleared ⇒ neutral).
     await h.waitUntil(
-      () => (h!.director.galaxySnapshot().find((s) => s.key === 'emerald-span')?.enemies ?? 0) === 0,
+      () => (h!.director.galaxySnapshot().find((s) => s.key === INNER)?.enemies ?? 0) === 0,
       8000,
       'enemies cleared from the galaxy snapshot after stand-down',
     );
@@ -152,12 +157,12 @@ describe('SectorRoom integration — a wave shows as hostile on the galaxy snaps
     // RESOLVES (wave_repelled) AND a SECOND wave dispatches (≥2 wave_dispatched).
     clearAuditRing();
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 5,
       bases: [
         {
-          sector: 'emerald-span',
+          sector: INNER,
           owner: OFFLINE_OWNER,
           structures: [
             { kind: 'capital' },

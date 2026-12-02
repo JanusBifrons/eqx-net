@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectileRenderState, RenderMirror } from '@core/contracts/IRenderer';
 import type { Camera } from '../worker/Camera';
+import { SensorContactTable } from '@shared-types/sensors/sensorWire';
 
 vi.mock('pixi.js', () => {
   class FakeContainer {
@@ -106,6 +107,31 @@ describe('IncomingFireWarning', () => {
     halo.update(m);
     expect(warn.markerCount()).toBe(0);
     expect(halo.getDebugIncoming()).toBeNull();
+  });
+
+  it('sensors on: a shell from a gun my side cannot see gives no marker and no chevron; once seen, it warns', () => {
+    const cam = fakeCamera(0.5);
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const halo = new HaloRadar(false);
+    halo.init(cam);
+    halo.setIncoming(warn);
+    const m = mirrorWith([['p1', shell(-D, 0, XL.speed, 0)]]);
+    const table = new SensorContactTable(() => 0);
+    Object.assign(m, {
+      sensors: true,
+      sensorContacts: table,
+      swarm: new Map([[9, { kind: 1, shipKind: 'fighter', x: -2 * D, y: 0, vx: 0, vy: 0, angle: 0, radius: 10 }]]),
+    });
+    warn.update(m, 0);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(0);
+    expect(halo.getDebugIncoming()).toBeNull();
+    table.swarm.set(9, 0); // the gun is SEEN
+    warn.update(m, 16);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(1);
+    expect(halo.getDebugIncoming()).not.toBeNull();
   });
 
   it('groups a 3-gun salvo into one marker and clears it when the shells are gone', () => {

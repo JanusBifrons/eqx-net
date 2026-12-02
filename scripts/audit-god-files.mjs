@@ -113,7 +113,7 @@ export const ALLOWLIST = {
       'BroadcastScheduler, etc.); orchestrator target ~450 LOC.',
   },
   'src/server/rooms/SnapshotBroadcaster.ts': { cap: 1307, target: 600, reason: RATCHET_ONLY },
-  'src/server/rooms/WeaponMountTicker.ts': { cap: 952, target: 600, reason: RATCHET_ONLY },
+  'src/server/rooms/WeaponMountTicker.ts': { cap: 889, target: 600, reason: RATCHET_ONLY },
   'src/server/structures/StructureGridSubsystem.ts': {
     cap: 1093,
     target: 600,
