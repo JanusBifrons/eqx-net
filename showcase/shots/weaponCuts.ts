@@ -78,6 +78,18 @@ async function wreckCentre(ctx: ShotContext): Promise<{ x: number; y: number } |
   }).catch(() => null);
 }
 
+/** Game-space bounding box of every wreck piece (null: none). */
+async function wreckBounds(ctx: ShotContext): Promise<{ x0: number; y0: number; x1: number; y1: number } | null> {
+  return ctx.page.evaluate(() => {
+    let n = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    (globalThis as { __eqxClient?: { mirror: { swarm: Map<number, { kind: number; x: number; y: number }> } } }).__eqxClient?.mirror.swarm.forEach((e) => {
+      if (e.kind !== 4) return;
+      n++; x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x); y1 = Math.max(y1, e.y);
+    });
+    return n > 0 ? { x0, y0, x1, y1 } : null;
+  }).catch(() => null);
+}
+
 /** The pilot's hull where it was parked (taken before spectating), per take. */
 const parked = new Map<string, { x: number; y: number }>();
 
@@ -525,15 +537,16 @@ export const railFollow: Shot = {
         // pull back at once over both cut ships, framed above the caption and
         // the energy ring (the HUD sits along the bottom of the frame).
         await ctx.sleep(1000);
-        const c = await wreckCentre(ctx);
-        if (!c) return;
-        const lc = (await npcPoses(ctx))['light-cruiser'] ?? { x: 10_000, y: 0 };
-        const x0 = Math.min(c.x, lc.x) - 1500, x1 = Math.max(c.x, lc.x) + 1500;
-        const span = x1 - x0;
-        await ctx.cinema.play([hold((x0 + x1) / 2, (c.y + lc.y) / 2 + 0.12 * span * (1080 / 1920), (1920 / span) * k, 800)]);
+        const b = await wreckBounds(ctx);
+        if (!b) return;
+        // Fit every piece (both cut ships) into the top ~70 % of the frame.
+        const w = b.x1 - b.x0 + 1600, h = b.y1 - b.y0 + 1000;
+        const zoom = Math.min(1920 / w, (0.7 * 1080) / h);
+        ctx.log(`  [rail-follow] wrecks ${w.toFixed(0)} × ${h.toFixed(0)}, zoom ${zoom.toFixed(3)}`);
+        await ctx.cinema.play([hold((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + 0.12 * 1080 / zoom, zoom * k, 800)]);
       });
     ctx.log(`  [rail-follow] ${at < 0 ? 'the cruiser did not die inside the cap' : `cruiser down at ${(at / 1000).toFixed(1)}s`}`);
-    if (at >= 0) await ctx.sleep(3500);
+    if (at >= 0) await ctx.sleep(4500);
   },
 };
 
