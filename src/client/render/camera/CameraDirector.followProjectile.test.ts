@@ -115,6 +115,33 @@ describe('CameraDirector followProjectile', () => {
     expect(o).toMatchObject({ x: 1048, y: -50, smoothMs: FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS });
   });
 
+  it('waitZoom frames the shooter wider; latchEaseMs glides the hand-over to the ride', () => {
+    const { shells, lookup } = world();
+    const d = new CameraDirector();
+    d.play([{ atMs: 0, smoothMs: 600, shot: { kind: 'followProjectile', shooter: SHOOTER, zoom: 1.5, waitZoom: 0.4, latchEaseMs: 1000 } }], 0);
+    const o = out();
+    d.update(10, lookup, o);
+    expect(o).toMatchObject({ x: 0, y: 0, zoom: 0.4, smoothMs: 600 });
+    shells.set('s1', shell(1000, 0, 3000, 0));
+    d.update(100, lookup, o); // latched: the spring starts at the cue's
+    expect(o.zoom).toBe(1.5);
+    expect(o.smoothMs).toBeCloseTo(600);
+    expect(o.x).toBeCloseTo(1000 + 3 * 600); // the lead cancels that spring's lag
+    d.update(600, lookup, o); // half way: smoothstep(0.5) = 0.5
+    expect(o.smoothMs).toBeCloseTo(600 + (FOLLOW_PROJECTILE_SMOOTH_MS - 600) * 0.5);
+    d.update(1200, lookup, o); // eased in
+    expect(o.smoothMs).toBe(FOLLOW_PROJECTILE_SMOOTH_MS);
+  });
+
+  it('waitOffsetX/Y frame the gun off the shooter centre while waiting (game Y-up)', () => {
+    const { lookup } = world();
+    const d = new CameraDirector();
+    d.play([{ atMs: 0, shot: { kind: 'followProjectile', shooter: SHOOTER, zoom: 1, waitOffsetX: 300, waitOffsetY: 500 } }], 0);
+    const o = out();
+    d.update(10, lookup, o);
+    expect(o).toMatchObject({ x: 300, y: -500 });
+  });
+
   it('never re-latches within the cue', () => {
     const { shells, lookup } = world();
     const d = new CameraDirector();

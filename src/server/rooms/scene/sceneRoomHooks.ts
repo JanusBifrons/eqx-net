@@ -37,6 +37,8 @@ export interface SceneRoomHost {
   aiController(): Pick<AiController, 'markHostile'>;
   broadcast(type: string, msg: unknown): void;
   spawnLivingWorldBot(spec: { botId: string; kind: ShipKindId; x: number; y: number }): boolean;
+  /** In-sector warp for a swarm ship (`SectorRoom.warpBot`). */
+  warpBot(botId: string, x: number, y: number): boolean;
   snapshotRestore: Pick<SectorSnapshotRestore, 'restoreLingeringHulls'>;
   lingeringSlots: ReadonlyMap<string, number>;
   fleet: Pick<FleetCommandSubsystem, 'setStance' | 'setMode' | 'applyOrder' | 'formSquad'>;
@@ -115,6 +117,8 @@ export function initSceneScript(host: SceneRoomHost, raw: unknown): SceneRoomPar
       host.fleet.setMode(owner, ids, 'escort', { escortId });
       return true;
     },
+    // Trailer B2: the pilots' and flagship fleets' one warp machine.
+    warpShip: (id, x, y) => host.warpBot(id, x, y),
     // Rock-cut scene: still rocks, then each mined to a break (RockCutter.sceneCut).
     spawnRock: (id, x, y, radius) => host.swarmSpawner().spawnAsteroid({ id, x, y, vx: 0, vy: 0, radius, mass: 1 }),
     cutRock: (id) => host.capitalWrecks()?.rockCut.sceneCut(id) ?? false,

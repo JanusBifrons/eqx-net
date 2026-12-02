@@ -5,6 +5,9 @@ import { MomentumDecay } from './camera/momentumDecay.js';
 import { classifyTap } from './camera/tapVsDrag.js';
 import { zoomAround, wheelZoomFactor } from './camera/zoomAround.js';
 import { smoothDamp, type DampState } from '../camera/smoothDamp.js';
+import { glideEase, OneShotGlide, type GlideFrame } from './cameraLook.js';
+
+export { glideEase };
 
 /**
  * Pure camera math, designed to be a drop-in replacement for the
@@ -128,15 +131,6 @@ const ZOOM_SNAP_FRACTION = 1e-4;
  */
 export const PAN_EASE_MS = 200;
 
-/**
- * Take-controls glide curve: cubic ease-in-out (zero slope at both ends, so the
- * camera neither lurches off the start nor brakes hard into the ship).
- * `t` in [0, 1] → eased fraction in [0, 1].
- */
-export function glideEase(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
 const DEFAULTS: ResolvedOpts = {
   minScale: 0.4,
   maxScale: 4,
@@ -181,18 +175,9 @@ export class Camera {
   // Follow state
   private followTarget: { x: number; y: number } | null = null;
 
-  // One-shot glide (WS-A2): the centre eases from glideFrom to glideTo over
-  // glideDurMs, overriding follow; driven by elapsed ms, never pose
-  // interpolation. glideToScale > 0 also eases the zoom (galaxy focus view).
-  private gliding = false;
-  private glideFromScale = 1;
-  private glideToScale = 0;
-  private glideFromX = 0;
-  private glideFromY = 0;
-  private glideToX = 0;
-  private glideToY = 0;
-  private glideDurMs = 1;
-  private glideElapsedMs = 0;
+  // One-shot glide / look (WS-A2, `cameraLook.ts`): overrides follow while active.
+  private readonly glide = new OneShotGlide();
+  private readonly glideOut: GlideFrame = { x: 0, y: 0, scale: 0 };
 
   // Screen size (for follow + moveCenter math)
   private screenW = 0;
@@ -305,18 +290,11 @@ export class Camera {
    * passes the destination in the camera's own (pixi-down) world space.
    * `toScale` > 0 also eases the zoom there (log space, clamped).
    */
-  glideTo(worldX: number, worldY: number, durationMs: number, toScale = 0): void {
+  glideTo(worldX: number, worldY: number, durationMs: number, toScale = 0, holdMs = 0): void {
     const c = this.center;
-    this.glideFromScale = this.target.scale.x;
-    this.glideToScale = toScale > 0 ? this.clampScale(toScale) : 0;
-    if (this.glideToScale > 0) { this.targetScale = this.glideToScale; this.hasZoomTarget = false; }
-    this.glideFromX = c.x;
-    this.glideFromY = c.y;
-    this.glideToX = worldX;
-    this.glideToY = worldY;
-    this.glideDurMs = Math.max(1, durationMs);
-    this.glideElapsedMs = 0;
-    this.gliding = true;
+    const s = toScale > 0 ? this.clampScale(toScale) : 0;
+    if (s > 0) { this.targetScale = s; this.hasZoomTarget = false; }
+    this.glide.start(c.x, c.y, this.target.scale.x, worldX, worldY, durationMs, s, holdMs);
   }
 
   /**
@@ -328,7 +306,7 @@ export class Camera {
     if (!this.directed) {
       this.directed = true;
       this.followTarget = null;
-      this.gliding = false;
+      this.glide.active = false;
       this.hasZoomTarget = false;
       this.momentum.clear();
       this.dampX.v = 0;
@@ -360,12 +338,12 @@ export class Camera {
 
   /** True while a one-shot glide is in progress. */
   isGliding(): boolean {
-    return this.gliding;
+    return this.glide.active;
   }
 
   /** Abort an in-flight glide and hand the camera back to follow/pan. */
   cancelGlide(): void {
-    this.gliding = false;
+    this.glide.active = false;
   }
 
   // ---------- Pointer / wheel event consumption ----------
@@ -569,22 +547,11 @@ export class Camera {
 
     // One-shot glide (WS-A2) — OVERRIDES follow while active; eased by elapsed
     // ms, it snaps exactly to the destination at the end, then clears.
-    if (this.gliding && this.screenW > 0 && this.screenH > 0) {
-      this.glideElapsedMs += dtMs;
-      const t = Math.min(1, this.glideElapsedMs / this.glideDurMs);
-      const e = glideEase(t); // ease-in-out cubic
-      if (this.glideToScale > 0) this.target.scale.set(this.glideFromScale * Math.pow(this.glideToScale / this.glideFromScale, e));
-      // Glide to the LIVE follow target when there is one (the ship you just
-      // took keeps flying during the glide): a fixed end point left the camera
-      // that far behind, and the follow snapped it on at the end (a jump the
-      // size of the ship's travel over the glide; RTS Part A seamless hand-over).
-      const toX = this.followTarget !== null ? this.followTarget.x : this.glideToX;
-      const toY = this.followTarget !== null ? this.followTarget.y : this.glideToY;
-      const cx = this.glideFromX + (toX - this.glideFromX) * e;
-      const cy = this.glideFromY + (toY - this.glideFromY) * e;
-      this.target.x = this.screenW / 2 - cx * this.target.scale.x;
-      this.target.y = this.screenH / 2 - cy * this.target.scale.y;
-      if (t >= 1) this.gliding = false;
+    const g = this.glideOut;
+    if (this.glide.active && this.screenW > 0 && this.screenH > 0 && this.glide.step(dtMs, this.followTarget, g)) {
+      if (g.scale > 0) this.target.scale.set(g.scale);
+      this.target.x = this.screenW / 2 - g.x * this.target.scale.x;
+      this.target.y = this.screenH / 2 - g.y * this.target.scale.y;
       return;
     }
 

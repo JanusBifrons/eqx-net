@@ -35,7 +35,7 @@ move every time the showcase is re-recorded (see
 | `frame { group \| ids, padding?, minZoom?, maxZoom? }` | Fit a group (`ships`, `drones`, `structures`, `asteroids`, `scrap`, `all`) or explicit ids. A group counts structures the renderer hid off screen (view culling), so the framing never depends on what is already in view (`camera/groupBounds.ts`). |
 | `path { keys[{t,x,y,zoom}], easing? }` | Keyframed dolly; zoom interpolates geometrically. |
 | `orbit { x, y, radius, periodMs, zoom }` | Slow circular drift for establishing shots. |
-| `followProjectile { shooter, weapon?, zoom, leadMs? }` | Ride the shooter's next naval shell to its impact (see "Projectile follow"). |
+| `followProjectile { shooter, weapon?, zoom, leadMs?, waitZoom?, latchEaseMs?, waitOffsetX?, waitOffsetY? }` | Ride the shooter's next naval shell to its impact (see "Projectile follow"). |
 | `release` | Hand the camera back to gameplay follow. |
 
 Each cue carries `atMs` (relative to script start) and `smoothMs` (spring time
@@ -114,7 +114,14 @@ sits on the shooter, rides the next shell it fires, and holds on the impact.
 - **Impact.** The store deletes a shell in the pass that draws its hit, so the
   shot holds the last drawn pose (where it struck) on a 250 ms spring
   (`FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS`) until the next cue.
-- **Waiting.** Until the shell appears the shot tracks the shooter like `track`.
+- **Waiting.** Until the shell appears the shot tracks the shooter like `track`,
+  at `waitZoom` (default `zoom`): a wider wait keeps a capital's whole hull and
+  the firing gun in frame, and `waitOffsetX/Y` (game units, like `track`'s
+offsets) move the wait framing off the hull centre onto the gun about to fire
+(a rail battleship's turret sits ~1.5 km from its centre). `latchEaseMs` (default 0) eases the ride's spring
+  (smoothstep) from the cue's `smoothMs` down to 80 ms over that long after the
+  latch, with the lead using the same value, so the hand-over from shooter to
+  shell (and the zoom-in) is a glide instead of a whip.
 - **Limits.** The lead uses game velocity, so at a sector speed other than 1×
   the spring trails a little more or less. A spectating client sees shells only
   if the shell hub routes them to it (checked by the trailer stream's A2 slice).
@@ -133,6 +140,7 @@ stay within that window.
 - `projectileLatch.test.ts`: Y-flip and u/s → u/ms, seen list, cap.
 - `groupBounds.test.ts`: `frame` group membership, incl. off-screen (culled) structures.
 - `Camera.director.test.ts`: precedence over follow/glide/pan, spring convergence without overshoot, cut, zoom clamp, hand-back.
+- `cameraLook.test.ts`: the look glide (`glideTo` with `holdMs`, missile FOCUS) leaves the followed ship, holds, and returns to the moving ship without a jump.
 - `CameraDirector.heapDelta.test.ts` (`pnpm test:gc`): zero per-frame allocation.
 - `protocol.test.ts`: `SET_CAMERA_SCRIPT` structured-clone round-trip.
 - `tests/e2e/cinematic-camera.spec.ts`: HUD hide/show, hold lands on the game-space point, track converges on the rendered ship, release restores follow, followProjectile rides an injected shell.
