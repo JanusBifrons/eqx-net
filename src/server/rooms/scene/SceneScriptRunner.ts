@@ -23,6 +23,7 @@
  *  - `aggro`: mark a spawn step's ships hostile to every pilot again (a
  *    repeat keeps an out-of-range battle fleet closing; battleRooms.ts).
  *  - `move`: fly a scene ship nose-first to a point and stop there.
+ *  - `warp`: send a scene ship on an in-sector warp to a point.
  *  - `rigClip`: start a rig clip on a structure (articulation sandbox).
  *  - `end`: the scene is over (the measurement window closes).
  */
@@ -49,6 +50,9 @@ export interface SceneHooks {
   /** `move` step: fly ship `id` to (x, y) at `speed`, nose first, then stop.
    *  False = no such ship. */
   moveShip?(id: string, x: number, y: number, speed: number): boolean;
+  /** `warp` step (trailer B2): send ship `id` on an in-sector warp to
+   *  (x, y) (`warpBot`). False = no such ship, or no reachable drop. */
+  warpShip?(id: string, x: number, y: number): boolean;
   /** `rigClip` step: start `clip` (null = rest) on the first structure of
    *  `kind`. False = refused (no such structure / clip / target). */
   rigClip?(kind: string, clip: string | null, target: SceneRigTarget): boolean;
@@ -151,6 +155,11 @@ export class SceneScriptRunner {
     if (step.action === 'end') { this.status.ended = true; return; }
     if (step.action === 'move') {
       const ok = this.hooks.moveShip?.(`scene-${step.tag}-${step.index ?? 0}`, step.x, step.y, step.speed) ?? false;
+      if (ok) this.status.spawned++; else this.status.refused++;
+      return;
+    }
+    if (step.action === 'warp') {
+      const ok = this.hooks.warpShip?.(`scene-${step.tag}-${step.index ?? 0}`, step.x, step.y) ?? false;
       if (ok) this.status.spawned++; else this.status.refused++;
       return;
     }
