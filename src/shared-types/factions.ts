@@ -81,7 +81,9 @@ export interface FactionDef {
 export type LiveryEdge = 'swept' | 'tongue' | 'tooth';
 export const LIVERY_EDGES: readonly LiveryEdge[] = Object.freeze(['swept', 'tongue', 'tooth'] as const);
 
-export type MinorSpecialty = 'mining' | 'freight' | 'manufacturer' | 'militia';
+/** What a minor faction does. A `raider` band owns no ordinary base, only
+ *  its hideout far from the capitals (factions plan F1). */
+export type MinorSpecialty = 'mining' | 'freight' | 'manufacturer' | 'militia' | 'raider';
 
 /**
  * The fixed NPC factions. Append-only: ids are persisted in owner strings
@@ -113,6 +115,7 @@ const MINOR_SUFFIX: Readonly<Record<MinorSpecialty, readonly string[]>> = {
   freight: ['Freight', 'Haulage', 'Logistics'],
   manufacturer: ['Works', 'Industries', 'Fabrication'],
   militia: ['Militia', 'Guard', 'Defence Corps'],
+  raider: ['Raiders'],
 };
 const MINOR_SPECIALTIES: readonly MinorSpecialty[] = ['mining', 'freight', 'manufacturer', 'militia'];
 /** Seed of the minor-faction table. Changing it renames every minor faction. */
@@ -146,6 +149,19 @@ const MORE_COMPANY_NAMES = [
 /** Seed of the companies past the original table: its OWN stream, so adding
  *  them renamed none of the original twelve. */
 const MORE_COMPANY_SEED = 0x5eed_f3;
+/**
+ * Raider bands per region (factions plan F1, owner 2026-12-02: "new raider
+ * bands"): about one per 25 open sectors; none in the core (all held). Each
+ * keeps a hideout far from its region's capital (`companyHomes.ts`).
+ */
+export const RAIDER_BANDS_PER_REGION: Readonly<Record<string, number>> = Object.freeze({
+  core: 0,
+  'verdant-reach': 4,
+  'crimson-expanse': 4,
+  'azure-deep': 2,
+});
+/** Seed of the raider bands: their own stream, appended after the companies. */
+const RAIDER_SEED = 0x5eed_f4;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -185,7 +201,7 @@ function generateMinorFactions(): FactionDef[] {
       out.push({ id, displayName, kind: 'minor', color: hslToRgb(hue, 0.45, 0.62), region, specialty, liveryEdge });
     }
   }
-  appendMoreCompanies(out, names);
+  appendRaiderBands(out, appendMoreCompanies(out, names));
   return out;
 }
 
@@ -195,7 +211,7 @@ function generateMinorFactions(): FactionDef[] {
  * region gets about as many of each; a unique name (no type suffix, so the id
  * is the name); a colour. Appended after the original table, in place.
  */
-function appendMoreCompanies(out: FactionDef[], leftover: string[]): void {
+function appendMoreCompanies(out: FactionDef[], leftover: string[]): string[] {
   const rnd = mulberry32(MORE_COMPANY_SEED);
   const names = [...leftover, ...MORE_COMPANY_NAMES];
   for (const region of REGION_POWER_IDS) {
@@ -209,6 +225,25 @@ function appendMoreCompanies(out: FactionDef[], leftover: string[]): void {
       const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const hue = Math.floor(rnd() * 360);
       out.push({ id, displayName: name, kind: 'minor', color: hslToRgb(hue, 0.45, 0.62), region, specialty, liveryEdge: LIVERY_EDGES[i % LIVERY_EDGES.length]! });
+    }
+  }
+  return names;
+}
+
+/** The raider bands, appended after every company, from their own stream
+ *  and the names the companies left. In place. */
+function appendRaiderBands(out: FactionDef[], leftover: readonly string[]): void {
+  const rnd = mulberry32(RAIDER_SEED);
+  const names = [...leftover];
+  for (const region of REGION_POWER_IDS) {
+    const want = RAIDER_BANDS_PER_REGION[region] ?? 0;
+    for (let i = 0; i < want; i++) {
+      const name = names.splice(Math.floor(rnd() * names.length), 1)[0];
+      if (name === undefined) throw new Error('factions: out of raider names');
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      // Raiders run hot: a saturated, darker tint.
+      const hue = Math.floor(rnd() * 360);
+      out.push({ id, displayName: name, kind: 'minor', color: hslToRgb(hue, 0.7, 0.5), region, specialty: 'raider', liveryEdge: LIVERY_EDGES[i % LIVERY_EDGES.length]! });
     }
   }
 }
