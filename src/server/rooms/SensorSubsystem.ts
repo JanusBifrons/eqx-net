@@ -88,12 +88,12 @@ export interface LockedVisitor {
 }
 
 /** Eye range, radar range and signature of one kind (cached by kind id). */
-interface KindSenses { eye: number; radar: number; sig: number }
+export interface KindSenses { eye: number; radar: number; sig: number }
 
 /** A ship kind's senses: the eye of its flying view; the radar the AI pilot
  *  brain uses (`HostileDroneBehaviour`: `roleSensorRange(aiRole,
  *  engagementProfile(kind).fireRange)`); its hull radius as signature. */
-function shipSenses(kindId: string): KindSenses {
+export function shipSenses(kindId: string): KindSenses {
   const k = getShipKind(kindId);
   return { eye: eyeRangeFor(k), radar: roleSensorRange(k.aiRole, engagementProfile(k).fireRange), sig: signatureFor(k) };
 }
