@@ -13,6 +13,11 @@
  * radar (`HaloRadar.setIncoming`), which points at the shells themselves
  * when they are off screen.
  *
+ * Sensors (S2 shot fog, #15 with the shell sprites): a shell the player
+ * cannot see (`shotHidden`: its shooter fogged and the shell outside every
+ * eye of my side) gives no marker and no radar chevron, so neither points
+ * back at a hidden gun.
+ *
  * Missiles locked on you (`atYou`, `hud/inboundMissiles.ts`) add one more
  * group: they home on the ship, so it falls on the ship, points at the
  * nearest missile and counts down to its impact at its closing speed.
@@ -30,6 +35,7 @@ import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
 import { tuningFor } from '../../../shared-types/shipScale/lookup.js';
 import type { Camera } from '../worker/Camera';
 import { makeInboundScan, scanInbound } from '../../hud/inboundMissiles.js';
+import { beginShotFog, shotHidden } from '../../sensors/sensorShotFog.js';
 import {
   groupLabel,
   groupShellPasses,
@@ -132,6 +138,7 @@ export class IncomingFireWarning implements IncomingGroups {
     const local = localId ? mirror.ships.get(localId) : undefined;
     const shipR = local ? tuningFor(local.kind).incomingFireRadius : 0;
     let n = 0;
+    beginShotFog();
     if (mirror.projectiles) for (const [id, p] of mirror.projectiles) {
       const w = p.weaponId;
       if (p.beam || w === undefined || !NAVAL_SHELL_WEAPON_IDS.has(w)) continue;
@@ -148,6 +155,7 @@ export class IncomingFireWarning implements IncomingGroups {
       // Own shots and dying (fading) entries never warn.
       if (!local || n >= MAX_SHELLS || p.isGhost || p.ownerId === localId) continue;
       if (p.alpha !== undefined && p.alpha < 1) continue;
+      if (shotHidden(mirror, p.ownerId, p.x, p.y)) continue; // a shell I cannot see
       const speed = Math.hypot(p.vx, p.vy);
       // Shells as events: the salvo gives the shell's true origin and flight,
       // so its remaining flight is exact; without it, it is measured from
