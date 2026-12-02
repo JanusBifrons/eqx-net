@@ -486,6 +486,52 @@ export const railChannel: Shot = {
   },
 };
 
+/** Zoom of the camera riding the slug (× viewport width / 1920): close enough
+ *  that the cruiser's hull fills the frame as the slug goes through it. */
+const RAIL_FOLLOW_ZOOM = 0.3;
+
+/**
+ * Trailer beat (plan trailer-tracer A3): the same fight as `rail-channel`,
+ * filmed from the slug. The camera sits on the rail battleship while its main
+ * turrets charge, latches its next railgun slug (`followProjectile`), rides
+ * it through the pilot's heavy cruiser and on into the light cruiser behind,
+ * holds where it stops, then pulls back over the cut wreck.
+ */
+export const railFollow: Shot = {
+  ...railChannel,
+  id: 'rail-follow',
+  title: 'Railgun slug, ridden',
+  caption: 'The camera rides a railgun slug out of the barrel, through a heavy cruiser and into the ship behind it.',
+  docs: ['cinematic-camera', 'capital-destruction'],
+  durationMs: 40_000,
+  async run(ctx) {
+    const k = ctx.viewport.width / 1920;
+    const t0 = Date.now();
+    const shooter = await ctx.page.evaluate(() => {
+      let id: number | null = null;
+      (globalThis as { __eqxClient?: { mirror: MirrorView } }).__eqxClient?.mirror.swarm.forEach((e, eid) => { if (id === null && e.shipKind === 'battleship-rail') id = eid; });
+      return id;
+    });
+    parked.delete(ctx.testId);
+    if (shooter === null) { ctx.log('  [rail-follow] no rail battleship in the mirror'); return; }
+    await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: `swarm-${shooter}`, weapon: 'railgun', zoom: RAIL_FOLLOW_ZOOM * k } }]);
+    let closed = false;
+    const at = await watchWrecks(ctx, t0, 35_000,
+      (kinds) => kinds.some((s) => s.startsWith('heavy-cruiser:')),
+      async (kind) => {
+        if (closed || !kind.startsWith('heavy-cruiser:')) return;
+        closed = true;
+        // The director already holds the slug's last pose; let it sit there,
+        // then pull back over the channel.
+        await ctx.sleep(2500);
+        const c = await wreckCentre(ctx);
+        if (c) await ctx.cinema.play([hold(c.x, c.y, 0.25 * k, 1800)]);
+      });
+    ctx.log(`  [rail-follow] ${at < 0 ? 'the cruiser did not die inside the cap' : `cruiser down at ${(at / 1000).toFixed(1)}s`}`);
+    if (at >= 0) await ctx.sleep(6000);
+  },
+};
+
 /** The collateral kill with only the frigate's stern in the beam: the stern
  *  burns away and the bow is left as a dead wreck (owner, 2026-11-16). Same
  *  run as `beamCollateralSubcap`; the room slides the frigate forward. */
