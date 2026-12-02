@@ -861,6 +861,19 @@ slows in slow motion and speeds up at 4×.
   behind a capital at push-in zoom is mostly near-black, so a hole next to
   a lit hull reads as a black shape. Any change is a look decision for the
   owner, not a fix.
+- **The guns stay on the pieces (trailer rail-follow take 7, 2026-12-02).**
+  A dying capital's turrets all became empty sockets in the one frame its
+  pieces replaced the hull: the bake has only the sockets, and the guns are
+  the live mount cluster drawn over it, which went with the hull. Profile
+  flag `fx.pieceGuns` (capital true, sub-cap false: the quiet look stays
+  bare): each gun rides whole on the one piece its pivot sits on
+  (`shipWreckGunArt`, the mount code's own builders and the live gun's bake
+  via `wreckGunArts`), at its rest angle; a gun on a cut line goes with the
+  hull. No mask (unlike a structure piece's rig), so the pieces still batch.
+  The guns count apart from the piece budget (`WRECK_GUN_OBJECTS_PER_GUN_MAX`):
+  they are the hull's, drawn once. Known gap: the barrels snap to rest angle
+  at death, not their last aim. Locks: `shipWreckGunArt.test.ts`,
+  `swarmSpriteUpdater.wreckArt.test.ts` "count budget".
 
 ### S4: secondary breaks and the catastrophic flash
 

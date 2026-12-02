@@ -24,11 +24,13 @@ import { Container, Graphics } from 'pixi.js';
 import { rigForStructureKind } from '../../../core/articulation/rigCatalogue.js';
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 import type { ShipArt } from '../art/ArtService.js';
-import { structureTurrets } from '../art/turretLayout.js';
+import { shipTurrets, structureTurrets, type TurretPlace } from '../art/turretLayout.js';
 import { buildTurretGfx, gunLayers } from '../MountVisualManager.js';
 import { StructureRigView } from './structureRigs.js';
 import { structureRigScale } from './structurePartsArt.js';
 import { structureWreckSource } from '../../../core/destruction/wreckSource.js';
+import { getShipKind, isShipKindId } from '../../../shared-types/shipKinds.js';
+import { shipPrimaryColor } from '../../../core/geometry/shipHullOutline.js';
 import { pointInRing } from './wreckGlowStrip.js';
 
 /** The piece geometry this needs: centroid and outline (body-local math-up). */
@@ -66,39 +68,84 @@ export function structureWreckRigArt(
     view.under.zIndex = 0;
     body.addChild(view.under, view.plane);
   }
-  const pivots: Container[] = [];
+  let pivots: Container[] = [];
   if (places.length > 0) {
     // The live cluster: over the plane parts, under the lifted ones.
-    const cluster = new Container();
-    cluster.label = 'wreck-guns';
-    const color = getStructureKind(kindId).color;
-    for (let i = 0; i < places.length; i++) {
-      const p = places[i]!;
-      const pivot = new Container();
-      pivot.label = 'wreck-gun';
-      pivot.position.set(p.px, p.py);
-      pivot.rotation = -p.mount.baseAngle;
-      const art = guns?.[i] ?? null;
-      if (art !== null) gunLayers(art, pivot, 0);
-      else pivot.addChild(buildTurretGfx(p.mount, color));
-      cluster.addChild(pivot);
-      pivots.push(pivot);
-    }
+    const cluster = wreckGuns(places, getStructureKind(kindId).color, guns);
+    pivots = cluster.children as Container[];
     view?.placeMount(cluster);
     body.addChild(cluster);
   }
   if (view !== null) body.addChild(view.over);
-  const mask = new Graphics();
-  mask.label = 'wreck-rig-mask';
-  const ring = piece.outline.map((v) => ({ x: v.x, y: -v.y }));
-  mask.poly(ring).fill({ color: 0xffffff }); // once per piece
   // The structure's hull, body frame (Pixi) → the piece's.
   const hull = structureWreckSource({ k: getStructureKind(kindId).id }).outline.map(([x, y]) => ({ x: x - piece.cx, y: y + piece.cy }));
+  const { mask, ring } = pieceMask(piece);
   if (pivots.length > 0) addBarrelOverhangs(mask, root, hull, ring, places, pivots);
   if (view !== null) addPartOverhangs(mask, root, body, view, hull, ring);
   root.addChild(mask);
   root.mask = mask;
   return root;
+}
+
+/**
+ * A ship wreck piece's share of the dead hull's guns (filmed in the trailer's
+ * rail-follow take 7: a dying capital's turrets all turned into empty sockets
+ * in the one frame its wreck replaced it, because the bake has the sockets
+ * and the guns are the live mount cluster drawn over it). The mount code's
+ * own builders, static at each mount's rest angle, in the hull's local frame
+ * offset to the piece. Unlike a structure's piece, a gun is never clipped or
+ * shared: it rides whole on the one piece its pivot sits on (a gun on a cut
+ * line has no piece: it went with the hull). No mask, so the pieces still
+ * batch (a stencil mask per piece costs a phone draw calls). Null for a
+ * kind with no turrets or a piece holding none. Build time only (#14).
+ */
+export function shipWreckGunArt(
+  kindId: string, piece: WreckRigPiece, guns: ReadonlyArray<ShipArt | null> | null = null,
+): Container | null {
+  if (!isShipKindId(kindId)) return null;
+  const all = shipTurrets(kindId);
+  if (all.length === 0) return null;
+  const ring = piece.outline.map((v) => ({ x: v.x, y: -v.y })); // the piece's Pixi frame
+  const places: TurretPlace[] = [], gunArts: Array<ShipArt | null> = [];
+  for (let i = 0; i < all.length; i++) {
+    const p = all[i]!;
+    if (!pointInRing(ring, p.px - piece.cx, p.py + piece.cy)) continue;
+    places.push(p);
+    gunArts.push(guns?.[i] ?? null);
+  }
+  if (places.length === 0) return null;
+  const cluster = wreckGuns(places, shipPrimaryColor(getShipKind(kindId)), gunArts);
+  cluster.label = 'wreck-rig';
+  cluster.position.set(-piece.cx, piece.cy); // the hull's local Pixi frame → the piece's
+  return cluster;
+}
+
+/** The live cluster's guns, static at each mount's rest angle: the ready gun
+ *  bake (`guns[i]`), else the bar. One pivot child per place, in order. */
+function wreckGuns(places: readonly TurretPlace[], color: number, guns: ReadonlyArray<ShipArt | null> | null): Container {
+  const cluster = new Container();
+  cluster.label = 'wreck-guns';
+  for (let i = 0; i < places.length; i++) {
+    const p = places[i]!;
+    const pivot = new Container();
+    pivot.label = 'wreck-gun';
+    pivot.position.set(p.px, p.py);
+    pivot.rotation = -p.mount.baseAngle;
+    const art = guns?.[i] ?? null;
+    if (art !== null) gunLayers(art, pivot, 0);
+    else pivot.addChild(buildTurretGfx(p.mount, color));
+    cluster.addChild(pivot);
+  }
+  return cluster;
+}
+
+/** The piece's outline as a mask (root = piece Pixi frame) and its ring. */
+function pieceMask(piece: WreckRigPiece): { mask: Graphics; ring: Array<{ x: number; y: number }> } {
+  const mask = new Graphics();
+  mask.label = 'wreck-rig-mask';
+  const ring = piece.outline.map((v) => ({ x: v.x, y: -v.y }));
+  mask.poly(ring).fill({ color: 0xffffff }); // once per piece
+  return { mask, ring };
 }
 
 /** Marching steps along a barrel when finding where it leaves the hull. */
@@ -123,7 +170,7 @@ const OWNER_BACK = 0.5, OWNER_SIDE = 0.3;
  */
 function addBarrelOverhangs(
   mask: Graphics, root: Container, hull: ReadonlyArray<{ x: number; y: number }>,
-  ring: ReadonlyArray<{ x: number; y: number }>, places: ReturnType<typeof structureTurrets>, pivots: readonly Container[],
+  ring: ReadonlyArray<{ x: number; y: number }>, places: readonly TurretPlace[], pivots: readonly Container[],
 ): void {
   for (let i = 0; i < pivots.length; i++) {
     const pv = pivots[i]!, pl = places[i]!;
