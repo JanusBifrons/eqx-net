@@ -1624,7 +1624,7 @@ export class SectorRoom extends Room<SectorState> {
     this.shellHub = createRoomShellHub({
       serverTick: () => this.serverTick, snapshotBroadcaster: () => this.snapshotBroadcaster, clients: () => this.clients,
       sessionToPlayer: () => this.sessionToPlayer, shipPoseCache: this.shipPoseCache, getActiveShip: (pid) => this.getActiveShip(pid), shellViewer: this.shellViewer,
-    });
+      interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)) });
 
     // Missile subsystem — guidance, splash damage, impulse queue. The
     // queue is drained each tick and posted to the physics worker as
