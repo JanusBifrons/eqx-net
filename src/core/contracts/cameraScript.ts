@@ -56,8 +56,13 @@ export type CameraShot =
    * wider while it waits (default `zoom`); `latchEaseMs` eases the spring from
    * the cue's `smoothMs` down to the ride's over that long after the latch, so
    * the hand-over from shooter to shell is a glide, not a whip (default 0).
+   * `waitOffsetX/Y` (game units, like `track`'s) shift the wait framing off
+   * the shooter's centre, onto the gun about to fire.
    */
-  | { kind: 'followProjectile'; shooter: string; weapon?: string; zoom: number; leadMs?: number; waitZoom?: number; latchEaseMs?: number }
+  | {
+    kind: 'followProjectile'; shooter: string; weapon?: string; zoom: number; leadMs?: number;
+    waitZoom?: number; latchEaseMs?: number; waitOffsetX?: number; waitOffsetY?: number;
+  }
   /** Hand the camera back to normal gameplay control (follow the local ship). */
   | { kind: 'release' };
 

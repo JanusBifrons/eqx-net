@@ -133,6 +133,15 @@ describe('CameraDirector followProjectile', () => {
     expect(o.smoothMs).toBe(FOLLOW_PROJECTILE_SMOOTH_MS);
   });
 
+  it('waitOffsetX/Y frame the gun off the shooter centre while waiting (game Y-up)', () => {
+    const { lookup } = world();
+    const d = new CameraDirector();
+    d.play([{ atMs: 0, shot: { kind: 'followProjectile', shooter: SHOOTER, zoom: 1, waitOffsetX: 300, waitOffsetY: 500 } }], 0);
+    const o = out();
+    d.update(10, lookup, o);
+    expect(o).toMatchObject({ x: 300, y: -500 });
+  });
+
   it('never re-latches within the cue', () => {
     const { shells, lookup } = world();
     const d = new CameraDirector();

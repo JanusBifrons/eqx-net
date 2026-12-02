@@ -35,7 +35,7 @@ move every time the showcase is re-recorded (see
 | `frame { group \| ids, padding?, minZoom?, maxZoom? }` | Fit a group (`ships`, `drones`, `structures`, `asteroids`, `scrap`, `all`) or explicit ids. A group counts structures the renderer hid off screen (view culling), so the framing never depends on what is already in view (`camera/groupBounds.ts`). |
 | `path { keys[{t,x,y,zoom}], easing? }` | Keyframed dolly; zoom interpolates geometrically. |
 | `orbit { x, y, radius, periodMs, zoom }` | Slow circular drift for establishing shots. |
-| `followProjectile { shooter, weapon?, zoom, leadMs?, waitZoom?, latchEaseMs? }` | Ride the shooter's next naval shell to its impact (see "Projectile follow"). |
+| `followProjectile { shooter, weapon?, zoom, leadMs?, waitZoom?, latchEaseMs?, waitOffsetX?, waitOffsetY? }` | Ride the shooter's next naval shell to its impact (see "Projectile follow"). |
 | `release` | Hand the camera back to gameplay follow. |
 
 Each cue carries `atMs` (relative to script start) and `smoothMs` (spring time
@@ -116,7 +116,9 @@ sits on the shooter, rides the next shell it fires, and holds on the impact.
   (`FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS`) until the next cue.
 - **Waiting.** Until the shell appears the shot tracks the shooter like `track`,
   at `waitZoom` (default `zoom`): a wider wait keeps a capital's whole hull and
-  the firing gun in frame. `latchEaseMs` (default 0) eases the ride's spring
+  the firing gun in frame, and `waitOffsetX/Y` (game units, like `track`'s
+offsets) move the wait framing off the hull centre onto the gun about to fire
+(a rail battleship's turret sits ~1.5 km from its centre). `latchEaseMs` (default 0) eases the ride's spring
   (smoothstep) from the cue's `smoothMs` down to 80 ms over that long after the
   latch, with the lead using the same value, so the hand-over from shooter to
   shell (and the zoom-in) is a glide instead of a whip.

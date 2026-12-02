@@ -328,7 +328,7 @@ export class CameraDirector {
       this.smoothOverride = FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS;
       return true;
     }
-    return this.resolveTrack(shot.shooter, shot.waitZoom ?? shot.zoom, 0, 0, 0, lookup, smoothMs);
+    return this.resolveTrack(shot.shooter, shot.waitZoom ?? shot.zoom, 0, shot.waitOffsetX ?? 0, shot.waitOffsetY ?? 0, lookup, smoothMs);
   }
 
   /** The ride's spring: eases (smoothstep) from the cue's `smoothMs` to
