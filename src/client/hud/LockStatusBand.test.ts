@@ -131,3 +131,16 @@ describe('acquiring readouts never show 100 % before LOCKED', () => {
     expect(o.pct).toBe(99);
   });
 });
+
+// Sensors S4: a completed lock by a ship your side can't see has no row, only a bearing.
+describe('summariseThreats — unseen lockers (sensors S4)', () => {
+  it('a bearing alone reads LOCKED by "Unknown"', () => {
+    const t = summariseThreats(mirror({ localLockedByBearings: [16] }))!;
+    expect(t).toMatchObject({ total: 1, rows: 1, locked: 1, acquiring: 0, lockedName: 'Unknown' });
+  });
+  it('a named locker plus an unseen one counts both as locked ships', () => {
+    const t = summariseThreats(mirror({ localLockedBy: [{ t: 's:4', s: 2, p: 100 }], localLockedByTotal: 1, localLockedByLocked: 1, localLockedByBearings: [3] }))!;
+    expect(t).toMatchObject({ total: 2, locked: 2, acquiring: 0, lockedName: '2 ships' });
+    expect(threatTotalText(t)).toBeNull();
+  });
+});

@@ -137,8 +137,12 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   point as the flock leader's course (`holdHullAt` `leads` ⇒
   `setFlockLeaderCourse`), a patrol on its legs (followers are never
   stepped). `escortTargetOf(id)` (the squad's Escort target for every
-  member, the leader too, else the ship's own Escort) ⇒ pack on the
-  escorted ship (`setFlockFollow(escorted, members + escorted)`) and guard
+  member, the leader too, else the ship's own Escort) ⇒ a squad flies its
+  formation shape on the escorted ship, which takes slot 0 and the members
+  slots 1..n (`followEscorted`, the one `squadFollowSlot` generator; Keep
+  shape and a lone escort stay a loose pack; locked by
+  `squadFollowSlot.escort.test.ts`; a scene `fleet` step with `mode:
+  'escort'` and `shape` builds one, trailer B1) and guard
   a zone that follows it (`setGuardPost(x, y, 0, escorted)`, the flagship
   escorts' anchored post). `resolveEntityInto` covers owned hulls and
   pilots' active ships (`entityPoseInto`). (Un)registering a hull clears

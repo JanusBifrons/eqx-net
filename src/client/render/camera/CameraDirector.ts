@@ -49,6 +49,13 @@ export interface CameraTargetLookup {
   idsBounds(ids: readonly string[], out: MutableBounds): number;
   /** Current viewport size in screen px. */
   viewport(out: MutablePoint): void;
+  /** `followProjectile`: remember `shooter`'s shells already in flight (`'local'` = the local ship). */
+  armProjectileLatch(shooter: string, weapon: string | undefined): void;
+  /** `followProjectile`: the id of a shell of `shooter` fired since the arm, or null. */
+  latchProjectile(shooter: string, weapon: string | undefined): string | null;
+  /** `followProjectile`: drawn pose of shell `id` (pixi space) and its velocity
+   *  (pixi units / ms). False once it is gone (hit, miss). */
+  projectilePose(id: string, out: MutablePoint, vel: MutablePoint): boolean;
 }
 
 /** Resolved camera target for this frame (pixi space). */
@@ -73,6 +80,14 @@ const DEFAULT_FRAME_MAX_ZOOM = 3;
  *  update (a per-update 0.25 EMA shook the whole view in the round 3 fly-by's
  *  2.5 s zoom-out). */
 export const LEAD_VELOCITY_TAU_MS = 250;
+/** `followProjectile`: the spring time constant while riding a shell. A rail
+ *  slug crosses a screen in a fraction of a second, so the cue's own
+ *  smoothing (450 ms default) would leave it behind; the lead uses the
+ *  shell's exact velocity instead of the 250 ms EMA for the same reason. */
+export const FOLLOW_PROJECTILE_SMOOTH_MS = 80;
+/** `followProjectile`: the spring time constant easing from the lead point
+ *  onto the impact once the shell is gone. */
+export const FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS = 250;
 
 export class CameraDirector {
   private cues: readonly CameraCue[] = [];
@@ -95,6 +110,16 @@ export class CameraDirector {
   private trackVx = 0;
   private trackVy = 0;
   private poseNowMs = 0;
+
+  // `followProjectile`: the latched shell and where it was last drawn.
+  private cueFresh = false;
+  private projId: string | null = null;
+  private projEnded = false;
+  private projLastX = 0;
+  private projLastY = 0;
+  /** Set by a shot that needs its own spring time this frame (-1 = the cue's). */
+  private smoothOverride = -1;
+  private readonly _vel: MutablePoint = { x: 0, y: 0 };
 
   private readonly _pt: MutablePoint = { x: 0, y: 0 };
   private readonly _vp: MutablePoint = { x: 0, y: 0 };
@@ -149,6 +174,7 @@ export class CameraDirector {
     if (idx !== this.cueIndex) {
       this.cueIndex = idx;
       this.cueStartMs = this.startMs + this.cues[idx]!.atMs;
+      this.cueFresh = true;
     }
     if (idx < 0) {
       // Before the first cue: hold wherever the camera already is.
@@ -162,7 +188,9 @@ export class CameraDirector {
       this.stop();
       return 'released';
     }
+    this.smoothOverride = -1;
     const resolved = this.resolveShot(shot, nowMs, nowMs - this.cueStartMs, lookup, smoothMs);
+    this.cueFresh = false;
     if (!resolved) {
       return this.emitLast(out, smoothMs) ? 'active' : 'idle';
     }
@@ -172,7 +200,7 @@ export class CameraDirector {
     out.x = this.lastX;
     out.y = this.lastY;
     out.zoom = this.lastZoom;
-    out.smoothMs = smoothMs;
+    out.smoothMs = this.smoothOverride >= 0 ? this.smoothOverride : smoothMs;
     return 'active';
   }
 
@@ -211,20 +239,11 @@ export class CameraDirector {
       case 'path':
         return this.samplePath(shot.keys, shot.easing ?? 'smooth', cueElapsedMs);
 
-      case 'track': {
-        if (!lookup.pose(shot.target, this._pt)) return false;
-        const px = this._pt.x;
-        const py = this._pt.y;
-        this.updateTrackVelocity(shot.target, px, py, this.poseNowMs);
-        // Feed-forward: a critically-damped spring trails a constant-velocity
-        // target by ≈ v × smoothTime, so aim that far ahead to cancel the lag;
-        // `leadMs` is then a genuine look-ahead on top.
-        const lead = (shot.leadMs ?? 0) + smoothMs;
-        this._pt.x = px + (shot.offsetX ?? 0) + this.trackVx * lead;
-        this._pt.y = py - (shot.offsetY ?? 0) + this.trackVy * lead;
-        this.lastZoom = shot.zoom;
-        return true;
-      }
+      case 'track':
+        return this.resolveTrack(shot.target, shot.zoom, shot.leadMs ?? 0, shot.offsetX ?? 0, shot.offsetY ?? 0, lookup, smoothMs);
+
+      case 'followProjectile':
+        return this.resolveFollowProjectile(shot, lookup, smoothMs);
 
       case 'frame': {
         const b = this._bounds;
@@ -245,6 +264,66 @@ export class CameraDirector {
         return true;
       }
     }
+  }
+
+  /** Follow an entity's drawn pose with the feed-forward velocity lead. */
+  private resolveTrack(
+    target: string, zoom: number, leadMs: number, offsetX: number, offsetY: number,
+    lookup: CameraTargetLookup, smoothMs: number,
+  ): boolean {
+    if (!lookup.pose(target, this._pt)) return false;
+    const px = this._pt.x;
+    const py = this._pt.y;
+    this.updateTrackVelocity(target, px, py, this.poseNowMs);
+    // Feed-forward: a critically-damped spring trails a constant-velocity
+    // target by ≈ v × smoothTime, so aim that far ahead to cancel the lag;
+    // `leadMs` is then a genuine look-ahead on top.
+    const lead = leadMs + smoothMs;
+    this._pt.x = px + offsetX + this.trackVx * lead;
+    this._pt.y = py - offsetY + this.trackVy * lead;
+    this.lastZoom = zoom;
+    return true;
+  }
+
+  /**
+   * `followProjectile`: wait on the shooter, latch its next new shell, ride
+   * the shell's drawn pose (lead from its exact velocity, a short spring),
+   * then hold where it was last drawn. Never re-latches within the cue.
+   */
+  private resolveFollowProjectile(
+    shot: Extract<CameraShot, { kind: 'followProjectile' }>,
+    lookup: CameraTargetLookup,
+    smoothMs: number,
+  ): boolean {
+    if (this.cueFresh) {
+      lookup.armProjectileLatch(shot.shooter, shot.weapon);
+      this.projId = null;
+      this.projEnded = false;
+    }
+    if (this.projId === null && !this.projEnded) this.projId = lookup.latchProjectile(shot.shooter, shot.weapon);
+    if (this.projId !== null) {
+      if (lookup.projectilePose(this.projId, this._pt, this._vel)) {
+        this.projLastX = this._pt.x;
+        this.projLastY = this._pt.y;
+        const lead = (shot.leadMs ?? 0) + FOLLOW_PROJECTILE_SMOOTH_MS;
+        this._pt.x += this._vel.x * lead;
+        this._pt.y += this._vel.y * lead;
+        this.lastZoom = shot.zoom;
+        this.smoothOverride = FOLLOW_PROJECTILE_SMOOTH_MS;
+        this.trackId = null;
+        return true;
+      }
+      this.projId = null;
+      this.projEnded = true;
+    }
+    if (this.projEnded) {
+      this._pt.x = this.projLastX;
+      this._pt.y = this.projLastY;
+      this.lastZoom = shot.zoom;
+      this.smoothOverride = FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS;
+      return true;
+    }
+    return this.resolveTrack(shot.shooter, shot.zoom, 0, 0, 0, lookup, smoothMs);
   }
 
   private samplePath(keys: readonly CameraKey[], easing: 'smooth' | 'linear', t: number): boolean {

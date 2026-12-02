@@ -2,7 +2,7 @@
 
 <!-- showcase-exempt: play-test rooms for feeling out battles, not a feature of the game world -->
 
-Nine ready-made battles for feeling out how a fight plays, as a pilot or as a
+Ten ready-made battles for feeling out how a fight plays, as a pilot or as a
 commander. No bases, no turrets, no rocks: two fleets in empty space.
 
 ## Why
@@ -31,12 +31,13 @@ so the fleet is yours to command.
 | `battle-railguns-close` | you + 2 rail battleships | heavy cruiser, 2 light cruisers, 2 destroyers | `battleship-rail` | 20 km (already in railgun range) |
 | `battle-missile-storm` | you + 2 destroyers | 6 missile frigates | `battleship` | ~50 km (8 km past your longest gun) |
 | `battle-missile-storm-swarm` | you + 7 missile frigates | battleship + a destroyer to its north | `missile-frigate` | ~46 km (4 km past its longest gun) |
+| `battle-scout-race` | you (a scout, ~8.7 km ahead) + 4 fighters, 2 heavies, 2 gunships, 2 missile frigates | the mirror: an AI scout ahead of the same strike group | `scout` | ~22 km line to line (scouts ~4.5 km apart) |
 
 Each side is a north-south line, every hull nose north, so the fleets start
 side-on. Your hull sits in the gap in the middle of your line. Each gap is a
 little past the longest gun on the field (a battleship reaches ~38.7 km),
 except `battle-railguns-close`, a test bed that starts inside railgun reach,
-and the two missile storms (below).
+the two missile storms and the scout race (below).
 A unit test checks that no ship's guns reach any enemy at the start and that
 first contact comes within 30 s at full closing speed. Missile frigates carry
 cruise missiles, which reach the whole sector, so in every room with frigates
@@ -56,10 +57,30 @@ Every frigate starts outside the battleship's longest gun (the naval_xl,
 ~38.7 km from its hull edge; the gap is derived from `shipLockRange`, the
 hull radius and the frigates' spread): ~50 km in the first start, so you must
 close ~8 km before your guns answer, and ~46 km in the swarm start. Point
-defence needs 3 hits per cruise missile (the catalogue's `interceptHp`; no
+defence needs 2 hits per cruise missile (the catalogue's `interceptHp`; no
 room overrides it). There are no robots in either start.
 Lock: `battleRooms.test.ts` (kinds, counts, cruise racks, start past the guns,
 sector bounds).
+
+### Scout race (sensors)
+
+In the battle rooms each side sees only what its own eyes and radar spot
+([sensors](../architecture/sensors.md)), and nothing locks a target its side
+cannot see. Here you fly a scout ahead of a small strike group; the enemy
+mirrors it with an AI scout. At the start there is no enemy on screen: the
+two strike groups are too far apart for any of their radars, and each scout
+sits just outside the other scout's. Fly on and your scout finds the enemy
+scout, then the enemy group, before either group could see the other; from
+then your whole fleet can lock what your scout sees. Whoever finds the other
+fleet first gets the first lock.
+
+Every gap comes from the sensor rules, not fixed distances: each scout leads
+its group by the furthest a scout spots any strike-group hull (`spotReach`:
+the eye, or the radar scaled by the target's signature, to its hull edge,
+plus the group's spread), and the scouts start 1 km outside spotting each
+other. Lock: `battleRooms.test.ts` (no strike ship spots the enemy group at
+the start, nobody spots any enemy at the start, and each scout spots the
+enemy group before the groups could spot each other at full closing speed).
 
 Leaving and rejoining starts a fresh battle: the room is thrown away when the
 last pilot leaves, and a new one clears the last run's ships first.

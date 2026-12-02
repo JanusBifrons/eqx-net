@@ -4,6 +4,9 @@ import type { TacticalContext } from '../tactics/manoeuvre.js';
 import { LOD_PILOT_RANGE_MUL } from '../tactics/utility.js';
 import { COMBAT_NEIGHBOUR_K, COUNT_RANGE_MUL, HIT_HALF_LIFE_TICKS } from '../hostileDroneTuning.js';
 
+/** Does the observer's side see a contact (`AiWorldView.sees`)? Absent ⇒ always. */
+export type SideSees = (observerId: string, targetId: string) => boolean;
+
 /**
  * The pilot's senses at decision time (owned by `HostileDroneBehaviour`, built
  * once): the sensor scan, the side count, the pilot-near LOD check and the
@@ -46,8 +49,10 @@ export class PilotSenses {
    * range): same-side ships (their centroid, the nearest friendly capital:
    * the fall-back anchor) and enemies (count, summed radii, radius-weighted
    * centroid: what Flee runs from). Plain writes into the context (#14).
+   * Sensors (#19): an enemy counts only if `sees` says my side sees it (an
+   * AI pilot knows only what a player could); allies always count.
    */
-  scanSensors(self: AiEntity, nb: IAiNeighbourQuery, c: TacticalContext): void {
+  scanSensors(self: AiEntity, nb: IAiNeighbourQuery, c: TacticalContext, sees?: SideSees): void {
     const idx = this._nbIdx;
     const n = nb.queryNeighbours(self.x, self.y, this.sensorRange, COMBAT_NEIGHBOUR_K, idx, self.id);
     let allies = 0, ax = 0, ay = 0;
@@ -67,6 +72,7 @@ export class PilotSenses {
           if (d2 < capD2) { capD2 = d2; capX = x; capY = y; }
         }
       } else if (pilot ? !this.friendlyToPilots : !isNpcAllegianceId(side) || !isFriendly(this.allegiance, side)) {
+        if (sees !== undefined && !sees(self.id, nb.idAt(i))) continue;
         const r = nb.radiusAt(i) > 1 ? nb.radiusAt(i) : 1;
         enemies++;
         ew += r; ex += x * r; ey += y * r;
@@ -95,16 +101,18 @@ export class PilotSenses {
     return false;
   }
 
-  /** Same-side and other ships within `COUNT_RANGE_MUL` × fire range (K ≤ 8). */
-  countSides(self: AiEntity, nb: IAiNeighbourQuery, c: TacticalContext): void {
+  /** Same-side and other ships within `COUNT_RANGE_MUL` × fire range (K ≤ 8).
+   *  Sensors (#19): an other-side ship counts only if `sees` says my side sees it. */
+  countSides(self: AiEntity, nb: IAiNeighbourQuery, c: TacticalContext, sees?: SideSees): void {
     const idx = this._nbIdx;
     const n = nb.queryNeighbours(self.x, self.y, this.fireRange * COUNT_RANGE_MUL, COMBAT_NEIGHBOUR_K, idx, self.id);
-    let allies = 0;
+    let allies = 0, enemies = 0;
     for (let k = 0; k < n; k++) {
       const i = idx[k]!;
       if (nb.isPilotAt(i) ? this.friendlyToPilots : nb.sideAt(i) === this.allegiance) allies++;
+      else if (sees === undefined || sees(self.id, nb.idAt(i))) enemies++;
     }
     c.allies = allies;
-    c.enemies = n - allies;
+    c.enemies = enemies;
   }
 }
