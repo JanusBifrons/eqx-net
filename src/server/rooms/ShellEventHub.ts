@@ -428,6 +428,10 @@ export interface RoomShellHubHost {
   sessionToPlayer: () => ReadonlyMap<string, string>;
   shipPoseCache: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
   getActiveShip: (playerId: string) => { readonly kind: string | null | undefined } | undefined;
+  /** The swarm broadcast's viewer centre (a spectator's camera view, a warp
+   *  run's interest point), or null to centre on the hull. The same hook as
+   *  `SwarmBroadcasterDeps.interestPointOf`, so shells and snapshots agree. */
+  interestPointOf: (playerId: string) => { readonly x: number; readonly y: number; readonly half?: number } | null;
   /** The room's one reused viewer object. */
   shellViewer: ShellViewer;
 }
@@ -446,13 +450,17 @@ export function createRoomShellHub(host: RoomShellHubHost): ShellEventHub {
       for (const client of host.clients()) {
         const pid = sessionToPlayer.get(client.sessionId);
         if (!pid) continue;
-        const pose = host.shipPoseCache.get(pid);
+        // The view (or warp point) first, as the swarm broadcast does; a
+        // spectator's view never narrows below the default hull's view.
+        const ip = host.interestPointOf(pid);
+        const pose = ip ?? host.shipPoseCache.get(pid);
         if (!pose) continue;
         v.sessionId = client.sessionId;
         v.playerId = pid;
         v.x = pose.x;
         v.y = pose.y;
-        v.half = shellViewHalfExtent(getShipKind(host.getActiveShip(pid)?.kind ?? null));
+        const hullHalf = shellViewHalfExtent(getShipKind(host.getActiveShip(pid)?.kind ?? null));
+        v.half = ip !== null && ip.half !== undefined && ip.half > hullHalf ? ip.half : hullHalf;
         current = client;
         fn(v);
       }

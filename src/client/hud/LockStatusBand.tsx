@@ -5,7 +5,8 @@
  *    moment a lock completes; while one only builds it reads
  *    "LOCKING YOU · Heavy 60%". Sources: the own-ship `lockedBy` slice (#16).
  *  - Missile row (red): "MISSILES INBOUND · 6 · impact 0:42 · from NE", the
- *    missiles locked on you (`inboundMissiles.ts`).
+ *    missiles locked on you (`inboundMissiles.ts`). FOCUS swings the camera to
+ *    the nearest one and back (a look glide, `focusInbound`).
  *  - Own row: the lock you're building, "FORE → Fighter · 62%" in the group
  *    colour (yellow while the failsafe runs on a neutral).
  *
@@ -22,7 +23,8 @@ import { useUIStore } from '../state/store';
 import { FAILSAFE_COLOUR, THREAT_COLOUR_HEX, groupColourHex } from './groupColours';
 import { HUD } from './tokens';
 import { acquiringPct, acquiringRank } from './lockPct';
-import { etaText, summariseInbound, type InboundSummary } from './inboundMissiles';
+import { etaText, focusInbound, summariseInbound, type FocusCamera, type InboundSummary } from './inboundMissiles';
+import { useTouchClickActivate } from '../components/touchClickActivate';
 
 export interface ThreatSummary {
   /** Every NPC locking you (`lockedByN`, else the rows' count). */
@@ -114,12 +116,19 @@ export function summariseOwnLock(mirror: RenderMirror, names: ReadonlyArray<stri
 
 const FLASH_CSS = '@keyframes eqxFcThreat{0%,100%{opacity:1}50%{opacity:.55}}.eqx-fc-threat-locked{animation:eqxFcThreat .6s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.eqx-fc-threat-locked{animation:none}}';
 
+/** FOCUS tap: a one-off mirror read (not per frame). */
+function focus(cameraRef: { readonly current: FocusCamera | null }): void {
+  const m = getGameClient()?.mirror;
+  if (m && cameraRef.current) focusInbound(m, cameraRef.current);
+}
+
 function sig(t: ThreatSummary | null, o: OwnLockSummary | null, i: InboundSummary | null): string {
   return `${i ? `${i.count}|${i.etaS === null ? '-' : etaText(i.etaS)}|${i.from}` : '-'}#${t ? `${t.total}/${t.rows}|${t.locked}|${t.lockedName}|${t.acquiring}|${t.acquiringName}|${Math.floor(t.acquiringPct / 5)}` : '-'}#${
     o ? `${o.group}|${o.target}|${Math.floor(o.pct / 2)}|${o.failsafe}|${o.losing}` : '-'}`;
 }
 
-export function LockStatusBand({ scale = 1 }: { scale?: number }): JSX.Element | null {
+export function LockStatusBand({ scale = 1, cameraRef }: { scale?: number; cameraRef?: { readonly current: FocusCamera | null } }): JSX.Element | null {
+  const { touchActivate, clickActivate } = useTouchClickActivate();
   const groupNames = useUIStore((s) => s.fcGroups);
   const [state, setState] = useState<{ t: ThreatSummary | null; o: OwnLockSummary | null; i: InboundSummary | null; k: string }>({ t: null, o: null, i: null, k: '-#-#-' });
   useEffect(() => {
@@ -192,6 +201,17 @@ export function LockStatusBand({ scale = 1 }: { scale?: number }): JSX.Element |
           <span style={{ fontFamily: HUD.font.num }}>· {i.count}</span>
           {i.etaS !== null && <span>· IMPACT <span style={{ fontFamily: HUD.font.num }}>{etaText(i.etaS)}</span></span>}
           <span>· FROM {i.from}</span>
+          {cameraRef && (
+            <button
+              type="button"
+              data-testid="fc-missiles-focus"
+              onTouchStart={touchActivate(() => focus(cameraRef))}
+              onClick={clickActivate(() => focus(cameraRef))}
+              style={{ pointerEvents: 'auto', font: 'inherit', fontSize: fs, letterSpacing: 1, color: '#fff', background: 'rgba(0,0,0,.3)', border: '1px solid #fff', borderRadius: 3, padding: '0 6px', cursor: 'pointer' }}
+            >
+              FOCUS
+            </button>
+          )}
         </div>
       )}
       {o && (

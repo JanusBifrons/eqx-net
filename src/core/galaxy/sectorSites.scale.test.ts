@@ -22,47 +22,50 @@ describe('solar space scale 1 (today)', () => {
     expect(brief(sectorSites('sol-prime', 1))).toMatchInlineSnapshot(`
       [
         "home 0,0 r18000",
-        "gate:vega-reach 170000,0 r3000",
-        "gate:lyra-fringe 85000,-147224 r3000",
+        "gate:andromeda-rim 170000,0 r3000",
         "gate:cygnus-arm -170000,0 r3000",
+        "gate:thornfield 85000,147224 r3000",
+        "gate:vega-reach 85000,-147224 r3000",
         "belt:0 96626,80499 r4000",
         "belt:1 -79761,-48942 r4000",
-        "base:0 21909,81537 r18000",
-        "combat:0 58733,-41832 r3000",
+        "base:0 -24788,68354 r18000",
+        "combat:0 117747,-59927 r3000 wreck",
       ]
     `);
     expect(brief(sectorSites('lyra-fringe', 1))).toMatchInlineSnapshot(`
       [
         "home 0,0 r18000",
-        "gate:sol-prime -85000,147224 r3000",
-        "gate:vega-reach 85000,147224 r3000",
+        "gate:vega-reach 170000,0 r3000",
+        "gate:tideglass -170000,0 r3000",
         "gate:kepler-spur 85000,-147224 r3000",
-        "belt:0 -76653,38194 r4000",
+        "belt:0 -63854,69139 r4000",
         "belt:1 107537,-65722 r4000",
         "base:0 -6458,-86989 r18000",
-        "combat:0 -48737,-51164 r3000",
+        "combat:0 99828,76479 r3000",
       ]
     `);
     expect(brief(sectorSites('thornfield', 1))).toMatchInlineSnapshot(`
       [
         "home 0,0 r18000",
-        "gate:orion-belt 85000,-147224 r3000",
-        "gate:bloomgate 170000,0 r3000",
-        "gate:verdance 85000,147224 r3000",
+        "gate:andromeda-rim 85000,-147224 r3000",
+        "gate:scoria-drift -85000,147224 r3000",
+        "gate:greenfall 170000,0 r3000",
+        "gate:emerald-span 85000,147224 r3000",
+        "gate:sol-prime -85000,-147224 r3000",
         "belt:0 114142,57814 r4000",
-        "belt:1 -35774,70678 r4000",
-        "base:0 -61346,17004 r18000",
+        "belt:1 5942,96374 r4000",
+        "base:0 -96597,21191 r18000",
         "combat:0 97314,-81459 r3000 wreck",
       ]
     `);
     expect(brief(sectorSites('ashfront', 1))).toMatchInlineSnapshot(`
       [
         "home 0,0 r18000",
-        "gate:cinderpath 170000,0 r3000",
-        "gate:scoria-drift 85000,147224 r3000",
+        "gate:verdance 170000,0 r3000",
+        "gate:tideglass 85000,147224 r3000",
         "belt:0 43484,-52780 r4000",
         "base:0 55900,40950 r18000",
-        "combat:0 117754,-46452 r3000 wreck",
+        "combat:0 117754,-46452 r3000",
       ]
     `);
   });

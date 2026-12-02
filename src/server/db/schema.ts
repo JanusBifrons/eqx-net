@@ -230,6 +230,15 @@ CREATE TABLE IF NOT EXISTS terrain_records (
   lineage        TEXT,
   PRIMARY KEY (sector_key, rock_key)
 );
+
+-- Server-wide key/value facts about the save itself (not game state), e.g.
+-- 'galaxy_epoch': the GALAXY_EPOCH the saved world was written under. See
+-- galaxyEpochWipe.ts. Written only by the DB worker at boot.
+CREATE TABLE IF NOT EXISTS server_meta (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 `;
 
 /**

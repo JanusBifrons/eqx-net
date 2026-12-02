@@ -16,7 +16,8 @@
  *    fleet fight needs no extra order.
  *  - `fleet`: `count` PARKED hulls owned by the first pilot (roster rows +
  *    lingering hulls), each flown by its wingman brain in `mode` / `stance`
- *    (the RTS fleet scene). Refused without a pilot.
+ *    (the RTS fleet scene); `escort` makes them one squad of `shape`
+ *    escorting the pilot's flown ship. Refused without a pilot.
  *  - `rocks` / `rockCut`: still rocks `scene-<tag>-<i>`, then each mined to
  *    a break through the mining laser's real wear path (rock-cut scene).
  *  - `aggro`: mark a spawn step's ships hostile to every pilot again (a
@@ -27,6 +28,7 @@
  */
 import type { ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { SceneStep } from '../../../shared-types/perf/sceneScript.js';
+import { DEFAULT_FLEET_FORMATION_SHAPE, type FleetFormationShape } from '../../../shared-types/messages/fleetStatusMessages.js';
 export { SceneScriptSchema, SceneStepSchema, SCENE_MAX_SPAWN, type SceneStep } from '../../../shared-types/perf/sceneScript.js';
 
 export interface SceneHooks {
@@ -37,6 +39,9 @@ export interface SceneHooks {
   /** `fleet` step: one PARKED hull owned by the first pilot, AI-flown by its
    *  wingman brain. False = refused (no pilot, roster full, no slot). */
   ownedHull?(kind: ShipKindId, x: number, y: number, opts: SceneFleetOpts): boolean;
+  /** `fleet` step in `escort` mode (trailer B1): the step's hulls `ids` form
+   *  one squad of `shape` escorting the first pilot's flown ship. */
+  escortSquad?(ids: readonly string[], shape: FleetFormationShape): boolean;
   /** `rocks` step: one still rock. False = refused (no slot). */
   spawnRock?(id: string, x: number, y: number, radius: number): boolean;
   /** `rockCut` step: mine rock `id` to a break. False = no break (refused). */
@@ -57,7 +62,10 @@ export type SceneRigTarget =
   | { readonly from: 'tip' };
 
 export interface SceneFleetOpts {
-  mode: 'defend' | 'hunt';
+  /** `escort`: the hook leaves the mode to `escortSquad` (one call per step). */
+  mode: 'defend' | 'hunt' | 'escort';
+  /** The hook appends each hull it made (its ship id); reused per step. */
+  ids: string[];
   stance: 'aggressive' | 'defensive' | 'holdFire';
   /** Hit points (null = the kind's max). */
   health: number | null;
@@ -111,6 +119,8 @@ export class SceneScriptRunner {
   private next = 0;
   private readonly status: SceneStatus = { started: false, played: 0, ended: false, spawned: 0, refused: 0, elapsedMs: 0 };
   private readonly pt = { x: 0, y: 0 };
+  /** A `fleet` step's hulls (reused). */
+  private readonly fleetIds: string[] = [];
 
   constructor(script: readonly SceneStep[], private readonly hooks: SceneHooks) {
     this.steps = expandRepeats(script).sort((a, b) => a.atMs - b.atMs);
@@ -172,12 +182,14 @@ export class SceneScriptRunner {
       return;
     }
     if (step.action === 'fleet') {
-      const opts: SceneFleetOpts = { mode: step.mode ?? 'defend', stance: step.stance ?? 'defensive', health: step.health ?? null, moveTo: step.moveTo ?? null };
+      this.fleetIds.length = 0;
+      const opts: SceneFleetOpts = { mode: step.mode ?? 'defend', ids: this.fleetIds, stance: step.stance ?? 'defensive', health: step.health ?? null, moveTo: step.moveTo ?? null };
       for (let i = 0; i < step.count; i++) {
         scenePoint(i, step.count, spread, this.pt);
         const ok = this.hooks.ownedHull?.(step.kind as ShipKindId, step.x + this.pt.x, step.y + this.pt.y, opts) ?? false;
         if (ok) this.status.spawned++; else this.status.refused++;
       }
+      if (opts.mode === 'escort' && this.fleetIds.length > 0) this.hooks.escortSquad?.(this.fleetIds, step.shape ?? DEFAULT_FLEET_FORMATION_SHAPE);
       return;
     }
     for (let i = 0; i < step.count; i++) {

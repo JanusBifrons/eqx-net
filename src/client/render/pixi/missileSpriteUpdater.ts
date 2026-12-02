@@ -21,6 +21,7 @@ import { mainThreadNowMs } from '../mainThreadNow.js';
 import { minScreenSizeMul } from '../incoming/incomingFire.js';
 import { DEFAULT_MISSILE_LOOK_KEY, missileLookFor, missileLookTotalLen } from './missileLooks.js';
 import type { FxExplosions, FxMissileTrails } from '../art/fx/FxExplosions.js';
+import { beginShotFog, shotHidden } from '../../sensors/sensorShotFog.js';
 
 export interface MissileSpriteCtx {
   shipContainer: Container;
@@ -88,6 +89,7 @@ export function updateMissileSprites(
     seen.clear();
     const poseNowMs = missilePoseNowMs(mirror, nowMs);
     const camScale = ctx.cameraScale ?? 1;
+    beginShotFog();
     for (const [id, m] of mirror.missiles) {
       seen.add(id);
       // Single-pose-per-frame resolution — every consumer reads through
@@ -109,6 +111,10 @@ export function updateMissileSprites(
         ctx.shipContainer.addChild(g);
         ctx.missileSprites.set(id, g);
       }
+      // Sensors S2: a fogged shooter's missile (and its trail) draws only
+      // inside my side's eyes, so it never shows where it was fired from.
+      g.visible = !shotHidden(mirror, m.ownerId, pose.x, pose.y);
+      if (!g.visible) continue;
       g.x = pose.x;
       g.y = -pose.y; // Pixi Y-flip (game space is Y-up)
       // Pixi-up: angle 0 → forward (-y). Sprite is drawn pointing up

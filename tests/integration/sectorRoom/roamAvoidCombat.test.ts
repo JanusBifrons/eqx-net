@@ -9,14 +9,22 @@
  * neighbour whose room reports recent combat (recentCombat() != null), and to
  * HOLD when every neighbour is unsafe.
  *
- * This integration test boots a real 3-sector galaxy and stubs ONE neighbour's
- * recentCombat to look "in combat", then watches where a roaming squad drifts. On
+ * This integration test boots a real 4-sector galaxy (an entry, the interior
+ * sector it leads into, and two of that sector's onward neighbours) and stubs
+ * ONE onward neighbour's recentCombat to look "in combat", then watches where a
+ * roaming squad drifts. On
  * current code the roamer would happily hop into the combat sector; with the fix
  * it routes to the safe neighbour instead.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import type { RecentCombat } from '../../../src/shared-types/galaxySnapshot.js';
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into, then two of that sector's onward neighbours (all neutral ground),
+// so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER, past: [SAFE, COMBAT] } = entryRoute();
 
 describe('SectorRoom integration — roaming avoids active-combat sectors (WS-E #22)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -26,48 +34,50 @@ describe('SectorRoom integration — roaming avoids active-combat sectors (WS-E 
   }, 15_000);
 
   it('a roaming squad drifts to the SAFE neighbour, not the active-combat one', async () => {
-    // greenfall (entry) neighbours emerald-span + verdance in this boot set.
-    // Flag emerald-span as in active combat → the roamer must pick verdance.
+    // Entry sectors are dead ends, so the squad gathers at ENTRY, hops to INNER,
+    // and there chooses between going back, SAFE and COMBAT. Flag COMBAT as in
+    // active combat → the roamer must drift on into SAFE, never COMBAT.
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span', 'verdance'],
+      sectors: [ENTRY, INNER, SAFE, COMBAT],
       botCount: 8,
       seed: 11,
       director: { roamIntervalMs: 800, hopTravelMs: 30 },
     });
 
-    // Stub emerald-span as "in combat within the window" (the room owns the real
+    // Stub COMBAT as "in combat within the window" (the room owns the real
     // RecentCombatLog; we override its summary to drive the director's predicate).
     const combatSummary: RecentCombat = {
       shipsDestroyed: 3,
       structuresDestroyed: 0,
       lastEventMs: Date.now(),
     };
-    h.getRoom('emerald-span').recentCombat = () => combatSummary;
+    h.getRoom(COMBAT).recentCombat = () => combatSummary;
 
-    // The squad gathers at its home entry (greenfall) first.
+    // The squad gathers at its home entry (ENTRY) first.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       6000,
       'squad gathered at its home edge',
     );
 
-    // Then it roams. With emerald-span flagged in-combat, it must drift into the
-    // SAFE neighbour (verdance), never the combat one (emerald-span).
+    // Then it roams. With COMBAT flagged in-combat, it must drift into the SAFE
+    // neighbour, never the combat one.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['verdance']!.bots > 0,
+      () => h!.director.snapshot().perSector[SAFE]!.bots > 0,
       8000,
-      'roaming squad drifted to the safe neighbour (verdance)',
+      'roaming squad drifted to the safe neighbour',
     );
-    expect(h.director.snapshot().perSector['verdance']!.bots).toBeGreaterThan(0);
+    expect(h.director.snapshot().perSector[SAFE]!.bots).toBeGreaterThan(0);
 
     // Across MANY roam decisions (roamIntervalMs 800, ~10 s window ⇒ ~12 picks),
-    // an UN-avoided roamer would land in emerald-span with overwhelming
-    // probability (~1 - 0.5^12). With avoidance it NEVER does — poll the whole
+    // an UN-avoided roamer would land in COMBAT with high probability: from
+    // INNER one pick in three is COMBAT, and when SAFE also neighbours COMBAT
+    // one in two from there. With avoidance it NEVER does — poll the whole
     // window and assert the combat sector stays empty.
     let everEnteredCombat = false;
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
-      if (h.director.snapshot().perSector['emerald-span']!.bots > 0) {
+      if (h.director.snapshot().perSector[COMBAT]!.bots > 0) {
         everEnteredCombat = true;
         break;
       }
