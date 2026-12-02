@@ -506,16 +506,22 @@ const RAIL_FOLLOW_ZOOM = 0.3;
  * Trailer beat (plan trailer-tracer A3): the same fight as `rail-channel`,
  * filmed from the slug. The camera sits on the rail battleship while its main
  * turrets charge, latches its next railgun slug (`followProjectile`), rides
- * it through the pilot's heavy cruiser and on into the light cruiser behind,
+ * it through the pilot's heavy cruiser and the light cruiser behind,
  * then pulls back over both cut ships.
  */
 export const railFollow: Shot = {
   ...railChannel,
   id: 'rail-follow',
   title: 'Railgun slug, ridden',
-  caption: 'The camera rides a railgun slug out of the barrel, through a heavy cruiser and into the ship behind it.',
+  caption: 'The camera rides a railgun slug out of the barrel and through two cruisers, cutting both.',
   docs: ['cinematic-camera', 'capital-destruction'],
   durationMs: 40_000,
+  async startWhen(ctx) {
+    await railChannel.startWhen!(ctx);
+    // The main turrets charge for 6 s (360 ticks) from the first glow; start
+    // the take ~1.5 s before the release, not on a still flank.
+    await ctx.sleep(3000);
+  },
   async run(ctx) {
     const k = ctx.viewport.width / 1920;
     const t0 = Date.now();
@@ -533,17 +539,20 @@ export const railFollow: Shot = {
       async (kind) => {
         if (closed || !kind.startsWith('heavy-cruiser:')) return;
         closed = true;
-        // The slug is already in the light cruiser (~0.6 s after the cut);
-        // pull back at once over both cut ships, framed above the caption and
-        // the energy ring (the HUD sits along the bottom of the frame).
-        await ctx.sleep(1000);
+        // The slug reaches the light cruiser ~0.3 s after the cut and flies on
+        // past it: start the pull-back as it hits, eased, over both cut ships,
+        // framed above the caption and the energy ring (bottom of the frame).
+        await ctx.sleep(400);
         const b = await wreckBounds(ctx);
         if (!b) return;
-        // Fit every piece (both cut ships) into the top ~70 % of the frame.
-        const w = b.x1 - b.x0 + 1600, h = b.y1 - b.y0 + 1000;
-        const zoom = Math.min(1920 / w, (0.7 * 1080) / h);
-        ctx.log(`  [rail-follow] wrecks ${w.toFixed(0)} × ${h.toFixed(0)}, zoom ${zoom.toFixed(3)}`);
-        await ctx.cinema.play([hold((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + 0.12 * 1080 / zoom, zoom * k, 800)]);
+        const lc = (await npcPoses(ctx))['light-cruiser'];
+        if (lc) { b.x0 = Math.min(b.x0, lc.x); b.x1 = Math.max(b.x1, lc.x); b.y0 = Math.min(b.y0, lc.y); b.y1 = Math.max(b.y1, lc.y); }
+        // Piece and hull centres; the hulls run ~2000 past them along their
+        // length, so fit generous margins into the top ~62 % of the frame.
+        const w = b.x1 - b.x0 + 2400, h = b.y1 - b.y0 + 4200;
+        const zoom = Math.min(1920 / w, (0.62 * 1080) / h);
+        ctx.log(`  [rail-follow] frame ${w.toFixed(0)} × ${h.toFixed(0)}, zoom ${zoom.toFixed(3)}`);
+        await ctx.cinema.play([hold((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + 0.15 * 1080 / zoom, zoom * k, 1500)]);
       });
     ctx.log(`  [rail-follow] ${at < 0 ? 'the cruiser did not die inside the cap' : `cruiser down at ${(at / 1000).toFixed(1)}s`}`);
     if (at >= 0) await ctx.sleep(4500);
