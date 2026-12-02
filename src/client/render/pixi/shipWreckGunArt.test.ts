@@ -13,7 +13,7 @@ import { shipWreckGunArt } from './structureWreckRigArt.js';
 import { rebuildWreckPieces } from '../../../core/destruction/wreckDescriptorGeometry.js';
 import { FRACTURE_ALGO_VERSION } from '../../../core/destruction/fractureHull.js';
 import { shipTurrets } from '../art/turretLayout.js';
-import type { WreckDescriptor } from '../../../shared-types/messages/wreckDescriptor.js';
+import { wreckAimFromU16, wreckAimToU16, type WreckDescriptor } from '../../../shared-types/messages/wreckDescriptor.js';
 import { pointInRing } from './wreckGlowStrip.js';
 
 function bakedArt(): ShipArt {
@@ -62,6 +62,36 @@ describe('ship wreck pieces carry the dead hull\'s guns', () => {
       }
     });
   }
+
+  it('the guns keep their last aim: the root descriptor\'s `aim` turns each gun off its rest angle', () => {
+    // Owner pick: "the barrels freeze where they were pointing when the ship died".
+    const kind = 'heavy-cruiser';
+    const places = shipTurrets(kind);
+    const offsets = places.map((_, i) => ((i % 5) - 2) * 0.4); // radians off baseAngle, as `mountAngles`
+    const aim = offsets.map(wreckAimToU16);
+    const d = wreck(kind, 5);
+    const pieces = rebuildWreckPieces(d)!;
+    const info = new WreckArtState().infoFor(d, pieces, 0, { x: 0, y: 0, angle: 0 }, 0, 1000);
+    const art = bakedArt();
+    let checked = 0;
+    for (const g of pieces) {
+      const rig = new WreckPieceSprite(g, kind, art, info, g.index, null, null, null, null, aim).getChildByLabel('wreck-rig');
+      for (const c of rig?.children ?? []) {
+        const i = places.findIndex((p) => Math.abs(c.x - p.px) < 1e-6 && Math.abs(c.y - p.py) < 1e-6);
+        if (i < 0) continue;
+        checked++;
+        expect(c.rotation, `mount ${places[i]!.mount.id}`).toBeCloseTo(-(places[i]!.mount.baseAngle + offsets[i]!), 3);
+      }
+    }
+    expect(checked).toBeGreaterThan(places.length / 2);
+  });
+
+  it('a wire aim survives the u16 round trip within a hundredth of a degree', () => {
+    for (const r of [0, 0.5, -0.5, 3, -3, Math.PI]) {
+      const back = wreckAimFromU16(wreckAimToU16(r));
+      expect(Math.abs(Math.atan2(Math.sin(back - r), Math.cos(back - r)))).toBeLessThan(2e-4);
+    }
+  });
 
   it('a gunless kind or the plain piece (no art yet) adds nothing', () => {
     expect(shipWreckGunArt('not-a-kind', { cx: 0, cy: 0, outline: [] })).toBeNull();

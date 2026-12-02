@@ -1147,6 +1147,8 @@ export class WreckPieceSprite extends Container {
     source: WreckSource | null = null,
     /** The piece's gun bakes (`wreckGunArts`), per turret place; null = the bar. */
     structGuns: ReadonlyArray<ShipArt | null> | null = null,
+    /** A ship wreck's guns' last aim (the root descriptor's `aim`); absent = rest. */
+    aim?: ReadonlyArray<number>,
   ) {
     super();
     this.piece = piece;
@@ -1204,7 +1206,7 @@ export class WreckPieceSprite extends Container {
     // A piece also wears what is drawn over its bake: a structure's rig parts and guns, a capital's guns (`fx.pieceGuns`).
     const rigArt = art === null || rockArt !== null ? null
       : source?.structure ? structureWreckRigArt(source.structure.k, piece, structGuns)
-      : info.fx.pieceGuns && (source === null || source.ship !== null) ? shipWreckGunArt(parentKind, piece, structGuns) : null;
+      : info.fx.pieceGuns && (source === null || source.ship !== null) ? shipWreckGunArt(parentKind, piece, structGuns, aim) : null;
     if (rigArt !== null) { rigArt.tint = info.fx.burntArt ? burntTint(piece, info) : 0xffffff; this.artParts.push(this.addChild(rigArt)); }
     // A profile dead tint, if any, from the first frame whatever path built
     // the piece. None today: a sub-cap piece keeps its ship's normal art

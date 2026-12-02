@@ -868,12 +868,20 @@ slows in slow motion and speeds up at 4×.
   flag `fx.pieceGuns` (capital true, sub-cap false: the quiet look stays
   bare): each gun rides whole on the one piece its pivot sits on
   (`shipWreckGunArt`, the mount code's own builders and the live gun's bake
-  via `wreckGunArts`), at its rest angle; a gun on a cut line goes with the
-  hull. No mask (unlike a structure piece's rig), so the pieces still batch.
-  The guns count apart from the piece budget (`WRECK_GUN_OBJECTS_PER_GUN_MAX`):
-  they are the hull's, drawn once. Known gap: the barrels snap to rest angle
-  at death, not their last aim. Locks: `shipWreckGunArt.test.ts`,
-  `swarmSpriteUpdater.wreckArt.test.ts` "count budget".
+  via `wreckGunArts`); a gun on a cut line goes with the hull. No mask
+  (unlike a structure piece's rig), so the pieces still batch. The guns
+  count apart from the piece budget (`WRECK_GUN_OBJECTS_PER_GUN_MAX`): they
+  are the hull's, drawn once.
+  **Last aim (owner pick):** the barrels freeze where they pointed at death.
+  The server reads the mount ticker's angles (`deathAim`, before the dying
+  body is despawned, which clears them) into the ROOT descriptor's `aim`: one
+  u16 per catalogue mount (`wreckAimToU16`, 1/65536 of a turn), omitted when
+  every gun is at rest or the profile has no `pieceGuns`. It rides the wreck
+  descriptor (late joiners match, #16) and the lineage save; children do not
+  repeat it, the client reads the root's (`WreckGeometryStore.rootOf`).
+  Locks: `shipWreckGunArt.test.ts`, `wreckBreakUp.test.ts` "last aim",
+  `wreckLineageRecord.test.ts`, `swarmSpriteUpdater.wreckArt.test.ts`
+  "count budget".
 
 ### S4: secondary breaks and the catastrophic flash
 

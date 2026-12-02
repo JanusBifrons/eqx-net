@@ -315,7 +315,7 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
         sprite = new WreckPieceSprite(
           g, wreckParent, pieceArt, info, index, pieceRock !== undefined ? buildRockPieceArt(g, pieceRock, ctx.fieldRocks ?? null) : null,
           pieceArt !== null ? wreckPieceSpeckColor(wreckParent, wreckArtHandle!.job) : null, wreckShip ? null : wreckSrc ?? ctx.wrecks!.sourceOf(entry.wreckId!) ?? null,
-          pieceArt !== null ? wreckGunArts(ctx.art, wreckArtHandle, wreckShip, wreckShip ? wreckParent : wreckSrc?.structure?.k) : null, // its guns (build time)
+          pieceArt !== null ? wreckGunArts(ctx.art, wreckArtHandle, wreckShip, wreckShip ? wreckParent : wreckSrc?.structure?.k) : null, wreckShip ? ctx.wrecks!.rootOf(entry.wreckId!)?.aim : undefined, // its guns and their last aim (build time)
         );
       } else {
         // An awake cut-field rock keeps its cut shape and rock surface; a

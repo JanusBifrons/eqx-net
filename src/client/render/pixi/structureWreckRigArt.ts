@@ -32,6 +32,7 @@ import { structureWreckSource } from '../../../core/destruction/wreckSource.js';
 import { getShipKind, isShipKindId } from '../../../shared-types/shipKinds.js';
 import { shipPrimaryColor } from '../../../core/geometry/shipHullOutline.js';
 import { pointInRing } from './wreckGlowStrip.js';
+import { wreckAimFromU16 } from '../../../shared-types/messages/wreckDescriptor.js';
 
 /** The piece geometry this needs: centroid and outline (body-local math-up). */
 export interface WreckRigPiece {
@@ -101,28 +102,34 @@ export function structureWreckRigArt(
  */
 export function shipWreckGunArt(
   kindId: string, piece: WreckRigPiece, guns: ReadonlyArray<ShipArt | null> | null = null,
+  aim?: ReadonlyArray<number>,
 ): Container | null {
   if (!isShipKindId(kindId)) return null;
   const all = shipTurrets(kindId);
   if (all.length === 0) return null;
   const ring = piece.outline.map((v) => ({ x: v.x, y: -v.y })); // the piece's Pixi frame
-  const places: TurretPlace[] = [], gunArts: Array<ShipArt | null> = [];
+  const places: TurretPlace[] = [], gunArts: Array<ShipArt | null> = [], offs: number[] = [];
   for (let i = 0; i < all.length; i++) {
     const p = all[i]!;
     if (!pointInRing(ring, p.px - piece.cx, p.py + piece.cy)) continue;
     places.push(p);
     gunArts.push(guns?.[i] ?? null);
+    // The descriptor's aims are per catalogue mount, as `shipTurrets` places.
+    offs.push(aim?.[i] !== undefined ? wreckAimFromU16(aim[i]!) : 0);
   }
   if (places.length === 0) return null;
-  const cluster = wreckGuns(places, shipPrimaryColor(getShipKind(kindId)), gunArts);
+  const cluster = wreckGuns(places, shipPrimaryColor(getShipKind(kindId)), gunArts, offs);
   cluster.label = 'wreck-rig';
   cluster.position.set(-piece.cx, piece.cy); // the hull's local Pixi frame → the piece's
   return cluster;
 }
 
-/** The live cluster's guns, static at each mount's rest angle: the ready gun
- *  bake (`guns[i]`), else the bar. One pivot child per place, in order. */
-function wreckGuns(places: readonly TurretPlace[], color: number, guns: ReadonlyArray<ShipArt | null> | null): Container {
+/** The live cluster's guns, static at each mount's rest angle plus its aim
+ *  offset (`aim[i]`, radians, as `applyMountAngles`; absent = rest): the
+ *  ready gun bake (`guns[i]`), else the bar. One pivot child per place. */
+function wreckGuns(
+  places: readonly TurretPlace[], color: number, guns: ReadonlyArray<ShipArt | null> | null, aim: ReadonlyArray<number> | null = null,
+): Container {
   const cluster = new Container();
   cluster.label = 'wreck-guns';
   for (let i = 0; i < places.length; i++) {
@@ -130,7 +137,7 @@ function wreckGuns(places: readonly TurretPlace[], color: number, guns: Readonly
     const pivot = new Container();
     pivot.label = 'wreck-gun';
     pivot.position.set(p.px, p.py);
-    pivot.rotation = -p.mount.baseAngle;
+    pivot.rotation = -(p.mount.baseAngle + (aim?.[i] ?? 0));
     const art = guns?.[i] ?? null;
     if (art !== null) gunLayers(art, pivot, 0);
     else pivot.addChild(buildTurretGfx(p.mount, color));
