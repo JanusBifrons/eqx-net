@@ -121,6 +121,7 @@ describe('filling a supply contract (contracts C2)', () => {
       contractMarket(storage, 'g-1-1', 'seller', 7, access, put(10), 'lord');
       expect(bal.get('seller')).toBe(360);
       expect(bal.get('lord')).toBe(40);
+      expect(contractMarket(storage, 'g-1-1', 'seller', 7, access, null, 'lord').market?.contract).toEqual({ cutPct: 10 });
       const keys = sells[0]!.ops.map((o) => (o.type === 'ECON_STATE_PUT' ? o.key : o.type));
       expect(keys).toEqual([SUPPLY_STATE_KEY, 'wallet:seller', 'wallet:lord']);
       // Delivering in your own sector: no cut.

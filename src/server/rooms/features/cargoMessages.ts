@@ -101,13 +101,14 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
     storage: h.storage, holds: getHoldStore, shipRecord: (id) => getPlayerShipStore().get(id), manualCargo: h.manualCargo,
     sectorKey: h.sectorKey, bankChanged: () => h.rebuildStructuresSlice(),
   };
-  const cargoRequest = (client: Client, kind: 'cargo_query' | 'cargo_move', raw: unknown): void => {
+  /** `verdict`: a refusal to show in the window it replies with (C5). */
+  const cargoRequest = (client: Client, kind: 'cargo_query' | 'cargo_move', raw: unknown, verdict?: string): void => {
     const playerId = h.sessionToPlayer().get(client.sessionId);
     if (!playerId) return;
     const req = parseCargoRequest(kind, raw);
     if (req === null) { h.malformed.record(client.sessionId, kind); return; }
     const { ref, move } = req;
-    const send = (st: CargoState): void => sendCargoState(client, st);
+    const send = (st: CargoState): void => sendCargoState(client, verdict === undefined ? st : { ...st, ok: false, message: verdict });
     // C3 — a ship (an NPC ship by entityId, a player's ship / parked hull).
     if (ref.ship !== undefined || h.swarmRegistry.getByEntityId(ref.entityId!)?.kind === 1) {
       send(shipCargo(h, playerId, ref, move));
@@ -175,15 +176,17 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
     const byGood = new Map<GoodId, { good: GoodId; mode: 'import' | 'export'; level: number }>();
     const priced = new Map<GoodId, FreightOrder>();
     for (const o of p.data.orders) {
-      byGood.delete(o.good); priced.delete(o.good);
-      if (o.price !== undefined) priced.set(o.good, o); else byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level });
+      // A contract and a convoy order for the same good live side by side (C5).
+      if (o.price !== undefined) { priced.delete(o.good); priced.set(o.good, o); } else { byGood.delete(o.good); byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level }); }
     }
     // Contracts C1: priced orders are escrowed supply contracts, not convoy orders.
     const book = getSupplyBook();
-    if (book !== null && rec.uid !== undefined) applySupplyOrders(book, owner, h.sectorKey(), rec.uid, [...priced.values()]);
+    const refusal = book !== null && rec.uid !== undefined ? applySupplyOrders(book, owner, h.sectorKey(), rec.uid, [...priced.values()]) : null;
     rec.freightOrders = [...byGood.values()].slice(0, MAX_FREIGHT_ORDERS);
     if (rec.freightOrders.length === 0) delete rec.freightOrders;
     auditEvent({ event: 'freight_orders_set', sector: h.sectorKey() ?? undefined, playerId: owner, orders: rec.freightOrders?.length ?? 0 });
+    // C5: the owner's window comes back at once, carrying a refused post's reason.
+    cargoRequest(client, 'cargo_query', { type: 'cargo_query', entityId: p.data.entityId }, refusal ?? undefined);
   });
   // Cargo pods 14c — auto-unload on/off, the ship end or the storage end.
   const autoUnloadDeps: AutoUnloadDeps = {

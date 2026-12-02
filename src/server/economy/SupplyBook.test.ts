@@ -89,4 +89,14 @@ describe('supply contracts book (contracts C1)', () => {
     expect(bal.get('p1')).toBe(5000);
     expect(applySupplyOrders(book, 'p1', 'g-1-1', 'dock-a', [{ ...order, level: 1000 }])).toMatch(/You need/);
   });
+
+  it('C5: a resend with a stale (larger) amount keeps a contract that is being filled', () => {
+    const { book, bal } = rig(5000);
+    const order = { good: 'minerals' as const, mode: 'import' as const, level: 10, price: 100 };
+    applySupplyOrders(book, 'p1', 'g-1-1', 'dock-a', [order]);
+    book.fill('dock-a', 'minerals', 4);
+    applySupplyOrders(book, 'p1', 'g-1-1', 'dock-a', [order]);
+    expect(book.get('dock-a', 'minerals')?.qty).toBe(6);
+    expect(bal.get('p1')).toBe(4000);
+  });
 });

@@ -4,8 +4,10 @@
  * wins); an order with a `price` is a supply contract and lives in the
  * `SupplyBook` (escrowed, saved with the wallet), never in `freightOrders`
  * (which convoys fill at regional prices). Re-sending an unchanged contract
- * keeps it; a changed or missing one is cancelled (its escrow returned) and a
- * new one posted.
+ * keeps it; a missing one, or one at a new price, is cancelled (its escrow
+ * returned) and a new one posted. The amount is NOT compared: the panel's copy
+ * goes stale as pilots deliver (C5), so a resend with an older, larger amount
+ * must not cancel a contract that is being filled.
  */
 import { SUPPLY_DEFAULT_HOURS, type FreightOrder } from '../../../shared-types/messages/cargoMessages.js';
 import type { SupplyBook } from '../../economy/SupplyBook.js';
@@ -17,7 +19,7 @@ export function applySupplyOrders(
 ): string | null {
   for (const c of book.onDock(dockUid)) {
     const o = priced.find((p) => p.good === c.good);
-    if (o === undefined || o.price !== c.price || o.level !== c.qty || c.poster !== owner) book.close(dockUid, c.good, 'cancelled');
+    if (o === undefined || o.price !== c.price || c.poster !== owner) book.close(dockUid, c.good, 'cancelled');
   }
   let refusal: string | null = null;
   for (const o of priced) {

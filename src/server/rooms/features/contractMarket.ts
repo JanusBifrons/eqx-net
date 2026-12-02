@@ -17,7 +17,7 @@ import { getHoldStore, getWallet } from '../../db/PersistenceWorker.js';
 import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import { paysRealCredits } from '../sealedSectors.js';
-import { contractCutOp } from '../../economy/contractCut.js';
+import { contractCutOp, contractCutPct } from '../../economy/contractCut.js';
 
 export function contractMarket(
   storage: Pick<StorageService, 'marketSell' | 'dockFreeWeight'>,
@@ -74,7 +74,7 @@ export function contractMarket(
   }
   // What the dock wants: each open contract's good, at its price.
   const wanted: Hold = { goods: {}, blueprints: [] };
-  const market: NonNullable<CargoState['market']> = { buy: {}, sell: {} };
+  const market: NonNullable<CargoState['market']> = { buy: {}, sell: {}, contract: { cutPct: contractCutPct(holder, playerId, sectorKey) } };
   for (const c of book.onDock(dock.uid)) {
     wanted.goods[c.good] = c.qty;
     market.sell[c.good] = c.price;
