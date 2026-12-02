@@ -42,7 +42,7 @@ import { isTerrainLockKind } from '../../core/combat/lockState.js';
 import { pilotLockKind, PILOT_LOCK_NO_SCAN } from './missilePilotLock.js';
 import { isFlatDeckKind } from '../../shared-types/structureKinds.js';
 import { aimOffsetX, aimOffsetY, pickMissileAimOffset } from '../../core/combat/missileAimPoint.js';
-import { MissileRouter, type MissileRouteDeps } from './missileRouting.js';
+import { MissileRouter, type MissileRouteDeps } from './missileRouting.js'; import { missileMayPick, type MissileSightDeps } from './missileSight.js';
 
 /** Max in-flight missiles per sector (~4x steady state); overflow: `spawn()` → null. */
 const POOL_CAPACITY = 256;
@@ -152,7 +152,7 @@ interface SwarmRecLookup {
   all(): Iterable<{ id: string; slot: number; radius: number; kind: number; hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>; hitBound?: number; wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>; shipKind?: string | null; shieldDown?: boolean }>;
 }
 
-export interface MissileSimulationDeps extends MissileRouteDeps {
+export interface MissileSimulationDeps extends MissileRouteDeps, MissileSightDeps {
   /** SAB Float32 view — swarm pose source. */
   sabF32: Float32Array;
   serverTick: () => number;
@@ -625,7 +625,7 @@ export class MissileSimulation {
     for (const [playerId] of this.deps.playerToSlot) {
       if (playerId === ownerId) continue;
       const ship = this.deps.getActiveShip(playerId);
-      if (!ship || !ship.alive || !ship.isActive) continue;
+      if (!ship || !ship.alive || !ship.isActive || !missileMayPick(this.deps.sees, ownerId, playerId)) continue; // sensors S7b: seen only
       const pose = this.deps.shipPoseCache.get(playerId);
       if (!pose) continue;
       candidates.push({ id: playerId, x: pose.x, y: pose.y, vx: pose.vx, vy: pose.vy });
@@ -643,7 +643,7 @@ export class MissileSimulation {
       // Terrain (asteroids, scrap / loot pods, wreck pieces; shared
       // `isTerrainLockKind`) is never a seeker's lock, even though a pilot's
       // weapon group may lock it as a neutral target.
-      if (isTerrainLockKind(rec.kind)) continue;
+      if (isTerrainLockKind(rec.kind) || !missileMayPick(this.deps.sees, ownerId, rec.id)) continue; // sensors S7b: seen only
       const b = slotBase(rec.slot);
       const cx = this.deps.sabF32[b + SLOT_X_OFF]!;
       const cy = this.deps.sabF32[b + SLOT_Y_OFF]!;

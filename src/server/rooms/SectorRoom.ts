@@ -1649,7 +1649,7 @@ export class SectorRoom extends Room<SectorState> {
         this.broadcastWallHit('missile');
         return true;
       },
-      bus: this.bus, routes: this.warpRoute, // cruise missiles route round the field and structures
+      bus: this.bus, routes: this.warpRoute, sees: (o, id) => this.sensors.aiSees(o, id), // cruise routing; sensors S7b: new picks see only SEEN
       serverLogEvent,
     });
 

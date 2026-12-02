@@ -43,7 +43,7 @@ import type { LockInputs } from '../../core/combat/lockTime.js';
 import { LOCK_TUNING, sensorFor } from '../../shared-types/combat/lockProfile.js';
 import { structureLockSecs } from './structureLockSecs.js';
 import { BlockedLineHold } from './BlockedLineHold.js';
-import { turretKeeps, turretSees, visitTurretLocks } from './turretSight.js';
+import { turretKeeps, turretSees, visitTurretLocks, type TurretSightDeps } from './turretSight.js';
 
 import {
   DEFAULT_SHIP_KIND,
@@ -98,7 +98,7 @@ export interface PlayerSlotSource {
   [Symbol.iterator](): IterableIterator<[string, number]>;
 }
 
-export interface WeaponMountTickerDeps {
+export interface WeaponMountTickerDeps extends TurretSightDeps {
   /** SAB Float32 view — drones read pose from here, slot-indexed. */
   sabF32: Float32Array;
   /** Iterable of `[playerId, slot]` (i.e. the `playerToSlot` Map). */
@@ -188,9 +188,6 @@ export interface WeaponMountTickerDeps {
   visitOrdnance?: (visit: MissileNearVisitor) => void;
   /** Spawn a round: a pilot hull's point defence fires on its own through it. Absent ⇒ none. */
   spawnServerProjectile?: SpawnRound;
-  /** Sensors S3b (#19): the shooter's side sees contact `targetId` (`SensorSubsystem.trackableOn`;
-   *  `turretSight.ts`): no GONE pick, hold or lock build. Absent ⇒ always. */
-  trackable?: (shooterId: string, targetId: string) => boolean;
 }
 
 
