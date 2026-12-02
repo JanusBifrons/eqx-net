@@ -13,11 +13,16 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { ROBOT_DIRECTOR_OPTIONS, ROBOT_SQUAD_LAYOUT } from '../../../src/server/livingworld/robotDirector.js';
 import { NEXUS_ID, RobotTerritory } from '../../../src/server/livingworld/RobotTerritory.js';
 import { getHoldStore } from '../../../src/server/db/PersistenceWorker.js';
 import type { LivingWorldRoom } from '../../../src/server/livingworld/LivingWorldRoom.js';
 import { structureKindToIndex } from '../../../src/shared-types/structureKinds.js';
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
 
 describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -30,7 +35,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
 
   async function boot(): Promise<{ h: LivingWorldTestHarness; t: RobotTerritory; clock: { now: number } }> {
     const harness = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 6,
       seed: 21,
       keepAllOnDeath: true, // pins the nexus / harvester spills (no death coin flip)
@@ -42,11 +47,11 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
     });
     const clock = { now: 1_000_000 };
     const rooms = new Map<string, LivingWorldRoom>([
-      ['greenfall', harness.getRoom('greenfall') as unknown as LivingWorldRoom],
-      ['emerald-span', harness.getRoom('emerald-span') as unknown as LivingWorldRoom],
+      [ENTRY, harness.getRoom(ENTRY) as unknown as LivingWorldRoom],
+      [INNER, harness.getRoom(INNER) as unknown as LivingWorldRoom],
     ]);
     const territory = new RobotTerritory(rooms, () => harness.director.activeBotCountsBySector(), {
-      nexusSector: 'greenfall',
+      nexusSector: ENTRY,
       nexusRespawnMs: 200,
       nowMs: () => clock.now,
     });
@@ -57,11 +62,11 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
 
   it('spawns the nexus, and killed robots reinforce AT it', async () => {
     ({ h, t } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     const nexus = room._internals.swarmRegistry.get(NEXUS_ID);
     expect(nexus?.shipKind).toBe('robot-nexus');
     const anchor = t.respawnAnchor()!;
-    expect(anchor.sectorKey).toBe('greenfall');
+    expect(anchor.sectorKey).toBe(ENTRY);
 
     await h.waitUntil(() => h!.director.snapshot().active === 6, 8000, 'robots in');
     // Faithful kill of one robot → it must come back next to the nexus.
@@ -78,14 +83,14 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('a destroyed nexus drops cores and comes back after its respawn delay', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     for (let i = 0; i < 6 && room._internals.swarmRegistry.get(NEXUS_ID); i++) {
       room._internals.applyDamage(NEXUS_ID, 'some-player', 50_000);
     }
     expect(room._internals.swarmRegistry.get(NEXUS_ID)).toBeFalsy();
     expect(t.nexusState()!.alive).toBe(false);
     expect(t.respawnAnchor()).toBeNull(); // robots fall back to edge ingress
-    const pods = getHoldStore().inSector('greenfall', 'pod');
+    const pods = getHoldStore().inSector(ENTRY, 'pod');
     expect(pods.some((p) => (p.hold.goods.core ?? 0) >= 2)).toBe(true);
 
     clock.now += 1000; // past nexusRespawnMs
@@ -100,7 +105,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('harvesters collect a pod, bank it into the nexus, and the hoard spills when the nexus dies', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     clock.now += 1000;
     t.tick(clock.now);
     expect(t.liveHarvesters()).toHaveLength(2);
@@ -121,7 +126,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
     for (let i = 0; i < 6 && room._internals.swarmRegistry.get(NEXUS_ID); i++) {
       room._internals.applyDamage(NEXUS_ID, 'some-player', 50_000);
     }
-    const alloy = getHoldStore().inSector('greenfall', 'pod').reduce((s, p) => s + (p.hold.goods.alloy ?? 0), 0);
+    const alloy = getHoldStore().inSector(ENTRY, 'pod').reduce((s, p) => s + (p.hold.goods.alloy ?? 0), 0);
     expect(alloy).toBeGreaterThanOrEqual(10 + 20); // the hoard + the table's 20-40 alloy
     expect(getHoldStore().get(NEXUS_ID)).toBeUndefined();
   }, 30_000);
@@ -129,7 +134,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('a killed harvester spills what it carries', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     clock.now += 1000;
     t.tick(clock.now);
     const hid = t.liveHarvesters()[0]!;
@@ -140,7 +145,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
       room._internals.applyDamage(hid, 'some-player', 5_000);
     }
     expect(getHoldStore().get(hid)).toBeUndefined();
-    const cores = getHoldStore().inSector('greenfall', 'pod').reduce((s, p) => s + (p.hold.goods.core ?? 0), 0);
+    const cores = getHoldStore().inSector(ENTRY, 'pod').reduce((s, p) => s + (p.hold.goods.core ?? 0), 0);
     expect(cores).toBeGreaterThanOrEqual(3);
     expect(t.liveHarvesters()).not.toContain(hid);
   }, 30_000);
@@ -153,7 +158,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('a harvester with nothing to scoop raids nearby player storage', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     clock.now += 1000;
     t.tick(clock.now);
     const hid = t.liveHarvesters()[0]!;
@@ -194,7 +199,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('a harvester with nothing else to do mines a rock, from its finite ore', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     clock.now += 1000;
     t.tick(clock.now);
     const hid = t.liveHarvesters()[0]!;
@@ -218,7 +223,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('mining never burns ore into a full hold', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     clock.now += 1000;
     t.tick(clock.now);
     const hid = t.liveHarvesters()[0]!;
@@ -243,7 +248,7 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('a harvester with nothing to scoop hunts a nearby hauler before raiding storage', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     clock.now += 1000;
     t.tick(clock.now);
     const hid = t.liveHarvesters()[0]!;
@@ -277,11 +282,11 @@ describe('SectorRoom integration — robot nexus + territory (P3)', () => {
   it('the nexus sector is claimed by the robots (and held through a dip)', async () => {
     let clock: { now: number };
     ({ h, t, clock } = await boot());
-    expect(t.sectorOwner('greenfall')).toBeNull();
+    expect(t.sectorOwner(ENTRY)).toBeNull();
     for (let s = 0; s < 120; s++) { clock.now += 1000; t.tick(clock.now); }
-    expect(t.sectorOwner('greenfall')).toEqual({ factionId: 'robots', contested: false });
-    expect(t.heldSectors()).toContain('greenfall');
+    expect(t.sectorOwner(ENTRY)).toEqual({ factionId: 'robots', contested: false });
+    expect(t.heldSectors()).toContain(ENTRY);
     // The neighbour (no robots once they've gathered at home, no nexus) stays free.
-    expect(t.sectorOwner('emerald-span')).toBeNull();
+    expect(t.sectorOwner(INNER)).toBeNull();
   }, 30_000);
 });

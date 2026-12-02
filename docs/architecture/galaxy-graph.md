@@ -150,9 +150,10 @@ reshape the galaxy:
    `CROSS_LINKS`.
 2. Re-run and bake:
    ```
-   pnpm tsx scripts/generate-galaxy.ts > src/core/galaxy/galaxy.ts
+   pnpm tsx scripts/generate-galaxy.ts --out src/core/galaxy/galaxy.ts
    ```
-   The generator **validates every invariant** as it builds (unique keys/hexes,
+   Use `--out`, not a shell redirect: the generator imports `galaxy.ts`, and a
+   redirect empties the file before it loads. The generator **validates every invariant** as it builds (unique keys/hexes,
    symmetric edges, connected graph, contiguous factions, exactly one chokepoint
    per frontier region, ≥1 entry per region, legacy keys preserved) and **fails
    loudly** if the spec is malformed — so a coordinate slip never reaches prod.
@@ -209,9 +210,15 @@ No one-sector-wide strings.
   (relative cluster sizes), `spacing` 4.8 (centre gap), `loops` 0.35 (extra
   necks between near clusters), `inner` 1.2 (extra routes inside a cluster),
   `compact` 0.9 (rounder clusters), `neckWidth` 1 (rings round a neck path),
-  `share` 0.78 (share of `target` in clusters), `maxHomeNecks` 3, `homeGap` 5.
+  `share` 0.78 (share of `target` in clusters), `branches` 3 (necks out of the
+  start cluster).
   With the irregular home group the totals land ~5–15 % over `target`
   (seeds 1–10: 253–288).
+- **Three gateways.** The start cluster has exactly `branches` (3) necks, one
+  per frontier region. Each leads to a *gateway* cluster near the start,
+  spread round it; every other cluster joins one branch by spanning trees
+  grown from the gateways (lightest branch first), so each frontier region
+  meets the core across one neck.
 - **Stats:** count, clusters, necks, neck sectors, choke sectors
   (articulation points with ≥ 6 sectors on both sides), average routes, dead
   ends, widest (diameter in jumps), connected.
@@ -226,13 +233,12 @@ No one-sector-wide strings.
   the full `GalaxySector` list plus `entrySectorKeys`, same shapes as the baked
   galaxy.
   - *Regions:* the start cluster is `core`. The other clusters are adjacent
-    when one neck (a connected run of neck sectors) touches both; three seed
-    clusters far apart (farthest from the start, then farthest from those, one
-    per piece if the start's removal splits them) grow, smallest group first,
-    into the three frontier powers. A neck a group grew through is that
-    group's; any other neck takes its lowest-id non-start cluster's region.
-    Every region is contiguous. Unlike the baked map, a frontier region may
-    meet the core across more than one route.
+    when one neck (a connected run of neck sectors) touches both; the three
+    gateway clusters (fallback: three far-apart seed clusters) grow, smallest
+    group first, into the three frontier powers. A neck a group grew through
+    is that group's; any other neck takes its lowest-id non-start cluster's
+    region. Every region is contiguous and meets the core across exactly one
+    neck, its chokepoint.
   - *Features:* kept keys keep their old features and asteroid config; other
     sectors draw a pair from the kept sectors' mix (not the start sector's
     own) by the shared seeded hash (`seededPick.ts`, the `wrecks:v1` hash);
@@ -248,8 +254,9 @@ No one-sector-wide strings.
     `generate-galaxy.ts` runs on the baked galaxy (which also demands its
     legacy keys and one chokepoint per region).
 
-The game does **not** use this map yet: `galaxy.ts` is still baked by
-`generate-galaxy.ts`. Switching the game over is a later step.
+`generate-galaxy.ts` bakes this map (seed `GALAXY_SEED`, 42) into
+`galaxy.ts`; at seed 42 it has 281 sectors (core 21, Verdant Reach 104,
+Crimson Expanse 107, Azure Deep 49).
 
 ## Runtime APIs
 

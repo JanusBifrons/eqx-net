@@ -13,8 +13,27 @@
  */
 import type { GalaxySector } from './galaxy.js';
 
-/** Hex columns between copies: wider than the baked galaxy (q -4..4). */
+/** Least hex columns between copies (the old 21-sector galaxy's stride). */
 export const COPY_HEX_STRIDE = 10;
+/** Empty hex columns kept between two copies. */
+const COPY_GAP = 2;
+
+/**
+ * Hex columns (q) between copies, sized from the map's width: copies shift
+ * along q only, so a cell's screen column is q + r/2, and a stride past that
+ * span plus a gap keeps the islands apart on the map (no shared hexes either).
+ */
+export function copyHexStride(base: readonly GalaxySector[]): number {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of base) {
+    const col = s.hex.q + s.hex.r / 2;
+    lo = Math.min(lo, col);
+    hi = Math.max(hi, col);
+  }
+  if (!Number.isFinite(lo)) return COPY_HEX_STRIDE;
+  return Math.max(COPY_HEX_STRIDE, Math.ceil(hi - lo) + 1 + COPY_GAP);
+}
 /** Upper bound on copies (1000+ sectors is the scale target). */
 export const MAX_GALAXY_COPIES = 50;
 
@@ -51,13 +70,14 @@ export function bakedSectorKey(key: string): string {
 export function withGalaxyCopies(base: readonly GalaxySector[], n: number): readonly GalaxySector[] {
   if (n <= 1) return base;
   const out: GalaxySector[] = [...base];
+  const stride = copyHexStride(base);
   for (let i = 2; i <= n; i++) {
     for (const s of base) {
       out.push({
         ...s,
         key: copyKey(s.key, i),
         name: `${s.name} ${i}`,
-        hex: { q: s.hex.q + (i - 1) * COPY_HEX_STRIDE, r: s.hex.r },
+        hex: { q: s.hex.q + (i - 1) * stride, r: s.hex.r },
         neighbours: s.neighbours.map((k) => copyKey(k, i)),
         features: [...s.features],
         defaultSpawn: { ...s.defaultSpawn },

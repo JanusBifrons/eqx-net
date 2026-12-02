@@ -48,8 +48,8 @@
  *
  * Boot strategy: same `?galaxy=sol-prime` autojoin used by
  * `join-warp-screen.spec.ts` / `mobile-joystick-ship-swap.spec.ts` etc.
- * — Sol Prime is the core hub; post Living Galaxy P1 its graph neighbours are
- * vega-reach / lyra-fringe / cygnus-arm. The engage_transit ownership check
+ * — Sol Prime is the core hub; its graph neighbours are
+ * andromeda-rim / cygnus-arm / thornfield / vega-reach. The engage_transit ownership check
  * passes because we leave `shipId` unset (legacy SAB-pose path) and
  * `target: 'cygnus-arm'` is a real neighbour.
  * `startMode=fly`: a real galaxy room starts in command view (RTS slice 10),
@@ -107,8 +107,7 @@ test('warp engage → SPOOLING overlay → cancel → DOCKED (state-machine roun
   // dev mode so it's available. `getRoom()` is a sanctioned accessor
   // (`ColyseusClient.ts:453`) and the engage_transit message shape is
   // `EngageTransitSchema` — type + target + optional arrival/shipId.
-  // cygnus-arm is a real graph neighbour of sol-prime (the Crimson chokepoint;
-  // post Living Galaxy P1 the core hub links to vega-reach / lyra-fringe / cygnus-arm).
+  // cygnus-arm is a real graph neighbour of sol-prime (the core hub links to andromeda-rim / cygnus-arm / thornfield / vega-reach).
   const dispatched = await page.evaluate(() => {
     interface ClientWithRoom {
       getRoom?: () => { send: (channel: string, msg: unknown) => void } | null;
