@@ -10,8 +10,8 @@
  *  - outer: masked by the union of radar discs (adds to the band wash beyond
  *    every radar).
  * The masks are redrawn only when `FogDrawState.changed` says the eyes moved
- * meaningfully (pure half: `sensorFog.ts`). Off (Fly view, or the sensors
- * switch off): hidden, nothing drawn.
+ * meaningfully (pure half: `sensorFog.ts`). Shown in Command and Fly view
+ * (S5) alike; off (the sensors switch off): hidden, nothing drawn.
  */
 import { Graphics, type Container } from 'pixi.js';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -45,12 +45,13 @@ export class TacticalFogLayer {
   get visible(): boolean { return this.shown; }
 
   /**
-   * One frame. `commandView`: the renderer is in the Command view; `view`:
-   * the camera's visible rect, Pixi space [minX, minY, maxX, maxY]
+   * One frame, in Command AND Fly view (Sensors S5: Fly clears the same union
+   * of your side's eyes, with the same lighter radar band). `view`: the
+   * camera's visible rect, Pixi space [minX, minY, maxX, maxY]
    * (`Camera.visibleBoundsInto`). Allocates nothing (#14).
    */
-  update(mirror: RenderMirror, commandView: boolean, view: ArrayLike<number>): void {
-    if (!commandView || mirror.sensors !== true || mirror.localPlayerId === null) { this.hide(); return; }
+  update(mirror: RenderMirror, view: ArrayLike<number>): void {
+    if (mirror.sensors !== true || mirror.localPlayerId === null) { this.hide(); return; }
     this.coverage.build(mirror);
     if (this.drawn.changed(this.coverage)) {
       this.band.mask.clear(); this.outer.mask.clear();
