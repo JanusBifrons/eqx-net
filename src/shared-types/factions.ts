@@ -117,7 +117,35 @@ const MINOR_SUFFIX: Readonly<Record<MinorSpecialty, readonly string[]>> = {
 const MINOR_SPECIALTIES: readonly MinorSpecialty[] = ['mining', 'freight', 'manufacturer', 'militia'];
 /** Seed of the minor-faction table. Changing it renames every minor faction. */
 const MINOR_SEED = 0x5eed_f2;
+/** The first companies per region (the original table, ids unchanged). */
 export const MINOR_FACTIONS_PER_REGION = 3;
+/**
+ * How many companies work each region in all (factions plan F1, owner
+ * 2026-12-02: "about one in three"): one per three open (unheld) sectors,
+ * never fewer than the original 3. The core is all held, so it keeps 3.
+ * `companyHomes.test.ts` checks these against the map.
+ */
+export const COMPANIES_PER_REGION: Readonly<Record<string, number>> = Object.freeze({
+  core: 3,
+  'verdant-reach': 34,
+  'crimson-expanse': 35,
+  'azure-deep': 16,
+});
+/** Names for the companies past the original table (its leftovers first). */
+const MORE_COMPANY_NAMES = [
+  'Aldane', 'Bexley', 'Carrow', 'Davrin', 'Elsmere', 'Fennick', 'Garrow', 'Hesketh', 'Ingram', 'Jessop',
+  'Kellan', 'Larkin', 'Maddox', 'Nyberg', 'Ossory', 'Prentice', 'Ravel', 'Stroud', 'Tolland', 'Ulbrecht',
+  'Varga', 'Whitcombe', 'Yarrow', 'Zelner', 'Abernet', 'Blackwood', 'Cresswell', 'Draycott', 'Everard', 'Falkner',
+  'Grieve', 'Hollis', 'Ives', 'Juniper', 'Kirwan', 'Lowell', 'Mercer', 'Northam', 'Oakes', 'Pemberton',
+  'Radley', 'Sutter', 'Talbot', 'Upshaw', 'Vance', 'Wolcott', 'Ashby', 'Brigham', 'Cade', 'Delacroix',
+  'Emery', 'Fairholt', 'Galloway', 'Harrow', 'Imrie', 'Keswick', 'Lindqvist', 'Morrow', 'Nakamura', 'Okafor',
+  'Petrov', 'Rourke', 'Sandoval', 'Tierney', 'Valdez', 'Winslow', 'Yusuf', 'Zhou', 'Anselm', 'Beaumont',
+  'Castellan', 'Esker', 'Farrant', 'Holloway', 'Kade', 'Loxley', 'Novak', 'Ortega', 'Pryce', 'Quinlan',
+  'Rasmussen', 'Selwyn', 'Tanaka', 'Wexford',
+] as const;
+/** Seed of the companies past the original table: its OWN stream, so adding
+ *  them renamed none of the original twelve. */
+const MORE_COMPANY_SEED = 0x5eed_f3;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -146,8 +174,10 @@ function generateMinorFactions(): FactionDef[] {
       const name = names.splice(Math.floor(rnd() * names.length), 1)[0]!;
       const suffixes = MINOR_SUFFIX[specialty];
       const suffix = suffixes[Math.floor(rnd() * suffixes.length)]!;
-      const displayName = `${name} ${suffix}`;
-      const id = displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '');
+      // The id keeps the type suffix (ids are saved); the shown name drops it:
+      // a company's type is something players find out (factions plan F1).
+      const id = `${name} ${suffix}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '');
+      const displayName = name;
       const hue = Math.floor(rnd() * 360);
       // Livery edge by position, not the seeded stream (drawing from it would
       // rename every minor faction): a region's minors wear all three shapes.
@@ -155,7 +185,32 @@ function generateMinorFactions(): FactionDef[] {
       out.push({ id, displayName, kind: 'minor', color: hslToRgb(hue, 0.45, 0.62), region, specialty, liveryEdge });
     }
   }
+  appendMoreCompanies(out, names);
   return out;
+}
+
+/**
+ * The companies past the original three per region, up to
+ * `COMPANIES_PER_REGION`: specialties dealt in shuffled rounds of four, so a
+ * region gets about as many of each; a unique name (no type suffix, so the id
+ * is the name); a colour. Appended after the original table, in place.
+ */
+function appendMoreCompanies(out: FactionDef[], leftover: string[]): void {
+  const rnd = mulberry32(MORE_COMPANY_SEED);
+  const names = [...leftover, ...MORE_COMPANY_NAMES];
+  for (const region of REGION_POWER_IDS) {
+    const want = COMPANIES_PER_REGION[region] ?? MINOR_FACTIONS_PER_REGION;
+    let deck: MinorSpecialty[] = [];
+    for (let i = MINOR_FACTIONS_PER_REGION; i < want; i++) {
+      if (deck.length === 0) deck = [...MINOR_SPECIALTIES];
+      const specialty = deck.splice(Math.floor(rnd() * deck.length), 1)[0]!;
+      const name = names.splice(Math.floor(rnd() * names.length), 1)[0];
+      if (name === undefined) throw new Error('factions: out of company names');
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const hue = Math.floor(rnd() * 360);
+      out.push({ id, displayName: name, kind: 'minor', color: hslToRgb(hue, 0.45, 0.62), region, specialty, liveryEdge: LIVERY_EDGES[i % LIVERY_EDGES.length]! });
+    }
+  }
 }
 
 function hslToRgb(h: number, s: number, l: number): number {
