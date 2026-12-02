@@ -9,6 +9,7 @@ import { gunGroupModel } from '@core/combat/gunGroupModel';
 import { drawTacticalOverlay, TacticalDrawScratch, TacticalOverlayGeom, type TacticalAimLayer } from './tacticalOverlay';
 import type { TacticalSubject } from './tacticalSubject';
 import { drawTacticalBrackets, TacticalBracketScratch } from './tacticalBrackets';
+import { fogHidesId } from '../sensors/sensorFogView';
 import type { ShipRenderState } from '@core/contracts/IRenderer';
 
 /**
@@ -146,7 +147,8 @@ export class AimFeedbackRenderer {
       const e = mirror.swarm?.get(subject.swarmId);
       kindId = e?.shipKind; angles = e?.displayMountAngles ?? e?.mountAngles;
     } else if (sprite !== undefined) { const ship = mirror.ships.get(key!); kindId = ship?.kind; activated = ship?.activatedMounts; angles = ship?.mountAngles; }
-    if (sprite === undefined || !kindId) { this.hideTactical(); return; }
+    // Sensors S2: no overlay round a subject the fog hides or ghosts.
+    if (sprite === undefined || !kindId || fogHidesId(mirror, key!)) { this.hideTactical(); return; }
     const kind = getShipKind(kindId);
     if (kind !== this.tacticalKind || activated !== this.tacticalActivated) {
       this.tacticalKind = kind;
@@ -160,7 +162,7 @@ export class AimFeedbackRenderer {
     // In-range brackets on hostiles, round a pilot ship only (an NPC hull's "hostiles" are its own side).
     if (subject.swarmId < 0) {
       this.fillLockedIds(mirror);
-      drawTacticalBrackets(a, this.tacGeom, mirror.swarm, sprite.x, -sprite.y, -sprite.rotation, zoom, -1, this.bracketScratch);
+      drawTacticalBrackets(a, this.tacGeom, mirror.swarm, sprite.x, -sprite.y, -sprite.rotation, zoom, -1, this.bracketScratch, mirror);
     } else this.bracketScratch.count = 0;
     const on = this.tacGeom.groupCount > 0;
     g.visible = on; a.visible = on;
