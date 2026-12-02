@@ -30,6 +30,7 @@ import type { StructureRegistry } from '../../structures/StructureRegistry.js';
 import { LockSubsystem, newLockTargetView, type LockTargetView } from '../LockSubsystem.js';
 import { LockSalvageLookup, lockSalvageFlags, swarmLockId, type LockLineageSource, type LockSalvageDeps } from '../lockSalvage.js';
 import { NpcLockSubsystem } from '../NpcLockSubsystem.js';
+import { SensorLockedBy } from '../sensorLockedBy.js';
 import { tractorLineClear, type TractorLineHost } from '../tractorLineOfSight.js';
 import type { ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { ShipState } from '../schema/SectorState.js';
@@ -52,7 +53,7 @@ export interface FireControlLocksHost {
   gameClock: Pick<GameClock, 'now'>;
   lingeringSlots: ReadonlyMap<string, number>;
   /** Sensors S3a/S3b (#19): every lock needs its side to see the target. */
-  sensors: Pick<SensorSubsystem, 'lockTrackable' | 'trackableOn' | 'sideOf' | 'sideSees' | 'enabled'>;
+  sensors: Pick<SensorSubsystem, 'lockTrackable' | 'trackableOn' | 'sideOf' | 'sideSees' | 'enabled' | 'positionOf'>;
   lingeringPoseCache: ReadonlyMap<string, ShipPhysicsState>;
   shipPoseCache: ReadonlyMap<string, ShipPhysicsState>;
   capitalWrecks(): CapitalWreckSubsystem | null;
@@ -138,6 +139,9 @@ export class FireControlLocks {
   }
 
   private _npcLocks: NpcLockSubsystem | null = null;
+  /** Sensors S4: the own-ship `lockedBy` / `lockedByB` source (switch off: the NPC rows as before). */
+  readonly lockedBy = new SensorLockedBy({ sensors: () => this.h.sensors, npcLocks: () => this._npcLocks!, locks: () => this.h.locks(),
+    wingmanLocks: () => (this.h.fleet.size > 0 ? this.h.wingmanLocks() : null), stamp: () => this.h.serverTick() });
   /** Sensors S3b: re-keys a wingman's completed lock to its OWNER (the side
    *  its hull is listed on); one reused object, no closure per beat. */
   private readonly _wingmanLocked = { out: null as LockedVisitor | null, fc: this as FireControlLocks,

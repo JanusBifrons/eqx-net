@@ -1731,9 +1731,9 @@ export class SectorRoom extends Room<SectorState> {
       warpingDrones: () => this.livingWorldBotHooks.npcWarps,
       depositProgressOf: (shipInstanceId) => this.rigs.craneBays.progressOf(shipInstanceId),
       lockGroupsOf: (pid) => this.locks.wireFor(pid),
-      lockedByOf: (pid) => this.npcLocks.wireFor(pid),
-      lockedByTotalOf: (pid) => this.npcLocks.totalFor(pid),
-      lockedByLockedOf: (pid) => this.npcLocks.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), // sensors S1b
+      lockedByOf: (pid) => this.fireLocks.lockedBy.rowsFor(pid), lockedByBearingsOf: (pid) => this.fireLocks.lockedBy.bearingsFor(pid), // sensors S4 (sensorLockedBy.ts)
+      lockedByTotalOf: (pid) => this.fireLocks.lockedBy.totalFor(pid),
+      lockedByLockedOf: (pid) => this.fireLocks.lockedBy.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), // sensors S1b
       warpArrived: (playerId) => this.warpTravel.arrivedRecently(playerId, this.serverTick),
       // A reclaimed parked hull (`inWorld`) stays visible to others while it
       // joins (RTS Part A seamless take controls).

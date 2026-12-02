@@ -88,12 +88,12 @@ export interface LockedVisitor {
 }
 
 /** Eye range, radar range and signature of one kind (cached by kind id). */
-interface KindSenses { eye: number; radar: number; sig: number }
+export interface KindSenses { eye: number; radar: number; sig: number }
 
 /** A ship kind's senses: the eye of its flying view; the radar the AI pilot
  *  brain uses (`HostileDroneBehaviour`: `roleSensorRange(aiRole,
  *  engagementProfile(kind).fireRange)`); its hull radius as signature. */
-function shipSenses(kindId: string): KindSenses {
+export function shipSenses(kindId: string): KindSenses {
   const k = getShipKind(kindId);
   return { eye: eyeRangeFor(k), radar: roleSensorRange(k.aiRole, engagementProfile(k).fireRange), sig: signatureFor(k) };
 }
@@ -236,6 +236,18 @@ export class SensorSubsystem implements LockedVisitor {
     if (!this.enabled) return true;
     const id = this.pictureIdOf(key);
     return id === null || this.sideSees(parseOwner(lockerId).faction, id);
+  }
+
+  /** Sensors S4: picture id `id`'s live position (a drone, an active pilot
+   *  by pid, a lingering hull by key) from the SAB, into `out`; false when
+   *  it has no slot. O(1), no allocation. */
+  positionOf(id: string, out: { x: number; y: number }): boolean {
+    const rec = this.h.swarmRegistry.get(id);
+    const slot = rec != null ? rec.slot : (this.h.playerToSlot().get(id) ?? this.h.lingeringSlots().get(id));
+    if (slot === undefined) return false;
+    const f = this.h.sabF32(), b = slotBase(slot);
+    out.x = f[b + SLOT_X_OFF]!; out.y = f[b + SLOT_Y_OFF]!;
+    return true;
   }
 
   /** A lock key's picture id: `s:<n>` → its drone or structure record id;
