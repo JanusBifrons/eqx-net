@@ -45,6 +45,7 @@ import {
 } from '../../shared-types/sabLayout.js';
 import { CELL_SIZE } from '../interest/SpatialGrid.js';
 import { ViewerInterestWindows } from '../interest/ViewerInterestWindows.js';
+import { EMPTY_STAT_ALLOC, hasAnyStatAlloc } from './snapshotStatAlloc.js';
 import { SpectatorViews } from '../interest/SpectatorViews.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
@@ -67,27 +68,6 @@ import type { Hold } from '../../shared-types/goods.js';
 import type { SceneWorkCounters } from './scene/SceneWorkCounters.js';
 import type { MountCharges } from './WeaponMountTicker.js';
 import { setShipCharges, type ShipChargeFields } from './snapshotShipCharges.js';
-
-/** Shared empty stat-allocation reference (Phase 4 WS-B2). A frozen singleton so
- *  the per-broadcast scratch initializer + every un-upgraded ship reuse ONE
- *  object (invariant #14 — no per-tick alloc); the real per-instance alloc is a
- *  reference to `ShipState.statAlloc`, replaced only on a discrete upgrade. */
-const EMPTY_STAT_ALLOC: Readonly<Record<string, number>> = Object.freeze({});
-
-/** The stat-pool ids (mirrors `STAT_IDS` in core/leveling/shipStats.ts; kept as a
- *  local literal so the broadcaster stays self-contained). Used to test
- *  emptiness WITHOUT `Object.keys` (which would allocate per snapshot — #14). */
-const STAT_ALLOC_KEYS = ['hull', 'energy', 'damage', 'topSpeed', 'turnRate', 'shield'] as const;
-
-/** True iff the allocation has at least one positive entry. Alloc-free
- *  (iterates the fixed-length key list, no `Object.keys` array). */
-function hasAnyStatAlloc(alloc: Record<string, number>): boolean {
-  for (let i = 0; i < STAT_ALLOC_KEYS.length; i++) {
-    const v = alloc[STAT_ALLOC_KEYS[i]!];
-    if (typeof v === 'number' && v > 0) return true;
-  }
-  return false;
-}
 
 /**
  * Write `v` into a pooled wire object, or REMOVE the key when `v` is
@@ -154,7 +134,7 @@ export interface MissileBroadcasterView {
     angvel: number;
     ownerId: string;
     weaponId: MissileWeaponId;
-    ticksRemaining: number; lockedTargetId: string | null;
+    ticksRemaining: number; hp: number; lockedTargetId: string | null;
     weaponDef: { lifetimeTicks: number };
   }>;
 }
@@ -364,7 +344,7 @@ type MutableProjectileEntry = {
 
 type MutableMissileEntry = {
   id: number; x: number; y: number; vx: number; vy: number; angle: number;
-  angvel: number;
+  angvel: number; hp: number;
   ownerId: string;
   weaponId: MissileWeaponId;
   lifePct: number;
@@ -646,14 +626,14 @@ export class SnapshotBroadcaster {
   private static writeMissileSlot(
     arr: MutableMissileEntry[], i: number,
     id: number, x: number, y: number, vx: number, vy: number, angle: number,
-    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number, atYou: boolean,
+    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number, hp: number, atYou: boolean,
   ): void {
-    const slot = arr[i] ?? (arr[i] = { id, x, y, vx, vy, angle, angvel, ownerId, weaponId, lifePct });
+    const slot = arr[i] ?? (arr[i] = { id, x, y, vx, vy, angle, angvel, ownerId, weaponId, lifePct, hp });
     if (atYou) slot.atYou = true; else delete slot.atYou; // absent, never undefined (setOrDrop)
     slot.id = id; slot.x = x; slot.y = y; slot.vx = vx; slot.vy = vy;
     slot.angle = angle; slot.angvel = angvel;
     slot.ownerId = ownerId; slot.weaponId = weaponId;
-    slot.lifePct = lifePct;
+    slot.lifePct = lifePct; slot.hp = hp;
   }
 
   private static writeDroneSlot(
@@ -1075,7 +1055,7 @@ export class SnapshotBroadcaster {
         SnapshotBroadcaster.writeMissileSlot(
           missilesScratch, missilesCount,
           m.id, m.x, m.y, m.vx, m.vy, m.angle, m.angvel,
-          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0, m.lockedTargetId === recipientPlayerId,
+          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0, m.hp, m.lockedTargetId === recipientPlayerId,
         );
         missilesCount++;
       }

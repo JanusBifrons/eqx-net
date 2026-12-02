@@ -33,7 +33,7 @@ import { NpcLockSubsystem } from '../NpcLockSubsystem.js';
 import { tractorLineClear, type TractorLineHost } from '../tractorLineOfSight.js';
 import type { ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { ShipState } from '../schema/SectorState.js';
-import type { SensorSubsystem } from '../SensorSubsystem.js';
+import type { LockedVisitor, SensorSubsystem } from '../SensorSubsystem.js';
 import { FIRE_HOLD, type FireHoldCode } from '../../../shared-types/fireHold.js';
 
 /** Empty mount list for a kind with none (fire-range test; #14). */
@@ -51,8 +51,8 @@ export interface FireControlLocksHost {
   hostileActs: Pick<HostileActLedger, 'record'>;
   gameClock: Pick<GameClock, 'now'>;
   lingeringSlots: ReadonlyMap<string, number>;
-  /** Sensors S3a (#19): a player lock needs its side to see the target. */
-  sensors: Pick<SensorSubsystem, 'lockTrackable'>;
+  /** Sensors S3a/S3b (#19): every lock needs its side to see the target. */
+  sensors: Pick<SensorSubsystem, 'lockTrackable' | 'trackableOn' | 'sideOf' | 'sideSees' | 'enabled'>;
   lingeringPoseCache: ReadonlyMap<string, ShipPhysicsState>;
   shipPoseCache: ReadonlyMap<string, ShipPhysicsState>;
   capitalWrecks(): CapitalWreckSubsystem | null;
@@ -104,7 +104,7 @@ export class FireControlLocks {
   }
 
   buildNpcLockSubsystem(): NpcLockSubsystem {
-    return new NpcLockSubsystem({
+    this._npcLocks = new NpcLockSubsystem({
       pilots: () => this.h.locks().enabledPlayers(),
       // Liveness (#17): `engageablePilotHull`, ACTIVE + the spectate-parked
       // LINGERING hull, so a pilot who toggles Spectate keeps every NPC lock
@@ -132,7 +132,23 @@ export class FireControlLocks {
       instantLock: (pid) => this.h.locks().isInstant(pid),
       lockTimeCapS: () => this.h.testLockTimeCapS(),
       refreshHostility: (npcId, pid) => this.h.refreshNpcAttackHostility(npcId, pid),
+      trackable: (npcId, pid) => this.h.sensors.trackableOn(npcId, pid), // sensors S3b
     });
+    return this._npcLocks;
+  }
+
+  private _npcLocks: NpcLockSubsystem | null = null;
+  /** Sensors S3b: re-keys a wingman's completed lock to its OWNER (the side
+   *  its hull is listed on); one reused object, no closure per beat. */
+  private readonly _wingmanLocked = { out: null as LockedVisitor | null, fc: this as FireControlLocks,
+    locked(sid: string, key: string): void { const o = this.fc.h.fleet.ownerOfAttached(sid); if (o !== null) this.out!.locked(o, key); } };
+
+  /** Sensors S3a/S3b: every completed PLAYER, WINGMAN and AI-pilot lock, for
+   *  `SensorSubsystem.beat` (the turrets' are visited by their tickers). */
+  forEachCompletedLock(v: LockedVisitor): void {
+    this.h.locks().forEachLocked(v);
+    if (this.h.fleet.size > 0) { this._wingmanLocked.out = v; this.h.wingmanLocks().forEachLocked(this._wingmanLocked); }
+    this._npcLocks?.forEachLocked(v);
   }
 
   /** RTS slice 5: the lock machine an id fires through (a wingman hull's
@@ -198,6 +214,8 @@ export class FireControlLocks {
         const owner = this.h.fleet.ownerOfAttached(sid);
         if (owner !== null) this.commitLockHostileAct(owner, key);
       },
+      // Sensors S3b (#19): a wingman locks only what its OWNER's side sees.
+      trackable: (sid, key) => { const owner = this.h.fleet.ownerOfAttached(sid); return owner === null || this.h.sensors.lockTrackable(owner, key); },
       refreshHostility: (sid, key) => {
         const owner = this.h.fleet.ownerOfAttached(sid);
         if (owner !== null) this.refreshLockHostility(owner, key);
@@ -221,7 +239,7 @@ export class FireControlLocks {
       autoPick: (pid, reach, sx, sy, bears, anyTarget, size, prefer) => this.autoPickFor(pid, reach, sx, sy, bears, anyTarget, size, prefer),
       commitHostileAct: (pid, key) => this.commitLockHostileAct(pid, key),
       refreshHostility: (pid, key) => this.refreshLockHostility(pid, key),
-      trackable: (pid, key) => this.h.sensors.lockTrackable(pid, key), // sensors S3a: the player path only (S3b: the rest)
+      trackable: (pid, key) => this.h.sensors.lockTrackable(pid, key), // sensors S3a
     });
   }
 
@@ -241,6 +259,8 @@ export class FireControlLocks {
     let bestPri = Infinity;
     let bestD = Infinity;
     let bestPref = false;
+    // Sensors S3b (#19): never pick a contact the pilot's side can't see (GONE).
+    const side = this.h.sensors.enabled ? this.h.sensors.sideOf(pid) : null;
     for (const rec of this.h.swarmRegistry.all()) {
       if (rec.kind === 1) {
         if (!anyTarget && !this.h.npcHostileTo(rec.id, pid)) continue;
@@ -250,6 +270,7 @@ export class FireControlLocks {
       // Class first (cached per kind): reject before any pose or shape work.
       const pri = mountPriority(size, rec.kind === 1 ? targetClassOfKind(rec.shipKind) : STRUCTURE_TARGET_CLASS);
       if (pri > bestPri) continue;
+      if (side !== null && !this.h.sensors.sideSees(side, rec.id)) continue;
       if (!this.h.swarmEntityPoseInto(rec.id, this._lockPose)) continue;
       const dx = this._lockPose.x - sx;
       const dy = this._lockPose.y - sy;
