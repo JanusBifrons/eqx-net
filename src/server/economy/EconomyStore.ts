@@ -244,7 +244,7 @@ export class EconomyStore {
 
   setPlayerPolicy(playerId: string, wire: PlayerPolicyWire): void {
     const pe = this.player(playerId);
-    pe.policy = { hostileBelow: wire.hostileBelow, alliedAbove: wire.alliedAbove };
+    pe.policy = { hostileBelow: wire.hostileBelow, alliedAbove: wire.alliedAbove, ...(wire.contractCut ? { contractCut: wire.contractCut } : {}) };
     this.cachePolicy(playerId, pe.policy);
     this.touchPlayer(playerId);
   }
@@ -266,7 +266,7 @@ export class EconomyStore {
   }
 
   private cachePolicy(playerId: string, wire: PlayerPolicyWire): void {
-    if (wire.hostileBelow === null && wire.alliedAbove === null) this.policyCache.delete(playerId);
+    if (wire.hostileBelow === null && wire.alliedAbove === null && !wire.contractCut) this.policyCache.delete(playerId);
     else this.policyCache.set(playerId, policyFromWire(wire));
   }
 

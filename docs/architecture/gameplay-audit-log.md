@@ -115,7 +115,7 @@ broadcast path.
 | `transit_started` | `TransitOrchestrator.commitTransit` |
 | `shield_broken` | `ShieldHullRouter` (player path only) |
 | `contract_posted` / `contract_closed` | `SupplyBook.post` / `SupplyBook.close` (cancel from `set_freight_orders`, expiry on its 1 s timer) |
-| `contract_filled` | `contractMarket` (rooms/features), once per good delivered under contract |
+| `contract_filled` | `contractMarket` (rooms/features), once per good delivered under contract (`cut` / `cutTo`: the sector holder's cut, C4) |
 | `wreck_cut` | `WreckResplitter.auditCut` after a slug's cut spawns its halves (at most one line a second per room; `cuts` counts the cuts since the last line) |
 
 ## Querying — "what happened to my base?"

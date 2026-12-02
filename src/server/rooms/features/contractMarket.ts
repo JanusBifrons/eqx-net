@@ -17,6 +17,7 @@ import { getHoldStore, getWallet } from '../../db/PersistenceWorker.js';
 import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import { paysRealCredits } from '../sealedSectors.js';
+import { contractCutOp } from '../../economy/contractCut.js';
 
 export function contractMarket(
   storage: Pick<StorageService, 'marketSell' | 'dockFreeWeight'>,
@@ -25,6 +26,8 @@ export function contractMarket(
   entityId: number,
   access: { rec: StructureRecord; shipInstanceId: string; capacity: number },
   move: CargoMove | null,
+  /** Who holds this sector (`sectorHeldBy`; null = neutral): takes its cut (C4). */
+  holder: string | null = null,
 ): CargoState {
   const book = getSupplyBook();
   const dock = access.rec;
@@ -48,16 +51,22 @@ export function contractMarket(
       if (n <= 0) continue;
       const fill = book.fill(dock.uid, g, n);
       if (fill === null) continue;
-      const pay = wallet.creditDeferred(playerId, fill.paid, 'contract_fill');
-      const moved = storage.marketSell(shipId, playerId, dock, g, n, pay ? [fill.op, pay] : [fill.op]);
+      const cut = contractCutOp(holder, playerId, sectorKey, fill.paid, wallet);
+      const net = fill.paid - (cut?.n ?? 0);
+      const pay = net > 0 ? wallet.creditDeferred(playerId, net, 'contract_fill') : null;
+      const ops = [fill.op];
+      if (pay) ops.push(pay);
+      if (cut) ops.push(cut.op);
+      const moved = storage.marketSell(shipId, playerId, dock, g, n, ops);
       if (moved <= 0) {
-        // Nothing moved (n was clamped, so it is all or nothing): put the contract back and take the pay back.
+        // Nothing moved (n was clamped, so it is all or nothing): put the contract, the pay and the cut back.
         fill.undo();
-        if (pay) wallet.debitDeferred(playerId, fill.paid, 'contract_fill_undo');
+        if (pay) wallet.debitDeferred(playerId, net, 'contract_fill_undo');
+        cut?.undo();
         continue;
       }
-      total += fill.paid;
-      auditEvent({ event: 'contract_filled', sector: sectorKey ?? undefined, playerId, owner: dock.owner, good: g, qty: n, credits: fill.paid });
+      total += net;
+      auditEvent({ event: 'contract_filled', sector: sectorKey ?? undefined, playerId, owner: dock.owner, good: g, qty: n, credits: net, ...(cut ? { cut: cut.n, cutTo: cut.to } : {}) });
     }
     verdict = total > 0
       ? { ok: true, message: `Delivered under contract for ${total}¢.` }
