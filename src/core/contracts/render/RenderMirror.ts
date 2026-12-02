@@ -200,8 +200,11 @@ export interface RenderMirror {
     splashRadius: number;
     missileId: number;
     /** Shot down by point defence (`cause` `intercepted`, plan ordnance
-     *  1c): a small pop, not a warhead blast. Absent = a normal detonation. */
+     *  1c): a bright burst, not a warhead blast. Absent = a normal detonation. */
     intercepted?: true;
+    /** Not a detonation: a point-defence round hit this missile without
+     *  killing it (its snapshot `hp` dropped): a small hit spark at (x, y). */
+    hit?: true;
   }>;
   /** Effects subsystem (plan `wiggly-puppy` M2): one-shot effect-trigger
    *  drain queue, populated by `ColyseusClient` (impact sparks via

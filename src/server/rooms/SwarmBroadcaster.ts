@@ -48,8 +48,10 @@ export interface SwarmBroadcasterDeps {
   viewerRadius?: (playerId: string) => number;
   /** Phase 4 warp travel — while a pilot is on a warp run, their interest
    *  window sits on the landing point (nothing along the route is sent; the
-   *  destination streams in early). Null ⇒ the ship's own pose. */
-  interestPointOf?: (playerId: string) => { x: number; y: number } | null;
+   *  destination streams in early). A SPECTATOR (`spectating`: no slot) gets
+   *  their camera view (`SpectatorViews`), whose `half` widens the window
+   *  (clamped to `MAX_VIEW_REACH`). Null ⇒ the ship's own pose. */
+  interestPointOf?: (playerId: string, spectating: boolean) => { x: number; y: number; half?: number } | null;
   /** Perf scenes (WS3): swarm records + bytes encoded, counted while a scene runs. */
   work?: SceneWorkCounters;
 }
@@ -69,21 +71,24 @@ export class SwarmBroadcaster {
       const playerId = d.sessionToPlayer.get(client.sessionId);
       const slot = playerId !== undefined ? d.playerToSlot.get(playerId) : undefined;
       let inInterest: Set<number> | undefined;
-      if (slot !== undefined) {
-        const b = slotBase(slot);
-        const ip = playerId !== undefined ? d.interestPointOf?.(playerId) ?? null : null;
-        const sx = ip !== null ? ip.x : d.sabF32[b + SLOT_X_OFF]!;
-        const sy = ip !== null ? ip.y : d.sabF32[b + SLOT_Y_OFF]!;
+      // A spectator has no slot: their window sits on the camera view they
+      // sent (`half` set), else they are sent the whole swarm as before.
+      const ip = playerId !== undefined ? d.interestPointOf?.(playerId, slot === undefined) ?? null : null;
+      if (slot !== undefined || ip !== null) {
+        const sx = ip !== null ? ip.x : d.sabF32[slotBase(slot!) + SLOT_X_OFF]!;
+        const sy = ip !== null ? ip.y : d.sabF32[slotBase(slot!) + SLOT_Y_OFF]!;
+        const view = ip !== null && ip.half !== undefined;
         const { cx, cy } = d.interestGrid.cellOf(sx, sy);
         let scratch = d.snapshotBroadcaster.interestScratch.get(client.sessionId);
         if (!scratch) {
           scratch = new Set<number>();
           d.snapshotBroadcaster.interestScratch.set(client.sessionId, scratch);
         }
-        const reach = d.viewerRadius !== undefined && playerId !== undefined
-          ? SpatialGrid.viewerReachFor(d.viewerRadius(playerId)) : 1;
+        const reach = view ? SpatialGrid.viewerReachFor(ip.half!)
+          : d.viewerRadius !== undefined && playerId !== undefined
+            ? SpatialGrid.viewerReachFor(d.viewerRadius(playerId)) : 1;
         d.interestGrid.query9(cx, cy, scratch, reach);
-        d.snapshotBroadcaster.interestWindows.note(client.sessionId, cx, cy, reach);
+        d.snapshotBroadcaster.interestWindows.note(client.sessionId, cx, cy, reach, view ? sx : NaN, view ? sy : NaN);
         inInterest = scratch;
       }
       // The packet names the tick its poses stand for, read right before the

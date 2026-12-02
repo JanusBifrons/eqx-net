@@ -6,6 +6,7 @@ import { orientedBoxBoundsInto, structureTurnedBoxInto } from '../../shared-type
 import { interpolateSwarmPose, type InterpolatedPose } from '../net/swarmInterpolation';
 import { mainThreadNowMs } from './mainThreadNow.js';
 import { drawnPoseInto, type DrawnSprites } from './drawnPose.js';
+import { fogHidesId } from '../sensors/sensorFogView.js';
 
 /**
  * THE selection marker (structures follow-up Item B4; RTS Part A: one
@@ -66,6 +67,14 @@ export function structureBoxInto(shipKind: string, angle: number, out: { hw: num
     out.hw = quarter ? fp.hh : fp.hw;
     out.hh = quarter ? fp.hw : fp.hh;
   }
+}
+
+/** `resolveSelectable` for an overlay DRAWN on the entity (bracket, hover,
+ *  tag, order lines): false while sensors S2 hides it or shows it as a ghost,
+ *  so no overlay gives its real position away. The focus itself (and what
+ *  acts on it, e.g. the Lock hex) still uses `resolveSelectable`. */
+export function resolveDrawnSelectable(mirror: RenderMirror, id: string, out: SelectableTarget, drawn?: DrawnSprites): boolean {
+  return !fogHidesId(mirror, id) && resolveSelectable(mirror, id, out, drawn);
 }
 
 /** A selectable entity's game-space centre and half extents (`hw` along x,
@@ -185,7 +194,7 @@ export class SelectionBracket {
   /** Queue the 4 corners for `id` (screen px); false when it can't be resolved. */
   private bracket(mirror: RenderMirror, id: string, project: BracketProjectFn, zoom: number, index: number): boolean {
     const t = this._t;
-    if (!resolveSelectable(mirror, id, t, this.drawn)) return false;
+    if (!resolveDrawnSelectable(mirror, id, t, this.drawn)) return false;
     const s = this._s;
     project(t.x, -t.y, s);
     const hw = bracketHalfPx(t.hw, zoom);

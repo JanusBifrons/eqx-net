@@ -96,3 +96,15 @@ describe('bytes per beat (printed; budgets: docs/architecture/perf-scenes.md)', 
     }
   });
 });
+
+describe('SensorContactTable rides the render mirror (structured clone)', () => {
+  it('clones for the desktop worker renderer (no function fields)', () => {
+    const t = new SensorContactTable(() => 1000);
+    t.apply([7, 0, 'p:a', 5]);
+    const c = structuredClone(t) as unknown as { swarm: Map<number, number>; ships: Map<string, number>; receivedAt: number };
+    expect(c.swarm.get(7)).toBe(0);
+    expect(c.ships.get('p:a')).toBe(5);
+    expect(c.receivedAt).toBe(1000);
+    expect(t.elapsedSec()).toBe(0);
+  });
+});

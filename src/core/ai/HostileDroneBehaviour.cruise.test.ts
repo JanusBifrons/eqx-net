@@ -1,13 +1,13 @@
 /**
  * Cruise missiles slice cm2 (plan ordnance cruise 2): a cruise-armed AI pilot
  * holds where it is and fires on a lock anywhere in the sector, backs off
- * from a hostile inside CRUISE_THREAT_RANGE, and costs no more per tick than a
+ * from a hostile inside cruiseThreatRange (what can catch it), and costs no more per tick than a
  * heat-seeker boat (its sensor + neighbour queries stay local). Heat-seeker
  * boats fly as before.
  */
 import { describe, it, expect } from 'vitest';
 import { HostileDroneBehaviour } from './HostileDroneBehaviour.js';
-import { CRUISE_THREAT_RANGE, engagementProfile } from './pilot/engagementProfile.js';
+import { cruiseThreatRange, engagementProfile } from './pilot/engagementProfile.js';
 import { getShipKind, type ShipKind } from '../../shared-types/shipKinds.js';
 import { getWeapon, weaponAutoFireRange } from '../combat/WeaponCatalogue.js';
 import { stepKinematic } from './pilotTestKit.js';
@@ -15,6 +15,7 @@ import type { AiEntity, AiSwarmView, AiWorldView, IAiNeighbourQuery } from '../c
 
 /** The missile frigate as built: cruise-missile racks (plan ordnance cruise 4). */
 const CRUISE = getShipKind('missile-frigate');
+const CRUISE_THREAT_RANGE = cruiseThreatRange(CRUISE.maxSpeed);
 /** The heat-seeker baseline: the same hull with its racks swapped back. */
 const HEAT: ShipKind = {
   ...CRUISE,
@@ -97,7 +98,8 @@ describe('HostileDroneBehaviour — cruise-armed pilot (cruise cm2)', () => {
     expect(p.fireRange * p.backoffInsideFactor).toBeCloseTo(CRUISE_THREAT_RANGE, 6);
   });
 
-  it('CRUISE_THREAT_RANGE comes from the catalogue (~3 km, past a heat-seeker)', () => {
+  it('cruiseThreatRange comes from the catalogue (~3 km, past a heat-seeker; a slower torpedo left out)', () => {
+    expect(CRUISE_THREAT_RANGE).toBeLessThan(weaponAutoFireRange(getWeapon('torpedo')));
     expect(CRUISE_THREAT_RANGE).toBeGreaterThan(2500);
     expect(CRUISE_THREAT_RANGE).toBeLessThan(3500);
     expect(CRUISE_THREAT_RANGE).toBeGreaterThan(weaponAutoFireRange(getWeapon('heat-seeker')));

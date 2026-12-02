@@ -213,3 +213,51 @@ describe('projectile updater — far naval shells keep a minimum on-screen size'
     expect(g.scale.x).toBe(1);
   });
 });
+
+// Ordnance plan 4d: cruise missiles locked on you (`atYou`) are incoming fire
+// too. They home on the ship, so the marker sits on it with the impact
+// countdown, and off screen the edge chevron points at the nearest missile.
+describe('IncomingFireWarning: missiles locked on you', () => {
+  const missile = (x: number, y: number, vx: number, vy: number, atYou: boolean) =>
+    ({ x, y, vx, vy, angle: 0, weaponId: 'cruise-missile', ownerId: 'swarm-3', lifePct: 1, atYou });
+
+  it('marks the ship with the nearest missile\'s countdown and points the chevron north at it', () => {
+    const cam = fakeCamera(0.05);
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const halo = new HaloRadar(false);
+    halo.init(cam);
+    halo.setIncoming(warn);
+    const m = mirrorWith([]);
+    // North of you (game +y), 18 km out at 900 m/s: 20 s. A farther one and
+    // one locked on someone else do not change it.
+    (m as unknown as { missiles: Map<number, unknown> }).missiles = new Map<number, unknown>([
+      [1, missile(0, 18000, 0, -900, true)],
+      [2, missile(0, 30000, 0, -900, true)],
+      [3, missile(0, 9000, 0, -900, false)],
+    ]);
+    warn.update(m, 0);
+    halo.update(m);
+    const markers = warn.getDebugMarkers();
+    expect(markers).toHaveLength(1);
+    expect(markers[0]!.count).toBe(2);
+    expect(markers[0]!.label).toBe(countdownLabel(20));
+    expect(markers[0]!.x).toBeCloseTo(W / 2, 3);
+    expect(markers[0]!.y).toBeCloseTo(H / 2, 3);
+    const chev = halo.getDebugIncoming();
+    expect(chev).not.toBeNull();
+    expect(chev!.label).toBe(countdownLabel(20));
+    // Game +y is screen up: the chevron is on the TOP edge.
+    expect(chev!.y).toBeLessThan(H / 4);
+  });
+
+  it('draws nothing for missiles locked on someone else', () => {
+    const cam = fakeCamera();
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const m = mirrorWith([]);
+    (m as unknown as { missiles: Map<number, unknown> }).missiles = new Map<number, unknown>([[1, missile(0, 9000, 0, -900, false)]]);
+    warn.update(m, 0);
+    expect(warn.markerCount()).toBe(0);
+  });
+});
