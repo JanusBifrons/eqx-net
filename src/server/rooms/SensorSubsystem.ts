@@ -28,6 +28,9 @@ import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
+import { isContactLockKind } from '../../core/combat/lockState.js';
+import { canLockState } from '../../shared-types/sensors/lockGate.js';
+import { swarmLockId } from './lockSalvage.js';
 
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
 
@@ -58,7 +61,7 @@ export interface SensorHost {
   /** Lingering hulls (parked pilots, AI wingmen): ship key → SAB slot. */
   lingeringSlots(): ReadonlyMap<string, number>;
   ship(shipKey: string): SensorShipView | undefined;
-  swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get'>;
+  swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get' | 'getByEntityId'>;
   structureRegistry: Pick<StructureRegistry, 'all'>;
   /** An NPC drone's patrol faction, if it flies for one. */
   patrolFactionOf(droneId: string): string | undefined;
@@ -66,7 +69,13 @@ export interface SensorHost {
   /** Warp (TRAVELLING): a pilot or NPC on its run neither sees nor is seen. */
   isTravelling(id: string): boolean;
   now(): number;
+  /** Sensors S3a: visit every COMPLETED lock (locker id, lock key): each is a
+   *  sensor for its locker's side (the player lock machine; S3b adds the rest). */
+  lockedTargets?(visitor: LockedVisitor): void;
 }
+
+/** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat). */
+export interface LockedVisitor { locked(lockerId: string, key: string): void }
 
 /** Eye range, radar range and signature of one kind (cached by kind id). */
 interface KindSenses { eye: number; radar: number; sig: number }
@@ -95,11 +104,13 @@ function structureSenses(kindId: string): KindSenses {
   return { eye: eyeRangeFor({ radius: k.radius }), radar: roleSensorRange('capital', k.weaponRange ?? 0), sig: k.radius };
 }
 
-export class SensorSubsystem {
+export class SensorSubsystem implements LockedVisitor {
   readonly picture: SensorPicture;
   private readonly wire: SensorWireCache;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
+  /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
+  private readonly hullIds = new Map<string, string>();
 
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
@@ -155,6 +166,45 @@ export class SensorSubsystem {
       p.add(rec.id, parseOwner(rec.owner).faction, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
     }
     p.run(this.h.now());
+    // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
+    this.h.lockedTargets?.(this);
+  }
+
+  /** `LockedVisitor`: one completed lock, a sensor for `lockerId`'s side. */
+  locked(lockerId: string, key: string): void {
+    const id = this.pictureIdOf(key);
+    if (id !== null) this.picture.holdSeen(parseOwner(lockerId).faction, id);
+  }
+
+  /**
+   * Sensors S3a (#19): may `lockerId` start, or keep building, a lock on
+   * `key`? Its side must SEE or see FADING the target (`canLockState`, the
+   * client's predicate too, #15). Switch off, or neutral terrain (never on a
+   * picture): always. The shared `stepLock` reads it as `trackable`.
+   */
+  lockTrackable(lockerId: string, key: string): boolean {
+    if (!this.enabled) return true;
+    const id = this.pictureIdOf(key);
+    if (id === null) return true;
+    return canLockState(this.picture.stateOf(parseOwner(lockerId).faction, id, this.h.now()).state);
+  }
+
+  /** A lock key's picture id: `s:<n>` → its drone or structure record id;
+   *  `p:<id>` → the hull's mirror key. Null: terrain or unknown (not sensed). */
+  private pictureIdOf(key: string): string | null {
+    const n = swarmLockId(key);
+    if (n >= 0) {
+      const rec = this.h.swarmRegistry.getByEntityId(n);
+      return rec !== null && isContactLockKind(rec.kind) ? rec.id : null;
+    }
+    if (key.charCodeAt(0) !== 112 /* p */ || key.charCodeAt(1) !== 58 /* : */) return null;
+    let id = this.hullIds.get(key);
+    if (id === undefined) {
+      if (this.hullIds.size > 512) this.hullIds.clear();
+      id = key.slice(2);
+      this.hullIds.set(key, id);
+    }
+    return id;
   }
 
   private addShip(id: string, side: string, kindId: string, f: Float32Array, slot: number): void {

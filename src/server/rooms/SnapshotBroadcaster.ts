@@ -45,6 +45,7 @@ import {
 } from '../../shared-types/sabLayout.js';
 import { CELL_SIZE } from '../interest/SpatialGrid.js';
 import { ViewerInterestWindows } from '../interest/ViewerInterestWindows.js';
+import { EMPTY_STAT_ALLOC, hasAnyStatAlloc } from './snapshotStatAlloc.js';
 import { SpectatorViews } from '../interest/SpectatorViews.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
@@ -66,27 +67,7 @@ import type { ShellKeyRecord } from '../../shared-types/messages/shellEvents.js'
 import type { Hold } from '../../shared-types/goods.js';
 import type { SceneWorkCounters } from './scene/SceneWorkCounters.js';
 import type { MountCharges } from './WeaponMountTicker.js';
-
-/** Shared empty stat-allocation reference (Phase 4 WS-B2). A frozen singleton so
- *  the per-broadcast scratch initializer + every un-upgraded ship reuse ONE
- *  object (invariant #14 — no per-tick alloc); the real per-instance alloc is a
- *  reference to `ShipState.statAlloc`, replaced only on a discrete upgrade. */
-const EMPTY_STAT_ALLOC: Readonly<Record<string, number>> = Object.freeze({});
-
-/** The stat-pool ids (mirrors `STAT_IDS` in core/leveling/shipStats.ts; kept as a
- *  local literal so the broadcaster stays self-contained). Used to test
- *  emptiness WITHOUT `Object.keys` (which would allocate per snapshot — #14). */
-const STAT_ALLOC_KEYS = ['hull', 'energy', 'damage', 'topSpeed', 'turnRate', 'shield'] as const;
-
-/** True iff the allocation has at least one positive entry. Alloc-free
- *  (iterates the fixed-length key list, no `Object.keys` array). */
-function hasAnyStatAlloc(alloc: Record<string, number>): boolean {
-  for (let i = 0; i < STAT_ALLOC_KEYS.length; i++) {
-    const v = alloc[STAT_ALLOC_KEYS[i]!];
-    if (typeof v === 'number' && v > 0) return true;
-  }
-  return false;
-}
+import { setShipCharges, type ShipChargeFields } from './snapshotShipCharges.js';
 
 /**
  * Write `v` into a pooled wire object, or REMOVE the key when `v` is
@@ -153,7 +134,7 @@ export interface MissileBroadcasterView {
     angvel: number;
     ownerId: string;
     weaponId: MissileWeaponId;
-    ticksRemaining: number;
+    ticksRemaining: number; hp: number; lockedTargetId: string | null;
     weaponDef: { lifetimeTicks: number };
   }>;
 }
@@ -180,8 +161,8 @@ export interface SnapshotBroadcasterDeps extends OwnEconomyDeps, OwnHoldDeps { /
    *  `drones[].hostile` bit: is this drone (swarm string id) hostile to this
    *  player? Wired to the room's AI hostility ledger. */
   isDroneHostileTo: (droneId: string, playerId: string) => boolean;
-  /** The one per-mount charge store (`WeaponMountTicker.charges`): the
-   *  slice's `chargingMask` / `chargeStartTick` (the telegraph, #16). */
+  /** The one per-mount charge store (`WeaponMountTicker.charges`): the drone
+   *  slice's and ship states' `chargingMask` / `chargeStartTick` (the telegraph, #16). */
   droneCharges?: Pick<MountCharges, 'mask' | 'startTick' | 'offsetsInto'>;
   /** The AI pilot holds the boost key this tick (the boost flame, #16). */
   isDroneBoosting?: (droneId: string) => boolean;
@@ -326,7 +307,7 @@ const EMPTY_MOUNTS: MountsRef = Object.freeze([]);
 // are typed loose (`number/string`) so the helpers can assign without
 // the readonly constraint at the wire-type level.
 
-type MutableStateEntry = {
+type MutableStateEntry = ShipChargeFields & {
   x: number; y: number; vx: number; vy: number;
   angle: number; angvel: number;
   playerId: string;
@@ -363,10 +344,11 @@ type MutableProjectileEntry = {
 
 type MutableMissileEntry = {
   id: number; x: number; y: number; vx: number; vy: number; angle: number;
-  angvel: number;
+  angvel: number; hp: number;
   ownerId: string;
   weaponId: MissileWeaponId;
   lifePct: number;
+  atYou?: true;
 };
 
 type MutableDroneEntry = {
@@ -613,6 +595,7 @@ export class SnapshotBroadcaster {
    *  the wire carried the last ship's angle for all of them (every nose
    *  turret drawn at another ship's angle). Reused across recipients and
    *  broadcasts (the send encodes synchronously), so alloc-free once grown. */
+  private readonly _acquireOff = (len: number): number[] => this.acquireMountAngles(len);
   private acquireMountAngles(len: number): number[] {
     const i = this._mountAnglesCursor++;
     let arr = this._mountAnglesPool[i];
@@ -643,17 +626,14 @@ export class SnapshotBroadcaster {
   private static writeMissileSlot(
     arr: MutableMissileEntry[], i: number,
     id: number, x: number, y: number, vx: number, vy: number, angle: number,
-    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number,
+    angvel: number, ownerId: string, weaponId: MissileWeaponId, lifePct: number, hp: number, atYou: boolean,
   ): void {
-    const slot = arr[i];
-    if (!slot) {
-      arr[i] = { id, x, y, vx, vy, angle, angvel, ownerId, weaponId, lifePct };
-      return;
-    }
+    const slot = arr[i] ?? (arr[i] = { id, x, y, vx, vy, angle, angvel, ownerId, weaponId, lifePct, hp });
+    if (atYou) slot.atYou = true; else delete slot.atYou; // absent, never undefined (setOrDrop)
     slot.id = id; slot.x = x; slot.y = y; slot.vx = vx; slot.vy = vy;
     slot.angle = angle; slot.angvel = angvel;
     slot.ownerId = ownerId; slot.weaponId = weaponId;
-    slot.lifePct = lifePct;
+    slot.lifePct = lifePct; slot.hp = hp;
   }
 
   private static writeDroneSlot(
@@ -937,9 +917,8 @@ export class SnapshotBroadcaster {
         // handshake, out of `lingeringSlots`) is keyed by its pilot already:
         // reading it by shipInstanceId snapped its turrets home for the
         // handshake (seamless hand-over, `PilotSwap.shipKeyMoved`).
-        const angles = d.playerMountAngles.get(
-          d.lingeringSlots.has(ship.shipInstanceId) ? ship.shipInstanceId : ship.playerId,
-        );
+        const angleKey = d.lingeringSlots.has(ship.shipInstanceId) ? ship.shipInstanceId : ship.playerId;
+        const angles = d.playerMountAngles.get(angleKey);
         let mountAnglesArr: number[] | undefined;
         if (angles && angles.length > 0) {
           let anyNonZero = false;
@@ -967,6 +946,7 @@ export class SnapshotBroadcaster {
         // per-ship `{ lastInput }` literal alloc.
         setOrDrop(entry, 'lastInput', includeLastInput ? ship.lastInput : undefined);
         setOrDrop(entry, 'mountAngles', mountAnglesArr);
+        setShipCharges(entry, d.droneCharges, angleKey, this._acquireOff); // charge-up, keyed like the angles
         // Energy: own ACTIVE ship only (the local player's predicted
         // resource). Always assign — undefined for every other ship and
         // every remote recipient (key removed). Integer-
@@ -1075,7 +1055,7 @@ export class SnapshotBroadcaster {
         SnapshotBroadcaster.writeMissileSlot(
           missilesScratch, missilesCount,
           m.id, m.x, m.y, m.vx, m.vy, m.angle, m.angvel,
-          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0,
+          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0, m.hp, m.lockedTargetId === recipientPlayerId,
         );
         missilesCount++;
       }
