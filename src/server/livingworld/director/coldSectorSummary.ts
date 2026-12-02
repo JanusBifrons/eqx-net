@@ -18,11 +18,14 @@ import { ColdSectorRoom } from '../../rooms/coldSectorRoom.js';
 import { onSectorBuildStarting } from '../../rooms/sectorSaveBarrier.js';
 import { coldNoteOf, coldNoteStructureCount, coldTradeOfNote, type SectorColdNote } from '../../rooms/sectorColdNote.js';
 import type { HoldStore } from '../../cargo/HoldStore.js';
+import { coldTaxesOf, type ColdTax } from '../../economy/coldStationTaxes.js';
 
 export interface ColdSector {
   structures: number;
   /** Structures per owner. */
   owners: ReadonlyMap<string, number>;
+  /** Factions F2c: station taxes its NPC bases keep paying while unloaded. */
+  taxes: readonly ColdTax[];
 }
 
 export class ColdSectorSummary {
@@ -47,7 +50,7 @@ export class ColdSectorSummary {
    *  (the room's own note) or from its last save (a sector never loaded). */
   recordNote(key: string, note: SectorColdNote): void {
     if (isSealedSectorKey(key) || !getSector(key)) return;
-    this.cold.set(key, { structures: coldNoteStructureCount(note), owners: new Map(note.owners) });
+    this.cold.set(key, { structures: coldNoteStructureCount(note), owners: new Map(note.owners), taxes: coldTaxesOf(note.taxes) });
     const trade = coldTradeOfNote(note);
     if (trade === undefined || this.holds === null) return;
     this.standIns.set(key, new ColdSectorRoom(key, trade, this.holds(), undefined, undefined, this.hullLost));

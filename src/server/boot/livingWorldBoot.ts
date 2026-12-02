@@ -25,6 +25,8 @@ import { DEFAULT_LIVING_WORLD_OPTIONS } from '../livingworld/LivingWorldOptions.
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
+import { ColdStationTaxes } from '../economy/coldStationTaxes.js';
+import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
@@ -151,6 +153,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       : null;
     const sectorIsAwake = (k: string): boolean => !sealedRooms.has(k) && (world.sectorAttention?.isAwake(k) ?? true);
     if (sleepDriver) logger.info(`sector sleep ON (EQX_SECTOR_SLEEP), cold ${cold ? 'ON' : 'OFF'} (EQX_SECTOR_COLD)`);
+    const coldSummary = getColdSectorSummary();
+    const coldTaxes = new ColdStationTaxes(() => coldSummary.sectors(), STATION_TAX_PAYEES);
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,
@@ -169,6 +173,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
           world.eliteDirector?.tick(now);
           world.flagshipDirector?.tick(now);
           world.eventDirector?.tick(now);
+          coldTaxes.tick(now); // factions F2c: unloaded sectors still pay station taxes
         },
         sectorElite: (key) => world.eliteDirector?.sectorElite(key) ?? null,
         // W2a — flagship fleets show as capital sightings on the galaxy map.

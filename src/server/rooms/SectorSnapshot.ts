@@ -197,6 +197,9 @@ export interface SectorColdNote {
   /** Structures per owner, `[owner, count]` (the counts sum to the total). */
   owners: Array<[string, number]>;
   teleporters: ColdTeleporter[];
+  /** Factions F2c — station taxes the sector's NPC bases pay per game
+   *  second, `[owner, credits/s]` (built modules only); absent when none. */
+  taxes?: Array<[string, number]>;
   /** The trade record (`StorageService.coldTrade`), holds left out; absent
    *  on a room with none. */
   trade?: {
