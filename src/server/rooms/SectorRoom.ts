@@ -1425,6 +1425,7 @@ export class SectorRoom extends Room<SectorState> {
       hullLineBlocked: (sid, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(sid, fx, fy, dx, dy, weaponId, svx, svy, size),
       fireTractor: (pid, m) => this.forceFields.renewTractor(pid, m, lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, m.id), this.swarmRegistry)),
       missileLockTarget: (pid, mountId) => lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, mountId), this.swarmRegistry),
+      mountCharges: this.mountTicker.charges, chargeTicksCap: () => this.testChargeTicksCap,
     });
 
     // AI drone weapon-fire resolver. Composes the per-mount hitscan +
@@ -1648,7 +1649,7 @@ export class SectorRoom extends Room<SectorState> {
         this.broadcastWallHit('missile');
         return true;
       },
-      bus: this.bus,
+      bus: this.bus, routes: this.warpRoute, // cruise missiles route round the field and structures
       serverLogEvent,
     });
 
@@ -1873,7 +1874,7 @@ export class SectorRoom extends Room<SectorState> {
       ownerlessShips: this.ownerlessShips,
       lingerMs: (pid) => this.playerToLingerMs.get(pid),
       clearLingerMs: (pid) => { this.playerToLingerMs.delete(pid); },
-      forgetLocks: (pid) => { this.locks.forget(pid); this.npcLocks.forget(pid); this.spectateParkedHull.delete(pid); },
+      forgetLocks: (pid) => { this.locks.forget(pid); this.npcLocks.forget(pid); this.spectateParkedHull.delete(pid); this.snapshotBroadcaster.spectatorViews.forget(pid); },
       boostingPlayers: this.boostingPlayers,
       thrustingPlayers: this.thrustingPlayers,
       snapshotBroadcaster: this.snapshotBroadcaster,
@@ -1973,7 +1974,7 @@ export class SectorRoom extends Room<SectorState> {
       snapshotBroadcaster: this.snapshotBroadcaster,
       logger,
       viewerRadius: (playerId) => getShipKind(this.getActiveShip(playerId)?.kind).radius,
-      interestPointOf: (playerId) => this.warpTravel.interestPoint(playerId),
+      interestPointOf: (playerId, spectating) => this.warpTravel.interestPoint(playerId) ?? this.snapshotBroadcaster.spectatorViews.pointOf(playerId, spectating),
     });
 
     // GEP B4 — the single orchestration entry point for per-tick entity sync.
@@ -2561,7 +2562,7 @@ export class SectorRoom extends Room<SectorState> {
       handleRespawn: (client) => this.handleRespawn(client),
       handleClientReady: (client) => this.joinHandler.clientReady(client),
       reclaimLingeringHull: (client, pid, shipId) => this.pilotSwap.reclaimLingeringHull(client, pid, shipId),
-      enterSpectate: (pid) => this.fleetHooks.enterSpectate(pid),
+      enterSpectate: (pid) => this.fleetHooks.enterSpectate(pid), isSpectating: (pid) => !this.playerToSlot.has(pid), spectatorViews: this.snapshotBroadcaster.spectatorViews,
       fleetStatusSoon: this.fleetHooks.fleetStatusSoon,
       serverTick: () => this.serverTick, noteInputMargin: (pid, m) => this.snapshotBroadcaster.inputMargins.set(pid, m),
       playerToActiveShipInstance: this.playerToActiveShipInstance,
@@ -4670,8 +4671,8 @@ export class SectorRoom extends Room<SectorState> {
     // RTS Part B: squad bookkeeping only (the AI pilot brain flies the hulls).
     this.fleet.refreshSquads();
     this.fleetHooks.fleetStatusSoon.flush(this.serverTick, this.fleetHooks.sendFleetStatusNow);
-    // Living World P3c — fire every NPC charge weapon whose wind-up elapsed.
-    this.aiFireResolver.releaseCharges(this.serverTick);
+    // Fire every charge weapon whose wind-up elapsed: NPCs, then pilots and fleet hulls.
+    this.aiFireResolver.releaseCharges(this.serverTick); this.playerFireResolver.releaseCharges();
 
     // Phase 4b.3 — server-authoritative turret rotation for player ships.
     // Mirrors the client's `tickLocalMountAim` so the server's hit-test

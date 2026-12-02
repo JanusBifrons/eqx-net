@@ -28,6 +28,11 @@ import { isOwnedByMe, shipOwner } from '../render/shipOwnership';
 import { factionColor as ownerColor } from '../render/galaxy/galaxyTerritories';
 import { HUD } from '../hud/tokens';
 import { structureOwnerLabel } from './ownerLabel';
+import { FOG_GHOST, FOG_HIDDEN } from '@shared-types/sensors/sensorFog';
+import { fogOfShip, fogOfSwarm, newFogLook } from '../sensors/sensorFogView';
+
+/** Sensors S2 scratch (the shared fog rule, `sensors/sensorFogView.ts`). */
+const _fog = newFogLook();
 
 /** Coarse object type (the Type column's icon / filter). */
 export type ContactType = 'ship' | 'structure';
@@ -95,7 +100,8 @@ export interface ContactRow {
   /** It is locking you: 0 no, 1 acquiring, 2 locked. */
   lockingYou: 0 | 1 | 2;
   /** Sensors S1b: the chip, "SEEN" or "FADING 4s" (`sensorChip`); null = no
-   *  chip (sensors off, or GONE / never seen: still listed until S2 hides it). */
+   *  chip (sensors off, or GONE / never seen: an enemy mover is then not
+   *  listed (S2), a structure or an enemy capital still is). */
   sensor: string | null;
 }
 
@@ -229,12 +235,16 @@ export function buildContactRows(
   mirror.swarm?.forEach((e, id) => {
     if (e.kind === 1) {
       if (e.warp === 2) return; // mid warp run: out of the world
+      // Sensors S2: an unseen enemy is not listed; a FADING one sits where it was last seen.
+      const fog = fogOfSwarm(mirror, id, e, _fog);
+      if (fog === FOG_HIDDEN) return;
+      const ex = fog === FOG_GHOST ? _fog.x : e.x, ey = fog === FOG_GHOST ? _fog.y : e.y;
       const hostile = e.isHostileToLocal === true;
       const name = e.eliteName ?? (e.shipKind ? getShipKind(e.shipKind).displayName : 'Ship');
       // A patrol flies for its faction, else its kind's allegiance (as its livery reads).
       const factionId = e.faction ?? allegianceOfKind(e.shipKind);
       const faction = factionName(factionId) ?? UNKNOWN;
-      add(`s:${id}`, hostile ? 'hostile' : 'neutral', name, 'ship', faction, faction === UNKNOWN ? '' : factionId, false, e.shipKind, e.x, e.y, hostile,
+      add(`s:${id}`, hostile ? 'hostile' : 'neutral', name, 'ship', faction, faction === UNKNOWN ? '' : factionId, false, e.shipKind, ex, ey, hostile,
         sensors?.swarm.get(id));
     } else if (e.kind === 2) {
       const st = mirror.structures?.get(id);
@@ -250,8 +260,11 @@ export function buildContactRows(
     // lock key the server resolves); never the ship you fly or your fleet.
     // Named by its hull; the pilot (`displayName`, the server's owner label) is its faction.
     if (isOwnedByMe(mirror, key, s)) return;
+    const fog = fogOfShip(mirror, key, s, _fog); // sensors S2, as for NPC ships
+    if (fog === FOG_HIDDEN) return;
     const name = s.kind ? getShipKind(s.kind).displayName : 'Ship';
-    add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind, s.x, s.y, false, sensors?.ships.get(key));
+    add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind,
+      fog === FOG_GHOST ? _fog.x : s.x, fog === FOG_GHOST ? _fog.y : s.y, false, sensors?.ships.get(key));
   });
   return rows;
 }

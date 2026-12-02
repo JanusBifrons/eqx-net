@@ -1,5 +1,5 @@
 import type { RenderMirror } from '@core/contracts/IRenderer';
-import { bracketHalfPx, resolveSelectable, type SelectableTarget } from './SelectionBracket';
+import { bracketHalfPx, resolveDrawnSelectable, type SelectableTarget } from './SelectionBracket';
 import type { SelectionTagFeedback } from './selectionTagFeedback.js';
 
 /**
@@ -37,7 +37,7 @@ export function writeSelectionTag(
   const zoom = camera.scale.x;
   const w = camera.screenWidth;
   const h = camera.screenHeight;
-  if (focusId !== null && resolveSelectable(mirror, focusId, _t)) {
+  if (focusId !== null && resolveDrawnSelectable(mirror, focusId, _t)) {
     camera.toScreenInto(_t.x, -_t.y, _s);
     const hw = bracketHalfPx(_t.hw, zoom);
     const hh = bracketHalfPx(_t.hh, zoom);
@@ -55,7 +55,7 @@ export function writeSelectionTag(
   let sx = 0;
   let sy = 0;
   for (const id of selShips) {
-    if (!resolveSelectable(mirror, id, _t)) continue;
+    if (!resolveDrawnSelectable(mirror, id, _t)) continue;
     sx += _t.x;
     sy += _t.y;
     n++;

@@ -57,10 +57,29 @@ export const CRUISE_MISSILE_LOOK: MissileLook = {
   minScreenPx: 10,
 };
 
+/** Torpedo (plan ordnance 3b): fat and teal, crawling in on a thick wake,
+ *  so a capital crew sees it coming long before it lands. 2x the body,
+ *  ~2.3x as wide; it has a flight-time limit, so it fades at end of life. */
+export const TORPEDO_LOOK: MissileLook = {
+  key: 'torpedo',
+  bodyLen: HEAT_SEEKER_BODY_LEN * 2, // 24
+  bodyWidth: 14,
+  bodyColor: 0x1fc8b4,
+  strokeColor: 0x9ff5e8,
+  strokeWidth: 2,
+  plumeLen: HEAT_SEEKER_PLUME_LEN * 6, // 30
+  plumeWidth: 12,
+  plumeColor: 0x0f8f88,
+  plumeCoreColor: 0xc8fff6,
+  fadesWithLife: true,
+  minScreenPx: 14,
+};
+
 /** Looks by weapon id. `'cruise-missile'` is the sibling ordnance PR's id
  *  (not yet in the WeaponId union). Absent id = the classic sprite. */
 export const MISSILE_LOOKS: Partial<Record<string, MissileLook>> = {
   'cruise-missile': CRUISE_MISSILE_LOOK,
+  torpedo: TORPEDO_LOOK,
 };
 
 /** The look for a missile's weapon id; null = the classic heat-seeker sprite. */
