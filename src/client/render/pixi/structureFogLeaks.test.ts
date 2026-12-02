@@ -21,7 +21,8 @@ import { SENSOR_FADING } from '../../../shared-types/sensors/spotting.js';
 import { freezeSensorGhosts } from '../../sensors/sensorFogView.js';
 import { LiveStructureView } from '../../sensors/liveStructures.js';
 import { ConnectorRenderer } from './ConnectorRenderer.js';
-import { StructureDeckPlates } from './structureDeckPlates.js';
+import { StructureDeckPlates, deckPlateContext, deckPlateGhostContext } from './structureDeckPlates.js';
+import { STALE_PLATE_ALPHA } from './staleStructureLook.js';
 
 /** An enemy citadel (fenced, turrets, cables) far from my lone fighter. */
 function enemyBase(n = 120): { m: RenderMirror; table: SensorContactTable; ids: number[] } {
@@ -125,14 +126,15 @@ describe('sensors S8: deck paint and plates follow the fog', () => {
     expect(deck.zones!.graphicsOf(2)).toBeUndefined();
   });
 
-  it('remembered: plate and paint greyed and dimmed', () => {
+  it('remembered: plate on the light-grey ghost art, paint greyed and dimmed', () => {
     const ship = new Container();
     const deck = new StructureDeckPlates(ship, 'plain');
     frame(deck, FOG_GHOST, FOG_GHOST);
     const p = plateOf(ship);
     expect(p.visible).toBe(true);
-    expect(p.alpha).toBe(STALE_STRUCTURE_ALPHA);
-    expect(p.tint).toBe(STALE_STRUCTURE_TINT);
+    expect(p.alpha).toBe(STALE_PLATE_ALPHA);
+    expect(p.context).toBe(deckPlateGhostContext());
+    expect(p.tint).toBe(0xffffff); // a tint of the dark steel went near-black
     const z = deck.zones!.graphicsOf(2)!;
     expect(z.alpha).toBe(STALE_STRUCTURE_ALPHA);
     expect(z.tint).toBe(STALE_STRUCTURE_TINT);
@@ -146,6 +148,7 @@ describe('sensors S8: deck paint and plates follow the fog', () => {
     const p = plateOf(ship);
     expect(p.visible).toBe(true);
     expect(p.alpha).toBe(1);
+    expect(p.context).toBe(deckPlateContext());
     expect(deck.zones!.graphicsOf(2)!.alpha).toBe(1);
   });
 });

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
 import { STRUCTURE_KINDS_LIST } from '../../../shared-types/structureKinds.js';
-import { STALE_STRUCTURE_ALPHA } from '../../../shared-types/sensors/sensorFog.js';
+import { STALE_GHOST_ALPHA } from './staleStructureLook.js';
 import { SensorContactTable, encodeContactCode } from '../../../shared-types/sensors/sensorWire.js';
 import { SENSOR_FADING } from '../../../shared-types/sensors/spotting.js';
 import { freezeSensorGhosts } from '../../sensors/sensorFogView.js';
@@ -60,7 +60,8 @@ describe('sensors S8: structure fog in FarZoomIcons + the stale layer', () => {
     expect(sprites.get('swarm-20')!.visible).toBe(true);
     expect(icons.structureGhosts.count).toBe(1);
     const g = icons.structureGhosts.container.children[0];
-    expect(g.alpha).toBe(STALE_STRUCTURE_ALPHA);
+    expect(g.alpha).toBe(STALE_GHOST_ALPHA);
+    expect(g.tint).toBe(0xffffff); // repainted grey, not a multiply tint (near-black on dark steel)
     expect(g.x).toBe(90000);
     expect(g.rotation).toBe(-0.5);
     // Seen again: the stale image goes.

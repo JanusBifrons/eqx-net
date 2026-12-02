@@ -306,9 +306,12 @@ export function buildSceneLayers(deps: SceneLayerDeps): SceneLayers {
   }
 
   deps.camera.addChild(deps.cutField.container); // cut-field rocks: under everything that moves
-  deps.camera.addChild(deps.farIcons.structureGhosts.container); // sensors S8: stale enemy structures, under ships
   const shipContainer = new Container();
   deps.camera.addChild(shipContainer);
+  // Sensors S8: stale enemy structures, in the ship layer over the deck floor
+  // and under every body (its own zIndex, `STRUCTURE_GHOST_Z`).
+  shipContainer.sortableChildren = true;
+  shipContainer.addChild(deps.farIcons.structureGhosts.container);
   deps.placementGhostCtx.camera = deps.camera; deps.placementGhostCtx.shipContainer = shipContainer;
   // Far-zoom wreck specks (wreckArt.ts `setFarZoom`): one batch, under the ship icons.
   deps.camera.addChild(deps.wreckFarLayer);

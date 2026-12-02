@@ -24,7 +24,8 @@ import { HEX_DIRS, pixelToAxialInto, type AxialHex, type HexPoint } from '../../
 import { DECK_HEX_SIZE, deckHexCentreInto, plateCentreWorldInto, plateOfHexInto, type PlateIndex } from '../../../core/hex/plates.js';
 import { plateCentreAtWorldInto } from '../../../core/hex/plateSet.js';
 import { isPlateAnchorKind } from '../../../shared-types/structureKinds.js';
-import { FOG_GHOST, FOG_HIDDEN, FOG_LIVE, STALE_STRUCTURE_ALPHA, STALE_STRUCTURE_TINT, type FogDraw } from '../../../shared-types/sensors/sensorFog.js';
+import { FOG_GHOST, FOG_HIDDEN, FOG_LIVE, type FogDraw } from '../../../shared-types/sensors/sensorFog.js';
+import { STALE_PLATE_ALPHA, STALE_PLATE_FILL, STALE_PLATE_OUTLINE, STALE_PLATE_SEAM } from './staleStructureLook.js';
 import { RIG_UNDER_Z } from './structureRigs.js';
 import { DEFAULT_DECK_TEX, deckPlatePick, drawDeckHexTexture, type DeckTex } from './structureDeckTexture.js';
 import { StructureDeckZones } from './structureDeckZones.js';
@@ -54,7 +55,7 @@ const corner = (cx: number, cy: number, a: number): [number, number] =>
   [cx + DECK_HEX_SIZE * Math.cos(a), -(cy + DECK_HEX_SIZE * Math.sin(a))];
 
 /** Stroke the plate's outer outline into `ctx`: each hex edge with no plate hex beyond it. */
-function strokePlateOutline(ctx: GraphicsContext): void {
+function strokePlateOutline(ctx: GraphicsContext, color = DECK_OUTLINE): void {
   const hexes = PLATE_HEXES;
   const c: HexPoint = { x: 0, y: 0 };
   const inPlate = (q: number, r: number): boolean => hexes.some((h) => h.q === q && h.r === r);
@@ -70,7 +71,7 @@ function strokePlateOutline(ctx: GraphicsContext): void {
       ctx.moveTo(ax, ay).lineTo(bx, by);
     }
   }
-  ctx.stroke({ color: DECK_OUTLINE, width: DECK_OUTLINE_WIDTH, cap: 'round', join: 'round' });
+  ctx.stroke({ color, width: DECK_OUTLINE_WIDTH, cap: 'round', join: 'round' });
 }
 
 /** The plate's outer outline alone (lit deck: drawn over the lit hexes,
@@ -81,8 +82,15 @@ export function deckPlateOutlineContext(): GraphicsContext {
   return ctx;
 }
 
-export function deckPlateContext(tex: DeckTex = 'plain', variant = 0): GraphicsContext {
-  const key = tex === 'plain' ? 'plain' : `${tex}:${variant}`;
+/** Sensors S8: a remembered base's plate (`staleStructureLook.ts`): the
+ *  plain plate in light greys with a pale rim, so the ghost floor reads on
+ *  the dark sky (a tint of the dark steel went near-black). Built once. */
+export function deckPlateGhostContext(): GraphicsContext {
+  return deckPlateContext('plain', 0, true);
+}
+
+export function deckPlateContext(tex: DeckTex = 'plain', variant = 0, ghost = false): GraphicsContext {
+  const key = ghost ? 'ghost' : tex === 'plain' ? 'plain' : `${tex}:${variant}`;
   const cached = plateContexts.get(key);
   if (cached !== undefined) return cached;
   const ctx = new GraphicsContext();
@@ -97,17 +105,17 @@ export function deckPlateContext(tex: DeckTex = 'plain', variant = 0): GraphicsC
   for (const h of hexes) {
     deckHexCentreInto(h.q, h.r, c);
     const pts = hexPoly(c.x, c.y);
-    if (tex === 'plain') { ctx.poly(pts, true).fill({ color: DECK_FILL }); continue; }
+    if (tex === 'plain') { ctx.poly(pts, true).fill({ color: ghost ? STALE_PLATE_FILL : DECK_FILL }); continue; }
     const cs: Array<[number, number]> = [];
     for (let k = 0; k < 6; k++) cs.push([pts[2 * k]!, pts[2 * k + 1]!]);
     drawDeckHexTexture(ctx, tex, variant, [c.x, -c.y], cs, DECK_HEX_SIZE, h.q, h.r, DECK_FILL);
   }
   for (const h of hexes) {
     deckHexCentreInto(h.q, h.r, c);
-    ctx.poly(hexPoly(c.x, c.y), true).stroke({ color: DECK_SEAM, width: DECK_SEAM_WIDTH, join: 'round' });
+    ctx.poly(hexPoly(c.x, c.y), true).stroke({ color: ghost ? STALE_PLATE_SEAM : DECK_SEAM, width: DECK_SEAM_WIDTH, join: 'round' });
   }
   // The plate's outer outline.
-  strokePlateOutline(ctx);
+  strokePlateOutline(ctx, ghost ? STALE_PLATE_OUTLINE : DECK_OUTLINE);
   plateContexts.set(key, ctx);
   return ctx;
 }
@@ -133,6 +141,7 @@ export class StructureDeckPlates {
     g.destroy(); // the shared context survives (a Graphics on a context does not own it)
     this.graphics.delete(key);
     this.plateFog.delete(key);
+    this.liveCtx.delete(key);
     this.lit?.remove(key);
   };
   /** Sensors S8: each plate's fog, from the structure anchoring it (the
@@ -141,12 +150,17 @@ export class StructureDeckPlates {
    *  the best anchor wins). A plate with no anchor noted draws live. */
   private readonly plateFog = new Map<number, number>();
   private fogStamp = 1;
+  /** Each plate's own (live) art context, to swap back from the ghost one. */
+  private readonly liveCtx = new Map<number, GraphicsContext>();
   private readonly fogFn = (g: Graphics, key: number): void => {
     const enc = this.plateFog.get(key);
     const rank = enc === undefined || Math.floor(enc / 4) !== this.fogStamp ? 2 : enc % 4;
     g.visible = rank > 0; // never seen: no floor (its outline would give the base away)
-    const alpha = rank === 1 ? STALE_STRUCTURE_ALPHA : 1;
-    if (g.alpha !== alpha) { g.alpha = alpha; g.tint = rank === 1 ? STALE_STRUCTURE_TINT : 0xffffff; }
+    const alpha = rank === 1 ? STALE_PLATE_ALPHA : 1;
+    if (g.alpha === alpha) return; // on change only: a context swap, never per frame
+    g.alpha = alpha;
+    const live = this.liveCtx.get(key);
+    if (live !== undefined) g.context = rank === 1 ? deckPlateGhostContext() : live;
   };
 
   /** Slice 33: zone markings painted on the floor (`?zones=off` ⇒ none). The
@@ -225,6 +239,7 @@ export class StructureDeckPlates {
         g = new Graphics(deckPlateContext(this.tex, pick.variant));
         g.rotation = (pick.turns * Math.PI) / 3; // the 7-hex plate maps onto itself
       }
+      this.liveCtx.set(key, g.context);
       g.label = 'deckPlate';
       g.zIndex = DECK_UNDER_Z;
       plateCentreWorldInto(i, j, this.pt);
