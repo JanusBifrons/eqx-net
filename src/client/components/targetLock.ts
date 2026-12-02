@@ -41,7 +41,7 @@ function fleetLockShape(sel: UISelection): boolean {
 }
 
 /** My side may lock / attack the focus (`focusLockSighted`: never a hidden
- *  contact or a ghost structure). No room yet: true. */
+ *  contact). No room yet: true. */
 function focusSighted(focusId: string): boolean {
   const mirror = getGameClient()?.mirror;
   return mirror == null || focusLockSighted(mirror, focusId);
@@ -100,8 +100,7 @@ export function useTargetLock(isOwn: boolean): TargetLock | null {
   if (group === undefined) return null;
   const key = lockKeyFor(selected);
   const lock = group.locks.find((l) => l.target === key);
-  // Sensors (#19): no new lock on a contact your side has lost (GONE) or a
-  // ghost structure; a lock already held keeps showing.
+  // Sensors (#19): no new lock on a contact your side has lost (GONE); a lock already held keeps showing.
   if (lock === undefined && !focusLockSighted(client.mirror, selected)) return null;
   const state: TargetLockState =
     lock === undefined ? 'lock' : lock.stage === 2 ? 'unlock' : lock.blocked ? 'blocked' : 'cancel';

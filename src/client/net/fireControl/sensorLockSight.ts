@@ -11,8 +11,6 @@
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { isContactLockKind } from '@core/combat/lockState';
 import { canLockState, liveCodeState } from '@shared-types/sensors/lockGate';
-import { SENSOR_SEEN } from '@shared-types/sensors/spotting';
-import { SWARM_KIND_STRUCTURE } from '@shared-types/swarmWireFormat';
 
 /** Swarm entity `entityId` of swarm `kind` may be offered for a lock. */
 export function swarmLockSighted(mirror: RenderMirror, entityId: number, kind: number): boolean {
@@ -55,8 +53,8 @@ function swarmIdOf(id: string): number {
 /**
  * The Lock hexes' read (personal Lock, fleet Lock / Attack): may the tapped
  * focus (a pick id: a `mirror.ships` key or `swarm-<n>`) be offered as a NEW
- * lock target? As `keyLockSighted` (a GONE contact never is), plus a ghost
- * (FADING) structure is not: a remembered building is not a target. Unknown
+ * lock target? The same shared rule as `keyLockSighted` and the server's
+ * `lockTrackable` (#15): SEEN or FADING, never GONE. Unknown
  * ids and neutral terrain: true. Allocation-free (store selectors call it).
  */
 export function focusLockSighted(mirror: RenderMirror, focusId: string): boolean {
@@ -66,6 +64,5 @@ export function focusLockSighted(mirror: RenderMirror, focusId: string): boolean
   const n = swarmIdOf(focusId);
   const e = n < 0 ? undefined : mirror.swarm?.get(n);
   if (e === undefined) return true;
-  if (e.kind === SWARM_KIND_STRUCTURE) return liveCodeState(t.swarm.get(n), t.elapsedSec()) === SENSOR_SEEN;
   return swarmLockSighted(mirror, n, e.kind);
 }
