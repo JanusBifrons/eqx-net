@@ -13,6 +13,10 @@
  * radar (`HaloRadar.setIncoming`), which points at the shells themselves
  * when they are off screen.
  *
+ * Missiles locked on you (`atYou`, `hud/inboundMissiles.ts`) add one more
+ * group: they home on the ship, so it falls on the ship, points at the
+ * nearest missile and counts down to its impact at its closing speed.
+ *
  * Renderer-side state only (never Zustand, #2). Screen-space container on the
  * stage (like the radar), so the ring and text keep a fixed pixel size at any
  * zoom. Pooled records and markers, generation-stamped sweep: no allocation
@@ -25,6 +29,7 @@ import { getWeapon, isWeaponId } from '@core/combat/WeaponCatalogue';
 import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
 import { tuningFor } from '../../../shared-types/shipScale/lookup.js';
 import type { Camera } from '../worker/Camera';
+import { makeInboundScan, scanInbound } from '../../hud/inboundMissiles.js';
 import {
   groupLabel,
   groupShellPasses,
@@ -90,6 +95,7 @@ export class IncomingFireWarning implements IncomingGroups {
   // ── scratch (#14) ──
   private readonly pass: ShellPass = { t: 0, miss: 0, x: 0, y: 0 };
   private readonly pt = { x: 0, y: 0 };
+  private readonly inbound = makeInboundScan();
   private readonly fx = new Float64Array(MAX_SHELLS);
   private readonly fy = new Float64Array(MAX_SHELLS);
   private readonly sx = new Float64Array(MAX_SHELLS);
@@ -168,6 +174,18 @@ export class IncomingFireWarning implements IncomingGroups {
       ? 0
       : groupShellPasses(this.fx, this.fy, this.sx, this.sy, this.ts, this.rs, n, 2 * shipR, JOIN_DT_S, this.groups, this.ss);
     this.holdSalvoCountdowns(nowMs, gen);
+    if (!this.suppressed && local && this.groupCount < MAX_GROUPS && scanInbound(mirror, this.inbound)) {
+      const M = this.inbound;
+      const G = this.groups[this.groupCount++]!;
+      G.x = local.x; G.y = local.y;
+      G.sx = M.x; G.sy = M.y;
+      // Not closing yet (still boosting or turning): its own speed.
+      const v = M.closing > 1 ? M.closing : M.speed;
+      G.t = v > 1 ? M.d / v : 0;
+      G.r = shipR;
+      G.count = M.count;
+      G.salvo = -1;
+    }
     this.draw(nowMs);
   }
 

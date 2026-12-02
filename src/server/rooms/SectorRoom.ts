@@ -726,7 +726,7 @@ export class SectorRoom extends Room<SectorState> {
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
   });
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
-  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => this.locks.forEachLocked(v) }); // Sensors S1a: per-side picture (S3a: completed locks feed it); `sensors` switch set in onCreate
+  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id) }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
   private readonly combatAuditHost: CombatDestructionAuditHost = { sectorKey: () => this.sectorKey, structureRegistry: this.structureRegistry, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), payEliteBounty: (k, n, c) => this.payEliteBounty(k, n, c), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), swarmRegistry: this.swarmRegistry };
   private readonly shipDestroyedHost: ShipDestroyedHost = { sectorKey: () => this.sectorKey, swarmRegistry: this.swarmRegistry, roomId: () => this.roomId, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), getActiveShip: (pid) => this.getActiveShip(pid), ships: () => this.state.ships, forgetSquadMember: (id) => this.fleet.forgetSquadMember(id), vaporisedActiveDeath: () => this.wreckSpawns.vaporisedActiveDeath, clearVaporisedActiveDeath: () => { this.wreckSpawns.vaporisedActiveDeath = null; }, playerToUser: () => this.playerToUser, bountyRoom: () => this, playerToSlot: () => this.playerToSlot, shipPoseCache: () => this.shipPoseCache, sabF32: () => this.sabF32, spillOrLoseShipHold: (...a) => this.spillOrLoseShipHold(...a), deleteRosterRow: (id) => this.deleteRosterRow(id), ownerlessShips: () => this.ownerlessShips, evictOwnerlessShip: (id) => this.evictOwnerlessShip(id), scrapSpawner: () => this.scrapSpawner };
   /** v4 A — the alien gates' guns: who is disabled, and for how long. */
@@ -1380,7 +1380,7 @@ export class SectorRoom extends Room<SectorState> {
       chargeTicksCap: () => this.testChargeTicksCap,
       traverseTicksCap: () => this.testTraverseTicksCap, visitOrdnance: (v) => this.missileSim.forEachMissileNear(0, 0, Infinity, v), spawnServerProjectile: (o, x, y, vx, vy, dm, r, mt, w) => this.spawnServerProjectile(o, x, y, vx, vy, dm, r, mt, w),
       onClearPlayer: (pid) => this.locks.clearLocks(pid),
-      aimTargetFor: (pid, mountId, out) => this.fireLocks.lockAimTarget(pid, mountId, out),
+      aimTargetFor: (pid, mountId, out) => this.fireLocks.lockAimTarget(pid, mountId, out), trackable: (id, t) => this.sensors.trackableOn(id, t), // sensors S3b
       visitParkedPilotHulls: this.pilotSwap.visitParkedPilotHulls,
     });
 
@@ -1470,7 +1470,7 @@ export class SectorRoom extends Room<SectorState> {
     this.aiController.isCharging = (id) => this.mountTicker.charges.mask(id) !== 0;
     // Owned ships engage what is hostile to their owner: the room's one
     // truce-aware NPC→player answer (RTS Part B slice 6).
-    this.aiController.hostileToPlayer = (id, playerId) => this.aiStructures.hostileToPlayer(id, playerId);
+    this.aiController.hostileToPlayer = (id, playerId) => this.aiStructures.hostileToPlayer(id, playerId); this.aiController.sees = (o, t) => this.sensors.trackableOn(o, t); // sensors S3b: picks skip GONE
 
     // Two-layer shield/hull damage + regen routing. Owns the swarm-side
     // shield state + the three layered-damage methods. Composes the pure
@@ -1624,7 +1624,7 @@ export class SectorRoom extends Room<SectorState> {
     this.shellHub = createRoomShellHub({
       serverTick: () => this.serverTick, snapshotBroadcaster: () => this.snapshotBroadcaster, clients: () => this.clients,
       sessionToPlayer: () => this.sessionToPlayer, shipPoseCache: this.shipPoseCache, getActiveShip: (pid) => this.getActiveShip(pid), shellViewer: this.shellViewer,
-    });
+      interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)) });
 
     // Missile subsystem — guidance, splash damage, impulse queue. The
     // queue is drained each tick and posted to the physics worker as
@@ -1731,9 +1731,9 @@ export class SectorRoom extends Room<SectorState> {
       warpingDrones: () => this.livingWorldBotHooks.npcWarps,
       depositProgressOf: (shipInstanceId) => this.rigs.craneBays.progressOf(shipInstanceId),
       lockGroupsOf: (pid) => this.locks.wireFor(pid),
-      lockedByOf: (pid) => this.npcLocks.wireFor(pid),
-      lockedByTotalOf: (pid) => this.npcLocks.totalFor(pid),
-      lockedByLockedOf: (pid) => this.npcLocks.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), // sensors S1b
+      lockedByOf: (pid) => this.fireLocks.lockedBy.rowsFor(pid), lockedByBearingsOf: (pid) => this.fireLocks.lockedBy.bearingsFor(pid), // sensors S4 (sensorLockedBy.ts)
+      lockedByTotalOf: (pid) => this.fireLocks.lockedBy.totalFor(pid),
+      lockedByLockedOf: (pid) => this.fireLocks.lockedBy.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), // sensors S1b
       warpArrived: (playerId) => this.warpTravel.arrivedRecently(playerId, this.serverTick),
       // A reclaimed parked hull (`inWorld`) stays visible to others while it
       // joins (RTS Part A seamless take controls).
@@ -2136,7 +2136,7 @@ export class SectorRoom extends Room<SectorState> {
       // The pulse period the timer below runs at (the build ETA reads it too).
       pulseMs: this.testMode && roomOpts.structureGridPulseMs ? Math.max(20, roomOpts.structureGridPulseMs) : TRANSFER_PULSE_MS,
       shipHulls: () => this.obstacles.hullCircles(''), solidify: (id) => this.swarmSpawner.solidifyStructure(id), // hologram pass-through
-      getHealth: (id) => this.swarmHealth.get(id) ?? 0,
+      getHealth: (id) => this.swarmHealth.get(id) ?? 0, turretTrackable: (o, t) => this.sensors.trackableOn(o, t), // sensors S3b
       setHealth: (id, hp) => { this.swarmHealth.set(id, hp); },
       despawn: (id) => {
         const rec = this.swarmRegistry.get(id);

@@ -19,6 +19,7 @@ import { clearConvoyHaulers, convoyHaulerFactions } from './convoyCarriers.js';
 import { chooseCarrier } from '../../core/economy/freight.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
 import { MINOR_FACTIONS } from '../../shared-types/factions.js';
+import { aiLegBudgetMs, aiWarpLegMin } from '../livingworld/aiWarpLegs.js';
 
 /** A mining company in the core region (it contracts its freight). */
 const MINING = MINOR_FACTIONS.find((f) => f.region === 'core' && f.specialty === 'mining')?.id ?? MINOR_FACTIONS.find((f) => f.region === 'core' && f.specialty !== 'freight')!.id;
@@ -425,7 +426,8 @@ describe('ConvoyDirector — the crane bay (structure-restyle 3h)', () => {
     dir.tick();
     const c = dir.active()[0]!;
     const pose = room.poses.get(c.haulerId)!;
-    const leg = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + (Math.hypot(pose.x - 2500, pose.y - 3460) / 200) * 1000;
+    // The leg's budget (a long leg is budgeted as its warp, bigger sectors Z3).
+    const leg = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + aiLegBudgetMs('trader-hauler', Math.hypot(pose.x - 2500, pose.y - 3460), 200);
     clock.t += leg - 1000;
     move(c.haulerId, 2500, 3460);
     room.setBotMoveTarget = move;
@@ -495,5 +497,57 @@ describe('ConvoyDirector — sleeping sectors (empty-sectors S5)', () => {
     for (let i = 0; i < 8 && dir.active().length > 0; i++) { clock.t += 1000; dir.tick(); }
     expect(dir.active()).toHaveLength(0);
     expect(importer.stock.alloy ?? 0).toBeGreaterThan(0);
+  });
+});
+
+/** Bigger sectors Z3: a room with the bot warp; the ship stays put while it spools. */
+class WarpRoom extends FakeRoom {
+  readonly warps: Array<{ id: string; x: number; y: number }> = [];
+  readonly phase = new Map<string, 0 | 1 | 2 | 3>();
+  moved = 0;
+  warpBot(id: string, x: number, y: number): boolean { this.warps.push({ id, x, y }); this.phase.set(id, 1); return true; }
+  botWarpPhase(id: string): 0 | 1 | 2 | 3 { return this.phase.get(id) ?? 0; }
+  override setBotMoveTarget(): void { this.moved++; } // no physics: the hauler never gets there
+}
+
+describe('ConvoyDirector — long legs warp (bigger sectors Z3)', () => {
+  function warpSetup(clock: { t: number }) {
+    const holds = new HoldStore({ persistence: () => SINK });
+    const exporter: FakeBase = { owner: 'npc:traders:ex', uid: 'u-ex', stock: { alloy: 1000 }, uses: {}, box: BOX_A };
+    const importer: FakeBase = { owner: 'npc:traders:im', uid: 'u-im', stock: {}, uses: { alloy: 20 }, box: BOX_B };
+    const ra = new WarpRoom([exporter], holds);
+    const rooms = new Map<string, ConvoyRoom>([['sol-prime', ra], ['vega-reach', new FakeRoom([importer], holds)]]);
+    const dir = new ConvoyDirector(rooms, holds, { ...DEFAULT_CONVOY_OPTIONS, planIntervalMs: 1_000_000, hopMs: 20_000 }, () => clock.t);
+    return { ra, dir };
+  }
+
+  it('the pickup leg from the gate pocket warps to the base, once while it spools', () => {
+    const clock = { t: 0 };
+    const { ra, dir } = warpSetup(clock);
+    dir.tick(); // plan + launch: the hauler enters at the gate pocket, far out
+    const id = dir.active()[0]!.haulerId;
+    clock.t += 1000; dir.tick();
+    expect(ra.warps.map((w) => w.id)).toEqual([id]);
+    const at = ra.getBotPose(id)!;
+    expect(Math.hypot(ra.warps[0]!.x - at.x, ra.warps[0]!.y - at.y)).toBeGreaterThan(aiWarpLegMin('trader-hauler'));
+    clock.t += 1000; dir.tick();
+    expect(ra.warps).toHaveLength(1);
+  });
+
+  it('the leg budget is warp-sized: a stuck hauler gives up well before the old flying budget', () => {
+    const clock = { t: 0 };
+    const { ra, dir } = warpSetup(clock);
+    dir.tick();
+    const id = dir.active()[0]!.haulerId;
+    const at = ra.getBotPose(id)!;
+    const target = convoyDockTarget({ owner: 'npc:traders:ex', uid: 'u-ex', box: BOX_A }, DEFAULT_CONVOY_OPTIONS.dockMargin, at.x, at.y);
+    const len = Math.hypot(target.x - at.x, target.y - at.y);
+    const budget = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + aiLegBudgetMs('trader-hauler', len, 200);
+    const oldBudget = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + (len / 200) * 1000;
+    expect(budget).toBeLessThan(oldBudget);
+    clock.t += budget - 1000; dir.tick();
+    expect(dir.active()[0]?.phase, 'still on its leg inside the budget').toBe('pickup');
+    clock.t += 2000; dir.tick();
+    expect(dir.active(), 'timed out: never reached the base, leaves').toHaveLength(0);
   });
 });
