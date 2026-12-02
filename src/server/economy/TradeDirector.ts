@@ -466,9 +466,9 @@ export class TradeDirector implements TradeSink {
     return this.store.spendFreeLaunch(playerId);
   }
 
-  creditFaction(faction: string, credits: number): void {
-    this.store.creditTreasury(faction, credits);
-  }
+  creditFaction(faction: string, credits: number): void { this.store.creditTreasury(faction, credits); }
+  /** Factions C0: a treasury move as an op for the caller's atomic group. */
+  factionOp(faction: string, delta: number): PersistOp | null { return this.store.treasuryOp(faction, delta); }
 
   /** A faction pays from its treasury; false (nothing taken) if short. */
   spendFaction(faction: string, credits: number): boolean {
