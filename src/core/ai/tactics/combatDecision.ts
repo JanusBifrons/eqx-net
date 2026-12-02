@@ -91,8 +91,8 @@ export class CombatDecision {
       this.lod = !this.senses.pilotNear(self, view);
       c.recentHits = this.senses.recentHitsAt(tick);
       c.recentBlocks = this.lanes.getRecentBlocks(tick);
-      this.senses.countSides(self, nb, c);
-      this.senses.scanSensors(self, nb, c);
+      this.senses.countSides(self, nb, c, view.sees);
+      this.senses.scanSensors(self, nb, c, view.sees);
       if (view.stats !== undefined) view.stats.decisions++;
       if (isTailed(c)) this.tailedDecisions++;
       // Morale: a trigger (hull 50 / 25 %, burst, capital lost, outnumbered)
