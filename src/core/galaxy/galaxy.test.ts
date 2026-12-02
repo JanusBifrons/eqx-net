@@ -13,24 +13,29 @@ import {
   axialToPixel,
   type AxialHex,
 } from './galaxy.js';
+import { generateGalaxySectors, WRECK_ALWAYS } from './clusterMapSectors.js';
+import { GALAXY_SEED, LEGACY_SECTORS } from './legacySectors.js';
 
-/** Current baked sector count (Living Galaxy P1). The galaxy is "tunable 20-25";
- *  bump this when scripts/generate-galaxy.ts is re-run with a different size. */
-const EXPECTED_SECTOR_COUNT = 21;
+/** Current baked sector count: the cluster-and-neck map at GALAXY_SEED (aimed
+ *  at ~250 by APPROVED_CLUSTER_MAP_OPTIONS.target). Bump this when
+ *  scripts/generate-galaxy.ts is re-run with a different seed or size. */
+const EXPECTED_SECTOR_COUNT = 281;
+/** The approved cluster map's size band (owner: "~270 sectors"). */
+const SECTOR_COUNT_MIN = 200;
+const SECTOR_COUNT_MAX = 350;
 
 /** The home/core faction id (the rest are frontier regions). */
 const CORE_FACTION = 'core';
 
-/** Keys that pre-date the multi-region expansion and MUST survive — they are
- *  persistence identities (game_snapshots.sector_id + roster last_sector_key). */
-const LEGACY_KEYS = [
-  'sol-prime',
-  'orion-belt',
-  'vega-reach',
-  'cygnus-arm',
-  'kepler-spur',
-  'andromeda-rim',
-  'lyra-fringe',
+/** The old hand-made galaxy's 21 keys: they MUST survive on the start cluster
+ *  (the core) as names (saves were wiped with the cluster-map switch). */
+const LEGACY_KEYS = LEGACY_SECTORS.map((l) => l.key);
+
+/** The core end of each frontier region's one chokepoint, for seed 42. */
+const CHOKEPOINTS: ReadonlyArray<[core: string, frontier: string]> = [
+  ['coralward', 'neck-0-1'], // Crimson Expanse
+  ['scoria-drift', 'neck-2-1'], // Azure Deep
+  ['andromeda-rim', 'neck-1-1'], // Verdant Reach
 ];
 
 const hexDistance = (a: AxialHex, b: AxialHex): number =>
@@ -55,10 +60,16 @@ const frontierFactions = (): string[] =>
   GALAXY_FACTIONS.map((f) => f.id).filter((id) => id !== CORE_FACTION);
 
 describe('galaxy graph', () => {
-  it(`has the baked number of sectors (${EXPECTED_SECTOR_COUNT}, within the tunable 20-25 range)`, () => {
+  it(`has the baked number of sectors (${EXPECTED_SECTOR_COUNT}, within ${SECTOR_COUNT_MIN}-${SECTOR_COUNT_MAX})`, () => {
     expect(GALAXY_SECTORS).toHaveLength(EXPECTED_SECTOR_COUNT);
-    expect(GALAXY_SECTORS.length).toBeGreaterThanOrEqual(20);
-    expect(GALAXY_SECTORS.length).toBeLessThanOrEqual(25);
+    expect(GALAXY_SECTORS.length).toBeGreaterThanOrEqual(SECTOR_COUNT_MIN);
+    expect(GALAXY_SECTORS.length).toBeLessThanOrEqual(SECTOR_COUNT_MAX);
+  });
+
+  it('the baked literals are the generator output (regenerated, never hand-edited)', () => {
+    const g = generateGalaxySectors(GALAXY_SEED, {}, LEGACY_SECTORS);
+    expect(GALAXY_SECTORS).toEqual(g.sectors);
+    expect([...ENTRY_SECTOR_KEYS].sort()).toEqual(g.entrySectorKeys);
   });
 
   it('default sector key resolves and is the core hub at the origin', () => {
@@ -68,9 +79,13 @@ describe('galaxy graph', () => {
     expect(sol!.region).toBe(CORE_FACTION);
   });
 
-  it('preserves every legacy sector key (persistence identities)', () => {
-    for (const k of LEGACY_KEYS) {
-      expect(getSector(k), `legacy key '${k}' must still exist`).toBeDefined();
+  it('preserves every legacy sector key, with its name, in the core', () => {
+    expect(LEGACY_KEYS).toHaveLength(21);
+    for (const l of LEGACY_SECTORS) {
+      const s = getSector(l.key);
+      expect(s, `legacy key '${l.key}' must still exist`).toBeDefined();
+      expect(s!.name, l.key).toBe(l.name);
+      expect(s!.region, l.key).toBe(CORE_FACTION);
     }
   });
 
@@ -205,23 +220,29 @@ describe('entry sectors (drone warp-in edge)', () => {
 
 describe('lookups', () => {
   describe('isNeighbour', () => {
-    it('returns true for adjacent sectors (incl. a chokepoint)', () => {
+    it('returns true for adjacent sectors (incl. each chokepoint, both ways)', () => {
       expect(isNeighbour('sol-prime', 'vega-reach')).toBe(true);
-      expect(isNeighbour('vega-reach', 'orion-belt')).toBe(true); // Verdant chokepoint
-      expect(isNeighbour('orion-belt', 'vega-reach')).toBe(true);
+      for (const [core, frontier] of CHOKEPOINTS) {
+        expect(getSector(core)!.region, core).toBe(CORE_FACTION);
+        expect(getSector(frontier)!.region, frontier).not.toBe(CORE_FACTION);
+        expect(isNeighbour(core, frontier), `${core} -> ${frontier}`).toBe(true);
+        expect(isNeighbour(frontier, core), `${frontier} -> ${core}`).toBe(true);
+      }
     });
 
     it('returns false across a chokepoint barrier / for distant sectors', () => {
-      // orion-belt reaches the core only via vega-reach, never sol-prime directly.
-      expect(isNeighbour('orion-belt', 'sol-prime')).toBe(false);
-      expect(isNeighbour('sol-prime', 'greenfall')).toBe(false);
+      // Each region's gateway sector reaches the core only via its chokepoint,
+      // never sol-prime directly; an entry sector is far from the start.
+      for (const [, frontier] of CHOKEPOINTS) expect(isNeighbour(frontier, 'sol-prime')).toBe(false);
+      for (const k of ENTRY_SECTOR_KEYS) expect(isNeighbour('sol-prime', k), k).toBe(false);
     });
 
-    it('#17 — Thornfield and Cygnus-Arm are NOT neighbours (different regions, no shared edge)', () => {
+    it('#17 — Thornfield and Cygnus-Arm are NOT neighbours (no shared edge)', () => {
       // Smoke-report regression lock: a Thornfield → Cygnus-Arm jump was reported.
-      // They share no galaxy-graph edge, so a same-tick jump is impossible; the
-      // server rejects it (TransitOrchestrator not_neighbour). If anyone ever
-      // links these two sectors this fails loudly, alongside the orchestrator lock.
+      // Both now sit in the core (start cluster) but share no galaxy-graph edge,
+      // so a same-tick jump is impossible; the server rejects it
+      // (TransitOrchestrator not_neighbour). If anyone ever links these two
+      // sectors this fails loudly, alongside the orchestrator lock.
       expect(isNeighbour('thornfield', 'cygnus-arm')).toBe(false);
       expect(isNeighbour('cygnus-arm', 'thornfield')).toBe(false);
     });
@@ -271,10 +292,11 @@ describe('axialToPixel', () => {
 describe('wreck fields (macro terrain F3, owner Q1/Q5)', () => {
   const marked = GALAXY_SECTORS.filter((s) => s.features.includes('wrecks')).map((s) => s.key);
 
-  it('a seeded few (3-5) sectors carry `wrecks`, thornfield among them', () => {
-    console.log(`[wreck fields] sectors: ${marked.join(', ')}`);
-    expect(marked.length).toBeGreaterThanOrEqual(3);
-    expect(marked.length).toBeLessThanOrEqual(5);
+  it('a seeded few (3-5 in 21, the old share) sectors carry `wrecks`, thornfield among them', () => {
+    console.log(`[wreck fields] ${marked.length} sectors`);
+    expect(marked.length).toBeGreaterThanOrEqual(Math.floor((GALAXY_SECTORS.length * 3) / 21));
+    expect(marked.length).toBeLessThanOrEqual(Math.ceil((GALAXY_SECTORS.length * 5) / 21));
+    expect(WRECK_ALWAYS).toContain('thornfield');
     expect(marked).toContain('thornfield');
   });
 
