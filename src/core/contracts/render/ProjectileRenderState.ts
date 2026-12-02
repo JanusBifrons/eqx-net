@@ -51,6 +51,9 @@ export interface MissileRenderState {
   /** Remaining life as a fraction [0..1]. Renderer fades the trail near
    *  end-of-life. */
   lifePct: number;
+  /** Hit points left as last snapshotted (absent: an old server). A drop is a
+   *  point-defence hit that did not kill (`missileHitSparks.ts`). */
+  hp?: number;
   /** Locked on the local player's piloted ship (snapshot `atYou`): feeds the
    *  inbound-missile warning. Refreshed every snapshot. */
   atYou?: boolean;
@@ -65,7 +68,7 @@ export interface MissileRenderState {
   detY?: number;
   detSplash?: number;
   /** Held detonation was a point-defence kill (`cause` `intercepted`): it
-   *  pops small instead of blasting (plan ordnance 1c). */
+   *  gets the intercept burst instead of the warhead blast (PDC redo). */
   detShot?: boolean;
 }
 
