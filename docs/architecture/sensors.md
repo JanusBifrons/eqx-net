@@ -41,6 +41,21 @@ The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sa
 - **Switch off:** `wireFor` returns undefined and no `sns` key is written: snapshots are byte-identical (`snapshotAbsentKeys.test.ts`).
 - **Client:** `SensorContactTable` on the render mirror (`mirror.sensorContacts`, next to `localLockedBy`; not the store, #2), filled in `ColyseusClient.handleSnapshot`, reset on welcome; `mirror.sensors` is the welcome flag. `elapsedSec()` is on the GAME clock (#20), so a FADING age counts up at the sector's speed between beats.
 
+## S2 client fog
+
+With the switch on, the client draws only what its side's picture holds. Fogged = an enemy mover (another player's ship, an NPC ship or sub-cap) that is not a capital; own and allied ships, structures, capitals (owner pick: visible until M5) and bolts, missiles and shells in flight always draw; a beam draws only when its shooter does. Switch off = everything draws as before.
+
+- **One rule:** `sensorFogDraw` (`src/shared-types/sensors/sensorFog.ts`) says LIVE (SEEN), GHOST (FADING, under `FADE_SECONDS` counting client game time since the list) or HIDDEN (GONE). `src/client/sensors/sensorFogView.ts` (`fogOfShip`, `fogOfSwarm`) applies it to mirror entries; every consumer asks there.
+- **World:** the gate is `FarZoomIcons.update` (runs right after the ship and swarm sprite passes): a fogged sprite is hidden (its mounts, engine FX and warp FX follow); a ghost is the existing far-icon chevron at the frozen last-seen pose plus a thin "could be here" ring (one unit-radius `Graphics` circle, `pixelLine`, scaled per frame; radius = last speed × age, at least the hull, capped at 4000 u); alpha 0.8 fading to 0 over 10 s. Labels are hidden for ghosts too (they would leak the live pose).
+- **Per-ship overlays:** a hidden or ghost ship shows none of them (`fogHidesShip` / `fogHidesSwarm` / `fogHidesId`): shield aura and its hit / break flashes (`fxShieldPose` is false for a hidden sprite), legacy thrust / boost particles, health bar, selection and hover brackets, the selection tag, fleet order and target lines (`resolveDrawnSelectable`, FleetOverlay's resolver), the tactical overlay round a fogged Command focus and its in-range brackets. The focus itself, and what acts on it, still resolves (`resolveSelectable`). Lock marks are left to S3a.
+- **Hits and taps:** a hit on a hidden or ghost ship draws no floating damage number (`spawnDamageNumbers` drain) and no impact spark or shield flash (`updateHitEvents` drain, any trigger carrying the ship as `entityId`), whatever pushed it (server hit or predicted hit); a ghost's hit lands at its LIVE pose, so it is dropped too. A tap there selects nothing (`pickEntityAt` skips fogged ships). Hits on my own ship from an unseen shooter still show. Gated at the render drains, so the worker clone gets it too.
+- **Death blasts:** a hidden or ghost enemy that dies draws no blast (`spawnShipExplosions` asks `FarZoomIcons.hidByFog`). The dead entry has already left the mirror by then (`killEntity`), so the verdict is the one the far-icon pass recorded last frame, in a reused `Set` of sprite keys (empty with the switch off). A sub-cap held for its wreck stays hidden (nothing re-shows its sprite); its wreck pieces are swarm entities, not ships, so they are not fogged.
+- **Beams:** a remote beam is drawn from its shooter's live barrel, so a hidden or ghost shooter's beams (and drill beams) are not drawn at all (`updateBeams` skips the shooter, `fogHidesId`); its shield contact flash on the target goes with it. A shooter missing from the mirror (out of interest) still falls back to the wire end points.
+- **Edge radar:** `render/halo/radarFog.ts`: GONE has no arrow; a ghost is an arrow at the frozen bearing at 0.6 × its fade alpha; a wedge group of only ghosts takes its brightest ghost's dim, any live member keeps it full.
+- **Contacts list:** GONE enemy rows leave; FADING rows stay with their chip, ranged from the ghost.
+- **Ghost freeze:** `freezeSensorGhosts` runs once per received list (in `handleSnapshot`), freezing each newly FADING contact at the pose it had on its last SEEN beat (recorded every beat in a client-only, pooled `SensorGhosts` kept per table in a `WeakMap`, so it never rides the mirror); a contact that arrives already FADING (a late joiner) falls back to its current pose wound back by velocity × fade age. Ghosts are pooled records on the table (`SensorGhosts`); SEEN or GONE releases them. `SensorContactTable.tick()` (each frame, game clock) refreshes the plain `elapsed` field, so the worker renderer's structured clone needs no methods. The table's clock lives in a module `WeakMap`, not a field: a function field made the mirror fail to clone.
+- Cost: one Map read per fogged entity per consumer; nothing allocated per frame.
+
 ## Locks
 
 Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to see the target.
@@ -55,7 +70,7 @@ Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to 
 
 ## Future
 
-- The client hides or fades what its side does not see (GONE rows leave the Contacts list, the map and the view).
+- Capitals join the fog at M5. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
 - AI pilots and fire control read the picture instead of raw distance.
 
 ## History
@@ -63,4 +78,5 @@ Slice S3a, CLAUDE.md #19 (owner-approved 2026-12-01): a lock needs your side to 
 - S0: shared ranges (`sensorRanges.ts`).
 - S1a: the server picture, the switch and the welcome flag.
 - S1b: the per-player picture on the snapshot (`sns`) and the SEEN / FADING chips in the Contacts list.
+- S2: client fog: GONE enemies hidden in the view, edge radar and Contacts; FADING ones drawn as ghosts; no hit numbers, sparks, taps, death blasts or beams give an unseen ship away.
 - S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
