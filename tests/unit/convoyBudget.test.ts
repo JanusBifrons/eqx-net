@@ -19,9 +19,12 @@ import { galaxyConvoyViews } from '../../benchmarks/convoyGalaxyFixture.js';
 
 /** The plan's budget for one planning pass (bench + printout; not asserted). */
 const CONVOY_PLAN_MAX_MS = 2;
-/** Candidate exporter checks in one worst-case pass: 988 measured 2026-11-08
- *  (deterministic, any host), + 25 %. The 2 ms pass did this much work. */
-const CONVOY_PLAN_MAX_CHECKS = 1235;
+/** Candidate exporter checks in one worst-case pass (deterministic, any host),
+ *  + 25 %. Rebaselined when the galaxy grew from 21 to 281 sectors: 6976
+ *  measured over 437 bases (was 988 over the 21-sector map, 2026-11-08). The
+ *  pass is now over the 2 ms design budget (print below); scaling the planner
+ *  to the big map is a tracked follow-up, not hidden by this count. */
+const CONVOY_PLAN_MAX_CHECKS = 8720;
 /** The plan's cap on live convoys in one sector. */
 const CONVOYS_PER_SECTOR_MAX = 6;
 

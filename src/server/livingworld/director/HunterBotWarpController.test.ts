@@ -25,6 +25,7 @@ import { HunterBotPool, type BotRecord } from './HunterBotPool.js';
 import type { LivingWorldRoom } from '../LivingWorldRoom.js';
 import type { BotCarry } from '../botTypes.js';
 import { makeSeededRng } from '../population.js';
+import { nonNeighbourOf } from '../../../core/galaxy/galaxyRoutes.testutil.js';
 import { DEFAULT_SHIP_KIND } from '../../../shared-types/shipKinds.js';
 import { setAuditSink, type AuditEvent } from '../../audit/GameplayAuditLog.js';
 
@@ -255,10 +256,10 @@ describe('HunterBotWarpController.arrive — durable sector_change audit (#18)',
   });
 
   it('flags adjacent=false when a drone hops between NON-neighbour sectors (the illegal-warp watchdog)', async () => {
-    // sol-prime and thornfield are NOT neighbours — this is exactly the
-    // "ship jumped Thornfield→Cygnus" class the user reported; if it ever
-    // happens for real, the audit log now records adjacent=false.
-    const changes = await captureHop('sol-prime', 'thornfield');
+    // A sector that is NOT a neighbour of sol-prime (derived from the map) —
+    // exactly the "ship jumped Thornfield→Cygnus" class the user reported; if
+    // it ever happens for real, the audit log now records adjacent=false.
+    const changes = await captureHop('sol-prime', nonNeighbourOf('sol-prime'));
     expect(changes).toHaveLength(1);
     expect(changes[0]).toMatchObject({ event: 'sector_change', adjacent: false });
   });

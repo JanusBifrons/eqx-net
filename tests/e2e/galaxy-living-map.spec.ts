@@ -83,7 +83,7 @@ test('galaxy selector groups LIVE region owners into territories; hover shrinks 
 
   // Hover SOL PRIME (the core). It is at axial (0,0) → pixel (0,0), so its
   // on-canvas screen position is exactly the clusterRoot origin (the new
-  // 21-sector galaxy's geometric centre is NOT sol-prime, so the canvas centre
+  // galaxy's geometric centre is NOT sol-prime, so the canvas centre
   // can land in a gap — compute the real hex position from the transform).
   const t = await page.evaluate(() => window.__eqxGalaxyTransform!());
   const solX = box.x + t.x;

@@ -35,6 +35,7 @@ move every time the showcase is re-recorded (see
 | `frame { group \| ids, padding?, minZoom?, maxZoom? }` | Fit a group (`ships`, `drones`, `structures`, `asteroids`, `scrap`, `all`) or explicit ids. A group counts structures the renderer hid off screen (view culling), so the framing never depends on what is already in view (`camera/groupBounds.ts`). |
 | `path { keys[{t,x,y,zoom}], easing? }` | Keyframed dolly; zoom interpolates geometrically. |
 | `orbit { x, y, radius, periodMs, zoom }` | Slow circular drift for establishing shots. |
+| `followProjectile { shooter, weapon?, zoom, leadMs? }` | Ride the shooter's next naval shell to its impact (see "Projectile follow"). |
 | `release` | Hand the camera back to gameplay follow. |
 
 Each cue carries `atMs` (relative to script start) and `smoothMs` (spring time
@@ -85,6 +86,39 @@ keys).
    detail of a capital; on `clearDirector` the camera eases back inside the
    pilot's cap.
 
+## Projectile follow
+
+`followProjectile` is the trailer's "ride the railgun slug" shot: the camera
+sits on the shooter, rides the next shell it fires, and holds on the impact.
+
+- **What it rides.** Naval shells are events
+  ([shell-events.md](shell-events.md)): `ShellSalvoStore.place` writes each
+  drawn shell into `mirror.projectiles` (`event: true`, game space, velocity in
+  u/s, `ownerId` = the salvo's wire owner: a playerId or `swarm-<eid>`). The
+  shot reads those drawn poses, never the salvo records, so it rides what is on
+  screen (#12). Snapshot bullets and ghosts are never latched. `'local'`
+  resolves to `mirror.localPlayerId` (a parked hull's shells still carry the
+  playerId).
+- **Which shell.** The renderer has no display tick, so "the next shell" means
+  one not in flight when the cue started: on the cue's first frame
+  `ProjectileLatch.arm` (`render/camera/projectileLatch.ts`) remembers the
+  matching shells already flying (up to `LATCH_SEEN_CAP`, a fixed array, no
+  allocation); each frame `latch` returns the first matching id it has not
+  seen. `weapon` narrows it to one gun. The shot latches once per cue and
+  never re-latches; a later `followProjectile` cue re-arms.
+- **Riding.** Target = the shell's pixi pose + its exact velocity ×
+  (`leadMs` + `FOLLOW_PROJECTILE_SMOOTH_MS`), on that short spring (80 ms):
+  a rail slug crosses a screen in a fraction of a second, so the cue's 450 ms
+  spring and the `track` shot's 250 ms velocity EMA would leave it behind. A
+  pass-through hit keeps the shell flying, so the camera stays on it.
+- **Impact.** The store deletes a shell in the pass that draws its hit, so the
+  shot holds the last drawn pose (where it struck) on a 250 ms spring
+  (`FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS`) until the next cue.
+- **Waiting.** Until the shell appears the shot tracks the shooter like `track`.
+- **Limits.** The lead uses game velocity, so at a sector speed other than 1×
+  the spring trails a little more or less. A spectating client sees shells only
+  if the shell hub routes them to it (checked by the trailer stream's A2 slice).
+
 ## Interest-window caveat
 
 The client only receives full-fidelity entities inside the piloted ship's 3×3
@@ -95,11 +129,13 @@ stay within that window.
 ## Tests
 
 - `CameraDirector.test.ts`: each shot type, cue ordering, lead, hold-on-missing, release.
+- `CameraDirector.followProjectile.test.ts`: waits on the shooter, latches only a new shell of the shooter/gun (no ghosts, no snapshot bullets), rides with the velocity lead, through a pierce, holds the impact, never re-latches, re-arms per cue.
+- `projectileLatch.test.ts`: Y-flip and u/s → u/ms, seen list, cap.
 - `groupBounds.test.ts`: `frame` group membership, incl. off-screen (culled) structures.
 - `Camera.director.test.ts`: precedence over follow/glide/pan, spring convergence without overshoot, cut, zoom clamp, hand-back.
 - `CameraDirector.heapDelta.test.ts` (`pnpm test:gc`): zero per-frame allocation.
 - `protocol.test.ts`: `SET_CAMERA_SCRIPT` structured-clone round-trip.
-- `tests/e2e/cinematic-camera.spec.ts`: HUD hide/show, hold lands on the game-space point, track converges on the rendered ship, release restores follow.
+- `tests/e2e/cinematic-camera.spec.ts`: HUD hide/show, hold lands on the game-space point, track converges on the rendered ship, release restores follow, followProjectile rides an injected shell.
 
 ## Client rules in detail
 

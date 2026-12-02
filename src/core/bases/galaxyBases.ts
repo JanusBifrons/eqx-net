@@ -54,7 +54,12 @@ const ROLE_SPECIALTY: Readonly<Record<BaseRole, MinorSpecialty>> = {
  */
 export function chooseBaseOwner(sectorKey: string, role: BaseRole, rnd: () => number, taken: readonly FactionId[]): FactionId {
   const controller = sectorController(sectorKey);
-  if (controller !== null) return role === 'trade' || role === 'transit' ? 'traders' : controller;
+  if (controller !== null) {
+    // The Traders run a held sector's trade and transit hubs, except at its
+    // heart: every base there is the power's (see `heartOwner`).
+    const heart = regionHeart(getSector(sectorKey)!.region) === sectorKey;
+    return !heart && (role === 'trade' || role === 'transit') ? 'traders' : controller;
+  }
   const region = getSector(sectorKey)?.region ?? null;
   const weights: Array<[FactionId, number]> = [];
   if (region !== null) {
@@ -264,10 +269,10 @@ function sectorBasePlan(sectorKey: string): GalaxyBasePlan[] {
 
 /** Per-sector cap on the extra bases beside base 0, for a sector whose
  *  bases don't all fit a base gap apart (`galaxyBases.test.ts`, the room's
- *  site rule). cygnus-arm: its two outposts and the transit hub stopped
- *  fitting when the freight dock grew to the medium size (structure-restyle
- *  2c++), so it drops its trade outpost b1 (no transit links). */
-const EXTRA_BASES_MAX: Readonly<Record<string, number>> = { 'cygnus-arm': 0 };
+ *  site rule). Empty on the cluster map: the old cygnus-arm cap (two
+ *  outposts beside its transit hub) went with the hand-made galaxy, whose
+ *  cygnus-arm held the hub; the new one has none and its bases fit. */
+const EXTRA_BASES_MAX: Readonly<Record<string, number>> = {};
 
 /** Most bases a sector holds: one per pocket a base grows in (deck only 8).
  *  A deck base fills its pocket (`HOME_POCKET_HALF_EXTENT`), so the home
