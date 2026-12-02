@@ -176,8 +176,8 @@ export interface SnapshotBroadcasterDeps extends OwnEconomyDeps, OwnHoldDeps { /
   lockedByOf?: (playerId: string) => Array<{ t: string; s: 1 | 2; p: number }> | undefined;
   /** Every NPC locking the pilot (`lockedByOf` carries only the top rows). */
   lockedByTotalOf?: (playerId: string) => number;
-  /** How many of those hold a completed lock (`lockedByL`). */
-  lockedByLockedOf?: (playerId: string) => number;
+  /** How many of those hold a completed lock (`lockedByL`). Sensors S4: `lockedByB`, unseen lockers' bearings (sensorLockedBy.ts). */
+  lockedByLockedOf?: (playerId: string) => number; lockedByBearingsOf?: (playerId: string) => number[] | undefined;
   /** Phase 4 warp travel — the player's ship dropped out of a warp in the last
    *  moment (others draw the arrival). Also asked with a parked hull's
    *  shipInstanceId (RTS fleet warp: the hull was just handed in). Absent ⇒ never. */
@@ -324,7 +324,7 @@ type MutableStateEntry = ShipChargeFields & {
   groups?: Array<{ id: string; m: 0 | 1; l: Array<{ t: string; s: number; p: number; r?: 1; c?: 1; f?: number }> }>;
   lockedBy?: Array<{ t: string; s: 1 | 2; p: number }>;
   lockedByN?: number;
-  lockedByL?: number;
+  lockedByL?: number; lockedByB?: number[];
   fitted?: string[];
   wallet?: number; freeLaunches?: number;
   poseEpoch?: number;
@@ -989,6 +989,7 @@ export class SnapshotBroadcaster {
         if (capped) for (let i = 0; i < lockedBy.length; i++) if (lockedBy[i]!.s === 2) lockedRows++;
         const lockedByL = capped ? (this.deps.lockedByLockedOf?.(ship.playerId) ?? 0) : 0;
         setOrDrop(entry, 'lockedByL', lockedByL > lockedRows ? lockedByL : undefined);
+        setOrDrop(entry, 'lockedByB', ownActive ? this.deps.lockedByBearingsOf?.(ship.playerId) : undefined); // sensors S4: direction only
         // Economy v2 W1 / join flow (#16) — own wallet and free launches (numbers, no alloc).
         setOwnEconomy(entry, this.deps, ship.playerId, ownActive);
         // v4 T2 (#16) — teleport epoch: the owner re-seeds prediction on a change.

@@ -196,11 +196,11 @@ export class NpcLockSubsystem {
 
   /** Sensors S3b: visit every COMPLETED NPC lock (a sensor for the NPC's
    *  side, `SensorSubsystem.lockedOn`). Once per sensor beat; no allocation
-   *  beyond the map iterators. */
-  forEachLocked(v: { lockedOn(lockerId: string, targetId: string): void }): void {
+   *  beyond the map iterators. S4: `lockerKey` is its wire key (`s:<entityId>`). */
+  forEachLocked(v: { lockedOn(lockerId: string, targetId: string, lockerKey: string): void }): void {
     for (const [pilotId, st] of this.pilots) {
       if (st.lockedN === 0) continue;
-      for (const e of st.entries.values()) if (e.locked) v.lockedOn(e.npcId, pilotId);
+      for (const e of st.entries.values()) if (e.locked) v.lockedOn(e.npcId, pilotId, e.wire.t);
     }
   }
 
