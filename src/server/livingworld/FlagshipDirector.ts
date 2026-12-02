@@ -43,7 +43,6 @@ import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import { getShipKind, isShipKindId } from '../../shared-types/shipKinds.js';
-import { CAPITAL_STYLE_VARIANTS } from '../../shared-types/shipKinds/capitals/index.js';
 import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { FLAGSHIP_BOT_ID_PREFIX } from './directorBotIds.js';
@@ -52,6 +51,10 @@ import type { Rng } from './population.js';
 import { gameNow } from '../time/gameTime.js';
 import { clearReach, clearSpot, fleetClearance, pocketStation } from './flagshipStation.js';
 import { roomKeysOf } from '../rooms/SectorRoomList.js';
+import { CLASS_PREFIX, HULL_NAMES, classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
+import { fleetPrice, type FleetPurse } from './fleetFunds.js';
+
+export { classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
 
 /** A destroyed fleet's replacement arrives this long after, at its power's
  *  heart (or the nearest sector the power still holds). */
@@ -84,16 +87,6 @@ const MOVE_SETTLE_MS = 20_000;
  *  will face its jump within this (s). */
 const ESCORT_SPOOL_LEAD_S = 4.5;
 
-const HULL_NAMES = ['Resolute', 'Indomitable', 'Vanguard', 'Sovereign', 'Tempest', 'Warspite', 'Valiant', 'Dauntless', 'Implacable', 'Majestic', 'Thunderer', 'Formidable'];
-
-/** The capital class a power fields (pure; tests): the Sol Dominion, the
- *  biggest power, a battleship; each frontier power a battlecruiser. Fixed per
- *  power so a power's flagship is recognisable; its hull style still varies
- *  per ship (`styledKind`). */
-export function powerCapitalKind(factionId: string): ShipKindId {
-  return factionId === 'core' ? 'battleship' : 'battlecruiser';
-}
-
 /** Default holder lookup: the live control meter, else the static seed. */
 function defaultHolderOf(sectorKey: string): string | null {
   const live = liveSectorHolder(sectorKey);
@@ -102,32 +95,6 @@ function defaultHolderOf(sectorKey: string): string | null {
 
 /** Region ids (a power's heart is its region's). */
 const REGION_IDS: ReadonlySet<string> = new Set(GALAXY_FACTIONS.map((f) => f.id));
-
-/**
- * W2b — a capital's hull style (A, B or C), seeded from the ship's own id so
- * a fleet's ships differ and the same ship keeps its style. Non-capital kinds
- * pass through. Pure (tests). A class's fitted variants (plan section 9: the
- * rail battleship) share the same even pick, so a battleship is rail-fitted
- * one time in four.
- */
-export function styledKind(kind: ShipKindId, shipId: string): ShipKindId {
-  const styles = CAPITAL_STYLE_VARIANTS[kind];
-  if (!styles) return kind;
-  let h = 2166136261;
-  for (let i = 0; i < shipId.length; i++) { h ^= shipId.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return styles[(h >>> 0) % styles.length] as ShipKindId;
-}
-
-/** The class of a capital kind: a style or fit variant's base (`battleship-c`,
- *  `battleship-rail` → `battleship`; `heavy-cruiser-beam` → `heavy-cruiser`,
- *  `battlecruiser-lance` → `battlecruiser`). Pure (tests). */
-export function classOf(kind: ShipKindId): string {
-  return kind.replace(/(?:-[bc])?(?:-rail|-lance)?(?:-beam)?$/, '');
-}
-
-const CLASS_PREFIX: Partial<Record<string, string>> = {
-  battleship: 'Battleship', battlecruiser: 'Battlecruiser', 'heavy-cruiser': 'Cruiser', 'light-cruiser': 'Cruiser', destroyer: 'Destroyer',
-};
 
 export interface FleetSummary {
   factionId: string;
@@ -187,6 +154,9 @@ export interface FlagshipDirectorOptions {
   /** Write the state (throttled by the caller's cadence: every `persistMs`). */
   save?: (payload: FlagshipStatePayload) => void;
   persistMs?: number;
+  /** Factions F2e: a lost fleet's replacement is paid from its power's
+   *  treasury (none ⇒ free, as in tests and a server with no economy). */
+  purse?: FleetPurse;
 }
 
 interface Fleet {
@@ -220,6 +190,10 @@ interface Fleet {
   /** Where the flagship holds its pocket, clear of structures by the whole
    *  fleet's footprint (`flagshipStation.ts`): its guard post and wander centre. */
   station: { x: number; y: number } | null;
+  /** Lost in play: its replacement must be paid for (F2e). */
+  lost?: boolean;
+  /** Logged `fleet_waiting_funds` for the current wait. */
+  waitingFunds?: boolean;
 }
 
 export class FlagshipDirector {
@@ -341,14 +315,20 @@ export class FlagshipDirector {
       ?? this.pick(sites.filter((s) => s.kind === 'gate'))
       ?? sites[0];
     if (!site) return;
+    const price = !resume && f.lost === true && this.opts.purse ? fleetPrice(powerCapitalKind(f.factionId), FLEET_ESCORT_KINDS) : 0;
+    if (price > 0 && !this.opts.purse!.spend(f.factionId, price)) {
+      if (f.waitingFunds !== true) serverLogEvent('fleet_waiting_funds', { factionId: f.factionId, price });
+      f.waitingFunds = true;
+      return;
+    }
     const escorts = resume?.escorts ?? [...FLEET_ESCORT_KINDS];
     this.assignIds(f, escorts);
     // Each capital in the fleet takes its own hull style (W2b).
     const kind = resume?.kind ?? styledKind(powerCapitalKind(f.factionId), f.leadId);
     if (!resume) for (const e of f.escorts) e.kind = styledKind(e.kind, e.id);
     const name = resume?.name ?? `${CLASS_PREFIX[classOf(kind)] ?? 'Capital'} ${this.pick(HULL_NAMES) ?? 'Resolute'}`;
-    if (!this.spawnFleetAt(f, sectorKey, site, kind, name)) return;
-    Object.assign(f, { alive: true, sectorKey, pocketId: site.id, kind, name, moves: resume?.moves ?? 0, leavingFor: null });
+    if (!this.spawnFleetAt(f, sectorKey, site, kind, name)) { if (price > 0) this.opts.purse!.refund(f.factionId, price); return; }
+    Object.assign(f, { alive: true, sectorKey, pocketId: site.id, kind, name, moves: resume?.moves ?? 0, leavingFor: null, lost: false, waitingFunds: false });
     f.nextMoveAtMs = nowMs + this.dwellMs;
     f.settleUntilMs = nowMs + MOVE_SETTLE_MS;
     f.nextWanderAtMs = nowMs;
@@ -579,6 +559,7 @@ export class FlagshipDirector {
         for (const e of f.escorts) room?.despawnLivingWorldBot(e.id);
         f.escorts = [];
         f.alive = false;
+        f.lost = true;
         f.respawnAtMs = this.now() + this.respawnMs;
         serverLogEvent(fled ? 'flagship_fled' : 'flagship_destroyed', { name: f.name, sectorKey: f.sectorKey });
         if (!fled) this.announce({ type: 'world_notice', kind: 'elite_killed', message: `The ${f.name} has been destroyed!` });

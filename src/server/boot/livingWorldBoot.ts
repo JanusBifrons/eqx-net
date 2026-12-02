@@ -26,7 +26,7 @@ import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import { ColdStationTaxes } from '../economy/coldStationTaxes.js';
-import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
+import { FLEET_TREASURY, STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
@@ -201,6 +201,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       }
       world.flagshipDirector = new FlagshipDirector(specialRooms, {
         restore,
+        purse: FLEET_TREASURY,
         save: (payload) => persistence.enqueueCritical({
           type: 'ALLEGIANCE_DIRECTOR_STATE_PUT', allegiance: 'flagships', payloadJson: JSON.stringify(payload), ts: Date.now(),
         }),
