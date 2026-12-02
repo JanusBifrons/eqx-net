@@ -8,6 +8,13 @@
 import { unseenLockFails, type LockEntry } from '../../core/combat/lockState.js';
 import { ORDNANCE_TARGET_CLASS } from '../../core/combat/mountTargeting.js';
 
+/** The ticker's sight dep (`WeaponMountTickerDeps` extends it). */
+export interface TurretSightDeps {
+  /** Sensors S3b (#19): the shooter's side sees contact `targetId` (`SensorSubsystem.trackableOn`):
+   *  no GONE pick, hold or lock build. Absent ⇒ always. */
+  trackable?: (shooterId: string, targetId: string) => boolean;
+}
+
 /** May `shooterId`'s turrets pick, keep or build a lock on `targetId` (class
  *  `cls`)? A missile is no contact (never on a picture): always. Absent
  *  `trackable` (switch off): always. */

@@ -3549,3 +3549,13 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** a player's 8 AI-flown missile frigates lost every missile ~3 km out to their OWN point defence, with no enemy missiles in the air.
 - **Cause:** a player missile's launch rule was `id !== ownerId`; a fleet hull fires under its shipInstanceId, so its wingmates (and the owner's piloted hull, a playerId) read the missile as hostile, and point defence asks that rule (`CapitalTargetList.hostileTo`).
 - **Rule:** a player's side is every hull they own: compare owning players (`fleet.ownerOfAttached(id) ?? id`, as `lockOwner` does), never one id.
+
+## 2026-12-01 — Torpedoes did no damage to capitals
+- **Symptom:** in the torpedo-run room, torpedoes struck the battleship's hull and its hull bar never moved.
+- **Cause:** the struck target took splash falloff by its CENTRE distance; a big hull is hit hundreds of units from its centre, outside `splashRadius`, so it was skipped (0 damage).
+- **Rule:** a direct hit is measured where it lands. Distance falloff applies to bystanders only; the struck entity takes full damage (`MissileSimulation.detonate` / `applySplash`).
+
+## 2026-12-01 — A function on the render mirror froze desktop on the warp screen
+- **Symptom:** e2e on desktop never left the warp screen; the sensors S1b PR timed out in `waitForInPlay` and lock-to-fire specs.
+- **Cause:** `SensorContactTable` kept its clock as a constructor-parameter field; the whole `RenderMirror` is structured-cloned to the desktop worker renderer each frame, and a function field throws `DataCloneError`.
+- **Rule:** anything hung on the mirror holds plain data only; keep callbacks off the instance (module `WeakMap`), and give the class a `structuredClone` test.

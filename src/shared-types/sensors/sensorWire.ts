@@ -17,6 +17,7 @@
  * one is repaired by the next beat. Absent = no change.
  */
 import { FADE_SECONDS, SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN, type SensorState } from './spotting.js';
+import { SensorGhosts } from './sensorGhosts.js';
 
 /** FADING age steps per game second on the wire (0.25 s). */
 export const SENSOR_AGE_STEPS = 4;
@@ -42,6 +43,11 @@ export function codeState(code: number | undefined): SensorState {
   return code !== undefined && code >= 1 && code <= SENSOR_MAX_FADE_CODE ? SENSOR_FADING : SENSOR_GONE;
 }
 
+/** A received code that means FADING (S2 ghost bookkeeping). */
+export function isFadingCode(code: number): boolean {
+  return code >= 1 && code <= SENSOR_MAX_FADE_CODE;
+}
+
 /** The FADING age (game seconds) a code carries; 0 for SEEN. */
 export function codeAgeSec(code: number): number {
   return code >= 1 ? (code - 1) / SENSOR_AGE_STEPS : 0;
@@ -53,6 +59,9 @@ export function codeAgeSec(code: number): number {
  * reads are O(1). `now` is the client's GAME clock (#20), so a FADING age
  * counts up at the sector's speed between beats.
  */
+/** Each table's game clock, kept off the instance (structured clone). */
+const CLOCKS = new WeakMap<SensorContactTable, () => number>();
+
 export class SensorContactTable {
   /** Swarm entityId → code. */
   readonly swarm = new Map<number, number>();
@@ -60,8 +69,26 @@ export class SensorContactTable {
   readonly ships = new Map<string, number>();
   /** Game ms the current list arrived; NaN before the first. */
   receivedAt = NaN;
+  /** S2: `elapsedSec()` as of this frame (`tick`), a plain field so the
+   *  worker renderer's structured clone of the mirror can read it. */
+  elapsed = 0;
+  /** S2: where each FADING contact was last seen (`freezeSensorGhosts`). */
+  readonly ghosts = new SensorGhosts();
 
-  constructor(private readonly now: () => number) {}
+  constructor(now: () => number) {
+    // Not an own field: the table rides the render mirror to the desktop
+    // worker renderer by structured clone, which cannot copy a function.
+    CLOCKS.set(this, now);
+  }
+
+  private now(): number {
+    return CLOCKS.get(this)!();
+  }
+
+  /** Once a frame: refresh `elapsed`. */
+  tick(): void {
+    this.elapsed = this.elapsedSec();
+  }
 
   /** Take a received list (absent = no change). */
   apply(wire: SensorWire | undefined): void {
@@ -82,6 +109,8 @@ export class SensorContactTable {
     this.swarm.clear();
     this.ships.clear();
     this.receivedAt = NaN;
+    this.elapsed = 0;
+    this.ghosts.clear();
   }
 
   /** Game seconds since the current list arrived (0 before any). */

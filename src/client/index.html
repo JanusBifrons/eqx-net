@@ -117,6 +117,8 @@
         if (q.has('bargeLook')) window.__EQX_BARGE_LOOK__ = q.get('bargeLook');
         if (q.has('sectorScale')) window.__EQX_SECTOR_SCALE__ = q.get('sectorScale');
         if (q.has('solar')) window.__EQX_SOLAR_SECTORS__ = q.get('solar');
+        // Bigger sectors: must match the server's EQX_SOLAR_SCALE.
+        if (q.has('solarScale')) window.__EQX_SOLAR_SCALE__ = q.get('solarScale');
         // Naval ranges: real by default; ?navalRange=legacy opts out.
         if (q.has('navalRange')) window.__EQX_NAVAL_RANGE__ = q.get('navalRange');
       })();

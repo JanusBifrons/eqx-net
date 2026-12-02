@@ -135,4 +135,15 @@ export interface SnapshotShipEntry {
    *  the HUD shield ring shows DOWN and a tap raises them. Own-only, emit-when-
    *  true (#16; the server's `ShipState.shieldsLowered`). */
   shieldsLowered?: true;
+  /** Charge-up (a pilot's or AI-flown hull's railgun): bit i set while
+   *  instance mount i (the `mountAngles` index) charges a charge weapon or
+   *  holds a full charge. Same meaning, store and telegraph as
+   *  `drones[].chargingMask`; emit-when-non-zero, absent = not charging. */
+  chargingMask?: number;
+  /** The server tick the earliest charging mount began (with `chargingMask`),
+   *  so a late joiner sees the charge at its true progress (#16). */
+  chargeStartTick?: number;
+  /** Per-mount starts after `chargeStartTick`, one per set bit, lowest first;
+   *  absent when every charging mount began on `chargeStartTick`. */
+  chargeOffsets?: number[];
 }
