@@ -16,11 +16,27 @@ import { getShipKind } from '../../shared-types/shipKinds.js';
 import type { WorldEventKind } from '../../shared-types/worldEvents.js';
 import type { EliteSummary } from './EliteDirector.js';
 import type { OpenBounty } from '../economy/BountyBoard.js';
+import { GOOD_DEFS, type GoodId } from '../../shared-types/goods.js';
+
+/** Contracts C5 — an open supply contract as the board shows it. */
+export interface OpenSupply {
+  id: string;
+  good: GoodId;
+  qty: number;
+  price: number;
+  sectorKey: string;
+  /** The poster's display name, or null (shown as "a pilot"). */
+  posterName: string | null;
+  /** Wall-clock ms it lapses. */
+  endsAtMs: number;
+}
 
 export interface ContractSources {
   elites(): readonly EliteSummary[];
   /** P4c-2 — open player bounties (grouped per target). Optional. */
   bounties?(): readonly OpenBounty[];
+  /** Contracts C5 — open supply contracts (sealed sectors left out). Optional. */
+  supply?(): readonly OpenSupply[];
   activeEvent(): { kind: WorldEventKind; title: string; endsAtMs: number; sectorKey: string } | null;
 }
 
@@ -66,6 +82,17 @@ export function buildContracts(src: ContractSources | null): ContractsResponse {
       sectorKey: b.lastSector ?? '',
       rewardCredits: b.credits,
       endsAtMs: null,
+    });
+  }
+  for (const s of src.supply?.() ?? []) {
+    contracts.push({
+      id: `supply:${s.id}`,
+      kind: 'supply',
+      title: `Wanted: ${s.qty} ${GOOD_DEFS[s.good].displayName}`,
+      detail: `${s.price}¢ each at ${s.posterName ?? 'a pilot'}'s Freight Dock`.slice(0, 120),
+      sectorKey: s.sectorKey,
+      rewardCredits: s.qty * s.price,
+      endsAtMs: s.endsAtMs,
     });
   }
   return { contracts };
