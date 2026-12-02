@@ -12,6 +12,7 @@ import type { Shot, ShotContext } from '../types.js';
 import { sendRoom } from './_helpers.js';
 import { artSettled } from './capitals.js';
 import { localPose } from './_pilot.js';
+import { getShipKind } from '../../src/shared-types/shipKinds.js';
 
 interface MirrorView {
   swarm: Map<number, { kind: number; shipKind?: string; chargingMask?: number }>;
@@ -501,19 +502,22 @@ export const railChannel: Shot = {
 /** Zoom of the camera riding the slug (× viewport width / 1920): close enough
  *  that the cruiser's hull fills the frame as the slug goes through it. */
 const RAIL_FOLLOW_ZOOM = 0.3;
+/** Before the slug: the whole rail battleship, bow to stern, with its firing
+ *  turret in frame (the hull spans ±radius across ~70 % of the width). */
+const RAIL_WAIT_ZOOM = 0.7 * 960 / getShipKind('battleship-rail').radius;
 
 /**
  * Trailer beat (plan trailer-tracer A3): the same fight as `rail-channel`,
  * filmed from the slug. The camera sits on the rail battleship while its main
  * turrets charge, latches its next railgun slug (`followProjectile`), rides
  * it through the pilot's heavy cruiser and the light cruiser behind,
- * then pulls back over both cut ships.
+ * then pulls back over the wreck and the light cruiser.
  */
 export const railFollow: Shot = {
   ...railChannel,
   id: 'rail-follow',
   title: 'Railgun slug, ridden',
-  caption: 'The camera rides a railgun slug out of the barrel and through two cruisers, cutting both.',
+  caption: 'The camera rides a railgun slug out of the barrel and through a heavy cruiser, which breaks apart, and on into the light cruiser behind it.',
   docs: ['cinematic-camera', 'capital-destruction'],
   durationMs: 40_000,
   async startWhen(ctx) {
@@ -532,7 +536,7 @@ export const railFollow: Shot = {
     });
     parked.delete(ctx.testId);
     if (shooter === null) { ctx.log('  [rail-follow] no rail battleship in the mirror'); return; }
-    await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: `swarm-${shooter}`, weapon: 'railgun', zoom: RAIL_FOLLOW_ZOOM * k } }]);
+    await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: `swarm-${shooter}`, weapon: 'railgun', zoom: RAIL_FOLLOW_ZOOM * k, waitZoom: Math.min(RAIL_WAIT_ZOOM, RAIL_FOLLOW_ZOOM) * k, latchEaseMs: 900, leadMs: 120 } }]);
     let closed = false;
     const at = await watchWrecks(ctx, t0, 35_000,
       (kinds) => kinds.some((s) => s.startsWith('heavy-cruiser:')),
@@ -542,20 +546,28 @@ export const railFollow: Shot = {
         // The slug reaches the light cruiser ~0.3 s after the cut and flies on
         // past it: start the pull-back as it hits, eased, over both cut ships,
         // framed above the caption and the energy ring (bottom of the frame).
-        await ctx.sleep(400);
+        await ctx.sleep(1200);
         const b = await wreckBounds(ctx);
         if (!b) return;
+        // Piece centres sit inside the hull: pad by the heavy cruiser's radius
+        // so bow and stern stay in, and box the light cruiser's whole hull.
+        const hr = getShipKind('heavy-cruiser').radius;
+        b.x0 -= hr; b.x1 += hr; b.y0 -= hr; b.y1 += hr;
         const lc = (await npcPoses(ctx))['light-cruiser'];
-        if (lc) { b.x0 = Math.min(b.x0, lc.x); b.x1 = Math.max(b.x1, lc.x); b.y0 = Math.min(b.y0, lc.y); b.y1 = Math.max(b.y1, lc.y); }
-        // Piece and hull centres; the hulls run ~2000 past them along their
-        // length, so fit generous margins into the top ~62 % of the frame.
-        const w = b.x1 - b.x0 + 2400, h = b.y1 - b.y0 + 4200;
+        if (lc) {
+          const lr = getShipKind('light-cruiser').radius;
+          b.x0 = Math.min(b.x0, lc.x - lr); b.x1 = Math.max(b.x1, lc.x + lr);
+          b.y0 = Math.min(b.y0, lc.y - lr); b.y1 = Math.max(b.y1, lc.y + lr);
+        }
+        // Fit the box, with a margin, into the top ~62 % of the frame (above
+        // the caption and the energy ring).
+        const w = (b.x1 - b.x0) * 1.15, h = (b.y1 - b.y0) * 1.15;
         const zoom = Math.min(1920 / w, (0.62 * 1080) / h);
         ctx.log(`  [rail-follow] frame ${w.toFixed(0)} × ${h.toFixed(0)}, zoom ${zoom.toFixed(3)}`);
-        await ctx.cinema.play([hold((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + 0.15 * 1080 / zoom, zoom * k, 1500)]);
+        await ctx.cinema.play([hold((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + 0.15 * 1080 / zoom, zoom * k, 2000)]);
       });
     ctx.log(`  [rail-follow] ${at < 0 ? 'the cruiser did not die inside the cap' : `cruiser down at ${(at / 1000).toFixed(1)}s`}`);
-    if (at >= 0) await ctx.sleep(4500);
+    if (at >= 0) await ctx.sleep(6000);
   },
 };
 
