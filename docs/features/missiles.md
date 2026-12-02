@@ -87,6 +87,12 @@ artillery profile rewards engaging at the edge of beam range.
 ## Counterplay
 
 If you're on the receiving end:
+- **Watch the missile row.** While missiles are locked on you, the lock
+  band shows "MISSILES INBOUND · count · IMPACT m:ss · FROM <compass>".
+  Its **FOCUS** button swings the camera to the nearest one (led to where
+  it will be), holds 1.5 s, and swings back to your ship. It is a look on
+  the one camera glide (`glideCameraTo` with `holdMs`, `render/worker/cameraLook.ts`),
+  so the cinematic director still beats it and follow takes over after.
 - **Move.** A sustained perpendicular dodge can outrun the missile's
   yaw clamp.
 - **Get close.** Once a Missile Frigate is inside ~100 units, the

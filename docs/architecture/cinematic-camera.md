@@ -133,6 +133,7 @@ stay within that window.
 - `projectileLatch.test.ts`: Y-flip and u/s → u/ms, seen list, cap.
 - `groupBounds.test.ts`: `frame` group membership, incl. off-screen (culled) structures.
 - `Camera.director.test.ts`: precedence over follow/glide/pan, spring convergence without overshoot, cut, zoom clamp, hand-back.
+- `cameraLook.test.ts`: the look glide (`glideTo` with `holdMs`, missile FOCUS) leaves the followed ship, holds, and returns to the moving ship without a jump.
 - `CameraDirector.heapDelta.test.ts` (`pnpm test:gc`): zero per-frame allocation.
 - `protocol.test.ts`: `SET_CAMERA_SCRIPT` structured-clone round-trip.
 - `tests/e2e/cinematic-camera.spec.ts`: HUD hide/show, hold lands on the game-space point, track converges on the rendered ship, release restores follow, followProjectile rides an injected shell.
