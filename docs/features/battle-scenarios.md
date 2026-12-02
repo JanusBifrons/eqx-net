@@ -56,7 +56,7 @@ Every frigate starts outside the battleship's longest gun (the naval_xl,
 ~38.7 km from its hull edge; the gap is derived from `shipLockRange`, the
 hull radius and the frigates' spread): ~50 km in the first start, so you must
 close ~8 km before your guns answer, and ~46 km in the swarm start. Point
-defence needs 3 hits per cruise missile (the catalogue's `interceptHp`; no
+defence needs 2 hits per cruise missile (the catalogue's `interceptHp`; no
 room overrides it). There are no robots in either start.
 Lock: `battleRooms.test.ts` (kinds, counts, cruise racks, start past the guns,
 sector bounds).

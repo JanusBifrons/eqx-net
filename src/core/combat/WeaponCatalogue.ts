@@ -311,15 +311,14 @@ const AA_BOLT_DEF: ProjectileWeaponDef = {
 
 /**
  * Point-defence cannon (plan ordnance 1b): fast, light rounds that shoot down
- * missiles in flight and nothing else (`ordnanceOnly`). Short reach next to
- * the 3 km AA: 2400 × 74 / 60 × 0.85 ≈ 2,516 u (`weaponAutoFireRange`). Long
- * streams (PDC redo, owner 2026-12-01): 30 rounds/s (2 ticks apart) for 0.75 s
- * of every second (23 rounds), rounds 80 u apart, so a swinging tub draws a
- * dense bending stream. A little more dispersion (±0.03 rad): real rounds that
- * lead the missile and can miss, so point defence thins a salvo and never
- * wipes it out. Energy: 23 rounds/s per mount × 6 battleship tubs = 138/s
- * against the capital pool's 120/s regen, so a full 600 pool feeds all six
- * nonstop for ~33 s, then regen still pays ~87 % of the rounds. One hit downs a
+ * missiles in flight and nothing else (`ordnanceOnly`). Long reach so missiles
+ * die well out (owner, take 4): 1700 × 169 / 60 × 0.85 ≈ 4,070 u (`weaponAutoFireRange`);
+ * slower rounds hang in the air longer, so a swinging tub's stream visibly bends. Long
+ * streams (PDC redo, owner 2026-12-01): 60 rounds/s (every tick) for 0.9 s
+ * of every second (54 rounds), rounds 28 u apart, so a swinging tub draws a
+ * dense bending stream (owner take 15: "don't fire frequently enough"). A spray (±0.015 rad, ±60 u at 4 km) that covers the turret's tracking lag: owner
+ * take 10, "PDCs are effective, they should only let a few through". Energy: a quarter point a round, 54 rounds/s × 8 battleship tubs = 108/s
+ * under the capital pool's 120/s regen, so the streams never run dry. One hit downs a
  * heat-seeker (`interceptHp` 1). Absolute like the AA (never `profiled`).
  */
 const PDC_DEF: ProjectileWeaponDef = {
@@ -327,14 +326,14 @@ const PDC_DEF: ProjectileWeaponDef = {
   displayName: 'Point Defence Cannon',
   mode: 'projectile',
   damage: 1,
-  cooldownTicks: 2,
-  speed: 2400,
+  cooldownTicks: 1,
+  speed: 1700,
   radius: 2,
-  maxTicks: 74,
-  energyCost: 1,
+  maxTicks: 169,
+  energyCost: 0.25,
   ordnanceOnly: true,
-  burst: { onTicks: 45, periodTicks: 60 },
-  spread: 0.03,
+  burst: { onTicks: 54, periodTicks: 60 },
+  spread: 0.015,
 };
 
 /** P2d (plan soft-leaping-truffle v3) — kinetic shells from the Autocannon

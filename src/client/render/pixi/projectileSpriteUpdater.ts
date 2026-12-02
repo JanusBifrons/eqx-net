@@ -15,7 +15,7 @@
  */
 
 import type { Container, Graphics } from 'pixi.js';
-import { fxProjectileStyle, fxShellWidth, isBoltWeapon, fxStreakLen, fxStreakWidth, PDC_MIN_GLOW_PX, type FxProjectiles } from '../art/fx/FxWeapons.js';
+import { fxProjectileStyle, fxShellWidth, isBoltWeapon, fxStreakLen, fxStreakWidth, PDC_MIN_GLOW_PX, PDC_MIN_LEN_PX, type FxProjectiles } from '../art/fx/FxWeapons.js';
 import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
 import { getWeapon, isWeaponId, type WeaponId } from '@core/combat/WeaponCatalogue';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -25,7 +25,7 @@ import {
   buildProjectileGfx,
   buildPulseOrbGfx,
 } from './spriteBuilders.js';
-import { minScreenSizeMul, minStreakSizeMul, PROJECTILE_MIN_SCREEN_PX, shellMinScreenPx } from '../incoming/incomingFire.js';
+import { minScreenSizeMul, minStreakSizeMul, shellMinScreenPx } from '../incoming/incomingFire.js';
 
 /** The classic dot's diameter (`buildProjectileGfx`): what the min-size
  *  floor measures (FxProjectiles shells: `fxShellWidth`). */
@@ -93,10 +93,11 @@ export function updateProjectileSprites(
       if (naval) size *= minScreenSizeMul(fxShellWidth(style) * size, camScale, shellMinScreenPx(proj.weaponId));
       else if (style === 'bolt' || style === 'tracer') size = minStreakSizeMul(fxStreakLen(style), fxStreakWidth(style), camScale);
       // PDC: length and glow width floor apart, so the glow reads at play
-      // zoom without stretching a dash over the next round.
+      // zoom; the length floor is three glow widths so a dash never reads
+      // wider than long (owner take 10).
       let wsize = size;
       if (style === 'pdc') {
-        size = minScreenSizeMul(fxStreakLen(style), camScale, PROJECTILE_MIN_SCREEN_PX);
+        size = minScreenSizeMul(fxStreakLen(style), camScale, PDC_MIN_LEN_PX);
         wsize = minScreenSizeMul(fxStreakWidth(style), camScale, PDC_MIN_GLOW_PX);
       }
       fx!.draw(projId, style, proj.x, proj.y, proj.vx, proj.vy, proj.alpha ?? 1, size, proj.flown, wsize);

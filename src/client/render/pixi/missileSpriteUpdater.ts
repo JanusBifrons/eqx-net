@@ -51,6 +51,10 @@ export const MISSILE_INTERCEPT_BURST = { r: 22, spanR: 4.4, minScreenPx: 40 } as
  *  white-yellow star spark, `FxExplosions.spawnPdcSpark` (white dot, 4 short
  *  rays, ~0.15 s), ~3.2 r across, at least `minScreenPx` on screen. */
 export const MISSILE_HIT_SPARK = { r: 4, spanR: 3.2, minScreenPx: 8 } as const;
+/** A point-defence round's fuse burst (`pendingPdcFlak`): a small pop and a
+ *  dim smoke puff, `FxExplosions.spawnPdcFlak` (~0.5 s), ~2 r across, at
+ *  least `minScreenPx` on screen. Smaller and dimmer than a kill burst. */
+export const PDC_FLAK_PUFF = { r: 9, spanR: 2, minScreenPx: 6 } as const;
 /** The classic missile-explosion sprite's outer size (u) at scale 1. */
 const CLASSIC_EXPLOSION_U = 36;
 
@@ -141,6 +145,11 @@ export function updateMissileSprites(
   // `shouldRender` for the worker-skip-frame contract). This loop
   // ONLY reads the events; clearing is the caller's job.
   trails?.endFrame();
+  const flak = mirror.pendingPdcFlak;
+  if (flak && flak.length > 0 && ctx.fxExplosions) {
+    const L = PDC_FLAK_PUFF, r = L.r * minScreenSizeMul(L.spanR * L.r, ctx.cameraScale ?? 1, L.minScreenPx);
+    for (let i = 0; i + 1 < flak.length; i += 2) ctx.fxExplosions.spawnPdcFlak(flak[i]!, flak[i + 1]!, r, fxNowMs);
+  }
   const explosions = mirror.pendingMissileExplosions;
   if (explosions && explosions.length > 0) {
     const camScale = ctx.cameraScale ?? 1;

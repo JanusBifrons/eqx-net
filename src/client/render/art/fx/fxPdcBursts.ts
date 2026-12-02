@@ -8,6 +8,10 @@
  * - **Intercept burst** (`spawnPdcBurst`): a missile shot down. A radial
  *   flash going white → yellow → orange, a thin yellow ring and 4 short
  *   debris streaks thrown out, ~0.35 s.
+ * - **Flak puff** (`spawnPdcFlak`): a round's fuse burst (near a missile or at
+ *   the end of its flight; owner take 15, "explode like a CIWS"). A small
+ *   short orange pop and a dim grey-brown smoke puff that swells and fades,
+ *   ~0.5 s. Its own pool, so a storm of puffs never evicts a kill burst.
  *
  * `r` is the look's size unit (u) with the caller's min-screen-size factor
  * already in it. Same textures as the blasts (glow, ring, spark): no new fx
@@ -18,6 +22,8 @@ import { envelope, lerpRgb } from './fxMath.js';
 
 /** Pool cap: the oldest is reused past it. */
 export const MAX_PDC_FX = 32;
+/** Flak puff pool cap (60 rounds/s per gun end every second). */
+export const MAX_PDC_FLAK = 96;
 /** 4 rays / 4 debris streaks. */
 const RAYS = 4;
 
@@ -25,9 +31,11 @@ const RAYS = 4;
 export const PDC_SPARK = { seconds: 0.15, dot: 0xffffff, ray: 0xfff3a0 } as const;
 /** The intercept burst: life (s) and its three flash colours, the ring's. */
 export const PDC_BURST = { seconds: 0.35, white: 0xffffff, yellow: 0xffe066, orange: 0xff8a2a, ring: 0xffe14a } as const;
+/** The flak puff: life (s), pop life (s), pop and smoke tints, smoke peak alpha. */
+export const PDC_FLAK = { seconds: 0.5, popSeconds: 0.08, pop: 0xffb04a, smoke: 0x8a7f70, smokeAlpha: 0.4 } as const;
 
 export interface PdcFx {
-  active: boolean; burst: boolean; x: number; y: number; r: number; t0: number; seed: number;
+  active: boolean; burst: boolean; flak: boolean; x: number; y: number; r: number; t0: number; seed: number;
   core: Sprite; glow: Sprite; ring: Sprite; rays: Sprite[];
 }
 
@@ -39,7 +47,7 @@ export function makePdcFx(layer: Container, glow: Texture, ring: Texture, spark:
   const rays: Sprite[] = [];
   for (let j = 0; j < RAYS; j++) rays.push(mk(spark, 1));
   const core = mk(glow, 0.5);
-  return { active: false, burst: false, x: 0, y: 0, r: 0, t0: 0, seed: 0, core, glow: glowS, ring: ringS, rays };
+  return { active: false, burst: false, flak: false, x: 0, y: 0, r: 0, t0: 0, seed: 0, core, glow: glowS, ring: ringS, rays };
 }
 
 export function hidePdcFx(f: PdcFx): void {
@@ -54,12 +62,28 @@ export function pdcBurstTint(u: number): number {
 }
 
 /** Life (s) of a pooled look. */
-export function pdcFxLife(f: PdcFx): number { return f.burst ? PDC_BURST.seconds : PDC_SPARK.seconds; }
+export function pdcFxLife(f: PdcFx): number { return f.flak ? PDC_FLAK.seconds : f.burst ? PDC_BURST.seconds : PDC_SPARK.seconds; }
 
 /** One frame of a pooled look at `age` s. The glow texture's visible core is
  *  about a sixth of its width, so a visible radius ρ is a scale of 6ρ / width. */
 export function tickPdcFx(f: PdcFx, age: number): void {
-  if (f.burst) tickBurst(f, age); else tickSpark(f, age);
+  if (f.flak) tickFlak(f, age); else if (f.burst) tickBurst(f, age); else tickSpark(f, age);
+}
+
+function tickFlak(f: PdcFx, age: number): void {
+  const R = f.r, u = age / PDC_FLAK.seconds;
+  // Orange pop, R/2 visible radius, gone in popSeconds.
+  f.core.visible = age < PDC_FLAK.popSeconds;
+  if (f.core.visible) {
+    f.core.position.set(f.x, f.y);
+    f.core.scale.set((6 * R * 0.5) / f.core.texture.width);
+    f.core.tint = PDC_FLAK.pop; f.core.alpha = 1 - age / PDC_FLAK.popSeconds;
+  }
+  // Smoke puff: swells 0.5 R → R, fades out.
+  f.glow.visible = true;
+  f.glow.position.set(f.x, f.y);
+  f.glow.scale.set((6 * R * (0.5 + 0.5 * (1 - (1 - u) * (1 - u)))) / f.glow.texture.width);
+  f.glow.tint = PDC_FLAK.smoke; f.glow.alpha = PDC_FLAK.smokeAlpha * (1 - u);
 }
 
 function tickSpark(f: PdcFx, age: number): void {

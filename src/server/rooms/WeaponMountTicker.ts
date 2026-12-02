@@ -31,11 +31,13 @@ import {
 
 import { mountTargetReach, mountWeaponReach, hasTurretFireControl } from '../../core/combat/mountReach.js';
 import { mountLineClear, mountClassPriority, NEVER_PRIORITY, ORDNANCE_TARGET_CLASS } from '../../core/combat/mountTargeting.js';
-import { burstOpen, hasPointDefence, isOrdnanceOnlyWeapon, ORDNANCE_LOCK_SECS } from '../../core/combat/pointDefence.js';
+import { burstOpen, hasPointDefence, isOrdnanceOnlyWeapon, ORDNANCE_LOCK_SECS, pdAimWander, pdWalkOnBears } from '../../core/combat/pointDefence.js';
+import { PdCover } from './pdCover.js';
+import { MountCharges } from './mountCharges.js';
 import { CapitalTargetList } from './capitalTargetList.js';
 import { PilotPdFire, type SpawnRound } from './pilotPointDefence.js';
 import type { MissileNearVisitor } from './MissileSimulation.js';
-import { turretShotBears, leadArcBearing, mountCanEngage } from '../../core/combat/mountFireControl.js';
+import { turretShotBears, leadArcBearing, interceptLeadTime, mountCanEngage } from '../../core/combat/mountFireControl.js';
 import { getWeapon, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
 import { shipShotMuzzle } from '../../core/combat/muzzle.js';
 import { newLock, stepLock, type LockEntry } from '../../core/combat/lockState.js';
@@ -193,88 +195,8 @@ export interface WeaponMountTickerDeps {
 /** A mount that is not charging: the shared sentinel (`core/combat/mountCharge.ts`). */
 export { NOT_CHARGING };
 
-/**
- * THE per-mount charge store (plan step 6): for each AI ship, the server tick
- * each mount began charging, or `NOT_CHARGING`, indexed like the ship's slot
- * mounts (`resolveSlotMounts`). Capital turrets (`tickCapitalMounts`) and the
- * AI salvo path (`AiFireResolver`) both read and write it; the snapshot's
- * `drones[].chargingMask` / `chargeStartTick` read it. One Int32Array per
- * ship, made on its first charge and reused (#14); `forget` on removal (a
- * dead ship's charge never fires).
- */
-export class MountCharges {
-  readonly starts = new Map<string, Int32Array>();
-
-  /** The ship's start array, made (all idle) on first use or a size change. */
-  startsFor(droneId: string, n: number): Int32Array {
-    let a = this.starts.get(droneId);
-    if (!a || a.length !== n) { a = new Int32Array(n).fill(NOT_CHARGING); this.starts.set(droneId, a); }
-    return a;
-  }
-
-  /** Bit i set ⇔ mount i is charging (or holding a completed charge).
-   *  Mounts past bit 30 are not reported. */
-  mask(droneId: string): number {
-    const a = this.starts.get(droneId);
-    if (a === undefined) return 0;
-    let m = 0;
-    for (let i = 0; i < a.length && i < 31; i++) if (a[i]! !== NOT_CHARGING) m |= 1 << i;
-    return m;
-  }
-
-  /** The earliest start tick among the ship's charging mounts, or
-   *  `NOT_CHARGING` when none charges. */
-  startTick(droneId: string): number {
-    const a = this.starts.get(droneId);
-    if (a === undefined) return NOT_CHARGING;
-    let t = NOT_CHARGING;
-    for (let i = 0; i < a.length; i++) {
-      const s = a[i]!;
-      if (s !== NOT_CHARGING && (t === NOT_CHARGING || s < t)) t = s;
-    }
-    return t;
-  }
-
-  /**
-   * Each charging mount's start as ticks after `base` (the earliest start,
-   * `startTick`), one per set bit of `mask`, lowest bit first, into `out`
-   * (length set). Returns false (and leaves `out` empty) when every
-   * charging mount began on `base`: the snapshot then omits the offsets.
-   * Clamped to u16. Alloc-free.
-   */
-  offsetsInto(droneId: string, base: number, out: number[]): boolean {
-    out.length = 0;
-    const a = this.starts.get(droneId);
-    if (a === undefined) return false;
-    let any = false;
-    let k = 0;
-    for (let i = 0; i < a.length && i < 31; i++) {
-      const s = a[i]!;
-      if (s === NOT_CHARGING) continue;
-      let off = s - base;
-      if (off < 0) off = 0;
-      else if (off > 65_535) off = 65_535;
-      if (off !== 0) any = true;
-      out[k++] = off;
-    }
-    if (!any) out.length = 0;
-    return any;
-  }
-
-  /** The ship left the world (death, eviction, shed): drop its charges. */
-  forget(droneId: string): void {
-    this.starts.delete(droneId);
-  }
-
-  /** The ship's key moved (an AI pilot took or gave back its controls): its
-   *  charges go with it, so a charge in progress carries on. */
-  moved(from: string, to: string): void {
-    const a = this.starts.get(from);
-    this.starts.delete(from);
-    if (a !== undefined) this.starts.set(to, a);
-    else this.starts.delete(to);
-  }
-}
+/** THE per-mount charge store: `mountCharges.ts` (re-exported for existing importers). */
+export { MountCharges };
 
 const DT_SEC = 1 / 60;
 /** The on-target rules live with the shared fire control (plan
@@ -351,6 +273,7 @@ export class WeaponMountTicker {
   /** Pilot hulls' point defence: missiles only (the same list, no pilots), the trigger, and the hull in the pass. */
   private readonly pdList = new CapitalTargetList();
   private readonly pdFire = new PilotPdFire((o, x, y, vx, vy, dm, r, mt, w) => this.deps.spawnServerProjectile?.(o, x, y, vx, vy, dm, r, mt, w));
+  private readonly pdCover = new PdCover();
   private pdShip: ShipState | null = null;
   /** Capitals: each turret's own lock on a STRUCTURE target, keyed by drone
    *  id (made once per drone, reused). */
@@ -683,6 +606,7 @@ export class WeaponMountTicker {
       const mx = x + (mount.localX * cosA - mount.localY * sinA);
       const my = y + (mount.localX * sinA + mount.localY * cosA);
       const reach = mountWeaponReach(mount);
+      const pd = isOrdnanceOnlyWeapon(mount.weaponId); // point defence: drops a lost missile at once, searches every idle tick
       // Follow-through: its last shot killed, so it burns on through the kill point.
       if (tick < follow[i]!) {
         this.followThrough(droneId, kind, mount, i, angles, reload, tick, mx, my, ang, reach, followPt[2 * i]!, followPt[2 * i + 1]!);
@@ -703,11 +627,11 @@ export class WeaponMountTicker {
         for (let j = 0; j < targets.length; j++) if (targets[j]!.id === prev) { best = j; break; }
         if (best >= 0) engageable = this.canEngage(kind, mount, targets[best]!, mx, my, ang, reach, selfVx, selfVy, list.hostileTo(best, droneId, isHostile));
         if (engageable) lastOk[i] = tick;
-        else if (best < 0 || tick - lastOk[i]! > TARGET_HOLD_TICKS) { best = -1; per[i] = null; }
+        else if (best < 0 || pd || tick - lastOk[i]! > TARGET_HOLD_TICKS) { best = -1; per[i] = null; }
       }
       const held = best;
       const heldPri = held >= 0 ? mountClassPriority(mount, cls[held]!) : Infinity;
-      if (heldPri > 0 && (tick + i * 7) % RETARGET_TICKS === 0) {
+      if (heldPri > 0 && (pd ? held < 0 : (tick + i * 7) % RETARGET_TICKS === 0)) {
         // Search: lowest (priority, distance) among targets it can engage;
         // a held target is beaten only by a better class (bestD2 = -1).
         let bestPri = heldPri, bestD2 = held >= 0 ? -1 : Infinity;
@@ -717,7 +641,9 @@ export class WeaponMountTicker {
           const pri = mountClassPriority(mount, cls[j]!);
           if (pri > bestPri || pri >= NEVER_PRIORITY) continue;
           const dx = t.x - mx, dy = t.y - my;
-          const d2 = dx * dx + dy * dy;
+          // Point defence spreads out: a missile another PD gun holds, or any
+          // has sent its batch at (`PdCover`), counts as farther.
+          const d2 = (dx * dx + dy * dy) * (pd ? this.pdCover.cost(droneId, per, i, t.id, tick) : 1);
           if (pri === bestPri && d2 >= bestD2) continue;
           if (!this.canEngage(kind, mount, t, mx, my, ang, reach, selfVx, selfVy, list.hostileTo(j, droneId, isHostile))) continue;
           // A structure this gun can't lock from here (out of reach, or past
@@ -761,7 +687,7 @@ export class WeaponMountTicker {
       const w = getWeapon(mount.weaponId);
       const dx = t.x - mx, dy = t.y - my;
       const dist = Math.hypot(dx, dy);
-      const want = leadArcBearing(dx, dy, t.vx - selfVx, t.vy - selfVy, w.mode === 'hitscan' ? 0 : w.speed, ang, mount.baseAngle);
+      const want = leadArcBearing(dx, dy, t.vx - selfVx, t.vy - selfVy, w.mode === 'hitscan' ? 0 : w.speed, ang, mount.baseAngle) + (w.ordnanceOnly === true ? pdAimWander(i, tick) : 0);
       angles[i] = rotateMountToward(angles[i]!, want, mount, this.traverseDt(mount));
       // Charge-up (plan step 6): the turret keeps tracking while it charges.
       // 'locked-direction' fires the moment the charge completes; a charging
@@ -775,9 +701,12 @@ export class WeaponMountTicker {
       if (!engageable) continue; // held through a brief loss: aim, don't fire
       if (!charging && (tick - reload[i]! < w.cooldownTicks || !burstOpen(w, tick, i))) continue;
       // Fires the moment a barrel ray hits its shield or hull (`turretShotBears`).
-      const lead = w.mode === 'hitscan' ? 0 : dist / w.speed;
-      if (!turretShotBears(want, angles[i]!, dist, t, t.x + (t.vx - selfVx) * lead, t.y + (t.vy - selfVy) * lead,
-        mx, my, ang + mount.baseAngle + angles[i]!, shipShotMuzzle(kind, mount, true), 2 * dist + 1_000)) continue;
+      const lead = w.mode === 'hitscan' ? 0 : interceptLeadTime(dx, dy, t.vx - selfVx, t.vy - selfVy, w.speed);
+      // A point-defence gun walks its stream on from a few degrees out.
+      const walkOn = w.ordnanceOnly === true && pdWalkOnBears(want, angles[i]!);
+      const bears = turretShotBears(want, angles[i]!, dist, t, t.x + (t.vx - selfVx) * lead, t.y + (t.vy - selfVy) * lead,
+        mx, my, ang + mount.baseAngle + angles[i]!, shipShotMuzzle(kind, mount, true), 2 * dist + 1_000);
+      if (!bears && !walkOn) continue;
       if (!mountLineClear(kind, mount, mount.baseAngle + angles[i]!)) continue;
       // Lock-to-fire: each turret needs a completed lock on ITS own target:
       // the capital's lock for a pilot (a lock on another pilot doesn't
@@ -803,6 +732,9 @@ export class WeaponMountTicker {
       if (fired === false) continue;
       if (chargeStarts !== null) chargeStarts[i] = NOT_CHARGING;
       reload[i] = tick;
+      // A point-defence gun that has sent its batch lets go and walks on.
+      // Only on-bearing rounds count toward its batch (walk-on rounds are the arc).
+      if (pd && bears && this.pdCover.shot(droneId, n, i, t.id, w.mode === 'hitscan' ? 0 : dist / w.speed, tick)) per[i] = null;
       // The shot killed: no slew to a new target; the mount follows through
       // (owner: "the beam should not turn after the kill"). The dead target
       // is dropped now, so the mount searches afresh when the window ends.
@@ -939,6 +871,7 @@ export class WeaponMountTicker {
     this.droneMountFollowUntil.delete(droneId);
     this.droneMountFollowPoint.delete(droneId);
     this.lineHold.forget(droneId);
+    this.pdCover.forget(droneId);
   }
 }
 

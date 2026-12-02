@@ -79,7 +79,7 @@ afterEach(() => { resetMissileDisplayDelay(); resetSwarmTickClock(); resetSwarmD
 
 describe('missile hp: server snapshot -> client hit spark (#15)', () => {
   it('a non-lethal PDC hit on a cruise missile reaches the client as one spark', () => {
-    expect(CRUISE.interceptHp).toBe(3);
+    expect(CRUISE.interceptHp).toBe(2);
     const sim = makeSim();
     const id = sim.spawn('shooter', 50, 0, 1, 0, CRUISE, () => false)!;
     expect(id).not.toBeNull();
@@ -88,13 +88,13 @@ describe('missile hp: server snapshot -> client hit spark (#15)', () => {
     const mirror: RenderMirror = { ships: new Map(), localPlayerId: null, pendingMissileExplosions: [] };
 
     const before = nextSlice(b, out);
-    expect(before[0]!.hp).toBe(3); // server side writes hp
+    expect(before[0]!.hp).toBe(2); // server side writes hp
     applyMissileSnapshot(before, mirror, tick, 1_000);
     expect(mirror.pendingMissileExplosions).toHaveLength(0);
 
     expect(sim.damageMissile(id, 1)).toBe(false); // one PDC round: hit, not killed
     const after = nextSlice(b, out);
-    expect(after[0]!.hp).toBe(2);
+    expect(after[0]!.hp).toBe(1);
     applyMissileSnapshot(after, mirror, tick, 1_050);
     expect(mirror.pendingMissileExplosions).toHaveLength(1);
     expect(mirror.pendingMissileExplosions![0]!.hit).toBe(true);
