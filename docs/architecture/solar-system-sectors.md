@@ -74,9 +74,25 @@ Measured on the same machine in the same session (2026-11-08):
 - **Page:** `?solar=0`. The renderer worker gets `;solar=0` in its name so it agrees with the page.
 - **A single test room:** the room option `solarSectors: false`. This sets the room's own rules (warp drop points, the placement clamp); process-wide placement (arrivals, convoys) follows the env switch.
 
+## Solar space scale (bigger sectors)
+
+One factor, `SOLAR_SPACE_SCALE` (`src/shared-types/sectorBounds.ts`), makes a solar-system sector N times wider with "the same things, just more space between". It sets `SOLAR_SECTOR_HALF_EXTENT` (200,000 u × N) and the pocket spacing in `sectorSites` (`solarPocketSpacing(N)`: minimum gap 50 km, maximum gap 150 km, gate pockets 170 km out, other pockets 60–140 km out, all × N). Nothing else changes: ship sizes and speeds, weapon ranges, spotting, bases, each pocket's own radius and the cut asteroid field (`SLICED`) keep their sizes.
+
+- **Default:** 1 (today's ±200 km sectors). The bigger-sectors plan flips it to 10 (±2,000 km) in a later slice, with a save wipe.
+- **Server:** env `EQX_SOLAR_SCALE=10`.
+- **Page:** `?solarScale=10` (sets `window.__EQX_SOLAR_SCALE__`). It must match the server.
+- **Workers:** the page appends `;solarScale=10` to the renderer worker's name (`solarWorkerNameSuffix`).
+- Accepted values are 1–20; anything else reads as 1.
+- **Not `SECTOR_SPACE_SCALE`:** that older knob (`EQX_SECTOR_SCALE`, `?sectorScale=`) spreads things *inside* pockets (asteroid configs, base gaps, elite and event radii) and leaves the sector extent alone.
+- Already follow the extent, no work needed: `SECTOR_PLAYABLE_HALF_EXTENT`, `clampToSectorBounds`, `SECTOR_SPAN_REACH`, `DRONE_MAX_BOUNDS`, `nebulaField`, `ALIEN_GATE_EDGE_RADIUS` (= `GATE_POCKET_RADIUS`).
+- **Rocks at scale 10:** the cut field stays 150 km round home, so every other pocket lies outside it. Those pockets get no clearing (`sectorCutField` keeps only pockets inside the field's reach), and asteroid sectors still skip the belt rings (`GalaxyRegistry`), so their belt pockets have no rocks.
+
+Locks: `src/core/galaxy/sectorSites.scale.test.ts` (today's layout at 1, ×10 spacing with unchanged pockets and field at 10, the env read).
+
 ## History
 
 - 2026-11-21, warp route check (#1210–#1223): warps stop at the near side of an asteroid field or structure instead of passing through.
+- 2026-12-02, bigger sectors Z1: `SOLAR_SPACE_SCALE` added, default 1 (no change in play).
 
 ## Server implementation notes
 
