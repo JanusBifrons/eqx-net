@@ -312,7 +312,7 @@ in the audit's conversion list.)
   `cards.deviceFrame` draws a dark bezel with a transparent rounded screen over
   them. Portrait sits centred with the caption in the left margin (`side`).
   Landscape leaves a ~150 px band above the device for a compact `top` caption.
-  `shot.captionLayout` overrides this (`none` drops the caption).
+  `shot.captionLayout` overrides this (`none` drops the caption). Trailer beats (docs/trailer/) always use `none`: a trailer has no captions.
 - **Small standalone clips.** `shot.maxBitrateKbps` encodes at CRF 20 under a
   VBV ceiling (`-maxrate`/`-bufsize`), still h264 yuv420p + faststart.
   `--export <dir>` copies each new clip to `<dir>/<id>.mp4`. `--shot` accepts

@@ -520,6 +520,9 @@ export const railFollow: Shot = {
   title: 'Railgun slug, ridden',
   caption: 'The camera rides a railgun slug out of the barrel: it punches a white-hot channel through a heavy cruiser and flies on into the light cruiser behind it.',
   docs: ['cinematic-camera', 'capital-destruction'],
+  // A trailer beat: the picture tells it, no lower-third (the caption stays
+  // for the catalogue and the reviewer).
+  captionLayout: 'none',
   durationMs: 40_000,
   async startWhen(ctx) {
     await railChannel.startWhen!(ctx);
