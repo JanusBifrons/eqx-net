@@ -53,6 +53,8 @@ export interface ClusterMapOptions {
   neckWidth: number;
   /** Share of `target` that sits in clusters; necks make up the rest. */
   share: number;
+  /** Necks out of the start cluster: one per frontier branch (region). */
+  branches: number;
 }
 
 /** The owner-approved settings (2026-12-01): gen3 defaults, spacing 4.8, share 0.78. */
@@ -67,6 +69,7 @@ export const APPROVED_CLUSTER_MAP_OPTIONS: Readonly<ClusterMapOptions> = {
   compact: 0.9,
   neckWidth: 1,
   share: 0.78,
+  branches: 3,
 };
 
 /** `start` = the start cluster (cluster 0), whose inner cells carry the old keys. */
@@ -188,30 +191,59 @@ export function generateClusterMap(
     }
   }
 
-  // 4. which clusters join: spanning tree over near pairs + a few loops.
+  // 4. which clusters join. The start cluster gets exactly `branches` necks, one
+  //    per gateway cluster (near it, spread around it); every other cluster
+  //    joins one branch through spanning trees grown from the gateways (the
+  //    lightest branch takes its cheapest next cluster, so branches stay near
+  //    even), plus loops between non-start clusters only. So every route from a
+  //    branch into the start cluster runs through that branch's own neck.
   const members: Cell[][] = centres.map(() => []);
   for (const c of cells.values()) members[c.group]!.push(c);
+  const n = centres.length;
+  const w: number[] = new Array<number>(n * n).fill(0);
   const cand: Array<[number, number, number]> = [];
-  for (let a = 0; a < centres.length; a++) {
-    for (let b = a + 1; b < centres.length; b++)
-      cand.push([a, b, dist(centres[a]!, centres[b]!) * (0.85 + 0.3 * R())]);
-  }
-  cand.sort((x, y) => x[2] - y[2]);
-  const par = centres.map((_, i) => i);
-  const find = (x: number): number => (par[x] === x ? x : (par[x] = find(par[x]!)));
-  const joins: Array<[number, number]> = [];
-  const deg = centres.map(() => 0);
-  for (const [a, b] of cand) {
-    if (find(a) !== find(b)) {
-      par[find(a)] = find(b);
-      joins.push([a, b]);
-      deg[a]!++;
-      deg[b]!++;
+  for (let a = 0; a < n; a++) {
+    for (let b = a + 1; b < n; b++) {
+      const d = dist(centres[a]!, centres[b]!) * (0.85 + 0.3 * R());
+      w[a * n + b] = w[b * n + a] = d;
+      cand.push([a, b, d]);
     }
   }
+  cand.sort((x, y) => x[2] - y[2]);
+  const gates = pickGateways(centres, Math.min(o.branches, n - 1));
+  const joins: Array<[number, number]> = gates.map((g): [number, number] => [0, g]);
+  const branch = centres.map(() => -1);
+  const load = gates.map((g) => count[g]!);
+  gates.forEach((g, b) => (branch[g] = b));
+  const meanLoad = Math.max(1, count.slice(1).reduce((a, b) => a + b, 0) / gates.length);
+  for (;;) {
+    let best: [number, number, number] | null = null; // cost, from, to
+    for (let c = 1; c < n; c++) {
+      if (branch[c] !== -1) continue;
+      for (let m = 1; m < n; m++) {
+        const b = branch[m]!;
+        if (b < 0) continue;
+        const cost = w[m * n + c]! * (1 + load[b]! / meanLoad) ** 2;
+        if (!best || cost < best[0]) best = [cost, m, c];
+      }
+    }
+    if (!best) break;
+    const [, m, c] = best;
+    joins.push([m, c]);
+    branch[c] = branch[m]!;
+    load[branch[m]!]! += count[c]!;
+  }
+  const treeJoins = joins.length;
+  const deg = centres.map(() => 0);
+  for (const [a, b] of joins) {
+    deg[a]!++;
+    deg[b]!++;
+  }
+  const joined = (a: number, b: number): boolean =>
+    joins.some((j) => (j[0] === a && j[1] === b) || (j[0] === b && j[1] === a));
   for (const [a, b, d] of cand) {
     if (d > o.spacing * 1.7) break;
-    if (joins.some((j) => j[0] === a && j[1] === b)) continue;
+    if (a === 0 || joined(a, b)) continue;
     if (R() < o.loops && deg[a]! < 4 && deg[b]! < 4) {
       joins.push([a, b]);
       deg[a]!++;
@@ -219,13 +251,19 @@ export function generateClusterMap(
     }
   }
 
-  // 5. carve a neck path between the closest cells of each joined pair.
+  // 5. carve a neck path between the closest cells of each joined pair: a
+  //    shortest path through empty space (never through a cluster, never
+  //    through a start neck's path), ties broken at random. A loop with no
+  //    such path is dropped.
   const edges = new Set<string>();
   const edgeKey = (k1: string, k2: string): string => (k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`);
   const addEdge = (x: AxialHex, y: AxialHex): void => {
     edges.add(edgeKey(ck(x.q, x.r), ck(y.q, y.r)));
   };
   const neckCells: string[] = [];
+  const startNeckCells = new Set<string>();
+  const free = (k: string): boolean => !owner.has(k) && !startNeckCells.has(k);
+  const necks: Array<[number, number]> = [];
   joins.forEach(([a, b], ji) => {
     let best: [Cell, Cell, number] | null = null;
     for (const x of members[a]!) {
@@ -236,22 +274,24 @@ export function generateClusterMap(
     }
     if (!best) return;
     const [from, to] = best;
-    const path: AxialHex[] = [from];
-    let cur: AxialHex = from;
-    while (dist(cur, to) > 1) {
-      const here = cur;
-      const steps = ring(here).filter((n) => dist(n, to) < dist(here, to));
-      cur = steps[Math.floor(R() * steps.length)]!;
-      path.push(cur);
+    const tree = ji < treeJoins;
+    const path =
+      neckPath(from, to, free, NECK_SLACK, R) ??
+      (tree ? neckPath(from, to, free, NECK_SLACK_TREE, R) : null);
+    if (!path) {
+      if (tree) throw new Error(`cluster map ${seed}: no neck path from cluster ${a} to ${b}`);
+      return;
     }
-    path.push(to);
+    const id = necks.length;
+    necks.push([a, b]);
     for (let i = 0; i < path.length; i++) {
       const p = path[i]!;
       const k = ck(p.q, p.r);
       if (!cells.has(k)) {
-        cells.set(k, { q: p.q, r: p.r, kind: 'neck', group: ji, key: '', name: '' });
+        cells.set(k, { q: p.q, r: p.r, kind: 'neck', group: id, key: '', name: '' });
         neckCells.push(k);
       }
+      if (a === 0 && i > 0 && i < path.length - 1) startNeckCells.add(k);
       if (i > 0) addEdge(path[i - 1]!, p);
     }
   });
@@ -274,7 +314,7 @@ export function generateClusterMap(
   //    (tree only, seeded with its path routes, so one route runs through).
   const groups: Array<[boolean, number]> = [
     ...centres.map((_, i): [boolean, number] => [false, i]),
-    ...joins.map((_, j): [boolean, number] => [true, j]),
+    ...necks.map((_, j): [boolean, number] => [true, j]),
   ];
   for (const [isNeck, id] of groups) {
     const inGroup = (c: Cell | undefined): c is Cell =>
@@ -309,7 +349,94 @@ export function generateClusterMap(
   }
 
   nameCells(cells, centres[0]!, legacy);
-  return assemble(seed, cells, edges, joins.length, centres.length);
+  return assemble(seed, cells, edges, necks.length, centres.length);
+}
+
+/** Extra hexes a neck path may stray from the straight line (tree necks retry wider). */
+const NECK_SLACK = 4;
+const NECK_SLACK_TREE = 16;
+/** Clusters nearest the start looked at first when picking gateways. */
+const GATEWAY_POOL = 6;
+
+/** Pixel-space angle of a hex offset. */
+const angleOf = (h: AxialHex): number => Math.atan2(1.5 * h.r, Math.sqrt(3) * (h.q + h.r / 2));
+/** Smallest angle between two directions. */
+const angleGap = (a: number, b: number): number => {
+  const d = Math.abs(a - b) % (2 * Math.PI);
+  return d > Math.PI ? 2 * Math.PI - d : d;
+};
+
+/**
+ * The `k` gateway clusters the start cluster's necks lead to: near the start
+ * and spread around it (nearest first, each a wide angle from those already
+ * chosen; the angle and the pool relax when nothing fits).
+ */
+function pickGateways(centres: readonly AxialHex[], k: number): number[] {
+  const c0 = centres[0]!;
+  const byNear = centres
+    .map((c, i) => ({ i, d: dist(c, c0) }))
+    .filter((x) => x.i !== 0)
+    .sort((x, y) => x.d - y.d || x.i - y.i)
+    .map((x) => x.i);
+  const ang = (i: number): number => angleOf({ q: centres[i]!.q - c0.q, r: centres[i]!.r - c0.r });
+  const near = byNear.slice(0, GATEWAY_POOL);
+  const passes: Array<[number, number[]]> = [
+    [Math.PI * 0.6, near],
+    [Math.PI * 0.45, near],
+    [Math.PI * 0.45, byNear],
+    [0, byNear],
+  ];
+  const gates: number[] = [];
+  for (const [gap, pool] of passes)
+    for (const c of pool)
+      if (
+        gates.length < k &&
+        !gates.includes(c) &&
+        gates.every((g) => angleGap(ang(c), ang(g)) >= gap)
+      )
+        gates.push(c);
+  return gates;
+}
+
+/**
+ * Shortest hex path `from` → `to` whose inner cells all pass `free`, within
+ * `slack` extra hexes of the straight line; the neighbour order is rotated at
+ * random so ties break differently. Null when there is none.
+ */
+function neckPath(
+  from: AxialHex,
+  to: AxialHex,
+  free: (k: string) => boolean,
+  slack: number,
+  R: () => number,
+): AxialHex[] | null {
+  const limit = dist(from, to) + slack;
+  const fk = ck(from.q, from.r);
+  const goal = ck(to.q, to.r);
+  const prev = new Map<string, string>([[fk, '']]);
+  const at = new Map<string, AxialHex>([[fk, from]]);
+  const queue: AxialHex[] = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const here = queue[i]!;
+    const hk = ck(here.q, here.r);
+    const rot = Math.floor(R() * HEX_DIRS.length);
+    for (let j = 0; j < HEX_DIRS.length; j++) {
+      const d = HEX_DIRS[(j + rot) % HEX_DIRS.length]!;
+      const p = { q: here.q + d.q, r: here.r + d.r };
+      const k = ck(p.q, p.r);
+      if (prev.has(k)) continue;
+      if (k === goal) {
+        const path = [p];
+        for (let x = hk; x; x = prev.get(x)!) path.push(at.get(x)!);
+        return path.reverse();
+      }
+      if (!free(k) || dist(p, from) + dist(p, to) > limit) continue;
+      prev.set(k, hk);
+      at.set(k, p);
+      queue.push(p);
+    }
+  }
+  return null;
 }
 
 /**
