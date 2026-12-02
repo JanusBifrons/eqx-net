@@ -15,6 +15,7 @@ import { GameClock } from '@core/clock/GameClock';
 import { glideToward } from '@shared-types/timeScale';
 import type { SnapshotMessage, DamageEvent, DestroyEvent, RespawnAckMessage, ShieldEventMessage } from '@shared-types/messages';
 import { SensorContactTable } from '@shared-types/sensors/sensorWire';
+import { freezeSensorGhosts } from '../sensors/sensorFogView';
 import { depositReadout } from '@shared-types/messages/snapshotMessages';
 /** RTS slice 6a: the fleet command messages `sendFleetCommand` dispatches. */
 export type { FleetCommandMessage } from './connection/roomCommands.js';
@@ -123,6 +124,7 @@ import { updateRttAndLookahead } from './rttLookaheadUpdater.js';
 import { stepTravel, TRAVEL_OUT_S, holdingPicture, noteSwarmPacket, type TravelTrip } from './mirror/travelPass.js';
 import { DisplayPoseHitscan } from '../combat/displayPoseHitscan.js';
 import { preResetRemoteShips, applyRemoteShipInputs, type RemoteInput, type PreResetEntry, applyDroneMountAngles, applyAsteroidResources, applyShipLevels, applyShipWarp, applyActivatedMounts, applyParkedHullShieldDown, type PreResetRemoteCtx } from './snapshotRemoteSync.js';
+import { applyShipCharges } from './shipChargeSync.js';
 import { computeRemoteLerpOffsets, type RemoteShipOffset } from './remoteLerpOffsets.js';
 import { useUIStore, computeIsLoadingActive, type ConnectionStatus } from '../state/store';
 import { logEvent, isDiagEnabled, isFullDiagMode } from '../debug/ClientLogger';
@@ -1672,7 +1674,7 @@ export class ColyseusGameClient {
     // Phase 4 WS-B1 — mirror every ship's PUBLIC level (states[].level,
     // mirror-keyed post-route: active ships and parked hulls alike) onto
     // mirror.ships so the renderer paints the in-world level badge.
-    applyShipLevels(snap, this.mirror);
+    applyShipLevels(snap, this.mirror); applyShipCharges(snap, this.mirror);
     // R2.32 — a parked hull's shield state rides the snapshot (an active
     // ship's comes from the shield events; see applyParkedHullShieldDown).
     applyParkedHullShieldDown(snap, this.mirror);
@@ -1710,6 +1712,7 @@ export class ColyseusGameClient {
     });
     this.lastSnapshotAt = wireArrivalAtMs;
     this.mirror.sensorContacts!.apply(snap.sns); // sensors S1b: absent = no change
+    if (snap.sns !== undefined) freezeSensorGhosts(this.mirror); // S2: last-seen poses, once a beat
 
     // Re-anchor the input clock against this snapshot. Phase 6.5 Sub-phase B
     // EWMA-smooths the anchor instead of snapping on every packet — a 30 ms-
@@ -2428,6 +2431,7 @@ export class ColyseusGameClient {
     // handleShield) just stash the latest pending value; this is the
     // single dispatch site. Owned by `HudDispatcher.ts`.
     this.hudDispatcher.tick(this.clock.now());
+    this.mirror.sensorContacts!.tick(); // S2: fade ages for the fog (game clock)
     // F1 (warp-spool perf — `docs/HANDOFF-warp-spool-perf-followup.md`).
     // Per-frame mirror rebuild + snapshot-apply is a candidate for the
     // in-game-vs-sandbox differential (sandbox has 1 ship). Single exit
