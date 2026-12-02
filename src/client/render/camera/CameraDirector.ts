@@ -117,6 +117,7 @@ export class CameraDirector {
   private projEnded = false;
   private projLastX = 0;
   private projLastY = 0;
+  private projLatchMs = 0;
   /** Set by a shot that needs its own spring time this frame (-1 = the cue's). */
   private smoothOverride = -1;
   private readonly _vel: MutablePoint = { x: 0, y: 0 };
@@ -300,16 +301,20 @@ export class CameraDirector {
       this.projId = null;
       this.projEnded = false;
     }
-    if (this.projId === null && !this.projEnded) this.projId = lookup.latchProjectile(shot.shooter, shot.weapon);
+    if (this.projId === null && !this.projEnded) {
+      this.projId = lookup.latchProjectile(shot.shooter, shot.weapon);
+      if (this.projId !== null) this.projLatchMs = this.poseNowMs;
+    }
     if (this.projId !== null) {
       if (lookup.projectilePose(this.projId, this._pt, this._vel)) {
         this.projLastX = this._pt.x;
         this.projLastY = this._pt.y;
-        const lead = (shot.leadMs ?? 0) + FOLLOW_PROJECTILE_SMOOTH_MS;
+        const spring = this.followSpring(shot.latchEaseMs ?? 0, smoothMs);
+        const lead = (shot.leadMs ?? 0) + spring;
         this._pt.x += this._vel.x * lead;
         this._pt.y += this._vel.y * lead;
         this.lastZoom = shot.zoom;
-        this.smoothOverride = FOLLOW_PROJECTILE_SMOOTH_MS;
+        this.smoothOverride = spring;
         this.trackId = null;
         return true;
       }
@@ -323,7 +328,18 @@ export class CameraDirector {
       this.smoothOverride = FOLLOW_PROJECTILE_IMPACT_SMOOTH_MS;
       return true;
     }
-    return this.resolveTrack(shot.shooter, shot.zoom, 0, 0, 0, lookup, smoothMs);
+    return this.resolveTrack(shot.shooter, shot.waitZoom ?? shot.zoom, 0, shot.waitOffsetX ?? 0, shot.waitOffsetY ?? 0, lookup, smoothMs);
+  }
+
+  /** The ride's spring: eases (smoothstep) from the cue's `smoothMs` to
+   *  FOLLOW_PROJECTILE_SMOOTH_MS over `easeMs` after the latch. The lead uses
+   *  the same value, so the spring's lag stays cancelled while it eases. */
+  private followSpring(easeMs: number, smoothMs: number): number {
+    const since = this.poseNowMs - this.projLatchMs;
+    if (easeMs <= 0 || since >= easeMs) return FOLLOW_PROJECTILE_SMOOTH_MS;
+    const f = Math.max(0, since) / easeMs;
+    const k = f * f * (3 - 2 * f);
+    return smoothMs + (FOLLOW_PROJECTILE_SMOOTH_MS - smoothMs) * k;
   }
 
   private samplePath(keys: readonly CameraKey[], easing: 'smooth' | 'linear', t: number): boolean {

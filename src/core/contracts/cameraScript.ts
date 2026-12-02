@@ -52,9 +52,17 @@ export type CameraShot =
    * when the cue started; `weapon` narrows it to one gun), then rides that
    * shell's drawn pose, through any pass-through hits, and holds where it was
    * last drawn (the impact) until the next cue. Never re-latches. `leadMs`
-   * looks ahead along the shell's flight.
+   * looks ahead along the shell's flight. `waitZoom` frames the shooter
+   * wider while it waits (default `zoom`); `latchEaseMs` eases the spring from
+   * the cue's `smoothMs` down to the ride's over that long after the latch, so
+   * the hand-over from shooter to shell is a glide, not a whip (default 0).
+   * `waitOffsetX/Y` (game units, like `track`'s) shift the wait framing off
+   * the shooter's centre, onto the gun about to fire.
    */
-  | { kind: 'followProjectile'; shooter: string; weapon?: string; zoom: number; leadMs?: number }
+  | {
+    kind: 'followProjectile'; shooter: string; weapon?: string; zoom: number; leadMs?: number;
+    waitZoom?: number; latchEaseMs?: number; waitOffsetX?: number; waitOffsetY?: number;
+  }
   /** Hand the camera back to normal gameplay control (follow the local ship). */
   | { kind: 'release' };
 
