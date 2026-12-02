@@ -16,6 +16,7 @@ import type { CameraCue, CameraGroup } from '@core/contracts/cameraScript';
 import { getShipKind } from '../../../shared-types/shipKinds';
 import { zoomFloorFor } from '../../../shared-types/shipScale/commandZoom.js';
 import { localCameraKey } from '../camera/localCameraKey';
+import { ProjectileLatch, projectilePixiPose } from '../camera/projectileLatch';
 
 // Default gameplay camera zoom (world Container scale). 1.0 preserves the
 // historical framing; tune here once the `?zoom=` on-device A/B settles.
@@ -189,6 +190,8 @@ export class RendererCameraDirector {
     };
     // Half the sprite's longer side: covers any rotation. Cinematic-only path.
     const extentOf = (sprite: Container): number => Math.max(sprite.width, sprite.height) / 2;
+    // `followProjectile`: one latch, alloc-free (#14).
+    const latch = new ProjectileLatch();
     return {
       pose: (id: string, out: MutablePoint): boolean => {
         const sp = this.cameraSprite(id);
@@ -212,7 +215,21 @@ export class RendererCameraDirector {
         out.x = this.camera ? this.camera.screenWidth : 0;
         out.y = this.camera ? this.camera.screenHeight : 0;
       },
+      armProjectileLatch: (shooter: string, weapon: string | undefined): void => {
+        latch.arm(this._lastMirror?.projectiles, this.shellOwner(shooter), weapon);
+      },
+      latchProjectile: (shooter: string, weapon: string | undefined): string | null =>
+        latch.latch(this._lastMirror?.projectiles, this.shellOwner(shooter), weapon),
+      projectilePose: (id: string, out: MutablePoint, vel: MutablePoint): boolean =>
+        projectilePixiPose(this._lastMirror?.projectiles, id, out, vel),
     };
+  }
+
+  /** A shell's wire owner for a cue's shooter: `'local'` is the local
+   *  player's id (shells carry the playerId even while the hull is parked). */
+  private shellOwner(shooter: string): string {
+    if (shooter !== 'local') return shooter;
+    return this._lastMirror?.localPlayerId ?? '';
   }
 
   /** The sprite a camera cue follows. `'local'` resolves through

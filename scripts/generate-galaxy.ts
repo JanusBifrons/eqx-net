@@ -1,450 +1,103 @@
 /**
- * Galaxy generator (Living Galaxy — Phase 1).
+ * Galaxy generator: bakes the cluster-and-neck map into src/core/galaxy/galaxy.ts.
  *
- * Deterministic, reproducible dev tool. Encodes the galaxy DESIGN (a home core
- * + 3 chokepoint-gated frontier regions) as declarative data, derives the
- * symmetric edge set from hex-adjacency + the explicit chokepoint/cross-link
- * wiring, VALIDATES every structural invariant (so a coordinate slip fails here,
- * not silently in prod), and EMITS the baked `src/core/galaxy/galaxy.ts`.
+ * Deterministic, reproducible dev tool. Runs the seeded cluster-and-neck
+ * generator (src/core/galaxy/clusterMapGen.ts) and its per-sector game data
+ * (clusterMapSectors.ts: regions, features, asteroid config, entry sectors,
+ * names) at GALAXY_SEED, VALIDATES every structural invariant (so a generator
+ * slip fails here, not silently in prod), and EMITS the baked galaxy.ts.
  *
- * Run:  pnpm tsx scripts/generate-galaxy.ts > src/core/galaxy/galaxy.ts
+ * Run:  pnpm tsx scripts/generate-galaxy.ts --out src/core/galaxy/galaxy.ts
  *
- * Why a builder, not RNG frontier-expansion: the eqx-net sectors are heavyweight
- * Colyseus rooms (one room per sector), and the chokepoint topology is
- * gameplay-load-bearing (a wave must funnel through a gateway). So placement is
- * deterministic-by-construction and adjacency is controlled, NOT emergent — the
- * "seed" is the design itself (a fixed design is maximally reproducible). The
- * organic-growth idea from the sibling eqx-peri cosmetic generator is adapted as
- * per-region contiguous clusters; reshuffling the galaxy = edit the spec + re-run.
+ * Not a shell redirect into galaxy.ts: the generator imports galaxy.ts's types
+ * and constants, and a redirect empties the file before it loads. Without
+ * --out the file goes to stdout.
  *
- * To grow/reshape the galaxy: edit SECTOR_SPECS / REGIONS / CHOKEPOINTS / CROSS_LINKS
- * below, re-run, and paste. The unit test `galaxy.test.ts` locks the invariants.
- *
- * A seeded cluster-and-neck map (src/core/galaxy/clusterMapGen.ts, picture via
- * scripts/galaxy-picture.ts) is the planned replacement; it does not feed this file yet.
+ * The old hand-made 21 sectors survive only as LEGACY_SECTORS
+ * (src/core/galaxy/legacySectors.ts): their keys and names sit on the start
+ * cluster, and their feature mix seeds the new sectors. Picture of the map:
+ * scripts/galaxy-picture.ts. The unit test galaxy.test.ts re-locks the invariants.
  */
 
-import { validateGalaxy } from '../src/core/galaxy/galaxyValidate.js';
-import { seededPick } from '../src/core/galaxy/seededPick.js';
+import { writeFileSync } from 'node:fs';
+import { REGION_POWER_IDS, factionDisplayName } from '../src/shared-types/factions.js';
+import {
+  generateGalaxySectors,
+  validateGeneratedGalaxy,
+} from '../src/core/galaxy/clusterMapSectors.js';
+import { CORE_REGION, validateGalaxy } from '../src/core/galaxy/galaxyValidate.js';
+import { GALAXY_SEED, LEGACY_SECTORS } from '../src/core/galaxy/legacySectors.js';
+import type { GalaxySector, SectorFeature } from '../src/core/galaxy/galaxy.js';
 
-// ---------------------------------------------------------------------------
-// Hex math (axial; q east, r south-east; (0,0) = centre). Mirrors galaxy.ts.
-// ---------------------------------------------------------------------------
-interface Hex {
-  q: number;
-  r: number;
-}
+/** The start sector (DEFAULT_SECTOR_KEY); must be a start-cluster (core) key. */
+const START_KEY = 'sol-prime';
 
-const HEX_DIRS: readonly Hex[] = [
-  { q: 1, r: 0 },
-  { q: 1, r: -1 },
-  { q: 0, r: -1 },
-  { q: -1, r: 0 },
-  { q: -1, r: 1 },
-  { q: 0, r: 1 },
-];
-
-function hexDistance(a: Hex, b: Hex): number {
-  return (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
-}
-
-// ---------------------------------------------------------------------------
-// Design input — the galaxy spec.
-// ---------------------------------------------------------------------------
-type AsteroidConfigKey = 'sparse' | 'dense' | 'none';
-// Append-only (other code keys off the values).
-type SectorFeature = 'asteroid' | 'nebula' | 'minerals' | 'blackhole' | 'station' | 'wrecks';
-
-interface SectorSpec {
-  key: string;
-  name: string;
-  description: string;
-  /** Region id (== faction id). */
-  region: string;
-  hex: Hex;
-  asteroidConfigKey: AsteroidConfigKey;
-  features: SectorFeature[];
-  /** Frontier-most sector(s) of a region — drone squads warp in here. */
-  isEntry?: boolean;
-}
-
-interface RegionDef {
-  id: string;
-  /** Player-facing faction name (cosmetic v1; capable of real ownership later). */
-  displayName: string;
-}
-
-const REGIONS: readonly RegionDef[] = [
-  { id: 'core', displayName: 'Sol Dominion' },
-  { id: 'verdant-reach', displayName: 'Verdant Reach' },
-  { id: 'crimson-expanse', displayName: 'Crimson Expanse' },
-  { id: 'azure-deep', displayName: 'Azure Deep' },
-];
-
-/**
- * Explicit cross-region edges. EVERY edge between two different regions (incl.
- * core↔region) must be listed here — the validator asserts no *undeclared*
- * cross-region hex-adjacency exists, so regions connect ONLY through gateways.
- * `kind: 'chokepoint'` marks the single core↔region gateway per frontier region.
- */
-const CHOKEPOINTS: ReadonlyArray<[string, string]> = [
-  ['vega-reach', 'orion-belt'], // core → Verdant Reach
-  ['sol-prime', 'cygnus-arm'], // core → Crimson Expanse
-  ['lyra-fringe', 'kepler-spur'], // core → Azure Deep
-];
-
-/** Optional back-route links between adjacent frontier regions. None in v1
- *  (pure hub-and-spoke); add here (with the two endpoints placed hex-adjacent)
- *  for interesting back-routes — the validator will then accept that pair. */
-const CROSS_LINKS: ReadonlyArray<[string, string]> = [];
-
-const SECTOR_SPECS: readonly SectorSpec[] = [
-  // ---- Core (home) — Sol Dominion. Safe hub; lowest drone presence. --------
-  {
-    key: 'sol-prime',
-    name: 'Sol Prime',
-    description: 'The home sector — fortified and asteroid-rich, the safest harbour in known space.',
-    region: 'core',
-    hex: { q: 0, r: 0 },
-    asteroidConfigKey: 'dense',
-    features: ['station', 'asteroid'],
-  },
-  {
-    key: 'vega-reach',
-    name: 'Vega Reach',
-    description: 'Core trade junction and the gateway road to the Verdant Reach.',
-    region: 'core',
-    hex: { q: 1, r: 0 },
-    asteroidConfigKey: 'sparse',
-    features: ['station'],
-  },
-  {
-    key: 'lyra-fringe',
-    name: 'Lyra Fringe',
-    description: "Core's southern marches, where the long descent toward the Azure Deep begins.",
-    region: 'core',
-    hex: { q: 0, r: 1 },
-    asteroidConfigKey: 'dense',
-    features: ['asteroid', 'minerals'],
-  },
-
-  // ---- Verdant Reach (NE arm) — asteroid-rich growth country. --------------
-  {
-    key: 'orion-belt',
-    name: 'Orion Belt',
-    description: 'The Verdant gateway — a dense belt funnelling all traffic into the Reach.',
-    region: 'verdant-reach',
-    hex: { q: 2, r: -1 },
-    asteroidConfigKey: 'dense',
-    features: ['asteroid'],
-  },
-  {
-    key: 'thornfield',
-    name: 'Thornfield',
-    description: 'Tangled debris fields, thick with ore for the taking.',
-    region: 'verdant-reach',
-    hex: { q: 2, r: -2 },
-    asteroidConfigKey: 'dense',
-    features: ['asteroid', 'minerals'],
-  },
-  {
-    key: 'bloomgate',
-    name: 'Bloomgate',
-    description: 'A bright nebular bloom marks the heart of the Reach.',
-    region: 'verdant-reach',
-    hex: { q: 3, r: -2 },
-    asteroidConfigKey: 'sparse',
-    features: ['nebula', 'minerals'],
-  },
-  {
-    key: 'verdance',
-    name: 'Verdance',
-    description: 'Mineral-thick drifts — prime mining country.',
-    region: 'verdant-reach',
-    hex: { q: 3, r: -3 },
-    asteroidConfigKey: 'dense',
-    features: ['minerals', 'asteroid'],
-  },
-  {
-    key: 'emerald-span',
-    name: 'Emerald Span',
-    description: "Open span along the Reach's outer arc.",
-    region: 'verdant-reach',
-    hex: { q: 4, r: -3 },
-    asteroidConfigKey: 'sparse',
-    features: ['asteroid'],
-  },
-  {
-    key: 'greenfall',
-    name: 'Greenfall',
-    description: "The Reach's frontier edge — drones cross in from the dark beyond.",
-    region: 'verdant-reach',
-    hex: { q: 4, r: -4 },
-    asteroidConfigKey: 'sparse',
-    features: ['blackhole'],
-    isEntry: true,
-  },
-
-  // ---- Crimson Expanse (W arm) — ember-lit open void, dangerous. -----------
-  {
-    key: 'cygnus-arm',
-    name: 'Cygnus Arm',
-    description: 'The Crimson gateway — an open arm guarding the road into the Expanse.',
-    region: 'crimson-expanse',
-    hex: { q: -1, r: 0 },
-    asteroidConfigKey: 'none',
-    features: ['nebula'],
-  },
-  {
-    key: 'andromeda-rim',
-    name: 'Andromeda Rim',
-    description: 'A glowing rim of ember-lit gas at the edge of the Expanse.',
-    region: 'crimson-expanse',
-    hex: { q: -2, r: 0 },
-    asteroidConfigKey: 'sparse',
-    features: ['nebula'],
-  },
-  {
-    key: 'emberwake',
-    name: 'Emberwake',
-    description: 'Stellar embers drift through a thin, smouldering field.',
-    region: 'crimson-expanse',
-    hex: { q: -2, r: 1 },
-    asteroidConfigKey: 'sparse',
-    features: ['nebula', 'asteroid'],
-  },
-  {
-    key: 'cinderpath',
-    name: 'Cinderpath',
-    description: 'A scorched lane threading between dying stars.',
-    region: 'crimson-expanse',
-    hex: { q: -3, r: 1 },
-    asteroidConfigKey: 'none',
-    features: ['blackhole'],
-  },
-  {
-    key: 'scoria-drift',
-    name: 'Scoria Drift',
-    description: 'Slag and shattered rock tumble through the dark.',
-    region: 'crimson-expanse',
-    hex: { q: -3, r: 0 },
-    asteroidConfigKey: 'dense',
-    features: ['asteroid'],
-  },
-  {
-    key: 'ashfront',
-    name: 'Ashfront',
-    description: "The Expanse's burning frontier — raiders gather here.",
-    region: 'crimson-expanse',
-    hex: { q: -4, r: 1 },
-    asteroidConfigKey: 'none',
-    features: ['blackhole', 'nebula'],
-    isEntry: true,
-  },
-
-  // ---- Azure Deep (S arm) — cold trench plunging into the abyss. -----------
-  {
-    key: 'kepler-spur',
-    name: 'Kepler Spur',
-    description: 'The Azure gateway — a narrow spur leading into the deep.',
-    region: 'azure-deep',
-    hex: { q: 0, r: 2 },
-    asteroidConfigKey: 'sparse',
-    features: ['asteroid'],
-  },
-  {
-    key: 'tideglass',
-    name: 'Tideglass',
-    description: 'Glassy ice shards catch the last of the distant light.',
-    region: 'azure-deep',
-    hex: { q: -1, r: 3 },
-    asteroidConfigKey: 'sparse',
-    features: ['asteroid'],
-  },
-  {
-    key: 'coralward',
-    name: 'Coralward',
-    description: 'Branching mineral reefs spread through the void.',
-    region: 'azure-deep',
-    hex: { q: 0, r: 3 },
-    asteroidConfigKey: 'dense',
-    features: ['minerals', 'asteroid'],
-  },
-  {
-    key: 'deepcurrent',
-    name: 'Deepcurrent',
-    description: 'Cold currents of dust pull everything toward the trench.',
-    region: 'azure-deep',
-    hex: { q: -1, r: 4 },
-    asteroidConfigKey: 'sparse',
-    features: ['nebula'],
-  },
-  {
-    key: 'marrow-trench',
-    name: 'Marrow Trench',
-    description: 'A mineral-rich trench plunging into blackness.',
-    region: 'azure-deep',
-    hex: { q: 0, r: 4 },
-    asteroidConfigKey: 'dense',
-    features: ['minerals'],
-  },
-  {
-    key: 'abyssal-gate',
-    name: 'Abyssal Gate',
-    description: "The Deep's frontier mouth — the abyss disgorges its hunters here.",
-    region: 'azure-deep',
-    hex: { q: -1, r: 5 },
-    asteroidConfigKey: 'none',
-    features: ['blackhole'],
-    isEntry: true,
-  },
-];
-
-/** Existing keys that MUST survive (persistence identities — game_snapshots.sector_id
- *  + roster last_sector_key reference them). */
-const LEGACY_KEYS = [
-  'sol-prime',
-  'orion-belt',
-  'vega-reach',
-  'cygnus-arm',
-  'kepler-spur',
-  'andromeda-rim',
-  'lyra-fringe',
-];
-
-// ---------------------------------------------------------------------------
-// Wreck fields (macro terrain F3). Owner 2026-11-17: a few, mid-size (Q1),
-// anywhere, may share a sector with an asteroid field (Q5). A SEEDED pick, so
-// the set is reproducible and changes only when this seed or the count does.
-// `thornfield` ("tangled debris fields") is always one of them.
-// ---------------------------------------------------------------------------
-const WRECK_PICK_SEED = 'wrecks:v1';
-const WRECK_SECTOR_COUNT = 4;
-const WRECK_ALWAYS = ['thornfield'];
-
-/** The sectors that get a wreck field: the always-set plus a seeded draw
- *  (the rest ranked by the hash of seed + key; shared with the cluster map). */
-function pickWreckSectors(): Set<string> {
-  return seededPick(SECTOR_SPECS.map((s) => s.key), WRECK_SECTOR_COUNT, WRECK_PICK_SEED, WRECK_ALWAYS);
-}
-
-// ---------------------------------------------------------------------------
-// Build + validate.
-// ---------------------------------------------------------------------------
 function fail(msg: string): never {
   throw new Error(`generate-galaxy: ${msg}`);
 }
 
-function buildNeighbours(): Map<string, string[]> {
-  const byKey = new Map(SECTOR_SPECS.map((s) => [s.key, s]));
-  const declared = new Set<string>();
-  const pairKey = (a: string, b: string): string => [a, b].sort().join('::');
-  for (const [a, b] of [...CHOKEPOINTS, ...CROSS_LINKS]) declared.add(pairKey(a, b));
+const REGIONS = REGION_POWER_IDS.map((id) => ({
+  id,
+  displayName: factionDisplayName(id) ?? fail(`region power '${id}' has no display name`),
+}));
 
-  const adj = new Map<string, Set<string>>();
-  for (const s of SECTOR_SPECS) adj.set(s.key, new Set());
-  const link = (a: string, b: string): void => {
-    adj.get(a)!.add(b);
-    adj.get(b)!.add(a);
-  };
+const galaxy = generateGalaxySectors(GALAXY_SEED, {}, LEGACY_SECTORS);
+const SECTORS: readonly GalaxySector[] = galaxy.sectors;
+const ENTRY_KEYS: readonly string[] = galaxy.entrySectorKeys;
 
-  // Intra-region edges from hex-adjacency; assert no UNDECLARED cross-region adjacency.
-  for (let i = 0; i < SECTOR_SPECS.length; i++) {
-    for (let j = i + 1; j < SECTOR_SPECS.length; j++) {
-      const a = SECTOR_SPECS[i]!;
-      const b = SECTOR_SPECS[j]!;
-      if (hexDistance(a.hex, b.hex) !== 1) continue;
-      if (a.region === b.region) {
-        link(a.key, b.key);
-      } else if (!declared.has(pairKey(a.key, b.key))) {
-        fail(
-          `undeclared cross-region adjacency ${a.key}(${a.region}) <-> ${b.key}(${b.region}); ` +
-            `regions must connect only through a declared chokepoint/cross-link`,
-        );
-      }
-    }
-  }
-
-  // Explicit cross-region edges (chokepoints + cross-links) — must be hex-adjacent.
-  for (const [a, b] of [...CHOKEPOINTS, ...CROSS_LINKS]) {
-    const sa = byKey.get(a) ?? fail(`chokepoint/cross-link references unknown key '${a}'`);
-    const sb = byKey.get(b) ?? fail(`chokepoint/cross-link references unknown key '${b}'`);
-    if (hexDistance(sa.hex, sb.hex) !== 1) {
-      fail(`chokepoint/cross-link ${a} <-> ${b} are not hex-adjacent (would draw a long line)`);
-    }
-    link(a, b);
-  }
-
-  // Stable neighbour order: by the SECTOR_SPECS index of each neighbour.
-  const order = new Map(SECTOR_SPECS.map((s, i) => [s.key, i]));
-  const out = new Map<string, string[]>();
-  for (const s of SECTOR_SPECS) {
-    out.set(s.key, [...adj.get(s.key)!].sort((x, y) => order.get(x)! - order.get(y)!));
-  }
-  return out;
+/** The cluster-map checks and shared validation, plus the bake's own rules:
+ *  every legacy key on the map, the start in the core, one chokepoint per
+ *  frontier region. */
+function validate(): void {
+  validateGeneratedGalaxy(galaxy, START_KEY);
+  validateGalaxy(SECTORS, {
+    regions: REGIONS.map((r) => r.id),
+    entryKeys: ENTRY_KEYS,
+    startKey: START_KEY,
+    requiredKeys: LEGACY_SECTORS.map((l) => l.key),
+    oneChokepointPerRegion: true,
+    label: 'generate-galaxy',
+  });
+  const start = SECTORS.find((s) => s.key === START_KEY);
+  if (start?.region !== CORE_REGION) fail(`start '${START_KEY}' is not a core sector`);
 }
-
-/** The shared structural check (src/core/galaxy/galaxyValidate.ts) plus the
- *  baked design's own rules: legacy keys kept, one chokepoint per region. */
-function validate(neighbours: Map<string, string[]>): void {
-  validateGalaxy(
-    SECTOR_SPECS.map((s) => ({ ...s, neighbours: neighbours.get(s.key)! })),
-    {
-      regions: REGIONS.map((r) => r.id),
-      entryKeys: SECTOR_SPECS.filter((s) => s.isEntry).map((s) => s.key),
-      startKey: 'sol-prime',
-      requiredKeys: LEGACY_KEYS,
-      oneChokepointPerRegion: true,
-      label: 'generate-galaxy',
-    },
-  );
-}
-
-function byKey(): Map<string, SectorSpec> {
-  return (_byKey ??= new Map(SECTOR_SPECS.map((s) => [s.key, s])));
-}
-
 
 // ---------------------------------------------------------------------------
 // Emit.
 // ---------------------------------------------------------------------------
-function fmtFeatures(fs: SectorFeature[]): string {
+const lit = (t: string): string => `'${t.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+function fmtFeatures(fs: readonly SectorFeature[]): string {
   return `[${fs.map((f) => `'${f}'`).join(', ')}]`;
 }
 
-function emit(neighbours: Map<string, string[]>): string {
-  const wrecks = pickWreckSectors();
-  const sectorLines = SECTOR_SPECS.map((s) => {
-    const ns = neighbours.get(s.key)!;
-    return `  {
-    key: '${s.key}',
-    name: '${s.name.replace(/'/g, "\\'")}',
-    description: '${s.description.replace(/'/g, "\\'")}',
-    region: '${s.region}',
-    hex: { q: ${s.hex.q}, r: ${s.hex.r} },
-    neighbours: [${ns.map((n) => `'${n}'`).join(', ')}],
-    asteroidConfigKey: '${s.asteroidConfigKey}',
-    droneCount: AMBIENT_DRONE_FLOOR,
-    features: ${fmtFeatures(wrecks.has(s.key) ? [...s.features, 'wrecks'] : s.features)},
-    defaultSpawn: { x: 0, y: 0 },
-  },`;
-  }).join('\n');
+/** One line per sector: a multi-line literal per sector would put ~275 sectors
+ *  far over the 600-line file ceiling (scripts/audit-god-files.mjs). */
+function sectorLine(s: GalaxySector): string {
+  return (
+    `  { key: ${lit(s.key)}, name: ${lit(s.name)}, description: ${lit(s.description)}, ` +
+    `region: ${lit(s.region)}, hex: { q: ${s.hex.q}, r: ${s.hex.r} }, ` +
+    `neighbours: [${s.neighbours.map(lit).join(', ')}], asteroidConfigKey: '${s.asteroidConfigKey}', ` +
+    `droneCount: AMBIENT_DRONE_FLOOR, features: ${fmtFeatures(s.features)}, ` +
+    `defaultSpawn: { x: ${s.defaultSpawn.x}, y: ${s.defaultSpawn.y} } },`
+  );
+}
 
+function emit(): string {
+  const sectorLines = SECTORS.map(sectorLine).join('\n');
   const factionLines = REGIONS.map(
-    (r) => `  { id: '${r.id}', displayName: '${r.displayName.replace(/'/g, "\\'")}' },`,
+    (r) => `  { id: ${lit(r.id)}, displayName: ${lit(r.displayName)} },`,
   ).join('\n');
-
-  const entryKeys = SECTOR_SPECS.filter((s) => s.isEntry).map((s) => s.key);
-  const entryLines = entryKeys.map((k) => `  '${k}',`).join('\n');
+  const entryLines = ENTRY_KEYS.map((k) => `  ${lit(k)},`).join('\n');
 
   return `/**
- * The persistent galaxy graph (Living Galaxy — Phase 1).
+ * The persistent galaxy graph.
  *
  * ░░ THE SECTOR / FACTION / ENTRY DATA BELOW IS GENERATED ░░
- * Source of truth: scripts/generate-galaxy.ts. To grow or reshape the galaxy,
- * edit the spec there and run:
+ * Source of truth: scripts/generate-galaxy.ts (the seeded cluster-and-neck
+ * map, seed ${GALAXY_SEED}). To reshape the galaxy, change the generator and run:
  *
- *   pnpm tsx scripts/generate-galaxy.ts > src/core/galaxy/galaxy.ts
+ *   pnpm tsx scripts/generate-galaxy.ts --out src/core/galaxy/galaxy.ts
  *
  * The generator validates every structural invariant (symmetric edges, no
  * dangling neighbours, connected graph, contiguous factions, exactly one
@@ -456,9 +109,10 @@ function emit(neighbours: Map<string, string[]>): string {
  * Pure module: no I/O; imports only the core hex maths (../hex/hex.ts) and the test-only copy helper (./galaxyCopies.ts). Both the server (room
  * registration, neighbour validation) and the client (galaxy map) consume this.
  *
- * Topology: a home CORE (Sol Dominion) + 3 frontier regions (Verdant Reach,
- * Crimson Expanse, Azure Deep), each reachable from the core ONLY through a
- * single chokepoint gateway. See docs/architecture/galaxy-graph.md.
+ * Topology: a start cluster that is the home CORE (Sol Dominion, carrying the
+ * old 21 sector names) + 3 frontier regions (Verdant Reach, Crimson Expanse,
+ * Azure Deep), each a group of clusters joined by necks and meeting the core
+ * through a single chokepoint. See docs/architecture/galaxy-graph.md.
  */
 
 import { axialToPixel, type AxialHex } from '../hex/hex.js';
@@ -539,8 +193,8 @@ ${factionLines}
 ];
 
 /**
- * The galaxy: a home core + 3 chokepoint-gated frontier regions (${SECTOR_SPECS.length} sectors).
- * GENERATED — see file header. Do not hand-edit.
+ * The galaxy: the cluster-and-neck map, seed ${GALAXY_SEED} (${SECTORS.length} sectors), one sector per
+ * line. GENERATED — see file header. Do not hand-edit.
  */
 const BAKED_SECTORS: readonly GalaxySector[] = [
 ${sectorLines}
@@ -553,22 +207,20 @@ export const GALAXY_SECTORS: readonly GalaxySector[] = withGalaxyCopies(BAKED_SE
 /**
  * ENTRY (edge-of-galaxy) sectors — where Living World drone squads materialise
  * (warp in) before hopping INWARD toward a target base, and where a killed squad
- * respawns. BAKED explicitly (was max-hex-distance-derived in the sunflower era):
- * with a multi-region shape the regions sit at different hex distances, so a
- * max-distance rule would pick only the single farthest region's edge. The
- * generator marks each frontier region's frontier-most sector(s); >=1 per region,
- * never the core. GENERATED — see file header. Locked by galaxy.test.ts.
+ * respawns. The generator picks each frontier region's dead ends at its outer
+ * edge (clusterMapSectors.ts pickEntrySectors); >=1 per region, never the core.
+ * GENERATED — see file header. Locked by galaxy.test.ts.
  */
 export const ENTRY_SECTOR_KEYS: ReadonlySet<string> = withCopyKeys(new Set([
 ${entryLines}
 ]), envGalaxyCopies());
 
-export const DEFAULT_SECTOR_KEY = 'sol-prime';
+export const DEFAULT_SECTOR_KEY = ${lit(START_KEY)};
 
 const SECTOR_BY_KEY: ReadonlyMap<string, GalaxySector> = new Map(GALAXY_SECTORS.map((s) => [s.key, s]));
 
 /** Look up a sector by key; undefined if not in the graph. A map lookup, so
- *  per-sector loops stay linear in a large (test) galaxy. */
+ *  per-sector loops stay linear in a large galaxy. */
 export function getSector(key: string): GalaxySector | undefined {
   return SECTOR_BY_KEY.get(key);
 }
@@ -609,14 +261,18 @@ export function getEntrySectors(): GalaxySector[] {
 export function isEntrySector(key: string): boolean {
   return ENTRY_SECTOR_KEYS.has(key);
 }
-
 `;
 }
 
 // ---------------------------------------------------------------------------
-const neighbours = buildNeighbours();
-validate(neighbours);
-process.stdout.write(emit(neighbours));
-// Which sectors got a wreck field (stderr: stdout is the baked file).
-process.stderr.write(`wreck fields: ${[...pickWreckSectors()].map((k) => `${k}${byKey().get(k)!.features.includes('asteroid') ? ' (+asteroid)' : ''}`).join(', ')}
-`);
+validate();
+const text = emit();
+const outAt = process.argv.indexOf('--out');
+if (outAt >= 0) writeFileSync(process.argv[outAt + 1] ?? fail('--out needs a path'), text);
+else process.stdout.write(text);
+// Summary (stderr: stdout may be the baked file).
+const wrecks = SECTORS.filter((s) => s.features.includes('wrecks')).length;
+process.stderr.write(
+  `seed ${GALAXY_SEED}: ${SECTORS.length} sectors; regions ${JSON.stringify(galaxy.regionSizes)}; ` +
+    `entries ${ENTRY_KEYS.join(', ')}; ${wrecks} wreck fields\n`,
+);

@@ -287,14 +287,16 @@ describe('FlagshipDirector — one fleet per power (owner 2026-11-17)', () => {
   });
 
   it('holding nothing, it stays where it is and fights (no wandering off)', () => {
-    const [n1] = getNeighbours(A).map((s) => s.key);
-    const rooms = new Map([[A, fakeRoom()], [n1!, fakeRoom()]]);
+    // The core power's heart (derived: on the cluster map it is not sol-prime).
+    const heart = regionHeart('core');
+    const [n1] = getNeighbours(heart).map((s) => s.key);
+    const rooms = new Map([[heart, fakeRoom()], [n1!, fakeRoom()]]);
     const { d, clock, now } = director(rooms, { holderOf: () => 'robots' });
     d.start();
     // Spawned at its heart all the same, to fight for it.
-    expect(d.fleetsView()[0]?.sectorKey).toBe(A);
+    expect(d.fleetsView()[0]?.sectorKey).toBe(heart);
     run(d, clock, now, 20);
-    expect(d.fleetsView()[0]?.sectorKey).toBe(A);
+    expect(d.fleetsView()[0]?.sectorKey).toBe(heart);
     expect(rooms.get(n1!)!.bots.size).toBe(0);
   });
 
