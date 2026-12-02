@@ -289,6 +289,38 @@ table + a one-release `limbo`→roster backfill (in `initPlayerShipStore`) are
 kept for ONE release so in-flight entries from the pre-deploy build migrate into
 the roster, then both are dropped in a follow-up.
 
+## Galaxy epoch wipe
+
+`schemaVersion` re-seeds a sector whose save SHAPE changed; it cannot help
+when the galaxy itself changes and a sector key stops meaning the same place
+(new position, neighbours or contents). That is a galaxy epoch:
+`GALAXY_EPOCH` in [`legacySectors.ts`](../../src/core/galaxy/legacySectors.ts)
+(1 = the hand-made 21-sector map, 2 = the generated cluster map).
+
+The DB worker stores the applied epoch in `server_meta` (key `galaxy_epoch`;
+no row = epoch 1). At boot, after the schema and column migrations and before
+it posts READY (so before any store hydrates or room restores), it runs
+[`applyGalaxyEpochWipe`](../../src/server/db/galaxyEpochWipe.ts). When the
+stored epoch is older, ONE transaction empties every table in
+`GALAXY_WIPE_TABLES` and writes the new epoch. It is a full reset:
+
+- the world: `game_snapshots`, `terrain_records`, `limbo`, `director_state`,
+  `allegiance_director_state`, `economy_state`, `trade_deals`, `holds`
+  (every hold, ship cargo included);
+- player progress: `player_ships`, `player_wallets`, `player_economy`.
+
+Accounts and identity (`users`, `auth_providers`, `account_players`,
+`player_aliases`, `push_subscriptions`, `login_events`, `game_sessions`,
+`player_kills`) are never touched: a player logs in as before and starts
+fresh. A DB already at the epoch is untouched; a fresh DB just records it. The
+worker sends the per-table counts on READY and the sink logs one info line.
+
+**When to bump `GALAXY_EPOCH`:** when a sector key's place, links or contents
+change for a saved world (a new or re-generated map, a re-seed, sectors
+re-keyed). Not for a change a snapshot can migrate or a `schemaVersion` bump
+covers. A new world or player-progress table joins `GALAXY_WIPE_TABLES` in
+the same PR.
+
 ## Director-state lane (Phase 5 — "restart from any state")
 
 The process-global `LivingWorldDirector` owns the hunter-bot squads, and drones
