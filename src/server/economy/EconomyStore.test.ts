@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { IPersistenceSink, PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { EconomyStore, STANDING_SCALE_VERSION } from './EconomyStore.js';
 import { FREE_LAUNCHES_START } from '../../shared-types/launch.js';
-import { factionLookOf, setFactionLooks, teamSigilOf } from '../../shared-types/factions.js';
+import { factionLookOf, isLookFree, setFactionLooks, teamSigilOf } from '../../shared-types/factions.js';
 
 const P = '6a7e0000-0000-4000-8000-0000000000a1';
 const Q = '6a7e0000-0000-4000-8000-0000000000b2';
@@ -136,7 +136,10 @@ describe('EconomyStore claimed ship looks', () => {
     const q = teamSigilOf(Q);
     expect(s.claimLook(P, q >>> 12, q & 0xfff)).toBe('taken');
     // Q may claim its own default; once Q holds another pair, the old one is free.
-    expect(s.claimLook(Q, q >>> 12, (q & 0xfff) ^ 1)).toBe('ok');
+    // Another free pair of Q's colour (an NPC company may already wear the next sigil).
+    let other = (q & 0xfff) ^ 1;
+    while (!isLookFree(q >>> 12, other, Q)) other = (other + 1) & 0xfff;
+    expect(s.claimLook(Q, q >>> 12, other)).toBe('ok');
     expect(s.claimLook(P, q >>> 12, q & 0xfff)).toBe('ok');
     setFactionLooks([]);
   });

@@ -24,7 +24,11 @@ import { sectorController } from '../galaxy/control.js';
 import { GALAXY_SECTORS, getSector, isEntrySector } from '../galaxy/galaxy.js';
 import { regionHeart } from '../galaxy/control.js';
 import { minorFactionsOf, type FactionId, type MinorSpecialty } from '../../shared-types/factions.js';
+import { nearbyCompanies } from './companyHomes.js';
 import type { BaseRole } from './baseProfile.js';
+
+/** How many of the nearest companies may own a neutral sector's bases. */
+const NEARBY_COMPANIES = 3;
 
 /** Tiers too big to share a sector. */
 const BIG: ReadonlySet<string> = new Set(['stronghold', 'citadel']);
@@ -63,7 +67,9 @@ export function chooseBaseOwner(sectorKey: string, role: BaseRole, rnd: () => nu
   const region = getSector(sectorKey)?.region ?? null;
   const weights: Array<[FactionId, number]> = [];
   if (region !== null) {
-    for (const m of minorFactionsOf(region)) weights.push([m.id, m.specialty === ROLE_SPECIALTY[role] ? 4 : 1]);
+    // The companies living nearest (factions plan F1): many small local
+    // companies share the region rather than three owning all of it.
+    for (const m of nearbyCompanies(sectorKey, NEARBY_COMPANIES)) weights.push([m.id, m.specialty === ROLE_SPECIALTY[role] ? 4 : 1]);
     weights.push([region, 1.5]);
   }
   weights.push(['traders', role === 'trade' || role === 'transit' ? 4 : 0.5]);
@@ -209,7 +215,7 @@ function addMilitaryBase(sectorKey: string, out: GalaxyBasePlan[]): void {
   }
   if (used + TIER_MAX_STRUCTURES[tier] > NPC_STRUCTURES_PER_SECTOR_MAX) return;
   const region = getSector(sectorKey)!.region;
-  const militia = minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
+  const militia = nearbyCompanies(sectorKey, 1, 'militia')[0]?.id ?? minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
   const owner: FactionId = site === 'heart' ? heartOwner(sectorKey) : (militia ?? region);
   const seed = hashString(`${sectorKey}#${MILITARY_BASE_ID}`);
   const w1 = TIER_WEALTH[tier][1];
