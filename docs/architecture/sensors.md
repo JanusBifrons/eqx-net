@@ -117,7 +117,7 @@ Slice S7a (plan M4): an AI pilot sees, chases and picks only what its SIDE SEES 
 - **Nothing seen.** A pilot whose side sees no foe flies its peacetime job (`pilotJob`: flock, travel, course, guard post, the Hunt search square, else the orbit). It does not come looking unless it is hunting or ordered to move.
 - **Cost** (#14). Per candidate one `stateOf` read: two `Map.get`s, one clock read and a reused read object; `sideOf` is two registry `get`s and a cached `parseOwner`. No allocation. Switch off: one closure call returning true.
 - **Tests:** `src/server/rooms/sensorsAiSight.test.ts` (SEEN only; switch off; steady-state counts; a drone ignores a far known foe until its side sees it and drops it once it fades; switch off chases as before).
-- **Known gaps.** The flee and morale scan (`PilotSenses.scanSensors`) still counts every enemy inside the pilot's sensor range, seen or not. Missile picks: "Missile sight" below. Off-screen fights S7c. Pilots with no job (a scout included) orbit where they are rather than search.
+- **Known gaps.** The flee and morale scan (`PilotSenses.scanSensors`) still counts every enemy inside the pilot's sensor range, seen or not. Missile picks: "Missile sight" below. Off-screen fights: "Off-screen fights" below. Pilots with no job (a scout included) orbit where they are rather than search.
 
 ## Missile sight
 
@@ -128,7 +128,17 @@ Slice S7b: a guided missile or torpedo picks a NEW target only from what its own
 - **Switch off** (or no `sees` dep): `aiSees` is always true, so the pick is the nearest hostile as before.
 - **Cost** (#14): one predicate call per candidate in a scan that already runs only at launch and every 10 ticks; no closure or allocation added.
 - **Tests:** `src/server/rooms/MissileSimulation.sensors.test.ts`.
-- **Known gaps.** Point defence (`pdcRoundSweep`, `forEachMissileNear`) targets missiles, which are never on a picture: ungated by design. A sub-cap drone's idle mount slew (`WeaponMountTicker`, `pickTarget` when its pilot has no aim point) still trains on unseen hostiles (aim only; firing needs a lock). The off-screen fight dice (`offscreenFight.ts`) are S7c.
+- **Known gaps.** Point defence (`pdcRoundSweep`, `forEachMissileNear`) targets missiles, which are never on a picture: ungated by design. A sub-cap drone's idle mount slew (`WeaponMountTicker`, `pickTarget` when its pilot has no aim point) still trains on unseen hostiles (aim only; firing needs a lock). The off-screen fight dice: "Off-screen fights" below.
+
+## Off-screen fights
+
+Slice S7c (owner pick: a spot roll each round): a fight in a sleeping sector is dice with no positions (`src/server/livingworld/offscreenFight.ts`, from `rooms/coldSectorFights.ts`), so there is no eye or radar range to test. Instead, each round every ship still in the fight rolls once to be seen, with the live acquire odds `spotChance(signatureFor(kind))` (a fighter 1/2, a battleship all but certain). A ship not seen this round cannot be picked as a target that round (`pickTarget`); small ships hide some rounds, big ones almost never.
+
+- **Capitals roll too.** The live AI rule (`aiSees`, S7a) has no capital exception; "capitals stay visible until M5" is the client fog's draw rule. A capital's odds are so high it is seen nearly every round.
+- **Switch.** `OffscreenFightOptions.sensors`, set by `planColdFight` from `sensorsOnFor(sectorKey)`. Off: no roll and no extra rng draw, so every fight is the one rolled before S7c (golden test).
+- **Dice.** From the fight's own `rng`, in ship order, before any target pick: replayable. The flag is the mutable `FightShip.spotted`; nothing allocated per round.
+- **Not gated:** the morale triggers (outnumbered and the rest) still count every enemy in the fight, as the live flee and morale scan does (S7a gap).
+- **Tests:** `offscreenFight.sensors.test.ts`, `rooms/coldSectorFights.sensors.test.ts`.
 
 ## Future
 
@@ -148,3 +158,4 @@ Slice S7b: a guided missile or torpedo picks a NEW target only from what its own
 - S6: Command-view fog (eye clear, radar band light fog, the rest fogged), a layer of the tactical overlay; per-kind senses moved to `core/sensors/kindSenses.ts`.
 - S7a: AI pilots see, chase and pick only what their side SEES (FADING excluded); the uncapped "known foe anywhere" fallback reaches only seen contacts.
 - S7b: guided missiles and torpedoes pick and re-acquire only targets their side SEES; a missile on a lock keeps homing.
+- S7c: off-screen fight dice roll each ship's spotting every round (live odds by size); an unseen ship is not a target that round. Switch off: unchanged fights.
