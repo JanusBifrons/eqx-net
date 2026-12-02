@@ -88,6 +88,19 @@ const MoveStep = z.object({
   speed: z.number().min(1).max(2000),
 }).strict();
 
+/** Send scene ship `scene-<tag>-<i>` (i = `index`, default 0) on an
+ *  in-sector warp to (x, y): the same spool → run → drop machine as a
+ *  pilot's and the flagship fleets' (`LivingWorldRoom.warpBot`, route check
+ *  and clear landing included). Trailer B2: a fleet warps into the fight. */
+const WarpStep = z.object({
+  atMs: z.number().min(0).max(600_000),
+  action: z.literal('warp'),
+  tag: z.string().min(1).max(16).regex(/^[a-z0-9-]+$/),
+  index: z.number().int().min(0).max(SCENE_MAX_SPAWN - 1).optional(),
+  x: z.number().finite(),
+  y: z.number().finite(),
+}).strict();
+
 /** Start rig clip `clip` (null = rest) on the first structure of `structure`
  *  kind (structure-restyle 2f sandbox, `SectorRoom.startStructureRigClip`).
  *  Target (host frame) is one of: `targetShip` (scene ship
@@ -124,7 +137,7 @@ const EndStep = z.object({
   action: z.literal('end'),
 }).strict();
 
-export const SceneStepSchema = z.discriminatedUnion('action', [SpawnStep, FleetStep, RocksStep, RockCutStep, MoveStep, RigClipStep, AggroStep, EndStep]);
+export const SceneStepSchema = z.discriminatedUnion('action', [SpawnStep, FleetStep, RocksStep, RockCutStep, MoveStep, WarpStep, RigClipStep, AggroStep, EndStep]);
 export const SceneScriptSchema = z.array(SceneStepSchema).min(1).max(64);
 export type SceneStep = z.infer<typeof SceneStepSchema>;
 
