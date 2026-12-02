@@ -1,6 +1,6 @@
 # Sensors: who knows where whom is
 
-<!-- showcase-exempt: S1a is server-only; S1b adds only a SEEN / FADING chip in the Contacts list of the sealed sandbox and battle rooms; the shot comes with the slice that hides and fades contacts -->
+<!-- showcase-exempt: S1a is server-only; S1b adds only a SEEN / FADING chip in the Contacts list of the sealed sandbox and battle rooms; the shot comes with the slice that hides and fades contacts; S6 (Command-view fog) is filmed by the stream with S5 as one Fog shot -->
 
 Each SIDE keeps one picture of the sector: for every ship, drone and structure in it, whether that side SEES it now, saw it a moment ago (FADING), or has lost it (GONE). Slice S1a builds the picture on the server; S1b sends each player its side's picture and the Contacts list shows it as a chip. Later slices let AI pilots and the rest of the HUD use it.
 
@@ -85,6 +85,17 @@ Slice S4 (owner-decided 2026-12-01): the "locked by" warning in a sensors room.
 - **Tests:** `src/server/rooms/sensorLockedBy.test.ts`, `src/shared-types/sensors/lockedByBearing.test.ts`, `src/client/render/HaloRadar.lockedBy.test.ts`, `src/client/hud/LockStatusBand.test.ts` (S4 block), and the two-sided `tests/unit/lockedByBearingParity.test.ts`.
 - **Known gaps.** Structure-turret and capital-turret (`WeaponMountTicker`) locks are not listed (an AI capital's pilot lock is). A spectate-parked pilot is matched only by `p:<pid>`, not its hull key. Named rows are not ranked by distance. Rows and bearings are each capped at `LOCKED_BY_WIRE_ROWS`.
 
+## Command-view fog
+
+Slice S6 (plan M3 "Fog", owner-approved 2026-12-01): in Command view, inside your side's eye circles is clear, the radar band is lightly fogged, everything else is fogged. Fly view is S5.
+
+- **Where.** Part of the tactical overlay's world-space layers: `TacticalFogLayer` (`src/client/render/tacticalFog.ts`), owned by `AimFeedbackRenderer` under the tactical stencils, updated from `updateHudOverlays` (`frameViewUpdater.ts`) next to `updateTactical`. Command view = the renderer's `spectator` flag (`setSpectator`, works on the worker path). Pure half: `src/client/render/sensorFog.ts`.
+- **Look** (`FOG_LOOK`). Two flat dark blue-grey washes, each behind an INVERSE stencil mask (the aim layers' trick: overlapping discs cover once, never stack): the band wash (alpha 0.3) is masked by the union of eye discs, the outer wash (0.45) by the union of radar discs, so beyond every radar both show (~0.62; tuned by the owner on real-game stills). Both washes use the multiply blend, so they only darken: the colour is brighter than the sky, and a normal blend lifted the sky and hid the fog (docs/LESSONS.md, 2026-12-01). A translucent wash: rock fields, bases and the sky stay visible, dimmed. Entity visibility is not changed here.
+- **Coverage.** Your side's eyes: ships with `isOwnedByMe` (the hull you fly and your AI-flown hulls) and built structures with `isOwnStructureId` (owner = you), the same set the server lists for your side. Blueprints and enemy eyes never clear fog. Ranges from `src/core/sensors/kindSenses.ts` (`shipSenses` / `structureSenses`, moved out of `SensorSubsystem`, which re-exports them; #15). `tests/unit/sensorFogParity.test.ts` checks every ship and structure kind against the server's numbers.
+- **Cost** (#14, phone target). Per frame: one walk of `mirror.ships` + `mirror.structures` into a pooled `Float64Array` (bound visitors; growth only past the high-water mark) and two transform writes for the washes (a unit square scaled to the view plus a 50 % margin). The two mask Graphics are redrawn only when an eye is added or removed or moves more than 5 % of its eye radius (`FogDrawState`): a still fleet never, a ship at 300 u/s about 4 times a second. Each redraw is one disc per eye per mask (`arcSubpath`, ~130 segments for a 1.4 km eye). Tests: `src/client/render/sensorFog.test.ts` (60 still frames = 1 redraw).
+- **Switch off** (`mirror.sensors` unset), or Fly view: hidden, nothing drawn or walked.
+- **Known gaps.** TRAVELLING own ships still clear fog (the server drops them as eyes). Allies have no client carrier, so only your own entities clear it.
+
 ## Future
 
 - Capitals join the fog at M5. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
@@ -99,3 +110,4 @@ Slice S4 (owner-decided 2026-12-01): the "locked by" warning in a sensors room.
 - S3a: player locks need the side to see the target; a completed lock keeps it SEEN for the side; the client lock line and Lock action agree.
 - S3b: AI pilots, wingmen and turrets lock only what their side sees; their completed locks feed the picture too.
 - S4: "locked by" in a sensors room: only completed locks warn; seen lockers named, unseen ones a bearing tick (`lockedByB`); players count.
+- S6: Command-view fog (eye clear, radar band light fog, the rest fogged), a layer of the tactical overlay; per-kind senses moved to `core/sensors/kindSenses.ts`.

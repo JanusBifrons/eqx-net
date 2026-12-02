@@ -139,6 +139,7 @@ export function updateHudOverlays(mirror: RenderMirror, ctx: RendererFrameCtx): 
   if (r.lockMarksVisible) r.aimFeedback?.update(mirror, r.camera.scale.x);
   else r.aimFeedback?.hide();
   r.aimFeedback?.updateTactical(mirror, r.camera.scale.x, r.tactical, r.sprites); // its own switch, not the lock marks
+  r.aimFeedback?.updateFog(mirror, r.spectator, r.camera.visibleBoundsInto(ctx.swarmViewScratch)); // Sensors S6: Command view (== spectator) only
 
   // Selection focus + hover outline + the stats-box projection: see pixi/rendererInputController.ts.
   r.input.updateSelectionBrackets(mirror, r.hoverBracket, r.lockMarksVisible);
