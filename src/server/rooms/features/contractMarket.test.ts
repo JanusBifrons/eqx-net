@@ -1,0 +1,111 @@
+/**
+ * Contracts C2 — a pilot fills a supply contract at the poster's dock: the
+ * goods, the seller's pay (out of escrow) and the saved book go in ONE group;
+ * a partial fill keeps the rest of the contract; a failed move undoes the
+ * fill and the pay; Take is refused; sealed sectors trade nothing.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IPersistenceSink, PersistOp } from '../../../core/contracts/IPersistenceSink.js';
+import type { StructureRecord } from '../../structures/StructureRegistry.js';
+import { SANDBOX_SECTOR_KEY } from '../sealedSectors.js';
+import { SUPPLY_STATE_KEY, SupplyBook, setSupplyBook } from '../../economy/SupplyBook.js';
+
+const bal = new Map<string, number>();
+const shipGoods: Record<string, number> = {};
+const wallet = {
+  debitDeferred: (p: string, n: number): PersistOp | null => {
+    if ((bal.get(p) ?? 0) < n) return null;
+    bal.set(p, (bal.get(p) ?? 0) - n);
+    return { type: 'ECON_STATE_PUT', key: `wallet:${p}`, payloadJson: '-' + n, ts: 0 };
+  },
+  creditDeferred: (p: string, n: number): PersistOp | null => {
+    bal.set(p, (bal.get(p) ?? 0) + n);
+    return { type: 'ECON_STATE_PUT', key: `wallet:${p}`, payloadJson: '+' + n, ts: 0 };
+  },
+};
+vi.mock('../../db/PersistenceWorker.js', () => ({
+  getWallet: () => wallet,
+  getHoldStore: () => ({ get: () => ({ hold: { goods: shipGoods, blueprints: [] } }) }),
+}));
+
+const { contractMarket } = await import('./contractMarket.js');
+
+const dock = { uid: 'dock-a', owner: 'poster', kind: 'freight_dock' } as unknown as StructureRecord;
+const access = { rec: dock, shipInstanceId: 'ship-1', capacity: 100 };
+
+function rig(opts: { moves?: boolean; free?: number } = {}) {
+  bal.clear();
+  bal.set('poster', 10_000);
+  for (const k of Object.keys(shipGoods)) delete shipGoods[k];
+  const groups: PersistOp[][] = [];
+  const sink = { enqueueCritical: (op: PersistOp) => { if (op.type === 'GROUP') groups.push([...op.ops]); } } as unknown as IPersistenceSink;
+  const book = new SupplyBook(wallet, () => sink, () => 1000);
+  setSupplyBook(book);
+  const sells: Array<{ n: number; ops: readonly PersistOp[] }> = [];
+  const storage = {
+    dockFreeWeight: () => opts.free ?? 1e6,
+    marketSell: (_s: string, _o: string, _d: StructureRecord, _g: string, n: number, ops: readonly PersistOp[]) => {
+      if (opts.moves === false) return 0;
+      sells.push({ n, ops });
+      return n;
+    },
+  };
+  return { book, groups, sells, storage };
+}
+
+const put = (minerals: number) => ({ dir: 'put' as const, items: { goods: { minerals }, blueprints: [] } }) as never;
+
+describe('filling a supply contract (contracts C2)', () => {
+  beforeEach(() => setSupplyBook(null));
+
+  it('pays the seller from escrow in the same group as the goods and the book', () => {
+    const { book, sells, storage } = rig();
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 50, 40, 24);
+    shipGoods.minerals = 20;
+    const res = contractMarket(storage, 'g-1-1', 'seller', 7, access, put(20));
+    expect(res.ok).toBe(true);
+    expect(bal.get('seller')).toBe(800);
+    expect(bal.get('poster')).toBe(8000);
+    expect(sells).toHaveLength(1);
+    const keys = sells[0]!.ops.map((o) => (o.type === 'ECON_STATE_PUT' ? o.key : o.type));
+    expect(keys).toEqual([SUPPLY_STATE_KEY, 'wallet:seller']);
+    expect(book.get('dock-a', 'minerals')?.qty).toBe(30);
+    expect(res.hold?.goods.minerals).toBe(30);
+    expect(res.market?.sell.minerals).toBe(40);
+  });
+
+  it('clamps to the contract, the ship stock and the dock room; filling it closes it', () => {
+    const { book, storage, sells } = rig({ free: 1e6 });
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 5, 10, 24);
+    shipGoods.minerals = 3;
+    contractMarket(storage, 'g-1-1', 'seller', 7, access, put(99));
+    expect(sells[0]!.n).toBe(3);
+    shipGoods.minerals = 99;
+    contractMarket(storage, 'g-1-1', 'seller', 7, access, put(99));
+    expect(sells[1]!.n).toBe(2);
+    expect(book.get('dock-a', 'minerals')).toBeUndefined();
+    expect(book.hasDock('dock-a')).toBe(false);
+    expect(bal.get('seller')).toBe(50);
+  });
+
+  it('a move that fails puts the contract and the pay back', () => {
+    const { book, storage } = rig({ moves: false });
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 10, 10, 24);
+    shipGoods.minerals = 10;
+    const res = contractMarket(storage, 'g-1-1', 'seller', 7, access, put(10));
+    expect(res.ok).toBe(false);
+    expect(book.get('dock-a', 'minerals')?.qty).toBe(10);
+    expect(bal.get('seller') ?? 0).toBe(0);
+  });
+
+  it('refuses Take and trades nothing in the sandbox', () => {
+    const { book, storage, sells } = rig();
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 10, 10, 24);
+    const take = contractMarket(storage, 'g-1-1', 'seller', 7, access, { dir: 'take', items: { goods: { minerals: 1 }, blueprints: [] } } as never);
+    expect(take.ok).toBe(false);
+    shipGoods.minerals = 10;
+    const sealed = contractMarket(storage, SANDBOX_SECTOR_KEY, 'seller', 7, access, put(10));
+    expect(sealed.open).toBe(false);
+    expect(sells).toHaveLength(0);
+  });
+});
