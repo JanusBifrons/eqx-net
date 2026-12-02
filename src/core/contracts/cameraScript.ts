@@ -46,6 +46,15 @@ export type CameraShot =
   | { kind: 'path'; keys: readonly CameraKey[]; easing?: 'smooth' | 'linear' }
   /** Slow circular drift around a point — establishing shots. */
   | { kind: 'orbit'; x: number; y: number; radius: number; periodMs: number; zoom: number; phase?: number }
+  /**
+   * Ride a shell (docs/architecture/cinematic-camera.md "Projectile follow").
+   * Tracks `shooter` until it fires a NEW naval event shell (one not in flight
+   * when the cue started; `weapon` narrows it to one gun), then rides that
+   * shell's drawn pose, through any pass-through hits, and holds where it was
+   * last drawn (the impact) until the next cue. Never re-latches. `leadMs`
+   * looks ahead along the shell's flight.
+   */
+  | { kind: 'followProjectile'; shooter: string; weapon?: string; zoom: number; leadMs?: number }
   /** Hand the camera back to normal gameplay control (follow the local ship). */
   | { kind: 'release' };
 
