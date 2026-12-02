@@ -8,7 +8,8 @@ import type { z } from 'zod';
 import type { AcceptOfferSchema, SendGiftSchema } from '../../shared-types/economy.js';
 import type { GoodId } from '../../shared-types/goods.js';
 import type { TradeRoom } from './TradeDirector.js';
-import type { FactionLookClaim, FactionPolicy, PlayerPolicyWire } from '../../shared-types/factions.js';
+import { defaultFactionPolicy, type FactionLookClaim, type FactionPolicy, type PlayerPolicyWire } from '../../shared-types/factions.js';
+import type { StandingQuery } from '../../shared-types/relations.js';
 
 export type AcceptOfferMsg = z.infer<typeof AcceptOfferSchema>;
 export type SendGiftMsg = z.infer<typeof SendGiftSchema>;
@@ -79,3 +80,10 @@ export function setTradeSink(sink: TradeSink | null): void {
 export function getTradeSink(): TradeSink | null {
   return _sink;
 }
+
+/** Factions F1 — the standing web, read through the sink (the economy store
+ *  owns it). No sink (tests, Living World off) reads as 0. */
+export const SINK_STANDING: StandingQuery = { of: (from, to) => _sink?.standing?.(from, to) ?? 0 };
+/** F3 — a faction's policy, read through the sink (players' own settings live
+ *  in the economy store). No sink ⇒ the catalogue defaults. */
+export const sinkPolicyOf = (faction: string): FactionPolicy => _sink?.policyOf?.(faction) ?? defaultFactionPolicy(faction);
