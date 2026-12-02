@@ -7,6 +7,7 @@
 import type { WelcomeMessage } from '../../../shared-types/messages.js';
 import { stampShipScale } from '../../../shared-types/shipScale/welcomeScale.js';
 import { stampNavalRange } from '../../../shared-types/combat/navalRange.js';
+import { stampSolarScale } from '../../../shared-types/sectorBounds.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
 import { tuningFor } from '../../../shared-types/shipScale/lookup.js';
 import type { SiteCircle } from '../../../core/bases/baseSite.js';
@@ -28,9 +29,10 @@ export type WreckWelcomeFields = {
   wrecks?: import('../../../shared-types/messages.js').WreckDescriptor[];
 };
 
-/** Stamp the ship scale and the naval range mode onto a welcome (shared
- *  contracts: shipScale/welcomeScale.ts, combat/navalRange.ts). */
-export const withShipScale = (w: WelcomeMessage): WelcomeMessage => stampNavalRange(stampShipScale(w));
+/** Stamp the ship scale, the naval range mode and the solar space scale onto
+ *  a welcome (shared contracts: shipScale/welcomeScale.ts,
+ *  combat/navalRange.ts, sectorBounds.ts). */
+export const withShipScale = (w: WelcomeMessage): WelcomeMessage => stampSolarScale(stampNavalRange(stampShipScale(w)));
 
 export const NO_SITE_CIRCLES: readonly SiteCircle[] = [];
 

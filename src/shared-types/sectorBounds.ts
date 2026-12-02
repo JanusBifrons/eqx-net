@@ -42,8 +42,10 @@ export const SECTOR_BASE_HALF_EXTENT = 5000;
  * same way on every side: env `EQX_SOLAR_SCALE` (Node),
  * `globalThis.__EQX_SOLAR_SCALE__` (page, from `?solarScale=`), or
  * `solarScale=<n>` in a Web Worker's name (`solarWorkerNameSuffix`).
+ * Default 10 (bigger sectors Z6: bases were spotted across a ±200 km
+ * sector); `EQX_SOLAR_SCALE=1` / `?solarScale=1` gives the old sectors.
  */
-export const DEFAULT_SOLAR_SPACE_SCALE = 1;
+export const DEFAULT_SOLAR_SPACE_SCALE = 10;
 function readSolarScale(): number {
   const g = globalThis as unknown as { process?: { env?: Record<string, string | undefined> }; __EQX_SOLAR_SCALE__?: unknown; name?: unknown; WorkerGlobalScope?: unknown };
   let raw: unknown = g.process?.env?.['EQX_SOLAR_SCALE'] ?? g.__EQX_SOLAR_SCALE__;
@@ -83,6 +85,32 @@ export const SOLAR_SECTORS: boolean = readSolar();
 export function solarWorkerNameSuffix(): string {
   const scale = SOLAR_SPACE_SCALE === DEFAULT_SOLAR_SPACE_SCALE ? '' : `;solarScale=${SOLAR_SPACE_SCALE}`;
   return `${SOLAR_SECTORS ? '' : ';solar=0'}${scale}`;
+}
+
+/** The solar space scale on the join welcome (invariant #15): the page lays
+ *  out pockets (warp targets, gates, the map) from its own scale, the server
+ *  from its own, so a page at another scale draws them in the wrong places.
+ *  The server stamps every welcome; the client logs `solar_scale_mismatch`. */
+export interface WelcomeSolarScaleFields {
+  solarScale?: number;
+}
+
+/** A welcome without the field came from a server built before the stamp:
+ *  those ran solar scale 1. */
+const UNSTAMPED_WELCOME_SOLAR_SCALE = 1;
+
+/** Server side: stamp this process's solar space scale onto a welcome. */
+export function stampSolarScale<W extends WelcomeSolarScaleFields>(w: W, scale: number = SOLAR_SPACE_SCALE): W {
+  return { ...w, solarScale: scale };
+}
+
+export type SolarScaleMismatch = { server: number; client: number; fix: string };
+
+/** Client side: how a welcome's solar scale differs from this client's, or null. */
+export function solarScaleMismatch(msg: WelcomeSolarScaleFields, client: number = SOLAR_SPACE_SCALE): SolarScaleMismatch | null {
+  const server = msg.solarScale ?? UNSTAMPED_WELCOME_SOLAR_SCALE;
+  if (server === client) return null;
+  return { server, client, fix: `?solarScale=${server}` };
 }
 
 /** With solar-system sectors on, the half extent of a pocket an NPC base
