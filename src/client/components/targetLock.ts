@@ -17,7 +17,7 @@ import type { IFleetView } from '@core/contracts/render/IFleetView';
 import { useUIStore } from '../state/store.js';
 import { getGameClient } from '../net/clientSingleton.js';
 import type { SelectionFocusKind, UISelection } from '../state/storeTypes.js';
-import { keyLockSighted } from '../net/fireControl/sensorLockSight.js';
+import { focusLockSighted } from '../net/fireControl/sensorLockSight.js';
 
 /** Focus kinds the fleet can be ordered to attack (the renderer's
  *  `isAttackable`: ships, parked hulls, drones, structures; never rocks or pods). */
@@ -28,10 +28,23 @@ const FLEET_ATTACKABLE: ReadonlySet<SelectionFocusKind> = new Set<SelectionFocus
  * attackable thing that is not one of them. With ships selected the renderer
  * keeps only a not-mine focus beside them (`focusSurvives`), so "not one of
  * the selected ships" is "not mine". The renderer re-checks on the order.
+ * Sensors (#19): only on a focus my side sees (`focusSighted`).
  */
 export function fleetLockApplies(sel: UISelection): boolean {
+  return fleetLockShape(sel) && focusSighted(sel.focusId!);
+}
+
+/** T2's shape alone (ships + a not-mine attackable focus), sight aside. */
+function fleetLockShape(sel: UISelection): boolean {
   return sel.ids.length > 0 && sel.focusId !== null && sel.focusKind !== null
     && FLEET_ATTACKABLE.has(sel.focusKind) && !sel.ids.includes(sel.focusId);
+}
+
+/** My side may lock / attack the focus (`focusLockSighted`: never a hidden
+ *  contact or a ghost structure). No room yet: true. */
+function focusSighted(focusId: string): boolean {
+  const mirror = getGameClient()?.mirror;
+  return mirror == null || focusLockSighted(mirror, focusId);
 }
 
 /**
@@ -45,8 +58,9 @@ export function lockFocus(
   fleet: Pick<IFleetView, 'attackFocus'> | null,
   personal: () => boolean,
 ): boolean {
-  if (!fleetLockApplies(sel)) return personal();
-  if (fleet === null) return false;
+  if (!fleetLockShape(sel)) return personal();
+  // An unseen focus: the fleet Lock shows disabled and nothing is ordered.
+  if (fleet === null || !focusSighted(sel.focusId!)) return false;
   fleet.attackFocus();
   return true;
 }
@@ -86,8 +100,9 @@ export function useTargetLock(isOwn: boolean): TargetLock | null {
   if (group === undefined) return null;
   const key = lockKeyFor(selected);
   const lock = group.locks.find((l) => l.target === key);
-  // Sensors S3a (#19): no new lock on a contact your side has lost (GONE).
-  if (lock === undefined && !keyLockSighted(client.mirror, key)) return null;
+  // Sensors (#19): no new lock on a contact your side has lost (GONE) or a
+  // ghost structure; a lock already held keeps showing.
+  if (lock === undefined && !focusLockSighted(client.mirror, selected)) return null;
   const state: TargetLockState =
     lock === undefined ? 'lock' : lock.stage === 2 ? 'unlock' : lock.blocked ? 'blocked' : 'cancel';
   const tooltip =
