@@ -19,6 +19,8 @@ import { getPlayerShipStore, getHoldStore, getWallet } from '../../db/Persistenc
 import { paysRealCredits } from '../sealedSectors.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
 import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
+import { getSupplyBook } from '../../economy/SupplyBook.js';
+import { applySupplyOrders } from './supplyOrders.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import { emptyHold, holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
@@ -28,7 +30,7 @@ import type { GoodId } from '../../../shared-types/goods.js';
 import { cargoOpensFor, isNpcOwner, relationOf, type RelationContext } from '../../../shared-types/relations.js';
 import { isFreightDockKind } from '../../../shared-types/structureKinds.js';
 import {
-  BreakInCancelSchema, BreakInSchema, MAX_FREIGHT_ORDERS, SetFreightOrdersSchema, type CargoState,
+  BreakInCancelSchema, BreakInSchema, MAX_FREIGHT_ORDERS, SetFreightOrdersSchema, type CargoState, type FreightOrder,
 } from '../../../shared-types/messages/cargoMessages.js';
 import { CAPITAL_CRATE_PRODUCT, capitalCratePrice, packedSellRefusal } from '../../economy/capitalCrateTrade.js';
 import { buyCapitalCrateAtDock, DOCK_CAPITAL_LISTING } from '../../economy/dockCapitalCrate.js';
@@ -167,7 +169,14 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
     const rec = swarmRec ? h.structureRegistry.get(swarmRec.id) : undefined;
     if (!rec || rec.owner !== owner || !isFreightDockKind(rec.kind) || !rec.isConstructed) return;
     const byGood = new Map<GoodId, { good: GoodId; mode: 'import' | 'export'; level: number }>();
-    for (const o of p.data.orders) byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level });
+    const priced = new Map<GoodId, FreightOrder>();
+    for (const o of p.data.orders) {
+      byGood.delete(o.good); priced.delete(o.good);
+      if (o.price !== undefined) priced.set(o.good, o); else byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level });
+    }
+    // Contracts C1: priced orders are escrowed supply contracts, not convoy orders.
+    const book = getSupplyBook();
+    if (book !== null && rec.uid !== undefined) applySupplyOrders(book, owner, h.sectorKey(), rec.uid, [...priced.values()]);
     rec.freightOrders = [...byGood.values()].slice(0, MAX_FREIGHT_ORDERS);
     if (rec.freightOrders.length === 0) delete rec.freightOrders;
     auditEvent({ event: 'freight_orders_set', sector: h.sectorKey() ?? undefined, playerId: owner, orders: rec.freightOrders?.length ?? 0 });
