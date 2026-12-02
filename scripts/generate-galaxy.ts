@@ -19,7 +19,13 @@
  *
  * To grow/reshape the galaxy: edit SECTOR_SPECS / REGIONS / CHOKEPOINTS / CROSS_LINKS
  * below, re-run, and paste. The unit test `galaxy.test.ts` locks the invariants.
+ *
+ * A seeded cluster-and-neck map (src/core/galaxy/clusterMapGen.ts, picture via
+ * scripts/galaxy-picture.ts) is the planned replacement; it does not feed this file yet.
  */
+
+import { validateGalaxy } from '../src/core/galaxy/galaxyValidate.js';
+import { seededPick } from '../src/core/galaxy/seededPick.js';
 
 // ---------------------------------------------------------------------------
 // Hex math (axial; q east, r south-east; (0,0) = centre). Mirrors galaxy.ts.
@@ -306,8 +312,6 @@ const LEGACY_KEYS = [
   'lyra-fringe',
 ];
 
-const CORE_REGION = 'core';
-
 // ---------------------------------------------------------------------------
 // Wreck fields (macro terrain F3). Owner 2026-11-17: a few, mid-size (Q1),
 // anywhere, may share a sector with an asteroid field (Q5). A SEEDED pick, so
@@ -318,24 +322,10 @@ const WRECK_PICK_SEED = 'wrecks:v1';
 const WRECK_SECTOR_COUNT = 4;
 const WRECK_ALWAYS = ['thornfield'];
 
-/** FNV-1a 32-bit hash of a string (as `sectorSites.ts`). */
-function hash32(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return h >>> 0;
-}
-
 /** The sectors that get a wreck field: the always-set plus a seeded draw
- *  (the rest ranked by the hash of seed + key). */
+ *  (the rest ranked by the hash of seed + key; shared with the cluster map). */
 function pickWreckSectors(): Set<string> {
-  const keys = SECTOR_SPECS.map((s) => s.key);
-  const picked = new Set(WRECK_ALWAYS.filter((k) => keys.includes(k)));
-  const ranked = keys.filter((k) => !picked.has(k)).sort((a, b) => hash32(`${WRECK_PICK_SEED}:${a}`) - hash32(`${WRECK_PICK_SEED}:${b}`));
-  for (const k of ranked) {
-    if (picked.size >= WRECK_SECTOR_COUNT) break;
-    picked.add(k);
-  }
-  return picked;
+  return seededPick(SECTOR_SPECS.map((s) => s.key), WRECK_SECTOR_COUNT, WRECK_PICK_SEED, WRECK_ALWAYS);
 }
 
 // ---------------------------------------------------------------------------
@@ -394,101 +384,26 @@ function buildNeighbours(): Map<string, string[]> {
   return out;
 }
 
+/** The shared structural check (src/core/galaxy/galaxyValidate.ts) plus the
+ *  baked design's own rules: legacy keys kept, one chokepoint per region. */
 function validate(neighbours: Map<string, string[]>): void {
-  // Unique keys.
-  const keys = SECTOR_SPECS.map((s) => s.key);
-  if (new Set(keys).size !== keys.length) fail('duplicate sector key');
-
-  // Unique hexes.
-  const coords = SECTOR_SPECS.map((s) => `${s.hex.q},${s.hex.r}`);
-  if (new Set(coords).size !== coords.length) fail('duplicate hex coordinate');
-
-  // Legacy keys present.
-  for (const k of LEGACY_KEYS) {
-    if (!keys.includes(k)) fail(`legacy key '${k}' missing — persistence identity would break`);
-  }
-
-  // Regions valid; every spec's region is a known region.
-  const regionIds = new Set(REGIONS.map((r) => r.id));
-  for (const s of SECTOR_SPECS) {
-    if (!regionIds.has(s.region)) fail(`sector '${s.key}' has unknown region '${s.region}'`);
-  }
-
-  // Symmetric edges + no self-loops + no dangling (derivation guarantees these,
-  // but assert defensively).
-  for (const s of SECTOR_SPECS) {
-    const ns = neighbours.get(s.key)!;
-    if (ns.includes(s.key)) fail(`self-loop at '${s.key}'`);
-    for (const n of ns) {
-      if (!neighbours.has(n)) fail(`'${s.key}' -> '${n}' dangles`);
-      if (!neighbours.get(n)!.includes(s.key)) fail(`asymmetric edge ${s.key} -> ${n}`);
-    }
-  }
-
-  // Whole graph connected (BFS from the default sector).
-  const seen = bfs('sol-prime', neighbours, () => true);
-  if (seen.size !== SECTOR_SPECS.length) {
-    fail(`graph not connected: reached ${seen.size}/${SECTOR_SPECS.length} from sol-prime`);
-  }
-
-  // Each region graph-contiguous (BFS within the region). Load-bearing for the
-  // P4 contiguous-territory hover-shrink (BFS over same-faction neighbours).
-  const byRegion = new Map<string, SectorSpec[]>();
-  for (const s of SECTOR_SPECS) (byRegion.get(s.region) ?? byRegion.set(s.region, []).get(s.region)!).push(s);
-  for (const [region, members] of byRegion) {
-    const start = members[0]!.key;
-    const reached = bfs(start, neighbours, (k) => byKey().get(k)!.region === region);
-    if (reached.size !== members.length) {
-      fail(`region '${region}' is not graph-contiguous (${reached.size}/${members.length})`);
-    }
-  }
-
-  // Exactly one core↔region edge per frontier region (the chokepoint), and the
-  // chokepoint sector belongs to the frontier region (not core).
-  const frontier = REGIONS.filter((r) => r.id !== CORE_REGION).map((r) => r.id);
-  for (const region of frontier) {
-    let crossings = 0;
-    for (const s of SECTOR_SPECS) {
-      if (s.region !== region) continue;
-      for (const n of neighbours.get(s.key)!) {
-        if (byKey().get(n)!.region === CORE_REGION) crossings++;
-      }
-    }
-    if (crossings !== 1) fail(`region '${region}' has ${crossings} core edges (expected exactly 1 chokepoint)`);
-  }
-
-  // Entry sectors: >= 1 per frontier region; never a core sector.
-  for (const region of frontier) {
-    const entries = SECTOR_SPECS.filter((s) => s.region === region && s.isEntry);
-    if (entries.length < 1) fail(`region '${region}' has no entry sector`);
-  }
-  for (const s of SECTOR_SPECS) {
-    if (s.isEntry && s.region === CORE_REGION) fail(`core sector '${s.key}' must not be an entry sector`);
-  }
+  validateGalaxy(
+    SECTOR_SPECS.map((s) => ({ ...s, neighbours: neighbours.get(s.key)! })),
+    {
+      regions: REGIONS.map((r) => r.id),
+      entryKeys: SECTOR_SPECS.filter((s) => s.isEntry).map((s) => s.key),
+      startKey: 'sol-prime',
+      requiredKeys: LEGACY_KEYS,
+      oneChokepointPerRegion: true,
+      label: 'generate-galaxy',
+    },
+  );
 }
 
-let _byKey: Map<string, SectorSpec> | null = null;
 function byKey(): Map<string, SectorSpec> {
   return (_byKey ??= new Map(SECTOR_SPECS.map((s) => [s.key, s])));
 }
 
-function bfs(
-  start: string,
-  neighbours: Map<string, string[]>,
-  accept: (key: string) => boolean,
-): Set<string> {
-  const seen = new Set<string>([start]);
-  const queue = [start];
-  while (queue.length) {
-    const cur = queue.shift()!;
-    for (const n of neighbours.get(cur)!) {
-      if (seen.has(n) || !accept(n)) continue;
-      seen.add(n);
-      queue.push(n);
-    }
-  }
-  return seen;
-}
 
 // ---------------------------------------------------------------------------
 // Emit.

@@ -41,9 +41,10 @@ interface WeaponDefBase {
   energyCost: number;
   /** Charge-up (any weapon mode): the shot fires `chargeTicks` after the
    *  trigger instead of at once. The per-mount charge state lives in ONE
-   *  store (`WeaponMountTicker.droneMountChargeStart`), shared by the AI salvo
-   *  path and capital turrets; it rides the snapshot as `drones[].chargingMask`
-   *  + `chargeStartTick`. AI pilots only. Absent ⇒ instant. */
+   *  store (`WeaponMountTicker.charges`, a `MountCharges`), shared by the AI
+   *  salvo path, capital turrets, pilots and AI-flown owned hulls
+   *  (`mountSalvoGate.ts`); it rides the snapshot as `drones[].chargingMask` /
+   *  `states[].chargingMask` + `chargeStartTick`. Absent ⇒ instant. */
   chargeTicks?: number;
   /** What a completed charge does. 'locked-direction' (default): fire at once
    *  down the barrel, so a target that moved during the wind-up is missed
@@ -210,6 +211,11 @@ export interface MissileWeaponDef extends WeaponDefBase {
    *  re-acquires (no per-missile sector scan). Absent = `lifetimeTicks` from
    *  launch plus re-acquire (the heat-seeker). */
   lostTargetTicks?: number;
+  /** Route around obstacles (plan ordnance 4b): at launch and about once a
+   *  second the missile checks its line to its target with the warp route
+   *  check (field rock body, structures) and bends to a clear waypoint
+   *  (`server/rooms/missileRouting.ts`). Absent = straight homing. */
+  steersAroundObstacles?: boolean;
 }
 
 /** A missile's hit points when its def sets no `interceptHp`. */
