@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { isShipKindId } from '../shipKinds.js';
+import { FLEET_FORMATION_SHAPES } from '../messages/fleetStatusMessages.js';
 
 /** Bound per step: the slot pool and the payload guard (S5) both matter. */
 export const SCENE_MAX_SPAWN = 64;
@@ -41,7 +42,10 @@ const FleetStep = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
   spread: z.number().min(0).max(20_000).optional(),
-  mode: z.enum(['defend', 'hunt']).optional(),
+  /** `escort` (trailer B1): the step's hulls form one squad escorting the
+   *  first pilot's flown ship in `shape` (default the fleet default, Wedge). */
+  mode: z.enum(['defend', 'hunt', 'escort']).optional(),
+  shape: z.enum(FLEET_FORMATION_SHAPES).optional(),
   stance: z.enum(['aggressive', 'defensive', 'holdFire']).optional(),
   health: z.number().positive().max(10_000_000).optional(),
   /** Then order each hull to fly here (a fleet MOVE, routed by navigation). */
