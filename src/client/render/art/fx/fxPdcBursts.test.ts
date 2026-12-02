@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
-import { makePdcFx, pdcBurstTint, pdcFxLife, PDC_BURST, PDC_SPARK, tickPdcFx, type PdcFx } from './fxPdcBursts.js';
+import { makePdcFx, pdcBurstTint, pdcFxLife, PDC_BURST, PDC_FLAK, PDC_SPARK, tickPdcFx, type PdcFx } from './fxPdcBursts.js';
 
 const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 
@@ -67,5 +67,28 @@ describe('PDC intercept burst', () => {
     const s = fx(false, 10), b = fx(true, 10);
     tickPdcFx(s, 0.05); tickPdcFx(b, 0.05);
     expect(b.core.scale.x).toBeGreaterThan(s.core.scale.x);
+  });
+});
+
+describe('PDC flak puff (owner take 15: "explode like a CIWS")', () => {
+  function flak(r: number): PdcFx { const f = fx(false, r); f.flak = true; return f; }
+
+  it('lives ~0.5 s: a short orange pop, then only a dim smoke puff that swells and fades', () => {
+    const f = flak(9);
+    expect(pdcFxLife(f)).toBeCloseTo(PDC_FLAK.seconds, 6);
+    tickPdcFx(f, 0.02);
+    expect(f.core.visible).toBe(true);
+    expect(f.core.tint).toBe(PDC_FLAK.pop);
+    tickPdcFx(f, 0.2);
+    expect(f.core.visible).toBe(false);
+    expect(f.glow.visible).toBe(true);
+    expect(f.glow.tint).toBe(PDC_FLAK.smoke);
+    const s0 = f.glow.scale.x, a0 = f.glow.alpha;
+    expect(a0).toBeLessThanOrEqual(PDC_FLAK.smokeAlpha);
+    tickPdcFx(f, 0.45);
+    expect(f.glow.scale.x).toBeGreaterThan(s0);
+    expect(f.glow.alpha).toBeLessThan(a0);
+    expect(f.ring.visible).toBe(false);
+    for (const s of f.rays) expect(s.visible).toBe(false);
   });
 });
