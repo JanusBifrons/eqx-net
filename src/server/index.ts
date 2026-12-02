@@ -34,6 +34,7 @@ import { installProcessGuards } from './orchestration/processGuards.js';
 import { startPersistenceWorker, listenHttp, hydratePlayerStores } from './boot/persistenceBoot.js';
 import { createGalaxyRooms } from './boot/galaxyRoomsBoot.js';
 import { startLivingWorld } from './boot/livingWorldBoot.js';
+import { getSectorRooms } from './rooms/sectorRooms.js';
 import { startEconomy } from './boot/economyBoot.js';
 import { createWorldHandles } from './boot/worldHandles.js';
 
@@ -277,6 +278,8 @@ const shutdown = async (sig: string, exitCode = 0): Promise<void> => {
     world.eventDirector?.stop();
     setContractsProvider(null);
     setBountyBoard(null);
+    // Factions F2f: live garrisons bank back before the treasuries' last save.
+    getSectorRooms().view().forEach((r) => r.bankGarrisons?.());
     setTradeSink(null);
     setEconomyRouteProvider(null);
     world.tradeDirector?.stop();

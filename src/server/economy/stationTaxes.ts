@@ -34,13 +34,21 @@ export function payStationTaxes(owner: string, n: number, sectorKey: string | nu
 export function payNpcOwner(
   owner: string, n: number, sectorKey: string | null | undefined, creditFaction: StationTaxPayees['creditFaction'],
 ): boolean {
-  if (!(n > 0) || owner === '' || !paysRealCredits(sectorKey)) return false;
-  const party = parseOwner(owner);
-  if (party.kind !== 'npc') return false;
-  const def = npcFactionDef(party.faction);
-  if (def === undefined || !earnsMoney(def)) return false;
-  creditFaction(party.faction, n);
+  if (!(n > 0)) return false;
+  const faction = npcPayer(owner, sectorKey);
+  if (faction === null) return false;
+  creditFaction(faction, n);
   return true;
+}
+
+/** The NPC faction whose treasury pays and is paid for `owner` here, or null
+ *  (a player, a wild side, no owner, or the sandbox: no money moves). */
+export function npcPayer(owner: string, sectorKey: string | null | undefined): string | null {
+  if (owner === '' || !paysRealCredits(sectorKey)) return null;
+  const party = parseOwner(owner);
+  if (party.kind !== 'npc') return null;
+  const def = npcFactionDef(party.faction);
+  return def !== undefined && earnsMoney(def) ? party.faction : null;
 }
 
 /** Credits per game second by processor kind, from every recipe with a
