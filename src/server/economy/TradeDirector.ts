@@ -102,6 +102,8 @@ export interface TradeDirectorOptions {
   offerTtlMs: number;
   /** Market drift cadence. */
   marketDriftMs: number;
+  /** Faction treasuries are saved at most this often (factions F2a). */
+  treasurySaveMs: number;
   /** A hauler counts as docked within this distance of its dock point. */
   dockRadius: number;
   /** Dock point distance from the network's anchor storage. */
@@ -119,6 +121,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeDirectorOptions = {
   inboundTimeoutMs: 180_000,
   offerTtlMs: 10 * 60_000,
   marketDriftMs: 5 * 60_000,
+  treasurySaveMs: 10_000,
   dockRadius: 260,
   dockOffset: 220,
   robotHitThrottleMs: 10_000,
@@ -143,6 +146,7 @@ export class TradeDirector implements TradeSink {
   private readonly now: () => number;
   private offers: BoardOffer[] = [];
   private lastDriftAtMs: number;
+  private lastTreasurySaveAtMs = 0;
   private readonly robotHitAt = new Map<string, number>();
   private readonly underFireAt = new Map<string, number>();
   private readonly push: ((ownerPlayerId: string, title: string, body: string, tag: string) => void) | null;
@@ -205,6 +209,7 @@ export class TradeDirector implements TradeSink {
   stop(): void {
     if (this.timer) { gameClearTimer(this.timer); this.timer = null; }
     this.busSubs.stop();
+    this.store.flushTreasuries();
   }
 
   /**
@@ -465,6 +470,11 @@ export class TradeDirector implements TradeSink {
     this.store.creditTreasury(faction, credits);
   }
 
+  /** A faction pays from its treasury; false (nothing taken) if short. */
+  spendFaction(faction: string, credits: number): boolean {
+    return this.store.spendTreasury(faction, credits);
+  }
+
   robotTruce(playerId: string): boolean {
     return robotTruce(this.store.rep(playerId, 'robots'));
   }
@@ -483,6 +493,7 @@ export class TradeDirector implements TradeSink {
       this.store.saveMarket();
       this.lastDriftAtMs = now;
     }
+    if (now - this.lastTreasurySaveAtMs >= this.opts.treasurySaveMs) { this.store.flushTreasuries(); this.lastTreasurySaveAtMs = now; }
     this.rotateOffers();
     for (const deal of [...this.store.allDeals()]) {
       if (deal.state === 'scheduled' && deal.nextVisitAtMs !== null && deal.nextVisitAtMs <= now) {

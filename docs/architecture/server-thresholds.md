@@ -155,6 +155,7 @@ value is superseded, move its row to [History](#history). Values were checked ag
 | Standing scale | −100..100 in 0.1 steps; scale version 1 | `STANDING_SCALE_VERSION`, `src/server/economy/EconomyStore.ts` | Faction standing ([factions](factions.md)) | — |
 | Packed item markup | × 1.3 on pack-recipe value | `PACKED_MARKUP`, `src/core/economy/market.ts` | Trader offers of packed structures | `tests/integration/sectorRoom/packedBuy.test.ts` |
 | Packed hull offers | 2 on the board | `PACKED_HULL_OFFERS_ON_BOARD`, `src/server/economy/TradeDirector.ts` | Hull supply from traders | `tests/integration/sectorRoom/shipyard.test.ts` |
+| Faction treasury save / opening funds | saved at most every 10 s of game time; a fresh galaxy gives each power 100 000 and every other owning faction 5 000 | `treasurySaveMs` (`TradeDirector.ts`), `POWER_STARTING_FUNDS` / `FACTION_STARTING_FUNDS` (`economy/factionTreasury.ts`) | Faction money ([economy-and-trade](economy-and-trade.md#faction-treasuries-factions-plan-f2)) | `src/server/economy/factionTreasury.test.ts` |
 
 ## History
 

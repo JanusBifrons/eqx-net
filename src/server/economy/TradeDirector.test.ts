@@ -9,7 +9,7 @@ import { cloneHold, emptyHold, transferInto } from '../../core/cargo/hold.js';
 import type { Hold } from '../../shared-types/goods.js';
 import type { IPersistenceSink, PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { EconomyStore } from './EconomyStore.js';
-import { TradeDirector, type TradeRoom } from './TradeDirector.js';
+import { DEFAULT_TRADE_OPTIONS, TradeDirector, type TradeRoom } from './TradeDirector.js';
 import { REP_DEAL_COMPLETED, REP_PIRACY_HIT, REP_SELF_RAID, type TradeNotice } from '../../shared-types/economy.js';
 import { buyCost, sellProceeds } from '../../core/economy/deals.js';
 import { Wallet } from './Wallet.js';
@@ -353,5 +353,28 @@ describe('TradeDirector', () => {
     // An NPC raid records no pirate (no standing lost by anyone).
     expect([...t.store.allDeals()][0]!.run!.attackers).toEqual([]);
     t.stop();
+  });
+});
+
+describe('TradeDirector faction treasuries (factions F2a)', () => {
+  const saves = (t: ReturnType<typeof setup>): number =>
+    t.sink.ops.filter((o) => o.type === 'ECON_STATE_PUT' && (o as { key: string }).key === 'treasuries').length;
+
+  it('saves treasuries on its timer and on stop, never per coin', () => {
+    const t = setup();
+    t.advance(DEFAULT_TRADE_OPTIONS.treasurySaveMs); // clears the boot window
+    const before = saves(t);
+    for (let i = 0; i < 20; i++) t.dir.creditFaction('core', 5);
+    expect(t.dir.spendFaction('core', 30)).toBe(true);
+    expect(t.dir.spendFaction('core', 71)).toBe(false);
+    expect(saves(t)).toBe(before);
+    t.advance(1);
+    expect(saves(t)).toBe(before); // inside the window
+    t.advance(DEFAULT_TRADE_OPTIONS.treasurySaveMs);
+    expect(saves(t)).toBe(before + 1);
+    t.dir.creditFaction('core', 1);
+    t.stop();
+    expect(saves(t)).toBe(before + 2);
+    expect(t.store.treasury('core')).toBe(71);
   });
 });

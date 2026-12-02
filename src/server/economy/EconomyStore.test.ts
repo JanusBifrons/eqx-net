@@ -156,6 +156,9 @@ describe('EconomyStore teleporter tolls (T4)', () => {
     s.creditTreasury('traders', 40);
     s.creditTreasury('traders', 2);
     expect(s.treasury('traders')).toBe(42);
+    // Factions F2a: credits are batched; one save holds both coins.
+    expect(ops.filter((o) => o.type === 'ECON_STATE_PUT' && (o as { key: string }).key === 'treasuries')).toHaveLength(0);
+    s.flushTreasuries();
     const player = s.playerOp(P) as Extract<PersistOp, { type: 'ECON_PLAYER_PUT' }>;
     const tre = ops.filter((o) => o.type === 'ECON_STATE_PUT' && (o as { key: string }).key === 'treasuries').pop() as Extract<PersistOp, { type: 'ECON_STATE_PUT' }>;
     const { s: s2 } = store();
