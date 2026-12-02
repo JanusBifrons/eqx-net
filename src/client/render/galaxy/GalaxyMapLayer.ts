@@ -41,6 +41,7 @@ import { Camera } from '../worker/Camera';
 import { hexBounds, fitScale, zoomLimits, initialView, clampPanInto, type MapBounds } from './galaxyMapView.js';
 import { FOCUS_MAX_SCALE } from './galaxyFocus.js';
 import { GalaxyDetailPool } from './galaxyMapDetail.js';
+import { GalaxyHexIndex } from './galaxyMapHit.js';
 
 export { MAP_LABEL_RESOLUTION } from './galaxyMapDetail.js';
 
@@ -190,6 +191,9 @@ export class GalaxyMapLayer extends Container {
   /** Layer UI clock: summed ticker deltas while the map is visible. */
   private uiClockMs = 0;
   private readonly _edgeScratch: number[] = [];
+  /** Tap / hover pick by axial lookup, indexed like `entries` (GALAXY_SECTORS order). */
+  private readonly hexIndex = new GalaxyHexIndex(GALAXY_SECTORS.map((s) => s.hex), HEX_SIZE_BASE);
+  private readonly selectableAt = (i: number): boolean => this.isSelectable(this.entries[i]!.sector);
   /** owner id at each occupied axial hex ("q,r" → ownerId), built once in
    *  buildHexes; the `boundaryEdges` perimeter lookup (absent ⇒ map edge). */
   private readonly ownerByHexKey = new Map<string, string>();
@@ -452,62 +456,38 @@ export class GalaxyMapLayer extends Container {
 
   /**
    * Custom hit-test for the worker-renderer path — Pixi's `events` subsystem
-   * isn't initialised in worker context, so the `pointertap` listeners don't
-   * fire. The worker forwards raw pointer events; on a confirmed tap it calls
-   * this with the screen-pixel position. Distance check against each hex's BASE
-   * centre (unaffected by the transient hover-shrink) within `HEX_SIZE_BASE`.
+   * isn't initialised in worker context, so the worker forwards raw pointer
+   * events and calls this on a confirmed tap. Exact hex via axial rounding, or
+   * the zoomed-out snap (`galaxyMapHit.ts`); selectable sectors only. Reads BASE
+   * hex centres, so the transient hover-shrink never moves a hit.
    */
   hitTest(screenX: number, screenY: number): string | null {
     if (!this.visible) return null;
+    const i = this.pickAt(screenX, screenY, this.selectableAt);
+    return i < 0 ? null : this.entries[i]!.sector.key;
+  }
+
+  /** Entry index under a screen point (`accept` filters candidates), or -1. */
+  private pickAt(screenX: number, screenY: number, accept?: (i: number) => boolean): number {
     const scale = this.clusterRoot.scale.x;
-    if (scale === 0) return null;
-    const relX = (screenX - this.clusterRoot.x) / scale;
-    const relY = (screenY - this.clusterRoot.y) / scale;
-    for (const entry of this.entries) {
-      if (!this.isSelectable(entry.sector)) continue;
-      const dx = relX - entry.x;
-      const dy = relY - entry.y;
-      if (Math.hypot(dx, dy) <= HEX_SIZE_BASE) {
-        return entry.sector.key;
-      }
-    }
-    return null;
+    if (scale === 0) return -1;
+    return this.hexIndex.pick((screenX - this.clusterRoot.x) / scale, (screenY - this.clusterRoot.y) / scale, scale, accept);
   }
 
   /** Which territory is under a screen point (any sector, not just selectable —
-   *  hover-shrink shows on every territory), or -1. Reads BASE hex centres. */
+   *  hover-shrink shows on every territory), or -1. */
   private territoryIndexAtScreen(screenX: number, screenY: number): number {
-    const scale = this.clusterRoot.scale.x;
-    if (scale === 0) return -1;
-    const relX = (screenX - this.clusterRoot.x) / scale;
-    const relY = (screenY - this.clusterRoot.y) / scale;
-    for (const entry of this.entries) {
-      const dx = relX - entry.x;
-      const dy = relY - entry.y;
-      if (Math.hypot(dx, dy) <= HEX_SIZE_BASE) return entry.territoryIndex;
-    }
-    return -1;
+    const i = this.pickAt(screenX, screenY);
+    return i < 0 ? -1 : this.entries[i]!.territoryIndex;
   }
 
-  /**
-   * Living Galaxy Phase 6 — the sector hex under a screen point (ANY sector) +
-   * whether it's selectable, or `{ key: null }`. Reads BASE hex centres so it's
-   * invariant under the transient hover-shrink (mirrors `hitTest`).
-   */
+  /** Living Galaxy Phase 6 — the sector hex under a screen point (ANY sector) +
+   *  whether it's selectable, or `{ key: null }` (same pick as `hitTest`). */
   private sectorAtScreen(screenX: number, screenY: number): { key: string | null; selectable: boolean } {
-    const scale = this.clusterRoot.scale.x;
-    if (scale !== 0) {
-      const relX = (screenX - this.clusterRoot.x) / scale;
-      const relY = (screenY - this.clusterRoot.y) / scale;
-      for (const entry of this.entries) {
-        const dx = relX - entry.x;
-        const dy = relY - entry.y;
-        if (Math.hypot(dx, dy) <= HEX_SIZE_BASE) {
-          return { key: entry.sector.key, selectable: this.isSelectable(entry.sector) };
-        }
-      }
-    }
-    return { key: null, selectable: false };
+    const i = this.pickAt(screenX, screenY);
+    if (i < 0) return { key: null, selectable: false };
+    const sector = this.entries[i]!.sector;
+    return { key: sector.key, selectable: this.isSelectable(sector) };
   }
 
   /**
