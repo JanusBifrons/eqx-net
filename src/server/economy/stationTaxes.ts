@@ -23,11 +23,24 @@ export interface StationTaxPayees {
 /** Pays `n` station-tax credits from a base owned by `owner`. */
 export function payStationTaxes(owner: string, n: number, sectorKey: string | null | undefined, to: StationTaxPayees): void {
   if (!(n > 0) || owner === '' || !paysRealCredits(sectorKey)) return;
+  if (parseOwner(owner).kind === 'player') { to.creditPlayer(owner, n); return; }
+  payNpcOwner(owner, n, sectorKey, to.creditFaction);
+}
+
+/** Pays `n` credits into the treasury of the NPC faction that owns `owner`
+ *  (a base's station taxes, and what a pilot pays at its Freight Dock:
+ *  factions F2d). Players, wild sides and the sandbox are paid nothing here;
+ *  true when the faction was paid. */
+export function payNpcOwner(
+  owner: string, n: number, sectorKey: string | null | undefined, creditFaction: StationTaxPayees['creditFaction'],
+): boolean {
+  if (!(n > 0) || owner === '' || !paysRealCredits(sectorKey)) return false;
   const party = parseOwner(owner);
-  if (party.kind === 'player') { to.creditPlayer(owner, n); return; }
-  if (party.kind !== 'npc') return;
+  if (party.kind !== 'npc') return false;
   const def = npcFactionDef(party.faction);
-  if (def !== undefined && earnsMoney(def)) to.creditFaction(party.faction, n);
+  if (def === undefined || !earnsMoney(def)) return false;
+  creditFaction(party.faction, n);
+  return true;
 }
 
 /** Credits per game second by processor kind, from every recipe with a

@@ -19,6 +19,7 @@ import type { CargoState } from '../../../src/shared-types/messages/cargoMessage
 import type { SectorState } from '../../../src/server/rooms/schema/SectorState.js';
 import { CAPITAL_CRATE_PRODUCT, capitalCratePrice } from '../../../src/server/economy/capitalCrateTrade.js';
 import { CAPITAL_STARTING_MINERALS } from '../../../src/core/structures/structureGridConstants.js';
+import { parseOwner } from '../../../src/shared-types/relations.js';
 import { DOCK_BAY_HALF_H, DOCK_BAY_INSET, inDockBay } from '../../../src/core/articulation/rigCatalogue.js';
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
@@ -48,7 +49,8 @@ describe('SectorRoom integration — NPC Freight Dock market (T4)', () => {
   });
 
   it('a neutral pilot buys from and sells to an NPC Freight Dock at the board price', { timeout: 40_000 }, async () => {
-    const dir = new TradeDirector(new Map<string, TradeRoom>(), new EconomyStore({ persistence: getPersistence }), getHoldStore(), {});
+    const econ = new EconomyStore({ persistence: getPersistence });
+    const dir = new TradeDirector(new Map<string, TradeRoom>(), econ, getHoldStore(), {});
     setTradeSink(dir);
     harness = await bootSectorTestServer({
       sectorKey: 'sol-prime', droneCount: 0, testMode: true, asteroidConfig: [],
@@ -86,9 +88,14 @@ describe('SectorRoom integration — NPC Freight Dock market (T4)', () => {
     expect(price, 'the board price for this pilot here').toBe(dir.dockQuote(pid, 'sol-prime', good as never)!.buy);
 
     const before = getWallet().balance(pid);
+    const ownerFaction = parseOwner(dock.owner);
+    expect(ownerFaction.kind, 'the dock belongs to an NPC faction').toBe('npc');
+    const faction = ownerFaction.kind === 'npc' ? ownerFaction.faction : '';
+    const treasuryBefore = econ.treasury(faction);
     const bought = await ask(cr, replies, 'cargo_move', { entityId, dir: 'take', items: { goods: { [good]: 2 } } });
     expect(bought.ok, bought.message).toBe(true);
     expect(getWallet().balance(pid)).toBe(before - Math.ceil(2 * price));
+    expect(econ.treasury(faction), 'factions F2d: the buy pays the base owner').toBe(treasuryBefore + Math.ceil(2 * price));
     expect((getHoldStore().get(shipId)?.hold.goods as Record<string, number>)[good]).toBe(2);
     expect((bought.hold!.goods as Record<string, number>)[good]).toBe(stock - 2);
 
@@ -97,6 +104,7 @@ describe('SectorRoom integration — NPC Freight Dock market (T4)', () => {
     const sold = await ask(cr, replies, 'cargo_move', { entityId, dir: 'put', items: { goods: { [good]: 1 } } });
     expect(sold.ok, sold.message).toBe(true);
     expect(getWallet().balance(pid)).toBe(mid + Math.floor(sellPrice));
+    expect(econ.treasury(faction), 'selling is unchanged: the treasury pays nothing').toBe(treasuryBefore + Math.ceil(2 * price));
     expect((getHoldStore().get(shipId)?.hold.goods as Record<string, number>)[good]).toBe(1);
     expect(sellPrice, 'the dock pays less than it charges (the spread)').toBeLessThan(price);
   });
