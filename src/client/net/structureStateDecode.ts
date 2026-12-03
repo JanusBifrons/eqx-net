@@ -23,6 +23,7 @@ import {
   STRUCTURE_FLAG_LOCK_HOLDING,
   STRUCTURE_FLAG_GHOST_BODY,
   STRUCTURE_FLAG_MIRROR,
+  STRUCTURE_SETTING_PACK,
   STRUCTURE_DEFAULTS as D,
   STRUCTURE_RIG_CLIP_TARGET,
   RIG_ARM_CLIP,
@@ -124,6 +125,7 @@ export function decodeStructureState(
   else clearDoorRow(out);
   const gateAccess = v.gateAccess ?? D.gateAccess;
   out.gateAccess = gateAccess !== 0 ? gateAccess : undefined;
+  out.packOutput = ((v.settings ?? D.settings) & STRUCTURE_SETTING_PACK) !== 0 ? true : undefined;
   const recipe = v.recipe ?? D.recipe;
   out.recipe = recipe !== 0 ? recipe : undefined;
   const prodState = v.prodState ?? D.prodState;

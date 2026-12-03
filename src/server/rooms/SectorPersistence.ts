@@ -56,6 +56,8 @@ export interface PersistableStructure {
   mirror?: boolean;
   /** Gates: access setting index (absent ⇒ default). */
   gateAccess?: number;
+  /** F3 S1: Shipyard set to Pack (absent ⇒ Launch). */
+  packOutput?: boolean;
   /** The owner switched it Off (absent ⇒ On). */
   switchedOff?: boolean;
   /** The owner's power throttle in tenths (absent ⇒ 100%). */
@@ -260,6 +262,7 @@ export class SectorPersistence {
         ...(s.gateAccess ? { gateAccess: s.gateAccess } : {}),
         ...doorFields(d.gateDoorOf?.(s.id)),
         ...(s.switchedOff === true ? { switchedOff: true } : {}),
+        ...(s.packOutput === true ? { packOutput: true } : {}),
         ...(s.throttle !== undefined ? { throttle: s.throttle } : {}),
         ...(s.recipe ? { recipe: s.recipe } : {}),
         ...(s.prodLoaded ? { prodLoaded: true, prodProgress: s.prodProgress ?? 0 } : {}),

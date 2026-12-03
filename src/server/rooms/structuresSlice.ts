@@ -34,6 +34,7 @@ import {
   STRUCTURE_FLAG_LOCK_HOLDING,
   STRUCTURE_FLAG_GHOST_BODY,
   STRUCTURE_FLAG_MIRROR,
+  STRUCTURE_SETTING_PACK,
   STRUCTURE_TARGET_NONE,
   STRUCTURE_DEFAULTS as SD,
   encodePlayerTurretTarget,
@@ -216,6 +217,8 @@ export class StructuresSliceSync {
         const access = rec.gateAccess ?? SD.gateAccess;
         if ((st.gateAccess ?? SD.gateAccess) !== access) st.gateAccess = access;
       }
+      const settings = rec.packOutput === true ? STRUCTURE_SETTING_PACK : SD.settings;
+      if ((st.settings ?? SD.settings) !== settings) st.settings = settings;
       // Every kind's work state (processors, plus the Research Lab and gas
       // collector work glows, which set it too); absent reads none.
       const ps = rec.prodState ?? SD.prodState;

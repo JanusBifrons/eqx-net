@@ -57,6 +57,7 @@ export {
   StructureActionSchema,
   UpgradeStructureSchema,
   SetGateAccessSchema,
+  SetShipyardOutputSchema,
   SetStructurePowerSchema,
   SetRecipeSchema,
   LoadBlueprintSchema,

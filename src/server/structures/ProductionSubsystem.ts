@@ -544,7 +544,8 @@ export class ProductionSubsystem {
     for (const o of outputs) {
       if ('credits' in o) continue; // D3 taxes: paid to the wallet, take no space
       // A finished hull launches as a ship; the crate's room was still checked in planning (the fallback).
-      if (apply && maker !== undefined && 'hull' in o && this.d.launchHull?.(maker, o.hull, quality) === true) continue;
+      // F3 S1: a Shipyard set to Pack skips the launch and stores the hull packed.
+      if (apply && maker !== undefined && 'hull' in o && maker.packOutput !== true && this.d.launchHull?.(maker, o.hull, quality) === true) continue;
       if ('packed' in o || 'hull' in o) {
         // A packed structure, or a packed hull (W5 Shipyard): one discrete item.
         const product = 'packed' in o ? packedProduct(o.packed) : hullProduct(o.hull);

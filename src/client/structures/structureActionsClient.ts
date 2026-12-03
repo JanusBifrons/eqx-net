@@ -35,6 +35,17 @@ export function sendUpgradeStructure(entityId: number): boolean {
   return true;
 }
 
+/** F3 S1 — send `set_shipyard_output`: a Shipyard launches its finished
+ *  hulls or packs them into storage. Owner-gated server-side. */
+export function sendSetShipyardOutput(entityId: number, output: 'launch' | 'pack'): boolean {
+  const client = getGameClient();
+  if (!client) return false;
+  const room = client.getRoom();
+  if (!room) return false;
+  room.send('set_shipyard_output', { type: 'set_shipyard_output', entityId, output });
+  return true;
+}
+
 /** Gates — send `set_gate_access` (who this gate opens for). Owner-gated
  *  server-side; the inspector only offers it on the owner's own gates. */
 export function sendSetGateAccess(entityId: number, access: GateAccess): boolean {

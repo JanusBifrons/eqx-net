@@ -349,6 +349,15 @@ export const UpgradeStructureSchema = z
 /** Gates — client → server: set who a Shield Gate / Airlock opens for.
  *  Owner-gated server-side; a foreign / non-gate / unknown request is a silent
  *  no-op. Strict — no extra keys. */
+/** F3 S1: a Shipyard's output: launch finished hulls, or pack them into storage. */
+export const SetShipyardOutputSchema = z
+  .object({
+    type: z.literal('set_shipyard_output'),
+    entityId: z.number().int().nonnegative(),
+    output: z.enum(['launch', 'pack']),
+  })
+  .strict();
+
 export const SetGateAccessSchema = z
   .object({
     type: z.literal('set_gate_access'),
@@ -547,6 +556,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   StructureActionSchema,
   UpgradeStructureSchema,
   SetGateAccessSchema,
+  SetShipyardOutputSchema,
   SetStructurePowerSchema,
   SetRecipeSchema,
   LoadBlueprintSchema,
