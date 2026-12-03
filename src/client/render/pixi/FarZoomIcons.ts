@@ -26,9 +26,14 @@
  * FADING one's sprite is hidden and its icon is drawn as a GHOST instead: the
  * same chevron, frozen at the last-seen pose, fading out, plus a one-pixel
  * "could be here" ring (`sensorFogView.ts`). Switch off: untouched.
+ *
+ * Sensors S8 ("S8 structure memory"): another side's structure your side
+ * does not see now is hidden here too (its key joins `fogged`, so hits and
+ * death blasts stay hidden), and `structureGhosts` draws the remembered
+ * snapshot in its place.
  */
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
+import type { RenderMirror, SwarmRenderState } from '../../../core/contracts/IRenderer.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
 import { DEFAULT_RADAR_PREFS, OWN_SHIP_COLOUR, type RadarPrefs } from '../../../shared-types/settings/radar.js';
 import { isOwnedByMe } from '../shipOwnership.js';
@@ -36,6 +41,7 @@ import { farIconRelation, type FarIconRelation } from '../relationToLocal.js';
 import { FAR_ICON, isIconOnly } from '../farIconRule.js';
 import { FOG_GHOST, FOG_LIVE } from '../../../shared-types/sensors/sensorFog.js';
 import { fogOfShip, fogOfSwarm, newFogLook, type FogLook } from '../../sensors/sensorFogView.js';
+import { StructureGhostLayer } from './structureGhosts.js';
 
 /** The ghost ring is drawn once at this radius and scaled (a pixelLine stays 1 px). */
 const GHOST_RING_UNIT = 100;
@@ -146,6 +152,11 @@ export class FarZoomIcons {
   private readonly swarm = new Map<number, IconRec>();
   /** `swarm-<id>` sprite keys, built once per entity id. */
   private readonly swarmKeys = new Map<number, string>();
+  /** Sensors S8: `swarm-<id>` keys of structures, built once per id. */
+  private readonly structureKeys = new Map<number, string>();
+  /** Sensors S8: remembered other-side structures, drawn stale (under the
+   *  ships; its container is placed by initScene). */
+  readonly structureGhosts = new StructureGhostLayer();
   private readonly colours: FarIconColours = { ...DEFAULT_FAR_ICON_COLOURS };
   private gen = 0;
   private readonly fog: FogLook = newFogLook();
@@ -218,6 +229,7 @@ export class FarZoomIcons {
     }
     if (mirror.swarm) {
       for (const [eid, e] of mirror.swarm) {
+        if (e.kind === 2) { if (mirror.sensors === true) this.fogStructure(mirror, eid, e, sprites); continue; }
         if (e.kind !== 1) continue; // drones only (rocks, structures, scrap keep their art)
         let key = this.swarmKeys.get(eid);
         if (key === undefined) { key = `swarm-${eid}`; this.swarmKeys.set(eid, key); }
@@ -233,7 +245,22 @@ export class FarZoomIcons {
     this.sweep(this.ships, g);
     this.sweep(this.swarm, g);
     for (const eid of this.swarmKeys.keys()) if (!this.swarm.has(eid)) this.swarmKeys.delete(eid);
+    if (this.structureKeys.size > 0 && mirror.swarm) {
+      for (const eid of this.structureKeys.keys()) if (!mirror.swarm.has(eid)) this.structureKeys.delete(eid);
+    }
+    this.structureGhosts.update(mirror);
     this.iconCount = n;
+  }
+
+  /** Sensors S8: hide a structure the fog covers (never seen, or drawn from
+   *  memory by `structureGhosts`). Structures keep their art: no icon. */
+  private fogStructure(mirror: RenderMirror, eid: number, e: SwarmRenderState, sprites: Map<string, Container>): void {
+    if (fogOfSwarm(mirror, eid, e, this.fog) === FOG_LIVE) return;
+    let key = this.structureKeys.get(eid);
+    if (key === undefined) { key = `swarm-${eid}`; this.structureKeys.set(eid, key); }
+    this.fogged.add(key);
+    const sprite = sprites.get(key);
+    if (sprite) sprite.visible = false;
   }
 
   private rec<K>(map: Map<K, IconRec>, key: K, g: number): IconRec {
@@ -316,5 +343,7 @@ export class FarZoomIcons {
     this.ships.clear();
     this.swarm.clear();
     this.swarmKeys.clear();
+    this.structureKeys.clear();
+    this.structureGhosts.destroy();
   }
 }

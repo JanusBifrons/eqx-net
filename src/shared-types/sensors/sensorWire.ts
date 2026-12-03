@@ -18,6 +18,7 @@
  */
 import { FADE_SECONDS, SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN, type SensorState } from './spotting.js';
 import { SensorGhosts } from './sensorGhosts.js';
+import { StructureMemory } from './structureMemory.js';
 
 /** FADING age steps per game second on the wire (0.25 s). */
 export const SENSOR_AGE_STEPS = 4;
@@ -74,6 +75,8 @@ export class SensorContactTable {
   elapsed = 0;
   /** S2: where each FADING contact was last seen (`freezeSensorGhosts`). */
   readonly ghosts = new SensorGhosts();
+  /** S8: what each enemy structure looked like when last SEEN (`rememberStructures`). */
+  readonly memory = new StructureMemory();
 
   constructor(now: () => number) {
     // Not an own field: the table rides the render mirror to the desktop
@@ -111,6 +114,7 @@ export class SensorContactTable {
     this.receivedAt = NaN;
     this.elapsed = 0;
     this.ghosts.clear();
+    this.memory.clear();
   }
 
   /** Game seconds since the current list arrived (0 before any). */

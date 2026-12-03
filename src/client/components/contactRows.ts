@@ -249,10 +249,13 @@ export function buildContactRows(
     } else if (e.kind === 2) {
       const st = mirror.structures?.get(id);
       if (st?.owner !== undefined && st.owner === localId) return; // your own: not lockable
+      const fog = fogOfSwarm(mirror, id, e, _fog); // sensors S8: never seen = not listed
+      if (fog === FOG_HIDDEN) return;
+      const ghost = fog === FOG_GHOST;
       const name = e.shipKind ? getStructureKind(e.shipKind).displayName : 'Structure';
       const who = structureFaction(st?.owner, st?.ownerName, localId);
-      add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, e.x, e.y,
-        st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
+      add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, ghost ? _fog.x : e.x, ghost ? _fog.y : e.y,
+        !ghost && st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
     }
   });
   mirror.ships.forEach((s, key) => {
