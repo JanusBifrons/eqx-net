@@ -23,6 +23,7 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
+import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
@@ -78,6 +79,9 @@ export interface SensorHost {
    *  above), while the pilot has no active hull; else undefined. Turrets and
    *  AI pilot locks name that hull by the pilot's id. */
   parkedHullOf?(id: string): string | undefined;
+  /** Sensors B2.1: a structure's current hull points (undefined = undamaged),
+   *  for the side memory's remembered state. */
+  structureHealth?(id: string): number | undefined;
 }
 
 /** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat).
@@ -96,6 +100,7 @@ export class SensorSubsystem implements LockedVisitor {
   /** Sensors S10: each owner's structures as one far-seen cluster. */
   readonly clusters = new BaseClusters();
   private readonly wire: SensorWireCache;
+  private readonly memory: SideStructureMemory;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
   /** Sensors S9: this beat's broadcasting main buildings (reused, #14). */
@@ -107,6 +112,22 @@ export class SensorSubsystem implements LockedVisitor {
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
     this.picture = new SensorPicture(allies);
     this.wire = new SensorWireCache(this.picture, h.swarmRegistry, this.clusters);
+    this.memory = new SideStructureMemory(this.picture, {
+      swarmOf: (id) => h.swarmRegistry.get(id),
+      sabF32: () => h.sabF32(),
+      structureHealth: h.structureHealth === undefined ? undefined : (id) => h.structureHealth!(id),
+    }, allies);
+  }
+
+  /** Sensors B2.1: visit `side`'s remembered enemy structures (swarm
+   *  entityId, last-seen record). Off: none. No allocation. */
+  forEachRemembered(side: string, visitor: RememberedVisitor): void {
+    this.memory.forEachRemembered(side, visitor);
+  }
+
+  /** Sensors B2.1: how many enemy structures `side` remembers. */
+  rememberedCount(side: string): number {
+    return this.memory.rememberedCount(side);
   }
 
   /** Sensors S1b: the snapshot's `sns` for `client` (playing as
@@ -151,23 +172,31 @@ export class SensorSubsystem implements LockedVisitor {
     // Structures: registry membership = standing. A blueprint is a target
     // but no eye (nothing built to see with). S10: each also joins its
     // owner's cluster, listed after as one more target (sum of signatures).
+    // B2.1: the same loop lists them for the side memory.
     this.clusters.begin();
     const known = this.known;
     known.length = 0;
+    const mem = this.memory;
+    mem.begin();
     for (const rec of this.h.structureRegistry.all()) {
       if (isBroadcastingBase(rec.kind, rec.broadcastOff)) known.push(rec.id);
       let s = this.structureCache.get(rec.kind);
       if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
       const live = rec.isConstructed;
-      p.add(rec.id, parseOwner(rec.owner).faction, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
+      const side = parseOwner(rec.owner).faction;
+      p.add(rec.id, side, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
       this.clusters.add(rec.owner, rec.x, rec.y, rec.radius, s.sig);
+      mem.note(rec, side);
     }
     this.clusters.finish(this.listCluster);
-    p.run(this.h.now());
+    const now = this.h.now();
+    p.run(now);
     // Sensors S9: a broadcasting main building is KNOWN: SEEN by every side.
     for (let i = 0; i < known.length; i++) p.holdKnown(known[i]!);
     // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
     this.h.lockedTargets?.(this);
+    // Sensors B2.1: each side's memory of enemy structures, from the final picture.
+    mem.update(now);
   }
 
   /** Sensors S10: list one base cluster as a target (no eye, no radar). Bound once. */
