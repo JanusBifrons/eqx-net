@@ -11,6 +11,7 @@ import { GalaxySnapshotResponseSchema } from '../../../shared-types/galaxySnapsh
 import { BROADCAST_OWNER_MAX, MAX_BROADCAST_BASES } from '../../../shared-types/sensors/baseBroadcast.js';
 import { SectorRoomList } from '../../rooms/SectorRoomList.js';
 import { sectorLiveCounts, type SectorLiveCountsHost } from '../../rooms/sectorLiveCounts.js';
+import { coldNoteOf, parseColdNote } from '../../rooms/sectorColdNote.js';
 import type { ListedSectorRoom } from '../../rooms/sectorRooms.js';
 import type { StructureRegistry } from '../../structures/StructureRegistry.js';
 import type { LivingWorldRoom } from '../LivingWorldRoom.js';
@@ -115,5 +116,17 @@ describe('sensors S9b: the galaxy snapshot carries the marker', () => {
     rooms.set(LIVE, { playerCount: () => 0, liveCounts: () => sectorLiveCounts(countsHost([rec('b0', 'bob', 'capital', true)])) } as unknown as LivingWorldRoom);
     view.recompute();
     expect('bases' in view.galaxySnapshot().find((s) => s.key === LIVE)!).toBe(false);
+  });
+});
+
+describe('sensors S9b: an unloaded sector\'s note keeps its broadcasting owners', () => {
+  it('saved in the note; an older note without it still parses; a bad one is refused', () => {
+    const note = coldNoteOf(structures(), undefined);
+    expect(note.broadcast).toEqual(['alice', 'npc:traders:b1']);
+    expect(parseColdNote(JSON.parse(JSON.stringify(note)))?.broadcast).toEqual(['alice', 'npc:traders:b1']);
+    const { broadcast: _b, ...older } = note;
+    expect(parseColdNote(older)).not.toBeNull();
+    expect(parseColdNote({ ...note, broadcast: [1] })).toBeNull();
+    expect(coldNoteOf([rec('b0', 'bob', 'capital', true)], undefined).broadcast).toBeUndefined();
   });
 });
