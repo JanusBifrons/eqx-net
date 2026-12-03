@@ -73,11 +73,15 @@ export interface MatchOptions {
   inFlight?: ReadonlySet<string>;
   /** T4b — may `from` ship to `to`? (e.g. never player to player). */
   allowPair?: (from: string, to: string) => boolean;
+  /** Factions F5 C3 — is `to` the chosen customer of `from`'s company for
+   *  `good`? A preferred seller is picked before nearer ones (any reachable). */
+  prefer?: (from: string, to: string, good: GoodId) => boolean;
 }
 
 /**
  * Plan convoys: for every (importer, good) need, most starved first, the
- * nearest exporter with spare sends up to a hauler-load. Never a base to
+ * nearest exporter with spare sends up to a hauler-load (one whose company
+ * chose this customer for the good first: `prefer`). Never a base to
  * itself. Spare is reserved as it is planned, so two importers can't both
  * count on the same units.
  */
@@ -103,12 +107,15 @@ export function matchConvoys(bases: readonly BaseTradeView[], o: MatchOptions): 
     if (plans.length >= o.maxConvoys) break;
     let best: BaseTradeView | null = null;
     let bestHops = Infinity;
+    let bestPref = false;
     for (const e of bases) {
       if (e.key === n.b.key) continue;
       if (o.allowPair && !o.allowPair(e.key, n.b.key)) continue;
       if ((spare.get(spareKey(e.key, n.g)) ?? 0) <= 0) continue;
       const h = o.hops(e.sectorKey, n.b.sectorKey);
-      if (h < bestHops || (h === bestHops && best !== null && e.key < best.key)) { best = e; bestHops = h; }
+      if (!Number.isFinite(h)) continue;
+      const pref = o.prefer?.(e.key, n.b.key, n.g) === true;
+      if (pref !== bestPref ? pref : h < bestHops || (h === bestHops && best !== null && e.key < best.key)) { best = e; bestHops = h; bestPref = pref; }
     }
     if (best === null || !Number.isFinite(bestHops)) continue;
     const k = spareKey(best.key, n.g);

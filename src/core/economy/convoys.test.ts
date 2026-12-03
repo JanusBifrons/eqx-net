@@ -38,6 +38,17 @@ describe('matchConvoys (T2)', () => {
     expect(plans).toEqual([{ from: 'near', to: 'imp', good: 'alloy', qty: 200 }]); // 400 cap / weight 2
   });
 
+  it('F5 C3: a seller whose company chose this customer for the good goes first, before a nearer one', () => {
+    const importer = base('imp', 'a', { uses: { alloy: 50 } });
+    const near = base('near', 'b', { stock: { alloy: 1000 } });
+    const far = base('far', 'c', { stock: { alloy: 1000 } });
+    const prefer = (from: string, to: string, good: string): boolean => from === 'far' && to === 'imp' && good === 'alloy';
+    expect(matchConvoys([far, importer, near], { ...OPTS, prefer })[0]!.from).toBe('far');
+    const unreachable = base('lost', 'zz', { stock: { alloy: 1000 } });
+    const preferLost = (from: string): boolean => from === 'lost';
+    expect(matchConvoys([unreachable, importer, near], { ...OPTS, prefer: preferLost })[0]!.from, 'never an unreachable seller').toBe('near');
+  });
+
   it('reserves spare: two importers do not count on the same units', () => {
     const ex = base('ex', 'b', { stock: { minerals: 300 } }); // minerals weigh 0.1
     const i1 = base('i1', 'a', { uses: { minerals: 25 } });

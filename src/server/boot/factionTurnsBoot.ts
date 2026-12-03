@@ -3,7 +3,7 @@
  * keeps money, its schedule restored from (and saved to) the `faction_turns`
  * row, and the moves each turn chooses from (F4 empire moves for the four
  * powers, Hold for everyone). Each move's own saved state is restored here
- * too (the trade tax, `npc_trade_tax`).
+ * too (the trade tax, `npc_trade_tax`; F5 the company routes, `company_routes`).
  */
 import type { Logger } from 'pino';
 import type { db } from '../db/Database.js';
@@ -20,6 +20,9 @@ import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { pushMove } from '../economy/pushMove.js';
 import type { FlagshipDirector } from '../livingworld/FlagshipDirector.js';
 import type { RobotTerritory } from '../livingworld/RobotTerritory.js';
+import type { ConvoyDirector } from '../economy/ConvoyDirector.js';
+import { COMPANY_ROUTES_KEY, CompanyRoutes, getCompanyRoutes, routeMove, setCompanyRoutes } from '../economy/companyRoutes.js';
+import { transitRouteHops } from '../../core/bases/galaxyBases.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
@@ -29,6 +32,8 @@ export interface FactionTurnsBootDeps {
   /** F4 M6 — the powers' fleets and the control meter (booted later: read lazily). */
   fleets?: () => FlagshipDirector | null;
   territory?: () => RobotTerritory | null;
+  /** F5 C3 — the convoy planner (its last look at every base). */
+  convoys?: () => ConvoyDirector | null;
 }
 
 /** One `economy_state` row's JSON, or null (absent or unreadable). */
@@ -80,13 +85,17 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
       return t != null && t.heldSectors(f).every((k) => t.sectorOwner(k)?.contested !== true);
     },
   });
+  setCompanyRoutes(new CompanyRoutes({ restore: readRow(d, COMPANY_ROUTES_KEY), save: saver(d, COMPANY_ROUTES_KEY) }));
+  const treasuryOf = (f: string): number => d.store()?.treasury(f) ?? 0;
+  const route = routeMove({ routes: getCompanyRoutes, views: () => d.convoys?.()?.views() ?? [], hops: transitRouteHops, treasuryOf });
   return new FactionTurns({
     factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
-    treasuryOf: (f) => d.store()?.treasury(f) ?? 0,
+    treasuryOf,
     restore: readRow(d, FACTION_TURNS_KEY),
     save: saver(d, FACTION_TURNS_KEY),
-    // Priority order (F4 plan): short of money → raise tax; fort a border; push; rich → cut tax; hold.
-    moves: [raise, fort, push, cut, HOLD_MOVE],
-    extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {} }),
+    // Priority order (F4 plan): short of money → raise tax; fort a border; push; rich → cut tax;
+    // F5 company moves; hold.
+    moves: [raise, fort, push, cut, route, HOLD_MOVE],
+    extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {}, routes: getCompanyRoutes()?.readout() ?? {} }),
   });
 }

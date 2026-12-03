@@ -70,6 +70,7 @@ import { gameNow, gameSetInterval, gameClearTimer, type GameTimer } from '../tim
 import { holdWeight } from '../../core/cargo/hold.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { priceNpcSale, settleNpcSale, type NpcSale } from './npcConvoySale.js';
+import { companyRoutePrefers } from './companyRoutes.js';
 
 /** Ops kill switch: `EQX_DISABLE_CONVOYS=1` (also off when NPC bases are). */
 export function isConvoysDisabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -260,9 +261,13 @@ export class ConvoyDirector {
   /** Every room's NPC bases as planning views (last pass kept in `bases`). */
   private readonly bases = new Map<string, { sectorKey: string; base: NpcBaseTrade }>();
 
+  /** F5 C3 — the last planning pass's look at every base (the route move). */
+  views(): readonly BaseTradeView[] { return this.seen; }
+  private seen: BaseTradeView[] = [];
+
   private collect(): BaseTradeView[] {
     this.bases.clear();
-    const views: BaseTradeView[] = [];
+    const views: BaseTradeView[] = this.seen = [];
     for (const [sectorKey, room] of this.rooms) {
       for (const b of room.npcBaseTrade()) {
         if (b.player && this.pay === null) continue;
@@ -299,6 +304,7 @@ export class ConvoyDirector {
       inFlight,
       // Players trade with NPC bases, never with each other.
       allowPair: (a, b) => !(this.bases.get(a)?.base.player && this.bases.get(b)?.base.player),
+      prefer: companyRoutePrefers,
     });
   }
 
