@@ -10,6 +10,17 @@ import { FLEET_FORMATION_SHAPES } from '../messages/fleetStatusMessages.js';
 /** Bound per step: the slot pool and the payload guard (S5) both matter. */
 export const SCENE_MAX_SPAWN = 64;
 
+/** Ship groups (spawn / fleet): instead of the `spread` disc, lay the ships
+ *  in the fleet's own `formation` slots (`formationSlotOffset`, the group
+ *  Move's one slot generator; ship 0 on the lead slot at (x, y)), its travel
+ *  frame pointing along `heading` (ship angle convention: forward =
+ *  (-sin, cos); default 0 = north). Battle wings start in a wedge pointing
+ *  at the enemy (battleRooms.ts). */
+const SceneFormation = {
+  formation: z.enum(['wedge', 'lineAbreast', 'column']).optional(),
+  heading: z.number().finite().optional(),
+};
+
 const SpawnStep = z.object({
   atMs: z.number().min(0).max(600_000),
   action: z.literal('spawn'),
@@ -19,6 +30,7 @@ const SpawnStep = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
   spread: z.number().min(0).max(20_000).optional(),
+  ...SceneFormation,
   warpIn: z.boolean().optional(),
   hostile: z.boolean().optional(),
   /** Play this spawn again every `repeatEveryMs` while the repeat's time is
@@ -42,6 +54,7 @@ const FleetStep = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
   spread: z.number().min(0).max(20_000).optional(),
+  ...SceneFormation,
   /** `escort` (trailer B1): the step's hulls form one squad escorting the
    *  first pilot's flown ship in `shape` (default the fleet default, Wedge). */
   mode: z.enum(['defend', 'hunt', 'escort']).optional(),
