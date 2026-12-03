@@ -24,6 +24,7 @@ import {
 } from './structureSettingsSx';
 import { sendBlueprintSlot, sendEditRecipeQueue, sendSetRecipe } from '../structures/structureActionsClient';
 import { useHoldPress, type HoldPressHandlers } from './useHoldPress';
+import { ShipyardOutputRow } from './structureSettingsOutput';
 
 const C = HUD.color;
 /** Press this long on a tile to add five. */
@@ -180,6 +181,7 @@ export function HullBuildTab({ entityId, p, sx }: { entityId: number; p: Product
             aria-pressed={forever} aria-label="Repeat forever" data-testid="build-queue-forever" onClick={() => toggleRepeat(entityId, p)}>∞</Box>
         </Tooltip>
       </Box>
+      <ShipyardOutputRow entityId={entityId} pollMs={SETTINGS_POLL_MS} />
       <QueueStrip entityId={entityId} p={p} />
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: '6px' }}>
         {hullRecipesFor(p.kindId).map((r) => <BuildTile key={r} entityId={entityId} recipe={r} p={p} />)}

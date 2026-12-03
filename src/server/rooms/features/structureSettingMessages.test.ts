@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from 'colyseus';
 import { registerStructureSettingMessages, type StructureSettingMessageHost } from './structureSettingMessages.js';
-import { EditRecipeQueueSchema, SetRecipeSchema } from '../../../shared-types/messages.js';
+import { EditRecipeQueueSchema, SetRecipeSchema, SetShipyardOutputSchema } from '../../../shared-types/messages.js';
 import { MAX_RECIPE_QUEUE } from '../../../shared-types/production.js';
 import { ProductionSubsystem } from '../../structures/ProductionSubsystem.js';
 import type { StructureRecord, StructureRegistry } from '../../structures/StructureRegistry.js';
@@ -212,3 +212,35 @@ describe('set_recipe swaps a blueprint that no longer fits', () => {
     expect(storage).toHaveLength(1);
   });
 });
+
+describe('set_shipyard_output (F3 S1)', () => {
+  it('the owner switches a shipyard between Launch and Pack; others and non-yards are refused', () => {
+    const { yard, foreign, bay } = queueHost();
+    const handlers = new Map<string, (c: Client, raw: unknown) => void>();
+    const recs = new Map<number, StructureRecord>([[7, yard], [8, foreign], [9, bay]]);
+    let rebuilt = 0;
+    registerStructureSettingMessages({
+      onMessage: (t: string, fn: (c: Client, raw: unknown) => void) => { handlers.set(t, fn); },
+      malformed: { record: () => {} },
+      sessionToPlayer: () => new Map([['s1', 'alice']]),
+      swarmRegistry: { getByEntityId: (eid: number) => (recs.has(eid) ? { id: recs.get(eid)!.id } : undefined) },
+      structureRegistry: { get: (id: string) => [...recs.values()].find((r) => r.id === id) },
+      sectorKey: () => null,
+      production: () => ({}),
+      storage: () => ({ flushDirty: () => {}, refine: () => 0 }),
+      rebuildStructuresSlice: () => { rebuilt++; },
+    } as unknown as StructureSettingMessageHost);
+    const send = (entityId: number, output: string) => handlers.get('set_shipyard_output')!({ sessionId: 's1' } as Client, { type: 'set_shipyard_output', entityId, output });
+    send(7, 'pack');
+    expect(yard.packOutput).toBe(true);
+    send(7, 'launch');
+    expect(yard.packOutput).toBeUndefined();
+    send(8, 'pack'); // bob's yard
+    send(9, 'pack'); // a cargo bay
+    expect(foreign.packOutput).toBeUndefined();
+    expect(bay.packOutput).toBeUndefined();
+    expect(rebuilt).toBe(2);
+    expect(SetShipyardOutputSchema.safeParse({ type: 'set_shipyard_output', entityId: 7, output: 'drop' }).success).toBe(false);
+  });
+});
+

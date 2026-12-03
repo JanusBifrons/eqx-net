@@ -333,6 +333,15 @@ describe('ProductionSubsystem — Shipyard hull output', () => {
     expect(bay.hold!.packed).toEqual([{ product: 'hull:gunship', quality: 60 }]);
   });
 
+  it('F3 S1: a yard set to Pack stores the hull packed and never launches', () => {
+    const { bay, yard } = yardWith();
+    yard.packOutput = true;
+    let calls = 0;
+    world([bay, yard], { launchHull: () => { calls++; return true; } }).run(BUILD.cyclePulses);
+    expect(calls).toBe(0);
+    expect(bay.hold!.packed).toEqual([{ product: 'hull:gunship', quality: 60 }]);
+  });
+
   it('with no room for the fallback crate the yard blocks and launches nothing', () => {
     const { yard } = yardWith();
     const bay = rec('bay', 'cargo_bay', { hold: { goods: { ...BUILD.inputs }, blueprints: [] } });

@@ -252,6 +252,8 @@ export class StructureState extends Schema {
    *  Created only on a kind with more than one arm (`writeRigArmsRow`).
    *  Appended (append-only field order). */
   @type(['number']) rigArms?: ArraySchema<number>;
+  /** F3 S1: owner settings bits (STRUCTURE_SETTING_*; shipyard Pack). */
+  @type('uint8') settings?: number;
 }
 
 /** A proximity mine (Mine Layer). Static, so room state carries it: the join

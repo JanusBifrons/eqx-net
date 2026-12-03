@@ -83,6 +83,8 @@ export interface SectorSnapshotStructure {
   doorClip?: string;
   /** The owner switched it Off. Absent ⇒ On. */
   switchedOff?: boolean;
+  /** F3 S1: Shipyard set to Pack. */
+  packOutput?: boolean;
   /** The owner's power throttle in tenths. Absent ⇒ 100%. */
   throttle?: number;
   /** Production (P2b): the owner's recipe (a RecipeId) and a cycle in progress

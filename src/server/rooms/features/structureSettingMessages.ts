@@ -13,7 +13,8 @@ import { parsedMessage, type ParsedMessageHost, type RoomFeature } from './parse
 import { gateTypeOf } from '../../../core/structures/gateGeometry.js';
 import { gateAccessIndex } from '../../../shared-types/gateAccess.js';
 import { isProcessorKind } from '../../../shared-types/production.js';
-import { EditRecipeQueueSchema, RefineSalvageSchema, SetGateAccessSchema, SetRecipeSchema, SetStructurePowerSchema } from '../../../shared-types/messages.js';
+import { EditRecipeQueueSchema, RefineSalvageSchema, SetGateAccessSchema, SetRecipeSchema, SetShipyardOutputSchema, SetStructurePowerSchema } from '../../../shared-types/messages.js';
+import { isHullYardKind } from '../../../shared-types/recipes.js';
 import { editRecipeQueue } from '../../structures/productionQueue.js';
 import { swapBlueprintFor } from '../../structures/blueprintSwap.js';
 import type { StructureGridSubsystem } from '../../structures/StructureGridSubsystem.js';
@@ -76,6 +77,19 @@ export function registerStructureSettingMessages(h: StructureSettingMessageHost)
     const rec = h.structureRegistry.get(swarmRec.id);
     if (!rec || rec.owner !== owner || gateTypeOf(rec.kind) === null) return;
     rec.gateAccess = gateAccessIndex(msg.access);
+    h.rebuildStructuresSlice();
+  });
+
+  // ── F3 S1 — a Shipyard launches or packs its finished hulls (owner-gated) ──
+  parsedMessage(h, 'set_shipyard_output', SetShipyardOutputSchema, (msg, client) => {
+    const owner = h.sessionToPlayer().get(client.sessionId);
+    if (!owner) return;
+    const swarmRec = h.swarmRegistry.getByEntityId(msg.entityId);
+    if (!swarmRec) return;
+    const rec = h.structureRegistry.get(swarmRec.id);
+    if (!rec || rec.owner !== owner || !isHullYardKind(rec.kind)) return;
+    if (msg.output === 'pack') rec.packOutput = true;
+    else delete rec.packOutput;
     h.rebuildStructuresSlice();
   });
 

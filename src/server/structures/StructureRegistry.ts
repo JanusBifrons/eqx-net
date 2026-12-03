@@ -128,6 +128,8 @@ export interface StructureRecord {
   rigArms?: (PlayingClip | null)[];
   /** Gates: who the gate opens for (GATE_ACCESS_IDS index; absent ⇒ default). */
   gateAccess?: number;
+  /** F3 S1: a Shipyard set to Pack: finished hulls go to storage packed. */
+  packOutput?: boolean;
   /** Gates: a hydrated save's door position, consumed by the GateController
    *  when it first builds the gate's state (door-power slice 12). */
   doorRestore?: SavedDoor;

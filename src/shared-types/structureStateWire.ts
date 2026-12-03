@@ -48,6 +48,10 @@ export const STRUCTURE_FLAG_OFF = 512;
 /** Build mirror — placed left-right flipped (x → −x in its local frame).
  *  Bit 15, the last free bit of the uint16. Set once at placement. */
 export const STRUCTURE_FLAG_MIRROR = 32768;
+/** `StructureState.settings` bits (F3 S1): owner settings that need their
+ *  own field because every `flags` bit is taken. A Shipyard set to Pack puts
+ *  finished hulls into storage as packed ships instead of launching them. */
+export const STRUCTURE_SETTING_PACK = 1;
 /** The owner's power throttle rides bits 10-13 of `flags` as the tenths
  *  BELOW full (0 = 100%, the default, so an unthrottled row sends no bits;
  *  10 = 0%). No new schema field. Both sides use these helpers (#15). */
@@ -175,6 +179,7 @@ export const STRUCTURE_DEFAULTS = {
   shieldWallTo: -1,
   gateOpen: 0,
   gateAccess: 0,
+  settings: 0,
   recipe: 0,
   prodState: 0,
   prodMissing: 0,
@@ -432,6 +437,8 @@ export interface StructureStateView {
   gateOpen?: number;
   /** Gates: GATE_ACCESS_IDS index (shared-types/gateAccess.ts). */
   gateAccess?: number;
+  /** F3 S1: owner settings bits (`STRUCTURE_SETTING_*`). */
+  settings?: number;
   /** Production (P2b): encodings in shared-types/production.ts. */
   recipe?: number;
   prodState?: number;

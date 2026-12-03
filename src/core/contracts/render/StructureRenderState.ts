@@ -105,6 +105,8 @@ export interface StructureRenderState {
   doorB?: { p0: number; t0: number; dir: 1 | -1; level: number };
   /** Gates: access setting (GATE_ACCESS_IDS index; undefined ⇒ default). */
   gateAccess?: number;
+  /** F3 S1: a Shipyard set to Pack (finished hulls go to storage packed). */
+  packOutput?: boolean;
   /** Production (P2b): the selected recipe byte (0/absent = default), the
    *  PROD_STATE, and the good a starved processor waits for (index + 1). */
   recipe?: number;
