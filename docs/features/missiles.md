@@ -16,7 +16,10 @@ forward missile racks. Since plan ordnance cruise 4 the racks carry
 **cruise missiles** (`cruise-missile`: hits anything it locks, anywhere in
 the sector; see [missile-simulation](../architecture/missile-simulation.md#cruise-missile-plan-ordnance-cruise-1)).
 A cruise missile steers round the asteroid field and structures on its way
-to the target, but it can't brake, so it never threads a field
+to the target, but it can't brake, so it never threads a field. It also
+steers round capital ships that aren't its target and round its own side's
+ships of any size, once a second and with its slow turn, so it is bad at it:
+a ship that crosses late still gets hit. A small enemy in the way is not avoided
 ([routing](../architecture/missile-simulation.md#routing-round-obstacles-plan-ordnance-4b)).
 Heat-seekers stay on the Robot Hex and the Missile Turret structure.
 

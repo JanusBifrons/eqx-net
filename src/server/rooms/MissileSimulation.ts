@@ -482,7 +482,7 @@ export class MissileSimulation {
     const angleBefore = m.angle;
     const speed = missileSpeedAt(def, m.ageTicks);
     if (target !== null) {
-      const desired = this.router.heading(m, tx, ty, this.deps.routes); // straight, or a waypoint, toward the hull aim point
+      const desired = this.router.heading(m, tx, ty, this.deps); // straight, or a waypoint, toward the hull aim point
       const delta = wrapPi(desired - m.angle);
       const maxStep = def.turnRate * DT_SEC;
       const step = Math.abs(delta) <= maxStep ? delta : (delta > 0 ? maxStep : -maxStep);
