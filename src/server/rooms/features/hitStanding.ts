@@ -13,7 +13,7 @@ import type { StructureRegistry } from '../../structures/StructureRegistry.js';
 import type { GameClock } from '../../../core/clock/GameClock.js';
 import { isHaulerId } from '../../livingworld/directorBotIds.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
-import { convoyHaulerFactions } from '../../economy/convoyCarriers.js';
+import { convoyHaulerFactions, noteConvoyAttacker } from '../../economy/convoyCarriers.js';
 import { allegianceOfKind } from '../../../shared-types/shipKinds.js';
 import { isUnownedOwner, parseOwner } from '../../../shared-types/relations.js';
 import { STANDING_HIT_DELTA, STANDING_HIT_WINDOW_MS, isNpcFactionId } from '../../../shared-types/factions.js';
@@ -112,7 +112,11 @@ export class RoomHitStanding {
       : kind === 'structure' ? (this.h.structureRegistry().get(shooterId)?.owner ?? null) : null;
     // A hauler reports EVERY hit (an NPC raider drives the escort prompt too);
     // a robot only cares about player attackers.
-    if (hauler) sink.onHaulerDamaged(targetId, attacker);
+    if (hauler) {
+      sink.onHaulerDamaged(targetId, attacker);
+      // F5 C5 — a pilot (or their structure) hitting a convoy is remembered by its goods' owner.
+      if (attacker !== null && parseOwner(attacker).kind === 'player') noteConvoyAttacker(targetId, attacker, this.h.gameClock.now());
+    }
     else if (attacker !== null) sink.onRobotDamaged(attacker);
   }
 }
