@@ -12,11 +12,27 @@
  * mining tool scaled by its mount size), so the guide always traces the
  * distance the mount may fire to. Kept Pixi-free so it is unit-testable
  * without loading the renderer.
+ *
+ * A reach longer than the widest view any pilot can pull the camera out to
+ * (`shellViewHalfExtent`, corner to corner) is drawn only that far: past it
+ * the guide is never on screen. A cruise missile reaches the whole sector
+ * (`SECTOR_SPAN_REACH`, ~5,657 km at the default solar scale), and its dashed
+ * guide (a dash every 10 u) drawn that far froze the page for tens of seconds.
  */
 import { mountWeaponReach } from '../../core/combat/mountReach.js';
-import type { WeaponMount } from '../../shared-types/shipKinds.js';
+import { SHIP_KINDS_LIST, type WeaponMount } from '../../shared-types/shipKinds.js';
+import { shellViewHalfExtent } from '../../shared-types/shipScale/tuning.js';
 
-/** World-unit length of a mount's aim-line preview = its fire-gate reach. */
+let widestView = 0;
+/** The longest on-screen distance from a ship: the corner of the widest view
+ *  any kind's pilot can pull out to. Computed once. */
+function widestViewReach(): number {
+  if (widestView === 0) for (const k of SHIP_KINDS_LIST) widestView = Math.max(widestView, shellViewHalfExtent(k) * Math.SQRT2);
+  return widestView;
+}
+
+/** World-unit length of a mount's aim-line preview = its fire-gate reach,
+ *  drawn no farther than the widest view. */
 export function aimLineLengthForMount(mount: WeaponMount): number {
-  return mountWeaponReach(mount);
+  return Math.min(mountWeaponReach(mount), widestViewReach());
 }
