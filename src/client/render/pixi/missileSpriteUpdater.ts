@@ -9,7 +9,8 @@
  * its id; sprites missing from this frame's map are destroyed.
  *
  * Also drains `mirror.pendingMissileExplosions` and spawns short-lived
- * explosion sprites at each detonation point.
+ * explosion sprites at each detonation point (a point-defence kill: the
+ * intercept burst; a point-defence hit that did not kill: a hit spark).
  */
 
 import type { Container, Graphics } from 'pixi.js';
@@ -20,6 +21,7 @@ import { mainThreadNowMs } from '../mainThreadNow.js';
 import { minScreenSizeMul } from '../incoming/incomingFire.js';
 import { DEFAULT_MISSILE_LOOK_KEY, missileLookFor, missileLookTotalLen } from './missileLooks.js';
 import type { FxExplosions, FxMissileTrails } from '../art/fx/FxExplosions.js';
+import { beginShotFog, shotHidden } from '../../sensors/sensorShotFog.js';
 
 export interface MissileSpriteCtx {
   shipContainer: Container;
@@ -39,10 +41,23 @@ export interface MissileSpriteCtx {
 
 const EXPLOSION_LIFE_MS = 400;
 
-/** A missile shot down by point defence (`intercepted`, plan ordnance 1c):
- *  a small, quick yellow-white pop, FxExplosions' flash-only variant (no
- *  fireball, no smoke). `r` (u) is well under a warhead blast's 34 u floor. */
-export const MISSILE_POP = { r: 9, tint: 0xfff0a0, seconds: 0.22 } as const;
+/** A missile shot down by point defence (`intercepted`, plan ordnance 1c;
+ *  PDC redo): a bright burst, `FxExplosions.spawnPdcBurst` (white → yellow →
+ *  orange flash, thin yellow ring, 4 debris streaks, ~0.35 s; no fireball, no
+ *  smoke). `r` (u) is its size unit: the ring ends ~4.4 r across, 2–3× the
+ *  old pop (r 9, ~2.6 r across). At least `minScreenPx` across on screen, so
+ *  it reads at the far zoom (`minScreenSizeMul`). */
+export const MISSILE_INTERCEPT_BURST = { r: 22, spanR: 4.4, minScreenPx: 40 } as const;
+/** A point-defence round hit a missile without killing it (`hit`): a small
+ *  white-yellow star spark, `FxExplosions.spawnPdcSpark` (white dot, 4 short
+ *  rays, ~0.15 s), ~3.2 r across, at least `minScreenPx` on screen. */
+export const MISSILE_HIT_SPARK = { r: 4, spanR: 3.2, minScreenPx: 8 } as const;
+/** A point-defence round's fuse burst (`pendingPdcFlak`): a small pop and a
+ *  dim smoke puff, `FxExplosions.spawnPdcFlak` (~0.5 s), ~2 r across, at
+ *  least `minScreenPx` on screen. Smaller and dimmer than a kill burst. */
+export const PDC_FLAK_PUFF = { r: 9, spanR: 2, minScreenPx: 6 } as const;
+/** The classic missile-explosion sprite's outer size (u) at scale 1. */
+const CLASSIC_EXPLOSION_U = 36;
 
 /**
  * The time missile poses are resolved at: the main thread's frame time
@@ -74,6 +89,7 @@ export function updateMissileSprites(
     seen.clear();
     const poseNowMs = missilePoseNowMs(mirror, nowMs);
     const camScale = ctx.cameraScale ?? 1;
+    beginShotFog();
     for (const [id, m] of mirror.missiles) {
       seen.add(id);
       // Single-pose-per-frame resolution — every consumer reads through
@@ -95,6 +111,10 @@ export function updateMissileSprites(
         ctx.shipContainer.addChild(g);
         ctx.missileSprites.set(id, g);
       }
+      // Sensors S2: a fogged shooter's missile (and its trail) draws only
+      // inside my side's eyes, so it never shows where it was fired from.
+      g.visible = !shotHidden(mirror, m.ownerId, pose.x, pose.y);
+      if (!g.visible) continue;
       g.x = pose.x;
       g.y = -pose.y; // Pixi Y-flip (game space is Y-up)
       // Pixi-up: angle 0 → forward (-y). Sprite is drawn pointing up
@@ -131,20 +151,29 @@ export function updateMissileSprites(
   // `shouldRender` for the worker-skip-frame contract). This loop
   // ONLY reads the events; clearing is the caller's job.
   trails?.endFrame();
+  const flak = mirror.pendingPdcFlak;
+  if (flak && flak.length > 0 && ctx.fxExplosions) {
+    const L = PDC_FLAK_PUFF, r = L.r * minScreenSizeMul(L.spanR * L.r, ctx.cameraScale ?? 1, L.minScreenPx);
+    for (let i = 0; i + 1 < flak.length; i += 2) ctx.fxExplosions.spawnPdcFlak(flak[i]!, flak[i + 1]!, r, fxNowMs);
+  }
   const explosions = mirror.pendingMissileExplosions;
   if (explosions && explosions.length > 0) {
+    const camScale = ctx.cameraScale ?? 1;
     for (const evt of explosions) {
-      const pop = evt.intercepted === true;
+      const look = evt.hit === true ? MISSILE_HIT_SPARK : evt.intercepted === true ? MISSILE_INTERCEPT_BURST : null;
       const fx = ctx.fxExplosions;
-      if (pop ? fx?.spawnVaporise(evt.x, evt.y, MISSILE_POP.r, fxNowMs, MISSILE_POP.tint, MISSILE_POP.seconds)
-        : fx?.spawn(evt.x, evt.y, Math.max(34, evt.splashRadius), fxNowMs)) continue;
+      // Point-defence looks keep a minimum screen size (far zoom).
+      const r = look ? look.r * minScreenSizeMul(look.spanR * look.r, camScale, look.minScreenPx) : 0;
+      if (look === MISSILE_HIT_SPARK ? fx?.spawnPdcSpark(evt.x, evt.y, r, fxNowMs)
+        : look ? fx?.spawnPdcBurst(evt.x, evt.y, r, fxNowMs)
+          : fx?.spawn(evt.x, evt.y, Math.max(34, evt.splashRadius), fxNowMs)) continue;
       const g = buildMissileExplosionGfx();
       g.x = evt.x;
       g.y = -evt.y;
       // Scale to splash radius. The base sprite reads as ~36u outer; we
       // scale so the visible explosion roughly matches the damage zone
-      // (a shot-down missile: the pop's size).
-      g.scale.set((pop ? MISSILE_POP.r : evt.splashRadius) / 36);
+      // (point defence: the look's span).
+      g.scale.set((look ? look.spanR * r / 2 : evt.splashRadius) / CLASSIC_EXPLOSION_U);
       ctx.shipContainer.addChild(g);
       ctx.activeExplosions.push({ g, spawnMs: nowMs, lifeMs: EXPLOSION_LIFE_MS });
     }

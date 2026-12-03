@@ -82,11 +82,11 @@ export const ALLOWLIST = {
   'src/client/render/art/ArtService.ts': { cap: 689, target: 600, reason: RATCHET_ONLY },
   'src/client/render/art/fields.ts': { cap: 943, target: 600, reason: RATCHET_ONLY },
   'src/client/render/art/fx/fxTextures.ts': { cap: 783, target: 600, reason: RATCHET_ONLY },
-  'src/client/render/galaxy/GalaxyMapLayer.ts': { cap: 839, target: 600, reason: RATCHET_ONLY },
+  'src/client/render/galaxy/GalaxyMapLayer.ts': { cap: 819, target: 600, reason: RATCHET_ONLY },
   'src/client/render/pixi/ConnectorRenderer.ts': { cap: 816, target: 600, reason: RATCHET_ONLY },
   'src/client/render/pixi/structureVisuals.ts': { cap: 687, target: 600, reason: RATCHET_ONLY },
   'src/client/render/pixi/wreckArt.ts': { cap: 1925, target: 600, reason: RATCHET_ONLY },
-  'src/client/render/worker/Camera.ts': { cap: 871, target: 600, reason: RATCHET_ONLY },
+  'src/client/render/worker/Camera.ts': { cap: 848, target: 600, reason: RATCHET_ONLY },
   'src/client/render/worker/WorkerRendererClient.ts': {
     cap: 904,
     target: 600,
@@ -113,7 +113,7 @@ export const ALLOWLIST = {
       'BroadcastScheduler, etc.); orchestrator target ~450 LOC.',
   },
   'src/server/rooms/SnapshotBroadcaster.ts': { cap: 1307, target: 600, reason: RATCHET_ONLY },
-  'src/server/rooms/WeaponMountTicker.ts': { cap: 952, target: 600, reason: RATCHET_ONLY },
+  'src/server/rooms/WeaponMountTicker.ts': { cap: 889, target: 600, reason: RATCHET_ONLY },
   'src/server/structures/StructureGridSubsystem.ts': {
     cap: 1093,
     target: 600,

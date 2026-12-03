@@ -25,6 +25,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { SHIP_KINDS_LIST } from '../../../src/shared-types/shipKinds.js';
 
 const KIND = SHIP_KINDS_LIST[0]!.id;
@@ -37,6 +38,10 @@ interface WarnMsg {
   disposition?: string;
 }
 
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
+
 describe('Incoming-warp HUD feed (Phase-4 P0)', () => {
   let h: LivingWorldTestHarness | undefined;
   afterEach(async () => {
@@ -45,31 +50,31 @@ describe('Incoming-warp HUD feed (Phase-4 P0)', () => {
   }, 15_000);
 
   it('announces a NEUTRAL roaming squad to the destination sector, then clears it on arrival', async () => {
-    // greenfall (entry edge) is the squad home; emerald-span (interior) is the only
+    // ENTRY (entry edge) is the squad home; INNER (interior) is the only
     // live neighbour, so an idle squad slow-drifts inward via a real hop. A player
-    // sits in emerald-span and collects the incoming-warp HUD messages exactly as the
+    // sits in INNER and collects the incoming-warp HUD messages exactly as the
     // browser would (room.onMessage), so the assertion crosses the real broadcast.
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 11,
       director: { roamIntervalMs: 100, hopTravelMs: 40 },
     });
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       6000,
       'squad gathered at its home edge',
     );
 
     const warnings: WarnMsg[] = [];
     const cleared: string[] = [];
-    const room = await h.connectActive(randomUUID(), 'emerald-span', { shipKind: KIND });
+    const room = await h.connectActive(randomUUID(), INNER, { shipKind: KIND });
     room.onMessage('warp_warning', (m: unknown) => warnings.push(m as WarnMsg));
     room.onMessage('warp_warning_clear', (m: unknown) => cleared.push((m as { id: string }).id));
 
-    // A member departing greenfall FOR emerald-span registers an inbound + broadcasts
-    // to emerald-span's occupants — the case all 3 prior fixes missed.
-    await h.waitUntil(() => warnings.length > 0, 8000, 'an incoming warp_warning reached emerald-span');
+    // A member departing ENTRY FOR INNER registers an inbound + broadcasts
+    // to INNER's occupants — the case all 3 prior fixes missed.
+    await h.waitUntil(() => warnings.length > 0, 8000, 'an incoming warp_warning reached INNER');
 
     const w = warnings[0]!;
     // A roaming pack is NEUTRAL (amber), not an enemy wave.
@@ -77,11 +82,11 @@ describe('Incoming-warp HUD feed (Phase-4 P0)', () => {
     expect(typeof w.id).toBe('string');
     expect(w.count).toBeGreaterThanOrEqual(1);
 
-    // Once the squad gathers in sol-prime, the inbound entry clears.
+    // Once the squad gathers in INNER, the inbound entry clears.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['emerald-span']!.bots > 0,
+      () => h!.director.snapshot().perSector[INNER]!.bots > 0,
       8000,
-      'a member arrived in emerald-span',
+      'a member arrived in INNER',
     );
     await h.waitUntil(() => cleared.includes(w.id), 6000, 'the inbound cleared on arrival');
   }, 30_000);

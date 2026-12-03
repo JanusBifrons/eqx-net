@@ -29,6 +29,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { DEFAULT_LIVING_WORLD_OPTIONS } from '../../../src/server/livingworld/LivingWorldDirector.js';
 import type { BotAggroEvent } from '../../../src/shared-types/messages.js';
 import type { PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
@@ -36,6 +37,10 @@ import type { PrebuiltEntry } from '../../../src/server/rooms/prebuiltPoses.js';
 /** A READY base laid on the owner's deck (the Capital on plate (0, 0), the
  *  rest on the plates the layout lays): hand spots by the Capital are refused. */
 const READY_BASE: PrebuiltEntry[] = [{ kind: 'capital' }, { kind: 'solar' }, { kind: 'miner' }, { kind: 'turret' }];
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER, past: [PAST] } = entryRoute();
 
 describe('SectorRoom integration — a wave engages the PRESENT base owner (Phase-2 issue 3)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -47,15 +52,15 @@ describe('SectorRoom integration — a wave engages the PRESENT base owner (Phas
   it('drones turn hostile to the owner who spawned into their READY-base sector', async () => {
     const OWNER = randomUUID();
     h = await bootLivingWorldTestServer({
-      // greenfall is the only ENTRY (edge) sector here; emerald-span is its
+      // ENTRY is the only ENTRY (edge) sector here; INNER is its
       // interior neighbour where the base lives — ONE hop, the cheapest case
-      // (the live bug targets sol-prime, MANY hops, so it's even worse there).
-      sectors: ['greenfall', 'emerald-span'],
+      // (the live bug targets a deep base, MANY hops, so it's even worse there).
+      sectors: [ENTRY, INNER],
       botCount: 8, // one full squad
       seed: 5,
       bases: [
         {
-          sector: 'emerald-span',
+          sector: INNER,
           owner: OWNER, // the wave targets the OWNER's faction
           structures: READY_BASE,
         },
@@ -73,7 +78,7 @@ describe('SectorRoom integration — a wave engages the PRESENT base owner (Phas
 
     // The owner is PRESENT in their base sector (active hull — connectActive
     // sends client_ready so the room counts them).
-    const ownerRoom = await h.connectActive(OWNER, 'emerald-span');
+    const ownerRoom = await h.connectActive(OWNER, INNER);
 
     // Capture every bot_aggro the owner's client receives.
     const aggrosAtOwner: BotAggroEvent[] = [];
@@ -96,27 +101,27 @@ describe('SectorRoom integration — a wave engages the PRESENT base owner (Phas
   }, 30_000);
 
   it('a MULTI-HOP wave traverses all the way to a deep base (warp re-advances, not frozen after one hop)', async () => {
-    // The deeper half of issue 3: the live user base is sol-prime — the galaxy
-    // CENTRE, 5 hops from any edge. A wave there NEVER converged even with a fast
+    // The deeper half of issue 3: the live user base sat deep in the galaxy,
+    // many hops from any edge. A wave there NEVER converged even with a fast
     // spool, because `SquadBehaviour` only emits `warp` ONCE (idle→warping);
     // thereafter a not-yet-arrived squad returns `hold`, which advances no
     // members — so a multi-hop wave hops ONCE then freezes (members orbit-patrol
     // wherever they stopped: "just sitting there, not moving toward me"). The
     // 1-hop existing tests never caught it. This drives a 2-hop chain
-    // (greenfall entry → emerald-span → bloomgate base) with a FAST spool so it
+    // (ENTRY entry → INNER → PAST base) with a FAST spool so it
     // isolates the LOGIC bug (not timing): on current code the squad freezes at
-    // emerald-span and never attacks; after the fix it traverses to bloomgate.
+    // INNER and never attacks; after the fix it traverses to PAST.
     const OWNER = randomUUID();
     h = await bootLivingWorldTestServer({
-      // The ACTUAL shortest path greenfall→bloomgate is via verdance (NOT
-      // emerald-span) — boot exactly that chain so every hop has a live room.
-      // (Production has all 21 sectors live, so this is a test-topology detail.)
-      sectors: ['greenfall', 'verdance', 'bloomgate'], // entry → mid → base
+      // ENTRY is a dead end, so the only path ENTRY→PAST runs via INNER — boot
+      // exactly that chain so every hop has a live room.
+      // (Production has every sector live, so this is a test-topology detail.)
+      sectors: [ENTRY, INNER, PAST], // entry → mid → base
       botCount: 8,
       seed: 7,
       bases: [
         {
-          sector: 'bloomgate', // 2 hops from the only entry (greenfall), via verdance
+          sector: PAST, // 2 hops from the only entry (ENTRY), via INNER
           owner: OWNER,
           structures: READY_BASE,
         },
@@ -126,14 +131,14 @@ describe('SectorRoom integration — a wave engages the PRESENT base owner (Phas
       director: { dispatchIntervalMs: 1, controlIntervalMs: 50 },
     });
 
-    const ownerRoom = await h.connectActive(OWNER, 'bloomgate');
+    const ownerRoom = await h.connectActive(OWNER, PAST);
     const aggrosAtOwner: BotAggroEvent[] = [];
     ownerRoom.onMessage('bot_aggro', (e: BotAggroEvent) => {
       if (e.targetPlayerId === OWNER) aggrosAtOwner.push(e);
     });
 
-    // Current code: the wave hops greenfall→emerald-span then freezes (warping
-    // returns `hold`, nobody advances to bloomgate) ⇒ never attacking ⇒ TIMES OUT.
+    // Current code: the wave hops ENTRY→INNER then freezes (warping
+    // returns `hold`, nobody advances to PAST) ⇒ never attacking ⇒ TIMES OUT.
     await h.waitUntil(
       () => aggrosAtOwner.length > 0,
       12_000,

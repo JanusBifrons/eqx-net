@@ -54,7 +54,7 @@ import {
 } from './halo/arrowGraphics.js';
 import { resolveRadarReference } from './halo/radarReference.js';
 import { radarLockTint, LOCK_TINT_NONE } from './halo/lockMarks.js';
-import { tagSkipSwarmId } from './halo/tagSkip.js'; import { LockBearingTicks } from './halo/lockBearingTicks.js';
+import { tagSkipSwarmId } from './halo/tagSkip.js'; import { LockBearingTicks } from './halo/lockBearingTicks.js';
 import { radarFogPos, radarFogShip, radarFogSwarm } from './halo/radarFog.js';
 import {
   circleTouchesViewport,

@@ -122,6 +122,18 @@ export class PilotSwap {
   }
 
   /**
+   * Sensors S3b: the hull key of pilot `id`'s spectate-parked hull, while it
+   * has no active hull (the sensor picture lists a parked hull under its hull
+   * key; turrets and AI pilot locks name it by the pilot's id). Undefined for
+   * anything else (an active pilot, a drone, a structure). O(1), no allocation.
+   */
+  parkedHullOf(id: string): string | undefined {
+    if (this.h.spectateParkedHull.size === 0 || this.h.getActiveShip(id) !== undefined) return undefined;
+    const sid = this.h.spectateParkedHull.get(id);
+    return sid !== undefined && this.h.lingeringSlots.has(sid) ? sid : undefined;
+  }
+
+  /**
    * The player's own ship here, for its hold (packed stock, the build gate):
    * the hull they fly, else the hull they parked by Command / Build while it
    * still lingers here and is theirs. A Quick Launch lands in Command view and

@@ -20,7 +20,8 @@
  * Harness mirrors `respawnPose`/`arrivalResolvers`: the REAL production
  * director + real SquadPool, fake rooms whose buses capture every
  * BOT_TRANSIT_STARTED. Geography is real: vega-reach is sol-prime's
- * neighbour (the rally ring); orion-belt is 2 hops out.
+ * neighbour (the rally ring); OUT is 2 hops out, routed through vega-reach
+ * (derived from the map, so a regenerated galaxy keeps the premise).
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import {
@@ -31,8 +32,15 @@ import {
 import type { LivingWorldRoom } from './LivingWorldRoom.js';
 import type { HunterBotPool, BotRecord } from './director/HunterBotPool.js';
 import type { SquadPool, SquadRecord } from './director/SquadPool.js';
-import { makeSeededRng } from './population.js';
+import { makeSeededRng, hopDistance, nextHopToward } from './population.js';
+import { getNeighbours } from '../../core/galaxy/galaxy.js';
 import { Bus } from '../../core/events/Bus.js';
+
+/** A vega-reach neighbour 2 hops from sol-prime whose route to it runs through vega-reach. */
+const OUT = getNeighbours('vega-reach')
+  .map((s) => s.key)
+  .filter((k) => hopDistance(k, 'sol-prime') === 2 && nextHopToward(k, 'sol-prime') === 'vega-reach')
+  .sort()[0]!;
 
 interface TransitStart {
   botId: string;
@@ -91,7 +99,7 @@ describe('LivingWorldDirector — rally-before-breach group arrival (campaign 4.
     const rooms = new Map<string, LivingWorldRoom>([
       ['sol-prime', makeRoom(started)], // the wave goal
       ['vega-reach', makeRoom(started)], // its neighbour — the rally ring
-      ['orion-belt', makeRoom(started)], // 2 hops out (via vega-reach)
+      [OUT, makeRoom(started)], // 2 hops out (via vega-reach)
     ]);
     const opts: Partial<LivingWorldOptions> & { rng: () => number; nowMs: () => number } = {
       botCount: 8,
@@ -123,8 +131,8 @@ describe('LivingWorldDirector — rally-before-breach group arrival (campaign 4.
   it('HOLDS ring members while squadmates are still traversing (failed pre-fix: they breached alone)', () => {
     const { d, squad } = boot();
     for (let i = 0; i < 6; i++) placeActive(d, `lwbot-${i}`, 'vega-reach');
-    placeActive(d, 'lwbot-6', 'orion-belt');
-    placeActive(d, 'lwbot-7', 'orion-belt');
+    placeActive(d, 'lwbot-6', OUT);
+    placeActive(d, 'lwbot-7', OUT);
 
     now = 10_000;
     d.advanceMembersTowardGoal(squad);
@@ -151,7 +159,7 @@ describe('LivingWorldDirector — rally-before-breach group arrival (campaign 4.
   it('time-boxes the hold: a perpetual straggler cannot stall the wave past rallyMaxMs', () => {
     const { d, squad } = boot();
     for (let i = 0; i < 7; i++) placeActive(d, `lwbot-${i}`, 'vega-reach');
-    placeActive(d, 'lwbot-7', 'orion-belt');
+    placeActive(d, 'lwbot-7', OUT);
 
     now = 10_000;
     d.advanceMembersTowardGoal(squad); // starts the hold window (straggler pending)
@@ -168,7 +176,7 @@ describe('LivingWorldDirector — rally-before-breach group arrival (campaign 4.
     d.squadPool.setState(squad, 'attacking');
     for (let i = 0; i < 6; i++) placeActive(d, `lwbot-${i}`, 'sol-prime'); // already fighting
     placeActive(d, 'lwbot-6', 'vega-reach');
-    placeActive(d, 'lwbot-7', 'orion-belt');
+    placeActive(d, 'lwbot-7', OUT);
 
     now = 10_000;
     d.advanceMembersTowardGoal(squad);

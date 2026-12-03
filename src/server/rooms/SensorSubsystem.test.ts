@@ -22,13 +22,15 @@ interface Fake {
   t: number;
   locks: [string, string][];
   aiLocks: [string, string][];
+  /** pilot id → spectate-parked hull key (PilotSwap.parkedHullOf). */
+  parked: Map<string, string>;
 }
 
 function fake(): Fake {
   const f = new Float32Array(slotBase(32));
   const o: Fake = {
     f, pilots: new Map(), activeShips: new Map(), lingering: new Map(), ships: new Map(),
-    drones: [], structures: [], travelling: new Set(), calls: 0, t: 0, locks: [], aiLocks: [],
+    drones: [], structures: [], travelling: new Set(), calls: 0, t: 0, locks: [], aiLocks: [], parked: new Map(),
     host: undefined as unknown as SensorHost,
   };
   const tap = <T>(v: T): T => { o.calls++; return v; };
@@ -49,6 +51,7 @@ function fake(): Fake {
     isTravelling: (id) => o.travelling.has(id),
     now: () => tap(o.t),
     lockedTargets: (v) => { for (const [who, key] of o.locks) v.locked(who, key); for (const [who, id] of o.aiLocks) v.lockedOn(who, id); },
+    parkedHullOf: (id) => o.parked.get(id),
   };
   return o;
 }
@@ -274,5 +277,26 @@ describe('sensors S3b: AI pilots and turrets lock only what their side sees', ()
     o.aiLocks.length = 0;
     o.t = 21_000; s.beat();
     expect(s.picture.stateOf('robots', 'alice', 21_000).state).toBe(SENSOR_FADING);
+  });
+
+  // CI battle-capitals: a Command-view (spectate-parked) pilot's hull is on the
+  // picture under its hull key, but capital turrets and AI pilot locks name it
+  // by the pilot's id (visitParkedPilotHulls, NpcLockSubsystem): the enemy
+  // capitals saw the hull SEEN at 29 km yet never locked it.
+  it('a spectate-parked pilot, named by pilot id, is the hull the side sees', () => {
+    const o = fake();
+    const s = new SensorSubsystem(o.host, true);
+    o.lingering.set('hull-a', 0); o.ships.set('hull-a', lingeringHull('alice')); put(o, 0, 0, 0);
+    o.parked.set('alice', 'hull-a');
+    o.drones.push({ id: 'd1', kind: SWARM_KIND_DRONE, shipKind: 'fighter', slot: 1 }); put(o, 1, 800, 0);
+    s.beat();
+    expect(s.picture.stateOf('robots', 'hull-a', 0).state).toBe(SENSOR_SEEN);
+    expect(s.trackableOn('d1', 'alice')).toBe(true);
+    // A completed AI lock on the pilot id holds the HULL seen for the side.
+    put(o, 1, 9_000_000, 0);
+    o.aiLocks.push(['d1', 'alice']);
+    o.t = 20_000; s.beat();
+    expect(s.picture.stateOf('robots', 'hull-a', 20_000).state).toBe(SENSOR_SEEN);
+    expect(s.trackableOn('d1', 'alice')).toBe(true);
   });
 });

@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { REGION_POWER_IDS } from '../../shared-types/factions.js';
-import { legacyNamesFrom } from './clusterMapGen.js';
 import {
   generateGalaxySectors,
   validateGeneratedGalaxy,
   type GeneratedGalaxy,
 } from './clusterMapSectors.js';
-import { DEFAULT_SECTOR_KEY, GALAXY_SECTORS } from './galaxy.js';
-import { bakedSectorKey } from './galaxyCopies.js';
+import { DEFAULT_SECTOR_KEY } from './galaxy.js';
 import { galaxyProblems } from './galaxyValidate.js';
+import { LEGACY_SECTORS } from './legacySectors.js';
 import { seededPick } from './seededPick.js';
 
-const BAKED = GALAXY_SECTORS.filter((s) => bakedSectorKey(s.key) === s.key);
-const LEGACY = legacyNamesFrom(BAKED, DEFAULT_SECTOR_KEY);
+/** The old hand-made 21 sectors (key, name, features, asteroid config). */
+const BAKED = LEGACY_SECTORS;
+const LEGACY = LEGACY_SECTORS;
+/** The old 21-sector galaxy's wreck fields (its wrecks:v1 draw) and share. */
+const OLD_WRECK_KEYS = ['abyssal-gate', 'ashfront', 'thornfield', 'tideglass'];
+const OLD_WRECK_SHARE = OLD_WRECK_KEYS.length / LEGACY_SECTORS.length;
 const SEEDS = [11, 42, 2026];
 const FRONTIER = REGION_POWER_IDS.filter((r) => r !== 'core');
 const cache = new Map<number, GeneratedGalaxy>();
@@ -38,12 +41,9 @@ function regionReach(g: GeneratedGalaxy, region: string): { got: number; of: num
 }
 
 describe('seededPick', () => {
-  it('reproduces the baked wreck draw (wrecks:v1, 4, thornfield always)', () => {
-    const baked = BAKED.filter((s) => s.features.includes('wrecks'))
-      .map((s) => s.key)
-      .sort();
+  it('reproduces the old baked wreck draw (wrecks:v1, 4, thornfield always)', () => {
     const keys = BAKED.map((s) => s.key);
-    expect([...seededPick(keys, 4, 'wrecks:v1', ['thornfield'])].sort()).toEqual(baked);
+    expect([...seededPick(keys, 4, 'wrecks:v1', ['thornfield'])].sort()).toEqual(OLD_WRECK_KEYS);
   });
 });
 
@@ -70,6 +70,33 @@ describe('generateGalaxySectors', () => {
       if (s.kind === 'start') expect(g.sectors.find((x) => x.key === s.key)!.region).toBe('core');
     expect(g.sectors.find((s) => s.key === DEFAULT_SECTOR_KEY)!.region).toBe('core');
   });
+
+  it.each(SEEDS)('seed %i: the start cluster has exactly 3 necks leading out', (seed) => {
+    const m = galaxyFor(seed).map;
+    const kind = new Map(m.sectors.map((s) => [s.key, s.kind]));
+    let out = 0;
+    for (const s of m.sectors)
+      if (s.kind === 'start') for (const n of s.neighbours) if (kind.get(n) !== 'start') out++;
+    expect(out).toBe(FRONTIER.length);
+  });
+
+  // Same count as galaxy.test.ts "each frontier region connects to the core
+  // through exactly one chokepoint": routes from the region's sectors into core.
+  it.each(SEEDS)(
+    'seed %i: each frontier region connects to the core through exactly one chokepoint',
+    (seed) => {
+      const g = galaxyFor(seed);
+      const byKey = new Map(g.sectors.map((s) => [s.key, s]));
+      for (const r of FRONTIER) {
+        let coreEdges = 0;
+        for (const s of g.sectors) {
+          if (s.region !== r) continue;
+          for (const n of s.neighbours) if (byKey.get(n)!.region === 'core') coreEdges++;
+        }
+        expect(coreEdges, `region '${r}' should have exactly one core edge`).toBe(1);
+      }
+    },
+  );
 
   it.each(SEEDS)(
     'seed %i: every frontier region has a dead-end entry sector, none in the core',
@@ -104,7 +131,7 @@ describe('generateGalaxySectors', () => {
       expect(
         s.features.filter((f) => f !== 'wrecks'),
         b.key,
-      ).toEqual(b.features.filter((f) => f !== 'wrecks'));
+      ).toEqual((b.features ?? []).filter((f) => f !== 'wrecks'));
     }
     for (const s of g.sectors) {
       expect(s.droneCount).toBe(0);
@@ -114,10 +141,11 @@ describe('generateGalaxySectors', () => {
 
   it.each(SEEDS)('seed %i: feature mix close to the baked 21; necks lean sparse', (seed) => {
     const g = galaxyFor(seed);
-    const share = (list: ReadonlyArray<{ features: readonly string[] }>, f: string): number =>
-      list.filter((s) => s.features.includes(f)).length / list.length;
-    for (const f of ['asteroid', 'nebula', 'minerals', 'blackhole', 'wrecks'])
+    const share = (list: ReadonlyArray<{ features?: readonly string[] }>, f: string): number =>
+      list.filter((s) => s.features?.includes(f)).length / list.length;
+    for (const f of ['asteroid', 'nebula', 'minerals', 'blackhole'])
       expect(Math.abs(share(g.sectors, f) - share(BAKED, f)), f).toBeLessThan(0.15);
+    expect(Math.abs(share(g.sectors, 'wrecks') - OLD_WRECK_SHARE), 'wrecks').toBeLessThan(0.15);
     const kind = new Map(g.map.sectors.map((s) => [s.key, s.kind]));
     const necks = g.sectors.filter((s) => kind.get(s.key) === 'neck');
     expect(necks.length).toBeGreaterThan(0);

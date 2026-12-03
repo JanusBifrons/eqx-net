@@ -18,7 +18,12 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { tuningFor } from '../../../src/shared-types/shipScale/lookup.js';
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
 
 describe('LivingWorldDirector — leader-led flock (non-combat herding)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -29,13 +34,13 @@ describe('LivingWorldDirector — leader-led flock (non-combat herding)', () => 
 
   it('designates ONE leader + flocks the rest, and the squad flies as a cohesive group', async () => {
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8, // one full squad (SQUAD_SIZE)
       seed: 11,
     });
-    // greenfall is the only entry sector in this set → the squad gathers there.
+    // ENTRY is the only entry sector in this set → the squad gathers there.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       8000,
       'squad gathered at its home edge',
     );
@@ -43,7 +48,7 @@ describe('LivingWorldDirector — leader-led flock (non-combat herding)', () => 
     // Spy on the role assignments the director pushes to the room (it calls this
     // room instance, so shadowing records every assignment while still driving
     // the real behaviour).
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     const leaderCourses: string[] = []; // bots given a leader course (leaders)
     const followAssigns: Array<{ botId: string; leaderId: string }> = [];
     const origCourse = room.setBotFlockLeaderCourse.bind(room);
@@ -136,25 +141,25 @@ describe('LivingWorldDirector — leader-led flock (non-combat herding)', () => 
     // experiment did exactly that — squads materialised ~450 u from origin, i.e.
     // on top of a base at spawn — and was reverted; this test fails if it returns.)
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 11,
       director: { roamIntervalMs: 1000, hopTravelMs: 40 },
     });
-    // Seeds + gathers at its home ENTRY edge (greenfall) — an EDGE spawn (~4600 u).
+    // Seeds + gathers at its home ENTRY edge — an EDGE spawn (~4600 u).
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       6000,
       'squad gathered at its home edge',
     );
     // Roams (a real hop) into the interior neighbour and re-forms there.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['emerald-span']!.bots === 8,
+      () => h!.director.snapshot().perSector[INNER]!.bots === 8,
       8000,
       'squad roamed (hopped) into the interior neighbour',
     );
 
-    const room = h.getRoom('emerald-span');
+    const room = h.getRoom(INNER);
     const present: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < 8; i++) {
       const p = room.getBotPose(`lwbot-${i}`);
