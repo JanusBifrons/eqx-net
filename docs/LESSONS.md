@@ -3584,3 +3584,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** after sectors went 10x wider, e2e `auto-fire-multitouch` (`?room=sector&worker=0`, phone context) hung on "Placing your ship"; the page main thread was blocked for 10–40 s whenever a missile frigate drone was near.
 - **Cause:** the dashed aim-line guide is drawn to the mount's reach, one dash per 10 u; the cruise missile's reach is the sector diagonal (`SECTOR_SPAN_REACH`, ~5,657 km at 10x), so each rack built ~565,000 dashes for Pixi to tessellate and draw.
 - **Rule:** never size drawn geometry from a sector-scaled distance; anything drawn from a reach stops at the widest view (`aimLineLengthForMount` caps at `shellViewHalfExtent` corner to corner).
+
+## 2026-12-03 — Colyseus `@view()` is per class and filters the whole room
+- **Symptom:** (sensors B2.2 trial) with `@view()` on `SectorState.structures`, a client with no `StateView` decoded no structure row at all, and every room would have paid one encode per client view per patch.
+- **Cause:** one view-tagged field anywhere in the state tree sets `TypeContext.hasFilters` for the room: the serializer switches to its filtered path and a viewless client gets only the shared, untagged part. And the `view()` decorator on a subclass writes into the field record it finds, which for an inherited field is the PARENT's (it would tag the base class too).
+- **Rule:** tag only a room-specific subclass (`SensorsSectorState`: `Metadata.initialize`, copy the field record, then `view()`), never register it with `TypeContext`, and lock `hasFilters === false` for the plain state (`tests/integration/wire/structureViews.test.ts`).

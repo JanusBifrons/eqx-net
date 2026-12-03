@@ -32,6 +32,7 @@ import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
+import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
 import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
@@ -112,6 +113,8 @@ export class SensorSubsystem implements LockedVisitor {
   private readonly known: string[] = [];
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
   private readonly hullIds = new Map<string, string>();
+  /** Sensors B2.2: per-client structure-row views (the room sets it when its state is view-tagged). */
+  views: StructureViews | null = null;
 
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
@@ -141,9 +144,22 @@ export class SensorSubsystem implements LockedVisitor {
 
   /** Sensors S1b: the snapshot's `sns` for `client` (playing as
    *  `playerId`): its side's full list on its first snapshot after each
-   *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged). */
-  wireFor(client: object, playerId: string): SensorWire | undefined {
-    return this.enabled ? this.wire.wireFor(client, playerId) : undefined;
+   *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged).
+   *  B2.2: also builds the client's structure-row view on its first snapshot. */
+  wireFor(client: ViewClient, playerId: string): SensorWire | undefined {
+    if (!this.enabled) return undefined;
+    this.views?.ensure(client, playerId);
+    return this.wire.wireFor(client, playerId);
+  }
+
+  /** Sensors B2.2: per-client structure-row views over the room's rows and
+   *  clients; the structures and the side rule (SEEN or FADING) are ours. */
+  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf'>): void {
+    this.views = new StructureViews({
+      rows: room.rows, clients: room.clients, playerOf: room.playerOf,
+      structures: () => this.h.structureRegistry.all(),
+      sees: (side, id) => this.sideSees(side, id),
+    });
   }
 
   /** Sensors B2.3: the snapshot's `snsMem` for `client`: its side's FULL
@@ -219,6 +235,8 @@ export class SensorSubsystem implements LockedVisitor {
     this.h.lockedTargets?.(this);
     // Sensors B2.1: each side's memory of enemy structures, from the final picture.
     mem.update(now);
+    // B2.2: each client's structure rows follow the new picture.
+    this.views?.sync();
   }
 
   /** Sensors S10: list one base cluster as a target (no eye, no radar). Bound once. */
