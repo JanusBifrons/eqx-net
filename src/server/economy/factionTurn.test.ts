@@ -8,8 +8,9 @@ import { setAuditSink, type AuditEvent } from '../audit/GameplayAuditLog.js';
 import { clearEvents, getRecentEventsByTag } from '../debug/ServerEventLog.js';
 import { npcFactions } from '../../shared-types/factions.js';
 import { earnsMoney } from './factionTreasury.js';
+import { WorldNoticeSchema } from '../../shared-types/worldNotice.js';
 import {
-  FACTION_TURN_MAX_MS, FACTION_TURN_MIN_MS, FACTION_TURNS_PER_TICK, FactionTurns, type FactionMove,
+  FACTION_TURN_MAX_MS, FACTION_TURN_MIN_MS, FACTION_TURNS_PER_TICK, FactionTurns, HOLD_MOVE, powersOnly, type FactionMove,
 } from './factionTurn.js';
 
 function rig(factions: readonly string[], extra: Partial<ConstructorParameters<typeof FactionTurns>[0]> = {}) {
@@ -95,5 +96,33 @@ describe('the faction turn (F3 T1)', () => {
     run(FACTION_TURN_MAX_MS);
     expect(saves.length).toBeGreaterThan(0);
     expect(saves.length).toBeLessThanOrEqual(Math.ceil(FACTION_TURN_MAX_MS / 30_000) + 1);
+  });
+});
+
+describe('faction moves (F4)', () => {
+  it('empire moves run for the four powers only; a refused move falls through; a cool-down holds it off and is saved', () => {
+    let tries = 0;
+    let refuse = true;
+    const fort: FactionMove = powersOnly({ id: 'fort', canDo: () => true, act: () => { tries++; return !refuse; }, cooldownMs: 30 * 60_000 });
+    const { turns, saves, run, now } = rig(['core', 'traders'], { moves: [fort, HOLD_MOVE] });
+    run(FACTION_TURN_MAX_MS + 1500);
+    expect(turns.readout()['traders']?.last?.move, 'not a power').toBe('hold');
+    expect(turns.readout()['core']?.last?.move, 'refused: falls through to hold').toBe('hold');
+    expect(tries).toBeGreaterThan(0);
+    refuse = false;
+    expect(turns.forceMove('core', 'fort')).toEqual({ ok: true });
+    expect(turns.readout()['core']?.last?.move).toBe('fort');
+    expect(turns.readout()['core']?.cooldowns?.['fort']).toBe(now() + 30 * 60_000);
+    expect(turns.forceMove('core', 'fort'), 'on its cool-down').toEqual({ ok: false, reason: 'cannot do it now' });
+    expect(turns.forceMove('traders', 'fort'), 'powers only').toEqual({ ok: false, reason: 'cannot do it now' });
+    expect(turns.forceMove('core', 'nope').ok).toBe(false);
+    turns.persist();
+    const again = new FactionTurns({ factions: ['core'], treasuryOf: () => 1, restore: saves.at(-1)!, now, moves: [fort, HOLD_MOVE] });
+    expect(again.readout()['core']?.cooldowns?.['fort'], 'cool-down survives a restart').toBe(now() + 30 * 60_000);
+    expect(again.forceMove('core', 'fort').ok).toBe(false);
+  });
+
+  it('a faction notice is a world notice both sides accept', () => {
+    expect(WorldNoticeSchema.safeParse({ type: 'world_notice', kind: 'faction', message: 'The Sol Dominion has fortified a border.' }).success).toBe(true);
   });
 });
