@@ -42,8 +42,8 @@ export interface WelcomeMessage {
    *  ⇒ `legacy` (a server from before real became the default). The client's
    *  must match (combat/navalRange.ts). */
   navalRange?: 'legacy' | 'real';
-  /** The server's solar space scale (`EQX_SOLAR_SCALE`), always sent; absent
-   *  ⇒ 1 (a server from before the stamp). The page's must match
+  /** The server's solar space scale (`EQX_SOLAR_SCALE`); absent ⇒ no claim
+   *  (the server stamps it once this reader is on main). The page's must match
    *  (sectorBounds.ts `solarScaleMismatch`). */
   solarScale?: number;
   /** Shells as events (shell-events.md §7): set only when the server sends

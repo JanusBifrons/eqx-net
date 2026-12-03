@@ -131,8 +131,9 @@ describe('page and server agree on the scale (#15)', () => {
     expect(w.solarScale).toBe(10);
     expect(solarScaleMismatch(w, 10)).toBeNull();
     expect(solarScaleMismatch(w, 1)).toEqual({ server: 10, client: 1, fix: '?solarScale=10' });
-    // A welcome from a server before the stamp ran scale 1.
-    expect(solarScaleMismatch({}, 10)).toEqual({ server: 1, client: 10, fix: '?solarScale=1' });
+    // A welcome without the stamp makes no claim (the reader lands first).
+    expect(solarScaleMismatch({}, 10)).toBeNull();
+    expect(solarScaleMismatch({}, 1)).toBeNull();
     expect(solarScaleMismatch(stampSolarScale({}), SOLAR_SPACE_SCALE)).toBeNull();
   });
 });

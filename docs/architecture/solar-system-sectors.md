@@ -81,7 +81,7 @@ One factor, `SOLAR_SPACE_SCALE` (`src/shared-types/sectorBounds.ts`), makes a so
 - **Default:** 10 (±2,000 km). Why: at ±200 km a base was spotted from across the whole sector, so every pocket was in view of every other. Ten times the room puts the pockets out of each other's sight with the same ships, ranges and spotting numbers. `EQX_SOLAR_SCALE=1` (and `?solarScale=1`) still gives the old ±200 km sectors.
 - **Saves:** the switch wipes saves (owner decision); see "Wiping saves" below.
 - **Server:** env `EQX_SOLAR_SCALE=10`.
-- **Page:** `?solarScale=N` (sets `window.__EQX_SOLAR_SCALE__`). It must match the server: the server stamps its scale on every welcome (`solarScale`, `stampSolarScale`) and the client logs `solar_scale_mismatch` when they differ (`solarScaleMismatch`; a welcome without it reads as 1).
+- **Page:** `?solarScale=N` (sets `window.__EQX_SOLAR_SCALE__`). It must match the server. The welcome has a `solarScale` field (`stampSolarScale`) and the client logs `solar_scale_mismatch` when it differs (`solarScaleMismatch`; a welcome without it makes no claim). The server does not send it yet: `WelcomeSchema` is strict, so the reader lands on main first and a follow-up turns the stamp on in `withShipScale` (LESSONS 2026-11-14).
 - **Workers:** the page appends `;solarScale=10` to the renderer worker's name (`solarWorkerNameSuffix`).
 - Accepted values are 1–20; anything else reads as 1.
 - **Not `SECTOR_SPACE_SCALE`:** that older knob (`EQX_SECTOR_SCALE`, `?sectorScale=`) spreads things *inside* pockets (asteroid configs, base gaps, elite and event radii) and leaves the sector extent alone.
@@ -99,7 +99,7 @@ Locks: `src/core/galaxy/sectorSites.scale.test.ts` (today's layout at 1, ×10 sp
 
 - 2026-11-21, warp route check (#1210–#1223): warps stop at the near side of an asteroid field or structure instead of passing through.
 - 2026-12-02, bigger sectors Z1: `SOLAR_SPACE_SCALE` added, default 1 (no change in play).
-- 2026-12-02, bigger sectors Z6: default 10 (±2,000 km); belts of a cut-field sector stay inside the field; the welcome carries the solar scale.
+- 2026-12-02, bigger sectors Z6: default 10 (±2,000 km); belts of a cut-field sector stay inside the field; the welcome learns the solar scale field (sent once the reader is on main).
 
 ## Server implementation notes
 
