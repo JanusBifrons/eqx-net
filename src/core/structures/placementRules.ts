@@ -379,11 +379,6 @@ function fenceTouchesDeck(kindId: string, x: number, y: number, deck: PlacementD
 }
 
 /** Is world point (x, y) on plate DECK_PLATE? */
-/** A fence kind, which stands on a plate boundary (corner or edge), not in a plate. */
-function isSeamKind(kind: string | undefined): boolean {
-  return kind === DECK_FENCE_POST_KIND || kind === DECK_FENCE_GATE_KIND;
-}
-
 function onLaidPlate(x: number, y: number): boolean {
   pixelToAxialInto(x, y, DECK_HEX_SIZE, DECK_HEX);
   plateOfHexInto(DECK_HEX.q, DECK_HEX.r, DECK_OF);
@@ -472,10 +467,7 @@ export function placementRejection(
         if (orientedBoxesOverlap(mine.x, mine.y, mine.lhw, mine.lhh, mine.cos, mine.sin, s.x, s.y, thw, thh, tcos, tsin)) return 'overlap-pad';
       } else if (boxesOverlap(mine.x, mine.y, mine.hw, mine.hh, s.x, s.y, shw, shh)) return 'overlap-pad';
     }
-    // A fence post (hex corner) or gate (hex edge) sits ON a plate boundary,
-    // so it is on no one plate: rounding its pose (wire vs exact) must not
-    // decide whether it blocks a new plate beside it (#15).
-    if (standing === NEW_PLATE && !plateBlocked && !isSeamKind(s.kind) && onLaidPlate(s.x, s.y)) plateBlocked = true;
+    if (standing === NEW_PLATE && !plateBlocked && onLaidPlate(s.x, s.y)) plateBlocked = true;
   }
   if (obstacles) {
     for (let i = 0; i < obstacles.length; i++) {

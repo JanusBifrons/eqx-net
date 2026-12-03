@@ -15,6 +15,9 @@
  */
 import type { SwarmRenderState, StructureRenderState } from '../../core/contracts/IRenderer.js';
 import type { GridObstacle } from '../../core/structures/Grid.js';
+import type { DeckSnap } from '../../core/hex/deckSnap.js';
+import { snapPlacementToDeck } from '../../core/structures/deckPlacement.js';
+import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND } from '../../core/structures/deckLinks.js';
 import { placementRejection, type PlacementDeck, type PlacementFootprint, type PlacementRejection } from '../../core/structures/placementRules.js';
 import {
   getStructureKind,
@@ -25,6 +28,8 @@ import {
 } from '../../shared-types/structureKinds.js';
 
 const RAD_TO_DEG = 180 / Math.PI;
+/** Scratch for a fence post's / gate's snapped pose in {@link PlacementGhostVerdict.prepare} (#14). */
+const SEAM_SNAP: DeckSnap = { x: 0, y: 0, q: 0, r: 0, rhombus: -1, slot: 'small', rot: -1 };
 /** Scratch for {@link PlacementGhostVerdict.addFootprint} (#14). */
 const ADD_EXT = { hw: 0, hh: 0 };
 
@@ -79,6 +84,14 @@ export class PlacementGhostVerdict {
         }
         fp.x = e.x;
         fp.y = e.y;
+        // A fence post / gate stands exactly on a hex corner / edge, and the
+        // plate rule asks which plate its point is in: put the wire-rounded
+        // pose back on its slot, as the server placed it (#15).
+        if (e.shipKind === DECK_FENCE_POST_KIND || e.shipKind === DECK_FENCE_GATE_KIND) {
+          snapPlacementToDeck(e.shipKind, e.x, e.y, SEAM_SNAP);
+          fp.x = SEAM_SNAP.x;
+          fp.y = SEAM_SNAP.y;
+        }
         fp.radius = getStructureKind(e.shipKind).radius;
         fp.halfW = ext.hw;
         fp.halfH = ext.hh;

@@ -163,27 +163,6 @@ describe('placementRejection — laying a plate needs clear space (plate-blocked
     expect(lay([], [{ x: q.x, y: q.y, radius: 40, halfW: 40, halfH: 40 }])).toBeNull();
   });
 
-  // Trailer C1: a fence post sits on a hex CORNER, shared by up to three
-  // plates. Which plate it "is on" flipped with a sub-unit shift (the client
-  // reads the wire-rounded pose, the server the exact one), so the client
-  // refused a plate beside the fence that the server accepted. A post on the
-  // new plate's edge belongs to no one plate: it never blocks the lay (#15).
-  it('a fence post on a corner the new plate shares with the deck never blocks it, either side of the corner', () => {
-    const near = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(ringHex(0, 0, 1).x - centre(0, 0).x, ringHex(0, 0, 1).y - centre(0, 0).y)) < 1;
-    const newHexes = [0, 1, 2, 3, 4, 5, 6].map((k) => ringHex(1, 0, k));
-    const deckHexes = [0, 1, 2, 3, 4, 5, 6].map((k) => ringHex(0, 0, k));
-    let corner: { x: number; y: number } | null = null;
-    for (const a of deckHexes) for (const b of newHexes) for (const c of [...deckHexes, ...newHexes]) {
-      if (corner === null && c !== a && c !== b && near(a, b) && near(a, c) && near(b, c)) corner = { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 };
-    }
-    expect(corner, 'a corner the two plates share').not.toBeNull();
-    const toNew = { x: c.x - corner!.x, y: c.y - corner!.y }, len = Math.hypot(toNew.x, toNew.y);
-    for (const shift of [-0.5, 0, 0.5]) {
-      const p = { x: corner!.x + (toNew.x / len) * shift, y: corner!.y + (toNew.y / len) * shift };
-      expect(lay([], [{ x: p.x, y: p.y, radius: 40, halfW: 40, halfH: 40, kind: 'shield_pylon' }]), 'shift ' + shift).toBeNull();
-    }
-  });
-
   it('the clear-space rule only applies to a NEW plate (not building on your own deck)', () => {
     const p = ringHex(0, 0, 2);
     expect(placementRejection('reactor', p.x, p.y, [], [rock(ringHex(0, 0, 5))], 0, false, deckOf('alice'))).toBeNull();

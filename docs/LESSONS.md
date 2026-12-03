@@ -3578,4 +3578,4 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 ## 2026-12-03 — A point on a hex corner belongs to whichever side rounds it
 - **Symptom:** the Build ghost refused "plate area not clear" for a plate beside the base's fence that the server accepted.
 - **Cause:** fence posts sit exactly on hex corners; the client tests the wire-rounded pose and the server the exact one, and half a unit decided which plate the post was "on".
-- **Rule:** never classify a corner or edge point by rounding it into one cell on both sides of the wire; treat boundary kinds as on no cell (`isSeamKind` in `placementRules.ts`).
+- **Rule:** a client check that classifies a slot-snapped pose (a corner or edge) first snaps the wire pose back to its slot with the same core snap the server used (`PlacementGhostVerdict.prepare`); changing the core rule instead changed what the base generator lays out.
