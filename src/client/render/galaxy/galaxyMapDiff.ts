@@ -17,7 +17,8 @@ import { NEUTRAL_OWNER } from './sectorOwnership';
 export const DIFF_OWNER = 1;
 /** Control meter changed: hex fill (split), control marks, hot glow, flip ring. */
 export const DIFF_CONTROL = 2;
-/** Hostile / neutral counts or the recent-combat mark changed: badges only. */
+/** Hostile / neutral counts, the recent-combat mark or the broadcasting-base
+ *  mark (sensors S9b) changed: badges only. */
 export const DIFF_BADGES = 4;
 
 /** What the diff reads of a layer hex entry. */
@@ -39,6 +40,7 @@ export class GalaxyFeedDiff {
   private readonly enemies: Int32Array;
   private readonly neutrals: Int32Array;
   private readonly combat: Uint8Array;
+  private readonly base: Uint8Array;
   private readonly hasControl: Uint8Array;
   private readonly holderShare: Float64Array;
   private readonly challenger: (string | null)[];
@@ -54,6 +56,7 @@ export class GalaxyFeedDiff {
     this.enemies = new Int32Array(count);
     this.neutrals = new Int32Array(count);
     this.combat = new Uint8Array(count);
+    this.base = new Uint8Array(count);
     this.hasControl = new Uint8Array(count);
     this.holderShare = new Float64Array(count);
     this.challenger = new Array<string | null>(count).fill(null);
@@ -81,10 +84,12 @@ export class GalaxyFeedDiff {
       const enemies = st?.enemies ?? 0;
       const neutrals = st?.neutrals ?? 0;
       const combat = st?.recentCombat != null ? 1 : 0;
-      if (enemies !== this.enemies[i] || neutrals !== this.neutrals[i] || combat !== this.combat[i]) {
+      const base = hasBroadcastBase(st) ? 1 : 0;
+      if (enemies !== this.enemies[i] || neutrals !== this.neutrals[i] || combat !== this.combat[i] || base !== this.base[i]) {
         this.enemies[i] = enemies;
         this.neutrals[i] = neutrals;
         this.combat[i] = combat;
+        this.base[i] = base;
         m |= DIFF_BADGES;
       }
       this.mask[i] = m;
@@ -221,15 +226,22 @@ export function regroupFlippedHex(
   out.to = to;
 }
 
-/** Copy one sector's hostile / neutral counts (badges 0 + 1) and its
+/** Sensors S9b: does the feed list a broadcasting base in this sector? */
+export function hasBroadcastBase(st: SectorLiveState | undefined): boolean {
+  return st?.bases !== undefined && st.bases.length > 0;
+}
+
+/** Copy one sector's hostile / neutral counts (badges 0 + 1), its
+ *  broadcasting-base mark (S9b) and its
  *  recent-combat mark from the feed (a razed sector can be recent combat with
  *  zero counts). Ships + structures (badges 2 + 3) come from presence. */
 export function applyFeedCounts(
-  e: { readonly sector: { readonly key: string }; counts: number[]; combat: boolean },
+  e: { readonly sector: { readonly key: string }; counts: number[]; combat: boolean; base: boolean },
   byKey: ReadonlyMap<string, SectorLiveState>,
 ): void {
   const st = byKey.get(e.sector.key);
   e.combat = st?.recentCombat != null;
+  e.base = hasBroadcastBase(st);
   e.counts[0] = st?.enemies ?? 0;
   e.counts[1] = st?.neutrals ?? 0;
 }
