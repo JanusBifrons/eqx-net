@@ -1,0 +1,57 @@
+/**
+ * Factions F5 C5 — a convoy remembers the pilots who hit it, by the faction
+ * that owns its goods, through the room's existing hauler hit report; NPC
+ * attackers and haulers that aren't a convoy's are not recorded, and the
+ * memory outlives the convoy.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { clearConvoyHaulers, convoyRaidersOf, forgetConvoyHauler, forgetConvoyRaider, registerConvoyHauler } from './convoyCarriers.js';
+import { RoomHitStanding, type RoomHitStandingHost } from '../rooms/features/hitStanding.js';
+import { setTradeSink, type TradeSink } from './tradeSink.js';
+import type { StructureRecord } from '../structures/StructureRegistry.js';
+import { CONVOY_HAULER_ID_PREFIX } from '../livingworld/directorBotIds.js';
+
+const HAULER = `${CONVOY_HAULER_ID_PREFIX}t1`;
+const OTHER_HAULER = `${CONVOY_HAULER_ID_PREFIX}t2`;
+
+afterEach(() => { setTradeSink(null); clearConvoyHaulers(); });
+
+function room(now: { t: number }) {
+  const damaged: Array<[string, string | null]> = [];
+  setTradeSink({ onHaulerDamaged: (h: string, a: string | null) => damaged.push([h, a]), onRobotDamaged: () => undefined } as unknown as TradeSink);
+  const structs = new Map<string, StructureRecord>([['pstruct-t1', { id: 'pstruct-t1', owner: 'bob' } as StructureRecord]]);
+  const host = {
+    swarmRegistry: { get: () => undefined },
+    gameClock: { now: () => now.t },
+    playerToSlot: () => new Map([['alice', 0], ['bob', 1]]),
+    structureRegistry: () => ({ get: (id: string) => structs.get(id) }),
+  } as unknown as RoomHitStandingHost;
+  return { hs: new RoomHitStanding(host), damaged };
+}
+
+describe('convoy raiders (F5 C5)', () => {
+  it('a pilot or their structure hitting a convoy is remembered by its goods\' owner, latest first', () => {
+    const now = { t: 1000 };
+    const { hs, damaged } = room(now);
+    registerConvoyHauler(HAULER, { owner: 'kestrel', carrier: 'traders' });
+    hs.noteEconomicHit(HAULER, 'alice');
+    now.t = 2000;
+    hs.noteEconomicHit(HAULER, 'pstruct-t1');
+    expect(damaged.map(([, a]) => a), 'the existing report still runs').toEqual(['alice', 'bob']);
+    expect(convoyRaidersOf('kestrel', 0)).toEqual(['bob', 'alice']);
+    expect(convoyRaidersOf('kestrel', 1500)).toEqual(['bob']);
+    expect(convoyRaidersOf('traders', 0), 'the carrier does not post the bounty').toEqual([]);
+    forgetConvoyHauler(HAULER);
+    expect(convoyRaidersOf('kestrel', 0), 'outlives the convoy').toEqual(['bob', 'alice']);
+    forgetConvoyRaider('kestrel', 'bob');
+    expect(convoyRaidersOf('kestrel', 0)).toEqual(['alice']);
+  });
+
+  it('an NPC attacker, or a hauler that is no convoy\'s, is not recorded', () => {
+    const { hs } = room({ t: 5 });
+    hs.noteEconomicHit(OTHER_HAULER, 'alice');
+    registerConvoyHauler(HAULER, { owner: 'kestrel', carrier: 'kestrel' });
+    hs.noteEconomicHit(HAULER, 'swarm-77');
+    expect(convoyRaidersOf('kestrel', 0)).toEqual([]);
+  });
+});
