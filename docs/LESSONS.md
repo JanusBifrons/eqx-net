@@ -3559,3 +3559,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** e2e on desktop never left the warp screen; the sensors S1b PR timed out in `waitForInPlay` and lock-to-fire specs.
 - **Cause:** `SensorContactTable` kept its clock as a constructor-parameter field; the whole `RenderMirror` is structured-cloned to the desktop worker renderer each frame, and a function field throws `DataCloneError`.
 - **Rule:** anything hung on the mirror holds plain data only; keep callbacks off the instance (module `WeakMap`), and give the class a `structuredClone` test.
+
+## 2026-12-03 — A whole-sector weapon reach froze the page on a 10x sector
+- **Symptom:** after sectors went 10x wider, e2e `auto-fire-multitouch` (`?room=sector&worker=0`, phone context) hung on "Placing your ship"; the page main thread was blocked for 10–40 s whenever a missile frigate drone was near.
+- **Cause:** the dashed aim-line guide is drawn to the mount's reach, one dash per 10 u; the cruise missile's reach is the sector diagonal (`SECTOR_SPAN_REACH`, ~5,657 km at 10x), so each rack built ~565,000 dashes for Pixi to tessellate and draw.
+- **Rule:** never size drawn geometry from a sector-scaled distance; anything drawn from a reach stops at the widest view (`aimLineLengthForMount` caps at `shellViewHalfExtent` corner to corner).
