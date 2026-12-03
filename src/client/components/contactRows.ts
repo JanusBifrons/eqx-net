@@ -28,7 +28,7 @@ import { getStructureKind } from '@shared-types/structureKinds';
 import { ENTITY_VISUALS, type EntityKind } from '../render/entityVisuals';
 import { farIconRelation } from '../render/relationToLocal';
 import { acquiringPct } from '../hud/lockPct';
-import { isOwnedByMe, shipOwner } from '../render/shipOwnership';
+import { isOwnedByMe, shipOwner, streamCentreShip } from '../render/shipOwnership';
 import { factionColor as ownerColor } from '../render/galaxy/galaxyTerritories';
 import { HUD } from '../hud/tokens';
 import { structureOwnerLabel } from './ownerLabel';
@@ -178,8 +178,9 @@ function lockOf(groupId: string, l: { s: number; p: number }): ContactLock {
 }
 
 /**
- * Pure: the lockable contacts around the local ship, unsorted. Empty when
- * there's no local ship in the mirror.
+ * Pure: the lockable contacts around the local ship, unsorted: the ship I
+ * fly, else (Command view, spectate) my own parked hull (`streamCentreShip`,
+ * the one centre rule). Empty with neither.
  */
 export function buildContactRows(
   mirror: RenderMirror,
@@ -187,7 +188,7 @@ export function buildContactRows(
   reaches: ReadonlyArray<GroupReach>,
 ): ContactRow[] {
   const localId = mirror.localPlayerId;
-  const me = localId ? mirror.ships.get(localId) : undefined;
+  const me = streamCentreShip(mirror);
   if (!localId || !me) return [];
   let activeReach = 0;
   let anyReach = 0;

@@ -126,6 +126,19 @@ describe('sensors S10: the Contacts row', () => {
     expect(rows.map((r) => r.name).filter((n) => n.startsWith('Base'))).toHaveLength(0);
   });
 
+  it('Command view: my hull is parked (keyed by its instance id), and the row still lists, ranged from that hull', () => {
+    const { m, table } = world();
+    // Command view: the flown hull leaves my playerId key and is parked under its instance id.
+    const hull = m.ships.get('me')!;
+    m.ships.delete('me');
+    m.ships.set('inst-1', { ...hull, x: 100, ownerPlayerId: 'me', isActive: false } as typeof hull);
+    beat(m, table, blip());
+    const rows = buildContactRows(m, null, []);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.name).toBe('Base · large');
+    expect(rows[0]!.dist).toBe(FAR + 150);
+  });
+
   it('chip wording', () => {
     expect(baseBlipChip(true, 0, 0)).toBe('SEEN');
     expect(baseBlipChip(false, 1000, 4500)).toBe('seen 3s ago');
