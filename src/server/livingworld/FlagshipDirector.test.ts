@@ -5,15 +5,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { EventEmitter } from 'eventemitter3';
-import { escortRing, FlagshipDirector, FLEET_ESCORT_KINDS, powerCapitalKind, classOf, styledKind } from './FlagshipDirector.js';
+import { escortRing, FlagshipDirector, FLEET_ESCORT_KINDS, parseFlagshipState, powerCapitalKind, classOf, styledKind, type FlagshipStatePayload } from './FlagshipDirector.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import type { LivingWorldRoom } from './LivingWorldRoom.js';
 import { sectorSites } from '../../core/galaxy/sectorSites.js';
 import { regionHeart } from '../../core/galaxy/control.js';
 import { getNeighbours, isNeighbour } from '../../core/galaxy/galaxy.js';
 import { REGION_POWER_IDS } from '../../shared-types/factions.js';
-import { fleetPrice } from './fleetFunds.js';
-import { clearEvents, getRecentEventsByTag } from '../debug/ServerEventLog.js';
 
 interface Bot { kind: string; x: number; y: number; elite?: string; factionId?: string }
 
@@ -47,7 +45,7 @@ const A = 'sol-prime';
 function director(rooms: Map<string, FakeRoom>, extra: Partial<ConstructorParameters<typeof FlagshipDirector>[1]> = {}) {
   let t = 1_000_000;
   const clock = { advance: (ms: number) => { t += ms; } };
-  const d = new FlagshipDirector(rooms as unknown as Map<string, LivingWorldRoom>, { rng: () => 0.3, nowMs: () => t, powers: ['core'], holderOf: () => 'core', dwellMs: 1000, respawnMs: 5000, ...extra });
+  const d = new FlagshipDirector(rooms as unknown as Map<string, LivingWorldRoom>, { rng: () => 0.3, nowMs: () => t, powers: ['core'], holderOf: () => 'core', dwellMs: 1000, ...extra });
   return { d, clock, now: () => t };
 }
 
@@ -142,7 +140,7 @@ describe('FlagshipDirector', () => {
     expect(rb.bots.size).toBe(1 + FLEET_ESCORT_KINDS.length);
   });
 
-  it('breaks the fleet when the flagship dies, then a new one arrives later', () => {
+  it('breaks the fleet when the flagship dies; the fleet stays lost (F3 S4: no capital shipyard)', () => {
     const room = fakeRoom();
     const { d, clock, now } = director(new Map([[A, room]]));
     d.start();
@@ -151,10 +149,9 @@ describe('FlagshipDirector', () => {
     room.bus.emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: leadId });
     expect(d.fleetsView()).toHaveLength(0);
     expect(room.bots.size).toBe(0); // escorts jumped out
-    clock.advance(6000);
-    d.tick(now());
-    expect(d.fleetsView()).toHaveLength(1);
-    expect([...room.bots.keys()].some((id) => id.endsWith('-lead') && id !== leadId)).toBe(true);
+    for (let i = 0; i < 5; i++) { clock.advance(60_000); d.tick(now()); }
+    expect(d.fleetsView(), 'never replaced').toHaveLength(0);
+    expect(room.bots.size).toBe(0);
   });
 
   it('an escort that flees and warps out (morale) leaves the fleet', () => {
@@ -167,7 +164,7 @@ describe('FlagshipDirector', () => {
     expect(d.fleetsView()[0]?.escorts).toBe(FLEET_ESCORT_KINDS.length - 1);
   });
 
-  it('a flagship that flees breaks the fleet like a loss, then a new one arrives later', () => {
+  it('a flagship that flees breaks the fleet like a loss, and it stays lost', () => {
     const room = fakeRoom();
     const { d, clock, now } = director(new Map([[A, room]]));
     d.start();
@@ -176,9 +173,9 @@ describe('FlagshipDirector', () => {
     room.bus.emit('BOT_DESPAWNED', { type: 'BOT_DESPAWNED', botId: leadId, sectorKey: A, reason: 'fled' });
     expect(d.fleetsView()).toHaveLength(0);
     expect(room.bots.size).toBe(0);
-    clock.advance(6000);
+    clock.advance(60_000);
     d.tick(now());
-    expect(d.fleetsView()).toHaveLength(1);
+    expect(d.fleetsView()).toHaveLength(0);
   });
 
   it('a transit despawn is not a loss', () => {
@@ -302,47 +299,24 @@ describe('FlagshipDirector — one fleet per power (owner 2026-11-17)', () => {
     expect(rooms.get(n1!)!.bots.size).toBe(0);
   });
 
-  it('respawns a destroyed fleet at its heart', () => {
-    const [n1] = getNeighbours(A).map((s) => s.key);
-    const rooms = new Map([[A, fakeRoom()], [n1!, fakeRoom()]]);
-    const { d, clock, now } = director(rooms, { rng: () => 0 });
-    d.start();
-    run(d, clock, now, 12, () => d.fleetsView()[0]?.sectorKey === n1);
-    expect(d.fleetsView()[0]?.sectorKey).toBe(n1);
-    const room = rooms.get(n1!)!;
-    const leadId = [...room.bots.keys()].find((id) => id.endsWith('-lead'))!;
-    room.bots.delete(leadId);
-    room.bus.emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: leadId });
-    expect(d.fleetsView()).toHaveLength(0);
-    clock.advance(6000);
-    d.tick(now());
-    expect(d.fleetsView()[0]?.sectorKey).toBe(A);
-  });
-
-  it('a lost fleet comes back only when its power can pay for it (factions F2e)', () => {
+  it('a lost fleet stays lost across a restart, however old the save (F3 S4)', () => {
     const room = fakeRoom();
-    let funds = 0;
-    const spent: number[] = [];
-    const purse = { spend: (_f: string, n: number) => { if (funds < n) return false; funds -= n; spent.push(n); return true; }, refund: (_f: string, n: number) => { funds += n; } };
-    const { d, clock, now } = director(new Map([[A, room]]), { purse });
-    clearEvents();
+    const saves: FlagshipStatePayload[] = [];
+    const { d } = director(new Map([[A, room]]), { save: (p: FlagshipStatePayload) => saves.push(p) });
     d.start();
-    expect(d.fleetsView(), 'the first fleet is not a replacement: no charge').toHaveLength(1);
-    expect(spent).toEqual([]);
     const leadId = [...room.bots.keys()].find((id) => id.endsWith('-lead'))!;
     room.bots.delete(leadId);
     room.bus.emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: leadId });
-    const price = fleetPrice(powerCapitalKind('core'), FLEET_ESCORT_KINDS);
-    expect(price).toBeGreaterThan(60_000); // a battleship plus two destroyers and four priced gunships
-    for (let i = 0; i < 5; i++) { clock.advance(6000); d.tick(now()); }
-    expect(d.fleetsView(), 'broke: the power stays without its fleet').toHaveLength(0);
-    expect(getRecentEventsByTag('fleet_waiting_funds'), 'logged once per wait').toHaveLength(1);
-    funds = price + 10;
-    clock.advance(1500);
-    d.tick(now());
-    expect(d.fleetsView()).toHaveLength(1);
-    expect(spent).toEqual([price]);
-    expect(funds).toBe(10);
+    const saved = saves.at(-1)!;
+    expect(saved.fleets, 'the loss is written at once').toEqual([expect.objectContaining({ factionId: 'core', lost: true })]);
+    expect(parseFlagshipState(JSON.parse(JSON.stringify(saved)))).not.toBeNull();
+    const room2 = fakeRoom();
+    const again = director(new Map([[A, room2]]), { restore: saved });
+    again.d.start();
+    for (let i = 0; i < 3; i++) { again.clock.advance(60_000); again.d.tick(again.now()); }
+    expect(again.d.fleetsView(), 'not back after the restart').toHaveLength(0);
+    expect(room2.bots.size).toBe(0);
+    expect(again.d.state().fleets[0]?.lost, 'still recorded lost').toBe(true);
   });
 
   it('drops a fleet from an old save without a power; each power spawns fresh at home', () => {

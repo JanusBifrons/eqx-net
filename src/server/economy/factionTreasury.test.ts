@@ -8,8 +8,6 @@ import type { IPersistenceSink, PersistOp } from '../../core/contracts/IPersiste
 import { REGION_POWER_IDS, npcFactions } from '../../shared-types/factions.js';
 import { EconomyStore } from './EconomyStore.js';
 import { FACTION_STARTING_FUNDS, POWER_STARTING_FUNDS, startingFunds } from './factionTreasury.js';
-import { FLEET_ESCORT_KINDS, powerCapitalKind } from '../livingworld/FlagshipDirector.js';
-import { fleetPrice } from '../livingworld/fleetFunds.js';
 
 function store(): { s: EconomyStore; puts: () => string[] } {
   const ops: PersistOp[] = [];
@@ -75,7 +73,7 @@ describe('faction treasuries (factions F2a)', () => {
     expect(s2.treasury('core')).toBe(0);
   });
 
-  it('every owning NPC faction starts with money; a power can buy back a full fleet', () => {
+  it('every owning NPC faction starts with money; a power more than the rest', () => {
     const funds = startingFunds();
     for (const f of npcFactions()) {
       if (f.kind === 'swarm' || f.kind === 'ancient') expect(funds.has(f.id), f.id).toBe(false); // wild: no money
@@ -83,8 +81,7 @@ describe('faction treasuries (factions F2a)', () => {
     }
     expect(funds.has('traders')).toBe(true);
     expect(funds.has('drones')).toBe(false);
-    // Its whole fleet (flagship plus escorts, priced as F2e charges a
-    // replacement), with room left for garrisons.
-    for (const p of REGION_POWER_IDS) expect(POWER_STARTING_FUNDS, p).toBeGreaterThan(fleetPrice(powerCapitalKind(p), FLEET_ESCORT_KINDS));
+    for (const p of REGION_POWER_IDS) expect(funds.get(p), p).toBe(POWER_STARTING_FUNDS);
+    expect(POWER_STARTING_FUNDS).toBeGreaterThan(FACTION_STARTING_FUNDS);
   });
 });

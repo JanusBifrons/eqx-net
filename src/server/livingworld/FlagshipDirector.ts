@@ -31,6 +31,11 @@
  * snapshot (`SectorLiveState.capital`, via `sectorCapital`); world notices
  * are accelerators only (#16). Persisted (`allegiance_director_state` row
  * `flagships`) so a restart resumes each fleet where it was.
+ *
+ * Ships are an economy (factions F3 S4): a fleet lost in play (its flagship
+ * destroyed or fled) stays lost. No capital shipyard exists to build its
+ * replacement, and nothing comes from nowhere. The loss is saved, so a
+ * restart does not bring it back.
  */
 import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
 import { z } from 'zod';
@@ -52,13 +57,9 @@ import { gameNow } from '../time/gameTime.js';
 import { clearReach, clearSpot, fleetClearance, pocketStation } from './flagshipStation.js';
 import { roomKeysOf } from '../rooms/SectorRoomList.js';
 import { CLASS_PREFIX, HULL_NAMES, classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
-import { fleetPrice, type FleetPurse } from './fleetFunds.js';
 
 export { classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
 
-/** A destroyed fleet's replacement arrives this long after, at its power's
- *  heart (or the nearest sector the power still holds). */
-export const FLEET_RESPAWN_MS = 15 * 60_000;
 /** Time a fleet holds a pocket before it moves on. */
 export const FLEET_DWELL_MS = 4 * 60_000;
 /** Every this many pocket moves, the fleet leaves for a neighbouring system. */
@@ -115,6 +116,9 @@ export interface FleetState {
   moves: number;
   escorts: ShipKindId[];
   factionId?: string;
+  /** F3 S4: the fleet was lost in play and stays lost (no capital
+   *  shipyard). Its other fields are kept for the record only. */
+  lost?: true;
 }
 export interface FlagshipStatePayload { version: number; fleets: FleetState[] }
 export const FLAGSHIP_STATE_VERSION = 1;
@@ -131,6 +135,7 @@ const FlagshipStateSchema = z.object({
     moves: z.number(),
     escorts: z.array(ShipKindSchema),
     factionId: z.string().optional(),
+    lost: z.literal(true).optional(),
   })),
 });
 
@@ -147,16 +152,12 @@ export interface FlagshipDirectorOptions {
   powers?: readonly string[];
   /** Who holds a sector (default: the live control meter, else the seed). */
   holderOf?: (sectorKey: string) => string | null;
-  respawnMs?: number;
   dwellMs?: number;
   /** Persisted state to resume (null ⇒ fresh). */
   restore?: FlagshipStatePayload | null;
   /** Write the state (throttled by the caller's cadence: every `persistMs`). */
   save?: (payload: FlagshipStatePayload) => void;
   persistMs?: number;
-  /** Factions F2e: a lost fleet's replacement is paid from its power's
-   *  treasury (none ⇒ free, as in tests and a server with no economy). */
-  purse?: FleetPurse;
 }
 
 interface Fleet {
@@ -190,17 +191,14 @@ interface Fleet {
   /** Where the flagship holds its pocket, clear of structures by the whole
    *  fleet's footprint (`flagshipStation.ts`): its guard post and wander centre. */
   station: { x: number; y: number } | null;
-  /** Lost in play: its replacement must be paid for (F2e). */
-  lost?: boolean;
-  /** Logged `fleet_waiting_funds` for the current wait. */
-  waitingFunds?: boolean;
+  /** Lost in play: stays lost (F3 S4). */
+  lost: boolean;
 }
 
 export class FlagshipDirector {
   private readonly fleets: Fleet[] = [];
   private readonly rng: Rng;
   private readonly now: () => number;
-  private readonly respawnMs: number;
   private readonly dwellMs: number;
   private readonly busSubs = new RoomBusSubs((bus) => {
     const fn = (e: { type: 'ENTITY_DESTROYED'; entityId: string }): void => {
@@ -227,16 +225,16 @@ export class FlagshipDirector {
   ) {
     this.rng = opts.rng ?? Math.random;
     this.now = opts.nowMs ?? gameNow;
-    this.respawnMs = opts.respawnMs ?? FLEET_RESPAWN_MS;
     this.dwellMs = opts.dwellMs ?? FLEET_DWELL_MS;
     this.holderOf = opts.holderOf ?? defaultHolderOf;
     this.routes = new HeldSectorRoutes(roomKeysOf(rooms), this.holderOf);
     const restored = parseFlagshipState(opts.restore)?.fleets ?? [];
     for (const factionId of opts.powers ?? REGION_POWER_IDS) {
+      const saved = restored.find((r) => r.factionId === factionId) ?? null;
       this.fleets.push({
         factionId, alive: false, sectorKey: null, pocketId: '', leadId: '', escorts: [], kind: 'light-cruiser', name: '',
         moves: 0, respawnAtMs: 0, nextMoveAtMs: 0, settleUntilMs: 0, nextWanderAtMs: 0, leavingFor: null,
-        resume: restored.find((r) => r.factionId === factionId) ?? null, escortDrop: null, station: null,
+        resume: saved?.lost === true ? null : saved, lost: saved?.lost === true, escortDrop: null, station: null,
       });
     }
   }
@@ -262,7 +260,7 @@ export class FlagshipDirector {
   tick(nowMs: number): void {
     for (const f of this.fleets) {
       if (!f.alive) {
-        if (nowMs >= f.respawnAtMs) this.spawn(f, nowMs);
+        if (!f.lost && nowMs >= f.respawnAtMs) this.spawn(f, nowMs);
         continue;
       }
       this.steer(f, nowMs);
@@ -292,6 +290,10 @@ export class FlagshipDirector {
   state(): FlagshipStatePayload {
     const fleets: FleetState[] = [];
     for (const f of this.fleets) {
+      if (f.lost) {
+        fleets.push({ sectorKey: '', pocketId: '', kind: f.kind, name: f.name, moves: f.moves, escorts: [], factionId: f.factionId, lost: true });
+        continue;
+      }
       if (!f.alive || f.sectorKey === null) continue;
       fleets.push({ sectorKey: f.sectorKey, pocketId: f.pocketId, kind: f.kind, name: f.name, moves: f.moves, escorts: f.escorts.map((e) => e.kind), factionId: f.factionId });
     }
@@ -315,20 +317,14 @@ export class FlagshipDirector {
       ?? this.pick(sites.filter((s) => s.kind === 'gate'))
       ?? sites[0];
     if (!site) return;
-    const price = !resume && f.lost === true && this.opts.purse ? fleetPrice(powerCapitalKind(f.factionId), FLEET_ESCORT_KINDS) : 0;
-    if (price > 0 && !this.opts.purse!.spend(f.factionId, price)) {
-      if (f.waitingFunds !== true) serverLogEvent('fleet_waiting_funds', { factionId: f.factionId, price });
-      f.waitingFunds = true;
-      return;
-    }
     const escorts = resume?.escorts ?? [...FLEET_ESCORT_KINDS];
     this.assignIds(f, escorts);
     // Each capital in the fleet takes its own hull style (W2b).
     const kind = resume?.kind ?? styledKind(powerCapitalKind(f.factionId), f.leadId);
     if (!resume) for (const e of f.escorts) e.kind = styledKind(e.kind, e.id);
     const name = resume?.name ?? `${CLASS_PREFIX[classOf(kind)] ?? 'Capital'} ${this.pick(HULL_NAMES) ?? 'Resolute'}`;
-    if (!this.spawnFleetAt(f, sectorKey, site, kind, name)) { if (price > 0) this.opts.purse!.refund(f.factionId, price); return; }
-    Object.assign(f, { alive: true, sectorKey, pocketId: site.id, kind, name, moves: resume?.moves ?? 0, leavingFor: null, lost: false, waitingFunds: false });
+    if (!this.spawnFleetAt(f, sectorKey, site, kind, name)) return;
+    Object.assign(f, { alive: true, sectorKey, pocketId: site.id, kind, name, moves: resume?.moves ?? 0, leavingFor: null });
     f.nextMoveAtMs = nowMs + this.dwellMs;
     f.settleUntilMs = nowMs + MOVE_SETTLE_MS;
     f.nextWanderAtMs = nowMs;
@@ -559,8 +555,8 @@ export class FlagshipDirector {
         for (const e of f.escorts) room?.despawnLivingWorldBot(e.id);
         f.escorts = [];
         f.alive = false;
-        f.lost = true;
-        f.respawnAtMs = this.now() + this.respawnMs;
+        f.lost = true; // F3 S4: stays lost (no capital shipyard)
+        this.persist(); // the loss survives a restart
         serverLogEvent(fled ? 'flagship_fled' : 'flagship_destroyed', { name: f.name, sectorKey: f.sectorKey });
         if (!fled) this.announce({ type: 'world_notice', kind: 'elite_killed', message: `The ${f.name} has been destroyed!` });
         f.sectorKey = null;
