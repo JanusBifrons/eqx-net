@@ -14,9 +14,12 @@ import type { SectorState } from '../../../src/server/rooms/schema/SectorState.j
 import type { SensorSubsystem } from '../../../src/server/rooms/SensorSubsystem.js';
 import { SensorsSectorState } from '../../../src/server/rooms/schema/sensorsSectorState.js';
 import { SANDBOX_OPTS } from '../../../src/server/rooms/testRooms/sandboxRoom.js';
+import { parseOwner } from '../../../src/shared-types/relations.js';
 
 const serverRoom = (id: string): SectorRoom => matchMaker.getLocalRoomById(id) as unknown as SectorRoom;
 const rowsOf = (c: Room): number => (c.state as unknown as SectorState).structures?.size ?? 0;
+const shipRowsOf = (c: Room): number => (c.state as unknown as SectorState).ships?.size ?? 0;
+const hasShipRow = (c: Room, key: string): boolean => (c.state as unknown as SectorState).ships?.has(key) === true;
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -68,5 +71,35 @@ describe('Sensors B2.2 — structure rows per client in a real room', () => {
     const { a, b, room } = await scene(harness);
     expect(room.state).not.toBeInstanceOf(SensorsSectorState);
     expect(await until(() => rowsOf(a) === 1 && rowsOf(b) === 1, 5_000), 'both decode the row').toBe(true);
+    expect(await until(() => shipRowsOf(a) === 2 && shipRowsOf(b) === 2, 5_000), 'B1c: both decode both ship rows').toBe(true);
+  });
+
+  it('B1c sensors room: your own ship row always; a foreign one only while its ship is sent', { timeout: 30_000 }, async () => {
+    harness = await bootSectorTestServer({ ...SANDBOX_OPTS, testMode: true, timeScale: 4 });
+    const pidA = randomUUID(), pidB = randomUUID();
+    const a = await harness.connectActive(pidA, { spawnX: 0, spawnY: 0 });
+    const b = await harness.connectActive(pidB, { spawnX: 3_000, spawnY: 0 });
+    const room = serverRoom(a.roomId);
+    const sensors = (room as unknown as { sensors: SensorSubsystem }).sensors;
+    const keyA = [...room.state.ships.keys()].find((k) => room.state.ships.get(k)!.playerId === pidA)!;
+    const keyB = [...room.state.ships.keys()].find((k) => room.state.ships.get(k)!.playerId === pidB)!;
+    // The B1 verdict (snapshot and rows alike), stubbed per side: B always sees A; A sees B while aSees.
+    const sideA = parseOwner(pidA).faction;
+    const proto = Object.getPrototypeOf(sensors.structureViews.forSide(sideA)) as { hidesHull(id: string, owner: string): boolean };
+    const real = proto.hidesHull;
+    let aSees = true;
+    proto.hidesHull = function (this: { side: string }, _id: string, owner: string): boolean { return this.side === sideA && parseOwner(owner).faction !== sideA ? !aSees : false; };
+    try {
+      expect(await until(() => shipRowsOf(a) === 2 && shipRowsOf(b) === 2, 5_000), 'sent: both decode both rows').toBe(true);
+      aSees = false;
+      expect(await until(() => !hasShipRow(a, keyB), 3_000), 'hidden: the row of B leaves A').toBe(true);
+      expect(hasShipRow(a, keyA)).toBe(true); // A's own row never leaves
+      expect(shipRowsOf(b)).toBe(2);
+      aSees = true;
+      expect(await until(() => hasShipRow(a, keyB), 3_000), 'sent again: the row returns').toBe(true);
+      expect((a.state as unknown as SectorState).ships.get(keyB)!.playerId).toBe(pidB);
+    } finally {
+      proto.hidesHull = real;
+    }
   });
 });

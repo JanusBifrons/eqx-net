@@ -27,7 +27,7 @@ import { SensorWireCache } from '../sensors/sensorWireCache.js';
 import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
 import { SideMemoryWireCache } from '../sensors/sideMemoryWireCache.js';
-import { SideStructureViews, type SideStructureView } from '../sensors/sideStructureView.js';
+import { SideStructureViews, hullPictureId, type SideStructureView } from '../sensors/sideStructureView.js';
 import type { StructureMemoryWire } from '../../shared-types/sensors/structureMemoryWire.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
@@ -187,7 +187,8 @@ export class SensorSubsystem implements LockedVisitor {
   /** Sensors S1b: the snapshot's `sns` for `client` (playing as
    *  `playerId`): its side's full list on its first snapshot after each
    *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged).
-   *  B2.2: also builds the client's structure-row view on its first snapshot. */
+   *  B2.2: also builds the client's structure-row view on its first snapshot
+   *  (B1c: and keeps the hull it flies in it, every snapshot). */
   wireFor(client: ViewClient, playerId: string): SensorWire | undefined {
     if (!this.enabled) return undefined;
     this.views?.ensure(client, playerId);
@@ -195,13 +196,23 @@ export class SensorSubsystem implements LockedVisitor {
   }
 
   /** Sensors B2.2: per-client structure-row views over the room's rows and
-   *  clients; the structures and the side rule (SEEN or FADING) are ours. */
-  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf'>): void {
+   *  clients; the structures and the side rule (SEEN or FADING) are ours.
+   *  B1c: ship rows too (`ships`), by B1's per-side verdict (`hidesHull`). */
+  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf' | 'shipRows' | 'activeShipOf'>): void {
+    const sv = this.structureViews;
     this.views = new StructureViews({
       rows: room.rows, clients: room.clients, playerOf: room.playerOf,
       structures: () => this.h.structureRegistry.all(),
       sees: (side, id) => this.sideSees(side, id),
+      shipRows: room.shipRows, activeShipOf: room.activeShipOf,
+      hidesShip: (side, key, row) => sv.forSide(side).hidesHull(hullPictureId(key, row), row.playerId || key),
     });
+  }
+
+  /** Sensors B2.2 / B1c: a client has joined as `playerId`: build its view
+   *  now, so the full state it is sent holds its own ship and side's rows. */
+  joined(client: ViewClient, playerId: string | undefined): void {
+    if (this.enabled && playerId !== undefined) this.views?.ensure(client, playerId);
   }
 
   /** Sensors B2.3: the snapshot's `snsMem` for `client`: its side's FULL

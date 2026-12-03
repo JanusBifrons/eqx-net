@@ -1280,7 +1280,7 @@ export class SectorRoom extends Room<SectorState> {
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
     this.sensors.configure(sensorsRoomOn(roomOpts), this.testMode && roomOpts.sensorsHideLiveStructures === true); // test rooms may opt in (netgate sensors-wall, B2.5)
-    if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView
+    if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, shipRows: () => this.state.ships, activeShipOf: (pid) => this.getActiveShip(pid), clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 / B1c StateView
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;
@@ -1807,7 +1807,7 @@ export class SectorRoom extends Room<SectorState> {
       set testTraverseTicksCap(v: number | undefined) { room.testTraverseTicksCap = v; },
       get sabF32() { return room.sabF32; },
       get sabU32() { return room.sabU32; },
-      get shipsMap() { return room.state.ships; },
+      get shipsMap() { return room.state.ships; }, shipRowCreated: (row, key) => room.sensors.views?.shipRowCreated(row, key), // sensors B1c
       get sessionToPlayer() { return room.sessionToPlayer; },
       get playerToSession() { return room.playerToSession; },
       get sessionRegisteredPlayer() { return room.sessionRegisteredPlayer; },
@@ -3846,7 +3846,7 @@ export class SectorRoom extends Room<SectorState> {
 
   override async onJoin(client: Client, options: unknown): Promise<void> {
     this.sectorSleep?.wake(); // a sleeping sector wakes before the join runs
-    await this.joinHandler.handle(client, options);
+    await this.joinHandler.handle(client, options); this.sensors.joined(client, this.sessionToPlayer.get(client.sessionId)); // B2.2 / B1c: the full state holds its rows
   }
 
   override onLeave(client: Client, consented: boolean): void {
