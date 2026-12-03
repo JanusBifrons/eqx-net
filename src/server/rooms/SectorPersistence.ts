@@ -127,6 +127,8 @@ export interface SectorPersistenceDeps {
   /** Capture 4E (S6) — restore the saved falls on hydrate, before the seeders
    *  run. Rows are unvalidated JSON. Optional: absent ⇒ not restored. */
   restoreFallenBases?: (origins: readonly unknown[]) => void;
+  /** F3 S3 — the save predates garrison Shipyards (`garrisonYards` absent). */
+  notePreGarrisonYardSave?: () => void;
   /** Free-floating scrap pieces to persist (pose from SAB + parent kind +
    *  componentIndex + health). Owned by `SectorRoom` (it reads the SAB). */
   scrapEntities: () => Iterable<SectorSnapshotScrap>;
@@ -314,6 +316,7 @@ export class SectorPersistence {
       savedAtMs: Date.now(),
       swarm,
       rosterRocksComplete: true,
+      garrisonYards: true,
       ...(structures.length > 0 ? { structures } : {}),
       ...(scrap.length > 0 ? { scrap } : {}),
       ...(lingeringHulls.length > 0 ? { lingeringHulls } : {}),
@@ -448,6 +451,7 @@ export class SectorPersistence {
     // Capture 4E (S6) — the sector's fallen NPC bases (the seeders run after
     // hydrate and skip them). Older snapshots have none; a non-array is ignored.
     if (Array.isArray(payload.fallenBases)) d.restoreFallenBases?.(payload.fallenBases);
+    if (payload.garrisonYards !== true) d.notePreGarrisonYardSave?.(); // F3 S3
     const scrap = payload.scrap ?? [];
     if (scrap.length > 0) {
       try {

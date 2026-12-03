@@ -313,10 +313,16 @@ export class DeckLayout {
  *
  * `base.capital` false (a test room's kinds list with no Capital): a
  * connector anchors the origin plate instead.
+ *
+ * `base.last` (F3 S3, a military base's garrison Shipyard) is laid after
+ * everything else, in its order: on a bastion outside a fence (its ships fly
+ * out of the bay, and a fence's gates open only for pilots), else on a laid
+ * plate or one fresh one. Nothing laid before it moves.
  */
-export function layDeckBase(wants: readonly Want[], hexesPerPlate: number = DECK_HEXES_PER_PLATE, guns: readonly Want[] | null = null, base: { capital?: false } = {}): DeckBase {
+export function layDeckBase(wants: readonly Want[], hexesPerPlate: number = DECK_HEXES_PER_PLATE, guns: readonly Want[] | null = null, base: { capital?: false; last?: readonly Want[] } = {}): DeckBase {
   const origin = base.capital === false ? 'connector' : 'capital';
-  const a = layDeckOnce(wants, hexesPerPlate, guns, { origin });
+  const last = base.last ?? [];
+  const a = layDeckOnce(wants, hexesPerPlate, guns, { origin, last });
   // Roads (slice 32, `growDeckRoads.ts`): the gates' road network is planned
   // on this layout and its hexes kept open in the next one, which also lays
   // the plates those roads run over and keeps this layout's gate hexes. While
@@ -331,7 +337,7 @@ export function layDeckBase(wants: readonly Want[], hexesPerPlate: number = DECK
   let best = a, bestJoined = gatesJoined(a.base.B, a.fence.gateEnds), prev = a;
   for (let n = 0; n < DECK_ROAD_PASSES && bestJoined < best.base.fenceGates; n++) {
     for (const k of reserveDeckRoads(prev.L, prev.inside, prev.fence!.gateEnds)) reserved.add(k);
-    const opts: PassOptions = { origin, reserved: new Set(reserved), preferGates: new Set(prev.fence!.gateEnds.map((e) => `${e.q},${e.r}`)) };
+    const opts: PassOptions = { origin, last, reserved: new Set(reserved), preferGates: new Set(prev.fence!.gateEnds.map((e) => `${e.q},${e.r}`)) };
     const b = layDeckOnce(wants, hexesPerPlate, guns, opts);
     if (b.fence === null || b.fence.gateEnds.length === 0) break;
     prev = b;
@@ -355,6 +361,8 @@ const DECK_ROAD_EXTRA_PLATES = 2;
  *  (`layDeckFence`). */
 interface PassOptions {
   origin: 'capital' | 'connector';
+  /** Laid after everything else (`layDeckBase`'s `base.last`). */
+  last?: readonly Want[];
   reserved?: ReadonlySet<string>;
   preferGates?: ReadonlySet<string>;
   joinAll?: boolean;
@@ -381,7 +389,10 @@ function layDeckOnce(wants: readonly Want[], hexesPerPlate: number, guns: readon
   // a Freight Terminal, freight dock D6) lay a plate of their own at the
   // deck's edge, inside any fence.
   for (const w of wants) if (PLATE_BUILDINGS.has(w.kind)) L.layAnchorPlate(w);
-  if (guns === null) return pass(null);
+  if (guns === null) {
+    for (const w of opts.last ?? []) if (L.place(w, 0) < 0 && L.layNext()) L.place(w, L.laid.length - 1);
+    return pass(null);
+  }
   // The plates the reserved roads run over (the earlier layout laid them).
   L.layPlatesUnder(reserved);
   const fence = layDeckFence(L, opts);
@@ -390,7 +401,7 @@ function layDeckOnce(wants: readonly Want[], hexesPerPlate: number, guns: readon
   // slot on a bastion plate (never an inside one), or one fresh bastion; no
   // bastion goes on a plate a gate opens onto.
   const inside = L.laid.length;
-  for (const w of sized(guns)) {
+  for (const w of [...sized(guns), ...(opts.last ?? [])]) {
     if (L.place(w, inside) < 0 && L.layNext(fence.blocksBastion)) L.place(w, L.laid.length - 1);
   }
   return out;

@@ -337,6 +337,10 @@ export class StructureRegistry {
     return rows;
   }
 
+  /** F3 S3 — the hydrated save predates garrison Shipyards: a saved military
+   *  base without one gains it (`adoptGarrisonYards`). */
+  preGarrisonYardSave = false;
+
   /** Hydrate: the saved `fallenBases` (unvalidated JSON; non-`npc:` dropped). */
   restoreFallenBases(origins: readonly unknown[]): void {
     for (const o of origins) if (typeof o === 'string' && isNpcOwner(o)) this.fallenBases.add(o);

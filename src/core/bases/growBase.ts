@@ -84,8 +84,21 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  41→42 (structure shapes A-teleporter): the teleporter's and transit pad's walls end at their corner towers (their parts change, their footprint box does not), so bases with one re-grow.
  *  42→43 (structure shapes S7b): the Large Teleporter becomes the plate chamber (2120×2120 → 3347×3638), so bases with one re-grow.
  *  43→44 (structure shapes S3): the storage + light production kinds take their option-B footprints (first keyed 35, then 39, re-keyed onto p10).
- *  44→45 (teleporter roles R4): a transit link's pad is a Large Teleporter laying its own plate at the deck's edge (was a small pad in a hex slot), so every base ending a link re-grows. */
-export const BASE_GROWTH_VERSION = 45;
+ *  44→45 (teleporter roles R4): a transit link's pad is a Large Teleporter laying its own plate at the deck's edge (was a small pad in a hex slot), so every base ending a link re-grows.
+ *  45→46 (F3 S3): a military base adds its garrison Shipyard LAST (on a bastion when fenced), outside the wealth budget and the power balance, so nothing laid before it moves; a saved pre-S3 base gains it in place (`adoptGarrisonYards`). */
+export const BASE_GROWTH_VERSION = 46;
+
+/** F3 S3 — a military base's garrison Shipyard: it builds its patrol's
+ *  interceptors in Pack mode from the base's minerals. Not bought from the
+ *  wealth budget (every garrison has one) and left out of the power balance:
+ *  it draws full power only while it builds, from the grid's surplus and
+ *  batteries. */
+export const GARRISON_YARD: Want = { kind: 'shipyard', recipe: 'build_interceptor' };
+
+/** Is `p` the garrison Shipyard? */
+export function isGarrisonYard(p: { kind: string; recipe?: string }): boolean {
+  return p.kind === GARRISON_YARD.kind && p.recipe === GARRISON_YARD.recipe;
+}
 
 /**
  * Most structures a base of each tier may have (fence included). Measured
@@ -282,6 +295,8 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
   if (batteries >= 5) normal.push({ kind: 'battery_bank' });
   else for (let b = 0; b < batteries; b++) normal.push({ kind: 'battery' });
   // Base platforms: the base stands on plates; a fenced one rings its deck and puts its guns outside.
-  const d = layDeckBase([...normal, ...huge], deck, profile.fenced ? posts : null);
-  return summariseGrown(d.B, profile, rnd, spent, d.fencePylons, d.fenceGates);
+  const last = profile.role === 'military' ? [GARRISON_YARD] : [];
+  const d = layDeckBase([...normal, ...huge], deck, profile.fenced ? posts : null, { last });
+  // The garrison yard is left out of the power balance (see GARRISON_YARD).
+  return summariseGrown(d.B, profile, rnd, spent, d.fencePylons, d.fenceGates, isGarrisonYard);
 }

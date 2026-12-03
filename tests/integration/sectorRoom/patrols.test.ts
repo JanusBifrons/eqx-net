@@ -2,7 +2,8 @@
  * v4 M2 — a garrison's patrol, in a real Sol Prime room growing its real NPC
  * bases (the region power's garrison is one of them).
  *
- *  - The patrol ships spawn with the garrison and fly for its owner: their
+ *  - The patrol ships launch from the garrison's Shipyard (F3 S3: packed
+ *    stock) and fly for its owner: their
  *    snapshot entries carry `drones[].fac`.
  *  - A neutral pilot near the base is left alone.
  *  - Once that pilot attacks the garrison (a hostile act), the patrol is told
@@ -36,7 +37,11 @@ describe('SectorRoom integration — garrison patrols (v4 M2)', () => {
     const internal = room._internals;
     const garrison = [...internal.structureRegistry.all()].filter((r) => r.owner === owner);
     expect(garrison.length).toBeGreaterThan(0);
-    const patrolIds = [...internal.swarmRegistry.all()].map((r) => r.id).filter((id) => id.startsWith('patrol-'));
+    // F3 S3: the garrison flies from stock: its yard readies each crate and
+    // launches it from the bay over a few pulses.
+    const live = (): string[] => [...internal.swarmRegistry.all()].map((r) => r.id).filter((id) => id.startsWith('patrol-'));
+    for (let i = 0; i < 30 && live().length < 3; i++) internal.pulseStructureGrid();
+    const patrolIds = live();
     expect(patrolIds.length, 'the garrison flies a patrol').toBeGreaterThanOrEqual(3);
 
     // A pilot parks just outside the garrison, a little beyond a patrol ship

@@ -30,9 +30,15 @@
  *    turns ownerless and its garrison stands down (`watchBaseFalls`): no
  *    respawn, no roaming; surviving ships carry on as attached ships.
  *
- * Paid (factions F2f): every ship put up, the first included, is bought
- * (`buy`, `garrisonFunds.ts`); unpaid, it waits and retries. On unload the
- * living ships are banked back as money (`bankLive`, `bank`).
+ * From stock (F3 S3, `garrisonStock.ts`): an NPC faction's garrison flies
+ * only ships it has. A ship to put up (the first, or a respawn) asks for one
+ * packed interceptor from the owner's storage (`requestHull`), which a
+ * Shipyard on that network readies and launches from its bay
+ * (`launchFrom`, through the yard's `launchHull` hook); with no crate or no
+ * yard the patrol stays short. On unload the living ships are packed back
+ * into the owner's storage (`bankLive`, `bank`), never paid out as money.
+ * A garrison that is not from stock (a wild side, the sandbox, test rooms)
+ * puts its ships up at its waypoints for free, as before.
  *
  * Not persisted: NPC bases
  * regenerate on boot, and so do their patrols. Room-owned, ticked from the
@@ -65,11 +71,23 @@ export interface PatrolHooks {
   forEachPilot(cb: (playerId: string, x: number, y: number) => void): void;
   /** The pilot is hostile to this owner (a hostile act, or low standing). */
   isHostileToOwner(playerId: string, owner: string): boolean;
-  /** F2f: buy one ship for `owner`; false (nothing taken) when short. */
-  buy?(owner: string): boolean;
-  /** F2f: give `owner` back the price of `ships` ships. */
-  bank?(owner: string, ships: number): void;
+  /** F3 S3: `owner`'s garrison flies only packed stock (asked once per base). */
+  fromStock?(owner: string): boolean;
+  /** F3 S3: packed patrol hulls already waiting at `owner`'s Shipyards. */
+  waitingAtYards?(owner: string): number;
+  /** F3 S3: hand one packed patrol hull from `owner`'s storage to a Shipyard;
+   *  false (nothing moved) with no crate or no yard with room. */
+  requestHull?(owner: string): boolean;
+  /** F3 S3: pack one living garrison ship of `quality` back into storage. */
+  bank?(owner: string, quality: number): void;
 }
+
+/** F3 S3: the packed hull a stock garrison ship is (a patrol fighter flies as
+ *  an interceptor's hull). */
+export const GARRISON_HULL_KIND = 'interceptor';
+
+/** Where a Shipyard puts a launched hull (`newHullOrigin`'s fields). */
+export interface PatrolLaunchPoint { x: number; y: number; parkX: number; parkY: number }
 
 interface Ship {
   id: string;
@@ -78,6 +96,8 @@ interface Ship {
   /** Spawned at least once (ships first spawn on the first tick: a base can
    *  be seeded before the room can spawn ships). */
   spawned: boolean;
+  /** F3 S3: the quality of the hull it flies (packed back with it). */
+  quality: number;
 }
 
 interface Patrol {
@@ -90,6 +110,8 @@ interface Patrol {
   /** Corner waypoints, game space: x0, y0, x1, y1, ... */
   points: number[];
   ships: Ship[];
+  /** F3 S3: ships come only from packed stock through a Shipyard. */
+  stock: boolean;
 }
 
 export class PatrolSubsystem {
@@ -115,10 +137,11 @@ export class PatrolSubsystem {
   addBase(tag: string, owner: string, faction: FactionId, box: { x0: number; x1: number; y0: number; y1: number }, cx: number, cy: number, count: number): void {
     const m = PATROL_WAYPOINT_MARGIN;
     const points = [box.x0 - m, box.y0 - m, box.x1 + m, box.y0 - m, box.x1 + m, box.y1 + m, box.x0 - m, box.y1 + m];
-    const p: Patrol = { owner, faction, cx, cy, box: { ...box }, points, ships: [] };
+    const stock = this.h.fromStock?.(owner) === true && this.h.requestHull !== undefined;
+    const p: Patrol = { owner, faction, cx, cy, box: { ...box }, points, ships: [], stock };
     for (let i = 0; i < count; i++) {
       const id = `${PATROL_BOT_PREFIX}${tag}-${i}`;
-      p.ships.push({ id, leg: i % 4, deadAtMs: -Infinity, spawned: false });
+      p.ships.push({ id, leg: i % 4, deadAtMs: -Infinity, spawned: false, quality: 0 });
       this.factionById.set(id, faction);
     }
     this.patrols.push(p);
@@ -190,19 +213,26 @@ export class PatrolSubsystem {
   tick(nowMs: number): void {
     if (this.banked) return;
     for (const p of this.patrols) {
+      let need = 0;
       for (const s of p.ships) {
         if (!s.spawned) {
-          this.spawnShip(p, s);
+          if (p.stock) need++;
+          else this.spawnShip(p, s);
           continue;
         }
         if (!this.h.poseOf(s.id, this.scratch)) {
           if (s.deadAtMs === -Infinity) s.deadAtMs = nowMs;
-          if (nowMs - s.deadAtMs >= PATROL_RESPAWN_MS) this.spawnShip(p, s);
+          if (nowMs - s.deadAtMs >= PATROL_RESPAWN_MS) {
+            if (p.stock) need++;
+            else this.spawnShip(p, s);
+          }
           continue;
         }
         s.leg = stepRoute(p.points, 4, s.leg, this.scratch.x, this.scratch.y, PATROL_ARRIVE);
         this.h.moveTo(s.id, p.points[s.leg * 2]!, p.points[s.leg * 2 + 1]!);
       }
+      // F3 S3: ask for the hulls still missing (crates already at a yard count).
+      if (need > 0) for (let n = this.h.waitingAtYards?.(p.owner) ?? 0; n < need && this.h.requestHull!(p.owner); n++);
       this.currentPatrol = p;
       this.h.forEachPilot(this.engagePilot);
     }
@@ -243,25 +273,49 @@ export class PatrolSubsystem {
   };
 
   /**
-   * F2f: the room is going (unload or shutdown). Bank each garrison's living
-   * ships back to its owner as money. Once only; the patrols stop.
+   * F3 S3: one of `owner`'s Shipyards readied a packed `kind` hull of
+   * `quality` for its garrison: put up the first ship that is not flying, on
+   * the yard's keel, heading out to its park spot (it takes up its corner on
+   * the next tick). False (the yard keeps it, retried next pulse) when no
+   * garrison of `owner` is short or the ship can't be placed.
+   */
+  launchFrom(owner: string, kind: string, quality: number, at: PatrolLaunchPoint): boolean {
+    if (this.banked || kind !== GARRISON_HULL_KIND) return false;
+    for (const p of this.patrols) {
+      if (p.owner !== owner || !p.stock) continue;
+      for (const s of p.ships) {
+        if (s.spawned && this.h.poseOf(s.id, this.scratch)) continue;
+        if (!this.h.spawn(s.id, at.x, at.y)) return false;
+        s.spawned = true;
+        s.deadAtMs = -Infinity;
+        s.quality = quality;
+        this.h.moveTo(s.id, at.parkX, at.parkY);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The room is going (unload or shutdown). F3 S3: pack each stock
+   * garrison's living ships back into its owner's storage. Once only; the
+   * patrols stop.
    */
   bankLive(): void {
     if (this.banked) return;
     this.banked = true;
     for (const p of this.patrols) {
-      let n = 0;
-      for (const s of p.ships) if (s.spawned && this.h.poseOf(s.id, this.scratch)) n++;
-      if (n > 0) this.h.bank?.(p.owner, n);
+      if (!p.stock) continue;
+      for (const s of p.ships) if (s.spawned && this.h.poseOf(s.id, this.scratch)) this.h.bank?.(p.owner, s.quality);
     }
   }
 
+  /** A garrison not from stock: put the ship up at its waypoint, free. */
   private spawnShip(p: Patrol, s: Ship): void {
-    if (this.h.buy !== undefined && !this.h.buy(p.owner)) return;
     if (this.h.spawn(s.id, p.points[s.leg * 2]!, p.points[s.leg * 2 + 1]!)) {
       s.spawned = true;
       s.deadAtMs = -Infinity;
       this.h.moveTo(s.id, p.points[s.leg * 2]!, p.points[s.leg * 2 + 1]!);
-    } else this.h.bank?.(p.owner, 1); // not placed: the price goes back
+    }
   }
 }
