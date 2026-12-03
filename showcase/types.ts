@@ -35,7 +35,7 @@ export const PROFILE_ORDER: readonly ServerProfile[] = ['lean', 'living', 'wave'
 
 export type HudMode = 'full' | 'clean' | 'minimal' | 'none';
 
-export type Section = 'opener' | 'mechanics' | 'tech';
+export type Section = 'opener' | 'mechanics' | 'tech' | 'trailer';
 
 /** `desktop` = the `--capture` size; `phone` = Pixel 5 portrait;
  *  `phone-landscape` = a touch phone held sideways (844×390 CSS px, 2× DPR). */

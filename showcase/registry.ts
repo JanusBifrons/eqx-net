@@ -64,6 +64,7 @@ import { cockpitBounty, cockpitHaul, cockpitRobots, cockpitStronghold } from './
 import { fireControlShots } from './shots/fireControl.js';
 import { bargeLook, bargeStern, bargeThrust } from './shots/bargeLook.js';
 import { bargeMining } from './shots/bargeMining.js';
+import { trailerBeats } from './shots/trailerBeats.js';
 import { beamSlice, beamVaporiseSubcap, beamCollateralSubcap, beamCollateralEdge, railChannel, railFollow } from './shots/weaponCuts.js';
 
 /** Every shot, in reel order. Catalogue = all of them; reel = `reel: true`. */
@@ -170,11 +171,14 @@ export const SHOTS: readonly Shot[] = [
   mobile,
   // Catalogue-only: the fire-control HUD takes (`pnpm showcase:fc`).
   ...fireControlShots,
+  // Catalogue-only: the trailer beats (plan trailer-tracer B6), one take each.
+  ...trailerBeats,
 ];
 
 export const SECTION_CARDS: Record<Shot['section'], { title: string; sub: string } | null> = {
   opener: null, // the title card opens the reel
   mechanics: { title: 'Gameplay', sub: 'Fly, fight, build and defend in a persistent multiplayer galaxy.' },
+  trailer: null, // trailer beats are cut together by hand, no card
   tech: { title: 'Under the hood', sub: 'Server-authoritative simulation with client prediction, built for scale and for phones.' },
 };
 
