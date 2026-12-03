@@ -241,7 +241,9 @@ replays exactly. Its own knobs (round length, dice spread, tracking size,
 fall-back rounds, minimum fight length, duration multiplier, wreck and scrap
 shares) are the one table `OffscreenFightOptions.ts`; S6b calibrates it
 against real battle rooms. Shields do not regen inside a fight.
-Lock: `offscreenFight.test.ts`.
+In a sector with the sensors switch on, each round every ship also rolls to be
+seen and only seen ships can be picked ([sensors](sensors.md) "Off-screen fights", S7c).
+Lock: `offscreenFight.test.ts`, `offscreenFight.sensors.test.ts`.
 
 **Tuning the dice (S6b).** `tests/integration/sectorRoom/offscreenFightCalibration.test.ts`
 runs cross-allegiance matchups (drones vs robots vs patrol; two same-side
