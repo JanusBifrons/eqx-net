@@ -113,27 +113,36 @@ trailer's beats 1-5 are filmed in, one take per beat. It needs a pre-built
 base, so it is a testMode showcase room, not a sealed battle room, but it is
 made the same way (scene `fleet`, hostile `spawn` + `aggro`, `warp`):
 
-- **The battery:** a Capital, two Reactors and five 80 cm siege guns laid on
-  the deck by the base generator, each turned to face south (a kind-only
-  `prebuiltStructures` entry may give `rot`). All five bear on the rail
-  battleship's arrival 16 km south; no other hostile is inside any gun's ±30°
-  arc, so the one shell each gun has every two minutes is saved for the rail
-  ship. Flight time to the arrival is about 8-10 s, and the shells' paths
-  pass clear of your line.
+- **The battery:** a Capital, two Reactors and a shield pylon inside the
+  fence, and five 80 cm siege guns the base generator lays on bastions
+  outside it, each turned 30° west of south (a kind-only
+  `prebuiltStructures` entry may give `rot`). Every shot hits the first
+  thing in its path, own side included, and a laid battery stands in a
+  clump: on an unfenced deck the guns stand one behind another, and a gun's
+  shell hit the gun in front. From the bastions every gun's path to the rail
+  battleship's arrival (south-south-west, 13-17 km off) is clear of every
+  footprint of the base. No other hostile is inside any gun's ±30° arc, so
+  the one shell each gun has every two minutes is saved for the rail ship.
+  Flight time is about 9-12 s, and the shells' paths pass clear of your line.
 - **Your line:** a heavy cruiser, a battlecruiser and a battleship (40 % hit
-  points) in a row running west from 7 km west of the arrival, so the rail
-  ship's slugs run down it. The head is nearer the arrival than any building:
-  a heavy gun ranks capitals and buildings alike and takes the nearer, and a
-  slug flies on through every deck plate it kills. Your fighter and a V of
-  four fighters (`escort`, wedge) start by a wreck field north of the
-  battleship.
-- **The enemy:** a light cruiser and six fighters south-west of your
-  battleship, and the rail battleship, which waits 60 km east and warps to
-  the arrival at 25 s (it drops ~3 km east of the point, clear of the line).
+  points) in a row running east from the arrival, so the rail ship's slugs
+  run down it. A warp sets a ship down clear of other hulls, each kept off by
+  both ships' `spawnClearance` (~10 km for these two): the head stands 1 km
+  past that, so the rail ship lands on the point. The head is still nearer
+  the arrival than any building: a heavy gun ranks capitals and buildings
+  alike and takes the nearer, and a slug flies on through every deck plate
+  it kills. Your fighter and a V of four fighters (`escort`, wedge) start by
+  a wreck field north of the battleship.
+- **The enemy:** a light cruiser and six fighters south-east of your
+  battleship, and the rail battleship, which waits 59 km west and warps to
+  the arrival at 25 s.
 
 Lock: `trailerBattleRoom.test.ts` (the arcs, the reach and flight time, the
-shell paths, the line nearer than the base, the interest sizes the shots
-were framed for, and the seeded room).
+shell paths clear of every footprint of the base and of the line, the line
+nearer than the base, the interest sizes the shots were framed for, and the
+seeded room) and `trailerSiegeVolley.test.ts` (the ship lands on the point,
+all five guns lock and fire on it, the shells that land on it destroy it
+within 4 s, and the rest land in its wreck, hitting nothing else).
 
 Known gap (found here): an enemy capital's turrets aim only at ships a
 player flies and at buildings, never at a player's AI-flown fleet ships, so
