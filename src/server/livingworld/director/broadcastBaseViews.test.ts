@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { GALAXY_SECTORS } from '../../../core/galaxy/galaxy.js';
 import { GalaxySnapshotResponseSchema } from '../../../shared-types/galaxySnapshot.js';
-import { BROADCAST_OWNER_MAX, MAX_BROADCAST_BASES } from '../../../shared-types/sensors/baseBroadcast.js';
+import { BROADCAST_NAME_MAX, BROADCAST_OWNER_MAX, MAX_BROADCAST_BASES, broadcastBaseLabel } from '../../../shared-types/sensors/baseBroadcast.js';
 import { SectorRoomList } from '../../rooms/SectorRoomList.js';
 import { sectorLiveCounts, type SectorLiveCountsHost } from '../../rooms/sectorLiveCounts.js';
 import { coldNoteOf, parseColdNote } from '../../rooms/sectorColdNote.js';
@@ -75,6 +75,43 @@ describe('sensors S9b: feed entries', () => {
     expect(broadcastBaseViews(many, ownerName)!.length).toBe(MAX_BROADCAST_BASES);
     expect(broadcastBaseViews(undefined, ownerName)).toBeUndefined();
     expect(broadcastBaseViews([], ownerName)).toBeUndefined();
+  });
+});
+
+describe('sensors S9c: each base has its own name', () => {
+  const sol = (o: string): string | null => (o.startsWith('npc:core:') ? 'Sol Dominion base' : NAMES[o] ?? null);
+
+  it('two bases of one faction: two distinct numbered lines, in base-id order', () => {
+    const v = broadcastBaseViews([
+      { owner: 'npc:core:b10', buildings: 50 }, { owner: 'npc:core:b2', buildings: 3 },
+      { owner: 'npc:traders:b1', buildings: 3 },
+    ], sol)!;
+    expect(v).toEqual([
+      { name: 'Sol Dominion base 1', owner: 'core', size: 'outpost' },
+      { name: 'Sol Dominion base 2', owner: 'core', size: 'citadel' },
+      { name: 'Traders base', owner: 'traders', size: 'outpost' },
+    ]);
+    expect(new Set(v.map((b) => broadcastBaseLabel(b, false))).size).toBe(3);
+  });
+
+  it('a base keeps its number whatever order the sector lists them in', () => {
+    const a = broadcastBaseViews([{ owner: 'npc:core:b0', buildings: 1 }, { owner: 'npc:core:b1', buildings: 50 }], sol)!;
+    const b = broadcastBaseViews([{ owner: 'npc:core:b1', buildings: 50 }, { owner: 'npc:core:b0', buildings: 1 }], sol)!;
+    expect(b).toEqual(a);
+    expect(a.find((x) => x.size === 'citadel')!.name).toBe('Sol Dominion base 2');
+  });
+
+  it('a faction with one base keeps the plain name', () => {
+    const v = broadcastBaseViews([{ owner: 'npc:core:b3', buildings: 50 }], sol)!;
+    expect(v).toEqual([{ name: 'Sol Dominion base', owner: 'core', size: 'citadel' }]);
+    expect(broadcastBaseLabel(v[0]!, false)).toBe('Sol Dominion base · citadel');
+  });
+
+  it('a long name keeps its number inside the schema cap', () => {
+    const long = (o: string): string => (o.startsWith('npc:core:') ? 'S'.repeat(BROADCAST_NAME_MAX + 5) : 'x');
+    const v = broadcastBaseViews([{ owner: 'npc:core:b0', buildings: 1 }, { owner: 'npc:core:b1', buildings: 1 }], long)!;
+    expect(v.map((b) => b.name.length)).toEqual([BROADCAST_NAME_MAX, BROADCAST_NAME_MAX]);
+    expect(v.map((b) => b.name.slice(-2))).toEqual([' 1', ' 2']);
   });
 });
 
