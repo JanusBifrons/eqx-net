@@ -12,6 +12,10 @@
  *   covers the remembered hull) or when it died while seen; until then the
  *   stale image stays, so a death out of sight is not revealed.
  *
+ * Sensors B2.3: once the server sends its per-side memory (`snsMem`,
+ * `SensorContactTable.adoptMemory`) this derivation stops; the server's list
+ * is the memory (rows the side cannot see may never reach the client).
+ *
  * The rule itself is shared with the server's per-side memory (#15,
  * `StructureMemory.noteStanding` / `noteGone`); this file only reads the
  * mirror. Bound visitors and module scratch: nothing allocates per beat once the
@@ -57,10 +61,11 @@ const visitMemo = (memo: StructureMemo, id: number): void => {
   _mem!.noteGone(id, memo, spotSeen); // gone; deleting the current key mid-forEach is safe
 };
 
-/** One beat of structure memory; a no-op with the sensors switch off. */
+/** One beat of structure memory; a no-op with the sensors switch off, or
+ *  once the server sends the side's memory (B2.3, `memoryFromServer`). */
 export function rememberStructures(mirror: RenderMirror): void {
   const t = mirror.sensorContacts;
-  if (mirror.sensors !== true || t === undefined) return;
+  if (mirror.sensors !== true || t === undefined || t.memoryFromServer) return;
   const mem = t.memory;
   mem.beginBeat();
   _m = mirror; _t = t; _mem = mem;

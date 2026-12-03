@@ -15,7 +15,8 @@ import { SENSOR_FADING } from '../../../shared-types/sensors/spotting.js';
 import { freezeSensorGhosts } from '../../sensors/sensorFogView.js';
 import { FarZoomIcons } from './FarZoomIcons.js';
 
-const KIND = STRUCTURE_KINDS_LIST[0].id;
+// Not the main building: a broadcasting one is never fogged (S9).
+const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== 'capital')!.id;
 
 function world(sensors: boolean): { m: RenderMirror; table: SensorContactTable; sprites: Map<string, Container> } {
   const table = new SensorContactTable(() => 0);

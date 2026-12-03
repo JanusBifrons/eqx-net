@@ -12,6 +12,7 @@ import { STRUCTURE_KINDS_LIST } from '@shared-types/structureKinds';
 import { SensorContactTable, encodeContactCode, type SensorWire } from '@shared-types/sensors/sensorWire';
 import { SENSOR_FADING } from '@shared-types/sensors/spotting';
 import { BASE_SIZE_LARGE, BASE_SIZE_SMALL } from '@shared-types/sensors/baseCluster';
+import { BASE_MAIN_BUILDING_KIND } from '@shared-types/sensors/baseBroadcast';
 import { shipSenses } from '@core/sensors/kindSenses';
 import { freezeSensorGhosts } from './sensorFogView';
 import { buildContactRows } from '../components/contactRows';
@@ -20,7 +21,8 @@ import { BASE_BLIP_COLOUR } from '../render/pixi/baseBlips';
 import { TacticalFogLayer } from '../render/tacticalFog';
 import { BASE_BLIP_PX, baseBlipChip } from './baseBlipView';
 
-const KIND = STRUCTURE_KINDS_LIST[0].id;
+// Not the main building: that one broadcasts (S9) and is known to every side.
+const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== BASE_MAIN_BUILDING_KIND)!.id;
 const OWNER = 'npc:robots:b7';
 const EYE = shipSenses('fighter').eye;
 const FAR = EYE * 50;

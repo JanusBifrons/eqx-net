@@ -12,7 +12,6 @@
  * renderer's structured clone of the mirror too.
  */
 import type { RenderMirror, ShipRenderState, SwarmRenderState } from '@core/contracts/IRenderer';
-import { isCapitalKindId } from '@core/combat/capitalHits';
 import { getShipKind } from '@shared-types/shipKinds';
 import {
   FOG_GHOST, FOG_HIDDEN, FOG_LIVE, STALE_STRUCTURE_ALPHA, ghostAlpha, ghostRingRadius, sensorFogDraw, type FogDraw,
@@ -20,6 +19,7 @@ import {
 import { SensorGhosts, writeSensorGhost, type SensorGhost } from '@shared-types/sensors/sensorGhosts';
 import { codeAgeSec, isFadingCode, type SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { parseOwner } from '@shared-types/relations';
+import { isBroadcastingBase } from '@shared-types/sensors/baseBroadcast';
 import { isOwnedByMe } from '../render/shipOwnership';
 import { rememberStructures } from './structureMemoryUpdate';
 import { rememberBaseBlips } from './baseBlipUpdate';
@@ -39,10 +39,6 @@ export interface FogLook {
 
 export function newFogLook(): FogLook {
   return { draw: FOG_LIVE, x: 0, y: 0, angle: 0, ring: 0, alpha: 1 };
-}
-
-function fogged(kind: string | undefined): boolean {
-  return kind === undefined || !isCapitalKindId(kind); // enemy capitals stay visible until M5
 }
 
 function fillGhost(
@@ -66,16 +62,24 @@ export function structureOnMySide(mirror: RenderMirror, id: number): boolean {
   return local !== null && owner !== undefined && (owner === local || parseOwner(owner).faction === parseOwner(local).faction);
 }
 
+/** Sensors S9: is structure `id` a broadcasting main building (KNOWN to
+ *  every side, never fogged)? Kind from the swarm entry, switch from its
+ *  room-state row (`broadcastOff`). Allocation-free. */
+export function structureBroadcasting(mirror: RenderMirror, id: number): boolean {
+  const st = mirror.structures?.get(id);
+  return st !== undefined && isBroadcastingBase(mirror.swarm?.get(id)?.shipKind, st.broadcastOff);
+}
+
 /**
  * Sensors S8: a structure (live, or only remembered) by swarm entityId.
- * Yours, and anything your side SEES now, draw LIVE. Another side's that you
+ * Yours, a broadcasting main building (S9), and anything your side SEES now, draw LIVE. Another side's that you
  * do not see draws as its remembered snapshot (GHOST: `out` holds the frozen
  * pose, alpha `STALE_STRUCTURE_ALPHA`, no ring); one never seen is HIDDEN.
  */
 export function fogOfStructure(mirror: RenderMirror, id: number, out: FogLook): FogDraw {
   out.draw = FOG_LIVE;
   const t = mirror.sensors === true ? mirror.sensorContacts : undefined;
-  if (t === undefined || t.swarm.get(id) === 0 || structureOnMySide(mirror, id)) return FOG_LIVE;
+  if (t === undefined || t.swarm.get(id) === 0 || structureOnMySide(mirror, id) || structureBroadcasting(mirror, id)) return FOG_LIVE;
   const m = t.memory.structures.get(id);
   if (m === undefined) { out.draw = FOG_HIDDEN; return FOG_HIDDEN; }
   out.x = m.x; out.y = m.y; out.angle = m.angle; out.ring = 0; out.alpha = STALE_STRUCTURE_ALPHA;
@@ -91,7 +95,7 @@ export function fogOfSwarm(mirror: RenderMirror, id: number, e: SwarmRenderState
   const t = mirror.sensors === true && e.kind === 1 ? mirror.sensorContacts : undefined;
   if (t === undefined) return FOG_LIVE;
   const code = t.swarm.get(id);
-  const d = sensorFogDraw(true, fogged(e.shipKind), code, t.elapsed);
+  const d = sensorFogDraw(true, true, code, t.elapsed);
   if (d === FOG_GHOST) fillGhost(out, t.ghosts.swarm.get(id), e.x, e.y, e.angle, e.vx, e.vy, e.radius, code!, t.elapsed);
   out.draw = d;
   return d;
@@ -105,7 +109,7 @@ export function fogOfShip(mirror: RenderMirror, key: string, s: ShipRenderState,
   const t = mirror.sensors === true ? mirror.sensorContacts : undefined;
   if (t === undefined || isOwnedByMe(mirror, key, s)) return FOG_LIVE;
   const code = t.ships.get(key);
-  const d = sensorFogDraw(true, fogged(s.kind), code, t.elapsed);
+  const d = sensorFogDraw(true, true, code, t.elapsed);
   if (d === FOG_GHOST) fillGhost(out, t.ghosts.ships.get(key), s.x, s.y, s.angle, s.vx, s.vy, getShipKind(s.kind ?? null).radius, code!, t.elapsed);
   out.draw = d;
   return d;
