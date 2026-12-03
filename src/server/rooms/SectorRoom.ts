@@ -1276,7 +1276,7 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
-    this.sensors.enabled = sensorsOnFor(this.sectorKey);
+    this.sensors.configure(sensorsOnFor(this.sectorKey) || (this.testMode && roomOpts.sensors === true), this.testMode && roomOpts.sensorsHideLiveStructures === true); // test rooms may opt in (netgate sensors-wall, B2.5)
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;

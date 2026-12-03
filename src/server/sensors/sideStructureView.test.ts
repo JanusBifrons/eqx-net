@@ -162,3 +162,27 @@ describe('sensors B2.4: structureTargets and structureMountAngles per side', () 
     expect(v.targets(undefined, 4)).toBeUndefined();
   });
 });
+
+describe('sensors B2.5: the netgate hideLive hook (test rooms only)', () => {
+  it('SEEN enemy structures are remembered but never sent live; own still sent; off by default', () => {
+    const w = world();
+    w.s.configure(true, true);
+    near(w);
+    w.beat();
+    expect(sent(w, 'me')).toEqual([103]); // seen, yet withheld
+    expect(w.s.rememberedCount('me')).toBe(2); // the memory (B2.3 list) still has both
+    expect(w.s.structureViewFor('me')!.revealed(101)).toBe(false);
+    const plain = world();
+    plain.s.configure(true);
+    near(plain);
+    plain.beat();
+    expect(sent(plain, 'me')).toEqual([101, 102, 103]);
+  });
+
+  it('switch off: the hook does nothing (no view at all)', () => {
+    const w = world(false);
+    w.s.configure(false, true);
+    expect(w.s.structureViewFor('me')).toBeUndefined();
+    expect(w.s.structureViews.test.hideLive).toBe(false);
+  });
+});
