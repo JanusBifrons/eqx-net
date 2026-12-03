@@ -10,6 +10,9 @@
  * Saved as one `economy_state` row (`npc_trade_tax`), written when a rate
  * changes (a turn's move: rare). One instance per server, installed at boot
  * (`setNpcTradeTax`); with none installed every rate is the default.
+ *
+ * The same per-faction rate book holds the companies' price markups (F5 C4,
+ * `companyPrices.ts`): another instance, with its own bounds, step and row.
  */
 import { NPC_CONTRACT_CUT_PCT } from '../../shared-types/factionPolicy.js';
 import { powersOnly, type FactionMove } from './factionTurn.js';
@@ -25,29 +28,35 @@ export const TAX_CUT_ABOVE = 150_000;
 /** After a tax change, the same change waits this long (game ms). */
 export const TAX_MOVE_COOLDOWN_MS = 15 * 60_000;
 
+/** A rate book's range, default and step (F5: the markups use their own). */
+export interface RateBounds { min: number; max: number; def: number; step: number }
+const TAX_BOUNDS: RateBounds = { min: NPC_TRADE_TAX_MIN_PCT, max: NPC_TRADE_TAX_MAX_PCT, def: NPC_CONTRACT_CUT_PCT, step: 1 };
+
 export class NpcTradeTax {
   private readonly rates = new Map<string, number>();
+  private readonly b: RateBounds;
 
-  constructor(private readonly deps: { restore?: string | null; save?(payloadJson: string): void } = {}) {
+  constructor(private readonly deps: { restore?: string | null; save?(payloadJson: string): void; bounds?: RateBounds } = {}) {
+    this.b = deps.bounds ?? TAX_BOUNDS;
     if (!deps.restore) return;
     try {
       const t = JSON.parse(deps.restore) as Record<string, unknown>;
       for (const [f, v] of Object.entries(t)) {
-        if (typeof v === 'number' && Number.isInteger(v) && v >= NPC_TRADE_TAX_MIN_PCT && v <= NPC_TRADE_TAX_MAX_PCT) this.rates.set(f, v);
+        if (typeof v === 'number' && Number.isInteger(v) && v >= this.b.min && v <= this.b.max) this.rates.set(f, v);
       }
     } catch { /* corrupt row: every rate the default */ }
   }
 
   /** `faction`'s cut, percent. */
   pct(faction: string): number {
-    return this.rates.get(faction) ?? NPC_CONTRACT_CUT_PCT;
+    return this.rates.get(faction) ?? this.b.def;
   }
 
-  /** Move the rate one point up (+1) or down (−1); false at the bound. */
+  /** Move the rate one step up (+1) or down (−1); false at the bound. */
   step(faction: string, dir: 1 | -1): boolean {
     const now = this.pct(faction);
-    const next = now + dir;
-    if (next < NPC_TRADE_TAX_MIN_PCT || next > NPC_TRADE_TAX_MAX_PCT) return false;
+    const next = now + dir * this.b.step;
+    if (next < this.b.min || next > this.b.max) return false;
     this.rates.set(faction, next);
     this.deps.save?.(JSON.stringify(this.readout()));
     return true;
