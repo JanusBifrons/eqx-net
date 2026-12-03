@@ -145,7 +145,7 @@ Locks: `src/core/economy/freight.test.ts` (who carries, cut range), `ConvoyDirec
 
 Every NPC faction that owns things (the powers, the Traders, companies and raider bands) keeps money in a treasury (`economy/factionTreasury.ts`, held by `EconomyStore`). Drones, robots and the Ancients are wild and keep none.
 
-- **In.** Teleporter tolls and convoy carrier cuts (`creditTreasury`, via `TradeDirector.creditFaction`).
+- **In.** Teleporter tolls, convoy carrier cuts, and the station taxes of the faction's own bases in live sectors (`payStationTaxes`, F2b), all via `TradeDirector.creditFaction`.
 - **Out.** `spendTreasury` / `TradeDirector.spendFaction` pays all or nothing: a faction that is short pays nothing and gets `false`.
 - **Saving.** All treasuries are one `economy_state` row (`treasuries`). Credits and spends only mark it dirty; `TradeDirector.tick` saves it at most every `treasurySaveMs` (game time) and `stop()` saves it once more. Never one write per coin.
 - **Opening funds.** A galaxy with no saved row gets `startingFunds()` once at boot (`seedStartingFunds`): each power enough for its fleet and garrisons, every other owning faction a small float. A saved row, even an empty one, is never re-seeded.
