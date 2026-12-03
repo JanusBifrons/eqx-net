@@ -90,9 +90,8 @@ export function solarWorkerNameSuffix(): string {
 /** The solar space scale on the join welcome (invariant #15): the page lays
  *  out pockets (warp targets, gates, the map) from its own scale, the server
  *  from its own, so a page at another scale draws them in the wrong places.
- *  The client logs `solar_scale_mismatch`. Reader first (LESSONS 2026-11-14):
- *  `WelcomeSchema` is strict, so the server starts stamping
- *  (`stampSolarScale` in joinConstants.ts) only once this reader is on main. */
+ *  The client logs `solar_scale_mismatch`. Stamped by `withShipScale`
+ *  (joinConstants.ts); a welcome without it makes no mismatch claim. */
 export interface WelcomeSolarScaleFields {
   solarScale?: number;
 }
