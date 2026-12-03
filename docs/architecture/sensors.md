@@ -108,10 +108,22 @@ Slice S5 (owner-approved 2026-12-01): in Fly view, with the sensors switch on, t
 - **Tests.** `src/client/render/camera/sensorZoomCap.test.ts` (fighter + battleship, sensors on / off, Pixel 7 landscape / portrait and 1080p; the camera director raising and dropping the floor on the switch, Command view untouched); `src/client/render/sensorFog.test.ts` (fog on with sensors in either view, off without).
 - **Known gaps.** The speed zoom-out (`Camera.setSpeedZoom`, a few % at top speed) still pulls the drawn view slightly past the cap; the fog covers what it reveals. A cinematic script keeps the constructor's limits. The eye uses the flown hull only, not the union (a wingman's eye may reach past the screen edge; it is cleared under the fog all the same).
 
+## AI sight
+
+Slice S7a (plan M4): an AI pilot sees, chases and picks only what its SIDE SEES now.
+
+- **Predicate.** `SensorSubsystem.aiSees(observerId, targetId)`: the observer's side (`sideOf`: a drone's allegiance, a pilot's or AI-flown hull's owner) must have the target SEEN on the picture. Switch off: always true. Every brain gets it as `AiWorldView.sees` (`AiController.sees`, one bound closure set in `SectorRoom`).
+- **FADING does not count.** The brain steers on the target's LIVE pose and keeps no last-known spot, so chasing a FADING contact would leak where the ship really is. Locks keep `trackableOn` (SEEN or FADING): a lock may build through FADING, but the pilot no longer picks or chases the target; a completed lock keeps its target SEEN anyway (S3a).
+- **The "see anything" fallback is gone.** `TargetPick.pick` falls back to an uncapped pick of any known (ledger) foe when nothing is inside the pilot's sensor range. `TargetPick.build` marks a candidate hostile only when `view.sees` says SEEN, so in a sensors room that fallback reaches a known foe only while the side's picture has it (an ally's eye counts: the picture is shared). Attack orders and kept locks go through the same build.
+- **Nothing seen.** A pilot whose side sees no foe flies its peacetime job (`pilotJob`: flock, travel, course, guard post, the Hunt search square, else the orbit). It does not come looking unless it is hunting or ordered to move.
+- **Cost** (#14). Per candidate one `stateOf` read: two `Map.get`s, one clock read and a reused read object; `sideOf` is two registry `get`s and a cached `parseOwner`. No allocation. Switch off: one closure call returning true.
+- **Tests:** `src/server/rooms/sensorsAiSight.test.ts` (SEEN only; switch off; steady-state counts; a drone ignores a far known foe until its side sees it and drops it once it fades; switch off chases as before).
+- **Known gaps.** The flee and morale scan (`PilotSenses.scanSensors`) still counts every enemy inside the pilot's sensor range, seen or not. Missile target pick and re-acquire are S7b; off-screen fights S7c. Pilots with no job (a scout included) orbit where they are rather than search.
+
 ## Future
 
 - Capitals join the fog at M5. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
-- AI pilots read the picture for more than targets (where to search, what to flee).
+- AI pilots read the picture for more than targets (where to search, what to flee); a FADING last-known spot to steer to.
 
 ## History
 
@@ -124,3 +136,4 @@ Slice S5 (owner-approved 2026-12-01): in Fly view, with the sensors switch on, t
 - S4: "locked by" in a sensors room: only completed locks warn; seen lockers named, unseen ones a bearing tick (`lockedByB`); players count.
 - S5: Fly view in a sensors room: zoom-out stops where your eye circle fits the screen (never past the zoom-in cap); the fog shows in Fly view too.
 - S6: Command-view fog (eye clear, radar band light fog, the rest fogged), a layer of the tactical overlay; per-kind senses moved to `core/sensors/kindSenses.ts`.
+- S7a: AI pilots see, chase and pick only what their side SEES (FADING excluded); the uncapped "known foe anywhere" fallback reaches only seen contacts.
