@@ -30,6 +30,9 @@ import {
   ROBOT_TRUCE_AT,
   TRADER_REFUSE_BELOW,
 } from './economy.js';
+import { DEFAULT_FACTION_POLICY, PlayerPolicyWireSchema, type FactionPolicy } from './factionPolicy.js';
+
+export * from './factionPolicy.js';
 
 /** A faction id. NPC ids come from the catalogue; a player's is their player id. */
 export type FactionId = string;
@@ -81,7 +84,9 @@ export interface FactionDef {
 export type LiveryEdge = 'swept' | 'tongue' | 'tooth';
 export const LIVERY_EDGES: readonly LiveryEdge[] = Object.freeze(['swept', 'tongue', 'tooth'] as const);
 
-export type MinorSpecialty = 'mining' | 'freight' | 'manufacturer' | 'militia';
+/** What a minor faction does. A `raider` band owns no ordinary base, only
+ *  its hideout far from the capitals (factions plan F1). */
+export type MinorSpecialty = 'mining' | 'freight' | 'manufacturer' | 'militia' | 'raider';
 
 /**
  * The fixed NPC factions. Append-only: ids are persisted in owner strings
@@ -113,6 +118,7 @@ const MINOR_SUFFIX: Readonly<Record<MinorSpecialty, readonly string[]>> = {
   freight: ['Freight', 'Haulage', 'Logistics'],
   manufacturer: ['Works', 'Industries', 'Fabrication'],
   militia: ['Militia', 'Guard', 'Defence Corps'],
+  raider: ['Raiders'],
 };
 const MINOR_SPECIALTIES: readonly MinorSpecialty[] = ['mining', 'freight', 'manufacturer', 'militia'];
 /** Seed of the minor-faction table. Changing it renames every minor faction. */
@@ -146,6 +152,19 @@ const MORE_COMPANY_NAMES = [
 /** Seed of the companies past the original table: its OWN stream, so adding
  *  them renamed none of the original twelve. */
 const MORE_COMPANY_SEED = 0x5eed_f3;
+/**
+ * Raider bands per region (factions plan F1, owner 2026-12-02: "new raider
+ * bands"): about one per 25 open sectors; none in the core (all held). Each
+ * keeps a hideout far from its region's capital (`companyHomes.ts`).
+ */
+export const RAIDER_BANDS_PER_REGION: Readonly<Record<string, number>> = Object.freeze({
+  core: 0,
+  'verdant-reach': 4,
+  'crimson-expanse': 4,
+  'azure-deep': 2,
+});
+/** Seed of the raider bands: their own stream, appended after the companies. */
+const RAIDER_SEED = 0x5eed_f4;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -185,7 +204,7 @@ function generateMinorFactions(): FactionDef[] {
       out.push({ id, displayName, kind: 'minor', color: hslToRgb(hue, 0.45, 0.62), region, specialty, liveryEdge });
     }
   }
-  appendMoreCompanies(out, names);
+  appendRaiderBands(out, appendMoreCompanies(out, names));
   return out;
 }
 
@@ -195,7 +214,7 @@ function generateMinorFactions(): FactionDef[] {
  * region gets about as many of each; a unique name (no type suffix, so the id
  * is the name); a colour. Appended after the original table, in place.
  */
-function appendMoreCompanies(out: FactionDef[], leftover: string[]): void {
+function appendMoreCompanies(out: FactionDef[], leftover: string[]): string[] {
   const rnd = mulberry32(MORE_COMPANY_SEED);
   const names = [...leftover, ...MORE_COMPANY_NAMES];
   for (const region of REGION_POWER_IDS) {
@@ -209,6 +228,25 @@ function appendMoreCompanies(out: FactionDef[], leftover: string[]): void {
       const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const hue = Math.floor(rnd() * 360);
       out.push({ id, displayName: name, kind: 'minor', color: hslToRgb(hue, 0.45, 0.62), region, specialty, liveryEdge: LIVERY_EDGES[i % LIVERY_EDGES.length]! });
+    }
+  }
+  return names;
+}
+
+/** The raider bands, appended after every company, from their own stream
+ *  and the names the companies left. In place. */
+function appendRaiderBands(out: FactionDef[], leftover: readonly string[]): void {
+  const rnd = mulberry32(RAIDER_SEED);
+  const names = [...leftover];
+  for (const region of REGION_POWER_IDS) {
+    const want = RAIDER_BANDS_PER_REGION[region] ?? 0;
+    for (let i = 0; i < want; i++) {
+      const name = names.splice(Math.floor(rnd() * names.length), 1)[0];
+      if (name === undefined) throw new Error('factions: out of raider names');
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      // Raiders run hot: a saturated, darker tint.
+      const hue = Math.floor(rnd() * 360);
+      out.push({ id, displayName: name, kind: 'minor', color: hslToRgb(hue, 0.7, 0.5), region, specialty: 'raider', liveryEdge: LIVERY_EDGES[i % LIVERY_EDGES.length]! });
     }
   }
 }
@@ -278,28 +316,6 @@ export function factionStance(a: FactionId, b: FactionId): Stance {
 
 // ── Policy ──────────────────────────────────────────────────────────────────
 
-/**
- * How a faction treats others by standing (its view of them). Infinite
- * thresholds mean "never by standing alone". F3 lets a player edit their own.
- */
-export interface FactionPolicy {
-  /** Its turrets and patrols treat anyone it views below this as hostile. */
-  readonly hostileBelow: number;
-  /** Anyone it views above this is allied (gates, cargo, teleporters admit allies). */
-  readonly alliedAbove: number;
-  /** It refuses new trade with anyone it views below this. */
-  readonly refuseTradeBelow: number;
-  /** How far standing moves its prices: ±swing at ±100. */
-  readonly priceSwing: number;
-}
-
-export const DEFAULT_FACTION_POLICY: FactionPolicy = Object.freeze({
-  hostileBelow: -Infinity,
-  alliedAbove: Infinity,
-  refuseTradeBelow: -Infinity,
-  priceSwing: 0,
-});
-
 /** Defaults that reproduce the pre-faction rules exactly: the trader price
  *  swing and refusal, and the robot truce (robots stay hostile below it). */
 const POLICY_DEFAULTS: Readonly<Record<string, FactionPolicy>> = Object.freeze({
@@ -310,11 +326,6 @@ const POLICY_DEFAULTS: Readonly<Record<string, FactionPolicy>> = Object.freeze({
 /** The default policy of a faction (players and most NPCs: never by standing). */
 export function defaultFactionPolicy(id: FactionId): FactionPolicy {
   return POLICY_DEFAULTS[id] ?? DEFAULT_FACTION_POLICY;
-}
-
-/** True when the policy can change a relation (a cheap gate for hot paths). */
-export function policyActsOnStanding(p: FactionPolicy): boolean {
-  return p.hostileBelow !== -Infinity || p.alliedAbove !== Infinity;
 }
 
 /** A standing's plain-English label, the same scale everywhere. */
@@ -339,32 +350,6 @@ export const STANDING_HIT_DELTA = -1;
 export const STANDING_HIT_WINDOW_MS = 15_000;
 /** Starting a break-in lowers the owner's view of the thief. */
 export const STANDING_BREAK_IN_DELTA = -10;
-
-// ── A player's own policy (F3) ──────────────────────────────────────────────
-
-/**
- * The editable part of a player's policy, as sent on the wire. `null` = off
- * (JSON has no Infinity). Turrets fire on anyone the player views below
- * `hostileBelow`; anyone above `alliedAbove` counts as an ally.
- */
-export const PlayerPolicyWireSchema = z
-  .object({
-    hostileBelow: z.number().min(STANDING_MIN).max(0).nullable(),
-    alliedAbove: z.number().min(0).max(STANDING_MAX).nullable(),
-  })
-  .strict();
-export type PlayerPolicyWire = z.infer<typeof PlayerPolicyWireSchema>;
-
-export const PLAYER_POLICY_OFF: PlayerPolicyWire = Object.freeze({ hostileBelow: null, alliedAbove: null });
-
-/** The full policy a player's wire settings mean (trade fields stay default). */
-export function policyFromWire(w: PlayerPolicyWire): FactionPolicy {
-  return {
-    ...DEFAULT_FACTION_POLICY,
-    hostileBelow: w.hostileBelow ?? -Infinity,
-    alliedAbove: w.alliedAbove ?? Infinity,
-  };
-}
 
 // ── The Factions tab view (F3, `GET /trade/factions`) ───────────────────────
 

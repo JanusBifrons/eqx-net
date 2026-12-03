@@ -8,7 +8,7 @@ import { regionHeart, sectorController } from '../galaxy/control.js';
 import { MILITARY_BASE_ID, galaxyBasePlan, militarySites } from './galaxyBases.js';
 import { TURRET_KINDS, growBase } from './growBase.js';
 import { minorFactionsOf } from '../../shared-types/factions.js';
-import { nearbyCompanies } from './companyHomes.js';
+import { nearbyCompanies, raiderHideouts } from './companyHomes.js';
 import { fencedSeams, hexOf, hk, insideHexes } from './deckChecks.testutil.js';
 
 // Coastal defences: every gun kind (energy turrets and the gun batteries).
@@ -35,6 +35,19 @@ describe('military bases (v4 M)', () => {
     }
   });
 
+  it('every raider band keeps a fenced hideout on open, non-entry ground far from its capital', () => {
+    const hideouts = raiderHideouts();
+    expect(hideouts.size).toBeGreaterThan(0);
+    for (const [band, k] of hideouts) {
+      expect(sites.get(k), band).toBe('hideout');
+      expect(isEntrySector(k)).toBe(false);
+      expect(sectorController(k)).toBeNull();
+      const mil = galaxyBasePlan(k).find((b) => b.baseId === MILITARY_BASE_ID);
+      expect(mil?.profile.ownerFaction, k).toBe(band);
+      expect(mil?.profile.fenced).toBe(true);
+    }
+  });
+
   it('a heart garrison is the region power’s; an edge outpost a militia’s (else the power’s)', () => {
     for (const [k, s] of sites) {
       const mil = galaxyBasePlan(k).find((b) => b.baseId === MILITARY_BASE_ID);
@@ -43,6 +56,10 @@ describe('military bases (v4 M)', () => {
       const region = getSector(k)!.region;
       // The militia company living nearest (factions plan F1).
       const militia = nearbyCompanies(k, 1, 'militia')[0]?.id ?? minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
+      if (s === 'hideout') {
+        expect(raiderHideouts().get(mil.profile.ownerFaction), k).toBe(k);
+        continue;
+      }
       expect(mil.profile.ownerFaction).toBe(s === 'heart' ? (sectorController(k) ?? region) : (militia ?? region));
     }
   });
