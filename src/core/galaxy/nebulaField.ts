@@ -49,6 +49,21 @@ for (const s of GALAXY_SECTORS) {
   marks.push(o.x, o.y);
 }
 
+/** Look-up grid: marks bucketed in square cells one sector width wide. A mark
+ *  reaches less than one cell (REACH < 1), so a point only needs the marks in
+ *  its own cell and the 8 around it: a handful instead of every nebula on the
+ *  map (map plan step 4, "nebula look-up lists"). Each cell keeps its marks in
+ *  map order. */
+const CELL_BIAS = 1 << 15;
+const cellKey = (cx: number, cy: number): number => (cx + CELL_BIAS) * 65536 + (cy + CELL_BIAS);
+const cells = new Map<number, number[]>();
+for (let i = 0; i < marks.length; i += 2) {
+  const key = cellKey(Math.floor(marks[i]! / NEBULA_SECTOR_SPACING), Math.floor(marks[i + 1]! / NEBULA_SECTOR_SPACING));
+  let list = cells.get(key);
+  if (!list) cells.set(key, (list = []));
+  list.push(marks[i]!, marks[i + 1]!);
+}
+
 /** The sector's centre in galaxy space, or undefined off the galaxy (test rooms). */
 export function sectorGalaxyOrigin(sectorKey: string): { readonly x: number; readonly y: number } | undefined {
   return origins.get(sectorKey);
@@ -56,14 +71,32 @@ export function sectorGalaxyOrigin(sectorKey: string): { readonly x: number; rea
 
 /** How deep in a nebula galaxy point (gx, gy) is: 0 clear, 1 deep. */
 export function galaxyNebula(gx: number, gy: number): number {
+  const cx = Math.floor(gx / NEBULA_SECTOR_SPACING), cy = Math.floor(gy / NEBULA_SECTOR_SPACING);
   let clear = 1;
-  for (let i = 0; i < marks.length; i += 2) {
-    const d = Math.hypot(gx - marks[i]!, gy - marks[i + 1]!) / NEBULA_SECTOR_SPACING;
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oy = -1; oy <= 1; oy++) {
+      const list = cells.get(cellKey(cx + ox, cy + oy));
+      if (list) clear *= clearFrom(list, gx, gy);
+    }
+  }
+  return 1 - clear;
+}
+
+/** How much of the light at (gx, gy) the marks in `list` let through. */
+function clearFrom(list: readonly number[], gx: number, gy: number): number {
+  let clear = 1;
+  for (let i = 0; i < list.length; i += 2) {
+    const d = Math.hypot(gx - list[i]!, gy - list[i + 1]!) / NEBULA_SECTOR_SPACING;
     if (d >= REACH) continue;
     const k = Math.min(1, (REACH - d) / (REACH - CORE));
     clear *= 1 - k * k * (3 - 2 * k);
   }
-  return 1 - clear;
+  return clear;
+}
+
+/** The old whole-map scan, kept for the test that the grid gives the same answer. */
+export function galaxyNebulaFullScan(gx: number, gy: number): number {
+  return 1 - clearFrom(marks, gx, gy);
 }
 
 /** How deep in a nebula sector-local point (x, y) is (game space), after

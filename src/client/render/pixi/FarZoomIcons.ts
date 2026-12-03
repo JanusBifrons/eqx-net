@@ -19,14 +19,26 @@
  * Cost: one sprite per entity, created on first sight and swept by a
  * generation stamp; all icons share ONE texture, so they batch into one draw
  * call. Steady state allocates nothing (#14).
+ *
+ * Sensors S2 (docs/architecture/sensors.md "S2 client fog"): this pass is
+ * THE world gate for the fog, as it already runs over every ship and drone
+ * right after their sprites are posed. A GONE enemy's sprite is hidden; a
+ * FADING one's sprite is hidden and its icon is drawn as a GHOST instead: the
+ * same chevron, frozen at the last-seen pose, fading out, plus a one-pixel
+ * "could be here" ring (`sensorFogView.ts`). Switch off: untouched.
  */
-import { Container, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
 import { DEFAULT_RADAR_PREFS, OWN_SHIP_COLOUR, type RadarPrefs } from '../../../shared-types/settings/radar.js';
 import { isOwnedByMe } from '../shipOwnership.js';
 import { farIconRelation, type FarIconRelation } from '../relationToLocal.js';
 import { FAR_ICON, isIconOnly } from '../farIconRule.js';
+import { FOG_GHOST, FOG_LIVE } from '../../../shared-types/sensors/sensorFog.js';
+import { fogOfShip, fogOfSwarm, newFogLook, type FogLook } from '../../sensors/sensorFogView.js';
+
+/** The ghost ring is drawn once at this radius and scaled (a pixelLine stays 1 px). */
+const GHOST_RING_UNIT = 100;
 
 /** The thresholds + the icon-only rule live in `../farIconRule.ts` (pure, shared with the world tag). */
 export { FAR_ICON, isIconOnly };
@@ -122,6 +134,8 @@ export function farIconTexture(): Texture {
 
 interface IconRec {
   icon: Sprite;
+  /** Sensors S2: the ghost's "could be here" ring, built on first need. */
+  ring: Graphics | null;
   iconOnly: boolean;
   gen: number;
 }
@@ -134,6 +148,10 @@ export class FarZoomIcons {
   private readonly swarmKeys = new Map<number, string>();
   private readonly colours: FarIconColours = { ...DEFAULT_FAR_ICON_COLOURS };
   private gen = 0;
+  private readonly fog: FogLook = newFogLook();
+  /** Sensors S2: sprite keys the fog hid (hidden or ghost) in the last
+   *  `update`. Reused, never reallocated (#14); empty with the switch off. */
+  private readonly fogged = new Set<string>();
   /** Entities whose sprite is replaced by its icon (diagnostic / E2E,
    *  `__eqxArtStats().lodDots`). */
   iconCount = 0;
@@ -166,13 +184,23 @@ export class FarZoomIcons {
     const rec = this.ships.get(from);
     if (rec === undefined) return;
     rec.icon.destroy();
+    rec.ring?.destroy();
     this.ships.delete(from);
     if (sprite !== undefined) sprite.renderable = true;
+  }
+
+  /** Sensors S2: did the last `update` hide this sprite key for the fog?
+   *  Read by the death blasts (`spawnShipExplosions`), which run before this
+   *  frame's update and after the dead entry left the mirror, so the last
+   *  frame's verdict is the only one there is. */
+  hidByFog(key: string): boolean {
+    return this.fogged.has(key);
   }
 
   /** Call after the ship + swarm sprites are posed this frame. */
   update(mirror: RenderMirror, sprites: Map<string, Container>, scale: number): void {
     const g = ++this.gen;
+    this.fogged.clear();
     let n = 0;
     for (const [id, ship] of mirror.ships) {
       // Every ship, ACTIVE and LINGERING (#17): a ship an AI pilot flies gets
@@ -183,7 +211,10 @@ export class FarZoomIcons {
       const radius = getShipKind(ship.kind ?? null).radius;
       const own = isOwnedByMe(mirror, id, ship);
       const colour = this.colourOf(farIconRelation(own, !own, false, ship.kind));
-      if (this.apply(this.ships, id, sprite, radius, scale, colour, g)) n++;
+      const fog = fogOfShip(mirror, id, ship, this.fog); // sensors S2
+      if (fog !== FOG_LIVE) { sprite.visible = false; this.fogged.add(id); }
+      if (fog === FOG_GHOST) this.ghost(this.ships, id, scale, colour, g);
+      else if (this.apply(this.ships, id, sprite, radius, scale, colour, g)) n++;
     }
     if (mirror.swarm) {
       for (const [eid, e] of mirror.swarm) {
@@ -193,7 +224,10 @@ export class FarZoomIcons {
         const sprite = sprites.get(key);
         if (!sprite) continue;
         const colour = this.colourOf(farIconRelation(false, false, e.isHostileToLocal === true, e.shipKind));
-        if (this.apply(this.swarm, eid, sprite, e.radius, scale, colour, g)) n++;
+        const fog = fogOfSwarm(mirror, eid, e, this.fog); // sensors S2
+        if (fog !== FOG_LIVE) { sprite.visible = false; this.fogged.add(key); }
+        if (fog === FOG_GHOST) this.ghost(this.swarm, eid, scale, colour, g);
+        else if (this.apply(this.swarm, eid, sprite, e.radius, scale, colour, g)) n++;
       }
     }
     this.sweep(this.ships, g);
@@ -202,17 +236,48 @@ export class FarZoomIcons {
     this.iconCount = n;
   }
 
-  private apply<K>(map: Map<K, IconRec>, key: K, sprite: Container, radius: number, scale: number, colour: number, g: number): boolean {
+  private rec<K>(map: Map<K, IconRec>, key: K, g: number): IconRec {
     let rec = map.get(key);
     if (!rec) {
       const icon = new Sprite(farIconTexture());
       icon.anchor.set(0.5);
       icon.visible = false;
       this.container.addChild(icon);
-      rec = { icon, iconOnly: false, gen: g };
+      rec = { icon, ring: null, iconOnly: false, gen: g };
       map.set(key, rec);
     }
     rec.gen = g;
+    return rec;
+  }
+
+  /** Sensors S2: a FADING contact's ghost (`this.fog` holds its pose). Its
+   *  live sprite is already hidden; the chevron is drawn at any zoom. */
+  private ghost<K>(map: Map<K, IconRec>, key: K, scale: number, colour: number, g: number): void {
+    const rec = this.rec(map, key, g);
+    const f = this.fog;
+    const icon = rec.icon;
+    icon.visible = f.alpha > 0;
+    icon.alpha = f.alpha;
+    icon.tint = colour;
+    icon.position.set(f.x, -f.y);
+    icon.rotation = -f.angle;
+    icon.scale.set(FAR_ICON.sizePx / (icon.texture.width * scale));
+    let ring = rec.ring;
+    if (ring === null) {
+      ring = new Graphics().circle(0, 0, GHOST_RING_UNIT).stroke({ width: 1, color: 0xffffff, pixelLine: true });
+      this.container.addChild(ring);
+      rec.ring = ring;
+    }
+    ring.visible = icon.visible;
+    ring.alpha = f.alpha * 0.6;
+    ring.tint = colour;
+    ring.position.set(f.x, -f.y);
+    ring.scale.set(f.ring / GHOST_RING_UNIT);
+  }
+
+  private apply<K>(map: Map<K, IconRec>, key: K, sprite: Container, radius: number, scale: number, colour: number, g: number): boolean {
+    const rec = this.rec(map, key, g);
+    if (rec.ring !== null) rec.ring.visible = false;
     const icon = rec.icon;
     const diam = 2 * radius * scale;
     const onlyNow = isIconOnly(diam, rec.iconOnly);
@@ -241,6 +306,7 @@ export class FarZoomIcons {
     for (const [k, rec] of map) {
       if (rec.gen === g) continue;
       rec.icon.destroy();
+      rec.ring?.destroy();
       map.delete(k);
     }
   }

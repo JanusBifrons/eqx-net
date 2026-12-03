@@ -22,6 +22,7 @@ import type { EffectsService } from '../../effects/EffectsService';
 import { engineProfileForKind } from './engineGeometry.js';
 import { droneBoostInput } from './droneEngineInput.js';
 import { shieldBubbleRadiusForEntity } from './shieldBubbleRadius.js';
+import { fogHidesShip, fogHidesSwarm } from '../../sensors/sensorFogView.js';
 import { MachinedShipSprite } from '../art/MachinedShipSprite.js';
 import { litPass } from '../art/litPass.js';
 import { engineLightAstern, engineLightHeight, engineLightIntensity, engineLightReach } from '../art/lightingSettings.js';
@@ -98,6 +99,12 @@ export function clearEngineShieldFxIds(ctx: EngineShieldFxCtx): void {
 export function updateEngineShieldFx(mirror: RenderMirror, ctx: EngineShieldFxCtx): void {
   drawFxEngines(mirror, ctx);
   syncEngineContinuousEffects(mirror, ctx);
+}
+
+/** Sensors S2: a ship the fog does not draw live gets no particles or aura. */
+function shipFogged(mirror: RenderMirror, id: string): boolean {
+  const s = mirror.ships.get(id);
+  return s !== undefined && fogHidesShip(mirror, id, s);
 }
 
 function droneEidOf(ctx: EngineShieldFxCtx, key: string): number {
@@ -191,7 +198,7 @@ function syncEngineContinuousEffects(mirror: RenderMirror, ctx: EngineShieldFxCt
 
   if (thrust) {
     for (const id of thrust) {
-      if (!ctx.activeThrustIds.has(id) && !fxe?.drew(id)) {
+      if (!ctx.activeThrustIds.has(id) && !fxe?.drew(id) && !shipFogged(mirror, id)) {
         // Per-kind nozzle offset + plume scale, computed once at
         // registration (not per frame) from the ship catalogue.
         ctx.effects.setContinuous(id, 'thrust', true, undefined, engineProfileForKind(mirror.ships.get(id)?.kind));
@@ -199,7 +206,7 @@ function syncEngineContinuousEffects(mirror: RenderMirror, ctx: EngineShieldFxCt
       }
     }
     for (const id of ctx.activeThrustIds) {
-      if (!thrust.has(id) || fxe?.drew(id)) {
+      if (!thrust.has(id) || fxe?.drew(id) || shipFogged(mirror, id)) {
         ctx.effects.setContinuous(id, 'thrust', false);
         ctx.activeThrustIds.delete(id);
       }
@@ -211,13 +218,13 @@ function syncEngineContinuousEffects(mirror: RenderMirror, ctx: EngineShieldFxCt
 
   if (boost) {
     for (const id of boost) {
-      if (!ctx.activeBoostIds.has(id) && !fxe?.drew(id)) {
+      if (!ctx.activeBoostIds.has(id) && !fxe?.drew(id) && !shipFogged(mirror, id)) {
         ctx.effects.setContinuous(id, 'boost', true, undefined, engineProfileForKind(mirror.ships.get(id)?.kind));
         ctx.activeBoostIds.add(id);
       }
     }
     for (const id of ctx.activeBoostIds) {
-      if (!boost.has(id) || fxe?.drew(id)) {
+      if (!boost.has(id) || fxe?.drew(id) || shipFogged(mirror, id)) {
         ctx.effects.setContinuous(id, 'boost', false);
         ctx.activeBoostIds.delete(id);
       }
@@ -251,11 +258,11 @@ function syncShieldAuraEffects(mirror: RenderMirror, ctx: EngineShieldFxCtx): vo
   // Every ship: ACTIVE and LINGERING (R2.32: a parked hull keeps its shield
   // and shows its aura), #17.
   for (const [id, ship] of mirror.ships) {
-    if (ship.shieldDown !== true) seen.add(id);
+    if (ship.shieldDown !== true && !fogHidesShip(mirror, id, ship)) seen.add(id); // S2: none on a fogged ship
   }
   if (mirror.swarm) {
     for (const [id, sw] of mirror.swarm) {
-      if (sw.shieldDown !== true && sw.kind === 1) seen.add(`swarm-${id}`);
+      if (sw.shieldDown !== true && sw.kind === 1 && !fogHidesSwarm(mirror, id, sw)) seen.add(`swarm-${id}`);
     }
   }
 
