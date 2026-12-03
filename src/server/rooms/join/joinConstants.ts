@@ -29,7 +29,10 @@ export type WreckWelcomeFields = {
 };
 
 /** Stamp the ship scale and the naval range mode onto a welcome (shared
- *  contracts: shipScale/welcomeScale.ts, combat/navalRange.ts). */
+ *  contracts: shipScale/welcomeScale.ts, combat/navalRange.ts). The solar
+ *  space scale (`stampSolarScale`, sectorBounds.ts) joins them only once the
+ *  client that reads it is on main: `WelcomeSchema` is strict, so an older
+ *  client drops the whole welcome (LESSONS 2026-11-14, reader first). */
 export const withShipScale = (w: WelcomeMessage): WelcomeMessage => stampNavalRange(stampShipScale(w));
 
 export const NO_SITE_CIRCLES: readonly SiteCircle[] = [];

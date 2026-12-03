@@ -4,9 +4,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { GALAXY_SECTORS, GALAXY_FACTIONS, getNeighbours, getSector, axialToPixel } from './galaxy.js';
-import { sectorSites, nearestSite, SOLAR_HALF_EXTENT, POCKET_MIN_GAP, POCKET_MAX_GAP, pocketPadPair, POCKET_PAD_CHANCE, sectorCutField, sectorWreckField, warpDropPoint, FIELD_CLEARING_MARGIN, BELT_CLEARING_MARGIN, fieldClearingRadius, wreckClearingRadius, BATTLE_POCKET_OPEN_CENTRE, isWarpDropPoint, wreckArrivalSpots, WRECK_ARRIVAL } from './sectorSites.js';
+import { sectorSites, nearestSite, SOLAR_HALF_EXTENT, POCKET_MIN_GAP, POCKET_MAX_GAP, pocketPadPair, POCKET_PAD_CHANCE, sectorCutField, sectorWreckField, warpDropPoint, FIELD_CLEARING_MARGIN, BELT_CLEARING_MARGIN, fieldClearingRadius, wreckClearingRadius, BATTLE_POCKET_OPEN_CENTRE, isWarpDropPoint, wreckArrivalSpots, WRECK_ARRIVAL, hasCutField, solarPocketSpacing, type SectorSite } from './sectorSites.js';
 import { cutFieldOpts, fieldRocksInBox } from '../terrain/chunkStreamer.js';
-import { slicedFieldLanes } from '../terrain/fieldLayout.js';
+import { cutFieldPad, slicedFieldLanes, SLICED } from '../terrain/fieldLayout.js';
 import { rockFieldBlocker, wreckField, WRECK_FIELD } from '../terrain/wreckFieldLayout.js';
 import { arrivalStats, hullPieceCounts, PHONE_VIEWS, screenLine, worstRing } from '../terrain/wreckFieldTestKit.js';
 import { getShipKind, SHIP_KINDS } from '../../shared-types/shipKinds.js';
@@ -35,7 +35,10 @@ describe('sectorSites', () => {
       }
       // Every kind beyond home and gates is present: belt(s), base, combat.
       for (const k of ['belt', 'base', 'combat'] as const) expect(sites.some((s) => s.kind === k), k).toBe(true);
-      // Spacing + bounds.
+      // Spacing + bounds. A cut field's belts keep the 1x spacing (they stay
+      // inside the field) between themselves and home; the rest use the live one.
+      const fieldBelt = (p: SectorSite): boolean => p.kind === 'belt' && hasCutField(sector);
+      const one = solarPocketSpacing(1);
       for (const s of sites) {
         expect(Math.abs(s.x) + s.r).toBeLessThanOrEqual(SOLAR_HALF_EXTENT);
         expect(Math.abs(s.y) + s.r).toBeLessThanOrEqual(SOLAR_HALF_EXTENT);
@@ -44,9 +47,10 @@ describe('sectorSites', () => {
           if (o === s) continue;
           const d = Math.hypot(o.x - s.x, o.y - s.y);
           nearest = Math.min(nearest, d);
-          if (s.kind !== 'gate' || o.kind !== 'gate') expect(d, `${s.id}↔${o.id}`).toBeGreaterThanOrEqual(POCKET_MIN_GAP);
+          const inner = (fieldBelt(s) || fieldBelt(o)) && (fieldBelt(s) || s.kind === 'home') && (fieldBelt(o) || o.kind === 'home');
+          if (s.kind !== 'gate' || o.kind !== 'gate') expect(d, `${s.id}↔${o.id}`).toBeGreaterThanOrEqual(inner ? one.minGap : POCKET_MIN_GAP);
         }
-        if (s.kind !== 'gate') expect(nearest, `${s.id} isolated`).toBeLessThanOrEqual(POCKET_MAX_GAP);
+        if (s.kind !== 'gate') expect(nearest, `${s.id} isolated`).toBeLessThanOrEqual(fieldBelt(s) ? one.maxGap : POCKET_MAX_GAP);
       }
     });
   }
@@ -135,13 +139,16 @@ describe('sectorCutField (macro terrain F4)', () => {
     expect(seeds.size).toBe(marked.length);
   });
 
-  it('clears every belt, base and battle pocket; gates are outside the field', () => {
+  it('clears every belt, and every base and battle pocket inside its reach; gates are outside the field', () => {
+    const reach = SLICED.radius + cutFieldPad();
     for (const s of marked) {
       const f = sectorCutField(s.key, true)!;
       for (const site of sectorSites(s.key)) {
         const has = f.clearings.some((c) => c.x === site.x && c.y === site.y && c.r === fieldClearingRadius(site));
         if (site.kind === 'gate') expect(has, site.id).toBe(false);
-        else expect(has, `${s.key} ${site.id}`).toBe(true);
+        else if (site.kind === 'belt' || site.kind === 'home') expect(has, `${s.key} ${site.id}`).toBe(true);
+        // At solar scale 10 the base and battle pockets spread out past the field.
+        else expect(has, `${s.key} ${site.id}`).toBe(Math.hypot(site.x, site.y) - fieldClearingRadius(site) < reach);
       }
     }
   });
