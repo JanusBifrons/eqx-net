@@ -28,6 +28,9 @@ Heat-seekers stay on the Robot Hex and the Missile Turret structure.
   launch the missile commits to whatever it locked onto; if the target
   dies or leaves the sector, the missile keeps flying straight until it
   expires.
+- **Spread on capitals**: a missile locked on a capital ship aims at a
+  random spot on its hull, not its centre, so a salvo lands along the
+  whole length of a battleship. Smaller targets are still aimed at dead centre.
 - **Slow + dodgeable**: 400 u/s top speed (vs. 1600 u/s for a laser
   bolt), 1.5 rad/s yaw clamp. A sustained dodge can outrun a heat-
   seeker; a stationary or oblivious target will be tracked.
@@ -84,6 +87,12 @@ artillery profile rewards engaging at the edge of beam range.
 ## Counterplay
 
 If you're on the receiving end:
+- **Watch the missile row.** While missiles are locked on you, the lock
+  band shows "MISSILES INBOUND · count · IMPACT m:ss · FROM <compass>".
+  Its **FOCUS** button swings the camera to the nearest one (led to where
+  it will be), holds 1.5 s, and swings back to your ship. It is a look on
+  the one camera glide (`glideCameraTo` with `holdMs`, `render/worker/cameraLook.ts`),
+  so the cinematic director still beats it and follow takes over after.
 - **Move.** A sustained perpendicular dodge can outrun the missile's
   yaw clamp.
 - **Get close.** Once a Missile Frigate is inside ~100 units, the

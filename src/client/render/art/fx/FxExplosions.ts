@@ -16,6 +16,7 @@
 import { Container, MeshRope, Point, Sprite, type Texture } from 'pixi.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
 import { emberTint, envelope, flipFrame, lerpRgb, TrailRing } from './fxMath.js';
+import { hidePdcFx, makePdcFx, MAX_PDC_FLAK, MAX_PDC_FX, pdcFxLife, tickPdcFx, type PdcFx } from './fxPdcBursts.js';
 
 const tex = (h: ArtHandle): Texture | null => (h.state === 'ready' && h.fx ? h.fx.tex : null);
 
@@ -67,6 +68,10 @@ export class FxExplosions {
    *  flash never showed: beam-vaporise-subcap v10 review). */
   readonly overLayer = new Container();
   private readonly bursts: Burst[] = [];
+  /** Point-defence sparks and intercept bursts (`fxPdcBursts.ts`): their own
+   *  pool, so a hail of PDC hits never evicts a blast. */
+  private readonly pdc: PdcFx[] = [];
+  private readonly pdcFlak: PdcFx[] = [];
   private readonly fire: ArtHandle;
   private readonly glow: ArtHandle;
   private readonly ring: ArtHandle;
@@ -124,6 +129,39 @@ export class FxExplosions {
     b.vapTint = tint; b.vapS = Math.max(0.2, seconds);
     b.vapCore.tint = lerpRgb(tint, 0xffffff, 0.6); b.vapGlow.tint = tint; b.vapRing.tint = lerpRgb(tint, 0xffffff, 0.3);
     for (const e of b.embers) e.tint = tint;
+    return true;
+  }
+
+  /** A point-defence round hit a missile without killing it: a small star
+   *  spark at game-space (x, y), size unit `r` (u). False if not ready. */
+  spawnPdcSpark(x: number, y: number, r: number, nowMs: number): boolean {
+    return this.takePdc(x, y, r, nowMs, false);
+  }
+
+  /** A missile shot down by point defence: a bright burst at game-space
+   *  (x, y), size unit `r` (u). False if not ready. */
+  spawnPdcBurst(x: number, y: number, r: number, nowMs: number): boolean {
+    return this.takePdc(x, y, r, nowMs, true);
+  }
+
+  /** A point-defence round's fuse burst (flak): a small pop and smoke puff at
+   *  game-space (x, y), size unit `r` (u). False if not ready. */
+  spawnPdcFlak(x: number, y: number, r: number, nowMs: number): boolean {
+    return this.takePdc(x, y, r, nowMs, false, true);
+  }
+
+  private takePdc(x: number, y: number, r: number, nowMs: number, burst: boolean, flak = false): boolean {
+    if (!this.ready()) return false;
+    const pool = flak ? this.pdcFlak : this.pdc;
+    let f: PdcFx | undefined;
+    for (const c of pool) if (!c.active) { f = c; break; }
+    if (!f) {
+      if (pool.length < (flak ? MAX_PDC_FLAK : MAX_PDC_FX)) { f = makePdcFx(this.overLayer, tex(this.glow)!, tex(this.ring)!, tex(this.spark)!); pool.push(f); }
+      else { f = pool[0]!; for (const c of pool) if (c.t0 < f.t0) f = c; }
+    }
+    hidePdcFx(f);
+    f.active = true; f.burst = burst; f.flak = flak; f.x = x; f.y = -y; f.r = r; f.t0 = nowMs / 1000;
+    f.seed = (this.seq++ * 2.399) % 6.283;
     return true;
   }
 
@@ -190,6 +228,8 @@ export class FxExplosions {
     const smokeOn = q === 'high' || q === 'medium';
     const embersN = q === 'high' ? EMBERS : q === 'medium' ? 10 : 6;
     const frames = this.fire.fx!.frames;
+    this.tickPdcPool(this.pdc, t);
+    this.tickPdcPool(this.pdcFlak, t);
     for (const b of this.bursts) {
       if (!b.active) continue;
       const age = t - b.t0;
@@ -255,13 +295,28 @@ export class FxExplosions {
     }
   }
 
+  private tickPdcPool(pool: PdcFx[], t: number): void {
+    for (const f of pool) {
+      if (!f.active) continue;
+      const age = t - f.t0;
+      if (age >= pdcFxLife(f) || age < 0) { hidePdcFx(f); f.active = false; continue; }
+      tickPdcFx(f, age);
+    }
+  }
+
   activeCount(): number {
     let n = 0;
     for (const b of this.bursts) if (b.active) n++;
+    for (const f of this.pdc) if (f.active) n++;
+    for (const f of this.pdcFlak) if (f.active) n++;
     return n;
   }
 
-  reset(): void { for (const b of this.bursts) { this.hide(b); b.active = false; } }
+  reset(): void {
+    for (const b of this.bursts) { this.hide(b); b.active = false; }
+    for (const f of this.pdc) { hidePdcFx(f); f.active = false; }
+    for (const f of this.pdcFlak) { hidePdcFx(f); f.active = false; }
+  }
 
   destroy(): void {
     this.fireLayer.destroy({ children: true });

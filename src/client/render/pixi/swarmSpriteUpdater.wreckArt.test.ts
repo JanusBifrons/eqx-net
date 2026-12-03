@@ -16,7 +16,7 @@ import { updateSwarmSprites, type SwarmSpriteCtx } from './swarmSpriteUpdater.js
 import { MountVisualManager } from '../MountVisualManager.js';
 import { WreckGeometryStore, rebuildWreckPieces } from '../../net/wreckGeometryStore.js';
 import {
-  WreckArtState, WreckPieceSprite, WRECK_DISPLAY_OBJECTS_PER_PIECE_MAX, WRECK_RIPPLE_MAX, WRECK_BLAST_MAIN,
+  WreckArtState, WreckPieceSprite, WRECK_DISPLAY_OBJECTS_PER_PIECE_MAX, WRECK_GUN_OBJECTS_PER_GUN_MAX, WRECK_RIPPLE_MAX, WRECK_BLAST_MAIN,
   WRECK_RIPPLE_R_MIN, WRECK_RIPPLE_R_MAX, WRECK_CRACK_FRONT_MS, WRECK_GLOW_END_S, wreckGlowTexture,
   WRECK_BLAST_REACH, WRECK_RIPPLE_GAP_MS, wreckGlowAt, type WreckGlow, WRECK_GLOW_TEX_ROWS, GLOW_ROW, GLOW_ROWS_PER_TINT, GLOW_TINT_SLICE, GLOW_TINT_CHANNEL,
   WRECK_BLAST_LINGER, wreckBlasts, type WreckBlast, wreckPieceFarLod, wreckPieceSpeckColor,
@@ -30,6 +30,7 @@ import type { Sprite } from 'pixi.js';
 import { projectToOutline } from '../../../core/destruction/fractureHull.js';
 import { shipHullOutline, shipShapeScale } from '../../../core/geometry/shipHullOutline.js';
 import { getShipKind } from '../../../shared-types/shipKinds.js';
+import { shipTurrets } from '../art/turretLayout.js';
 import { WRECK_CRACK_MS } from '../../../shared-types/wreckTiming.js';
 import type { ArtHandle, ArtService, ShipArt } from '../art/ArtService.js';
 import { bakeKey } from '../art/bake.js';
@@ -156,7 +157,7 @@ describe('updateSwarmSprites — capital wreck art (S3)', () => {
     expect(asked.every((k) => k === 'battleship'), 'only the parent kind\'s art is asked for').toBe(true);
     const own = new Set(art.frames);
     const used = new Set<Texture>();
-    let objects = 0;
+    let objects = 0, guns = 0;
     for (let i = 0; i < n; i++) {
       const s = ctx.sprites.get(`swarm-${100 + i}`);
       expect(s, `piece ${i} drawn`).toBeInstanceOf(WreckPieceSprite);
@@ -174,7 +175,15 @@ describe('updateSwarmSprites — capital wreck art (S3)', () => {
         expect(sum).toBeLessThan(3 * 0xe0);
         expect(sum).toBeGreaterThan(3 * 0x88);
       }
-      const objs = countDisplayObjects(s!);
+      // The piece's guns (`fx.pieceGuns`) count apart: the live hull's mount
+      // cluster's guns, moved onto the piece, so not new in the scene.
+      const rig = s!.getChildByLabel('wreck-rig');
+      const gunObjs = rig === null ? 0 : countDisplayObjects(rig);
+      if (rig !== null) {
+        guns += rig.children.length;
+        expect(gunObjs).toBeLessThanOrEqual(1 + rig.children.length * WRECK_GUN_OBJECTS_PER_GUN_MAX);
+      }
+      const objs = countDisplayObjects(s!) - gunObjs;
       expect(objs).toBeLessThanOrEqual(WRECK_DISPLAY_OBJECTS_PER_PIECE_MAX);
       objects += objs;
       expect(s!.filters ?? null, 'no filter (would break batching)').toBeNull();
@@ -182,6 +191,9 @@ describe('updateSwarmSprites — capital wreck art (S3)', () => {
     // One sun frame's tiles only: every piece batches over ≤ 3 textures (the
     // batcher takes 16), and no texture was made for the wreck.
     expect(used.size).toBeLessThanOrEqual(TILES);
+    // Each of the hull's guns is drawn once at most, over all its pieces.
+    expect(guns).toBeGreaterThan(0);
+    expect(guns).toBeLessThanOrEqual(shipTurrets('battleship').length);
     // A wreck added to the busiest calibrated scene stays inside the budget.
     const b = CLIENT_COUNT_BUDGETS['fleet-fight/baked']!;
     const measuredMax = 5592; // `measured` above: desktop objects 4920–5592

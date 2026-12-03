@@ -30,6 +30,8 @@ import { getHoldStore, getPlayerShipStore } from '../../db/PersistenceWorker.js'
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { SectorRoomOptions } from '../sectorRoomOptions.js';
 import { shipLockRange } from '../../../core/combat/mountReach.js';
+import { detectionRange } from '../../../shared-types/sensors/sensorRanges.js';
+import { shipSenses } from '../SensorSubsystem.js';
 
 /** Gap between neighbouring capitals in a line (hull edge to hull edge). */
 const CAPITAL_GAP = 1500;
@@ -105,9 +107,11 @@ function flank(tag: string, g: Group, x: number, y: number): Step[] {
 }
 
 /** Room options for one battle: a sealed, empty, unsaved sector. `extra`:
- *  hand-placed hostile groups (`flank`) beside the enemy line. */
-function battleOpts(key: BattleSectorKey, d: number, own: readonly Group[], enemy: readonly Group[], extra: readonly Step[] = []): SectorRoomOptions {
-  const mine = ownSide(d, own, getShipKind(BATTLE_PILOT_KIND[key]).radius);
+ *  hand-placed hostile groups (`flank`) beside the enemy line. `pilotLead`
+ *  > 0: the pilot starts that far AHEAD of its line (toward the enemy, on
+ *  y = 0) instead of in a slot in it. */
+function battleOpts(key: BattleSectorKey, d: number, own: readonly Group[], enemy: readonly Group[], extra: readonly Step[] = [], pilotLead = 0): SectorRoomOptions {
+  const mine = ownSide(d, own, pilotLead > 0 ? 0 : getShipKind(BATTLE_PILOT_KIND[key]).radius);
   return {
     sectorKey: key,
     sealed: true,
@@ -115,7 +119,7 @@ function battleOpts(key: BattleSectorKey, d: number, own: readonly Group[], enem
     asteroidConfig: [],
     droneCount: 0,
     sceneScript: [...mine.steps, ...enemySide(d, enemy), ...extra],
-    defaultSpawnX: -d / 2,
+    defaultSpawnX: -d / 2 + pilotLead,
     defaultSpawnY: mine.spawnY,
   };
 }
@@ -134,6 +138,7 @@ export const BATTLE_PILOT_KIND: Readonly<Record<BattleSectorKey, ShipKindId>> = 
   'battle-railguns-close': 'battleship-rail',
   'battle-missile-storm': 'battleship',
   'battle-missile-storm-swarm': 'missile-frigate',
+  'battle-scout-race': 'scout',
 };
 
 /** Test rooms that start INSIDE weapons range (no fly-in): the fight is on
@@ -159,6 +164,36 @@ const STORM_SWARM_D = Math.round(BS_R + BS_GUN_REACH + 300 + 4000);
 /** Start B's destroyer escort: north of the hostile battleship, hull edge to
  *  hull edge CAPITAL_GAP apart. */
 const STORM_ESCORT_DY = Math.round(BS_R + CAPITAL_GAP + getShipKind('destroyer').radius);
+
+/** How far a ship of kind `a` spots a hull of kind `b`, to its hull edge
+ *  (docs/architecture/sensors.md "Spotting"): its eye, or its radar scaled
+ *  by b's signature (`detectionRange`), whichever is further. Senses are the
+ *  sensor picture's own (`shipSenses`). */
+export function spotReach(a: ShipKindId, b: ShipKindId): number {
+  const s = shipSenses(a);
+  const r = detectionRange(s.radar, shipSenses(b).sig);
+  return r > s.eye ? r : s.eye;
+}
+
+/** Scout race (sensors S3c): the strike group each side brings, a mirror. */
+const SCOUT_STRIKE: readonly Group[] = [
+  wing('fighter', 4, 400), wing('heavy', 2, 300), wing('gunship', 2, 300), wing('missile-frigate', 2, 300),
+];
+/** Furthest a group's ship can be from a group's centre (disc spread). */
+const reachOut = (g: Group): number => g.spread ?? 0;
+/** Furthest any scout spots any strike-group hull, centre to group centre. */
+const SCOUT_SEE = Math.max(...SCOUT_STRIKE.map((h) => spotReach('scout', h.kind) + reachOut(h) + getShipKind(h.kind).radius));
+/** A scout starts this far beyond the enemy scout's spotting, and beyond the
+ *  enemy strike group's (a few seconds of scout flight). */
+const SCOUT_STANDOFF = 1000;
+/** Each scout leads its own group by one full scout spotting reach. */
+const SCOUT_LEAD = Math.round(SCOUT_SEE);
+/** Strike group to strike group (line to line): two leads plus the gap
+ *  between the scouts, which starts SCOUT_STANDOFF outside a scout spotting
+ *  the other. So each scout starts SCOUT_STANDOFF + scout-sees-scout outside
+ *  the enemy group, and the groups start ~3× the furthest any strike ship
+ *  spots any other (unit test: no group sees the other; the scouts win). */
+const SCOUT_RACE_D = Math.round(2 * SCOUT_LEAD + spotReach('scout', 'scout') + getShipKind('scout').radius + SCOUT_STANDOFF);
 
 /** Every battle room, by sector key (= room name). Distances: the battleship's
  *  guns reach ~38.7 km, a destroyer's ~16.6 km, a sub-cap's ~1.4-1.8 km. */
@@ -208,6 +243,12 @@ export const BATTLE_ROOMS: Readonly<Record<BattleSectorKey, SectorRoomOptions>> 
     [wing('missile-frigate', 4, 300), wing('missile-frigate', 3, 300)],
     [cap('battleship')],
     flank('escort', cap('destroyer'), STORM_SWARM_D / 2, STORM_ESCORT_DY)),
+  // Scout race (sensors S3c): you fly a scout one spotting reach ahead of a
+  // small strike group; the enemy mirrors it with an AI scout. Neither group
+  // can see the other at the start, so nobody can lock anything until a
+  // scout finds the enemy group. Join as a scout.
+  'battle-scout-race': battleOpts('battle-scout-race', SCOUT_RACE_D, SCOUT_STRIKE, SCOUT_STRIKE,
+    flank('scout', { kind: 'scout', count: 1 }, SCOUT_RACE_D / 2 - SCOUT_LEAD, 0), SCOUT_LEAD),
 };
 
 /** A sealed sector that keeps only its battle's own options (see header). */

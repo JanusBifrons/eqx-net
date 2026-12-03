@@ -37,9 +37,13 @@ export interface SceneRoomHost {
   aiController(): Pick<AiController, 'markHostile'>;
   broadcast(type: string, msg: unknown): void;
   spawnLivingWorldBot(spec: { botId: string; kind: ShipKindId; x: number; y: number }): boolean;
+  /** In-sector warp for a swarm ship (`SectorRoom.warpBot`). */
+  warpBot(botId: string, x: number, y: number): boolean;
   snapshotRestore: Pick<SectorSnapshotRestore, 'restoreLingeringHulls'>;
   lingeringSlots: ReadonlyMap<string, number>;
-  fleet: Pick<FleetCommandSubsystem, 'setStance' | 'setMode' | 'applyOrder'>;
+  fleet: Pick<FleetCommandSubsystem, 'setStance' | 'setMode' | 'applyOrder' | 'formSquad'>;
+  /** The pilot's active (flown) ship key, `resolveActiveShipKey`. */
+  activeShipKey(playerId: string): string | undefined;
   capitalWrecks(): Pick<CapitalWreckSubsystem, 'rockCut'> | null;
   /** Structure-restyle 2f sandbox: the rig clip / ship mover hooks (`RigScene.sceneHooks`). */
   rigSceneHooks(): Pick<SceneHooks, 'moveShip' | 'rigClip'>;
@@ -95,11 +99,26 @@ export function initSceneScript(host: SceneRoomHost, raw: unknown): SceneRoomPar
         shipInstanceId: shipId, playerId: owner, kind, x, y, vx: 0, vy: 0, angle: 0, angvel: 0, health, shieldDown: false,
       }]);
       if (!host.lingeringSlots.has(shipId)) return false;
+      opts.ids.push(shipId);
       host.fleet.setStance(owner, [shipId], opts.stance);
-      host.fleet.setMode(owner, [shipId], opts.mode);
+      if (opts.mode !== 'escort') host.fleet.setMode(owner, [shipId], opts.mode);
       if (opts.moveTo) host.fleet.applyOrder(owner, [shipId], { kind: 'move', x: opts.moveTo.x, y: opts.moveTo.y });
       return true;
     },
+    // Trailer B1: the step's hulls as one squad (2+) in the step shape,
+    // escorting the first pilot's flown ship through the owner-checked fleet
+    // API (a V on the flown ship: `followEscorted`). No flown ship: refused.
+    escortSquad: (ids, shape) => {
+      let owner: string | null = null;
+      for (const pid of host.playerToSlot().keys()) { owner = pid; break; }
+      const escortId = owner === null ? undefined : host.activeShipKey(owner);
+      if (owner === null || escortId === undefined) return false;
+      if (ids.length >= 2) host.fleet.formSquad(owner, ids, shape);
+      host.fleet.setMode(owner, ids, 'escort', { escortId });
+      return true;
+    },
+    // Trailer B2: the pilots' and flagship fleets' one warp machine.
+    warpShip: (id, x, y) => host.warpBot(id, x, y),
     // Rock-cut scene: still rocks, then each mined to a break (RockCutter.sceneCut).
     spawnRock: (id, x, y, radius) => host.swarmSpawner().spawnAsteroid({ id, x, y, vx: 0, vy: 0, radius, mass: 1 }),
     cutRock: (id) => host.capitalWrecks()?.rockCut.sceneCut(id) ?? false,

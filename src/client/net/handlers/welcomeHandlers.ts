@@ -13,6 +13,7 @@ import { getSector } from '@core/galaxy/galaxy';
 import type { WreckDescriptor } from '@shared-types/messages/snapshotMessages';
 import { shipScaleMismatch } from '@shared-types/shipScale/welcomeScale';
 import { navalRangeMismatch } from '@shared-types/combat/navalRange';
+import { solarScaleMismatch } from '@shared-types/sectorBounds';
 import { setFactionLooks } from '../../../shared-types/factions.js';
 import { useUIStore } from '../../state/store';
 import { logEvent } from '../../debug/ClientLogger';
@@ -80,6 +81,10 @@ export function registerWelcomeHandlers(room: Room, hctx: WelcomeHandlerCtx): vo
     // catalogue, the server fires from its own (invariant #15).
     const navalMismatch = navalRangeMismatch(msg);
     if (navalMismatch) logEvent('naval_range_mismatch', navalMismatch);
+    // Solar space scale: the page lays out pockets (warp targets, gates) from
+    // its own scale; a server at another puts them elsewhere (#15).
+    const solarMismatch = solarScaleMismatch(msg);
+    if (solarMismatch) logEvent('solar_scale_mismatch', solarMismatch);
     // Shells as events: read shell_salvo / shell_end only when the server
     // says it sends them (#15), and take the shells already in flight (#16).
     ctx.shellEvents = msg.shellEvents === true;

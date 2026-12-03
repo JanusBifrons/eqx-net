@@ -42,6 +42,10 @@ export interface WelcomeMessage {
    *  ⇒ `legacy` (a server from before real became the default). The client's
    *  must match (combat/navalRange.ts). */
   navalRange?: 'legacy' | 'real';
+  /** The server's solar space scale (`EQX_SOLAR_SCALE`); absent ⇒ no claim
+   *  (the server stamps it once this reader is on main). The page's must match
+   *  (sectorBounds.ts `solarScaleMismatch`). */
+  solarScale?: number;
   /** Shells as events (shell-events.md §7): set only when the server sends
    *  naval shells as `shell_salvo` / `shell_end` (always, since slice 4). */
   shellEvents?: true;
@@ -190,6 +194,7 @@ export const WelcomeSchema = z
     shipTuning: z.enum(['A', 'B']).optional(),
     shipKindScale: z.string().max(256).optional(),
     navalRange: z.enum(['legacy', 'real']).optional(),
+    solarScale: z.number().min(1).max(20).optional(),
     shellEvents: z.literal(true).optional(),
     shellsInFlight: z.array(ShellSalvoSchema).max(256).optional(),
     capitalWrecks: z.literal(true).optional(),
@@ -423,6 +428,11 @@ export interface SnapshotMessage {
      *  renderer fade the trail near end-of-life without round-tripping
      *  catalogue lookups. */
     lifePct: number;
+    /** Hit points left (point-defence redo). A drop between two snapshots is
+     *  a point-defence round that hit without killing: the client draws a hit
+     *  spark per point lost (`missileHitSparks.ts`). Optional for back-compat
+     *  (absent = no sparks). Parity: tests/unit/missileHitWireParity.test.ts. */
+    hp?: number;
     /** Present (true) only when this missile is locked on the RECIPIENT's
      *  piloted ship: per-recipient, so the inbound-missile warning needs no
      *  target id on the wire. Absent = aimed elsewhere or flying dumb. */
