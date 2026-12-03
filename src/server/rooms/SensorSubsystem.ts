@@ -24,6 +24,7 @@ import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
 import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
+import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
@@ -94,6 +95,8 @@ export { shipSenses, structureSenses, type KindSenses };
 
 export class SensorSubsystem implements LockedVisitor {
   readonly picture: SensorPicture;
+  /** Sensors S10: each owner's structures as one far-seen cluster. */
+  readonly clusters = new BaseClusters();
   private readonly wire: SensorWireCache;
   private readonly memory: SideStructureMemory;
   private readonly shipCache = new Map<string, KindSenses>();
@@ -104,7 +107,7 @@ export class SensorSubsystem implements LockedVisitor {
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
     this.picture = new SensorPicture(allies);
-    this.wire = new SensorWireCache(this.picture, h.swarmRegistry);
+    this.wire = new SensorWireCache(this.picture, h.swarmRegistry, this.clusters);
     this.memory = new SideStructureMemory(this.picture, {
       swarmOf: (id) => h.swarmRegistry.get(id),
       sabF32: () => h.sabF32(),
@@ -163,8 +166,10 @@ export class SensorSubsystem implements LockedVisitor {
       this.addShip(rec.id, side, rec.shipKind ?? '', f, rec.slot);
     }
     // Structures: registry membership = standing. A blueprint is a target
-    // but no eye (nothing built to see with). B2.1: the same loop lists them
-    // for the side memory.
+    // but no eye (nothing built to see with). S10: each also joins its
+    // owner's cluster, listed after as one more target (sum of signatures).
+    // B2.1: the same loop lists them for the side memory.
+    this.clusters.begin();
     const mem = this.memory;
     mem.begin();
     for (const rec of this.h.structureRegistry.all()) {
@@ -173,8 +178,10 @@ export class SensorSubsystem implements LockedVisitor {
       const live = rec.isConstructed;
       const side = parseOwner(rec.owner).faction;
       p.add(rec.id, side, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
+      this.clusters.add(rec.owner, rec.x, rec.y, rec.radius, s.sig);
       mem.note(rec, side);
     }
+    this.clusters.finish(this.listCluster);
     const now = this.h.now();
     p.run(now);
     // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
@@ -182,6 +189,12 @@ export class SensorSubsystem implements LockedVisitor {
     // Sensors B2.1: each side's memory of enemy structures, from the final picture.
     mem.update(now);
   }
+
+  /** Sensors S10: list one base cluster as a target (no eye, no radar). Bound once. */
+  private readonly listCluster = (c: BaseClusterRec): void => {
+    const b = c.box;
+    this.picture.add(c.id, parseOwner(c.owner).faction, b.centreX, b.centreY, b.radius, b.signature, 0, 0);
+  };
 
   /** `LockedVisitor`: one completed lock, a sensor for `lockerId`'s side. */
   locked(lockerId: string, key: string): void {

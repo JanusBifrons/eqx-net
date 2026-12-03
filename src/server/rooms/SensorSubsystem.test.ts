@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
 import { SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 import { SWARM_KIND_ASTEROID, SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
-import { SensorSubsystem, sensorsOnFor, type SensorHost, type SensorShipView } from './SensorSubsystem.js';
+import { SensorSubsystem, sensorsOnFor, shipSenses, structureSenses, type SensorHost, type SensorShipView } from './SensorSubsystem.js';
+import { detectionRange } from '../../shared-types/sensors/sensorRanges.js';
+import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
+import { BASE_BLIP_STRIDE, BASE_CLUSTER_ID_PREFIX, baseSizeClass, type BaseBlipWire } from '../../shared-types/sensors/baseCluster.js';
 
 interface Fake {
   host: SensorHost;
@@ -298,5 +301,74 @@ describe('sensors S3b: AI pilots and turrets lock only what their side sees', ()
     o.t = 20_000; s.beat();
     expect(s.picture.stateOf('robots', 'hull-a', 20_000).state).toBe(SENSOR_SEEN);
     expect(s.trackableOn('d1', 'alice')).toBe(true);
+  });
+});
+
+describe('sensors S10: a far base is one blip with a size class', () => {
+  // Three solar arrays of one NPC base (sig = kind radius 667 each), placed
+  // where a scout's radar reaches the whole cluster (sum of signatures) but
+  // no single building.
+  const OWNER = 'npc:robots:b7';
+  const R = shipSenses('scout').radar;
+  const one = structureSenses('solar').sig;
+  const setup = (dist: number): { o: Fake; s: SensorSubsystem } => {
+    const o = fake();
+    const s = new SensorSubsystem(o.host, true);
+    o.pilots.set('alice', 0); o.activeShips.set('alice', pilot('alice')); put(o, 0, 0, 0);
+    for (let i = 0; i < 3; i++) o.structures.push({ id: `b${i}`, kind: 'solar', owner: OWNER, x: dist + i * 2000, y: 0, radius: 667, isConstructed: true });
+    return { o, s };
+  };
+  const beats = (o: Fake, s: SensorSubsystem, n: number): void => { for (let i = 0; i < n; i++) { o.t += 1000; s.beat(); } };
+  const blipsOf = (w: SensorWire | undefined): BaseBlipWire | undefined => {
+    const last = w?.[w.length - 1];
+    return Array.isArray(last) ? last : undefined;
+  };
+
+  it('the cluster is spotted past every single building\'s detection range', () => {
+    const dist = (detectionRange(R, one) + detectionRange(R, 3 * one)) / 2;
+    const { o, s } = setup(dist);
+    beats(o, s, 4);
+    expect(s.picture.stateOf('alice', `${BASE_CLUSTER_ID_PREFIX}${OWNER}`, o.t).state).toBe(SENSOR_SEEN);
+    for (let i = 0; i < 3; i++) expect(s.picture.stateOf('alice', `b${i}`, o.t).state).toBe(SENSOR_GONE);
+    // One cluster target on the picture next to its three buildings and the scout.
+    expect(s.picture.stats.entities).toBe(5);
+  });
+
+  it('the side list carries ONE trailing blip [owner, code, x, y, size]; its buildings are not listed', () => {
+    const dist = (detectionRange(R, one) + detectionRange(R, 3 * one)) / 2;
+    const { o, s } = setup(dist);
+    beats(o, s, 4);
+    const w = s.wireFor({}, 'alice')!;
+    expect(w.length).toBe(1); // no pairs: no building is spotted
+    const b = blipsOf(w)!;
+    expect(b.length).toBe(BASE_BLIP_STRIDE);
+    expect(b[0]).toBe(OWNER);
+    expect(b[1]).toBe(0);
+    expect(b[2]).toBe(Math.round(dist + 2000)); // centre of the box round the three hulls
+    expect(b[3]).toBe(0);
+    expect(b[4]).toBe(baseSizeClass(3 * one));
+    // The base's own side gets no blip of itself.
+    expect(blipsOf(s.wireFor({}, 'robots'))).toBeUndefined();
+    // A late joiner has it on its first snapshot after a beat (#16).
+    expect(blipsOf(s.wireFor({}, 'alice'))).toEqual(b);
+  });
+
+  it('beyond the cluster\'s detection range nothing is listed; close up the buildings are pairs', () => {
+    const far = setup(detectionRange(R, 3 * one) * 2);
+    beats(far.o, far.s, 4);
+    expect(far.s.wireFor({}, 'alice')).toEqual([]);
+    const near = setup(500);
+    beats(near.o, near.s, 1);
+    const w = near.s.wireFor({}, 'alice')!;
+    expect(w.length).toBe(3 * 2 + 1); // three building pairs (ids not swarm: hull keys here) + the blip
+  });
+
+  it('the cluster leaves the picture when its last building goes', () => {
+    const { o, s } = setup(500);
+    beats(o, s, 1);
+    o.structures.length = 0;
+    beats(o, s, 1);
+    expect(s.picture.stats.entities).toBe(1);
+    expect(s.wireFor({}, 'alice')).toEqual([]);
   });
 });
