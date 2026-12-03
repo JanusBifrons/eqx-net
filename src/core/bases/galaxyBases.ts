@@ -24,7 +24,7 @@ import { sectorController } from '../galaxy/control.js';
 import { GALAXY_SECTORS, getSector, isEntrySector } from '../galaxy/galaxy.js';
 import { regionHeart } from '../galaxy/control.js';
 import { minorFactionsOf, type FactionId, type MinorSpecialty } from '../../shared-types/factions.js';
-import { nearbyCompanies } from './companyHomes.js';
+import { nearbyCompanies, raiderHideouts } from './companyHomes.js';
 import type { BaseRole } from './baseProfile.js';
 
 /** How many of the nearest companies may own a neutral sector's bases. */
@@ -155,6 +155,10 @@ export function transitRouteHops(from: string, to: string): number {
   return h;
 }
 
+/** Kinds of military site: a power's heart garrison, a militia's edge
+ *  outpost, or a raider band's hideout (factions plan F1). */
+export type MilitarySite = 'heart' | 'edge' | 'hideout';
+
 /** v4 M — the base id of a sector's military base. */
 export const MILITARY_BASE_ID = 'mil';
 
@@ -162,11 +166,12 @@ export const MILITARY_BASE_ID = 'mil';
  * Where military bases go (v4 M): one at each region's heart (the region
  * power's garrison) and one militia outpost at the region's first neutral
  * entry sector by key (the galaxy edge, where raiders warp in), unless that
- * sector holds the region's transit hub. Deterministic.
+ * sector holds the region's transit hub. Each raider band's hideout is one
+ * too (factions plan F1; `raiderHideouts`). Deterministic.
  */
-export function militarySites(): ReadonlyMap<string, 'heart' | 'edge'> {
+export function militarySites(): ReadonlyMap<string, MilitarySite> {
   if (MILITARY !== null) return MILITARY;
-  const out = new Map<string, 'heart' | 'edge'>();
+  const out = new Map<string, MilitarySite>();
   const regions = [...new Set(GALAXY_SECTORS.map((s) => s.region))].sort();
   const hubs = transitHubs();
   for (const region of regions) {
@@ -176,10 +181,12 @@ export function militarySites(): ReadonlyMap<string, 'heart' | 'edge'> {
       .sort()[0];
     if (edge !== undefined) out.set(edge, 'edge');
   }
+  // Hideouts never land on a heart (held), an entry sector or the hub.
+  for (const home of raiderHideouts().values()) if (!out.has(home)) out.set(home, 'hideout');
   MILITARY = out;
   return out;
 }
-let MILITARY: Map<string, 'heart' | 'edge'> | null = null;
+let MILITARY: Map<string, MilitarySite> | null = null;
 
 /** A region heart's garrison owner: the power holding it (else the region's
  *  own faction). A power's heart base is always the power's, never the
@@ -190,7 +197,8 @@ export function heartOwner(sectorKey: string): FactionId {
 }
 
 /** Add the sector's military base, if it has one (in place). A heart's is
- *  the region power's; an edge outpost is a militia's (else the power's). */
+ *  the region power's; an edge outpost is a militia's (else the power's); a
+ *  hideout is the raider band's living there. */
 function addMilitaryBase(sectorKey: string, out: GalaxyBasePlan[]): void {
   const site = militarySites().get(sectorKey);
   if (site === undefined) return;
@@ -216,7 +224,7 @@ function addMilitaryBase(sectorKey: string, out: GalaxyBasePlan[]): void {
   if (used + TIER_MAX_STRUCTURES[tier] > NPC_STRUCTURES_PER_SECTOR_MAX) return;
   const region = getSector(sectorKey)!.region;
   const militia = nearbyCompanies(sectorKey, 1, 'militia')[0]?.id ?? minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
-  const owner: FactionId = site === 'heart' ? heartOwner(sectorKey) : (militia ?? region);
+  const owner: FactionId = site === 'heart' ? heartOwner(sectorKey) : site === 'hideout' ? hideoutOwner(sectorKey) : (militia ?? region);
   const seed = hashString(`${sectorKey}#${MILITARY_BASE_ID}`);
   const w1 = TIER_WEALTH[tier][1];
   const profile: BaseProfile = {
@@ -229,6 +237,13 @@ function addMilitaryBase(sectorKey: string, out: GalaxyBasePlan[]): void {
     fenced: true,
   };
   out.push({ baseId: MILITARY_BASE_ID, seed, profile: site === 'heart' ? withSuperGuns(profile) : profile });
+}
+
+/** The raider band whose hideout is `sectorKey` (lowest id if two share). */
+function hideoutOwner(sectorKey: string): FactionId {
+  let owner: FactionId | null = null;
+  for (const [id, home] of raiderHideouts()) if (home === sectorKey && (owner === null || id < owner)) owner = id;
+  return owner ?? getSector(sectorKey)!.region;
 }
 
 /**

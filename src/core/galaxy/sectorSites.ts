@@ -45,6 +45,17 @@ export function solarPocketSpacing(scale: number): SolarPocketSpacing {
 }
 
 const LIVE_SPACING = solarPocketSpacing(SOLAR_SPACE_SCALE);
+/** Belt pockets of a sector with a cut field (bigger sectors Z6): the field
+ *  keeps its size (`SLICED.radius`, ~150 km round home) at every solar
+ *  scale, so its belts keep the spacing it was authored with (60–140 km out)
+ *  and stay among its rocks. Every other pocket spreads. */
+const FIELD_BELT_SPACING = solarPocketSpacing(1);
+
+/** True when the sector gets a cut asteroid field with solar-system sectors
+ *  on (`sectorCutField`): the galaxy map marks it `asteroid`. */
+export function hasCutField(sector: Pick<GalaxySector, 'features'>): boolean {
+  return sector.features.includes('asteroid');
+}
 /** Half extent of a solar-system sector (world units). */
 export const SOLAR_HALF_EXTENT = SOLAR_SECTOR_HALF_EXTENT;
 /** Pockets sit at least this far apart, centre to centre. */
@@ -127,24 +138,27 @@ export function sectorSites(sectorKey: string, scale: number = SOLAR_SPACE_SCALE
   const wanted: SiteKind[] = ['belt', ...(rich ? ['belt' as const] : []), 'base', 'combat'];
   const rand = rng(hash(`sites:${sectorKey}`));
   const counts: Partial<Record<SiteKind, number>> = {};
+  const fieldBelts = hasCutField(sector);
   for (const kind of wanted) {
     const r = RADII[kind];
+    // A cut field's belts stay inside it (FIELD_BELT_SPACING); the rest spread.
+    const ks = kind === 'belt' && fieldBelts ? FIELD_BELT_SPACING : sp;
     let placed: SectorSite | null = null;
     // Seeded tries: away from gate bearings, not on top of another pocket,
     // and within reach of one (no isolated outpost).
     for (let tryN = 0; tryN < 400 && !placed; tryN++) {
       const bearing = rand() * Math.PI * 2;
       if (gateBearings.some((g) => angDist(g, bearing) < 0.35)) continue;
-      const dist = sp.bandInner + rand() * sp.bandSpan;
+      const dist = ks.bandInner + rand() * ks.bandSpan;
       const x = Math.round(Math.cos(bearing) * dist), y = Math.round(Math.sin(bearing) * dist);
-      if (Math.abs(x) > sp.halfExtent - r || Math.abs(y) > sp.halfExtent - r) continue;
+      if (Math.abs(x) > ks.halfExtent - r || Math.abs(y) > ks.halfExtent - r) continue;
       let nearest = Infinity, clash = false;
       for (const s of sites) {
         const d = Math.hypot(s.x - x, s.y - y);
-        if (d < sp.minGap) { clash = true; break; }
+        if (d < ks.minGap) { clash = true; break; }
         nearest = Math.min(nearest, d);
       }
-      if (clash || nearest > sp.maxGap) continue;
+      if (clash || nearest > ks.maxGap) continue;
       const i = counts[kind] ?? 0;
       counts[kind] = i + 1;
       placed = { id: `${kind}:${i}`, kind, x, y, r };
@@ -321,7 +335,7 @@ export interface SectorCutField {
 export function sectorCutField(sectorKey: string, enabled: boolean): SectorCutField | null {
   if (!enabled) return null;
   const sector = getSector(sectorKey);
-  if (!sector || !sector.features.includes('asteroid')) return null;
+  if (!sector || !hasCutField(sector)) return null;
   const reach = SLICED.radius + cutFieldPad();
   const clearings: FieldClearing[] = [];
   for (const site of sectorSites(sectorKey)) {
