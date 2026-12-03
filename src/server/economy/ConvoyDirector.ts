@@ -69,6 +69,7 @@ import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { gameNow, gameSetInterval, gameClearTimer, type GameTimer } from '../time/gameTime.js';
 import { holdWeight } from '../../core/cargo/hold.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
+import { priceNpcSale, settleNpcSale, type NpcSale } from './npcConvoySale.js';
 
 /** Ops kill switch: `EQX_DISABLE_CONVOYS=1` (also off when NPC bases are). */
 export function isConvoysDisabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -126,6 +127,8 @@ interface Convoy {
   fromPlayer?: string;
   toPlayer?: string;
   unit?: number;
+  /** F5 C2 — between two NPC factions: the buyer pays the seller on delivery. */
+  sale?: NpcSale;
   fromSector: string;
   toSector: string;
   from: ConvoyEnd;
@@ -305,8 +308,8 @@ export class ConvoyDirector {
     p: ConvoyPlan,
     from: { sectorKey: string; base: NpcBaseTrade },
     to: { sectorKey: string; base: NpcBaseTrade },
-  ): { plan: ConvoyPlan; fromPlayer?: string; toPlayer?: string; unit?: number } | null {
-    if (!from.base.player && !to.base.player) return { plan: p };
+  ): { plan: ConvoyPlan; fromPlayer?: string; toPlayer?: string; unit?: number; sale?: NpcSale } | null {
+    if (!from.base.player && !to.base.player) return priceNpcSale(p, { sectorKey: from.sectorKey, owner: from.base.owner }, { sectorKey: to.sectorKey, owner: to.base.owner }, this.pay);
     const sink = this.pay?.sink() ?? null;
     if (sink === null || this.pay === null) return null;
     if (to.base.player) {
@@ -352,7 +355,7 @@ export class ConvoyDirector {
 
   private launch(
     plan: ConvoyPlan, fromSector: string, from: NpcBaseTrade, toSector: string, to: NpcBaseTrade, now: number,
-    priced: { fromPlayer?: string; toPlayer?: string; unit?: number } = {},
+    priced: { fromPlayer?: string; toPlayer?: string; unit?: number; sale?: NpcSale } = {},
   ): void {
     const id = `${now.toString(36)}${(this.seq++).toString(36)}`;
     const haulerId = `${CONVOY_HAULER_ID_PREFIX}${id}`;
@@ -371,6 +374,7 @@ export class ConvoyDirector {
       ...(priced.fromPlayer !== undefined ? { fromPlayer: priced.fromPlayer } : {}),
       ...(priced.toPlayer !== undefined ? { toPlayer: priced.toPlayer } : {}),
       ...(priced.unit !== undefined ? { unit: priced.unit } : {}),
+      ...(priced.sale !== undefined ? { sale: priced.sale } : {}),
       phase: 'pickup', inSector: fromSector, phaseAtMs: now, phaseBudgetMs: 0, transitUntilMs: 0,
       target: { x: 0, y: 0 },
     };
@@ -521,22 +525,26 @@ export class ConvoyDirector {
           }
           if (op) extraOps = [op];
         }
+        const sale = c.sale ? settleNpcSale(c.sale, carried, c.plan.good, { id: c.carrier, cut: c.cut }, this.pay?.sink() ?? null) : null;
+        if (sale === 'unpaid') { serverLogEvent('convoy_unpaid', { haulerId: c.haulerId, to: c.plan.to }); this.depart(c, now, pose); return; }
+        if (sale) extraOps = sale.ops;
         const res = room.tradeTransfer(c.to.owner, c.to.uid, { release: [c.haulerId], extraOps });
         if (res !== null && c.toPlayer !== undefined && carried > 0) this.settlePlayer(c.toPlayer, c.plan.good, carried, 'import', cost);
         // v4 C — a contracted carrier is paid its cut of the cargo's value.
-        if (res !== null && c.cut > 0 && carried > 0) {
+        if (res !== null && c.cut > 0 && carried > 0 && !sale) {
           const fee = Math.round(carried * BASE_PRICES[c.plan.good] * c.cut);
           if (fee > 0) this.pay?.sink()?.creditFaction?.(c.carrier, fee);
         }
         if (res === null) {
           // The importer is gone: the cargo drops where the hauler is.
+          if (sale) sale.undo();
           const h = this.holds.get(c.haulerId)?.hold;
           if (h) room.tradeDropAt(h, pose.x, pose.y);
           this.holds.delete(c.haulerId);
         } else if (res.overflow.goods && Object.keys(res.overflow.goods).length > 0) {
           room.tradeDropAt(res.overflow, c.target.x, c.target.y);
         }
-        serverLogEvent('convoy_delivered', { haulerId: c.haulerId, to: c.plan.to, good: c.plan.good, timedOut: !arrived });
+        serverLogEvent('convoy_delivered', { haulerId: c.haulerId, to: c.plan.to, good: c.plan.good, timedOut: !arrived, ...(sale && res !== null ? { paid: sale.cost } : {}) });
         this.depart(c, now, pose);
         return;
       }

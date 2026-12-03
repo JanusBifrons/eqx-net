@@ -179,6 +179,39 @@ describe('ConvoyDirector (T2)', () => {
     }
   });
 
+  it('F5 C2: a convoy between two NPC factions is a sale: the buyer pays the seller on delivery; a broke buyer gets none', () => {
+    const BUYER = MINOR_FACTIONS.find((f) => f.region === 'core' && f.id !== MINING && f.specialty !== 'raider' && f.specialty !== 'freight')!.id;
+    for (const funds of [1_000_000, 0]) {
+      clearConvoyHaulers();
+      const clock = { t: 0 };
+      const holds = new HoldStore({ persistence: () => SINK });
+      const exporter: FakeBase = { owner: `npc:${MINING}:ex`, uid: 'u-ex', stock: { alloy: 1000 }, uses: {}, box: BOX_A };
+      const importer: FakeBase = { owner: `npc:${BUYER}:im`, uid: 'u-im', stock: {}, uses: { alloy: 20 }, box: BOX_B };
+      const rooms = new Map<string, ConvoyRoom>([['sol-prime', new FakeRoom([exporter, importer], holds)]]);
+      const t = new Map<string, number>([[BUYER, funds]]);
+      const sink = {
+        factionOp: (f: string, d: number) => { const h = t.get(f) ?? 0; if (d < 0 && h < -d) return null; t.set(f, h + d); return { type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: '{}', ts: 0 }; },
+        creditFaction: (f: string, n: number) => { t.set(f, (t.get(f) ?? 0) + n); },
+        spendFaction: () => true,
+      };
+      const pay = {
+        wallet: { balance: () => 0, credit: () => undefined, creditDeferred: () => null, debitDeferred: () => null },
+        sink: () => sink, treasuryOf: (f: string) => t.get(f) ?? 0,
+      } as unknown as ConstructorParameters<typeof ConvoyDirector>[4];
+      const dir = new ConvoyDirector(rooms, holds, { ...DEFAULT_CONVOY_OPTIONS, planIntervalMs: 1000 }, () => clock.t, pay);
+      dir.tick();
+      if (funds === 0) { expect(dir.active(), 'a buyer that cannot pay gets no convoy').toHaveLength(0); continue; }
+      const { carrier } = convoyHaulerFactions(dir.active()[0]!.haulerId)!;
+      for (let i = 0; i < 8 && dir.active().length > 0; i++) { clock.t += 1000; dir.tick(); }
+      const moved = importer.stock.alloy ?? 0;
+      expect(moved).toBeGreaterThan(0);
+      const fee = carrier === MINING ? 0 : (t.get(carrier) ?? 0);
+      const cost = funds - t.get(BUYER)!;
+      expect(cost, 'paid for what arrived').toBeGreaterThan(0);
+      expect((t.get(MINING) ?? 0) + fee, 'every credit the buyer paid reached the seller or its carrier').toBe(cost);
+    }
+  });
+
   it('T3: the planning pass publishes regional price factors from base stock', () => {
     const clock = { t: 0 };
     const { dir } = setup(true, clock);
