@@ -141,6 +141,18 @@ Every NPC convoy now has a **carrier** as well as an owner (`core/economy/freigh
 
 Locks: `src/core/economy/freight.test.ts` (who carries, cut range), `ConvoyDirector.test.ts` (a contracted carrier is recorded and paid its cut; the Traders carry their own for free), `tests/integration/sectorRoom/factionStanding.test.ts` (raiding a contracted convoy costs standing with both).
 
+## Faction treasuries (factions plan F2)
+
+Every NPC faction that owns things (the powers, the Traders, companies and raider bands) keeps money in a treasury (`economy/factionTreasury.ts`, held by `EconomyStore`). Drones, robots and the Ancients are wild and keep none.
+
+- **In.** Teleporter tolls and convoy carrier cuts (`creditTreasury`, via `TradeDirector.creditFaction`).
+- **Out.** `spendTreasury` / `TradeDirector.spendFaction` pays all or nothing: a faction that is short pays nothing and gets `false`.
+- **Saving.** All treasuries are one `economy_state` row (`treasuries`). Credits and spends only mark it dirty; `TradeDirector.tick` saves it at most every `treasurySaveMs` (game time) and `stop()` saves it once more. Never one write per coin.
+- **Opening funds.** A galaxy with no saved row gets `startingFunds()` once at boot (`seedStartingFunds`): each power enough for its fleet and garrisons, every other owning faction a small float. A saved row, even an empty one, is never re-seeded.
+- **Readout.** `GET /dev/population?allegiance=treasuries` lists every faction's money.
+
+Locks: `factionTreasury.test.ts` (refused when short, batched saves, seeded once, opening funds cover a fleet), `TradeDirector.test.ts` (timed save and save on stop).
+
 ## Client rules in detail
 
 Moved verbatim from `src/client/CLAUDE.md`, which keeps the short form of each rule and points here.
