@@ -14,8 +14,10 @@ import { WelcomeSchema } from '@shared-types/messages';
 import { carryWreckDeltas } from '../net/SnapshotCoalescer';
 import type { SnapshotMessage } from '@shared-types/messages';
 import { fogOfStructure, fogOfSwarm, freezeSensorGhosts, newFogLook } from './sensorFogView';
+import { BASE_MAIN_BUILDING_KIND } from '@shared-types/sensors/baseBroadcast';
 
-const KIND = STRUCTURE_KINDS_LIST[0].id;
+// Not the base's main building: S9 makes a broadcasting one KNOWN (seen by every side).
+const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== BASE_MAIN_BUILDING_KIND)!.id;
 
 /** Me at the origin; enemy structure 10 far out (row + pose on the wire). */
 function world(): { m: RenderMirror; table: SensorContactTable } {
