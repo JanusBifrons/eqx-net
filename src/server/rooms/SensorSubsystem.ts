@@ -25,6 +25,8 @@ import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
 import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
+import { SideMemoryWireCache } from '../sensors/sideMemoryWireCache.js';
+import type { StructureMemoryWire } from '../../shared-types/sensors/structureMemoryWire.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
@@ -44,6 +46,7 @@ export function sensorsOnFor(sectorKey: string | null | undefined): boolean {
 export type SensorsWelcomeFields = { sensors?: true };
 const SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({ sensors: true as const });
 const NO_SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({});
+const NO_MEMORY_WELCOME: { snsMem?: StructureMemoryWire } = Object.freeze({});
 
 /** A pilot hull's liveness slice and identity (ShipState satisfies it). */
 export interface SensorShipView {
@@ -99,6 +102,8 @@ export class SensorSubsystem implements LockedVisitor {
   readonly clusters = new BaseClusters();
   private readonly wire: SensorWireCache;
   private readonly memory: SideStructureMemory;
+  /** Sensors B2.3: each side's remembered list on the wire (`snsMem`). */
+  readonly memoryWire: SideMemoryWireCache;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
@@ -113,6 +118,10 @@ export class SensorSubsystem implements LockedVisitor {
       sabF32: () => h.sabF32(),
       structureHealth: h.structureHealth === undefined ? undefined : (id) => h.structureHealth!(id),
     }, allies);
+    const mem = this.memory, pic = this.picture;
+    this.memoryWire = new SideMemoryWireCache({
+      beat: () => pic.beat, stampOf: (side) => mem.stampOf(side), forEachRemembered: (side, v) => mem.forEachRemembered(side, v),
+    });
   }
 
   /** Sensors B2.1: visit `side`'s remembered enemy structures (swarm
@@ -131,6 +140,19 @@ export class SensorSubsystem implements LockedVisitor {
    *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged). */
   wireFor(client: object, playerId: string): SensorWire | undefined {
     return this.enabled ? this.wire.wireFor(client, playerId) : undefined;
+  }
+
+  /** Sensors B2.3: the snapshot's `snsMem` for `client`: its side's FULL
+   *  remembered list, on the same snapshot as `sns`. Off ⇒ always undefined. */
+  memoryWireFor(client: object, playerId: string): StructureMemoryWire | undefined {
+    return this.enabled ? this.memoryWire.wireFor(client, playerId) : undefined;
+  }
+
+  /** Sensors B2.3: the joiner's side list for the welcome (#16). Off, or
+   *  before the first beat: no field. */
+  memoryWelcome(playerId: string): { snsMem?: StructureMemoryWire } {
+    const w = this.enabled ? this.memoryWire.welcomeFor(playerId) : undefined;
+    return w === undefined ? NO_MEMORY_WELCOME : { snsMem: w };
   }
 
   /** The welcome fields for this room's switch. */

@@ -6,6 +6,10 @@
  * `SensorSubsystem`, the client through what the wire would give it (the
  * side's `sns` list, the structure rows and swarm poses). Fails if the two
  * sides stop sharing the rule in `shared-types/sensors/structureMemory.ts`.
+ *
+ * Sensors B2.3: a third client gets ONLY the server's remembered list
+ * (`snsMem`: no structure rows, no poses, as when the side's rows are hidden)
+ * and must end with the same remembered set.
  */
 import { describe, expect, it } from 'vitest';
 import type { RenderMirror } from '../../src/core/contracts/IRenderer.js';
@@ -49,6 +53,8 @@ describe('structure memory parity (sensors B2.1)', () => {
     w.addStructure('b3', 3, -FAR, 0, 0); // never seen
     const table = new SensorContactTable(() => w.t / 1000);
     const client = {};
+    const wireOnly = new SensorContactTable(() => w.t / 1000);
+    const wireOnlyMirror = { localPlayerId: 'me', sensors: true, sensorContacts: wireOnly, ships: new Map(), swarm: new Map(), structures: new Map(), localGroups: [], localLockedBy: [] } as unknown as RenderMirror;
     const near = (): void => w.moveMe(FAR - EYE / 2);
     const far = (): void => w.moveMe(0);
     const steps: (() => void)[] = [
@@ -72,11 +78,17 @@ describe('structure memory parity (sensors B2.1)', () => {
       step();
       w.beat();
       const wire = w.s.wireFor(client, 'me');
+      const memWire = w.s.memoryWireFor(client, 'me'); // B2.3: rides the same snapshot
+      expect(memWire).toBeDefined();
+      wireOnly.apply(wire ?? []);
+      wireOnly.adoptMemory(memWire);
+      freezeSensorGhosts(wireOnlyMirror);
       table.apply(wire ?? []);
       freezeSensorGhosts(clientMirror(w, table));
       const server: [number, StructureMemo][] = [];
       w.s.forEachRemembered('me', (memo, id) => { server.push([id, memo]); });
       expect(snapshot(server), `beat ${w.t / 1000}`).toEqual(snapshot(table.memory.structures));
+      expect(snapshot(wireOnly.memory.structures), `wire-only beat ${w.t / 1000}`).toEqual(snapshot(server));
       compared += server.length;
     }
     expect(compared).toBeGreaterThan(8); // the sequence really remembered things
