@@ -94,3 +94,23 @@ export function missileLifeRuns(def: MissileLifeSpec, hasTarget: boolean): boole
 export function missileReacquires(def: MissileLifeSpec): boolean {
   return def.lostTargetTicks === undefined;
 }
+
+/** The turn (rad) a missile must make off its launch heading before it is
+ *  off the line it left on: a quarter turn. Until then it is still flying
+ *  FORWARD down that line, so a hull ahead on it is in its path whichever way
+ *  it homes (`missileLaunchStretch`). */
+export const MISSILE_LAUNCH_TURN_RAD = Math.PI / 2;
+
+/**
+ * How far a missile flies, from launch, before it can have turned
+ * `MISSILE_LAUNCH_TURN_RAD` at its `turnRate` (on its boost ramp): the
+ * stretch of its launch heading an AI pilot must see clear of friends
+ * before it launches (`AiFireResolver`, the line-of-fire gate). Derived from
+ * the def: the cruise missile ~1.7 km, the torpedo ~1.9 km, the heat-seeker
+ * ~0.4 km. Pure.
+ */
+export function missileLaunchStretch(def: MissileSpeedSpec & { turnRate: number }): number {
+  if (!(def.turnRate > 0)) return 0;
+  const t = MISSILE_LAUNCH_TURN_RAD / def.turnRate;
+  return missileMeanSpeedOver(def, missileSpeedAt(def, 0), t) * t;
+}

@@ -186,15 +186,21 @@ export class NpcLineOfFire {
     return true;
   }
 
-  /** A drone's slot shot: the distance is to its target's live pose. */
-  droneLineBlocked(shooterId: string, targetId: string, fx: number, fy: number, dx: number, dy: number): boolean {
-    if (!this.enabled || targetId === '') return false;
+  /** A drone's slot shot: the distance is to its target's live pose (a
+   *  pilot's ship, a swarm body or a LINGERING hull, by its slot). `maxDist`
+   *  given ⇒ that fixed stretch instead (a missile rack's launch stretch,
+   *  `missileLaunchStretch`), with or without a target. */
+  droneLineBlocked(shooterId: string, targetId: string, fx: number, fy: number, dx: number, dy: number, maxDist?: number): boolean {
+    if (!this.enabled) return false;
+    if (maxDist !== undefined) return this.npcShipLineBlocked(shooterId, targetId, fx, fy, dx, dy, maxDist);
+    if (targetId === '') return false;
     let tx: number, ty: number;
     const pose = this.host.shipPoseCache.get(targetId);
     if (pose !== undefined) { tx = pose.x; ty = pose.y; } else {
-      const t = this.host.swarmRegistry.get(targetId);
-      if (t == null) return false; // unknown target: nothing to measure to
-      const b = slotBase(t.slot);
+      // A parked hull (a battle room's fleet) is in neither map above: its slot.
+      const slot = this.host.swarmRegistry.get(targetId)?.slot ?? this.host.lingeringSlots.get(targetId);
+      if (slot === undefined) return false; // unknown target: nothing to measure to
+      const b = slotBase(slot);
       const sab = this.host.sabF32();
       tx = sab[b + SLOT_X_OFF]!; ty = sab[b + SLOT_Y_OFF]!;
     }

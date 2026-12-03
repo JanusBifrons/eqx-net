@@ -150,3 +150,14 @@ export function releaseFullCharges(
     if (slotId !== null) fire(id, ship, slotId, pilot === undefined);
   }
 }
+
+/** The salvo path's charge time: the longest `chargeTicks` among the slot's
+ *  mounts (the slot fires as one trigger), 0 ⇒ no charge weapon. */
+export function slotChargeTicks(slotMounts: ReadonlyArray<WeaponMount>): number {
+  let t = 0;
+  for (let i = 0; i < slotMounts.length; i++) {
+    const c = getWeapon(slotMounts[i]!.weaponId).chargeTicks ?? 0;
+    if (c > t) t = c;
+  }
+  return t;
+}
