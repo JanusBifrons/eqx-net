@@ -7,9 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { CapitalWreckSubsystem, type WreckPieceSpawn } from './CapitalWreckSubsystem.js';
 import type { CapitalWreckDeps } from './capitalWreckTypes.js';
 import { ROCK_WRECK_PARENT_KIND, rockWreckSource, shipWreckSource, type WreckSource } from '../../core/destruction/wreckSource.js';
-import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
+import { isWreckDescriptor, wreckAimToU16 } from '../../shared-types/messages/wreckDescriptor.js';
+import { deathAim } from './wreckBreakUp.js';
 
-function make(sourceOf: (id: string) => ShipKindId | WreckSource | null) {
+function make(sourceOf: (id: string) => ShipKindId | WreckSource | null, mountAnglesOf?: CapitalWreckDeps['mountAnglesOf']) {
   const spawned: WreckPieceSpawn[] = [];
   const live = new Set<string>();
   const deps: CapitalWreckDeps = {
@@ -22,6 +24,7 @@ function make(sourceOf: (id: string) => ShipKindId | WreckSource | null) {
     pieceAngle: () => 0,
     kickPiece: () => {},
     impulsePiece: () => {},
+    ...(mountAnglesOf !== undefined ? { mountAnglesOf } : {}),
   };
   const sys = new CapitalWreckSubsystem(deps);
   sys.forcedSeed = 11;
@@ -57,5 +60,31 @@ describe('breakUpWreck: any wreck source', () => {
     expect(nb).toBe(na);
     expect(b.spawned).toEqual(a.spawned);
     expect(b.sys.descriptors()).toEqual(a.sys.descriptors());
+  });
+});
+
+describe('the guns keep their last aim (owner pick: barrels freeze where they pointed)', () => {
+  function aimOf(kind: ShipKindId, angles: ArrayLike<number> | undefined) {
+    // The ticker's angles are read BEFORE the dying body is despawned (that clears them).
+    const { sys } = make(() => kind, (id) => (id === 'cap' ? angles : undefined));
+    sys.noteHit('cap', 'attacker', 2000, 120, 40);
+    sys.onDeath('cap', kind, pose, 10_000);
+    return sys.descriptors()[0];
+  }
+
+  it('a capital wreck carries each mount\'s death aim as u16, in catalogue mount order', () => {
+    const n = getShipKind('heavy-cruiser').mounts!.length;
+    const angles = new Float32Array(n);
+    for (let i = 0; i < n; i++) angles[i] = ((i % 5) - 2) * 0.4;
+    const d = aimOf('heavy-cruiser', angles);
+    expect(d?.aim).toEqual(Array.from(angles, wreckAimToU16));
+    expect(isWreckDescriptor(d)).toBe(true);
+  });
+
+  it('guns all at rest, no angles known, or a kind whose pieces carry no guns: no aim', () => {
+    const n = getShipKind('heavy-cruiser').mounts!.length;
+    expect(aimOf('heavy-cruiser', new Float32Array(n))?.aim).toBeUndefined();
+    expect(aimOf('heavy-cruiser', undefined)?.aim).toBeUndefined();
+    expect(deathAim({ d: { mountAnglesOf: () => [1, 1, 1] } } as never, 'x', 'fighter')).toBeUndefined();
   });
 });

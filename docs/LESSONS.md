@@ -14,6 +14,10 @@ What we hit, how we diagnosed it, how we resolved it, and what downstream phases
 
 ---
 
+## 2026-12-01 — sensors S6 — a dark tinted wash in NORMAL blend lightens space: the fog looked absent
+Commit: PR #1558
+The Command-view fog (`TacticalFogLayer`) drew on a phone, but nobody could see it, even with every eye gone. The washes rendered and the inverse stencil worked: removing the mask greyed the screen, and a non-inverse mask darkened it. The bug was the colour maths. The fog colour `0x0b1220` is BRIGHTER than the near-black sky. A normal blend (`src·a + dst·(1 − a)`) pulls every pixel toward the colour, so it lifted the sky outside the eyes and left the clear eye circles the darkest thing on screen: the fog read as absent, or inverted. Fix: `blendMode = 'multiply'` on the washes (`dst × (1 − a + a·src)`, which can only darken). Rule: any dim, shade or fog overlay drawn over space must use multiply (or pure black); a "dark" tint in normal blend brightens anything darker than itself. The unit test models the GPU blend per `blendMode` and fails if the wash lifts any backdrop (`sensorFog.test.ts`, "only ever darkens the sky").
+
 ## 2026-11-29 — empty-sectors S8 — a self-measuring sleep loop can lock itself into a spin; per-thread CPU finds it
 Commit: perf/idle-pump PR
 With every galaxy sector asleep the server still burned 100 % of one core. Per-thread CPU (PowerShell `(Get-Process).Threads`) showed ONE thread at 100 %; the main-thread cpuprofile read 67 % "(idle)" because a `setImmediate` spin shows as idle in a V8 profile while the OS thread is pegged, so do not trust "(idle)" to mean "not burning CPU". Two causes: (1) the sandbox room is created at boot but was not on the sleep driver, so one room kept the pump running; (2) one 43 ms sleep at boot (the event loop was busy) lifted `tickPump`'s measured sleep above the 16.7 ms period, so it never slept again and never re-measured (≈700 k passes/s). Fix: probe sleeps after 1 s without one (on time when the shortest measured sleep lands on time; forced every 10 s otherwise), and a faster fall of the estimate. On Windows every timer API (`setTimeout`, `timers/promises`, `Atomics.wait`) sleeps ≥ ~15.5 ms, so a 60 Hz loop must spin; only sleeping rooms escape it.
@@ -3545,3 +3549,13 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** a player's 8 AI-flown missile frigates lost every missile ~3 km out to their OWN point defence, with no enemy missiles in the air.
 - **Cause:** a player missile's launch rule was `id !== ownerId`; a fleet hull fires under its shipInstanceId, so its wingmates (and the owner's piloted hull, a playerId) read the missile as hostile, and point defence asks that rule (`CapitalTargetList.hostileTo`).
 - **Rule:** a player's side is every hull they own: compare owning players (`fleet.ownerOfAttached(id) ?? id`, as `lockOwner` does), never one id.
+
+## 2026-12-01 — Torpedoes did no damage to capitals
+- **Symptom:** in the torpedo-run room, torpedoes struck the battleship's hull and its hull bar never moved.
+- **Cause:** the struck target took splash falloff by its CENTRE distance; a big hull is hit hundreds of units from its centre, outside `splashRadius`, so it was skipped (0 damage).
+- **Rule:** a direct hit is measured where it lands. Distance falloff applies to bystanders only; the struck entity takes full damage (`MissileSimulation.detonate` / `applySplash`).
+
+## 2026-12-01 — A function on the render mirror froze desktop on the warp screen
+- **Symptom:** e2e on desktop never left the warp screen; the sensors S1b PR timed out in `waitForInPlay` and lock-to-fire specs.
+- **Cause:** `SensorContactTable` kept its clock as a constructor-parameter field; the whole `RenderMirror` is structured-cloned to the desktop worker renderer each frame, and a function field throws `DataCloneError`.
+- **Rule:** anything hung on the mirror holds plain data only; keep callbacks off the instance (module `WeakMap`), and give the class a `structuredClone` test.

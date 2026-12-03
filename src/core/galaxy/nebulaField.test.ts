@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GALAXY_SECTORS, getSector } from './galaxy.js';
 import { sectorSites } from './sectorSites.js';
-import { galaxyNebula, isNebulaSector, NEBULA_SECTOR_SPACING, nebulaDensity, sectorGalaxyOrigin, sectorNebulaPeak } from './nebulaField.js';
+import { galaxyNebula, galaxyNebulaFullScan, isNebulaSector, NEBULA_SECTOR_SPACING, nebulaDensity, sectorGalaxyOrigin, sectorNebulaPeak } from './nebulaField.js';
 
 const marked = GALAXY_SECTORS.filter((s) => s.features.includes('nebula')).map((s) => s.key);
 const clear = GALAXY_SECTORS.filter((s) => !s.features.includes('nebula')).map((s) => s.key);
@@ -83,5 +83,27 @@ describe('nebula field (galaxy-placed nebulae)', () => {
     gc();
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(64 * 1024);
     expect(s).toBeGreaterThan(0);
+  });
+
+  it('the look-up grid gives the same depth as scanning every nebula, anywhere on the map', () => {
+    const os = GALAXY_SECTORS.map((s) => sectorGalaxyOrigin(s.key)!);
+    const pad = 2 * NEBULA_SECTOR_SPACING;
+    const minX = Math.min(...os.map((o) => o.x)) - pad, maxX = Math.max(...os.map((o) => o.x)) + pad;
+    const minY = Math.min(...os.map((o) => o.y)) - pad, maxY = Math.max(...os.map((o) => o.y)) + pad;
+    const step = NEBULA_SECTOR_SPACING / 7.3; // off-grid so samples land on cell edges and between them
+    let deep = 0;
+    for (let x = minX; x <= maxX; x += step) {
+      for (let y = minY; y <= maxY; y += step) {
+        const want = galaxyNebulaFullScan(x, y);
+        if (want > 0) deep++;
+        expect(galaxyNebula(x, y)).toBeCloseTo(want, 12);
+      }
+    }
+    expect(deep).toBeGreaterThan(0);
+    for (const o of os) {
+      for (const [dx, dy] of [[0, 0], [NEBULA_SECTOR_SPACING / 2, 0], [0, -NEBULA_SECTOR_SPACING / 2]] as const) {
+        expect(galaxyNebula(o.x + dx, o.y + dy)).toBeCloseTo(galaxyNebulaFullScan(o.x + dx, o.y + dy), 12);
+      }
+    }
   });
 });

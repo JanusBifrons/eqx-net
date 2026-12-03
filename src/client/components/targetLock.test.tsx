@@ -1,18 +1,22 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useUIStore } from '../state/store';
 
 const cancelLock = vi.fn();
 const lockSelected = vi.fn();
+/** Swapped per test: the sensors cases put a fog table on it. */
+let mirror: object = { localPlayerId: 'me' };
 vi.mock('../net/clientSingleton', () => ({
   getGameClient: () => ({
-    mirror: { localPlayerId: 'me' },
+    mirror,
     cancelLock,
     lockSelected,
   }),
 }));
 
 import { fleetLockApplies, lockFocus, useTargetLock } from './targetLock';
+import { SensorContactTable } from '@shared-types/sensors/sensorWire';
+import { SWARM_KIND_ASTEROID, SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '@shared-types/swarmWireFormat';
 /** The hook drawn as a bare button (the strip draws it as an EqxIconButton: selectionStripItems.test.tsx). */
 /** The hook drawn as a bare button (the strip draws it as an EqxIconButton, ). */
 function TargetAction({ isOwn }: { isOwn: boolean }): JSX.Element | null {
@@ -147,5 +151,64 @@ describe('lockFocus (the strip Lock and the T key)', () => {
     const personal = vi.fn(() => true);
     expect(lockFocus({ ids: ['a'], focusId: 'p2', focusKind: 'ship' }, null, personal)).toBe(false);
     expect(personal).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Sensors (#19): a lock needs your side to see the target; a completed lock
+ * holds. The Lock hexes (fleet Attack / Lock, the personal Lock) must not
+ * offer a hidden ship or drone, nor a hidden (GONE) structure, or the button gives the target away and the server refuses it.
+ */
+describe('Lock hexes need sight (sensors on)', () => {
+  const plain = { localPlayerId: 'me' };
+  // p-seen SEEN, p-hidden GONE (absent); swarm 7 drone GONE, 8 structure
+  // GONE (long remembered), 9 structure SEEN, 10 structure FADING, 4 a rock (never sensed).
+  function fog(): void {
+    const table = new SensorContactTable(() => 0);
+    table.ships.set('p-seen', 0);
+    table.swarm.set(10, 5);
+    table.swarm.set(9, 0);
+    const ships = new Map([['p-seen', { x: 0, y: 0 }], ['p-hidden', { x: 0, y: 0 }]]);
+    const swarm = new Map([[7, { kind: SWARM_KIND_DRONE }], [8, { kind: SWARM_KIND_STRUCTURE }], [9, { kind: SWARM_KIND_STRUCTURE }], [10, { kind: SWARM_KIND_STRUCTURE }], [4, { kind: SWARM_KIND_ASTEROID }]]);
+    mirror = { localPlayerId: 'me', sensors: true, sensorContacts: table, ships, swarm };
+  }
+  beforeEach(() => { fog(); cancelLock.mockReset(); lockSelected.mockReset(); });
+  afterEach(() => { mirror = plain; });
+
+  it('fleet Lock / Attack: only on a seen focus; a hidden ship, hidden drone or hidden structure is not offered or ordered; a FADING one is, as on the server', () => {
+    expect(fleetLockApplies({ ids: ['a'], focusId: 'p-seen', focusKind: 'ship' })).toBe(true);
+    expect(fleetLockApplies({ ids: ['a'], focusId: 'swarm-9', focusKind: 'structure' })).toBe(true);
+    expect(fleetLockApplies({ ids: ['a'], focusId: 'p-hidden', focusKind: 'ship' })).toBe(false);
+    expect(fleetLockApplies({ ids: ['a'], focusId: 'swarm-7', focusKind: 'drone' })).toBe(false);
+    expect(fleetLockApplies({ ids: ['a'], focusId: 'swarm-8', focusKind: 'structure' })).toBe(false);
+    expect(fleetLockApplies({ ids: ['a'], focusId: 'swarm-10', focusKind: 'structure' })).toBe(true);
+    const attackFocus = vi.fn();
+    const personal = vi.fn(() => true);
+    expect(lockFocus({ ids: ['a'], focusId: 'swarm-8', focusKind: 'structure' }, { attackFocus }, personal)).toBe(false);
+    expect(attackFocus).not.toHaveBeenCalled();
+    expect(personal).not.toHaveBeenCalled();
+  });
+
+  it('personal Lock: hidden for a GONE structure; a completed lock on it still shows UNLOCK; a rock stays lockable', () => {
+    useUIStore.setState({
+      selection: { ids: [], focusId: 'swarm-8', focusKind: 'structure' },
+      activeGroupId: 'primary',
+      fcGroups: [{ id: 'primary', name: 'Primary', mode: 'manual', colour: 0, capacity: 1, locks: [] }],
+    });
+    const { unmount } = render(<TargetAction isOwn={false} />);
+    expect(screen.queryByTestId('fc-target')).toBeNull();
+    unmount();
+    useUIStore.setState({
+      fcGroups: [{ id: 'primary', name: 'Primary', mode: 'manual', colour: 0, capacity: 1, locks: [{ target: 's:8', stage: 2 }] }],
+    });
+    const held = render(<TargetAction isOwn={false} />);
+    expect(screen.getByTestId('fc-target').getAttribute('data-state')).toBe('unlock');
+    held.unmount();
+    useUIStore.setState({
+      selection: { ids: [], focusId: 'swarm-4', focusKind: 'asteroid' },
+      fcGroups: [{ id: 'primary', name: 'Primary', mode: 'manual', colour: 0, capacity: 1, locks: [] }],
+    });
+    render(<TargetAction isOwn={false} />);
+    expect(screen.getByTestId('fc-target').getAttribute('data-state')).toBe('lock');
   });
 });

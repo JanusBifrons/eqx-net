@@ -29,9 +29,16 @@ import { randomUUID } from 'node:crypto';
 import { waitForInPlay } from './helpers/gameScenario';
 import { DEFAULT_BASE_URL } from './helpers/ports';
 import { MAIN_THREAD_RENDER_CONTEXT } from './helpers/softwareGl';
+import { getSector, isEntrySector } from '../../src/core/galaxy/galaxy';
 
 const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? DEFAULT_BASE_URL;
 const SURFACE = '[data-testid="game-surface"]';
+
+/** A warp target for `from`: its first neighbour (by key) that is not an entry
+ *  sector, read from the map (Warp here needs an adjacent sector). */
+function warpTarget(from: string): string {
+  return [...getSector(from)!.neighbours].sort().find((k) => !isEntrySector(k))!;
+}
 
 interface Hull { id: string; x: number; y: number; sx: number; sy: number }
 
@@ -157,10 +164,11 @@ test.describe('RTS fleet warp @feature', () => {
   test('Warp here warps the selected ships; the commander lands with them, still selected', async ({ browser }) => {
     // Budget: three galaxy joins (infrastructural); the spool is sped up 4×.
     test.setTimeout(120_000);
-    // Not an entry sector (greenfall, ashfront, abyssal-gate): drone squads
-    // warp in there and, at 4×, killed the parked hulls before the warp.
+    // Neither end is an entry sector: drone squads warp in there and, at 4×,
+    // killed the parked hulls before the warp.
     const FROM = 'andromeda-rim';
-    const TO = 'scoria-drift';
+    const TO = warpTarget(FROM);
+    expect(isEntrySector(FROM)).toBe(false);
     const { ctx, page } = await joinCommander(browser, FROM, -2200, 1800, 4);
     await addSecondHull(page, FROM, -2040, 1800, 4);
     expect(await currentSector(page)).toBe(FROM);
@@ -194,7 +202,7 @@ test.describe('RTS fleet warp @feature', () => {
   test('aborting a fleet warp keeps the ships where they are', async ({ browser }) => {
     test.setTimeout(120_000);
     const FROM = 'cinderpath';
-    const TO = 'emberwake';
+    const TO = warpTarget(FROM);
     const { ctx, page } = await joinCommander(browser, FROM, -2200, 1800);
     await addSecondHull(page, FROM, -2040, 1800);
     const ids = await boxSelectOwnHulls(page);

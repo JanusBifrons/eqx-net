@@ -13,6 +13,7 @@ import { TradeDirector, type TradeRoom } from './TradeDirector.js';
 import { REP_DEAL_COMPLETED, REP_PIRACY_HIT, REP_SELF_RAID, type TradeNotice } from '../../shared-types/economy.js';
 import { buyCost, sellProceeds } from '../../core/economy/deals.js';
 import { Wallet } from './Wallet.js';
+import { aiLegBudgetMs, aiWarpLegMin } from '../livingworld/aiWarpLegs.js';
 
 const OWNER = 'p1';
 const NET_UID = 'st-1';
@@ -88,15 +89,15 @@ class FakeRoom implements TradeRoom {
   }
 }
 
-function setup() {
+function setup(sectorKey = 's', mkRoom: (h: HoldStore) => FakeRoom = (h) => new FakeRoom(h)) {
   let now = 1_000_000;
   const s = sink();
   const holds = new HoldStore({ persistence: () => s, now: () => now });
   const store = new EconomyStore({ persistence: () => s, now: () => now });
-  const room = new FakeRoom(holds);
+  const room = mkRoom(holds);
   // Economy v2 W1 — credits move through the virtual wallet.
   const wallet = new Wallet({ persistence: () => s, now: () => now });
-  const dir = new TradeDirector(new Map([['s', room]]), store, holds, {
+  const dir = new TradeDirector(new Map([[sectorKey, room]]), store, holds, {
     rng: () => 0.5, nowMs: () => now, controlIntervalMs: 1_000_000, dockMs: 1000, departMs: 1000, wallet,
   });
   dir.start();
@@ -112,9 +113,9 @@ function setup() {
   return { dir, store, holds, room, wallet, credits, advance, arrive, sink: s, stop: () => dir.stop() };
 }
 
-function acceptFirst(t: ReturnType<typeof setup>, kind: 'sell' | 'buy', good: 'salvage' | 'alloy', qty: number, recurrenceMin: 10 | null = null) {
+function acceptFirst(t: ReturnType<typeof setup>, kind: 'sell' | 'buy', good: 'salvage' | 'alloy', qty: number, recurrenceMin: 10 | null = null, sectorKey = 's') {
   const offer = t.dir.offersFor(OWNER).find((o) => o.kind === kind && o.good === good)!;
-  const v = t.dir.acceptOffer(OWNER, 's', NET_UID, {
+  const v = t.dir.acceptOffer(OWNER, sectorKey, NET_UID, {
     type: 'accept_offer', offerId: offer.offerId, networkEntityId: 1, qty,
     recurrenceMin, visits: recurrenceMin ? 3 : null, priceBandPct: 10,
   });
@@ -352,6 +353,55 @@ describe('TradeDirector', () => {
     expect(fire[0]!.message).not.toContain('#'); // no testMode room id in player text
     // An NPC raid records no pirate (no standing lost by anyone).
     expect([...t.store.allDeals()][0]!.run!.attackers).toEqual([]);
+    t.stop();
+  });
+});
+
+/** Bigger sectors Z3: a room with the bot warp, recording each request. */
+class WarpRoom extends FakeRoom {
+  readonly warps: Array<{ id: string; x: number; y: number }> = [];
+  readonly moves: Array<{ id: string; x: number; y: number }> = [];
+  readonly phase = new Map<string, 0 | 1 | 2 | 3>();
+  warpBot(id: string, x: number, y: number): boolean { this.warps.push({ id, x, y }); this.phase.set(id, 1); return true; }
+  botWarpPhase(id: string): 0 | 1 | 2 | 3 { return this.phase.get(id) ?? 0; }
+  override setBotMoveTarget(id?: string, x?: number, y?: number): void { this.moves.push({ id: id!, x: x!, y: y! }); }
+}
+
+describe('TradeDirector — haulers warp long legs (bigger sectors Z3)', () => {
+  const SECTOR = 'sol-prime'; // solar: the hauler enters at a gate pocket, far out
+
+  it('the inbound leg from the gate warps to the dock, once, and its budget is warp-sized', () => {
+    const t = setup(SECTOR, (h) => new WarpRoom(h));
+    const room = t.room as WarpRoom;
+    t.room.net.goods.salvage = 50;
+    acceptFirst(t, 'sell', 'salvage', 20, null, SECTOR);
+    t.advance(1); // start visit → inbound
+    const run = [...t.store.allDeals()][0]!.run!;
+    const start = room.poses.get(run.haulerId)!;
+    const len = Math.hypot(start.x - run.dockX, start.y - run.dockY);
+    expect(len).toBeGreaterThan(aiWarpLegMin('trader-hauler'));
+    expect(room.warps).toEqual([{ id: run.haulerId, x: run.dockX, y: run.dockY }]);
+    expect(room.moves.at(-1)).toEqual({ id: run.haulerId, x: run.dockX, y: run.dockY });
+    expect(run.inboundLegMs).toBe(Math.round(aiLegBudgetMs('trader-hauler', Math.hypot(start.x, start.y), 200)));
+    expect(run.inboundLegMs!).toBeLessThan((len / 200) * 1000); // not the old flying budget
+    t.advance(1); // still spooling: no second warp
+    expect(room.warps).toHaveLength(1);
+    t.stop();
+  });
+
+  it('a short last stretch to the dock is flown, not warped', () => {
+    const t = setup(SECTOR, (h) => new WarpRoom(h));
+    const room = t.room as WarpRoom;
+    t.room.net.goods.salvage = 50;
+    acceptFirst(t, 'sell', 'salvage', 20, null, SECTOR);
+    t.advance(1);
+    const run = [...t.store.allDeals()][0]!.run!;
+    room.phase.set(run.haulerId, 0); // dropped out of its warp
+    room.poses.set(run.haulerId, { x: run.dockX + 1500, y: run.dockY, angle: 0 });
+    room.warps.length = 0;
+    t.advance(1);
+    expect(room.warps).toHaveLength(0);
+    expect(room.moves.at(-1)).toEqual({ id: run.haulerId, x: run.dockX, y: run.dockY });
     t.stop();
   });
 });

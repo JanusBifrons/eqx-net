@@ -61,16 +61,17 @@ describe('cruise missile reach', () => {
 });
 
 describe('cruise missile row and life clock', () => {
-  it('is appended last to WEAPON_IDS', () => {
-    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('cruise-missile');
+  it('is appended after pdc in WEAPON_IDS (the torpedo follows it)', () => {
+    expect(WEAPON_IDS[WEAPON_IDS.length - 1]).toBe('torpedo');
+    expect(WEAPON_IDS.indexOf('torpedo')).toBe(WEAPON_IDS.indexOf('cruise-missile') + 1);
     expect(WEAPON_IDS.indexOf('cruise-missile')).toBe(WEAPON_IDS.indexOf('pdc') + 1);
   });
 
-  it('is absolute: 2x heat-seeker damage and cooldown, energy as heat-seeker, intercept hp 3', () => {
+  it('is absolute: 2x heat-seeker damage and cooldown, energy as heat-seeker, intercept hp 2', () => {
     expect(CRUISE.damage).toBe(300);
     expect(CRUISE.cooldownTicks).toBe(2 * 90);
     expect(CRUISE.energyCost).toBe(60);
-    expect(CRUISE.interceptHp).toBe(3);
+    expect(CRUISE.interceptHp).toBe(2);
     expect(CRUISE.lostTargetTicks).toBe(1800);
     expect(CRUISE.lifetimeTicks).toBe(1800); // not profiled: no ship-scale reach factor
     expect(CRUISE.splashRadius).toBe(HEAT.splashRadius);

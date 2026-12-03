@@ -591,6 +591,7 @@ mutated in place, #14). The reasons are one append-only list,
 | `reloading` | the group or per-mount reload; `readyTick` is the server tick it is ready |
 | `no_energy` | the shot costs more energy than the ship has |
 | `firing` | the shot went out |
+| `charging` | a charge weapon (the railgun) is winding up or holds a full charge; `readyTick` is the server tick it is full. The tap started it; it fires by itself (`PlayerFireResolver.releaseCharges`, [weapon-mounts](weapon-mounts.md) "Pilots and owned hulls") |
 
 When no mount bears, the group's reason is the mount nearest to firing (the
 mount codes rise toward `firing`; the per-mount pass is

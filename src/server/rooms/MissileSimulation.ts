@@ -41,23 +41,25 @@ import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
 import { isTerrainLockKind } from '../../core/combat/lockState.js';
 import { pilotLockKind, PILOT_LOCK_NO_SCAN } from './missilePilotLock.js';
 import { isFlatDeckKind } from '../../shared-types/structureKinds.js';
+import { aimOffsetX, aimOffsetY, pickMissileAimOffset } from '../../core/combat/missileAimPoint.js';
+import { MissileRouter, type MissileRouteDeps } from './missileRouting.js';
 
-/** Maximum simultaneous in-flight missiles per sector (~4x the saturated
- *  steady state, ~160). On overflow `spawn()` returns null (a soft reject). */
+/** Max in-flight missiles per sector (~4x steady state); overflow: `spawn()` → null. */
 const POOL_CAPACITY = 256;
 
 const DT_SEC = 1 / 60;
 /** A hard stall moves a missile at most this many ticks in one update. */
 const MISSILE_MAX_CATCH_UP_TICKS = 30;
 
-/** Re-acquisition cadence for an unlocked missile: ~6 Hz, so the candidate
- *  scan isn't paid every tick for every dumb-flying missile. */
+/** Re-acquisition cadence for an unlocked missile (~6 Hz, not every tick). */
 const MISSILE_REACQUIRE_INTERVAL_TICKS = 10;
 
 /** Owner-skip predicate for splash query: missiles by default do not damage
  *  their owner during splash (the catalogue's `splashExcludeOwner` toggles
  *  this per-weapon). */
 type SplashKind = 'ship' | 'swarm';
+/** A locked target's live pose, heading and kind (`resolveLockPose`). */
+type LockPose = { x: number; y: number; vx: number; vy: number; angle: number; kindId: string | null };
 
 export interface MissileRecord {
   /** Stable id within this sector (monotonic counter). Public on the
@@ -90,6 +92,8 @@ export interface MissileRecord {
   /** Whether the locked target is a ship (playerId) or swarm entity
    *  (`swarm-...` id). Determines the pose-lookup path. */
   lockedKind: SplashKind | null;
+  /** Aim point on the locked target, target-local (`missileAimPoint.ts`): a capital's random hull point, else 0, 0. Server-only. */
+  aimLx: number; aimLy: number;
   /** Ticks remaining before lifetime detonation; decrements while `missileLifeRuns`. */
   ticksRemaining: number;
   /** Ticks flown since launch (the boost ramp, `missileSpeedAt`). */
@@ -119,7 +123,7 @@ export interface MissileSnapshotEntry {
   angle: number;
   /** Signed angular velocity (rad/s) for the latest tick — drives client-side
    *  curve-aware interpolation (WS-C #5). */
-  angvel: number;
+  angvel: number; hp: number; // hp left (snapshot `hp`: client hit sparks)
   ownerId: string;
   weaponId: MissileWeaponId;
   /** Remaining life as a fraction [0..1]. 0 = about to expire. */
@@ -148,7 +152,7 @@ interface SwarmRecLookup {
   all(): Iterable<{ id: string; slot: number; radius: number; kind: number; hitParts?: ReadonlyArray<ReadonlyArray<Vec2>>; hitBound?: number; wreckParts?: ReadonlyArray<ReadonlyArray<Vec2>>; shipKind?: string | null; shieldDown?: boolean }>;
 }
 
-export interface MissileSimulationDeps {
+export interface MissileSimulationDeps extends MissileRouteDeps {
   /** SAB Float32 view — swarm pose source. */
   sabF32: Float32Array;
   serverTick: () => number;
@@ -193,6 +197,8 @@ export interface MissileSimulationDeps {
    *  Production wiring: `serverLogEvent` from src/server/debug/ServerEventLog.
    *  Emits `missile_spawned` / `missile_detonated` / `missile_lock_lost`. */
   serverLogEvent?: (tag: string, data: Record<string, unknown>) => void;
+  /** [0, 1) source for the hull aim pick; absent ⇒ Math.random (tests inject a seeded one). */
+  random?: () => number;
 }
 
 /** Detonation cause (diag entries; only 'intercepted' rides the wire). */
@@ -217,6 +223,8 @@ export class MissileSimulation {
   private highWater = 0;
   /** Pending physics impulses drained by SectorRoom each tick. */
   private readonly pendingImpulses: PendingImpulse[] = [];
+  /** Cruise routing round obstacles (missileRouting.ts, plan ordnance 4b). */
+  private readonly router = new MissileRouter(POOL_CAPACITY);
 
   constructor(private readonly deps: MissileSimulationDeps) {
     this.pool = new Array<MissileRecord>(POOL_CAPACITY);
@@ -233,12 +241,11 @@ export class MissileSimulation {
       ownerId: '',
       weaponId: 'heat-seeker',
       hp: 0,
-      // Placeholder — overwritten in spawn(). The MissileWeaponDef shape
-      // is constant for any given weapon id, so a per-record cache is safe.
+      // Placeholder, overwritten in spawn() (the def is constant per weapon id).
       weaponDef: null as unknown as MissileWeaponDef,
       x: 0, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0,
       lockedTargetId: null,
-      lockedKind: null,
+      lockedKind: null, aimLx: 0, aimLy: 0,
       ticksRemaining: 0, ageTicks: 0,
       lastTick: -1,
       isHostile: null, targetKey: '',
@@ -322,6 +329,7 @@ export class MissileSimulation {
     const lockResult = pilotKind !== null ? PILOT_LOCK_NO_SCAN : this.lockOnTarget(spawnX, spawnY, ownerId, isHostile, weaponDef);
     rec.lockedTargetId = pilotKind !== null ? lockTargetId : lockResult.lock?.id ?? null;
     rec.lockedKind = pilotKind ?? lockResult.lock?.kind ?? null;
+    pickMissileAimOffset(rec.lockedTargetId === null ? null : this.resolveLockPose(rec.lockedTargetId, rec.lockedKind!)?.kindId, this.deps.random ?? Math.random, rec);
     rec.ticksRemaining = missileLifeAtLaunch(weaponDef, rec.lockedTargetId !== null);
     rec.ageTicks = 0;
     rec.isHostile = isHostile; // for mid-flight re-acquisition (Issue 10)
@@ -414,7 +422,7 @@ export class MissileSimulation {
     const def = m.weaponDef;
 
     // 1. Verify lock still resolves.
-    let target: { x: number; y: number; vx: number; vy: number } | null = null;
+    let target: LockPose | null = null;
     if (m.lockedTargetId !== null) {
       target = this.resolveLockPose(m.lockedTargetId, m.lockedKind!);
       if (target === null) {
@@ -432,13 +440,9 @@ export class MissileSimulation {
       }
     }
 
-    // 1b. Re-acquire a lost / never-acquired lock (playtest 2026-06-10
-    // Issue 10 — "missiles should bias tracking the closest enemy a lot
-    // more"). Before this a missile whose target died flew straight forever.
-    // Re-run the SAME closest-hostile selection (pickTarget with no previous
-    // target = pure nearest, no sticky/health bias) from the missile's
-    // CURRENT position, throttled to every MISSILE_REACQUIRE_INTERVAL_TICKS
-    // so the per-missile candidate scan isn't paid every tick.
+    // 1b. Re-acquire a lost / never-acquired lock (playtest 2026-06-10 Issue 10):
+    // the SAME pure-nearest pickTarget from the missile's CURRENT position,
+    // throttled to every MISSILE_REACQUIRE_INTERVAL_TICKS. A new lock picks a new aim point.
     if (target === null && m.isHostile !== null && missileReacquires(def)) {
       const ageTicks = def.lifetimeTicks - m.ticksRemaining;
       if (ageTicks % MISSILE_REACQUIRE_INTERVAL_TICKS === 0) {
@@ -447,6 +451,7 @@ export class MissileSimulation {
           m.lockedTargetId = reacq.lock.id;
           m.lockedKind = reacq.lock.kind;
           target = this.resolveLockPose(m.lockedTargetId, m.lockedKind);
+          pickMissileAimOffset(target?.kindId, this.deps.random ?? Math.random, m);
           this.deps.serverLogEvent?.('missile_reacquired', {
             missileId: m.id,
             targetId: m.lockedTargetId,
@@ -457,10 +462,12 @@ export class MissileSimulation {
       }
     }
 
-    // 2. Proximity-fuse check (only when locked + def opts in).
+    // 2. Proximity-fuse check (only when locked + def opts in), at the aim point turned by the target's heading.
+    const tx = target === null ? 0 : target.x + aimOffsetX(m.aimLx, m.aimLy, target.angle);
+    const ty = target === null ? 0 : target.y + aimOffsetY(m.aimLx, m.aimLy, target.angle);
     if (target !== null && def.proximityFuseRadius > 0) {
-      const dxp = target.x - m.x;
-      const dyp = target.y - m.y;
+      const dxp = tx - m.x;
+      const dyp = ty - m.y;
       const d2p = dxp * dxp + dyp * dyp;
       if (d2p <= def.proximityFuseRadius * def.proximityFuseRadius) {
         this.detonate(m, m.x, m.y, m.lockedTargetId, m.lockedKind, 'fuse');
@@ -469,16 +476,13 @@ export class MissileSimulation {
       }
     }
 
-    // 3. Guidance: yaw toward target by at most turnRate * dt per tick.
-    // Track the signed turn this tick as angvel so the client can integrate
-    // the homing CURVE between 20 Hz snapshots (WS-C #5) instead of
-    // dead-reckoning a straight line. Computed from the actual applied step
-    // (wrapped) — never the raw desired delta, so it matches the integration.
+    // 3. Guidance: yaw toward the aim point by at most turnRate * dt per tick. angvel is the
+    // APPLIED (wrapped) turn so the client integrates the homing curve between snapshots (WS-C #5).
     // Speed follows the boost ramp (`missileSpeedAt`, shared with the client).
     const angleBefore = m.angle;
     const speed = missileSpeedAt(def, m.ageTicks);
     if (target !== null) {
-      const desired = Math.atan2(-(target.x - m.x), (target.y - m.y));
+      const desired = this.router.heading(m, tx, ty, this.deps.routes); // straight, or a waypoint, toward the hull aim point
       const delta = wrapPi(desired - m.angle);
       const maxStep = def.turnRate * DT_SEC;
       const step = Math.abs(delta) <= maxStep ? delta : (delta > 0 ? maxStep : -maxStep);
@@ -559,7 +563,7 @@ export class MissileSimulation {
         vx: m.vx,
         vy: m.vy,
         angle: m.angle,
-        angvel: m.angvel,
+        angvel: m.angvel, hp: m.hp,
         ownerId: m.ownerId,
         weaponId: m.weaponId,
         lifePct: lifePct > 0 ? lifePct : 0,
@@ -674,23 +678,19 @@ export class MissileSimulation {
   private resolveLockPose(
     id: string,
     kind: SplashKind,
-  ): { x: number; y: number; vx: number; vy: number } | null {
+  ): LockPose | null {
     if (kind === 'ship') {
       const ship = this.deps.getActiveShip(id);
       if (!ship || !ship.alive || !ship.isActive) return null;
       const pose = this.deps.shipPoseCache.get(id);
       if (!pose) return null;
-      return { x: pose.x, y: pose.y, vx: pose.vx, vy: pose.vy };
+      return { x: pose.x, y: pose.y, vx: pose.vx, vy: pose.vy, angle: pose.angle ?? 0, kindId: ship.kind };
     }
     // swarm
     const rec = this.deps.swarmRegistry.get(id);
     if (!rec) return null;
-    // Note: SwarmRecLookup doesn't expose `slot` on get(); iterate to find.
-    // This path is the cold path (lock-resolve per missile per tick); the
-    // hot path (snapshotSlice + advance integration) uses the cached
-    // missile pose. For now we accept the lookup cost — it's O(swarm) per
-    // missile per tick. If profiling shows this dominates, swap in a
-    // slot-indexed cache.
+    // SwarmRecLookup's get() has no `slot`: iterate (O(swarm) per missile per
+    // tick; swap in a slot-indexed cache if profiling shows it dominates).
     for (const r of this.deps.swarmRegistry.all()) {
       if (r.id !== id) continue;
       const b = slotBase(r.slot);
@@ -698,7 +698,7 @@ export class MissileSimulation {
       const cy = this.deps.sabF32[b + SLOT_Y_OFF]!;
       const vx = this.deps.sabF32[b + SLOT_VX_OFF]!;
       const vy = this.deps.sabF32[b + SLOT_VY_OFF]!;
-      return { x: cx, y: cy, vx, vy };
+      return { x: cx, y: cy, vx, vy, angle: this.deps.sabF32[b + SLOT_ANGLE_OFF]!, kindId: r.shipKind ?? null };
     }
     return null;
   }
@@ -801,7 +801,7 @@ export class MissileSimulation {
    * Detonate at `(dx, dy)`. Applies splash damage + impulse to every
    * entity within `splashRadius` (excluding owner if the def opts in).
    * `primaryId` is the directly-struck (or proximity-fused) target — it
-   * gets the `directImpulseBonus` damage on top of splash.
+   * gets full damage (no centre-distance falloff) plus `directImpulseBonus`.
    */
   private detonate(
     m: MissileRecord,
@@ -843,8 +843,9 @@ export class MissileSimulation {
         const px = pose.x - dx;
         const py = pose.y - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, playerId, primaryKind === 'ship' && primaryId === playerId, dx, dy, pose.x, pose.y, dist2);
+        const isPrimary = primaryKind === 'ship' && primaryId === playerId;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, playerId, isPrimary, dx, dy, pose.x, pose.y, dist2);
       }
 
       // Splash against lingering hulls (R2.22 symptom 3) — identical to the
@@ -858,8 +859,9 @@ export class MissileSimulation {
         const px = pose.x - dx;
         const py = pose.y - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, shipInstanceId, primaryKind === 'ship' && primaryId === shipInstanceId, dx, dy, pose.x, pose.y, dist2);
+        const isPrimary = primaryKind === 'ship' && primaryId === shipInstanceId;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, shipInstanceId, isPrimary, dx, dy, pose.x, pose.y, dist2);
       }
 
       // Splash against swarm.
@@ -871,8 +873,9 @@ export class MissileSimulation {
         const px = cx - dx;
         const py = cy - dy;
         const dist2 = px * px + py * py;
-        if (dist2 > r2) continue;
-        this.applySplash(m, rec.id, primaryKind === 'swarm' && primaryId === rec.id, dx, dy, cx, cy, dist2);
+        const isPrimary = primaryKind === 'swarm' && primaryId === rec.id;
+        if (dist2 > r2 && !isPrimary) continue;
+        this.applySplash(m, rec.id, isPrimary, dx, dy, cx, cy, dist2);
       }
     }
 
@@ -904,8 +907,10 @@ export class MissileSimulation {
     const distRaw = Math.sqrt(dist2);
     const dist = distRaw < def.splashFalloffMin ? def.splashFalloffMin : distRaw;
     // Inverse-square falloff. At dist = splashFalloffMin → 1.0; at
-    // dist = splashRadius → (splashFalloffMin/splashRadius)².
-    const falloff = (def.splashFalloffMin / dist) * (def.splashFalloffMin / dist);
+    // dist = splashRadius → (splashFalloffMin/splashRadius)². The struck
+    // target takes 1.0: its centre distance says nothing about the hit.
+    const falloffDist = isPrimary ? def.splashFalloffMin : dist;
+    const falloff = (def.splashFalloffMin / falloffDist) * (def.splashFalloffMin / falloffDist);
     const baseDamage = def.damage * falloff;
     const damage = isPrimary ? baseDamage + def.directImpulseBonus : baseDamage;
     this.deps.applyDamage(targetId, m.ownerId, damage, detX, detY);

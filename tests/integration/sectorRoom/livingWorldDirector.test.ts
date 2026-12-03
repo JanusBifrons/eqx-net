@@ -18,10 +18,15 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { SHIP_KINDS_LIST } from '../../../src/shared-types/shipKinds.js';
 import { isEntrySector } from '../../../src/core/galaxy/galaxy.js';
 
 const KIND = SHIP_KINDS_LIST[0]!.id;
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER, past: [PAST] } = entryRoute();
 
 describe('LivingWorldDirector — multi-sector population control', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -33,28 +38,28 @@ describe('LivingWorldDirector — multi-sector population control', () => {
   it('seeds a squad at an ENTRY (edge) sector — never the interior (drone-warp-in invariant)', async () => {
     // Entry-only ingress: bots materialise ONLY at entry (edge) sectors and
     // gather at their squad's home edge until a wave is declared. In this live
-    // set the only galaxy ENTRY sector is greenfall (the Verdant frontier);
-    // emerald-span + verdance are interior — NO drone may appear there out of
-    // nowhere. The single squad homes at the entry (greenfall).
+    // set the only galaxy ENTRY sector is ENTRY (a frontier edge);
+    // INNER + PAST are interior — NO drone may appear there out of
+    // nowhere. The single squad homes at the entry (ENTRY).
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span', 'verdance'],
+      sectors: [ENTRY, INNER, PAST],
       botCount: 6,
       seed: 7,
     });
     await h.waitUntil(() => h!.director.snapshot().active === 6, 8000, 'all 6 warped in');
 
     // THE invariant: every from-nowhere spawn (`bot_spawn`) is at an entry
-    // sector, and NONE at the interior sol-prime.
+    // sector, and NONE at the interior INNER / PAST.
     const spawns = h.events.all({ tag: 'bot_spawn' });
     expect(spawns.length).toBeGreaterThanOrEqual(6);
     for (const e of spawns) {
       expect(isEntrySector(e.data['sectorKey'] as string)).toBe(true);
-      expect(e.data['sectorKey']).not.toBe('sol-prime');
+      expect([INNER, PAST]).not.toContain(e.data['sectorKey']);
     }
     // The squad gathered at its home edge; no member ingressed into the centre.
     const s = h.director.snapshot();
-    expect(s.perSector['verdance']!.bots).toBe(0);
-    expect(s.perSector['greenfall']!.bots).toBe(6);
+    expect(s.perSector[PAST]!.bots).toBe(0);
+    expect(s.perSector[ENTRY]!.bots).toBe(6);
   }, 20_000);
 
   it('does NOT hunt a player who has no base (Req #6 — occupancy aggro retired)', async () => {
@@ -63,20 +68,20 @@ describe('LivingWorldDirector — multi-sector population control', () => {
     // declared against a READY base aggros them. With no structures the squad
     // must never enter `warping`/`attacking`.
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 4,
       seed: 3,
     });
-    // greenfall is the only entry sector in this set, so the squad gathers there.
+    // ENTRY is the only entry sector in this set, so the squad gathers there.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 4,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 4,
       6000,
       'squad gathered at its home edge',
     );
     // Player joins the OTHER sector (no base, no structures) as a fully ACTIVE
     // hull (connectActive sends client_ready so playerCount() counts it — the
     // no-hunt guarantee must hold for a real, present player).
-    await h.connectActive(randomUUID(), 'emerald-span', { shipKind: KIND });
+    await h.connectActive(randomUUID(), INNER, { shipKind: KIND });
     await h.advance(600); // ~10 control ticks at the harness interval
 
     // Load-bearing: no wave was ever declared against the base-less player — the
@@ -88,29 +93,29 @@ describe('LivingWorldDirector — multi-sector population control', () => {
     expect(sq.byState.attacking).toBe(0);
     const s = h.director.snapshot();
     expect(s.active).toBe(4);
-    expect(s.perSector['emerald-span']!.bots).toBe(0);
+    expect(s.perSector[INNER]!.bots).toBe(0);
   }, 25_000);
 
   it('roams an idle squad across the graph (HOP, not ingress) — and stays neutral', async () => {
     // Roaming replaces the retired ambient patrol floor: an idle, unassigned
-    // squad gathers at its home edge (greenfall, the Verdant entry), then
-    // slow-drifts the graph. greenfall's only live neighbour is emerald-span, so
+    // squad gathers at its home edge (ENTRY, a frontier entry), then
+    // slow-drifts the graph. ENTRY's only live neighbour is INNER, so
     // the squad drifts inward — proving roaming reaches interior sectors via real
     // HOPS (bot_transit_commit), NOT from-nowhere ingress, and never goes hostile.
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 11,
       director: { roamIntervalMs: 100, hopTravelMs: 40 },
     });
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       6000,
       'squad gathered at its home edge',
     );
-    // The squad drifts inward to emerald-span within a roam cycle.
+    // The squad drifts inward to INNER within a roam cycle.
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['emerald-span']!.bots > 0,
+      () => h!.director.snapshot().perSector[INNER]!.bots > 0,
       6000,
       'a member roamed into the interior via a hop',
     );
@@ -120,7 +125,7 @@ describe('LivingWorldDirector — multi-sector population control', () => {
     // the entry edge.
     const intoInterior = h.events.all({
       tag: 'bot_transit_commit',
-      where: (d) => d['to'] === 'emerald-span',
+      where: (d) => d['to'] === INNER,
     });
     expect(intoInterior.length).toBeGreaterThan(0);
     for (const e of h.events.all({ tag: 'bot_spawn' })) {

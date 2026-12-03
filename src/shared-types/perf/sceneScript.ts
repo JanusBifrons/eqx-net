@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { isShipKindId } from '../shipKinds.js';
+import { FLEET_FORMATION_SHAPES } from '../messages/fleetStatusMessages.js';
 
 /** Bound per step: the slot pool and the payload guard (S5) both matter. */
 export const SCENE_MAX_SPAWN = 64;
@@ -41,7 +42,10 @@ const FleetStep = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
   spread: z.number().min(0).max(20_000).optional(),
-  mode: z.enum(['defend', 'hunt']).optional(),
+  /** `escort` (trailer B1): the step's hulls form one squad escorting the
+   *  first pilot's flown ship in `shape` (default the fleet default, Wedge). */
+  mode: z.enum(['defend', 'hunt', 'escort']).optional(),
+  shape: z.enum(FLEET_FORMATION_SHAPES).optional(),
   stance: z.enum(['aggressive', 'defensive', 'holdFire']).optional(),
   health: z.number().positive().max(10_000_000).optional(),
   /** Then order each hull to fly here (a fleet MOVE, routed by navigation). */
@@ -84,6 +88,19 @@ const MoveStep = z.object({
   speed: z.number().min(1).max(2000),
 }).strict();
 
+/** Send scene ship `scene-<tag>-<i>` (i = `index`, default 0) on an
+ *  in-sector warp to (x, y): the same spool → run → drop machine as a
+ *  pilot's and the flagship fleets' (`LivingWorldRoom.warpBot`, route check
+ *  and clear landing included). Trailer B2: a fleet warps into the fight. */
+const WarpStep = z.object({
+  atMs: z.number().min(0).max(600_000),
+  action: z.literal('warp'),
+  tag: z.string().min(1).max(16).regex(/^[a-z0-9-]+$/),
+  index: z.number().int().min(0).max(SCENE_MAX_SPAWN - 1).optional(),
+  x: z.number().finite(),
+  y: z.number().finite(),
+}).strict();
+
 /** Start rig clip `clip` (null = rest) on the first structure of `structure`
  *  kind (structure-restyle 2f sandbox, `SectorRoom.startStructureRigClip`).
  *  Target (host frame) is one of: `targetShip` (scene ship
@@ -120,7 +137,7 @@ const EndStep = z.object({
   action: z.literal('end'),
 }).strict();
 
-export const SceneStepSchema = z.discriminatedUnion('action', [SpawnStep, FleetStep, RocksStep, RockCutStep, MoveStep, RigClipStep, AggroStep, EndStep]);
+export const SceneStepSchema = z.discriminatedUnion('action', [SpawnStep, FleetStep, RocksStep, RockCutStep, MoveStep, WarpStep, RigClipStep, AggroStep, EndStep]);
 export const SceneScriptSchema = z.array(SceneStepSchema).min(1).max(64);
 export type SceneStep = z.infer<typeof SceneStepSchema>;
 

@@ -64,7 +64,7 @@ import { cockpitBounty, cockpitHaul, cockpitRobots, cockpitStronghold } from './
 import { fireControlShots } from './shots/fireControl.js';
 import { bargeLook, bargeStern, bargeThrust } from './shots/bargeLook.js';
 import { bargeMining } from './shots/bargeMining.js';
-import { beamSlice, beamVaporiseSubcap, beamCollateralSubcap, beamCollateralEdge, railChannel } from './shots/weaponCuts.js';
+import { beamSlice, beamVaporiseSubcap, beamCollateralSubcap, beamCollateralEdge, railChannel, railFollow } from './shots/weaponCuts.js';
 
 /** Every shot, in reel order. Catalogue = all of them; reel = `reel: true`. */
 export const SHOTS: readonly Shot[] = [
@@ -89,6 +89,7 @@ export const SHOTS: readonly Shot[] = [
   beamCollateralSubcap,
   beamCollateralEdge,
   railChannel,
+  railFollow,
   railRecut,
   capitalFleetWarp,
   capitalFleetArrive,

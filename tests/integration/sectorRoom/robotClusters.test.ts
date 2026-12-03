@@ -10,7 +10,12 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { ROBOT_DIRECTOR_OPTIONS, ROBOT_SQUAD_LAYOUT } from '../../../src/server/livingworld/robotDirector.js';
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
 
 describe('SectorRoom integration — robot clusters merge', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -21,7 +26,7 @@ describe('SectorRoom integration — robot clusters merge', () => {
 
   it('two robot squads in one sector merge, flock as one pack, and roam together', { timeout: 40_000 }, async () => {
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 12,
       seed: 5,
       director: {
@@ -65,7 +70,7 @@ describe('SectorRoom integration — robot clusters merge', () => {
   });
 
   it('drone squads never merge (the option is robots-only)', async () => {
-    h = await bootLivingWorldTestServer({ sectors: ['greenfall'], botCount: 16, seed: 3 });
+    h = await bootLivingWorldTestServer({ sectors: [ENTRY], botCount: 16, seed: 3 });
     await h.waitUntil(() => h!.director.snapshot().active === 16, 10_000, 'drones in');
     await h.advance(500);
     expect(h.director.clusters().size).toBe(0);

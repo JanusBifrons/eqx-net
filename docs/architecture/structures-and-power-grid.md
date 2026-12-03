@@ -276,7 +276,9 @@ view, never the server `StructureRegistry`):
 - **An NPC base whose Capital dies falls the same way** (capture plan 4E S5;
   owner: "Finders keepers"). No second mechanism: the same
   `orphanBaseOnCapitalLoss` flip turns its grid pieces `none:<lostCapitalId>`,
-  still powered. Because its pieces are no longer `npc:`-owned, its faction
+  still powered. An NPC owner is one base, so when its last built Capital
+  falls every piece it owns goes ownerless, including pieces off the
+  Capital's grid (roads, a lone outpost); a player keeps pieces off the lost grid. Because its pieces are no longer `npc:`-owned, its faction
   lets go for free: `npcBaseTrade` lists no trade entry for it (no convoy
   anchor), it no longer counts for the faction on the control meter
   (`sectorLiveCounts`) or in `FactionLedger`, and hits on it move no standing
