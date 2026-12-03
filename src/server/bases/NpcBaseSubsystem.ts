@@ -381,6 +381,27 @@ export function seedGalaxyBase(h: NpcBaseSeedHost, sectorKey: string): void {
   h.structureGridTick();
 }
 
+/** F4 M4 — put up a power's newly bought border fort in this loaded sector
+ *  now, through the same fresh seed as any galaxy base (the last plan, so at
+ *  the outer base pocket like a seeded sector's last base). False when the
+ *  sector has no fort in the list, already has it, or no site fits. */
+export function seedFortNow(h: NpcBaseSeedHost, sectorKey: string): boolean {
+  const plans = basePlansFor(sectorKey);
+  const plan = plans.at(-1);
+  if (plan === undefined || plan.baseId !== FORT_BASE_ID) return false;
+  const owner = npcOwner(plan.profile.ownerFaction, plan.baseId);
+  for (const r of h.structureRegistry.all()) if (r.owner === owner) return false;
+  const sub = new NpcBaseSubsystem({
+    registry: h.structureRegistry, storage: h.storage(), getObstacles: (near) => h.obstacles.rocks(near),
+    place: (o, kind, x, y, rot) => h.structurePlacement().place(o, kind, x, y, { skipAutoConnect: true, rot }),
+    setHealth: (id, hp) => h.swarmHealth().set(id, hp),
+  });
+  const outer = SOLAR_SECTORS && plans.length >= 2 ? sectorSites(sectorKey).find((s) => s.kind === 'base') ?? null : null;
+  const box = seedOneGalaxyBase(h, sectorKey, getSector(sectorKey)!.features, plan, sub, [], outer ? { x: outer.x, y: outer.y } : null);
+  h.structureGridTick();
+  return box !== null;
+}
+
 /** C5a — rebuild a saved galaxy base where it stood: the same grown layout,
  *  only its saved survivors, with their saved state. Null when the saved rows
  *  fit no placement (the layout changed): the caller seeds it fresh, and the

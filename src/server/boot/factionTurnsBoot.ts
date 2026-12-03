@@ -13,7 +13,10 @@ import { FACTION_TURNS_KEY, FactionTurns, HOLD_MOVE } from '../economy/factionTu
 import { earnsMoney } from '../economy/factionTreasury.js';
 import { NPC_TRADE_TAX_KEY, NpcTradeTax, setNpcTradeTax, taxMoves } from '../economy/npcTradeTax.js';
 import { npcFactions } from '../../shared-types/factions.js';
-import { FORT_LIST_KEY, FortList, setFortList } from '../bases/fortList.js';
+import { FORT_LIST_KEY, FortList, getFortList, setFortList } from '../bases/fortList.js';
+import { fortMove } from '../economy/fortMove.js';
+import { getTradeSink } from '../economy/tradeSink.js';
+import { getSectorRooms } from '../rooms/sectorRooms.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
@@ -46,17 +49,30 @@ export function installFortList(d: Omit<FactionTurnsBootDeps, 'store'>): FortLis
   return list;
 }
 
+/** A power's move every player should hear of: a `faction` world notice to
+ *  every loaded room (an accelerator; the change itself is on the map). */
+function announce(message: string): void {
+  getSectorRooms().view().forEach((r) => r.broadcastWorldNotice?.({ type: 'world_notice', kind: 'faction', message }));
+}
+
 export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
   const tax = new NpcTradeTax({ restore: readRow(d, NPC_TRADE_TAX_KEY), save: saver(d, NPC_TRADE_TAX_KEY) });
   setNpcTradeTax(tax);
   const { raise, cut } = taxMoves(tax);
+  const fort = fortMove({
+    list: getFortList,
+    spend: (f, n) => getTradeSink()?.spendFaction?.(f, n) ?? false,
+    refund: (f, n) => getTradeSink()?.creditFaction?.(f, n),
+    seedIfLoaded: (k) => getSectorRooms().get(k)?.seedFort?.() ?? false,
+    announce,
+  });
   return new FactionTurns({
     factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
     treasuryOf: (f) => d.store()?.treasury(f) ?? 0,
     restore: readRow(d, FACTION_TURNS_KEY),
     save: saver(d, FACTION_TURNS_KEY),
-    // Priority order (F4 plan): short of money → raise tax; … rich → cut tax; hold.
-    moves: [raise, cut, HOLD_MOVE],
-    extraReadout: () => ({ tradeTax: tax.readout() }),
+    // Priority order (F4 plan): short of money → raise tax; fort a border; … rich → cut tax; hold.
+    moves: [raise, fort, cut, HOLD_MOVE],
+    extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {} }),
   });
 }
