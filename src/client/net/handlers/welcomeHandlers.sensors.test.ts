@@ -66,3 +66,22 @@ describe('welcome keeps the side\'s structure memory on a pilot swap (S8)', () =
     expect(t.mirror.sensorContacts!.memory.structures.size).toBe(0);
   });
 });
+
+describe("welcome carries the side's remembered list (B2.3)", () => {
+  const entry = [7, 'solar', 100, 200, 0.5, 40, 1, 1, 0.8, 3];
+  it('a welcome with snsMem fills the memory (server list adopted)', () => {
+    const t = target();
+    join(t)({ snsMem: [3, ...entry] });
+    const c = t.mirror.sensorContacts!;
+    expect(c.memoryFromServer).toBe(true);
+    expect(c.memory.structures.get(7)).toMatchObject({ kind: 'solar', x: 100, y: 200, hpPct: 0.8, seenStamp: 3 });
+  });
+
+  it('a welcome without it (older server, switch off) changes nothing', () => {
+    const t = target();
+    join(t)({});
+    expect(t.mirror.sensorContacts!.memoryFromServer).toBe(false);
+    join(t)({ sensors: undefined, snsMem: [3, ...entry], sectorKey: 'c' }); // switch off: ignored
+    expect(t.mirror.sensorContacts!.memory.structures.size).toBe(0);
+  });
+});

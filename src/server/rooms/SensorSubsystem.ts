@@ -23,7 +23,10 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
+import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
+import { SideMemoryWireCache } from '../sensors/sideMemoryWireCache.js';
+import type { StructureMemoryWire } from '../../shared-types/sensors/structureMemoryWire.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
@@ -45,6 +48,7 @@ export function sensorsOnFor(sectorKey: string | null | undefined): boolean {
 export type SensorsWelcomeFields = { sensors?: true };
 const SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({ sensors: true as const });
 const NO_SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({});
+const NO_MEMORY_WELCOME: { snsMem?: StructureMemoryWire } = Object.freeze({});
 
 /** A pilot hull's liveness slice and identity (ShipState satisfies it). */
 export interface SensorShipView {
@@ -78,6 +82,9 @@ export interface SensorHost {
    *  above), while the pilot has no active hull; else undefined. Turrets and
    *  AI pilot locks name that hull by the pilot's id. */
   parkedHullOf?(id: string): string | undefined;
+  /** Sensors B2.1: a structure's current hull points (undefined = undamaged),
+   *  for the side memory's remembered state. */
+  structureHealth?(id: string): number | undefined;
 }
 
 /** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat).
@@ -96,6 +103,9 @@ export class SensorSubsystem implements LockedVisitor {
   /** Sensors S10: each owner's structures as one far-seen cluster. */
   readonly clusters = new BaseClusters();
   private readonly wire: SensorWireCache;
+  private readonly memory: SideStructureMemory;
+  /** Sensors B2.3: each side's remembered list on the wire (`snsMem`). */
+  readonly memoryWire: SideMemoryWireCache;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
@@ -107,6 +117,26 @@ export class SensorSubsystem implements LockedVisitor {
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
     this.picture = new SensorPicture(allies);
     this.wire = new SensorWireCache(this.picture, h.swarmRegistry, this.clusters);
+    this.memory = new SideStructureMemory(this.picture, {
+      swarmOf: (id) => h.swarmRegistry.get(id),
+      sabF32: () => h.sabF32(),
+      structureHealth: h.structureHealth === undefined ? undefined : (id) => h.structureHealth!(id),
+    }, allies);
+    const mem = this.memory, pic = this.picture;
+    this.memoryWire = new SideMemoryWireCache({
+      beat: () => pic.beat, stampOf: (side) => mem.stampOf(side), forEachRemembered: (side, v) => mem.forEachRemembered(side, v),
+    });
+  }
+
+  /** Sensors B2.1: visit `side`'s remembered enemy structures (swarm
+   *  entityId, last-seen record). Off: none. No allocation. */
+  forEachRemembered(side: string, visitor: RememberedVisitor): void {
+    this.memory.forEachRemembered(side, visitor);
+  }
+
+  /** Sensors B2.1: how many enemy structures `side` remembers. */
+  rememberedCount(side: string): number {
+    return this.memory.rememberedCount(side);
   }
 
   /** Sensors S1b: the snapshot's `sns` for `client` (playing as
@@ -127,6 +157,19 @@ export class SensorSubsystem implements LockedVisitor {
       structures: () => this.h.structureRegistry.all(),
       sees: (side, id) => this.sideSees(side, id),
     });
+  }
+
+  /** Sensors B2.3: the snapshot's `snsMem` for `client`: its side's FULL
+   *  remembered list, on the same snapshot as `sns`. Off ⇒ always undefined. */
+  memoryWireFor(client: object, playerId: string): StructureMemoryWire | undefined {
+    return this.enabled ? this.memoryWire.wireFor(client, playerId) : undefined;
+  }
+
+  /** Sensors B2.3: the joiner's side list for the welcome (#16). Off, or
+   *  before the first beat: no field. */
+  memoryWelcome(playerId: string): { snsMem?: StructureMemoryWire } {
+    const w = this.enabled ? this.memoryWire.welcomeFor(playerId) : undefined;
+    return w === undefined ? NO_MEMORY_WELCOME : { snsMem: w };
   }
 
   /** The welcome fields for this room's switch. */
@@ -164,18 +207,26 @@ export class SensorSubsystem implements LockedVisitor {
     // Structures: registry membership = standing. A blueprint is a target
     // but no eye (nothing built to see with). S10: each also joins its
     // owner's cluster, listed after as one more target (sum of signatures).
+    // B2.1: the same loop lists them for the side memory.
     this.clusters.begin();
+    const mem = this.memory;
+    mem.begin();
     for (const rec of this.h.structureRegistry.all()) {
       let s = this.structureCache.get(rec.kind);
       if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
       const live = rec.isConstructed;
-      p.add(rec.id, parseOwner(rec.owner).faction, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
+      const side = parseOwner(rec.owner).faction;
+      p.add(rec.id, side, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
       this.clusters.add(rec.owner, rec.x, rec.y, rec.radius, s.sig);
+      mem.note(rec, side);
     }
     this.clusters.finish(this.listCluster);
-    p.run(this.h.now());
+    const now = this.h.now();
+    p.run(now);
     // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
     this.h.lockedTargets?.(this);
+    // Sensors B2.1: each side's memory of enemy structures, from the final picture.
+    mem.update(now);
     // B2.2: each client's structure rows follow the new picture.
     this.views?.sync();
   }
