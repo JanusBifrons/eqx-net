@@ -157,6 +157,18 @@ Slice S8 (plan M5): an enemy base you have seen stays on your map as it was when
   `src/client/render/pixi/structureFogLeaks.test.ts` (no web for a never-seen or remembered base, live when seen, no edge to a structure not drawn live; plates and paint hidden, greyed, live).
 - **Known gaps.** A remembered base draws no cables, walls or fences (they are not remembered); the lit deck spike (`?deckLit=on`) is not gated. The stale image is the classic silhouette in the machined art too, and draws no health bar (hull fraction is stored, not drawn). A structure that dies within one beat of leaving sight is forgotten at once. Contacts lists a stale structure only while it exists. Allies' eyes do not clear a stale spot (only your own).
 
+## Phase B
+
+Phase B moves what a side knows onto the server, so later slices can send it (and AI and Command can use it) without trusting the client.
+
+- **B2.1 side structure memory (server, no wire change).** The server keeps, per side, the memory of other sides' structures that side has seen: `SideStructureMemory` (`src/server/sensors/sideStructureMemory.ts`), owned by `SensorSubsystem`. Same record and rule as the client's S8 memory (`StructureMemory` in `src/shared-types/sensors/structureMemory.ts`: `beginBeat`, `noteStanding`, `noteGone`, `writeMemo`; the client's `rememberStructures` now calls them too, #15). Rules: remembered (kind, pose, built flag, build and hull fractions, last-seen beat) once the side SEES it; while unseen it stays as last seen, so a structure damaged, finished or destroyed out of sight is not updated; seen again, refreshed; captured (now the side's own) or allied, forgotten; gone and remembered, forgotten when it died while seen or once one of the side's own eyes covers the remembered hull (`SensorPicture.eyeCovers`; allies' eyes do not clear it, as on the client).
+  - **Beat.** Once per sensor beat, inside `SensorSubsystem.beat`: the existing structure loop also lists each structure into the memory (`note`), then after `picture.run` and the lock holds, `update` walks every side of the picture. Keys are swarm entityIds (the wire id). Pooled records and reused scratch: no per-beat allocation once warm. Cost: sides × structures `stateOf` reads (O(1) each) a second.
+  - **Read API** for B2.2 / B2.3: `SensorSubsystem.forEachRemembered(side, (memo, entityId) => …)` and `rememberedCount(side)`.
+  - **Switch off:** the beat never runs, nothing is kept.
+  - **Server vs client eyes.** The server's "sees the spot" uses all of the side's eyes; the client's uses its own ships and structures, the same set for a player side.
+  - **Not persisted:** a sector restart (or sleep past the room's life) forgets. Whether to save it is a later question.
+  - **Tests:** `src/server/sensors/sideStructureMemory.test.ts` (never seen, seen, unseen and changed, refreshed, destroyed out of sight and in sight, captured, own side, switch off, pooled record); parity `tests/unit/structureMemoryParity.test.ts` drives one seen / unseen / damaged / destroyed / captured sequence through the server and the client's S8 memory (fed by the side's `sns` list) and requires identical remembered sets.
+
 ## Future
 
 - Capital hulls join the fog at S9 (M5's ship step). A radar blip for never-seen enemy structures is S10. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
@@ -177,3 +189,4 @@ Slice S8 (plan M5): an enemy base you have seen stays on your map as it was when
 - S7b: guided missiles and torpedoes pick and re-acquire only targets their side SEES; a missile on a lock keeps homing.
 - S7c: off-screen fight dice roll each ship's spotting every round (live odds by size); an unseen ship is not a target that round. Switch off: unchanged fights.
 - S8: enemy structures your side has seen stay drawn stale from client memory (kind, pose, state) until seen again; never-seen ones are not drawn; a death out of sight shows only when the spot is seen.
+- B2.1: the server keeps each side's memory of enemy structures it has seen, with the same shared rule as the client's S8 memory (parity test); no wire change, not persisted.
