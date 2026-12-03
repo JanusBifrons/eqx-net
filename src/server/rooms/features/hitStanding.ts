@@ -115,7 +115,7 @@ export class RoomHitStanding {
     if (hauler) {
       sink.onHaulerDamaged(targetId, attacker);
       // F5 C5 — a pilot (or their structure) hitting a convoy is remembered by its goods' owner.
-      if (attacker !== null && parseOwner(attacker).kind === 'player') noteConvoyAttacker(targetId, attacker, this.h.gameClock.now());
+      if (attacker !== null && parseOwner(attacker).kind === 'player') noteConvoyAttacker(targetId, attacker);
     }
     else if (attacker !== null) sink.onRobotDamaged(attacker);
   }

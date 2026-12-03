@@ -12,6 +12,7 @@
  * only: a restart forgets old raids.
  */
 import type { FactionId } from '../../shared-types/factions.js';
+import { gameNow } from '../time/gameTime.js';
 
 export interface HaulerFactions {
   owner: FactionId;
@@ -36,8 +37,9 @@ export function forgetConvoyHauler(haulerId: string): void {
 const RAIDERS = new Map<string, Map<string, number>>();
 
 /** A pilot hit convoy hauler `haulerId` at `nowMs` (no-op for a hauler that
- *  isn't a convoy's). Steady state allocates nothing (#14). */
-export function noteConvoyAttacker(haulerId: string, playerId: string, nowMs: number): void {
+ *  isn't a convoy's). Galaxy game time (`gameNow`), like the faction turns
+ *  that read it, never a sector's own clock. Steady state allocates nothing (#14). */
+export function noteConvoyAttacker(haulerId: string, playerId: string, nowMs: number = gameNow()): void {
   const f = HAULERS.get(haulerId);
   if (f === undefined) return;
   let row = RAIDERS.get(f.owner);
