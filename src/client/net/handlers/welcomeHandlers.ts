@@ -101,6 +101,7 @@ export function registerWelcomeHandlers(room: Room, hctx: WelcomeHandlerCtx): vo
     // only on a new room or sector, never on a pilot swap's re-welcome).
     ctx.mirror.sensors = msg.sensors === true;
     if (welcomedSector === undefined || msg.sectorKey !== welcomedSector) ctx.mirror.sensorContacts?.reset();
+    if (msg.sensors === true) ctx.mirror.sensorContacts?.adoptMemory(msg.snsMem); // B2.3: the side's memory at join (#16)
     welcomedSector = msg.sectorKey;
     // Cut field on: cut the same rocks as the server from its seed (#16).
     ctx.cutField.setSeed(msg.cutField?.seed ?? null, msg.cutField?.consumed, msg.cutField?.moved, msg.cutField?.clearings);

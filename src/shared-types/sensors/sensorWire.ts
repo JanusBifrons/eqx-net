@@ -23,6 +23,7 @@
 import { FADE_SECONDS, SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN, type SensorState } from './spotting.js';
 import { SensorGhosts } from './sensorGhosts.js';
 import { StructureMemory } from './structureMemory.js';
+import { adoptStructureMemory } from './structureMemoryWire.js';
 import { BaseBlipMemory } from './baseBlipMemory.js';
 import { BASE_BLIP_STRIDE, type BaseBlipWire } from './baseCluster.js';
 
@@ -84,6 +85,9 @@ export class SensorContactTable {
   readonly ghosts = new SensorGhosts();
   /** S8: what each enemy structure looked like when last SEEN (`rememberStructures`). */
   readonly memory = new StructureMemory();
+  /** B2.3: true once the server's side memory (`snsMem`) has been adopted:
+   *  `memory` is then the server's list and the client stops deriving it. */
+  memoryFromServer = false;
   /** S10: cluster owner → code, the base blips on the current list. */
   readonly bases = new Map<string, number>();
   /** S10: where each base blip was last known (kept after it leaves the list). */
@@ -133,8 +137,14 @@ export class SensorContactTable {
     }
   }
 
+  /** B2.3: take the server's remembered list (absent or malformed = no change). */
+  adoptMemory(wire: unknown): void {
+    if (adoptStructureMemory(this.memory, wire)) this.memoryFromServer = true;
+  }
+
   /** Forget everything (a new room). */
   reset(): void {
+    this.memoryFromServer = false;
     this.swarm.clear();
     this.ships.clear();
     this.receivedAt = NaN;
