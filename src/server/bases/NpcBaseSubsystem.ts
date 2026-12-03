@@ -49,7 +49,9 @@ import { addPacked } from '../../core/cargo/hold.js';
 import { isGarrisonYard } from '../../core/bases/growBase.js';
 import { GARRISON_HULL } from './garrisonStock.js';
 import { baseSiteAt, chooseBaseSite, deckExtent, deckSiteOnRock, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
-import { galaxyBasePlan, type GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
+import type { GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
+import { FORT_BASE_ID } from '../../core/bases/fortSites.js';
+import { basePlansFor } from './fortList.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
 import { pocketClearing, sectorSites } from '../../core/galaxy/sectorSites.js';
 import type { FieldClearing } from '../../core/terrain/fieldLayout.js';
@@ -246,7 +248,8 @@ export class NpcBaseSubsystem {
     const recs = ids.filter((i): i is string => i !== null).map((i) => this.h.registry.get(i)!);
     // C5a — saved stock is the base's stock; a fresh seed whose pieces still
     // have saved holds (a fallback path) restores them rather than minting.
-    if (!saved && !this.restoreHolds(recs)) this.stock(recs, profile.tier);
+    // F4: a power's border fort is bought: its materials, no free patrol crates.
+    if (!saved && !this.restoreHolds(recs)) this.stock(recs, profile.tier, spec.baseId !== FORT_BASE_ID);
     // F3 S3 — a saved base gaining its garrison yard gets its first patrol's stock.
     else if (saved && fresh !== undefined && fresh.size > 0) this.stockGarrison(recs, profile.tier);
     return { owner, grown, placed: ids.length - rejectedPlace - (saved ? grown.placements.length - saved.size : 0), rejectedPlace, rejectedEdge };
@@ -272,8 +275,8 @@ export class NpcBaseSubsystem {
   }
 
   /** Fill the base's storage with what it needs to run from the start. */
-  private stock(recs: StructureRecord[], tier: string): void {
-    this.stockGarrison(recs, tier);
+  private stock(recs: StructureRecord[], tier: string, crates = true): void {
+    if (crates) this.stockGarrison(recs, tier);
     const want = new Map<GoodId, number>();
     const add = (g: GoodId, n: number) => want.set(g, (want.get(g) ?? 0) + n);
     for (const r of recs) {
@@ -355,7 +358,7 @@ export function seedGalaxyBase(h: NpcBaseSeedHost, sectorKey: string): void {
   const seededBases: SiteBox[] = [];
   // Capture 4E (S6) — a fallen (or captured) base never regrows.
   const fallen = fallenBaseOrigins(h.structureRegistry);
-  const plans = galaxyBasePlan(sectorKey);
+  const plans = basePlansFor(sectorKey); // F4: a power's border fort is appended last
   // Solar-system sectors (Phase 4): with two or more bases, the last grows
   // at the sector's outer base pocket, out in the system, not at home.
   const outer = SOLAR_SECTORS && plans.length >= 2 ? sectorSites(sectorKey).find((s) => s.kind === 'base') ?? null : null;

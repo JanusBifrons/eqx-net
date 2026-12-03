@@ -44,8 +44,8 @@ export interface TransitNetwork {
   links: readonly TransitLink[];
 }
 
-/** A sector one of whose neighbours is in another region. */
-function isChokepoint(key: string): boolean {
+/** A region border sector: one with a neighbour in another region. */
+export function isChokepoint(key: string): boolean {
   const s = getSector(key);
   return s !== undefined && s.neighbours.some((n) => getSector(n)?.region !== s.region);
 }
