@@ -21,6 +21,7 @@ import { BASE_PRICES } from '../../shared-types/economy.js';
 import type { GoodId } from '../../shared-types/goods.js';
 import { regionalPriceFactor } from './regionalPrices.js';
 import { npcPayer } from './stationTaxes.js';
+import { companyMarkupPct } from './companyPrices.js';
 import type { TradeSink } from './tradeSink.js';
 
 /** Who pays whom, per unit, for one convoy's load. */
@@ -51,7 +52,8 @@ export function priceNpcSale(
   const seller = npcPayer(from.owner, from.sectorKey);
   const buyer = npcPayer(to.owner, to.sectorKey);
   if (seller === null || buyer === null || seller === buyer || pay?.treasuryOf === undefined || pay.sink()?.factionOp === undefined) return { plan: p };
-  const unit = npcSaleUnit(p.good, to.sectorKey);
+  // F5 C4 — the seller's markup applies to what it sells by convoy too.
+  const unit = Math.max(1, Math.round((npcSaleUnit(p.good, to.sectorKey) * (100 + companyMarkupPct(seller))) / 100));
   const n = Math.min(p.qty, Math.floor(pay.treasuryOf(buyer) / unit));
   return n > 0 ? { plan: { ...p, qty: n }, sale: { buyer, seller, unit } } : null;
 }

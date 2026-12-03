@@ -19,6 +19,7 @@ import { getPlayerShipStore, getHoldStore, getWallet } from '../../db/Persistenc
 import { paysRealCredits } from '../sealedSectors.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
 import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
+import { dockBuyPrice } from '../../economy/companyPrices.js';
 import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { applySupplyOrders } from './supplyOrders.js';
 import { contractMarket, sellsUnderContract } from './contractMarket.js';
@@ -291,7 +292,7 @@ function dockMarket(
       const ship = getHoldStore().get(shipId)?.hold ?? emptyHold();
       const w = GOOD_DEFS[g].weight;
       if (move.dir === 'take') {
-        const unit = q.buy;
+        const unit = dockBuyPrice(dock.owner, sectorKey, q.buy);
         const space = Math.floor(Math.max(0, access.capacity - holdWeight(ship)) / Math.max(1e-9, w));
         const afford = unit > 0 ? Math.floor(wallet.balance(playerId) / unit) : asked;
         const volume = unit > 0 ? Math.floor(sink.volumeLeft(playerId) / unit) : asked;
@@ -341,7 +342,7 @@ function dockMarket(
     if ((stock.goods[g] ?? 0) <= 0 && (ship.goods[g] ?? 0) <= 0) continue;
     const q = sink.dockQuote(playerId, sectorKey, g);
     if (q === null) continue;
-    market.buy[g] = q.buy;
+    market.buy[g] = dockBuyPrice(dock.owner, sectorKey, q.buy);
     market.sell[g] = q.sell;
   }
   if (sink.traderRep !== undefined) market.packed = { [CAPITAL_CRATE_PRODUCT]: capitalCratePrice(sink.traderRep(playerId)) };

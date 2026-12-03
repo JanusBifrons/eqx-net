@@ -21,8 +21,10 @@ import { pushMove } from '../economy/pushMove.js';
 import type { FlagshipDirector } from '../livingworld/FlagshipDirector.js';
 import type { RobotTerritory } from '../livingworld/RobotTerritory.js';
 import type { ConvoyDirector } from '../economy/ConvoyDirector.js';
+import type { BaseTradeView } from '../../core/economy/convoys.js';
 import { COMPANY_ROUTES_KEY, CompanyRoutes, getCompanyRoutes, routeMove, setCompanyRoutes } from '../economy/companyRoutes.js';
 import { transitRouteHops } from '../../core/bases/galaxyBases.js';
+import { COMPANY_MARKUP_KEY, newCompanyMarkup, priceMoves, setCompanyMarkup } from '../economy/companyPrices.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
@@ -87,7 +89,11 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
   });
   setCompanyRoutes(new CompanyRoutes({ restore: readRow(d, COMPANY_ROUTES_KEY), save: saver(d, COMPANY_ROUTES_KEY) }));
   const treasuryOf = (f: string): number => d.store()?.treasury(f) ?? 0;
-  const route = routeMove({ routes: getCompanyRoutes, views: () => d.convoys?.()?.views() ?? [], hops: transitRouteHops, treasuryOf });
+  const views = (): readonly BaseTradeView[] => d.convoys?.()?.views() ?? [];
+  const route = routeMove({ routes: getCompanyRoutes, views, hops: transitRouteHops, treasuryOf });
+  const markup = newCompanyMarkup({ restore: readRow(d, COMPANY_MARKUP_KEY), save: saver(d, COMPANY_MARKUP_KEY) });
+  setCompanyMarkup(markup);
+  const prices = priceMoves(() => markup, views);
   return new FactionTurns({
     factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
     treasuryOf,
@@ -95,7 +101,7 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
     save: saver(d, FACTION_TURNS_KEY),
     // Priority order (F4 plan): short of money → raise tax; fort a border; push; rich → cut tax;
     // F5 company moves; hold.
-    moves: [raise, fort, push, cut, route, HOLD_MOVE],
-    extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {}, routes: getCompanyRoutes()?.readout() ?? {} }),
+    moves: [raise, fort, push, cut, prices.raise, prices.cut, route, HOLD_MOVE],
+    extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {}, routes: getCompanyRoutes()?.readout() ?? {}, markups: markup.readout() }),
   });
 }
