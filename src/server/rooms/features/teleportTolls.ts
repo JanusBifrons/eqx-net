@@ -13,6 +13,7 @@ import { serverLogEvent } from '../../debug/ServerEventLog.js';
 import { getWallet } from '../../db/PersistenceWorker.js';
 import { paysRealCredits } from '../sealedSectors.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
+import { npcTollPer1000 } from '../../economy/npcTradeTax.js';
 import { parseOwner, relationOf, type RelationContext } from '../../../shared-types/relations.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../../shared-types/sabLayout.js';
 import { TOLL_DODGE_STANDING, tollFor, onPad, isTeleporterKind, type TollAnswer, type TollPrompt } from '../../../shared-types/teleport.js';
@@ -48,9 +49,12 @@ export class TeleportTolls {
     const toll = rec.tpToll;
     // Sandbox: a toll would move real credits, so a sealed room asks none.
     if (!toll || toll.per1000 <= 0 || !isTeleporterKind(rec.kind) || !paysRealCredits(this.h.sectorKey())) return;
-    const credits = tollFor(this.h.teleporters().required(rec), toll.per1000);
+    const owner = parseOwner(rec.owner);
+    // Factions F4: an NPC's pad toll follows its trade tax.
+    const per1000 = owner.kind === 'npc' ? npcTollPer1000(owner.faction, toll.per1000) : toll.per1000;
+    const credits = tollFor(this.h.teleporters().required(rec), per1000);
     if (credits <= 0) return;
-    const ownerFaction = parseOwner(rec.owner).faction;
+    const ownerFaction = owner.faction;
     const ownerName = this.h.resolveOwnerName(rec.owner) ?? 'the owner';
     const padId = this.h.swarmRegistry.get(rec.id)?.entityId ?? -1;
     const answers = new Map<string, 'paid' | 'declined' | 'pending'>();
