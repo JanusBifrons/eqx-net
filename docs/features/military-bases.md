@@ -7,7 +7,8 @@ Plan `soft-leaping-truffle` v4, phase M. The one base role the production chains
 Military bases are placed by their own deterministic pass (`militarySites`, `galaxyBases.ts`), never rolled. Every other base rolls exactly as before.
 
 - **The heart garrison.** Each region's heart holds its power's garrison, unless the heart's own base is already a stronghold or citadel (that base garrisons itself, and it is the power's whatever its role: a big trade hub at a heart belongs to the power, not the Traders, and keeps its role, tier and layout). It is a stronghold beside a small base, else a settlement, sized so it always fits.
-- **The edge outpost.** Each region's first neutral entry sector (by key) gets a settlement-sized outpost. The galaxy's edge is where raiders warp in. The region's militia company owns it; if the region has none, its power does. It never shares the region's transit-hub sector.
+- **The edge outpost.** Each region's first neutral entry sector (by key) gets a settlement-sized outpost. The galaxy's edge is where raiders warp in. The militia company living nearest owns it; if the region has none, its power does. It never shares the region's transit-hub sector.
+- **Raider hideouts.** Each raider band keeps a fenced settlement-sized hideout at its home: open ground in the far part of its region, away from the capital, never an entry sector or the transit hub (`raiderHideouts` in `companyHomes.ts`). A band owns nothing else. What raiders do from there (ambushes, convoy raids) comes with factions plan F6.
 - **Room in the sector.** A garrison makes room under the sector's structure budget by dropping extra bases (never base 0 or a hub).
 
 ## What one is
@@ -36,7 +37,7 @@ Every garrison flies a patrol: three `patrol-fighter`s, four for a stronghold. `
 
 | Layer | File |
 |---|---|
-| Seed sweep (pure) | `src/core/bases/military.test.ts`: hearts have a garrison unless a big base holds them; edges are neutral entry sectors; owners (power at the heart, militia at the edge); fenced, more guns than working structures, every gun outside the fence |
+| Seed sweep (pure) | `src/core/bases/military.test.ts`: hearts have a garrison unless a big base holds them; edges are neutral entry sectors; owners (power at the heart, nearest militia at the edge, the band at its hideout); every band has a hideout off the entry sectors; fenced, more guns than working structures, every gun outside the fence |
 | Generator | `growBase.test.ts` (every role legal, connected, powered; a military base has no dock), `galaxyBases.test.ts` (extras stay small, except garrisons) |
 | Integration | `tests/integration/sectorRoom/galaxyBases.test.ts`: a real Sol Prime room grows the power's garrison in full, with guns and owner + allies gates |
 | Patrols (unit) | `src/server/bases/PatrolSubsystem.test.ts`: spawn outside the fence at different corners, fly corner to corner, engage only a hostile pilot in range, respawn after the delay |
