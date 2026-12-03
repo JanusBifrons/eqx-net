@@ -301,7 +301,7 @@ export class JoinHandler {
           sectorKey: d.sectorKey,
           shipInstanceId: existingShip?.shipInstanceId ?? '',
         };
-        client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
+        client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.sensorsWelcomeFields?.(playerId), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
 
         setSession(client.sessionId, {
           roomId: d.roomId,
@@ -425,7 +425,7 @@ export class JoinHandler {
       shipInstanceId: '',
       spectator: true,
     };
-    client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
+    client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.sensorsWelcomeFields?.(playerId), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
 
     setSession(client.sessionId, {
       roomId: d.roomId,

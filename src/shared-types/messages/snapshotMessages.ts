@@ -6,6 +6,7 @@ import { FactionLookWireSchema, MAX_FACTION_LOOKS, type FactionLookWire } from '
 import { ShellSalvoSchema, type ShellKeyRecord, type ShellSalvo } from './shellEvents.js';
 import { MAX_WELCOME_WRECKS, WreckDescriptorSchema, type WreckDescriptor, type WreckSync } from './wreckDescriptor.js';
 import type { SensorWire } from '../sensors/sensorWire.js';
+import { MAX_STRUCTURE_MEMORY_ENTRIES, STRUCTURE_MEMORY_STRIDE, type StructureMemoryWire } from '../sensors/structureMemoryWire.js';
 
 export interface WelcomeMessage {
   type: 'welcome';
@@ -69,6 +70,10 @@ export interface WelcomeMessage {
    *  join (#16). Snapshots then carry only `wreckAdds` / `wreckRemoves` and a
    *  slow `wreckSync`. Absent = none (or wrecks off). */
   wrecks?: WreckDescriptor[];
+  /** Sensors B2.3 (sensors rooms): the joiner's side's remembered enemy
+   *  structures (`shared-types/sensors/structureMemoryWire.ts`, #16).
+   *  Absent = none yet, or the switch is off. */
+  snsMem?: StructureMemoryWire;
   /** Macro terrain v2 (room flag `cutField`): the field seed; the client cuts
    *  the same rocks from it, minus `consumed`: the keys of rocks broken up
    *  (C3; later breaks arrive as `field_consumed`), and `moved`: where each
@@ -201,6 +206,7 @@ export const WelcomeSchema = z
     subcapWrecks: z.literal(true).optional(),
     sensors: z.literal(true).optional(),
     wrecks: z.array(WreckDescriptorSchema).max(MAX_WELCOME_WRECKS).optional(),
+    snsMem: z.array(z.union([z.number(), z.string().max(64)])).max(1 + STRUCTURE_MEMORY_STRIDE * MAX_STRUCTURE_MEMORY_ENTRIES).optional(),
     /** Macro terrain v2 (room flag `cutField`): the field seed. The client
      *  cuts the same rocks from it; none of them ride the wire. */
     cutField: z.object({
@@ -486,6 +492,11 @@ export interface SnapshotMessage {
    *  snapshot after each 1 Hz beat; absent = no change (a coalescer that
    *  drops a snapshot carries it forward). */
   sns?: SensorWire;
+  /** Sensors B2.3 (sensors rooms): the recipient side's FULL remembered
+   *  enemy structures (`structureMemoryWire.ts`), on the same snapshot as
+   *  `sns`; a structure missing from it is forgotten. Absent = no change
+   *  (a coalescer that drops a snapshot carries it forward). */
+  snsMem?: StructureMemoryWire;
 }
 
 /** A sector's game speed keyframe (time scale stream). */

@@ -112,6 +112,11 @@ export class SideStructureMemory {
     return this.bySide.get(side)?.structures.size ?? 0;
   }
 
+  /** Sensors B2.3: `side`'s memory beat stamp (memos' `seenStamp` scale); 0 before its first beat. */
+  stampOf(side: string): number {
+    return this.bySide.get(side)?.stamp ?? 0;
+  }
+
   private noteOne(mem: StructureMemory, side: string, i: number, nowMs: number): void {
     const rec = this.recs[i]!, own = this.recSides[i]!;
     const sw = this.h.swarmOf(rec.id);
