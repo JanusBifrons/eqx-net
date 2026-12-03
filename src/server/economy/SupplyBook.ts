@@ -18,7 +18,8 @@ import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { paysRealCredits } from '../rooms/sealedSectors.js';
 import { gameClearTimer, gameNow, gameSetInterval, type GameTimer } from '../time/gameTime.js';
 import type { Wallet } from './Wallet.js';
-import { audienceKey, type DealTerms } from '../../shared-types/dealAudience.js';
+import { audienceKey, dealOpenTo, type DealTerms } from '../../shared-types/dealAudience.js';
+import type { Relation } from '../../shared-types/relations.js';
 
 export const SUPPLY_STATE_KEY = 'supply_contracts';
 const HOUR_MS = 3_600_000;
@@ -145,6 +146,21 @@ export class SupplyBook {
     let n = 0;
     for (const r of [...this.records.values()]) if (r.dockUid === dockUid && this.close(r.dockUid, r.good, 'dock_lost', audienceKey(r))) n++;
     return n;
+  }
+
+  /** Deals D2 — any contract on this dock open to this pilot? Allocation-free
+   *  (the cargo access check). */
+  hasDockFor(dockUid: string, relation: Relation, playerId: string): boolean {
+    for (const r of this.records.values()) if (r.dockUid === dockUid && dealOpenTo(r, relation, playerId)) return true;
+    return false;
+  }
+
+  /** Deals D2 — the contracts on this dock open to this pilot, best price
+   *  first (a seller fills the best deal first). Allocates. */
+  openOnDock(dockUid: string, relation: Relation, playerId: string): SupplyContract[] {
+    const out: SupplyContract[] = [];
+    for (const r of this.records.values()) if (r.dockUid === dockUid && dealOpenTo(r, relation, playerId)) out.push(r);
+    return out.sort((a, b) => b.price - a.price);
   }
 
   /** Any open contract on this dock? Allocation-free (cargo access check). */

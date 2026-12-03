@@ -70,6 +70,49 @@ describe('who sells under contract (contracts C6)', () => {
   });
 });
 
+describe('selling into deals (deals D2)', () => {
+  beforeEach(() => setSupplyBook(null));
+
+  it('a stranger sees only the public deal; an ally sees both, best price first', () => {
+    const { book, storage } = rig();
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 50, 40, 24);
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 100, 55, 24, { audience: 'allies' });
+    const stranger = contractMarket(storage, 'g-1-1', 'seller', 7, access, null, null, 'neutral');
+    expect(stranger.hold?.goods.minerals).toBe(50);
+    expect(stranger.market?.sell.minerals).toBe(40);
+    const ally = contractMarket(storage, 'g-1-1', 'seller', 7, access, null, null, 'allied');
+    expect(ally.hold?.goods.minerals).toBe(150);
+    expect(ally.market?.sell.minerals).toBe(55);
+  });
+
+  it('fills the best deal first, then the next; each is its own group', () => {
+    const { book, sells, storage } = rig();
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 50, 40, 24);
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 10, 55, 24, { audience: 'allies' });
+    shipGoods.minerals = 30;
+    const res = contractMarket(storage, 'g-1-1', 'seller', 7, access, put(30), null, 'allied');
+    expect(res.ok).toBe(true);
+    expect(sells.map((x) => x.n)).toEqual([10, 20]);
+    expect(bal.get('seller')).toBe(10 * 55 + 20 * 40);
+    expect(book.get('dock-a', 'minerals', 'allies')).toBeUndefined();
+    expect(book.get('dock-a', 'minerals')?.qty).toBe(30);
+  });
+
+  it('a 0¢ deal for named pilots delivers without pay; others cannot use it', () => {
+    const { book, sells, storage } = rig();
+    book.post('poster', 'g-1-1', 'dock-a', 'minerals', 99999, 0, 24, { audience: 'pilots', pilots: ['seller'] });
+    shipGoods.minerals = 20;
+    expect(contractMarket(storage, 'g-1-1', 'other', 7, access, put(20), null, 'allied').ok).toBe(false);
+    const res = contractMarket(storage, 'g-1-1', 'seller', 7, access, put(20), null, 'neutral');
+    expect(res.ok).toBe(true);
+    expect(res.message).toBe('Delivered 20 under contract.');
+    expect(sells.map((x) => x.n)).toEqual([20]);
+    expect(bal.get('seller') ?? 0).toBe(0);
+    expect(book.hasDockFor('dock-a', 'neutral', 'seller')).toBe(true);
+    expect(book.hasDockFor('dock-a', 'neutral', 'other')).toBe(false);
+  });
+});
+
 describe('filling a supply contract (contracts C2)', () => {
   beforeEach(() => setSupplyBook(null));
 
