@@ -38,6 +38,8 @@ import { gameClearTimer, gameNow, gameSetTimeout, type GameTimer } from '../time
 
 const GAME_TIMERS: ColdTimers = { set: gameSetTimeout, clear: (t) => gameClearTimer(t as GameTimer) };
 import { parkBot, parkedBot, parkedBots, takeParkedBot } from './coldBotPark.js';
+import { coldLiveCounts } from './coldLiveCounts.js';
+import type { SectorLiveCounts } from '../livingworld/LivingWorldRoom.js';
 import { ColdFights, type ColdTimers } from './coldSectorFights.js';
 import { getDroneMaxHealth } from './droneKindHelpers.js';
 import { roomKeysOf } from './SectorRoomList.js';
@@ -73,6 +75,8 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
     timers: ColdTimers = GAME_TIMERS,
     /** Lazy sectors S4 — a parked player hull died in the dice: its roster row goes. */
     hullLost: (shipInstanceId: string) => void = () => {},
+    /** F4 M5 — structures per owner (the unload note), for the control meter. */
+    private readonly owners: ReadonlyMap<string, number> = new Map(),
   ) {
     this.fights = new ColdFights(sectorKey, this.bus, holds, now, timers, hullLost);
     for (const r of trade.structures) if (r.uid !== undefined) this.byUid.set(r.uid, r);
@@ -82,6 +86,9 @@ export class ColdSectorRoom implements ConvoyRoom, TradeRoom, SpecialsRoom {
   }
 
   eventBus(): Bus { return this.bus; }
+  /** F4 M5 — the control meter's counts: none (the meter holds) unless a
+   *  power's capital fleet is parked here (`coldLiveCounts`). */
+  liveCounts(): SectorLiveCounts { return coldLiveCounts(parkedBots(this.sectorKey), this.owners); }
   hasFreeSlot(): boolean { return true; }
   isSectorAsleep(): boolean { return true; }
   clearPointNear(x: number, y: number): { x: number; y: number } { return { x, y }; }
