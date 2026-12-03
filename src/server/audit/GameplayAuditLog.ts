@@ -137,6 +137,8 @@ export type AuditEvent =
   // P4a — named elites appear and fall.
   | (AuditEventBase & { event: 'elite_spawned'; name: string; kind: string })
   | (AuditEventBase & { event: 'elite_killed'; name: string; kind: string; attackerId?: string })
+  // Factions F3 T1 — an NPC faction took its turn (the move it made).
+  | (AuditEventBase & { event: 'faction_turn'; faction: string; move: string; treasury: number })
   // P4b — world events start and end (completed / faded).
   | (AuditEventBase & { event: 'world_event_started'; kind: string })
   | (AuditEventBase & { event: 'world_event_ended'; kind: string; outcome: string })

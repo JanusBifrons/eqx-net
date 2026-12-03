@@ -157,6 +157,7 @@ value is superseded, move its row to [History](#history). Values were checked ag
 | Packed hull offers | 2 on the board | `PACKED_HULL_OFFERS_ON_BOARD`, `src/server/economy/TradeDirector.ts` | Hull supply from traders | `tests/integration/sectorRoom/shipyard.test.ts` |
 | Faction treasury save / opening funds | saved at most every 10 s of game time; a fresh galaxy gives each power 100 000 and every other owning faction 5 000 | `treasurySaveMs` (`TradeDirector.ts`), `POWER_STARTING_FUNDS` / `FACTION_STARTING_FUNDS` (`economy/factionTreasury.ts`) | Faction money ([economy-and-trade](economy-and-trade.md#faction-treasuries-factions-plan-f2)) | `src/server/economy/factionTreasury.test.ts` |
 | Cold-sector station taxes | paid every 60 s of game time at the loaded rate (habitat 300 / 60 pulses, tower 800 / 90) | `COLD_TAX_PERIOD_MS` (`economy/coldStationTaxes.ts`), `stationTaxPerSec` (`economy/stationTaxes.ts`) | Faction money ([economy-and-trade](economy-and-trade.md#faction-treasuries-factions-plan-f2)) | `src/server/economy/coldStationTaxes.test.ts` |
+| Faction turn | each money-keeping NPC faction every 3–5 game minutes; at most 8 turns per control tick; schedule saved at most every 30 s | `FACTION_TURN_MIN_MS` / `FACTION_TURN_MAX_MS` / `FACTION_TURNS_PER_TICK` / `FACTION_TURN_SAVE_MS` (`economy/factionTurn.ts`) | Faction turn ([economy-and-trade](economy-and-trade.md#faction-treasuries-factions-plan-f2)) | `src/server/economy/factionTurn.test.ts` |
 
 ## History
 

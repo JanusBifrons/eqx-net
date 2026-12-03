@@ -137,6 +137,7 @@ if (process.env['NODE_ENV'] !== 'production') {
     robotDirector: () => world.robotDirector,
     eventDirector: () => world.eventDirector,
     economyStore: () => world.economyStore,
+    factionTurns: () => world.factionTurns,
   }));
 }
 
@@ -275,11 +276,12 @@ const shutdown = async (sig: string, exitCode = 0): Promise<void> => {
     world.robotTerritory?.stop();
     world.eliteDirector?.stop();
     world.flagshipDirector?.persist();
+    world.factionTurns?.persist(); // factions F3 T1
     world.flagshipDirector?.stop();
     world.eventDirector?.stop();
     setContractsProvider(null);
     setBountyBoard(null);
-    // Factions F2f: live garrisons bank back before the treasuries' last save.
+    // Factions F3 S3: live garrisons pack back into storage before the last save.
     getSectorRooms().view().forEach((r) => r.bankGarrisons?.());
     setTradeSink(null);
     setEconomyRouteProvider(null);

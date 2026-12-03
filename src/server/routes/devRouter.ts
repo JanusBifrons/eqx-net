@@ -7,6 +7,7 @@
  */
 import { Router, type Router as ExpressRouter } from 'express';
 import { matchMaker } from 'colyseus';
+import type { FactionTurns } from '../economy/factionTurn.js';
 import type { SectorRoom } from '../rooms/SectorRoom.js';
 import { scenePerfViews, recordClientReading, clientPerfReadings } from '../rooms/scene/scenePerfRegistry.js';
 import { getRecentEvents, getRecentEventsByTag, clearEvents } from '../debug/ServerEventLog.js';
@@ -29,6 +30,8 @@ export interface DevRouterDeps {
   robotDirector: () => LivingWorldDirector | null;
   eventDirector: () => EventDirector | null;
   economyStore: () => EconomyStore | null;
+  /** Factions F3 T1 — the faction turns (optional: absent in tests). */
+  factionTurns?: () => FactionTurns | null;
 }
 
 /** Builds the dev router; index.ts mounts it at the root outside production. */
@@ -134,10 +137,11 @@ export function createDevRouter(deps: DevRouterDeps): ExpressRouter {
   // players/bots, totals, in-transit/respawning) for E2E + diagnostics.
   // Read-only; mirrors /dev/limbo's inspection-only shape.
   router.get('/dev/population', (req, res) => {
-    // `?allegiance=treasuries`: every NPC faction's money (factions F2a).
+    // `?allegiance=treasuries`: every NPC faction's money (factions F2a) and
+    // its last turn (F3 T1).
     if (req.query['allegiance'] === 'treasuries') {
       const store = deps.economyStore();
-      res.json(store ? { ready: true, treasuries: store.treasuryReadout() } : { ready: false });
+      res.json(store ? { ready: true, treasuries: store.treasuryReadout(), turns: deps.factionTurns?.()?.readout() ?? null } : { ready: false });
       return;
     }
     // `?allegiance=robots` inspects the robot director (Living World P1b).
