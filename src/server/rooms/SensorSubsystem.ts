@@ -30,6 +30,7 @@ import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
 import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
+import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
@@ -267,7 +268,54 @@ export class SensorSubsystem implements LockedVisitor {
     return true;
   }
 
-  /** A lock key's picture id: `s:<n>` → its drone or structure record id;
+  /**
+   * Sensors S11b: list `owner`'s own eyes into `into` for the placement rule
+   * (`core/sensors/placementSight.ts`), live now, not at the last beat, so the
+   * client ghost (`placementSightFor`, the same set from its mirror) agrees
+   * (#15): the owner's ACTIVE hull and LINGERING hulls (#17: TRAVELLING ones
+   * skipped, as `beat`), and their BUILT structures, at the picture's eye
+   * ranges. Only the owner's own (no allies: the client has no ally carrier).
+   * Returns false when the switch is off (no sight rule). No allocation
+   * beyond the registry's iterator, once per placement message.
+   */
+  listOwnerEyes(owner: string, into: EyeCircles): boolean {
+    if (!this.enabled) return false;
+    into.reset();
+    const f = this.h.sabF32();
+    const slot = this.h.playerToSlot().get(owner);
+    const ship = slot === undefined ? undefined : this.h.getActiveShip(owner);
+    if (ship !== undefined && isPilotedActive(ship) && !this.h.isTravelling(owner)) this.addEye(into, ship.kind, f, slot!);
+    this.eyeOwner = owner; this.eyeInto = into; this.eyeF = f;
+    this.h.lingeringSlots().forEach(this.lingeringEye);
+    this.eyeInto = null;
+    for (const rec of this.h.structureRegistry.all()) {
+      if (rec.owner !== owner || !rec.isConstructed) continue;
+      let s = this.structureCache.get(rec.kind);
+      if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
+      into.add(rec.x, rec.y, s.eye);
+    }
+    return true;
+  }
+
+  private eyeOwner = '';
+  private eyeInto: EyeCircles | null = null;
+  private eyeF: Float32Array = new Float32Array(0);
+  /** `listOwnerEyes`' LINGERING visitor (bound once, #14). */
+  private readonly lingeringEye = (slot: number, key: string): void => {
+    const ship = this.h.ship(key);
+    if (ship === undefined || !isLingeringHull(ship) || this.h.isTravelling(key)) return;
+    if ((ship.playerId || key) !== this.eyeOwner) return;
+    this.addEye(this.eyeInto!, ship.kind, this.eyeF, slot);
+  };
+
+  private addEye(into: EyeCircles, kindId: string, f: Float32Array, slot: number): void {
+    let s = this.shipCache.get(kindId);
+    if (s === undefined) { s = shipSenses(kindId); this.shipCache.set(kindId, s); }
+    const b = slotBase(slot);
+    into.add(f[b + SLOT_X_OFF]!, f[b + SLOT_Y_OFF]!, s.eye);
+  }
+
+  /** A lock key's picture id:`s:<n>` → its drone or structure record id;
    *  `p:<id>` → the hull's mirror key. Null: terrain or unknown (not sensed). */
   private pictureIdOf(key: string): string | null {
     const n = swarmLockId(key);

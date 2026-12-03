@@ -10,6 +10,7 @@ import { signatureFor } from '../../shared-types/combat/lockProfile.js';
 import { eyeRangeFor, roleSensorRange } from '../../shared-types/sensors/sensorRanges.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
+import { structureEyeRange } from './placementSight.js';
 
 /** Eye range, radar range and signature of one kind (cached by kind id). */
 export interface KindSenses { eye: number; radar: number; sig: number }
@@ -35,5 +36,5 @@ export function shipSenses(kindId: string): KindSenses {
  */
 export function structureSenses(kindId: string): KindSenses {
   const k = getStructureKind(kindId);
-  return { eye: eyeRangeFor({ radius: k.radius }), radar: roleSensorRange('capital', k.weaponRange ?? 0), sig: k.radius };
+  return { eye: structureEyeRange(kindId), radar: roleSensorRange('capital', k.weaponRange ?? 0), sig: k.radius };
 }
