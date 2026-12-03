@@ -42,6 +42,10 @@ export interface WelcomeMessage {
    *  ⇒ `legacy` (a server from before real became the default). The client's
    *  must match (combat/navalRange.ts). */
   navalRange?: 'legacy' | 'real';
+  /** The server's solar space scale (`EQX_SOLAR_SCALE`); absent ⇒ no claim
+   *  (the server stamps it once this reader is on main). The page's must match
+   *  (sectorBounds.ts `solarScaleMismatch`). */
+  solarScale?: number;
   /** Shells as events (shell-events.md §7): set only when the server sends
    *  naval shells as `shell_salvo` / `shell_end` (always, since slice 4). */
   shellEvents?: true;
@@ -190,6 +194,7 @@ export const WelcomeSchema = z
     shipTuning: z.enum(['A', 'B']).optional(),
     shipKindScale: z.string().max(256).optional(),
     navalRange: z.enum(['legacy', 'real']).optional(),
+    solarScale: z.number().min(1).max(20).optional(),
     shellEvents: z.literal(true).optional(),
     shellsInFlight: z.array(ShellSalvoSchema).max(256).optional(),
     capitalWrecks: z.literal(true).optional(),

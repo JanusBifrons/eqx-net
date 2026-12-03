@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { COMPANIES_PER_REGION, MINOR_FACTIONS, MINOR_FACTIONS_PER_REGION, REGION_POWER_IDS, npcFactionDef } from '../../shared-types/factions.js';
 import { GALAXY_SECTORS } from '../galaxy/galaxy.js';
 import { isNeutralSector } from '../galaxy/control.js';
-import { companyHome, nearbyCompanies } from './companyHomes.js';
+import { companyHome, nearbyCompanies, raiderHideouts } from './companyHomes.js';
+import { regionHeart } from '../galaxy/control.js';
+import { hexDistance } from '../hex/hex.js';
+import { RAIDER_BANDS_PER_REGION } from '../../shared-types/factions.js';
 import { galaxyBasePlan } from './galaxyBases.js';
 
 describe('companies on the big map (factions plan F1)', () => {
@@ -10,7 +13,8 @@ describe('companies on the big map (factions plan F1)', () => {
     for (const region of REGION_POWER_IDS) {
       const open = GALAXY_SECTORS.filter((s) => s.region === region && isNeutralSector(s.key)).length;
       expect(COMPANIES_PER_REGION[region], region).toBe(Math.max(MINOR_FACTIONS_PER_REGION, Math.round(open / 3)));
-      expect(MINOR_FACTIONS.filter((f) => f.region === region).length, region).toBe(COMPANIES_PER_REGION[region]);
+      expect(MINOR_FACTIONS.filter((f) => f.region === region && f.specialty !== 'raider').length, region).toBe(COMPANIES_PER_REGION[region]);
+      expect(MINOR_FACTIONS.filter((f) => f.region === region && f.specialty === 'raider').length, region).toBe(RAIDER_BANDS_PER_REGION[region]);
     }
   });
 
@@ -28,19 +32,29 @@ describe('companies on the big map (factions plan F1)', () => {
     const homes = new Set<string>();
     for (const f of MINOR_FACTIONS) {
       const home = companyHome(f.id);
-      if (f.region === 'core') continue;
+      if (f.region === 'core' || f.specialty === 'raider') continue;
       expect(home, f.id).toBeDefined();
       expect(GALAXY_SECTORS.find((s) => s.key === home)!.region).toBe(f.region);
       expect(isNeutralSector(home!)).toBe(true);
       homes.add(home!);
     }
-    expect(homes.size).toBe(MINOR_FACTIONS.filter((f) => f.region !== 'core').length);
+    expect(homes.size).toBe(MINOR_FACTIONS.filter((f) => f.region !== 'core' && f.specialty !== 'raider').length);
   });
 
   it('a company lives in the sector nearest itself', () => {
     for (const f of MINOR_FACTIONS) {
       const home = companyHome(f.id);
-      if (home !== undefined) expect(nearbyCompanies(home, 1)[0]!.id).toBe(f.id);
+      if (home !== undefined && f.specialty !== 'raider') expect(nearbyCompanies(home, 1)[0]!.id).toBe(f.id);
+    }
+  });
+
+  it('raider hideouts sit in the far half of their region, measured from the capital', () => {
+    for (const [band, k] of raiderHideouts()) {
+      const s = GALAXY_SECTORS.find((x) => x.key === k)!;
+      const heart = GALAXY_SECTORS.find((x) => x.key === regionHeart(s.region))!;
+      const gaps = GALAXY_SECTORS.filter((x) => x.region === s.region).map((x) => hexDistance(x.hex.q, x.hex.r, heart.hex.q, heart.hex.r)).sort((a, b) => a - b);
+      const median = gaps[gaps.length >> 1]!;
+      expect(hexDistance(s.hex.q, s.hex.r, heart.hex.q, heart.hex.r), band).toBeGreaterThanOrEqual(median);
     }
   });
 
@@ -54,7 +68,9 @@ describe('companies on the big map (factions plan F1)', () => {
     }
     const counts = [...owned.values()].sort((a, b) => b - a);
     console.log(`companies owning bases: ${owned.size}; most ${counts[0]}; median ${counts[counts.length >> 1]}`);
-    expect(owned.size).toBeGreaterThanOrEqual(MINOR_FACTIONS.filter((f) => f.region !== 'core').length * 0.9);
+    expect(owned.size).toBeGreaterThanOrEqual(MINOR_FACTIONS.filter((f) => f.region !== 'core' && f.specialty !== 'raider').length * 0.9);
+    // Raider bands own their hideout and nothing else.
+    for (const [band] of raiderHideouts()) expect(owned.get(band), band).toBe(1);
     expect(counts[0]).toBeLessThanOrEqual(12);
   });
 });

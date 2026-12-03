@@ -81,11 +81,11 @@ A sector's `region` is now geography only. The galaxy map groups territories by 
 
 **Minor factions** (`MINOR_FACTIONS` in `factions.ts`):
 - `COMPANIES_PER_REGION` per region: one per three open (unheld) sectors, never fewer than 3 (88 on the 281-sector map). The first three per region are the original table (one seed, ids unchanged); the rest are appended from their own seed, specialties dealt in shuffled rounds so each kind is about equally common;
-- specialties mining, freight, manufacturer, militia;
+- specialties mining, freight, manufacturer, militia, and `raider`: `RAIDER_BANDS_PER_REGION` bands (10 in all, none in the core), appended last from their own seed. A band owns only its hideout (see Company homes);
 - a generated name and a colour. The shown name never gives the type away ("Merrow", not "Merrow Mining Co."): players find out what a company does. The original twelve keep their suffixed ids ("merrow-mining-co"), since ids are saved; the later ones' id is the name;
 - generated from fixed seeds, so client and server agree on every id with no registration step.
 
-**Company homes** (`companyHomes.ts`): each company lives in one open sector of its region, spread by farthest-point picking from the region's heart, so the region is shared by many small local companies. `nearbyCompanies(sector, n)` lists the ones living nearest a sector.
+**Company homes** (`companyHomes.ts`): each company lives in one open sector of its region, spread by farthest-point picking from the region's heart, so the region is shared by many small local companies. `nearbyCompanies(sector, n)` lists the ones living nearest a sector (raider bands only when asked for by specialty). Raider bands are spread in their own pass from the heart, skipping entry sectors and the hub, so their homes (their hideouts, a `hideout` military site) sit far from the capital.
 
 Minor factions don't have to own anything: the core region's minors own no bases, because their power holds the whole region.
 
