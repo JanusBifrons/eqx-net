@@ -6,6 +6,7 @@ import { classifyTap } from './camera/tapVsDrag.js';
 import { zoomAround, wheelZoomFactor } from './camera/zoomAround.js';
 import { smoothDamp, type DampState } from '../camera/smoothDamp.js';
 import { glideEase, OneShotGlide, type GlideFrame } from './cameraLook.js';
+import { CameraBounds } from './camera/cameraBounds.js';
 
 export { glideEase };
 
@@ -178,6 +179,8 @@ export class Camera {
   // One-shot glide / look (WS-A2, `cameraLook.ts`): overrides follow while active.
   private readonly glide = new OneShotGlide();
   private readonly glideOut: GlideFrame = { x: 0, y: 0, scale: 0 };
+  /** Sensors S11a build-mode bound: pan + zoom-out clamp (`camera/cameraBounds.ts`). */
+  private readonly bounds = new CameraBounds();
 
   // Screen size (for follow + moveCenter math)
   private screenW = 0;
@@ -485,6 +488,7 @@ export class Camera {
     this.tickInner(dtMs);
     // The cinematic director frames its own shots: no speed zoom while it runs.
     this.applySpeedZoom(this.directed ? 1 : this.speedReq);
+    if (!this.directed) this.bounds.clampTarget(this.target, this.screenW, this.screenH);
   }
 
   /**
@@ -799,6 +803,11 @@ export class Camera {
     return this.pointers.size;
   }
 
+  /** Sensors S11a: bound the pan and zoom-out to a pixi-space box (`on` false clears). */
+  setBounds(on: boolean, x0 = 0, y0 = 0, x1 = 0, y1 = 0): void {
+    if (this.bounds.set(on, x0, y0, x1, y1, this.screenW, this.screenH)) this.easeUnderCap();
+  }
+
   /** The zoom-out floor (it follows the ship you fly: capital-ship round 3 D). */
   setMinScale(min: number): void {
     this.opts.minScale = min;
@@ -822,7 +831,7 @@ export class Camera {
   private easeUnderCap(): void {
     if (this.directed) return;
     const max = this.opts.maxScale;
-    const min = this.opts.minScale; // a raised floor (leaving command view) eases up the same way
+    const min = this.bounds.floor(this.opts.minScale, max); // a raised floor (leaving command view) eases up the same way
     if ((this.hasZoomTarget ? this.targetScale : this.playerScale()) < min) {
       this.targetScale = min; this.zoomAnchorX = this.screenW / 2; this.zoomAnchorY = this.screenH / 2; this.hasZoomTarget = true; return;
     }
@@ -842,6 +851,6 @@ export class Camera {
   // ---------- Internal ----------
 
   private clampScale(s: number): number {
-    return Math.max(this.opts.minScale, Math.min(this.opts.maxScale, s));
+    return Math.max(this.bounds.floor(this.opts.minScale, this.opts.maxScale), Math.min(this.opts.maxScale, s));
   }
 }
