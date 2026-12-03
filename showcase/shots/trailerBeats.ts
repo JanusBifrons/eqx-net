@@ -87,20 +87,18 @@ async function panTo(ctx: ShotContext, pad: TouchPad, p: Pt, fx = 0.5, fy = 0.45
   await f.up();
 }
 
-/** My own ships (the flown one and the AI-flown ones), game pose. */
-async function ownShips(page: Page): Promise<Pt[]> {
+/** My own fighters (the flown one and the V's AI-flown ones), game pose. */
+async function myFighters(page: Page): Promise<Pt[]> {
   return page.evaluate(() => {
-    const m = (globalThis as { __eqxClient?: { mirror: { localPlayerId: string | null; ships: Map<string, { ownerPlayerId?: string; x: number; y: number }> } } }).__eqxClient?.mirror;
+    const m = (globalThis as { __eqxClient?: { mirror: { localPlayerId: string | null; ships: Map<string, { ownerPlayerId?: string; kind?: string; x: number; y: number }> } } }).__eqxClient?.mirror;
     const out: Array<{ x: number; y: number }> = [];
-    m?.ships.forEach((e) => { if (e.ownerPlayerId === m.localPlayerId) out.push({ x: e.x, y: e.y }); });
+    m?.ships.forEach((e) => { if (e.ownerPlayerId === m.localPlayerId && e.kind === 'fighter') out.push({ x: e.x, y: e.y }); });
     return out;
   }).catch(() => []);
 }
 
-/** My ships within `r` of `c` (the V, not the line). */
-async function vShips(page: Page, c: Pt, r: number): Promise<Pt[]> {
-  return (await ownShips(page)).filter((s) => Math.hypot(s.x - c.x, s.y - c.y) < r);
-}
+const centre = (ps: readonly Pt[], or: Pt): Pt =>
+  ps.length === 0 ? or : { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length };
 
 /** My flown ship's pose (null off it). */
 async function myShip(page: Page): Promise<Pt | null> {
@@ -111,20 +109,27 @@ async function myShip(page: Page): Promise<Pt | null> {
   }).catch(() => null);
 }
 
-/** Wreck parent kinds in the mirror. */
-async function wreckKinds(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    (globalThis as { __eqxClient?: { mirror: { wrecks: Map<unknown, { parentKind: string }> } } }).__eqxClient?.mirror.wrecks.forEach((w) => out.push(w.parentKind));
-    return out;
-  }).catch(() => []);
+/** A LIVE ship (swarm kind 1) of `kind` in my mirror, null when none. The
+ *  wreck field's old hulls are wrecks of the same kinds, so "it broke" is
+ *  "the live one is gone", never "a wreck of that kind exists". */
+async function liveShip(page: Page, kind: string): Promise<Pt | null> {
+  return page.evaluate((k) => {
+    let hit: { x: number; y: number } | null = null;
+    (globalThis as { __eqxClient?: { mirror: { swarm: Map<number, { kind: number; shipKind?: string; x: number; y: number }> } } }).__eqxClient?.mirror.swarm.forEach((e) => {
+      if (hit === null && e.kind === 1 && e.shipKind === k) hit = { x: e.x, y: e.y };
+    });
+    return hit as { x: number; y: number } | null;
+  }, kind).catch(() => null);
 }
 
-/** Poll until `kind` is among the wrecks or `ms` passes; elapsed ms or -1. */
-async function waitWreck(ctx: ShotContext, kind: string, ms: number): Promise<number> {
+/** Poll until a live `kind` has been seen and is then gone, or `ms` passes; elapsed ms or -1. */
+async function waitGone(ctx: ShotContext, kind: string, ms: number): Promise<number> {
   const t0 = Date.now();
+  let seen = false;
   while (Date.now() - t0 < ms) {
-    if ((await wreckKinds(ctx.page)).includes(kind)) return Date.now() - t0;
+    const s = await liveShip(ctx.page, kind);
+    if (s) seen = true;
+    else if (seen) return Date.now() - t0;
     await ctx.sleep(150);
   }
   return -1;
@@ -132,6 +137,11 @@ async function waitWreck(ctx: ShotContext, kind: string, ms: number): Promise<nu
 
 /** Wall ms since this take's room was entered (set in `prepare`). */
 const entered = new Map<string, number>();
+
+/** Beat 1's line through the wrecks by the spawn (west of the lance
+ *  battlecruiser, east of the missile frigate, then between the gunship and
+ *  the frigate north of it). */
+const WEAVE: readonly Pt[] = [{ x: 19_000, y: -5800 }, { x: 18_700, y: -3600 }, { x: 17_400, y: -1000 }];
 
 /**
  * Beat 1, cold open: tight on the pilot's fighter, the point of a V of four
@@ -143,25 +153,29 @@ export const trailerV: Shot = {
   title: 'The V',
   caption: 'Tight on your fighter at the point of a V of wingmen, weaving through a field of broken capital hulls.',
   docs: ['fleet-command'],
-  durationMs: 16_000,
+  durationMs: 20_000,
   async startWhen(ctx) { await artSettled(ctx); },
   async run(ctx) {
     const pad = await touch(ctx.page, ctx.log);
     try {
       const thumb = pad.finger();
-      const me = await myShip(ctx.page);
-      // Into the field: straight at its centre, then weave (west, north, west).
-      const d = me ? { x: TRAILER_WRECKS.x - me.x, y: TRAILER_WRECKS.y - me.y } : { x: -5, y: 6 };
-      await steer(ctx, thumb, d.x, d.y);
-      await ctx.sleep(5500);
-      await steer(ctx, thumb, -1, 0.5, 500);
-      await ctx.sleep(2200);
-      await steer(ctx, thumb, -0.3, 1, 500);
-      await ctx.sleep(2200);
-      await steer(ctx, thumb, -1, 0.6, 500);
-      await ctx.sleep(4000);
+      // The field's big hulls by the spawn (seed 'trailer', wreckFieldLayout):
+      // a missile frigate ~2 km north-west, a lance battlecruiser at
+      // (20232, -4562), then a gunship and a missile frigate round
+      // (17300, -2000). Thread between them, re-aiming the stick as a player
+      // does when the ship drifts off the line.
+      const t0 = Date.now();
+      for (const wp of WEAVE) {
+        while (Date.now() - t0 < 19_000) {
+          const p = await myShip(ctx.page);
+          if (!p || Math.hypot(wp.x - p.x, wp.y - p.y) < 500) break;
+          await steer(ctx, thumb, wp.x - p.x, wp.y - p.y, 200);
+          await ctx.sleep(250);
+        }
+      }
       await thumb.up();
-      ctx.log(`  [trailer-v] V ships near me: ${(await vShips(ctx.page, (await myShip(ctx.page)) ?? TRAILER_WRECKS, 3000)).length}`);
+      const me = await myShip(ctx.page);
+      ctx.log(`  [trailer-v] at ${me ? `${me.x.toFixed(0)},${me.y.toFixed(0)}` : '?'}, my fighters within 2 km: ${me ? (await myFighters(ctx.page)).filter((s) => Math.hypot(s.x - me.x, s.y - me.y) < 2000).length : 0}`);
     } finally { await pad.dispose(); }
   },
 };
@@ -197,16 +211,16 @@ export const trailerBroadside: Shot = {
       // The 90° turn, east, away from the hull.
       await steer(ctx, thumb, 1, 0, 300);
       await ctx.sleep(1000);
-      const f = pad.finger();
-      await tapId(ctx, f, 'spectator-toggle');
+      // Thumb off the stick, then Command (a second touch gets no click).
       await thumb.up();
+      await tapId(ctx, pad.finger(), 'spectator-toggle');
       await ctx.sleep(900);
       // Pull out along the battleship toward the light cruiser.
       await pinch(ctx, pad, ctx.viewport.width * 0.5, ctx.viewport.width * 0.2);
       await ctx.sleep(250);
       await panTo(ctx, pad, { x: (BATTLESHIP.x + ENEMY_CRUISER.x) / 2, y: (BATTLESHIP.y + ENEMY_CRUISER.y) / 2 }, 0.5, 0.45, 1600);
       await pinch(ctx, pad, ctx.viewport.width * 0.45, ctx.viewport.width * 0.25);
-      const ms = await waitWreck(ctx, 'light-cruiser', 18_000);
+      const ms = await waitGone(ctx, 'light-cruiser', 18_000);
       ctx.log(`  [trailer-broadside] ${ms < 0 ? 'the light cruiser did not break inside the take' : `light cruiser broke after ${(ms / 1000).toFixed(1)}s`}`);
       if (ms >= 0) await ctx.sleep(3000);
     } finally { await pad.dispose(); }
@@ -235,40 +249,47 @@ export const trailerCommand: Shot = {
       await ctx.sleep(900);
       await pinch(ctx, pad, ctx.viewport.width * 0.45, ctx.viewport.width * 0.3);
       await ctx.sleep(400);
-      // Box the V: hold past the 500 ms hold threshold, then drag.
-      const me = (await myShip(ctx.page)) ?? (await ownShips(ctx.page))[0] ?? null;
-      const v = me ? await vShips(ctx.page, me, 3000) : [];
-      const sp = (await Promise.all(v.map((p) => at(ctx.page, p)))).filter((s): s is Pt => s !== null);
-      if (sp.length === 0) { ctx.log('  [trailer-command] no V on screen'); return; }
-      const pad0 = 40;
+      // The wing in the middle of the open canvas, then box it: hold past the
+      // 500 ms hold threshold, then drag (formationPicker's gesture).
+      const wing = await myFighters(ctx.page);
+      const c0 = centre(wing, TRAILER_WRECKS);
+      await panTo(ctx, pad, c0, 0.45, 0.45, 800);
+      await ctx.sleep(300);
+      const { width: w, height: h } = ctx.viewport;
+      const sp = (await Promise.all((await myFighters(ctx.page)).map((p) => at(ctx.page, p))))
+        .filter((s): s is Pt => s !== null && s.x > 4 && s.x < w - 4 && s.y > 4 && s.y < h - 4);
+      if (sp.length === 0) { ctx.log('  [trailer-command] no fighter of mine on screen'); return; }
+      const pad0 = 28;
       const x0 = Math.min(...sp.map((s) => s.x)) - pad0, x1 = Math.max(...sp.map((s) => s.x)) + pad0;
       const y0 = Math.min(...sp.map((s) => s.y)) - pad0, y1 = Math.max(...sp.map((s) => s.y)) + pad0;
       const box = pad.finger();
       await box.down(x0, y0);
-      await box.hold(650);
-      await box.dragTo(x1, y1, { ms: 700 });
+      await box.hold(700);
+      await box.dragTo(x1, y1, { ms: 900 });
       await box.up();
-      await ctx.sleep(500);
-      const sel = await ctx.page.getByTestId('game-surface').getAttribute('data-fleet-sel-count').catch(() => null);
-      ctx.log(`  [trailer-command] boxed ${sp.length} on screen, selected ${sel}`);
-      await tapId(ctx, f, 'left-strip-move');
+      const selCount = async (): Promise<number> => Number(await ctx.page.getByTestId('game-surface').getAttribute('data-fleet-sel-count').catch(() => '0') ?? '0');
+      const tSel = Date.now();
+      while (Date.now() - tSel < 3000 && (await selCount()) < 2) await ctx.sleep(120);
+      ctx.log(`  [trailer-command] ${sp.length} of mine on screen boxed, selected ${await selCount()}`);
+      await ctx.sleep(600);
+      // Move is a do-hex on touch, then a tap on the map.
+      await tapId(ctx, f, 'do-hex-move');
       await ctx.sleep(500);
       // The spot: up by the battle line, north of the battleship.
       const dest = { x: BATTLESHIP.x - 2000, y: BATTLESHIP.y + 6000 };
       let s = await at(ctx.page, dest);
-      const { width: w, height: h } = ctx.viewport;
-      if (!s || s.x < w * 0.1 || s.x > w * 0.85 || s.y < h * 0.12 || s.y > h * 0.85) {
+      if (!s || s.x < w * 0.1 || s.x > w * 0.75 || s.y < h * 0.15 || s.y > h * 0.8) {
         // Off screen: point the camera that way first, as a player would.
-        await panTo(ctx, pad, { x: ((me?.x ?? dest.x) + dest.x) / 2, y: ((me?.y ?? dest.y) + dest.y) / 2 });
+        await panTo(ctx, pad, { x: (c0.x + dest.x) / 2, y: (c0.y + dest.y) / 2 });
         s = await at(ctx.page, dest);
       }
-      if (s) await f.tap(s.x, s.y);
+      const clear = s ? await ctx.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="game-surface"]'), [s.x, s.y] as const).catch(() => false) : false;
+      if (s && clear) await f.tap(s.x, s.y);
+      else ctx.log('  [trailer-command] the spot is not on open canvas: no tap');
       await ctx.sleep(1500);
       // Keep the wing in frame as it goes.
       for (let i = 0; i < 4; i++) {
-        const now = me ? await vShips(ctx.page, dest, 1e9) : [];
-        const c = now.length > 0 ? { x: now.reduce((a, p) => a + p.x, 0) / now.length, y: now.reduce((a, p) => a + p.y, 0) / now.length } : dest;
-        await panTo(ctx, pad, c, 0.5, 0.45, 1200);
+        await panTo(ctx, pad, centre(await myFighters(ctx.page), dest), 0.5, 0.45, 1200);
         await ctx.sleep(1800);
       }
     } finally { await pad.dispose(); }
@@ -291,7 +312,7 @@ export const trailerSiege: Shot = {
   title: 'Out of nowhere',
   caption: 'The railgun battleship is barely out of its warp when five 80 cm siege shells land at once; the view runs back along their path to the base.',
   docs: ['coastal-defences', 'capital-destruction', 'cinematic-camera'],
-  durationMs: 26_000,
+  durationMs: 34_000,
   async prepare(ctx) {
     entered.set(ctx.testId, Date.now());
     await artSettled(ctx);
@@ -300,17 +321,22 @@ export const trailerSiege: Shot = {
     await ctx.sleep(600);
   },
   async startWhen(ctx) {
-    // The rail ship warps at 25 s of room time; the room starts as the take
-    // enters. Start ~4 s before it lands, framed on the arrival.
+    // The rail ship warps at 25 s of room time. The room was made before
+    // `prepare` (entering takes a few s; trial 1 started 21 s after prepare
+    // and it had landed), so start 10 s after prepare, framed on the arrival.
     const k = ctx.viewport.width / 1920;
     await ctx.cinema.play([cue(0, 0, { kind: 'hold', x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, zoom: fit(16_000) * k })]);
     const since = Date.now() - (entered.get(ctx.testId) ?? Date.now());
-    await ctx.sleep(Math.max(0, 21_000 - since));
+    if ((await liveShip(ctx.page, 'battleship-rail')) !== null) ctx.log('  [trailer-siege] the rail ship is already in view at the start');
+    await ctx.sleep(Math.max(0, 10_000 - since));
   },
   async run(ctx) {
     const k = ctx.viewport.width / 1920;
-    const ms = await waitWreck(ctx, 'battleship-rail', 16_000);
-    ctx.log(`  [trailer-siege] ${ms < 0 ? 'the rail ship did not break inside the take' : `rail ship broke ${(ms / 1000).toFixed(1)}s into the take`}`);
+    const t0 = Date.now();
+    while (Date.now() - t0 < 16_000 && (await liveShip(ctx.page, 'battleship-rail')) === null) await ctx.sleep(150);
+    ctx.log(`  [trailer-siege] rail ship in view ${((Date.now() - t0) / 1000).toFixed(1)}s into the take`);
+    const ms = await waitGone(ctx, 'battleship-rail', 14_000);
+    ctx.log(`  [trailer-siege] ${ms < 0 ? 'the rail ship did not break inside the take' : `rail ship broke ${(ms / 1000).toFixed(1)}s after it came in view`}`);
     await ctx.sleep(1500);
     // Back along the shells' path to the battery, a little wider on the way.
     const mid = { x: RAIL_ARRIVAL.x / 2, y: RAIL_ARRIVAL.y / 2 };
