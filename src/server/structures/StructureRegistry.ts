@@ -227,6 +227,11 @@ export interface StructureRecord {
   /** A chunk recipe's loaded item (a rock chunk) with the ore still to pay
    *  out; set while `prodLoaded`. Persisted (it holds value). */
   prodChunk?: PackedItem;
+  /** F3 S2 — packed hulls handed to this Shipyard to unpack, first first
+   *  (`shipyardUnpack.ts`). Persisted (they hold value). */
+  unpacking?: PackedItem[];
+  /** F3 S2 — pulses spent readying `unpacking[0]`. */
+  unpackProgress?: number;
   /** T4b — standing import/export orders on a player's Freight Dock. */
   freightOrders?: Array<{ good: GoodId; mode: 'import' | 'export'; level: number }>;
   /** Cargo pods 14c — false: this storage refuses auto-unload (absent ⇒ accepts). */

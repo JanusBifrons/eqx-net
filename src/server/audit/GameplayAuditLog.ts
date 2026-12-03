@@ -156,6 +156,8 @@ export type AuditEvent =
   | (AuditEventBase & { event: 'lab_job_done'; playerId: string; job: string; product?: string })
   // Economy v2 W5a — a packed hull unpacked into a player's roster.
   | (AuditEventBase & { event: 'hull_unpacked'; playerId: string; shipInstanceId: string; kind: string; quality: number })
+  // F3 S2 — a packed hull handed to a Shipyard to unpack (it flies out of the bay).
+  | (AuditEventBase & { event: 'hull_sent_to_unpack'; playerId: string; kind: string; quality: number })
   // Economy v2 — a prepaid structure taken down and repacked.
   | (AuditEventBase & { event: 'structure_repacked'; owner: string; kind: string; quality: number; toStorage: boolean })
   // Economy v2 W6 — a blueprint bought from / sold to traders.

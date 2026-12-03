@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 const send = vi.fn();
+let mirror: unknown;
 vi.mock('../net/clientSingleton', () => ({
-  getGameClient: () => ({ getRoom: () => ({ send }) }),
+  getGameClient: () => ({ getRoom: () => ({ send }), mirror }),
 }));
 vi.mock('../render/art/shipPortraits', () => ({
   shipPortraitUrl: (kind: string) => (kind === 'gunship' ? '/art/gunship.png' : null),
@@ -45,5 +46,25 @@ describe('HullUnpack (economy v2 W5a)', () => {
   it('renders nothing without packed hulls', () => {
     const { container } = render(<HullUnpack entityId={4} packed="structure:smelter" />);
     expect(container.textContent).toBe('');
+  });
+
+  it('F3 S2: with no Shipyard of mine here the tile is greyed out and sends nothing', () => {
+    mirror = { localPlayerId: 'me', structures: new Map([[5, { built: true, owner: 'me' }]]), swarm: new Map([[5, { shipKind: 'cargo_bay' }]]) };
+    try {
+      render(<HullUnpack entityId={4} packed="hull:gunship" />);
+      const tile = screen.getByTestId('hull-unpack-chip');
+      expect(tile.textContent).toContain('Needs a Shipyard');
+      fireEvent.click(within(tile).getByRole('button'));
+      expect(send).not.toHaveBeenCalled();
+    } finally { mirror = undefined; }
+  });
+
+  it('F3 S2: with my built Shipyard here it unpacks', () => {
+    mirror = { localPlayerId: 'me', structures: new Map([[5, { built: true, owner: 'me' }]]), swarm: new Map([[5, { shipKind: 'shipyard' }]]) };
+    try {
+      render(<HullUnpack entityId={4} packed="hull:gunship" />);
+      fireEvent.click(within(screen.getByTestId('hull-unpack-chip')).getByRole('button'));
+      expect(send).toHaveBeenCalledWith('unpack_hull', { type: 'unpack_hull', networkEntityId: 4, kind: 'gunship' });
+    } finally { mirror = undefined; }
   });
 });

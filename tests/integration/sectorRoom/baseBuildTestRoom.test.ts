@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { getPlayerShipStore, getWallet } from '../../../src/server/db/PersistenceWorker.js';
 import { STARTER_JUNK_RECIPES } from '../../../src/server/economy/starterGrant.js';
 import { blueprintProductFor, RECIPES } from '../../../src/shared-types/recipes.js';
+import { unpackPulses } from '../../../src/server/structures/shipyardUnpack.js';
 
 /** A fresh id each test: the base must be the JOINER's, whatever their id. */
 const PILOT = randomUUID();
@@ -137,7 +138,10 @@ describe('base-build-test room — the roster loop', () => {
     cr.send('unpack_hull', { type: 'unpack_hull', networkEntityId: internals.swarmRegistry.get(cap.id)!.entityId, kind: 'gunship' });
     for (let i = 0; i < 20 && results.length === 0; i++) await harness.advance(100);
     expect(results[0]?.ok, results[0]?.message).toBe(true);
-    expect(getPlayerShipStore().listByPlayer(pilot).some((r) => r.kind === 'gunship')).toBe(true);
+    // F3 S2: the Shipyard readies it (after any loaded build cycle), then it flies out.
+    const has = (): boolean => getPlayerShipStore().listByPlayer(pilot).some((r) => r.kind === 'gunship');
+    for (let i = 0; i < RECIPES.build_interceptor.cyclePulses * 2 + unpackPulses('gunship') + 2 && !has(); i++) internals.pulseStructureGrid();
+    expect(has()).toBe(true);
     expect(packed('gunship')).toBe(0);
   });
 });

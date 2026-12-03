@@ -67,6 +67,9 @@ export interface PersistableStructure {
   prodLoaded?: boolean;
   prodProgress?: number;
   prodChunk?: PackedItem;
+  /** F3 S2: packed hulls waiting at a Shipyard to unpack, and the progress. */
+  unpacking?: PackedItem[];
+  unpackProgress?: number;
   /** Build count (job 2E): outputs left (absent ⇒ repeat forever). */
   prodCount?: number;
   /** Building panels B4 — the recipe queue after the head, and its repeat flag. */
@@ -270,6 +273,7 @@ export class SectorPersistence {
         ...(s.prodQueue !== undefined ? { prodQueue: [...s.prodQueue] } : {}),
         ...(s.prodQueueRepeat === true ? { prodQueueRepeat: true } : {}),
         ...(s.prodLoaded && s.prodChunk ? { prodChunk: { ...s.prodChunk, ore: { ...s.prodChunk.ore } } } : {}),
+        ...(s.unpacking !== undefined && s.unpacking.length > 0 ? { unpacking: s.unpacking.map((p) => ({ ...p })), ...(s.unpackProgress ? { unpackProgress: s.unpackProgress } : {}) } : {}),
         ...(s.prepaid ? { prepaid: true } : {}),
         ...(s.freightOrders && s.freightOrders.length > 0 ? { freightOrders: s.freightOrders.map((o) => ({ ...o })) } : {}),
         ...(s.acceptAutoUnload === false ? { acceptAutoUnload: false } : {}),

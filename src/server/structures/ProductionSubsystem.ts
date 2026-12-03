@@ -43,6 +43,7 @@
 import { GOOD_DEFS, GOOD_IDS, type GoodId } from '../../shared-types/goods.js';
 import { CHUNK_REFINE_BATCH, RECIPES, blueprintProductFor, type ProcessorKindId, type RecipeId, type RecipeOutput } from '../../shared-types/recipes.js';
 import { PROD_STATE, defaultRecipeFor, isProcessorKind } from '../../shared-types/production.js';
+import { pickUnpackYard, stepUnpack } from './shipyardUnpack.js';
 import { getStructureKind, type StructureKindId } from '../../shared-types/structureKinds.js';
 import { applyBlueprint, isBlueprintUsedUp, spendBlueprintRun, type AppliedRecipe } from '../../shared-types/blueprints.js';
 import type { BlueprintItem, PackedItem } from '../../shared-types/items.js';
@@ -194,10 +195,11 @@ export class ProductionSubsystem {
     return true;
   }
 
-  /**
-   * Hand a loaded cycle's inputs back to the network (before the recipe or the
-   * blueprint changes). Returns false, changing nothing, if they don't fit.
-   */
+  /** F3 S2: the owner's Shipyard in `from`'s network to unpack at (`pickUnpackYard`). */
+  unpackYardFor(from: StructureRecord): StructureRecord | null { return pickUnpackYard(from, this.d.registry, this.d.componentOf); }
+
+  /** Hand a loaded cycle's inputs back to the network (before the recipe or the
+   *  blueprint changes). Returns false, changing nothing, if they don't fit. */
   unload(rec: StructureRecord): boolean {
     if (rec.prodLoaded !== true) return true;
     this.netComponent = null;
@@ -275,6 +277,8 @@ export class ProductionSubsystem {
       rec.prodState = PROD_STATE.none;
       return;
     }
+    // F3 S2: a hull handed in to unpack goes before the next build cycle loads.
+    if (rec.unpacking !== undefined && rec.prodLoaded !== true) return stepUnpack(rec, this.d);
     const id = this.recipeOf(rec);
     const loaded = rec.prodLoaded === true;
     if (haltAtBuildCount(rec, loaded, id)) return;

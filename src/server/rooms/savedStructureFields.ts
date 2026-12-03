@@ -39,6 +39,13 @@ export function applySavedStructureFields(
   if (door) rec.doorRestore = door;
   if (r.switchedOff === true) rec.switchedOff = true;
   if (r.packOutput === true) rec.packOutput = true;
+  if (r.unpacking !== undefined) {
+    const list = r.unpacking.flatMap((p) => { const c = PackedItemSchema.safeParse(p); return c.success ? [c.data] : []; });
+    if (list.length > 0) {
+      rec.unpacking = list;
+      if (r.unpackProgress !== undefined && r.unpackProgress > 0) rec.unpackProgress = r.unpackProgress;
+    }
+  }
   const throttle = normalizeStructureThrottle(r.throttle);
   if (throttle !== undefined) rec.throttle = throttle;
   // v4 T1 — a teleporter's partner, rules, charge and pad hold survive a restart.

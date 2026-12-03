@@ -93,6 +93,9 @@ export interface SectorSnapshotStructure {
   prodLoaded?: boolean;
   /** A chunk recipe's loaded rock chunk (its ore still to pay out). */
   prodChunk?: { product: string; quality: number; uid?: string; weight?: number; ore?: Record<string, number> };
+  /** F3 S2: packed hulls waiting at a Shipyard to unpack, and the progress. */
+  unpacking?: Array<{ product: string; quality: number; uid?: string; weight?: number }>;
+  unpackProgress?: number;
   /** Economy v2 W4b — placed from a packed item. Absent ⇒ built from minerals. */
   prepaid?: boolean;
   /** T4b — a Freight Dock's standing orders. Absent ⇒ none. */
