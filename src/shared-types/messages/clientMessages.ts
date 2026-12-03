@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SetBaseBroadcastSchema, SetStructurePowerSchema } from './baseBroadcastMessage.js';
 import { RECIPE_IDS } from '../recipes.js';
 import { MAX_BUILD_COUNT } from '../production.js';
 import { StructureKindIdSchema } from '../structureKinds.js';
@@ -358,19 +359,6 @@ export const SetGateAccessSchema = z
   })
   .strict();
 
-/** Base loop — client → server: the owner switches a structure On or Off
- *  (Off: no draw, no work), optionally setting its power throttle. Owner-gated server-side; a foreign / no-Off kind
- *  request is a silent no-op. Strict. */
-export const SetStructurePowerSchema = z
-  .object({
-    type: z.literal('set_structure_power'),
-    entityId: z.number().int().nonnegative(),
-    on: z.boolean(),
-    /** Optional power throttle in tenths (0..10 = 0..100%; draw scales). */
-    throttle: z.number().int().min(0).max(10).optional(),
-  })
-  .strict();
-
 /** P2b (plan soft-leaping-truffle v3) — client → server: pick the recipe a
  *  processor runs. Owner-gated server-side; a foreign / non-processor /
  *  wrong-recipe request is a silent no-op. Strict. Sending it again (same
@@ -548,7 +536,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   StructureActionSchema,
   UpgradeStructureSchema,
   SetGateAccessSchema,
-  SetStructurePowerSchema,
+  SetStructurePowerSchema, SetBaseBroadcastSchema, // S9: its own file (baseBroadcastMessage.ts)
   SetRecipeSchema,
   LoadBlueprintSchema,
   UnloadBlueprintSchema,
@@ -582,7 +570,7 @@ export type StructureActionMessage = z.infer<typeof StructureActionSchema>;
 export type UpgradeStructureMessage = z.infer<typeof UpgradeStructureSchema>;
 export type SetGateAccessMessage = z.infer<typeof SetGateAccessSchema>;
 export type SetRecipeMessage = z.infer<typeof SetRecipeSchema>;
-export type SetStructurePowerMessage = z.infer<typeof SetStructurePowerSchema>;
+export { SetStructurePowerSchema, type SetStructurePowerMessage } from './baseBroadcastMessage.js'; // moved: 600-line ceiling
 export type PilotShipMessage = z.infer<typeof PilotShipSchema>;
 export type SpectateMessage = z.infer<typeof SpectateSchema>;
 export type FleetOrderMessage = z.infer<typeof FleetOrderSchema>;

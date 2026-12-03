@@ -168,6 +168,7 @@ export function decodeStructureState(
   out.fuelFill = fuel > 0 ? fuel : undefined;
   const stun = decodeGaugeSteps(v.stunFill);
   out.stunFill = stun > 0 ? stun : undefined;
+  out.broadcastOff = (v.broadcastOff ?? D.broadcastOff) !== 0 ? true : undefined; // sensors S9
   if (!door) decodeRigClip(v, out, rigKind);
   if (!door && (v.rigArms !== undefined || out.rigArms !== undefined)) decodeRigArms(v, out, rigKind);
   const oi = v.ownerIdx ?? D.ownerIdx;
