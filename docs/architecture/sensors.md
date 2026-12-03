@@ -118,7 +118,18 @@ Slice S7a (plan M4): an AI pilot sees, chases and picks only what its SIDE SEES 
 - **Nothing seen.** A pilot whose side sees no foe flies its peacetime job (`pilotJob`: flock, travel, course, guard post, the Hunt search square, else the orbit). It does not come looking unless it is hunting or ordered to move.
 - **Cost** (#14). Per candidate one `stateOf` read: two `Map.get`s, one clock read and a reused read object; `sideOf` is two registry `get`s and a cached `parseOwner`. No allocation. Switch off: one closure call returning true.
 - **Tests:** `src/server/rooms/sensorsAiSight.test.ts` (SEEN only; switch off; steady-state counts; a drone ignores a far known foe until its side sees it and drops it once it fades; switch off chases as before).
-- **Known gaps.** The flee and morale scan (`PilotSenses.scanSensors`) still counts every enemy inside the pilot's sensor range, seen or not. Missile target pick and re-acquire are S7b; off-screen fights S7c. Pilots with no job (a scout included) orbit where they are rather than search.
+- **Known gaps.** The flee and morale scan (`PilotSenses.scanSensors`) still counts every enemy inside the pilot's sensor range, seen or not. Missile picks: "Missile sight" below. Off-screen fights S7c. Pilots with no job (a scout included) orbit where they are rather than search.
+
+## Missile sight
+
+Slice S7b: a guided missile or torpedo picks a NEW target only from what its owner's side SEES.
+
+- **Where.** `MissileSimulation.lockOnTarget` builds the candidate set for the pick at launch (no pilot lock) and the re-acquire every 10 ticks; each player and swarm candidate passes `missileMayPick` (`src/server/rooms/missileSight.ts`) first. The predicate is the `sees` dep, wired in `SectorRoom` to `SensorSubsystem.aiSees` (SEEN only, the S7a rule: the seeker homes on the live pose). The side is the missile owner's (`sideOf`: a playerId, an NPC swarm id or a hull key).
+- **The lock holds.** A missile launched on a completed pilot lock homes on it with no scan, and a target it already picked stays its target when it turns FADING or GONE; only the lock-lost re-acquire is gated.
+- **Switch off** (or no `sees` dep): `aiSees` is always true, so the pick is the nearest hostile as before.
+- **Cost** (#14): one predicate call per candidate in a scan that already runs only at launch and every 10 ticks; no closure or allocation added.
+- **Tests:** `src/server/rooms/MissileSimulation.sensors.test.ts`.
+- **Known gaps.** Point defence (`pdcRoundSweep`, `forEachMissileNear`) targets missiles, which are never on a picture: ungated by design. A sub-cap drone's idle mount slew (`WeaponMountTicker`, `pickTarget` when its pilot has no aim point) still trains on unseen hostiles (aim only; firing needs a lock). The off-screen fight dice (`offscreenFight.ts`) are S7c.
 
 ## S8 structure memory
 
@@ -153,4 +164,5 @@ Slice S8 (plan M5): an enemy base you have seen stays on your map as it was when
 - S5: Fly view in a sensors room: zoom-out stops where your eye circle fits the screen (never past the zoom-in cap); the fog shows in Fly view too.
 - S6: Command-view fog (eye clear, radar band light fog, the rest fogged), a layer of the tactical overlay; per-kind senses moved to `core/sensors/kindSenses.ts`.
 - S7a: AI pilots see, chase and pick only what their side SEES (FADING excluded); the uncapped "known foe anywhere" fallback reaches only seen contacts.
+- S7b: guided missiles and torpedoes pick and re-acquire only targets their side SEES; a missile on a lock keeps homing.
 - S8: enemy structures your side has seen stay drawn stale from client memory (kind, pose, state) until seen again; never-seen ones are not drawn; a death out of sight shows only when the spot is seen.
