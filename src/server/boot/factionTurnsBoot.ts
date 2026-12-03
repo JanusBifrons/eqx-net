@@ -17,12 +17,18 @@ import { FORT_LIST_KEY, FortList, getFortList, setFortList } from '../bases/fort
 import { fortMove } from '../economy/fortMove.js';
 import { getTradeSink } from '../economy/tradeSink.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
+import { pushMove } from '../economy/pushMove.js';
+import type { FlagshipDirector } from '../livingworld/FlagshipDirector.js';
+import type { RobotTerritory } from '../livingworld/RobotTerritory.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
   sink: typeof persistence;
   store: () => EconomyStore | null;
   logger: Logger;
+  /** F4 M6 — the powers' fleets and the control meter (booted later: read lazily). */
+  fleets?: () => FlagshipDirector | null;
+  territory?: () => RobotTerritory | null;
 }
 
 /** One `economy_state` row's JSON, or null (absent or unreadable). */
@@ -66,13 +72,21 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
     seedIfLoaded: (k) => getSectorRooms().get(k)?.seedFort?.() ?? false,
     announce,
   });
+  const push = pushMove({
+    targets: (f) => d.fleets?.()?.pushTargets(f) ?? [],
+    order: (f, target) => d.fleets?.()?.orderPush(f, target) ?? false,
+    quiet: (f) => {
+      const t = d.territory?.();
+      return t != null && t.heldSectors(f).every((k) => t.sectorOwner(k)?.contested !== true);
+    },
+  });
   return new FactionTurns({
     factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
     treasuryOf: (f) => d.store()?.treasury(f) ?? 0,
     restore: readRow(d, FACTION_TURNS_KEY),
     save: saver(d, FACTION_TURNS_KEY),
-    // Priority order (F4 plan): short of money → raise tax; fort a border; … rich → cut tax; hold.
-    moves: [raise, fort, cut, HOLD_MOVE],
+    // Priority order (F4 plan): short of money → raise tax; fort a border; push; rich → cut tax; hold.
+    moves: [raise, fort, push, cut, HOLD_MOVE],
     extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {} }),
   });
 }
