@@ -124,6 +124,7 @@ import { updateRttAndLookahead } from './rttLookaheadUpdater.js';
 import { stepTravel, TRAVEL_OUT_S, holdingPicture, noteSwarmPacket, type TravelTrip } from './mirror/travelPass.js';
 import { DisplayPoseHitscan } from '../combat/displayPoseHitscan.js';
 import { preResetRemoteShips, applyRemoteShipInputs, type RemoteInput, type PreResetEntry, applyDroneMountAngles, applyAsteroidResources, applyShipLevels, applyShipWarp, applyActivatedMounts, applyParkedHullShieldDown, type PreResetRemoteCtx } from './snapshotRemoteSync.js';
+import { applyShipCharges } from './shipChargeSync.js';
 import { computeRemoteLerpOffsets, type RemoteShipOffset } from './remoteLerpOffsets.js';
 import { useUIStore, computeIsLoadingActive, type ConnectionStatus } from '../state/store';
 import { logEvent, isDiagEnabled, isFullDiagMode } from '../debug/ClientLogger';
@@ -1673,7 +1674,7 @@ export class ColyseusGameClient {
     // Phase 4 WS-B1 — mirror every ship's PUBLIC level (states[].level,
     // mirror-keyed post-route: active ships and parked hulls alike) onto
     // mirror.ships so the renderer paints the in-world level badge.
-    applyShipLevels(snap, this.mirror);
+    applyShipLevels(snap, this.mirror); applyShipCharges(snap, this.mirror);
     // R2.32 — a parked hull's shield state rides the snapshot (an active
     // ship's comes from the shield events; see applyParkedHullShieldDown).
     applyParkedHullShieldDown(snap, this.mirror);

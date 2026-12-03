@@ -194,14 +194,23 @@ export interface RenderMirror {
    *  `splashRadius`, and triggers a camera shake with magnitude inverse
    *  to distance-from-camera (with a min-distance floor to prevent
    *  divide-by-zero / point-blank shake explosion). Cleared each frame. */
+  /** Point-defence rounds that ended this snapshot (their proximity or
+   *  end-of-flight fuse burst, owner take 15: "explode like a CIWS"), flat
+   *  `[x, y, ...]` in game space: a small flak puff at each. Derived from
+   *  the projectile list (a round left it), so no wire field. Cleared each
+   *  frame like `pendingMissileExplosions`. */
+  pendingPdcFlak?: number[];
   pendingMissileExplosions?: Array<{
     x: number;
     y: number;
     splashRadius: number;
     missileId: number;
     /** Shot down by point defence (`cause` `intercepted`, plan ordnance
-     *  1c): a small pop, not a warhead blast. Absent = a normal detonation. */
+     *  1c): a bright burst, not a warhead blast. Absent = a normal detonation. */
     intercepted?: true;
+    /** Not a detonation: a point-defence round hit this missile without
+     *  killing it (its snapshot `hp` dropped): a small hit spark at (x, y). */
+    hit?: true;
   }>;
   /** Effects subsystem (plan `wiggly-puppy` M2): one-shot effect-trigger
    *  drain queue, populated by `ColyseusClient` (impact sparks via

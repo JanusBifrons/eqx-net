@@ -27,6 +27,8 @@ In a solar-system sector the sky shows the system's own few distant bodies, drif
 
 NPC ships can warp within a sector the same way (wrap-up W2a, for flagship fleets): `SectorRoom.warpBot(id, x, y)` sends a `BOT_WARP` to the physics worker, which runs the bot through the same spool → run → drop machine as a pilot (`World.botWarp`); its AI is overridden until it lands. Its warp obeys the same route rule: it is clamped to the near side of a field or structure in the way, or refused when that is too close (`warpTargetFor`). Onlookers see the same effects: the phase rides the drone snapshot slice (`drones[].warp`: 1 spool, 2 run, 3 just arrived), the sprite hides on the run, and `WarpFx` draws the spool, departure and drop. A bot on its run can't be damaged. Lock: `tests/integration/sectorRoom/npcWarp.test.ts`.
 
+AI pilots warp their long legs too (bigger sectors Z3, owner 2026-12-02): a trade or convoy hauler, or a roaming hunter squad, warps any leg longer than twice its radar range instead of flying it; shorter hops are flown. A squad warps together, each member to its own spot round the destination. They use this same `warpBot`, so the same route rule, spool and run apply. Rule and numbers: [living-world](../architecture/living-world.md#ai-pilots-warp-their-long-legs-bigger-sectors-z3), [server-thresholds](../architecture/server-thresholds.md).
+
 ## Picking a destination
 
 The rail's **Galaxy** panel (`rightPanel = 'galaxy'`, `src/client/panels/GalaxyPanel.tsx`; solar-system sectors only) lists every pocket under **Nearby** and **Far** by name ("Home", "Asteroid belt", "Vega Reach gate", "Battle zone") with its distance; tap a row to warp. It is the only warp list (the old floating picker card and its desktop system map were folded into it). In Command view there is no flown ship, so there are no rows: a fleet warps by sector from the full map.
@@ -45,3 +47,7 @@ They are rare on purpose (user, 2026-11-08: warp-to makes pads less valuable but
 - a system gets one with chance `POCKET_PAD_CHANCE` (0.5), seeded by its key, so about a third of today's 21 systems do and the rest have none.
 
 Pads are owned by the Traders (`npc:traders:pads`), so they are never saved and regrow on every boot. Code: `pocketPadPair` (`src/core/galaxy/sectorSites.ts`), `seedPocketPads` (`src/server/structures/TeleporterSubsystem.ts`); the `pocket_pad` structure kind shares the teleporter cycle with the alien gates' free rules (`isFreeTeleporterKind`). Locks: `sectorSites.test.ts` (deterministic, rare), `tests/integration/sectorRoom/pocketPads.test.ts` (seeded, paired, a pilot rides it).
+
+## History
+
+- 2026-12-02, bigger sectors Z3: AI haulers and roaming squads warp long in-sector legs.

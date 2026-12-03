@@ -8,6 +8,7 @@ import { regionHeart, sectorController } from '../galaxy/control.js';
 import { MILITARY_BASE_ID, galaxyBasePlan, militarySites } from './galaxyBases.js';
 import { TURRET_KINDS, growBase } from './growBase.js';
 import { minorFactionsOf } from '../../shared-types/factions.js';
+import { nearbyCompanies } from './companyHomes.js';
 import { fencedSeams, hexOf, hk, insideHexes } from './deckChecks.testutil.js';
 
 // Coastal defences: every gun kind (energy turrets and the gun batteries).
@@ -40,7 +41,8 @@ describe('military bases (v4 M)', () => {
       if (mil === undefined) continue;
       expect(mil.profile.role).toBe('military');
       const region = getSector(k)!.region;
-      const militia = minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
+      // The militia company living nearest (factions plan F1).
+      const militia = nearbyCompanies(k, 1, 'militia')[0]?.id ?? minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
       expect(mil.profile.ownerFaction).toBe(s === 'heart' ? (sectorController(k) ?? region) : (militia ?? region));
     }
   });

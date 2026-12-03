@@ -51,7 +51,7 @@ export function fleetGroupsSlot(
     const lock = d.lockSecsLeft(shipId, id);
     const e = d.fireHold(shipId, id);
     const live = e !== undefined && now - e.tick <= FIRE_HOLD_STALE_TICKS;
-    const ready = live && e.code === FIRE_HOLD.reloading ? Math.max(0, e.readyTick - now) / TICKS_PER_SEC : null;
+    const ready = live && (e.code === FIRE_HOLD.reloading || e.code === FIRE_HOLD.charging) ? Math.max(0, e.readyTick - now) / TICKS_PER_SEC : null;
     out.push([id, Number.isFinite(lock) ? secs(lock) : null, live ? e.code : null, ready === null ? null : secs(ready)]);
   }
   return out.length > 0 ? out : null;
