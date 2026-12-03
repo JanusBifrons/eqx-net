@@ -3560,6 +3560,16 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** `SensorContactTable` kept its clock as a constructor-parameter field; the whole `RenderMirror` is structured-cloned to the desktop worker renderer each frame, and a function field throws `DataCloneError`.
 - **Rule:** anything hung on the mirror holds plain data only; keep callbacks off the instance (module `WeakMap`), and give the class a `structuredClone` test.
 
+## 2026-12-03 — A turned laid battery shot its own guns
+- **Symptom:** in the trailer battle room one siege gun's first shell hit the gun in front of it; the rail ship took 2 shells of 5.
+- **Cause:** the deck generator lays guns in a clump, some behind others; a kind-only `rot` turns each gun where it stands, and every shot hits the first thing in its path, own side included.
+- **Rule:** a room that turns a laid battery onto one point tests each gun's path to that point clear of every other building's footprint box, not its radius (`trailerBattleRoom.test.ts` does).
+
+## 2026-12-03 — A scripted warp landed 3-6 km short of its point
+- **Symptom:** the trailer room's rail battleship, sent to a point 7 km from our line, came out of warp ~10 km from the line's head every run.
+- **Cause:** a warp lands at the nearest point clear of other hulls, each kept off by its own `spawnClearance` plus the landing ship's (~10 km for two capitals).
+- **Rule:** a scene that warps a ship to a point keeps every other hull more than both clearances away, or reads the real landing in its test.
+
 ## 2026-12-03 — A whole-sector weapon reach froze the page on a 10x sector
 - **Symptom:** after sectors went 10x wider, e2e `auto-fire-multitouch` (`?room=sector&worker=0`, phone context) hung on "Placing your ship"; the page main thread was blocked for 10–40 s whenever a missile frigate drone was near.
 - **Cause:** the dashed aim-line guide is drawn to the mount's reach, one dash per 10 u; the cruise missile's reach is the sector diagonal (`SECTOR_SPAN_REACH`, ~5,657 km at 10x), so each rack built ~565,000 dashes for Pixi to tessellate and draw.

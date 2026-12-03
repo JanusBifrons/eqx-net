@@ -1,11 +1,11 @@
 /**
  * Trailer B3: the trailer battle room (`showcase-trailer-battle`,
  * showcaseTrailerRooms.ts). Pins what the trailer's beat takes rely on:
- *   - the layout: all five siege guns bear on the rail battleship's arrival
+ *   - the layout: all five siege guns bear on the rail battleship's landing
  *     (inside every gun's ±30° arc and reach), and no other hostile is in any
  *     arc (one shell per gun every two minutes, saved for the rail ship); the
- *     shell's flight time to the arrival fits a shot, and its path is clear of
- *     our line; our line's head is the rail ship's nearest target, not the base;
+ *     shell's flight time to the landing fits a shot, and its path is clear of
+ *     the base and our line; our line's head is the rail ship's nearest target, not the base;
  *   - the interest sizes the shots were framed for (the bigger-sectors stream
  *     may change them: re-check the shots if these move);
  *   - the room: the battery built, linked, powered and turned south; the
@@ -32,11 +32,34 @@ import type { SectorState } from '../../../src/server/rooms/schema/SectorState.j
 const GUN = getStructureKind('siege_gun_80cm');
 const ARC_DEG = 30;
 const SHELL = getWeapon('naval_siege' as never) as unknown as { speed: number };
+/** The landing is measured, so allow it some play either way. */
+const LANDING_PLAY = 500;
+/** Shell path to a building's footprint box, at least (a shell is a few
+ *  units across; the rest is margin). */
+const SHELL_CLEAR = 150;
 
-/** Degrees off a south-facing bore from the gun at `g` to the point `p`. */
-function offSouth(g: { x: number; y: number }, p: { x: number; y: number }): number {
+/** Degrees off the bore (rot TRAILER_GUN_ROT: bore (-sin, cos)) from the gun
+ *  at `g` to the point `p`. */
+function offBore(g: { x: number; y: number }, p: { x: number; y: number }): number {
+  const a = (TRAILER_GUN_ROT * Math.PI) / 180;
   const dx = p.x - g.x, dy = p.y - g.y;
-  return (Math.acos(-dy / Math.hypot(dx, dy)) * 180) / Math.PI;
+  return (Math.acos((-Math.sin(a) * dx + Math.cos(a) * dy) / Math.hypot(dx, dy)) * 180) / Math.PI;
+}
+
+/** Distance from the segment a-b to the footprint box of structure `o`
+ *  (weapons hit the box, not the bounding circle), sampled every 20 u. */
+function boxDist(o: { kind: string; x: number; y: number; rot?: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const k = getStructureKind(o.kind as never);
+  const hw = (k.footprint?.w ?? 2 * k.radius) / 2, hh = (k.footprint?.h ?? 2 * k.radius) / 2;
+  const r = ((o.rot ?? 0) * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r);
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 20);
+  let best = Infinity;
+  for (let i = 0; i <= n; i++) {
+    const px = a.x + ((b.x - a.x) * i) / n - o.x, py = a.y + ((b.y - a.y) * i) / n - o.y;
+    const lx = cos * px + sin * py, ly = -sin * px + cos * py;
+    best = Math.min(best, Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(ly) - hh)));
+  }
+  return best;
 }
 
 /** Distance from `p` to the segment a-b. */
@@ -49,37 +72,50 @@ function segmentDist(p: { x: number; y: number }, a: { x: number; y: number }, b
 describe('trailer battle room (showcase-trailer-battle)', () => {
   const guns = prebuiltPoses(TRAILER_BASE_PREBUILT).filter((p) => p.kind === 'siege_gun_80cm');
 
-  it('every siege gun bears on the rail arrival, and on nothing else of the battle', () => {
+  it('every siege gun bears on the rail landing, and on nothing else of the battle', () => {
     expect(guns).toHaveLength(TRAILER_SIEGE_GUNS);
+    const base = prebuiltPoses(TRAILER_BASE_PREBUILT);
     for (const g of guns) {
-      expect(g.rot, 'turned south').toBe(TRAILER_GUN_ROT);
-      expect(offSouth(g, RAIL_ARRIVAL), 'the arrival is in the arc').toBeLessThan(ARC_DEG - 5);
+      expect(g.rot, 'turned to the landing').toBe(TRAILER_GUN_ROT);
+      expect(offBore(g, RAIL_ARRIVAL), 'the landing is in the arc').toBeLessThan(ARC_DEG - 5);
+      // Every shot hits the first thing in its path, own side included, and a
+      // laid battery stands in a clump: no building of the base stands in a
+      // gun's line of fire to the landing.
+      for (const dx of [-LANDING_PLAY, 0, LANDING_PLAY]) {
+        const p = { x: RAIL_ARRIVAL.x + dx, y: RAIL_ARRIVAL.y };
+        expect(offBore(g, p), `(${p.x}, ${p.y}) is in the arc`).toBeLessThan(ARC_DEG);
+        for (const o of base) {
+          if (o.x === g.x && o.y === g.y) continue;
+          const clear = boxDist(o, g, p);
+          expect(clear, `gun (${g.x}, ${g.y}) fires clear of the ${o.kind} at (${o.x}, ${o.y})`).toBeGreaterThan(SHELL_CLEAR);
+        }
+      }
       const d = Math.hypot(RAIL_ARRIVAL.x - g.x, RAIL_ARRIVAL.y - g.y);
-      expect(d, 'the arrival is in reach').toBeLessThan(GUN.weaponRange!);
-      // Flight time to the arrival (the shot holds on the shells' flight).
+      expect(d, 'the landing is in reach').toBeLessThan(GUN.weaponRange!);
+      // Flight time to the landing (the shot holds on the shells' flight).
       const s = d / SHELL.speed;
       expect(s, 'shell flight time (s)').toBeGreaterThan(5);
       expect(s, 'shell flight time (s)').toBeLessThan(12);
       // No other hostile is in the arc (the one shell is saved for the rail ship).
       for (const p of [ENEMY_CRUISER, RAIL_WAIT]) {
-        expect(offSouth(g, p), `(${p.x}, ${p.y}) is out of the arc`).toBeGreaterThan(ARC_DEG + 5);
+        expect(offBore(g, p), `(${p.x}, ${p.y}) is out of the arc`).toBeGreaterThan(ARC_DEG + 5);
       }
-      // The shell's path to the arrival passes clear of our line.
+      // The shell's path to the landing passes clear of our line.
       for (const s of TRAILER_LINE) {
         expect(segmentDist(s, g, RAIL_ARRIVAL), `the ${s.kind} is clear of the shell path`).toBeGreaterThan(getShipKind(s.kind).radius + 500);
       }
     }
   });
 
-  it("our line's head is nearer the arrival than any structure, so the rail ship's slugs go down the line", () => {
+  it("our line's head is nearer the landing than any structure, so the rail ship's slugs go down the line", () => {
     // A heavy gun ranks capitals and structures alike and takes the nearer
     // (`mountPriority`): the base must not be the rail ship's nearest target.
     const head = TRAILER_LINE[0]!;
     const headGap = Math.hypot(head.x - RAIL_ARRIVAL.x, head.y - RAIL_ARRIVAL.y) - getShipKind(head.kind).radius;
     const baseGap = layoutGap(prebuiltPoses(TRAILER_BASE_PREBUILT), RAIL_ARRIVAL.x, RAIL_ARRIVAL.y);
     expect(headGap + 2000, `head ${Math.round(headGap)} u vs base ${Math.round(baseGap)} u`).toBeLessThan(baseGap);
-    // The line lies along the slug's path: every hull centre on y = arrival y, west of it.
-    for (const s of TRAILER_LINE) { expect(s.y).toBe(RAIL_ARRIVAL.y); expect(s.x).toBeLessThan(RAIL_ARRIVAL.x); }
+    // The line lies along the slug's path: every hull centre on y = arrival y, east of it.
+    for (const s of TRAILER_LINE) { expect(s.y).toBe(RAIL_ARRIVAL.y); expect(s.x).toBeGreaterThan(RAIL_ARRIVAL.x); }
   });
 
   it('pins the interest sizes the shots were framed for', () => {
