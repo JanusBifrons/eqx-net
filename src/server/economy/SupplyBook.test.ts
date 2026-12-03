@@ -67,6 +67,18 @@ describe('supply contracts book (contracts C1)', () => {
     expect(book.onDock('dock-a')).toHaveLength(0);
   });
 
+  it('C7: a lost dock ends every contract on it and returns the escrow', () => {
+    const { book, bal } = rig(5000);
+    book.post('p1', 'g-1-1', 'dock-a', 'minerals', 10, 100, 24);
+    book.post('p1', 'g-1-1', 'dock-a', 'ice', 10, 50, 24);
+    book.post('p1', 'g-1-1', 'dock-b', 'fuel', 10, 10, 24);
+    expect(bal.get('p1')).toBe(3400);
+    expect(book.closeDock('dock-a')).toBe(2);
+    expect(bal.get('p1')).toBe(4900);
+    expect(book.hasDock('dock-a')).toBe(false);
+    expect(book.hasDock('dock-b')).toBe(true);
+  });
+
   it('a saved book comes back after a restart', () => {
     const a = rig(5000);
     a.book.post('p1', 'g-1-1', 'dock-a', 'minerals', 10, 100, 3);

@@ -30,6 +30,7 @@ import { isNpcOwner } from '../../shared-types/relations.js';
 import { isFreeTeleporterKind, isTeleporterKind } from '../../shared-types/teleport.js';
 import { isShieldEmitterKind } from '../../core/structures/gateGeometry.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
+import { getSupplyBook } from '../economy/SupplyBook.js';
 
 /** Refine: 1 salvage → this many minerals (weight-neutral: 1 vs 10 × 0.1). */
 export const SALVAGE_TO_MINERALS = 10;
@@ -254,6 +255,7 @@ export class StorageService {
    *  whole payload (for the caller to spill) and delete its holds row. */
   takeForSpill(rec: StructureRecord): Hold | null {
     if (rec.uid === undefined) return null;
+    getSupplyBook()?.closeDock(rec.uid); // Contracts C7: a lost dock's escrow goes home now.
     const payload = this.payloadOf(rec);
     rec.hold = emptyHold();
     this.persistedSig.delete(rec.uid);

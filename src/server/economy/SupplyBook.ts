@@ -106,7 +106,7 @@ export class SupplyBook {
 
   /** Ends a contract and returns its unused escrow to the poster (cancel,
    *  expiry). False when there is no such contract. */
-  close(dockUid: string, good: GoodId, why: 'cancelled' | 'expired'): boolean {
+  close(dockUid: string, good: GoodId, why: 'cancelled' | 'expired' | 'dock_lost'): boolean {
     const id = supplyId(dockUid, good);
     const r = this.records.get(id);
     if (r === undefined) return false;
@@ -126,6 +126,14 @@ export class SupplyBook {
       if (r.expiresAt > now) continue;
       if (this.close(r.dockUid, r.good, 'expired')) n++;
     }
+    return n;
+  }
+
+  /** Contracts C7 — the dock left the world (razed or taken down): every
+   *  contract on it ends now and its escrow goes back to the poster. */
+  closeDock(dockUid: string): number {
+    let n = 0;
+    for (const r of [...this.records.values()]) if (r.dockUid === dockUid && this.close(r.dockUid, r.good, 'dock_lost')) n++;
     return n;
   }
 
