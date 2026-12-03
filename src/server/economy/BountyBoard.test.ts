@@ -95,4 +95,24 @@ describe('player bounties (P4c-2, economy v2 — the wallet)', () => {
     ]);
     expect(board.contracts[0]!.title).not.toContain('abc-uuid');
   });
+
+  it('F5 C6: a company places one from its treasury, in ONE group with the board; same rules; the killer collects it', () => {
+    const t = setup();
+    const notices: string[] = [];
+    const r = { broadcastWorldNotice: (n: { message: string }) => { notices.push(n.message); } };
+    let treasury = 1000;
+    const spend = (n: number): PersistOp | null => (treasury < n ? null : (treasury -= n, { type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: '{}', ts: 0 }));
+    t.groups.length = 0;
+    expect(t.board.placeForFaction(r, 'kestrel', 'Kestrel', 'target', 400, 'for raiding its convoys', spend).ok).toBe(true);
+    expect(treasury).toBe(1000 - pvpBountyCost(400));
+    expect(t.board.amountOf('target', 'kestrel')).toBe(400);
+    expect(t.groups).toHaveLength(1);
+    expect(t.groups[0]!.map((o) => (o.type === 'ECON_STATE_PUT' ? o.key : o.type)).sort()).toEqual([BOUNTIES_STATE_KEY, 'treasuries']);
+    expect(notices).toEqual(['Kestrel has put a 400¢ bounty on Vex for raiding its convoys!']);
+    expect(t.board.placeForFaction(r, 'kestrel', 'Kestrel', 'target', 100, 'x', spend).ok, 'one per pair').toBe(false);
+    expect(t.board.placeForFaction(r, 'orrin', 'Orrin', 'nobody', 100, 'x', spend).ok, 'low-level target').toBe(false);
+    expect(t.board.placeForFaction(r, 'orrin', 'Orrin', 'target', 5000, 'x', spend), 'short treasury').toEqual({ ok: false, message: 'Not enough in the treasury.' });
+    expect(t.board.onPlayerKilled(room, 'target', 'hunter')).toBe(400);
+    expect(t.wallet.balance('hunter')).toBe(400);
+  });
 });
