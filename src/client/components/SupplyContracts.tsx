@@ -9,7 +9,7 @@
  * One contract per good per audience: cancel it to post a new one (the amount
  * left drops as pilots deliver, so a re-post is never read as a change).
  * Deals D3: a contract can be open to everyone, your allies, or chosen pilots
- * (picked from the pilots on your Factions page), at any price including 0.
+ * (picked from the pilots on your Factions page and, D3b, on your sensors), at any price including 0.
  */
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -19,10 +19,11 @@ import { MAX_FREIGHT_ORDERS, SUPPLY_DEFAULT_HOURS, SUPPLY_MAX_HOURS, type Freigh
 import { HUD } from '../hud/tokens';
 import { audienceKey, MAX_DEAL_PILOTS, type DealAudience } from '../../shared-types/dealAudience';
 import { fetchFactions } from '../net/tradeApi';
+import { getGameClient } from '../net/clientSingleton';
+import { mergePilots, sensorPilots, type KnownPilot } from './sensorPilots';
 import { loadStoredPlayerId } from '../identity/token';
 
 /** A pilot you can name in a deal: from your Factions page. */
-interface KnownPilot { id: string; name: string }
 const AUDIENCE_LABEL: Record<DealAudience, string> = { all: 'Everyone', allies: 'My allies', pilots: 'Chosen pilots' };
 
 const C = HUD.color;
@@ -58,7 +59,7 @@ export function SupplyContracts({ entityId, orders }: { entityId: number; orders
     const me = loadStoredPlayerId();
     if (me === null) { setKnown([]); return; }
     let live = true;
-    void fetchFactions(me).then((v) => { if (live) setKnown((v?.rows ?? []).filter((r) => r.kind === 'player' && r.factionId !== me).map((r) => ({ id: r.factionId, name: r.name }))); });
+    void fetchFactions(me).then((v) => { if (live) setKnown(mergePilots((v?.rows ?? []).filter((r) => r.kind === 'player' && r.factionId !== me).map((r) => ({ id: r.factionId, name: r.name })), sensorPilots(getGameClient()?.mirror, me))); });
     return () => { live = false; };
   }, [audience, known]);
   const nameOf = (id: string): string => known?.find((k) => k.id === id)?.name ?? 'a pilot';
@@ -109,7 +110,7 @@ export function SupplyContracts({ entityId, orders }: { entityId: number; orders
       {audience === 'pilots' && (
         <div data-testid="supply-contract-pilots" style={{ ...FORM_SX, maxHeight: 70, overflowY: 'auto' }}>
           {known === null && <span style={EMPTY_SX}>Loading pilots…</span>}
-          {known !== null && known.length === 0 && <span style={EMPTY_SX}>No pilots on your Factions page yet.</span>}
+          {known !== null && known.length === 0 && <span style={EMPTY_SX}>No pilots on your Factions page or sensors yet.</span>}
           {known?.map((k) => (
             <label key={k.id} style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
               <input type="checkbox" data-testid="supply-contract-pilot" checked={chosen.includes(k.id)} disabled={!chosen.includes(k.id) && chosen.length >= MAX_DEAL_PILOTS}
