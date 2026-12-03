@@ -79,6 +79,34 @@ describe('supply contracts book (contracts C1)', () => {
     expect(book.hasDock('dock-b')).toBe(true);
   });
 
+  it('D1: one good carries a public deal and an allies deal side by side; 0¢ locks nothing', () => {
+    const { book, bal, groups } = rig(5000);
+    expect(book.post('p1', 'g-1-1', 'dock-a', 'minerals', 50, 40, 24).ok).toBe(true);
+    expect(book.post('p1', 'g-1-1', 'dock-a', 'minerals', 99999, 0, 24, { audience: 'allies' }).ok).toBe(true);
+    expect(book.post('p1', 'g-1-1', 'dock-a', 'minerals', 5, 1, 24, { audience: 'allies' }).ok).toBe(false);
+    expect(bal.get('p1')).toBe(3000);
+    expect(groups[1]!.map((o) => (o.type === 'ECON_STATE_PUT' ? o.key : o.type))).toEqual([SUPPLY_STATE_KEY]);
+    expect(book.get('dock-a', 'minerals')?.price).toBe(40);
+    expect(book.get('dock-a', 'minerals', 'allies')?.qty).toBe(99999);
+    expect(book.close('dock-a', 'minerals', 'cancelled', 'allies')).toBe(true);
+    expect(bal.get('p1')).toBe(3000);
+  });
+
+  it('D1: deals survive a restart and a resend keeps each one by its audience', () => {
+    const a = rig(5000);
+    a.book.post('p1', 'g-1-1', 'dock-a', 'fuel', 10, 0, 24, { audience: 'pilots', pilots: ['bex', 'juno'] });
+    a.book.post('p1', 'g-1-1', 'dock-a', 'fuel', 10, 5, 24);
+    const b = rig(0);
+    const row = a.book.rowOp();
+    b.book.hydrate(row.type === 'ECON_STATE_PUT' ? row.payloadJson : null);
+    expect(b.book.get('dock-a', 'fuel', 'pilots:bex,juno')?.pilots).toEqual(['bex', 'juno']);
+    const orders = supplyOrdersOf(b.book, 'dock-a', 1000);
+    expect(applySupplyOrders(b.book, 'p1', 'g-1-1', 'dock-a', orders)).toBeNull();
+    expect(b.book.onDock('dock-a')).toHaveLength(2);
+    expect(applySupplyOrders(b.book, 'p1', 'g-1-1', 'dock-a', orders.filter((o) => o.audience === undefined))).toBeNull();
+    expect(b.book.onDock('dock-a').map((c) => c.audience ?? 'all')).toEqual(['all']);
+  });
+
   it('a saved book comes back after a restart', () => {
     const a = rig(5000);
     a.book.post('p1', 'g-1-1', 'dock-a', 'minerals', 10, 100, 3);

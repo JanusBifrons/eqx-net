@@ -11,6 +11,7 @@
  */
 import { SUPPLY_DEFAULT_HOURS, type FreightOrder } from '../../../shared-types/messages/cargoMessages.js';
 import type { SupplyBook } from '../../economy/SupplyBook.js';
+import { audienceKey } from '../../../shared-types/dealAudience.js';
 
 /** Brings the dock's contracts in line with the owner's priced orders. Returns
  *  the first refusal (e.g. not enough credits), or null. */
@@ -18,13 +19,14 @@ export function applySupplyOrders(
   book: SupplyBook, owner: string, sectorKey: string | null, dockUid: string, priced: readonly FreightOrder[],
 ): string | null {
   for (const c of book.onDock(dockUid)) {
-    const o = priced.find((p) => p.good === c.good);
-    if (o === undefined || o.price !== c.price || c.poster !== owner) book.close(dockUid, c.good, 'cancelled');
+    // Deals D1: a contract is one good for one audience.
+    const o = priced.find((p) => p.good === c.good && audienceKey(p) === audienceKey(c));
+    if (o === undefined || o.price !== c.price || c.poster !== owner) book.close(dockUid, c.good, 'cancelled', audienceKey(c));
   }
   let refusal: string | null = null;
   for (const o of priced) {
-    if (o.price === undefined || book.get(dockUid, o.good) !== undefined) continue;
-    const v = book.post(owner, sectorKey, dockUid, o.good, o.level, o.price, o.hours ?? SUPPLY_DEFAULT_HOURS);
+    if (o.price === undefined || book.get(dockUid, o.good, audienceKey(o)) !== undefined) continue;
+    const v = book.post(owner, sectorKey, dockUid, o.good, o.level, o.price, o.hours ?? SUPPLY_DEFAULT_HOURS, o);
     if (!v.ok && refusal === null) refusal = v.message;
   }
   return refusal;
