@@ -79,7 +79,7 @@ describe('cold sectors D1: specials spawn into an unloaded sector', () => {
 
   it('a flagship fleet parks with its side, tagged, and warps between pockets', () => {
     const s = setup();
-    const d = new FlagshipDirector(s.rooms, { rng: () => 0.3, nowMs: s.now, powers: ['core'], holderOf: () => 'core', dwellMs: 1000, respawnMs: 5000 });
+    const d = new FlagshipDirector(s.rooms, { rng: () => 0.3, nowMs: s.now, powers: ['core'], holderOf: () => 'core', dwellMs: 1000 });
     d.start();
     const ships = parkedBots(KEY);
     expect(ships.length).toBeGreaterThan(1);

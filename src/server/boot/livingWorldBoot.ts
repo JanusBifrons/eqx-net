@@ -27,7 +27,7 @@ import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import { ColdStationTaxes } from '../economy/coldStationTaxes.js';
-import { FLEET_TREASURY, STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
+import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
@@ -194,15 +194,15 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       let restore: FlagshipStatePayload | null = null;
       try {
         const row = db
-          .prepare("SELECT payload_json, created_at FROM allegiance_director_state WHERE allegiance = 'flagships'")
-          .get() as { payload_json: string; created_at: number } | undefined;
-        if (row && Date.now() - row.created_at < 24 * 60 * 60 * 1000) restore = JSON.parse(row.payload_json) as FlagshipStatePayload;
+          .prepare("SELECT payload_json FROM allegiance_director_state WHERE allegiance = 'flagships'")
+          .get() as { payload_json: string } | undefined;
+        // F3 S4: kept however old: a lost fleet stays lost across restarts.
+        if (row) restore = JSON.parse(row.payload_json) as FlagshipStatePayload;
       } catch (err) {
         logger.warn({ err }, 'flagship state unreadable — fresh fleets');
       }
       world.flagshipDirector = new FlagshipDirector(specialRooms, {
         restore,
-        purse: FLEET_TREASURY,
         save: (payload) => persistence.enqueueCritical({
           type: 'ALLEGIANCE_DIRECTOR_STATE_PUT', allegiance: 'flagships', payloadJson: JSON.stringify(payload), ts: Date.now(),
         }),
