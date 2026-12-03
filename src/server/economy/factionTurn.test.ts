@@ -6,11 +6,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setAuditSink, type AuditEvent } from '../audit/GameplayAuditLog.js';
 import { clearEvents, getRecentEventsByTag } from '../debug/ServerEventLog.js';
-import { npcFactions } from '../../shared-types/factions.js';
+import { MINOR_FACTIONS, npcFactions } from '../../shared-types/factions.js';
 import { earnsMoney } from './factionTreasury.js';
 import { WorldNoticeSchema } from '../../shared-types/worldNotice.js';
 import {
-  FACTION_TURN_MAX_MS, FACTION_TURN_MIN_MS, FACTION_TURNS_PER_TICK, FactionTurns, HOLD_MOVE, powersOnly, type FactionMove,
+  FACTION_TURN_MAX_MS, FACTION_TURN_MIN_MS, FACTION_TURNS_PER_TICK, FactionTurns, HOLD_MOVE, companiesOnly, isCompanyFaction, powersOnly, type FactionMove,
 } from './factionTurn.js';
 
 function rig(factions: readonly string[], extra: Partial<ConstructorParameters<typeof FactionTurns>[0]> = {}) {
@@ -120,6 +120,21 @@ describe('faction moves (F4)', () => {
     const again = new FactionTurns({ factions: ['core'], treasuryOf: () => 1, restore: saves.at(-1)!, now, moves: [fort, HOLD_MOVE] });
     expect(again.readout()['core']?.cooldowns?.['fort'], 'cool-down survives a restart').toBe(now() + 30 * 60_000);
     expect(again.forceMove('core', 'fort').ok).toBe(false);
+  });
+
+  it('company moves (F5) run for the minor companies only: never a power, a raider band or the traders guild', () => {
+    const minors = MINOR_FACTIONS;
+    const company = minors.find((f) => f.specialty !== 'raider')!.id;
+    const raider = minors.find((f) => f.specialty === 'raider')!.id;
+    expect(isCompanyFaction(company)).toBe(true);
+    for (const f of [raider, 'traders', 'core', 'robots', 'player-1']) expect(isCompanyFaction(f), f).toBe(false);
+    let made = 0;
+    const route: FactionMove = companiesOnly({ id: 'route', canDo: () => true, act: () => { made++; } });
+    const { turns, run } = rig([company, raider, 'traders', 'core'], { moves: [route, HOLD_MOVE] });
+    run(FACTION_TURN_MAX_MS + 1500);
+    expect(turns.readout()[company]?.last?.move).toBe('route');
+    for (const f of [raider, 'traders', 'core']) expect(turns.readout()[f]?.last?.move, f).toBe('hold');
+    expect(made).toBeGreaterThan(0);
   });
 
   it('a faction notice is a world notice both sides accept', () => {

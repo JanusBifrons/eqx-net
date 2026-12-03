@@ -9,7 +9,9 @@
  * acts; the first doable one in the list that is off its cool-down and really
  * happens wins (`act` may still refuse, e.g. the treasury is short), so Hold
  * stays last as the fallback. The F4 empire moves run for the four region
- * powers only (`powersOnly`); the AI leaders later pick from the same list.
+ * powers only (`powersOnly`); the F5 company moves for the companies only
+ * (`companiesOnly`: the minor companies, never the raider bands or the
+ * traders guild); the AI leaders later pick from the same list.
  *
  * Driven by the Living World's control tick (game time, `livingWorldBoot`),
  * beside the flagship and event directors. Turns are spread out: each
@@ -23,7 +25,7 @@ import { z } from 'zod';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { gameNow } from '../time/gameTime.js';
-import { REGION_POWER_IDS } from '../../shared-types/factions.js';
+import { REGION_POWER_IDS, npcFactionDef } from '../../shared-types/factions.js';
 
 /** Shortest and longest gap between one faction's turns (game ms). */
 export const FACTION_TURN_MIN_MS = 3 * 60_000;
@@ -42,6 +44,8 @@ export interface FactionLook {
   treasury: number;
   /** One of the four region powers (F4 empire moves). */
   isPower: boolean;
+  /** A minor company (F5 company moves): not a raider band, not the guild. */
+  isCompany: boolean;
   nowMs: number;
 }
 
@@ -68,6 +72,18 @@ const POWERS: ReadonlySet<string> = new Set(REGION_POWER_IDS);
 /** F4: the same move, made only by the four region powers. */
 export function powersOnly(m: FactionMove): FactionMove {
   return { ...m, canDo: (l) => l.isPower && m.canDo(l) };
+}
+
+/** A minor company: kind `minor` but not a raider band (raiders get their own
+ *  moves, F6); the traders guild is not a company. */
+export function isCompanyFaction(faction: string): boolean {
+  const d = npcFactionDef(faction);
+  return d?.kind === 'minor' && d.specialty !== 'raider';
+}
+
+/** F5: the same move, made only by the minor companies. */
+export function companiesOnly(m: FactionMove): FactionMove {
+  return { ...m, canDo: (l) => l.isCompany && m.canDo(l) };
 }
 
 /** A faction's last turn, as saved and shown in the readout. */
@@ -188,7 +204,7 @@ export class FactionTurns {
   }
 
   private lookAt(faction: string, nowMs: number): FactionLook {
-    return { faction, treasury: this.deps.treasuryOf(faction), isPower: POWERS.has(faction), nowMs };
+    return { faction, treasury: this.deps.treasuryOf(faction), isPower: POWERS.has(faction), isCompany: isCompanyFaction(faction), nowMs };
   }
 
   private ready(slot: Slot, m: FactionMove, look: FactionLook): boolean {
