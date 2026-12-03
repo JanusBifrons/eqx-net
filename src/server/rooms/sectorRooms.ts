@@ -9,6 +9,7 @@
  */
 import type { TeleportRoom } from '../teleport/teleportRoom.js';
 import { SectorRoomList } from './SectorRoomList.js';
+import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import type { ColdTradeRecord } from '../cargo/tradeNetwork.js';
 
 /** What a listed room offers. Only SectorRoom joins, so the boot may read its
@@ -20,8 +21,12 @@ export interface ListedSectorRoom {
   /** Sector sleep (SectorRoom): whether it sleeps now; wake it (false). */
   isSectorAsleep?(): boolean;
   setSectorAsleep?(asleep: boolean): boolean;
-  /** Factions F2f: bank the living garrison as money (server shutdown). */
+  /** Factions F3 S3: pack the living garrison back into storage (server shutdown). */
   bankGarrisons?(): void;
+  /** Factions F4 M4: put up a power's newly bought fort here now. */
+  seedFort?(): boolean;
+  /** Living World P4: a galaxy-wide notice to this room's players. */
+  broadcastWorldNotice?(notice: WorldNotice): void;
 }
 
 let _list: SectorRoomList<ListedSectorRoom> | null = null;
