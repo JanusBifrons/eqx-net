@@ -5,10 +5,11 @@
  * owns, PICKS a move it can really do, ACTS through the game's own systems,
  * and the turn is LOGGED (server event log + gameplay audit log).
  *
- * In F3 the only move is Hold (do nothing). `FACTION_MOVES` is the slot the
- * later moves (F4–F6) and the AI leaders plug into: a move says whether the
- * faction can do it from its look, and acts; the first doable one in the
- * list wins, so Hold stays last as the fallback.
+ * Moves (F4): a move says whether the faction can do it from its look, and
+ * acts; the first doable one in the list that is off its cool-down and really
+ * happens wins (`act` may still refuse, e.g. the treasury is short), so Hold
+ * stays last as the fallback. The F4 empire moves run for the four region
+ * powers only (`powersOnly`); the AI leaders later pick from the same list.
  *
  * Driven by the Living World's control tick (game time, `livingWorldBoot`),
  * beside the flagship and event directors. Turns are spread out: each
@@ -22,6 +23,7 @@ import { z } from 'zod';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { gameNow } from '../time/gameTime.js';
+import { REGION_POWER_IDS } from '../../shared-types/factions.js';
 
 /** Shortest and longest gap between one faction's turns (game ms). */
 export const FACTION_TURN_MIN_MS = 3 * 60_000;
@@ -38,6 +40,9 @@ export interface FactionLook {
   faction: string;
   /** Its treasury, credits. */
   treasury: number;
+  /** One of the four region powers (F4 empire moves). */
+  isPower: boolean;
+  nowMs: number;
 }
 
 /** One move a faction can make on its turn. */
@@ -45,8 +50,11 @@ export interface FactionMove {
   id: string;
   /** Can the faction really do it now? */
   canDo(look: FactionLook): boolean;
-  /** Do it, through the game's own systems. */
-  act(look: FactionLook): void;
+  /** Do it, through the game's own systems. False: it did not happen after
+   *  all (nothing spent); the next move is tried. */
+  act(look: FactionLook): boolean | void;
+  /** After it happens, the faction can't make this move again for this long. */
+  cooldownMs?: number;
 }
 
 /** Hold: the faction keeps what it has and does nothing this turn. */
@@ -55,15 +63,29 @@ export const HOLD_MOVE: FactionMove = { id: 'hold', canDo: () => true, act: () =
 /** The moves, in priority order; Hold is last (always doable). */
 export const FACTION_MOVES: readonly FactionMove[] = [HOLD_MOVE];
 
+const POWERS: ReadonlySet<string> = new Set(REGION_POWER_IDS);
+
+/** F4: the same move, made only by the four region powers. */
+export function powersOnly(m: FactionMove): FactionMove {
+  return { ...m, canDo: (l) => l.isPower && m.canDo(l) };
+}
+
 /** A faction's last turn, as saved and shown in the readout. */
 export interface FactionLastTurn { move: string; atMs: number; treasury: number }
 
-interface Slot { nextAtMs: number; turns: number; last: FactionLastTurn | null }
+interface Slot {
+  nextAtMs: number;
+  turns: number;
+  last: FactionLastTurn | null;
+  /** F4: move id → game time it may be made again. */
+  cooldowns?: Record<string, number>;
+}
 
 const SavedSchema = z.record(z.string(), z.object({
   nextAtMs: z.number().finite(),
   turns: z.number().int().nonnegative(),
   last: z.object({ move: z.string(), atMs: z.number().finite(), treasury: z.number().finite() }).nullable(),
+  cooldowns: z.record(z.string(), z.number().finite()).optional(),
 }));
 
 export interface FactionTurnsDeps {
@@ -138,20 +160,52 @@ export class FactionTurns {
   }
 
   /** Each faction's last turn and when its next is due (dev readout). */
-  readout(): Record<string, { last: FactionLastTurn | null; turns: number; nextAtMs: number }> {
-    const out: Record<string, { last: FactionLastTurn | null; turns: number; nextAtMs: number }> = {};
-    for (const [f, s] of this.slots) out[f] = { last: s.last, turns: s.turns, nextAtMs: s.nextAtMs };
+  readout(): Record<string, { last: FactionLastTurn | null; turns: number; nextAtMs: number; cooldowns?: Record<string, number> }> {
+    const out: Record<string, { last: FactionLastTurn | null; turns: number; nextAtMs: number; cooldowns?: Record<string, number> }> = {};
+    for (const [f, s] of this.slots) out[f] = { last: s.last, turns: s.turns, nextAtMs: s.nextAtMs, ...(s.cooldowns ? { cooldowns: s.cooldowns } : {}) };
     return out;
+  }
+
+  /** Dev: make `moveId` now for `faction` (its checks and cool-down still
+   *  apply). The move made, or why not. Does not move the turn schedule. */
+  forceMove(faction: string, moveId: string, nowMs = this.now()): { ok: boolean; reason?: string } {
+    const slot = this.slots.get(faction);
+    if (!slot) return { ok: false, reason: 'no such faction' };
+    const move = this.moves.find((m) => m.id === moveId);
+    if (!move) return { ok: false, reason: 'no such move' };
+    const look = this.lookAt(faction, nowMs);
+    if (!this.ready(slot, move, look)) return { ok: false, reason: 'cannot do it now' };
+    if (move.act(look) === false) return { ok: false, reason: 'refused' };
+    this.made(faction, slot, move, look);
+    return { ok: true };
+  }
+
+  private lookAt(faction: string, nowMs: number): FactionLook {
+    return { faction, treasury: this.deps.treasuryOf(faction), isPower: POWERS.has(faction), nowMs };
+  }
+
+  private ready(slot: Slot, m: FactionMove, look: FactionLook): boolean {
+    return (slot.cooldowns?.[m.id] ?? -Infinity) <= look.nowMs && m.canDo(look);
   }
 
   private take(faction: string, nowMs: number): void {
     const slot = this.slots.get(faction)!;
-    const look: FactionLook = { faction, treasury: this.deps.treasuryOf(faction) };
-    const move = this.moves.find((m) => m.canDo(look)) ?? HOLD_MOVE;
-    move.act(look);
-    slot.last = { move: move.id, atMs: nowMs, treasury: look.treasury };
+    const look = this.lookAt(faction, nowMs);
+    let move = HOLD_MOVE;
+    for (const m of this.moves) {
+      if (!this.ready(slot, m, look)) continue;
+      if (m.act(look) === false) continue;
+      move = m;
+      break;
+    }
+    this.made(faction, slot, move, look);
     slot.turns++;
     slot.nextAtMs = nowMs + FACTION_TURN_MIN_MS + this.rng() * (FACTION_TURN_MAX_MS - FACTION_TURN_MIN_MS);
+  }
+
+  private made(faction: string, slot: Slot, move: FactionMove, look: FactionLook): void {
+    slot.last = { move: move.id, atMs: look.nowMs, treasury: look.treasury };
+    if (move.cooldownMs !== undefined) (slot.cooldowns ??= {})[move.id] = look.nowMs + move.cooldownMs;
     this.dirty = true;
     serverLogEvent('faction_turn', { faction, move: move.id, treasury: look.treasury });
     auditEvent({ event: 'faction_turn', faction, move: move.id, treasury: look.treasury });

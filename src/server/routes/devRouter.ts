@@ -149,6 +149,16 @@ export function createDevRouter(deps: DevRouterDeps): ExpressRouter {
     res.json(d ? d.snapshot() : { ready: false });
   });
 
+  // POST /dev/faction-move?faction=<id>&move=<id> — factions F4 test
+  // trigger: make one faction move now (its checks and cool-down apply).
+  router.post('/dev/faction-move', (req, res) => {
+    const turns = deps.factionTurns?.() ?? null;
+    const faction = typeof req.query['faction'] === 'string' ? req.query['faction'] : '';
+    const move = typeof req.query['move'] === 'string' ? req.query['move'] : '';
+    if (!turns) { res.status(503).json({ ok: false, reason: 'faction turns not running' }); return; }
+    res.json(turns.forceMove(faction, move));
+  });
+
   // POST /dev/world-event/start?kind=incursion|mothership|salvage&sector=<key>
   // — Living World P4b test trigger: start a world event now (no 9-min lull).
   router.post('/dev/world-event/start', (req, res) => {

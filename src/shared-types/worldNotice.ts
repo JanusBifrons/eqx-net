@@ -6,7 +6,9 @@
  */
 import { z } from 'zod';
 
-export const WORLD_NOTICE_KINDS = ['elite_spawned', 'elite_killed', 'event_started', 'event_ended', 'bounty'] as const;
+/** `faction`: a power's move players should hear of (a new fort, a sector
+ *  changing hands; factions F4). Append-only (wire). */
+export const WORLD_NOTICE_KINDS = ['elite_spawned', 'elite_killed', 'event_started', 'event_ended', 'bounty', 'faction'] as const;
 export type WorldNoticeKind = (typeof WORLD_NOTICE_KINDS)[number];
 
 export const WorldNoticeSchema = z
