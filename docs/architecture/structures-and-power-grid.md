@@ -62,6 +62,14 @@ would refuse a Terminal on the plate beside the Capital. A plate building (Large
 Teleporter, Freight Terminal) is a connector kind (`isConnectorKind`): it anchors
 its own plate, so it may lay a new plate like a connector.
 
+**A new plate needs clear space (`plate-blocked`).** A connector that lays a
+plate (not on its owner's deck) is refused when a rock or a structure stands on
+any of the plate's 7 hexes. Fence posts (hex corners) and fence gates (hex
+edges) stand on plate boundaries, so they never block a new plate: which hex a
+corner rounds into flipped with a half-unit shift, and the client (wire-rounded
+pose) refused plates beside a fence that the server (exact pose) accepted. Lock:
+`placementRules.deck.test.ts` "a fence post on a corner the new plate shares".
+
 **Plan then Build (`place_structures`).** One message carries up to
 `PLACE_STRUCTURES_MAX` (32) `place_structure` items, ALL OR NOTHING: `checkBatch`
 runs every item through the same checks as one placement (`validate`), each also
