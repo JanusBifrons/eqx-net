@@ -542,12 +542,12 @@ export function packBillValue(kind: StructureKindId): number {
   return v;
 }
 
-/** Economy v2 W5b — the ship a recipe builds (a packed hull), or null. */
 /** F3 S1: a processor kind whose recipes include hulls (a Shipyard). */
 export function isHullYardKind(kind: string): boolean {
   return (PROCESSOR_KIND_IDS as readonly string[]).includes(kind) && recipesFor(kind as ProcessorKindId).some((id) => hullKindOf(id) !== null);
 }
 
+/** Economy v2 W5b — the ship a recipe builds (a packed hull), or null. */
 export function hullKindOf(recipe: RecipeId): ShipKindId | null {
   const o = RECIPES[recipe].outputs[0];
   return o !== undefined && 'hull' in o ? o.hull : null;

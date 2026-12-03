@@ -68,7 +68,11 @@ function stageOf(kind: StructureKindId, recipe: RecipeId | undefined): number | 
 
 /** Finish a laid-out base: levels (from `rnd`, after the layout's own
  *  draws), net power and chain stages. */
-export function summariseGrown(B: Builder, profile: BaseProfile, rnd: () => number, spent: number, fencePylons: number, fenceGates: number): GrownBase {
+export function summariseGrown(
+  B: Builder, profile: BaseProfile, rnd: () => number, spent: number, fencePylons: number, fenceGates: number,
+  /** F3 S3: placements left out of the net power (the garrison yard). */
+  outsidePower?: (p: { kind: string; recipe?: string }) => boolean,
+): GrownBase {
   // Levels: wealthy bases upgrade processors and turrets up to their level cap.
   const upgradeable = new Set<StructureKindId>(['turret', 'smelter', 'refinery', 'fabricator', 'miner', 'solar']);
   for (const p of B.placements) {
@@ -77,6 +81,7 @@ export function summariseGrown(B: Builder, profile: BaseProfile, rnd: () => numb
 
   let netPower = 0;
   for (const p of B.placements) {
+    if (outsidePower?.(p) === true) continue;
     const k = getStructureKind(p.kind);
     netPower += k.powerOutput - expectedDraw(p.kind);
   }

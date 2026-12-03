@@ -6,6 +6,7 @@
  * seeder re-places only the survivors, on the grown graph's explicit edges.
  */
 import type { GrownPlacement } from '../../core/bases/growBuilder.js';
+import { isGarrisonYard } from '../../core/bases/growBase.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 
@@ -39,6 +40,20 @@ export function matchSavedBase(placements: readonly GrownPlacement[], saved: rea
     if (best === null || rows.size > best.rows.size) best = { at, rows, unmatched: saved.length - rows.size };
   }
   return best !== null && best.rows.size > 0 ? best : null;
+}
+
+/**
+ * F3 S3 — a military base saved before garrison Shipyards (the save has no
+ * `garrisonYards` stamp) has no row for its yard: the placements to put up
+ * fresh, in place, so the base gains its yard without anything else moving
+ * (the yard is laid last, `growBase`). On a newer save a missing yard was
+ * destroyed and stays gone: pass `preYardSave` false. Pure.
+ */
+export function adoptGarrisonYards(placements: readonly GrownPlacement[], match: SavedBaseMatch, preYardSave: boolean): Set<number> {
+  const out = new Set<number>();
+  if (!preYardSave) return out;
+  placements.forEach((p, i) => { if (isGarrisonYard(p) && !match.rows.has(i)) out.add(i); });
+  return out;
 }
 
 /** The kind a transit link's pad was grown as before teleporter roles R4. */

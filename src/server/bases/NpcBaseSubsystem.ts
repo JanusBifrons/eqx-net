@@ -44,7 +44,10 @@ import type { Logger } from 'pino';
 import type { StorageService } from '../cargo/StorageService.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
-import { adoptPreR4LinkPads, matchSavedBase } from './savedBaseMatch.js';
+import { adoptGarrisonYards, adoptPreR4LinkPads, matchSavedBase } from './savedBaseMatch.js';
+import { addPacked } from '../../core/cargo/hold.js';
+import { isGarrisonYard } from '../../core/bases/growBase.js';
+import { GARRISON_HULL } from './garrisonStock.js';
 import { baseSiteAt, chooseBaseSite, deckExtent, deckSiteOnRock, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import { galaxyBasePlan, type GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
@@ -157,7 +160,7 @@ export class NpcBaseSubsystem {
    *  `grow(spec)`; otherwise it is grown here. `saved` (cold sectors C5a:
    *  placement index → saved row) re-places only those pieces, with their
    *  saved state and no fresh stock. */
-  seed(spec: NpcBaseSpec, grownIn?: GrownBase, saved?: ReadonlyMap<number, SectorSnapshotStructure>): SeededNpcBase {
+  seed(spec: NpcBaseSpec, grownIn?: GrownBase, saved?: ReadonlyMap<number, SectorSnapshotStructure>, fresh?: ReadonlySet<number>): SeededNpcBase {
     const profile = this.profileOf(spec);
     const grown = grownIn ?? this.grow(spec);
     const owner = npcOwner(profile.ownerFaction, spec.baseId);
@@ -170,7 +173,7 @@ export class NpcBaseSubsystem {
     const ids: Array<string | null> = [];
     let rejectedPlace = 0;
     for (const [i, p] of grown.placements.entries()) {
-      if (saved && !saved.has(i)) { ids.push(null); continue; } // destroyed: stays gone
+      if (saved && !saved.has(i) && fresh?.has(i) !== true) { ids.push(null); continue; } // destroyed: stays gone (F3 S3: `fresh` = put up new)
       const id = this.h.place(owner, p.kind, at.x + p.x, at.y + p.y, p.rot ?? 0);
       ids.push(id);
       if (id === null) {
@@ -202,6 +205,8 @@ export class NpcBaseSubsystem {
           };
         }
       }
+      // F3 S3 — the garrison yard packs what it builds (its patrol's stock).
+      if (isGarrisonYard(p)) rec.packOutput = true;
       // A military base admits only its owner and allies (v4 M).
       if (gateTypeOf(p.kind) !== null) rec.gateAccess = gateAccessIndex(profile.role === 'military' ? 'allies' : 'open');
       // v4 H — a transit link's teleporter: fires when a ship boards, charges
@@ -241,7 +246,9 @@ export class NpcBaseSubsystem {
     const recs = ids.filter((i): i is string => i !== null).map((i) => this.h.registry.get(i)!);
     // C5a — saved stock is the base's stock; a fresh seed whose pieces still
     // have saved holds (a fallback path) restores them rather than minting.
-    if (!saved && !this.restoreHolds(recs)) this.stock(recs);
+    if (!saved && !this.restoreHolds(recs)) this.stock(recs, profile.tier);
+    // F3 S3 — a saved base gaining its garrison yard gets its first patrol's stock.
+    else if (saved && fresh !== undefined && fresh.size > 0) this.stockGarrison(recs, profile.tier);
     return { owner, grown, placed: ids.length - rejectedPlace - (saved ? grown.placements.length - saved.size : 0), rejectedPlace, rejectedEdge };
   }
 
@@ -254,8 +261,19 @@ export class NpcBaseSubsystem {
     return any;
   }
 
+  /** F3 S3 — a garrison's first patrol, packed in its storage: one
+   *  interceptor crate per patrol ship, when the base has its garrison yard. */
+  private stockGarrison(recs: readonly StructureRecord[], tier: string): void {
+    if (!recs.some((r) => r.kind === 'shipyard' && r.packOutput === true)) return;
+    const to = recs.find((r) => (getStructureKind(r.kind).holdCapacity ?? 0) > 0);
+    if (to === undefined) return;
+    const hold = (to.hold ??= { goods: {}, blueprints: [] });
+    for (let i = 0; i < garrisonShipCount(tier); i++) addPacked(hold, GARRISON_HULL, GARRISON_START_QUALITY);
+  }
+
   /** Fill the base's storage with what it needs to run from the start. */
-  private stock(recs: StructureRecord[]): void {
+  private stock(recs: StructureRecord[], tier: string): void {
+    this.stockGarrison(recs, tier);
     const want = new Map<GoodId, number>();
     const add = (g: GoodId, n: number) => want.set(g, (want.get(g) ?? 0) + n);
     for (const r of recs) {
@@ -379,7 +397,9 @@ function seedSavedGalaxyBase(
   if (match.unmatched > 0) h.logger.warn({ sectorKey, baseId: plan.baseId, unmatched: match.unmatched }, 'npc base: saved pieces off the layout; dropped');
   const { rocks, soft } = rockSites(h);
   for (const i of baseSiteAt(match.at, ext, soft, SITE_MARGIN).overlapped) h.evictSwarmEntity(rocks[i]!, { broadcast: false, emitDestroyed: false });
-  const r = sub.seed({ ...spec, x: match.at.x, y: match.at.y }, grown, match.rows);
+  const fresh = adoptGarrisonYards(grown.placements, match, h.structureRegistry.preGarrisonYardSave); // F3 S3
+  if (fresh.size > 0) h.logger.info({ sectorKey, baseId: plan.baseId }, 'npc base: garrison Shipyard added to a pre-F3 save');
+  const r = sub.seed({ ...spec, x: match.at.x, y: match.at.y }, grown, match.rows, fresh);
   const fallen = fallenBaseOrigins(h.structureRegistry).has(r.owner);
   if (plan.profile.role === 'military' && !fallen) addGarrisonPatrol(h, `${sectorKey}-${plan.baseId}`, r.owner, plan.profile.ownerFaction, plan.profile.tier, match.at.x, match.at.y);
   h.logger.info({ sectorKey, baseId: plan.baseId, owner: r.owner, placed: r.placed, rejectedPlace: r.rejectedPlace, rejectedEdge: r.rejectedEdge, fallen }, 'galaxy npc base restored');
@@ -492,11 +512,19 @@ function addGarrisonPatrol(h: NpcBaseSeedHost, tag: string, owner: string, facti
     y0 = Math.min(y0, rec.y - hh); y1 = Math.max(y1, rec.y + hh);
   }
   if (!Number.isFinite(x0)) return;
-  const count = tier === 'stronghold' || tier === 'citadel' ? 4 : 3;
   // Capture 4E (S5) — the garrison stands down if its base falls.
   h.patrols.watchBaseFalls(h.structureRegistry);
-  h.patrols.addBase(tag, owner, faction, { x0, x1, y0, y1 }, cx, cy, count);
+  h.patrols.addBase(tag, owner, faction, { x0, x1, y0, y1 }, cx, cy, garrisonShipCount(tier));
 }
+
+/** A garrison's patrol: 3 ships (4 for a stronghold or citadel). */
+export function garrisonShipCount(tier: string): number {
+  return tier === 'stronghold' || tier === 'citadel' ? 4 : 3;
+}
+
+/** F3 S3 — quality of a seeded garrison crate (a bound NPC blueprint's
+ *  middling output). */
+const GARRISON_START_QUALITY = 50;
 
 /** D2 — seed NPC bases from the generator (built, stocked, recipes + bound
  *  blueprints loaded), then run one grid pulse so power settles. */

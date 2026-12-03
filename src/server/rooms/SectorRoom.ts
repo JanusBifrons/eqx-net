@@ -28,8 +28,8 @@ import { assertRoomSeedBounds } from './roomSeedBounds.js';
 import type { SectorRoomOptions } from './sectorRoomOptions.js';
 import { isSealedSectorKey, paysRealCredits } from './sealedSectors.js';
 import { payStationTaxes } from '../economy/stationTaxes.js';
-import { FLEET_TREASURY, STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
-import { bankGarrisonShips, buyGarrisonShip } from '../bases/garrisonFunds.js';
+import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
+import { garrisonStockHooks } from '../bases/garrisonStock.js';
 import { StructuresSliceSync } from './structuresSlice.js';
 import { seedScaleGrid, seedScenarioScrap, seedStructureScenario, structureRowsForTests, type StructureScenarioHost } from './scenarioLayouts.js';
 import { seedRoomStartup } from './roomStartupSeed.js';
@@ -717,10 +717,9 @@ export class SectorRoom extends Room<SectorState> {
       }
     },
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
-    buy: (owner) => buyGarrisonShip(owner, this.sectorKey, FLEET_TREASURY.spend), // factions F2f
-    bank: (owner, n) => bankGarrisonShips(owner, n, this.sectorKey, STATION_TAX_PAYEES.creditFaction),
+    ...garrisonStockHooks({ registry: () => this.structureRegistry, componentOf: (id) => this.structureGrid.componentMembersOf(id), storage: () => this.storage, sectorKey: () => this.sectorKey }), // F3 S3
   });
-  /** F2f: bank the living garrison back to its owners (unload, shutdown). */
+  /** F3 S3: pack the living garrison back into its owners' storage (unload, shutdown). */
   bankGarrisons(): void { this.patrols.bankLive(); }
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
   readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => this.locks.forEachLocked(v) }); // Sensors S1a: per-side picture (S3a: completed locks feed it); `sensors` switch set in onCreate
@@ -1935,7 +1934,7 @@ export class SectorRoom extends Room<SectorState> {
       swarmHealth: this.shieldHullRouter.swarmHealth,
       structures: () => this.structureRegistry.all(), gateDoorOf: (id) => this.gates.savedDoor(id),
       restoreStructures: (rows) => this.snapshotRestore.restoreStructures(rows),
-      fallenBases: () => this.structureRegistry.fallenBases, restoreFallenBases: (o) => this.structureRegistry.restoreFallenBases(o), // 4E S6
+      fallenBases: () => this.structureRegistry.fallenBases, restoreFallenBases: (o) => this.structureRegistry.restoreFallenBases(o), notePreGarrisonYardSave: () => { this.structureRegistry.preGarrisonYardSave = true; }, // 4E S6, F3 S3
       scrapEntities: () => this.snapshotRestore.scrapEntities(),
       restoreScrap: (rows) => this.snapshotRestore.restoreScrap(rows),
       lingeringHulls: () => this.snapshotRestore.lingeringHulls(),
@@ -2240,7 +2239,7 @@ export class SectorRoom extends Room<SectorState> {
       setActive: (rec, active) => this.structureGrid.setActive(rec, active),
       payCredits: (rec, n) => payStationTaxes(rec.owner, n, this.sectorKey, STATION_TAX_PAYEES), // D3 / factions F2b: the base's owner (wallet or faction treasury) is paid
       // A finished hull goes live: out of a Shipyard's slipway on a Move order to its park spot (`HullHandOff.launchNewHull`).
-      launchHull: (rec, kind, q) => walletOwnerOf(rec.owner) !== null && this.hullHandOff.launchNewHull(rec.owner, kind, q, newHullOrigin(rec.kind, rec.x, rec.y, rec.rot ?? 0, kind, rec.prodCycles, rec.mirror), true).ok,
+      launchHull: (rec, kind, q) => { const o = newHullOrigin(rec.kind, rec.x, rec.y, rec.rot ?? 0, kind, rec.prodCycles, rec.mirror); return walletOwnerOf(rec.owner) !== null ? this.hullHandOff.launchNewHull(rec.owner, kind, q, o, true).ok : this.patrols.launchFrom(rec.owner, kind, q, o); }, // F3 S3: an NPC yard launches its garrison
     });
     // v4 T1-T4 — the teleporters + the broker room (`features/teleportMessages.ts`).
     ({ teleporters: this.teleporters, teleportRoom: this.teleportRoom } = buildTeleporters({

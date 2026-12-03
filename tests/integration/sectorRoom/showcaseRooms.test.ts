@@ -68,11 +68,19 @@ describe('Showcase rooms', () => {
     expect(await rideTo(internals, pilot, TELEPORT_TEST.to.x, TELEPORT_TEST.to.y), 'arrived on the other pad').toBe(true);
   });
 
+  /** F3 S3: the garrison flies from stock; its yard readies each crate and
+   *  launches it from the bay over a few pulses. Pulse until `n` are up. */
+  function launchPatrol(internals: ReturnType<typeof roomOf>['_internals'], n: number): number {
+    const up = (): number => [...internals.swarmRegistry.all()].filter((r) => r.id.startsWith('patrol-')).length;
+    for (let i = 0; i < 40 && up() < n; i++) internals.pulseStructureGrid();
+    return up();
+  }
+
   it('v4 M2: the garrison flies a faction patrol', { timeout: 30_000 }, async () => {
     harness = await bootSectorTestServer(opts(SHOWCASE_GARRISON_OPTS));
     const cr = await harness.connectActive(randomUUID());
     const internals = roomOf(cr.roomId)._internals;
-    internals.pulseStructureGrid(); // patrol ships launch on the first pulse
+    expect(launchPatrol(internals, 4)).toBe(4);
     const patrols = [...internals.swarmRegistry.all()].filter((r) => r.id.startsWith('patrol-'));
     expect(patrols.length).toBe(4);
     expect(patrols.every((r) => r.shipKind === 'patrol-fighter')).toBe(true);
@@ -87,7 +95,7 @@ describe('Showcase rooms', () => {
     const internals = roomOf(cr.roomId)._internals;
     const aggro: string[] = [];
     cr.onMessage('bot_aggro', (m: { targetPlayerId: string }) => aggro.push(m.targetPlayerId));
-    internals.pulseStructureGrid();
+    launchPatrol(internals, 4);
     const south = [...internals.structureRegistry.all()].filter((r) => r.owner === 'npc:core:mil').sort((a, b) => a.y - b.y)[0]!;
     internals.applyDamage(south.id, pilot, 10);
     for (let i = 0; i < 3 && aggro.length === 0; i++) {
@@ -125,7 +133,7 @@ describe('Showcase rooms', () => {
     cr.onMessage('damage', (m: { targetId?: string; shooterId?: string }) => {
       if (m.targetId === pilot && typeof m.shooterId === 'string') hits.push(m.shooterId);
     });
-    internals.pulseStructureGrid();
+    launchPatrol(internals, 4);
     const south = [...internals.structureRegistry.all()].filter((r) => r.owner === 'npc:core:mil').sort((a, b) => a.y - b.y)[0]!;
     internals.applyDamage(south.id, pilot, 10);
     for (let i = 0; i < 40 && !hits.some((h) => h.startsWith('patrol-')); i++) {

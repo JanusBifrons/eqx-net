@@ -249,6 +249,11 @@ export interface SectorSnapshotPayload {
    *  so hydrate evicts a seeded one it lacks (it broke). Absent on an old
    *  save: missing rocks respawn as before. */
   rosterRocksComplete?: true;
+  /** F3 S3 — written by every save since military bases grew a garrison
+   *  Shipyard. Absent on an older save: a saved military base that lacks its
+   *  yard gains it in place (`adoptGarrisonYards`); present, a missing yard
+   *  was destroyed and stays gone. */
+  garrisonYards?: true;
   /** Lazy sectors S2 — what the galaxy knows of this sector while it is
    *  unloaded, as of this save (`readColdNote`). Optional, additive (no
    *  version bump); only read when the save's versions match the live ones. */

@@ -12,7 +12,7 @@ import { isDeckSeamEnd, isOnDeckCorner } from '../hex/deckCorners.js';
 import { PlateSet } from '../hex/plateSet.js';
 import { placementRejection } from '../structures/placementRules.js';
 import { isRoadBesideDeckGate } from '../structures/deckGateRoad.js';
-import { growBase, TURRET_KINDS } from './growBase.js';
+import { growBase, isGarrisonYard, TURRET_KINDS } from './growBase.js';
 import type { BaseProfile, BaseRole, BaseTier } from './baseProfile.js';
 import { fencedSeams, hexOf, hk, insideHexes, sk } from './deckChecks.testutil.js';
 
@@ -87,8 +87,8 @@ describe('fenced deck base: a closed seam ring with road gates (base platforms 2
         const rh = hexOf(road!.x, road!.y);
         expect(inside.has(hk(rh.q, rh.r)), 'road inside').toBe(true);
       });
-      // Guns outside the ring (a fence blocks its own side's shots); every
-      // other building inside.
+      // Guns outside the ring (a fence blocks its own side's shots), and the
+      // garrison Shipyard (F3 S3: its ships fly out); every other building inside.
       let guns = 0;
       for (const p of b.placements) {
         if (p.kind === 'shield_pylon' || p.kind === 'shield_gate') continue;
@@ -96,7 +96,8 @@ describe('fenced deck base: a closed seam ring with road gates (base platforms 2
         const isGun = TURRET_KINDS.has(p.kind);
         if (isGun) guns++;
         if (p.kind === 'connector') continue; // bastion plates' anchors stand outside
-        expect(inside.has(hk(h.q, h.r)), `${p.kind} ${isGun ? 'outside' : 'inside'}`).toBe(!isGun);
+        const out = isGun || isGarrisonYard(p);
+        expect(inside.has(hk(h.q, h.r)), `${p.kind} ${out ? 'outside' : 'inside'}`).toBe(!out);
       }
       expect(guns).toBeGreaterThan(0);
       expect(b.netPower).toBeGreaterThanOrEqual(0);
