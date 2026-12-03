@@ -52,6 +52,8 @@ export interface CraneHaulJob {
 export interface ConvoyPayments {
   wallet: Pick<Wallet, 'balance' | 'credit' | 'creditDeferred' | 'debitDeferred'>;
   sink: () => TradeSink | null;
+  /** F5 C2 — a faction's treasury, so a buyer is sent only what it can pay for. */
+  treasuryOf?(faction: string): number;
 }
 
 /** The room surface the convoy director drives (SectorRoom implements it). */

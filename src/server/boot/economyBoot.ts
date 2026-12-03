@@ -53,7 +53,7 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
     // copy, then the cold sectors' stand-ins (C10a: convoys run while unloaded).
     const live = getSectorRooms().view((k) => galaxyRooms.has(k) && getSector(k) !== undefined) as unknown as ReadonlyMap<string, SectorRoom>;
     const convoyRooms = withColdRooms<ConvoyRoom, ConvoyRoom>(live, getColdSectorSummary().rooms());
-    world.convoyDirector = new ConvoyDirector(convoyRooms, getHoldStore(), undefined, undefined, { wallet: getWallet(), sink: getTradeSink });
+    world.convoyDirector = new ConvoyDirector(convoyRooms, getHoldStore(), undefined, undefined, { wallet: getWallet(), sink: getTradeSink, treasuryOf: (f) => world.economyStore?.treasury(f) ?? 0 });
     world.convoyDirector.start();
   }
   // Cold-sectors C1b — a galaxy room re-created under its key replaces the
