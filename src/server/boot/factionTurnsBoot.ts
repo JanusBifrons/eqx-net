@@ -13,6 +13,7 @@ import { FACTION_TURNS_KEY, FactionTurns, HOLD_MOVE } from '../economy/factionTu
 import { earnsMoney } from '../economy/factionTreasury.js';
 import { NPC_TRADE_TAX_KEY, NpcTradeTax, setNpcTradeTax, taxMoves } from '../economy/npcTradeTax.js';
 import { npcFactions } from '../../shared-types/factions.js';
+import { FORT_LIST_KEY, FortList, setFortList } from '../bases/fortList.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
@@ -22,7 +23,7 @@ export interface FactionTurnsBootDeps {
 }
 
 /** One `economy_state` row's JSON, or null (absent or unreadable). */
-function readRow(d: FactionTurnsBootDeps, key: string): string | null {
+function readRow(d: Omit<FactionTurnsBootDeps, 'store'>, key: string): string | null {
   try {
     const row = d.database.prepare('SELECT payload_json FROM economy_state WHERE key = ?').get(key) as { payload_json: string } | undefined;
     return row?.payload_json ?? null;
@@ -32,8 +33,17 @@ function readRow(d: FactionTurnsBootDeps, key: string): string | null {
   }
 }
 
-function saver(d: FactionTurnsBootDeps, key: string): (payloadJson: string) => void {
+function saver(d: Omit<FactionTurnsBootDeps, 'store'>, key: string): (payloadJson: string) => void {
   return (payloadJson) => d.sink.enqueueCritical({ type: 'ECON_STATE_PUT', key, payloadJson, ts: Date.now() });
+}
+
+/** F4 M3 — install the powers' border forts BEFORE any galaxy room seeds its
+ *  bases (and whether or not the Living World runs): a sector with a fort
+ *  must always grow it, or its saved pieces would be dropped. */
+export function installFortList(d: Omit<FactionTurnsBootDeps, 'store'>): FortList {
+  const list = new FortList({ restore: readRow(d, FORT_LIST_KEY), save: saver(d, FORT_LIST_KEY) });
+  setFortList(list);
+  return list;
 }
 
 export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {

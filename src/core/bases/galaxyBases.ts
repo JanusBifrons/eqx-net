@@ -31,7 +31,7 @@ import type { BaseRole } from './baseProfile.js';
 const NEARBY_COMPANIES = 3;
 
 /** Tiers too big to share a sector. */
-const BIG: ReadonlySet<string> = new Set(['stronghold', 'citadel']);
+export const BIG: ReadonlySet<string> = new Set(['stronghold', 'citadel']);
 
 export interface GalaxyBasePlan {
   baseId: string;
@@ -226,17 +226,22 @@ function addMilitaryBase(sectorKey: string, out: GalaxyBasePlan[]): void {
   const militia = nearbyCompanies(sectorKey, 1, 'militia')[0]?.id ?? minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
   const owner: FactionId = site === 'heart' ? heartOwner(sectorKey) : site === 'hideout' ? hideoutOwner(sectorKey) : (militia ?? region);
   const seed = hashString(`${sectorKey}#${MILITARY_BASE_ID}`);
-  const w1 = TIER_WEALTH[tier][1];
-  const profile: BaseProfile = {
+  const profile = garrisonProfile(tier, owner);
+  out.push({ baseId: MILITARY_BASE_ID, seed, profile: site === 'heart' ? withSuperGuns(profile) : profile });
+}
+
+/** A garrison's profile: a fenced military base of `tier` for `owner` (also
+ *  a power's border fort, factions F4 `fortSites.ts`). */
+export function garrisonProfile(tier: 'settlement' | 'stronghold', owner: FactionId): BaseProfile {
+  return {
     tier,
     role: 'military',
     ownerFaction: owner,
     // A garrison is better funded than a trading base of its size: guns.
-    wealth: Math.round(w1 * 2),
+    wealth: Math.round(TIER_WEALTH[tier][1] * 2),
     levelCap: TIER_LEVEL_CAP[tier][1],
     fenced: true,
   };
-  out.push({ baseId: MILITARY_BASE_ID, seed, profile: site === 'heart' ? withSuperGuns(profile) : profile });
 }
 
 /** The raider band whose hideout is `sectorKey` (lowest id if two share). */

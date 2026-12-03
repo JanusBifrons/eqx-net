@@ -35,6 +35,8 @@ import { installProcessGuards } from './orchestration/processGuards.js';
 import { startPersistenceWorker, listenHttp, hydratePlayerStores } from './boot/persistenceBoot.js';
 import { createGalaxyRooms } from './boot/galaxyRoomsBoot.js';
 import { startLivingWorld } from './boot/livingWorldBoot.js';
+import { installFortList } from './boot/factionTurnsBoot.js';
+import { db } from './db/Database.js';
 import { getSectorRooms } from './rooms/sectorRooms.js';
 import { startEconomy } from './boot/economyBoot.js';
 import { createWorldHandles } from './boot/worldHandles.js';
@@ -226,6 +228,7 @@ async function main(): Promise<void> {
   await startPersistenceWorker({ logger });
   await listenHttp({ logger, httpServer, port: PORT });
   hydratePlayerStores({ logger });
+  installFortList({ database: db, sink: persistence, logger }); // factions F4: before any sector seeds its bases
   const sealedRooms = new Map<string, SectorRoom>();
   const galaxyRooms = await createGalaxyRooms({ logger, sealedRooms });
   // Living World — start the population director over the live galaxy
