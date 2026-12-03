@@ -157,6 +157,18 @@ Slice S8 (plan M5): an enemy base you have seen stays on your map as it was when
   `src/client/render/pixi/structureFogLeaks.test.ts` (no web for a never-seen or remembered base, live when seen, no edge to a structure not drawn live; plates and paint hidden, greyed, live).
 - **Known gaps.** A remembered base draws no cables, walls or fences (they are not remembered); the lit deck spike (`?deckLit=on`) is not gated. The stale image is the classic silhouette in the machined art too, and draws no health bar (hull fraction is stored, not drawn). A structure that dies within one beat of leaving sight is forgotten at once. Contacts lists a stale structure only while it exists. Allies' eyes do not clear a stale spot (only your own).
 
+## S10 base blips
+
+Slice S10 (owner-approved design): from radar range a base is ONE blip with a size class, "something big is there"; its spot is remembered from then on. Close up (each building spotted on its own, S8) the buildings break out. Phase A: the server still sends every structure; this slice builds the server picture, the wire and the client memory. Drawing the blip (edge radar, world far icon, one Contacts row "Base · large · seen Ns ago") is the next slice. Switch off: unchanged.
+
+- **Cluster = one OWNER string's structures** (`parseOwner`'s key, the one hostility and grid links use): an NPC base `npc:<faction>:<baseId>` (one per base), an ownerless base `unowned:<baseId>`, a player's structures their playerId. No new grouping.
+- **Shared rule** (#15): `src/shared-types/sensors/baseCluster.ts`. Signature = SUM of the members' `structureSenses` signatures (hull radius), so a base is spotted far past any one building. Pose = centre of the box round the member hulls; radius = its half diagonal (edge distance). Size class `baseSizeClass` by signature ÷ a fighter's (24 at this scale): small < 100 (a Capital HQ alone is ~78), medium < 300, large < 1000, huge beyond.
+- **Server.** `BaseClusters` (`src/server/sensors/baseClusters.ts`) sums each owner's structures as `SensorSubsystem.beat` lists them, then lists each cluster on the picture as one more target `base:<owner>` (no eye, no radar). The S1a rules and dice decide it: certain inside an eye, else `detectionRange(radar, clusterSignature)`, one roll per (side, cluster) per beat, held once seen. One record and id string per base, made when it first appears; dropped the beat its last building goes; nothing allocated per beat.
+- **Wire** (`sns`, no new key): after the `[id, code]` pairs, ONE trailing array `[owner, code, x, y, size, ...]` (x, y rounded) when the side knows any enemy cluster (`SensorWireCache`, a reused array per side). A pre-S10 reader walks pairs while `i + 1 < length`, so it never reaches the odd trailing element (reader-first safe; snapshots have no zod schema). Full list once a beat, as S1b: a late joiner has the current blips on its first snapshot (#16).
+- **Client.** `SensorContactTable.bases` (owner → code, the current list) and `baseMemory` (`BaseBlipMemory`, `src/shared-types/sensors/baseBlipMemory.ts`): a SEEN blip writes its spot, size and `seenAt` (game ms); one first met FADING is recorded at its age; a FADING blip already known keeps its remembered spot. Kept after the blip leaves the list; cleared on reset (client only, empty on every join, as S8). Pooled plain records (rides the worker clone).
+- **Tests:** `src/server/rooms/SensorSubsystem.test.ts` (S10 block: a cluster spotted where no single building is, one trailing blip and no building pairs, own side none, late joiner, out of range none, gone with its last building; entity counts), `tests/unit/sensorWire.test.ts` (S10 block: both encoders, memory kept after the list, late joiner FADING, pre-S10 reader, pool reuse, clone), `src/shared-types/sensors/baseCluster.test.ts`.
+- **Known gaps.** A player's structures are one cluster even when they stand in two far-apart bases (the centre falls between). A FADING blip's spot is the live centre on the wire (kept from the SEEN one on the client). A remembered blip is not forgotten when the base dies or changes owner until the draw slice adds the S8 "an eye covers the spot" rule.
+
 ## S11b no placing into fog
 
 Slice S11b: with the switch on, you can only place a building where your side can see. Switch off: unchanged.
@@ -172,7 +184,7 @@ Slice S11b: with the switch on, you can only place a building where your side ca
 
 ## Future
 
-- Capital hulls join the fog at S9 (M5's ship step). A radar blip for never-seen enemy structures is S10. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
+- Capital hulls join the fog at S9 (M5's ship step). Drawing S10's base blips (edge radar, world far icon, a Contacts row) is the next slice. Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
 - AI pilots read the picture for more than targets (where to search, what to flee); a FADING last-known spot to steer to.
 
 ## History
@@ -191,3 +203,4 @@ Slice S11b: with the switch on, you can only place a building where your side ca
 - S7c: off-screen fight dice roll each ship's spotting every round (live odds by size); an unseen ship is not a target that round. Switch off: unchanged fights.
 - S8: enemy structures your side has seen stay drawn stale from client memory (kind, pose, state) until seen again; never-seen ones are not drawn; a death out of sight shows only when the spot is seen.
 - S11b: no placing buildings into fog (the free-slot outlines hide out-of-sight slots too): a player's placement must be inside one of their eyes (`out-of-sight`), server and ghost on one shared rule; the first Capital of a placer with no eyes is exempt.
+- S10 (server + wire): a base (one owner's structures) is one far-spotted cluster, signature = the sum of its buildings'; known clusters ride `sns` as a trailing blip array (owner, code, centre, size class) and the client remembers each blip's spot.
