@@ -33,6 +33,7 @@ import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
 import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
+import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
@@ -67,7 +68,7 @@ export interface SensorHost {
   lingeringSlots(): ReadonlyMap<string, number>;
   ship(shipKey: string): SensorShipView | undefined;
   swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get' | 'getByEntityId'>;
-  structureRegistry: Pick<StructureRegistry, 'all'>;
+  structureRegistry: Pick<StructureRegistry, 'all'>; // records carry `broadcastOff` (S9)
   /** An NPC drone's patrol faction, if it flies for one. */
   patrolFactionOf(droneId: string): string | undefined;
   sabF32(): Float32Array;
@@ -108,6 +109,8 @@ export class SensorSubsystem implements LockedVisitor {
   readonly memoryWire: SideMemoryWireCache;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
+  /** Sensors S9: this beat's broadcasting main buildings (reused, #14). */
+  private readonly known: string[] = [];
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
   private readonly hullIds = new Map<string, string>();
   /** Sensors B2.2: per-client structure-row views (the room sets it when its state is view-tagged). */
@@ -209,9 +212,12 @@ export class SensorSubsystem implements LockedVisitor {
     // owner's cluster, listed after as one more target (sum of signatures).
     // B2.1: the same loop lists them for the side memory.
     this.clusters.begin();
+    const known = this.known;
+    known.length = 0;
     const mem = this.memory;
     mem.begin();
     for (const rec of this.h.structureRegistry.all()) {
+      if (isBroadcastingBase(rec.kind, rec.broadcastOff)) known.push(rec.id);
       let s = this.structureCache.get(rec.kind);
       if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
       const live = rec.isConstructed;
@@ -223,6 +229,8 @@ export class SensorSubsystem implements LockedVisitor {
     this.clusters.finish(this.listCluster);
     const now = this.h.now();
     p.run(now);
+    // Sensors S9: a broadcasting main building is KNOWN: SEEN by every side.
+    for (let i = 0; i < known.length; i++) p.holdKnown(known[i]!);
     // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
     this.h.lockedTargets?.(this);
     // Sensors B2.1: each side's memory of enemy structures, from the final picture.

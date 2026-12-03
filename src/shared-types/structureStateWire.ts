@@ -208,6 +208,7 @@ export const STRUCTURE_DEFAULTS = {
   fuelFill: 0,
   stunFill: 0,
   tpLockOn: 0,
+  broadcastOff: 0,
 } as const;
 
 /**
@@ -487,6 +488,9 @@ export interface StructureStateView {
   stunFill?: number;
   /** R5 — a cross-sector jump locking on (`encodeLockOn`; 0 = not waiting). */
   tpLockOn?: number;
+  /** Sensors S9 — the main building's Broadcast is off (1; 0 = on, the
+   *  default: `isBroadcastingBase`). */
+  broadcastOff?: number;
   connTo: { readonly length: number; at(i: number): number | undefined };
   /** 0d slice 6 — per `connTo` entry, the packed socket pair
    *  (`encodeConnSock`). Optional so a row without it reads as no sockets. */

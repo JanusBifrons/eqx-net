@@ -36,7 +36,8 @@ function enemyBase(n = 120): { m: RenderMirror; table: SensorContactTable; ids: 
       prevX: p.x, prevY: p.y, prevAngle: 0, prevArrivalMs: 0, latestArrivalMs: 0, poseRing: [], ringHead: 0,
       radius: getStructureKind(p.kind).radius, kind: 2, shipKind: p.kind, sleeping: true, lastUpdateTick: 0,
     } as SwarmRenderState);
-    structures.set(i + 1, { owner: 'npc:pirates:zz', powered: true, netPower: 50, connTo: [], built: true, buildPct: 1, deconstructPct: 0, wallActive: true } as StructureRenderState);
+    // Broadcast off: a broadcasting main building is never fogged (S9); this base hides whole.
+    structures.set(i + 1, { owner: 'npc:pirates:zz', powered: true, netPower: 50, connTo: [], built: true, buildPct: 1, deconstructPct: 0, wallActive: true, broadcastOff: true } as StructureRenderState);
     ids.push(i + 1);
   });
   for (const [a, b] of lat.edges) {

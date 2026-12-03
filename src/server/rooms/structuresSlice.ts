@@ -220,6 +220,9 @@ export class StructuresSliceSync {
         const access = rec.gateAccess ?? SD.gateAccess;
         if ((st.gateAccess ?? SD.gateAccess) !== access) st.gateAccess = access;
       }
+      // Sensors S9: the main building's Broadcast switch (unset = on).
+      const bcOff = rec.broadcastOff === true ? 1 : SD.broadcastOff;
+      if ((st.broadcastOff ?? SD.broadcastOff) !== bcOff) st.broadcastOff = bcOff;
       // Every kind's work state (processors, plus the Research Lab and gas
       // collector work glows, which set it too); absent reads none.
       const ps = rec.prodState ?? SD.prodState;

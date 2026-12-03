@@ -252,6 +252,10 @@ export class StructureState extends Schema {
    *  Created only on a kind with more than one arm (`writeRigArmsRow`).
    *  Appended (append-only field order). */
   @type(['number']) rigArms?: ArraySchema<number>;
+  /** Sensors S9 — the main building's Broadcast is OFF (1; unset = on, the
+   *  default, so the join payload carries nothing for a broadcasting base).
+   *  Appended (append-only field order). */
+  @type('uint8') broadcastOff?: number;
 }
 
 /** A proximity mine (Mine Layer). Static, so room state carries it: the join
