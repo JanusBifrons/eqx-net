@@ -16,6 +16,7 @@ import { shipSenses } from '@core/sensors/kindSenses';
 import { freezeSensorGhosts } from './sensorFogView';
 import { buildContactRows } from '../components/contactRows';
 import { FarZoomIcons } from '../render/pixi/FarZoomIcons';
+import { BASE_BLIP_COLOUR } from '../render/pixi/baseBlips';
 import { BASE_BLIP_PX, baseBlipChip } from './baseBlipView';
 
 const KIND = STRUCTURE_KINDS_LIST[0].id;
@@ -163,6 +164,30 @@ describe('sensors S10: the world blip (FarZoomIcons.baseBlips)', () => {
     beat(m, table, [10, 0, ...blip()]);
     icons.update(m, s, 0.01);
     expect(icons.baseBlips.count).toBe(0);
+  });
+
+  it('the ring is 2–3 px on screen at any zoom and every size, brighter than the radar structure grey; remembered is dimmer', () => {
+    const { m, table } = world();
+    const icons = new FarZoomIcons();
+    const s = sprites();
+    for (const size of [BASE_SIZE_SMALL, BASE_SIZE_LARGE]) {
+      beat(m, table, blip(0, FAR + 250, size));
+      for (const zoom of [0.004, 0.04, 0.3]) {
+        icons.update(m, s, zoom);
+        const px = icons.baseBlips.ringScreenPx(OWNER, zoom);
+        expect(px).toBeGreaterThanOrEqual(2);
+        expect(px).toBeLessThanOrEqual(3);
+      }
+    }
+    expect(icons.baseBlips.built).toBe(2); // rebuilt once, for the new size class only
+    const lum = (c: number): number => 0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
+    const radarGrey = 0x9ab4dd, radarAlpha = 0.9;
+    const g = icons.baseBlips.debugBlip(OWNER)!;
+    expect(lum(BASE_BLIP_COLOUR) * g.alpha).toBeGreaterThan(lum(radarGrey) * radarAlpha);
+    const live = g.alpha;
+    beat(m, table, []); // off the list: remembered
+    icons.update(m, s, 0.04);
+    expect(icons.baseBlips.debugBlip(OWNER)!.alpha).toBeLessThan(live * 0.7);
   });
 
   it('switch off: nothing', () => {

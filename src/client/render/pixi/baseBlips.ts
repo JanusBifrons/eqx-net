@@ -3,8 +3,10 @@
  * side knows only from far away is ONE blip in the world, "something big is
  * there": a ring with a centre dot at the remembered cluster centre, its
  * on-screen size by size class (`BASE_BLIP_PX`), constant at any zoom like the
- * far-zoom chevrons. Bright while on the current list, dimmer when only
- * remembered (`baseBlipView.ts`). Its buildings draw one by one only once
+ * far-zoom chevrons. The ring is `BASE_BLIP_RING_PX` (2.5 px) thick on screen
+ * at every zoom and size, in a pale blue-white brighter than the radar's
+ * structure grey, so it reads on a phone at a glance; full while on the
+ * current list, half when only remembered (`baseBlipView.ts`). Its buildings draw one by one only once
  * spotted (S8); then the blip goes (`shown`).
  *
  * Owned by FarZoomIcons (the S2/S8 world gate) and updated from its
@@ -16,15 +18,31 @@ import { Container, Graphics } from 'pixi.js';
 import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
 import type { BaseBlipMemo } from '../../../shared-types/sensors/baseBlipMemory.js';
 import type { SensorContactTable } from '../../../shared-types/sensors/sensorWire.js';
-import { DEFAULT_RADAR_PREFS } from '../../../shared-types/settings/radar.js';
-import { BASE_BLIP_PX, baseBlipAlpha } from '../../sensors/baseBlipView.js';
+import {
+  BASE_BLIP_PX, BASE_BLIP_RING_PX, BASE_BLIP_WORLD_LIVE_ALPHA, BASE_BLIP_WORLD_STALE_ALPHA, baseBlipLive,
+} from '../../sensors/baseBlipView.js';
 
-/** The blip is drawn once at this radius and scaled (`pixelLine` stays 1 px). */
+/** The blip is drawn at this radius and scaled to its on-screen size. */
 const BLIP_UNIT = 100;
-/** The radar's structure colour (one look for "a base" everywhere). */
-export const BASE_BLIP_COLOUR = DEFAULT_RADAR_PREFS.desktop.categories.structure.color;
+/** Pale blue-white: the structure hue, brighter than its radar grey 0x9ab4dd. */
+export const BASE_BLIP_COLOUR = 0xdce9ff;
 
-interface BlipRec { gfx: Graphics; gen: number }
+/** On-screen radius (px) of size class `size`. */
+function pxOf(size: number): number {
+  return BASE_BLIP_PX[size] ?? BASE_BLIP_PX[BASE_BLIP_PX.length - 1]!;
+}
+
+/** One blip, drawn for size class `size`: the scale that gives its screen
+ *  size also scales the stroke, so the stroke is set per class (rebuilt only
+ *  when the class changes) to stay `BASE_BLIP_RING_PX` on screen. */
+function drawBlip(gfx: Graphics, size: number): void {
+  const stroke = (BASE_BLIP_RING_PX * BLIP_UNIT) / pxOf(size);
+  gfx.clear()
+    .circle(0, 0, BLIP_UNIT).stroke({ width: stroke, color: 0xffffff, alignment: 0.5 })
+    .circle(0, 0, BLIP_UNIT * 0.22).fill({ color: 0xffffff });
+}
+
+interface BlipRec { gfx: Graphics; gen: number; size: number }
 
 export class BaseBlipLayer {
   readonly container = new Container();
@@ -34,29 +52,26 @@ export class BaseBlipLayer {
   private table: SensorContactTable | null = null;
   /** Blips drawn in the last `update` (diagnostic / tests). */
   count = 0;
-  /** Graphics built so far (tests: steady frames build none). */
+  /** Blip shapes drawn so far (tests: steady frames draw none; a new size class redraws once). */
   built = 0;
 
   private readonly visit = (memo: BaseBlipMemo, owner: string): void => {
     if (!memo.shown) return;
     let rec = this.recs.get(owner);
     if (rec === undefined) {
-      const gfx = new Graphics()
-        .circle(0, 0, BLIP_UNIT).stroke({ width: 1.5, color: 0xffffff, pixelLine: true })
-        .circle(0, 0, BLIP_UNIT * 0.22).fill({ color: 0xffffff });
+      const gfx = new Graphics();
       gfx.tint = BASE_BLIP_COLOUR;
       this.container.addChild(gfx);
-      rec = { gfx, gen: 0 };
+      rec = { gfx, gen: 0, size: -1 };
       this.recs.set(owner, rec);
-      this.built++;
     }
+    if (rec.size !== memo.size) { drawBlip(rec.gfx, memo.size); rec.size = memo.size; this.built++; }
     rec.gen = this.gen;
     const gfx = rec.gfx;
     gfx.visible = true;
-    gfx.alpha = baseBlipAlpha(this.table!, owner);
+    gfx.alpha = baseBlipLive(this.table!, owner) ? BASE_BLIP_WORLD_LIVE_ALPHA : BASE_BLIP_WORLD_STALE_ALPHA;
     gfx.position.set(memo.x, -memo.y);
-    const px = BASE_BLIP_PX[memo.size] ?? BASE_BLIP_PX[BASE_BLIP_PX.length - 1]!;
-    gfx.scale.set(px / this.scale / BLIP_UNIT);
+    gfx.scale.set(pxOf(memo.size) / this.scale / BLIP_UNIT);
     this.count++;
   };
 
@@ -77,6 +92,13 @@ export class BaseBlipLayer {
       rec.gfx.destroy();
       this.recs.delete(owner);
     }
+  }
+
+  /** Tests: `owner`'s ring stroke on screen (px) at camera `scale`; NaN if none. */
+  ringScreenPx(owner: string, scale: number): number {
+    const rec = this.recs.get(owner);
+    if (rec === undefined) return NaN;
+    return ((BASE_BLIP_RING_PX * BLIP_UNIT) / pxOf(rec.size)) * rec.gfx.scale.x * scale;
   }
 
   /** Tests: the blip drawn for `owner`, if any. */

@@ -21,6 +21,13 @@ export const BASE_BLIP_LIVE_ALPHA = 0.9;
 /** Opacity of a blip only remembered (the S8 stale level). */
 export const BASE_BLIP_STALE_ALPHA = 0.45;
 
+/** World ring (owner, 2026-12-03 "thicker and brighter"): its stroke on
+ *  screen (CSS px) at any zoom and size class, and its opacity live / only
+ *  remembered. The edge radar keeps `baseBlipAlpha`. */
+export const BASE_BLIP_RING_PX = 2.5;
+export const BASE_BLIP_WORLD_LIVE_ALPHA = 1;
+export const BASE_BLIP_WORLD_STALE_ALPHA = 0.5;
+
 /** Is `owner`'s blip on the list the side has now (else only remembered)? */
 export function baseBlipLive(t: SensorContactTable, owner: string): boolean {
   return t.bases.has(owner);
