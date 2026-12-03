@@ -113,3 +113,20 @@ export function followSquadLeader(
   brain.clearGuardPost?.();
   brain.setFlockFollow?.(leaderId, memberIds, squadFollowSlot(memberIds, leaderId, id, ships, shape, heading));
 }
+
+/** An escort squad's member flies the squad's `shape` on the ship it escorts
+ *  (trailer B1: a V on a flown ship): the escorted ship is slot 0 and the
+ *  members take slots 1, 2, ... in squad order; Keep shape is the loose pack.
+ *  `pack` (a reused scratch) is filled with the escorted ship then the
+ *  members. The guard leash stays: the caller anchors it to the escorted
+ *  ship (`setGuardPost` with its id), so hits on it still turn the escorts. */
+export function followEscorted(
+  brain: IAiBehaviour, escortedId: string, memberIds: readonly string[], id: string, ships: SquadShipKinds,
+  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE, pack: string[],
+): void {
+  pack.length = 0;
+  pack.push(escortedId);
+  for (let k = 0; k < memberIds.length; k++) if (memberIds[k] !== escortedId) pack.push(memberIds[k]!);
+  brain.setHunt?.(false);
+  brain.setFlockFollow?.(escortedId, pack, squadFollowSlot(pack, escortedId, id, ships, shape));
+}

@@ -1,0 +1,730 @@
+{
+  "when": "2026-12-01T18:03:23.903Z",
+  "scene": "galaxy-map-250",
+  "copies": "x12",
+  "device": "Pixel 7 landscape (emulated)",
+  "cpuRate": 2,
+  "host": {
+    "cpuModel": "AMD Ryzen 7 9800X3D 8-Core Processor",
+    "threads": 16,
+    "totalMemMb": 31849
+  },
+  "arms": [
+    {
+      "name": "base",
+      "sha": "97acc7876"
+    },
+    {
+      "name": "head",
+      "sha": "54fc90dcc"
+    }
+  ],
+  "verdict": {
+    "status": "INVALID",
+    "reason": "valid runs base 1, head 0 (need 3 each)",
+    "rows": []
+  },
+  "base": [
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.7,
+        "renderP99": 0.8,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 7992,
+        "polls": 2,
+        "heapMb": 117,
+        "scaleOpen": 0.7206125137006135,
+        "scaleOut": 0.12
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 17887,
+          "main": {
+            "frames": 1072,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1073,
+              "p50": 0.2,
+              "p95": 0.7,
+              "p99": 0.8,
+              "max": 2.5,
+              "hitches": 0
+            },
+            "sprites": 21,
+            "displayObjects": 7992,
+            "mirrorShips": 1,
+            "mirrorSwarm": 20,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 117,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 7,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: foreign game server/Vite listening: :24678 pid 7896 (node.exe)",
+      "load": {
+        "before": {
+          "at": "2026-12-01T17:52:25.774Z",
+          "cpuPct": 15.5,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 4783,
+          "totalMemMb": 31849,
+          "foreignListeners": [
+            {
+              "port": 24678,
+              "pid": 7896,
+              "name": "node.exe",
+              "cmd": "node   \"C:\\Users\\alecv\\Documents\\Projects\\eqx-net\\eqx-net\\.claude\\worktrees\\wt-storm-film\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js\" "
+            }
+          ],
+          "foreignProcs": {
+            "node": 22,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    },
+    {
+      "valid": true,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.8,
+        "renderP99": 0.9,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 8037,
+        "polls": 2,
+        "heapMb": 117,
+        "scaleOpen": 0.7206125137006135,
+        "scaleOut": 0.12
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 17933,
+          "main": {
+            "frames": 1075,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1076,
+              "p50": 0.2,
+              "p95": 0.8,
+              "p99": 0.9,
+              "max": 2.9,
+              "hitches": 0
+            },
+            "sprites": 22,
+            "displayObjects": 8037,
+            "mirrorShips": 1,
+            "mirrorSwarm": 21,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 117,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 7,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "load": {
+        "before": {
+          "at": "2026-12-01T17:56:29.717Z",
+          "cpuPct": 19.2,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 5292,
+          "totalMemMb": 31849,
+          "foreignListeners": [],
+          "foreignProcs": {
+            "node": 14,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    },
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.7,
+        "renderP99": 1,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 6116,
+        "polls": 2,
+        "heapMb": 111,
+        "scaleOpen": 0.7206125137006135,
+        "scaleOut": 0.12
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 17884,
+          "main": {
+            "frames": 1071,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 33.3,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1072,
+              "p50": 0.2,
+              "p95": 0.7,
+              "p99": 1,
+              "max": 2.4,
+              "hitches": 0
+            },
+            "sprites": 22,
+            "displayObjects": 6116,
+            "mirrorShips": 1,
+            "mirrorSwarm": 21,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 111,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 6,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: outside CPU load 33% > 25% of 16 threads",
+      "load": {
+        "before": {
+          "at": "2026-12-01T17:57:58.014Z",
+          "cpuPct": 32.7,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 14146,
+          "totalMemMb": 31849,
+          "foreignListeners": [],
+          "foreignProcs": {
+            "node": 17,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    },
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.7,
+        "renderP99": 1,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 6391,
+        "polls": 2,
+        "heapMb": 111,
+        "scaleOpen": 0.7206125137006135,
+        "scaleOut": 0.12
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 17982,
+          "main": {
+            "frames": 1078,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1079,
+              "p50": 0.2,
+              "p95": 0.7,
+              "p99": 1,
+              "max": 3.4,
+              "hitches": 0
+            },
+            "sprites": 22,
+            "displayObjects": 6391,
+            "mirrorShips": 1,
+            "mirrorSwarm": 21,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 111,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 8,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: outside CPU load 39% > 25% of 16 threads, foreign game server/Vite listening: :24678 pid 31492 (node.exe)",
+      "load": {
+        "before": {
+          "at": "2026-12-01T18:02:08.995Z",
+          "cpuPct": 39,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 6417,
+          "totalMemMb": 31849,
+          "foreignListeners": [
+            {
+              "port": 24678,
+              "pid": 31492,
+              "name": "node.exe",
+              "cmd": "node   \"C:\\Users\\alecv\\Documents\\Projects\\eqx-net\\eqx-net\\.claude\\worktrees\\wt-storm-film\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js\" "
+            }
+          ],
+          "foreignProcs": {
+            "node": 24,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    }
+  ],
+  "head": [
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 1,
+        "renderP99": 1.2,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 3775,
+        "polls": 2,
+        "heapMb": 104,
+        "scaleOpen": 0.5412658773652741,
+        "scaleOut": 0.023562485857394923
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 20058,
+          "main": {
+            "frames": 1202,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1203,
+              "p50": 0.3,
+              "p95": 1,
+              "p99": 1.2,
+              "max": 2.8,
+              "hitches": 0
+            },
+            "sprites": 21,
+            "displayObjects": 3775,
+            "mirrorShips": 1,
+            "mirrorSwarm": 20,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 104,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 5,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: outside CPU load 26% > 25% of 16 threads",
+      "load": {
+        "before": {
+          "at": "2026-12-01T17:53:47.400Z",
+          "cpuPct": 26.4,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 4672,
+          "totalMemMb": 31849,
+          "foreignListeners": [],
+          "foreignProcs": {
+            "node": 14,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    },
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.8,
+        "renderP99": 1,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 1900,
+        "polls": 2,
+        "heapMb": 104,
+        "scaleOpen": 0.5412658773652741,
+        "scaleOut": 0.023562485857394923
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 20150,
+          "main": {
+            "frames": 1208,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1209,
+              "p50": 0.3,
+              "p95": 0.8,
+              "p99": 1,
+              "max": 2.2,
+              "hitches": 0
+            },
+            "sprites": 22,
+            "displayObjects": 1900,
+            "mirrorShips": 1,
+            "mirrorSwarm": 21,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 104,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 6,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: outside CPU load 33% > 25% of 16 threads",
+      "load": {
+        "before": {
+          "at": "2026-12-01T17:55:05.142Z",
+          "cpuPct": 32.5,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 5116,
+          "totalMemMb": 31849,
+          "foreignListeners": [],
+          "foreignProcs": {
+            "node": 14,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    },
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.8,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.9,
+        "renderP99": 1,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 3821,
+        "polls": 2,
+        "heapMb": 104,
+        "scaleOpen": 0.5412658773652741,
+        "scaleOut": 0.023562485857394923
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 20180,
+          "main": {
+            "frames": 1210,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1211,
+              "p50": 0.3,
+              "p95": 0.9,
+              "p99": 1,
+              "max": 3,
+              "hitches": 0
+            },
+            "sprites": 22,
+            "displayObjects": 3821,
+            "mirrorShips": 1,
+            "mirrorSwarm": 21,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 104,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 6,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: outside CPU load 26% > 25% of 16 threads, foreign game server/Vite listening: :24678 pid 27264 (node.exe)",
+      "load": {
+        "before": {
+          "at": "2026-12-01T17:59:27.293Z",
+          "cpuPct": 25.6,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 9955,
+          "totalMemMb": 31849,
+          "foreignListeners": [
+            {
+              "port": 24678,
+              "pid": 27264,
+              "name": "node.exe",
+              "cmd": "node   \"C:\\Users\\alecv\\Documents\\Projects\\eqx-net\\eqx-net\\.claude\\worktrees\\wt-storm-film\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js\" "
+            }
+          ],
+          "foreignProcs": {
+            "node": 24,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    },
+    {
+      "valid": false,
+      "timing": {
+        "clientFrameP50": 16.7,
+        "clientFrameP95": 16.7,
+        "clientFrameP99": 16.8,
+        "clientHitchesPerMin": 0,
+        "renderP95": 0.8,
+        "renderP99": 1.2,
+        "longTaskMsPerMin": 0
+      },
+      "counts": {
+        "displayObjects": 3821,
+        "polls": 2,
+        "heapMb": 104,
+        "scaleOpen": 0.5412658773652741,
+        "scaleOut": 0.023562485857394923
+      },
+      "raw": {
+        "client": {
+          "elapsedMs": 20147,
+          "main": {
+            "frames": 1208,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "hitches": 0
+          },
+          "render": {
+            "render": {
+              "frames": 1209,
+              "p50": 0.2,
+              "p95": 0.8,
+              "p99": 1.2,
+              "max": 2.2,
+              "hitches": 0
+            },
+            "sprites": 22,
+            "displayObjects": 3821,
+            "mirrorShips": 1,
+            "mirrorSwarm": 21,
+            "effectQuality": "high",
+            "counts": null
+          },
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "heapMb": 104,
+          "worker": false,
+          "art": {
+            "mode": "machined",
+            "pending": 0,
+            "failed": 0,
+            "pages": 6,
+            "maxPages": 14,
+            "freedPages": 0,
+            "ownArt": "ready"
+          },
+          "worst": []
+        },
+        "copies": {
+          "sectors": 252,
+          "copyKeys": 231
+        },
+        "openedBy": "right rail"
+      },
+      "invalidReason": "busy host: outside CPU load 27% > 25% of 16 threads, foreign game server/Vite listening: :24678 pid 27264 (node.exe)",
+      "load": {
+        "before": {
+          "at": "2026-12-01T18:00:49.893Z",
+          "cpuPct": 27,
+          "cpuWindowMs": 1000,
+          "threads": 16,
+          "freeMemMb": 8871,
+          "totalMemMb": 31849,
+          "foreignListeners": [
+            {
+              "port": 24678,
+              "pid": 27264,
+              "name": "node.exe",
+              "cmd": "node   \"C:\\Users\\alecv\\Documents\\Projects\\eqx-net\\eqx-net\\.claude\\worktrees\\wt-storm-film\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js\" "
+            }
+          ],
+          "foreignProcs": {
+            "node": 24,
+            "chrome": 0
+          }
+        },
+        "after": null
+      }
+    }
+  ]
+}

@@ -14,6 +14,10 @@ What we hit, how we diagnosed it, how we resolved it, and what downstream phases
 
 ---
 
+## 2026-12-01 — sensors S6 — a dark tinted wash in NORMAL blend lightens space: the fog looked absent
+Commit: PR #1558
+The Command-view fog (`TacticalFogLayer`) drew on a phone, but nobody could see it, even with every eye gone. The washes rendered and the inverse stencil worked: removing the mask greyed the screen, and a non-inverse mask darkened it. The bug was the colour maths. The fog colour `0x0b1220` is BRIGHTER than the near-black sky. A normal blend (`src·a + dst·(1 − a)`) pulls every pixel toward the colour, so it lifted the sky outside the eyes and left the clear eye circles the darkest thing on screen: the fog read as absent, or inverted. Fix: `blendMode = 'multiply'` on the washes (`dst × (1 − a + a·src)`, which can only darken). Rule: any dim, shade or fog overlay drawn over space must use multiply (or pure black); a "dark" tint in normal blend brightens anything darker than itself. The unit test models the GPU blend per `blendMode` and fails if the wash lifts any backdrop (`sensorFog.test.ts`, "only ever darkens the sky").
+
 ## 2026-11-29 — empty-sectors S8 — a self-measuring sleep loop can lock itself into a spin; per-thread CPU finds it
 Commit: perf/idle-pump PR
 With every galaxy sector asleep the server still burned 100 % of one core. Per-thread CPU (PowerShell `(Get-Process).Threads`) showed ONE thread at 100 %; the main-thread cpuprofile read 67 % "(idle)" because a `setImmediate` spin shows as idle in a V8 profile while the OS thread is pegged, so do not trust "(idle)" to mean "not burning CPU". Two causes: (1) the sandbox room is created at boot but was not on the sleep driver, so one room kept the pump running; (2) one 43 ms sleep at boot (the event loop was busy) lifted `tickPump`'s measured sleep above the 16.7 ms period, so it never slept again and never re-measured (≈700 k passes/s). Fix: probe sleeps after 1 s without one (on time when the shortest measured sleep lands on time; forced every 10 s otherwise), and a faster fall of the estimate. On Windows every timer API (`setTimeout`, `timers/promises`, `Atomics.wait`) sleeps ≥ ~15.5 ms, so a 60 Hz loop must spin; only sleeping rooms escape it.
@@ -3555,3 +3559,18 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** e2e on desktop never left the warp screen; the sensors S1b PR timed out in `waitForInPlay` and lock-to-fire specs.
 - **Cause:** `SensorContactTable` kept its clock as a constructor-parameter field; the whole `RenderMirror` is structured-cloned to the desktop worker renderer each frame, and a function field throws `DataCloneError`.
 - **Rule:** anything hung on the mirror holds plain data only; keep callbacks off the instance (module `WeakMap`), and give the class a `structuredClone` test.
+
+## 2026-12-03 — A turned laid battery shot its own guns
+- **Symptom:** in the trailer battle room one siege gun's first shell hit the gun in front of it; the rail ship took 2 shells of 5.
+- **Cause:** the deck generator lays guns in a clump, some behind others; a kind-only `rot` turns each gun where it stands, and every shot hits the first thing in its path, own side included.
+- **Rule:** a room that turns a laid battery onto one point tests each gun's path to that point clear of every other building's footprint box, not its radius (`trailerBattleRoom.test.ts` does).
+
+## 2026-12-03 — A scripted warp landed 3-6 km short of its point
+- **Symptom:** the trailer room's rail battleship, sent to a point 7 km from our line, came out of warp ~10 km from the line's head every run.
+- **Cause:** a warp lands at the nearest point clear of other hulls, each kept off by its own `spawnClearance` plus the landing ship's (~10 km for two capitals).
+- **Rule:** a scene that warps a ship to a point keeps every other hull more than both clearances away, or reads the real landing in its test.
+
+## 2026-12-03 — A whole-sector weapon reach froze the page on a 10x sector
+- **Symptom:** after sectors went 10x wider, e2e `auto-fire-multitouch` (`?room=sector&worker=0`, phone context) hung on "Placing your ship"; the page main thread was blocked for 10–40 s whenever a missile frigate drone was near.
+- **Cause:** the dashed aim-line guide is drawn to the mount's reach, one dash per 10 u; the cruise missile's reach is the sector diagonal (`SECTOR_SPAN_REACH`, ~5,657 km at 10x), so each rack built ~565,000 dashes for Pixi to tessellate and draw.
+- **Rule:** never size drawn geometry from a sector-scaled distance; anything drawn from a reach stops at the widest view (`aimLineLengthForMount` caps at `shellViewHalfExtent` corner to corner).

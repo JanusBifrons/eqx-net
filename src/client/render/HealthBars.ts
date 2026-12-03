@@ -3,6 +3,7 @@ import type { RenderMirror } from '@core/contracts/IRenderer';
 import { interpolateSwarmPose, type InterpolatedPose } from '../net/swarmInterpolation';
 import { moveKey } from './shipRekey.js';
 import { mainThreadNowMs } from './mainThreadNow.js';
+import { fogHidesShip, fogHidesSwarm } from '../sensors/sensorFogView.js';
 
 const BAR_WIDTH = 40;
 const BAR_HEIGHT = 4;
@@ -199,16 +200,19 @@ export class HealthBarManager {
       // Find entity position.
       let ex: number | undefined;
       let ey: number | undefined;
+      let fogged = false; // sensors S2: no bar on a hidden or ghost ship
 
       const ship = mirror.ships.get(entityId);
       if (ship) {
         ex = ship.x;
         ey = ship.y;
+        fogged = fogHidesShip(mirror, entityId, ship);
       } else if (entityId.startsWith('swarm-') && mirror.swarm) {
         const swarmId = parseInt(entityId.slice('swarm-'.length), 10);
         if (!Number.isNaN(swarmId)) {
           const sw = mirror.swarm.get(swarmId);
           if (sw) {
+            fogged = fogHidesSwarm(mirror, swarmId, sw);
             // Track the same pose the drone sprite is drawn at: post Phase
             // 3 reset (2026-05-09), drones (kind=1) render from
             // `entry.x/y/angle` directly. Asteroids keep the lerp path.
@@ -275,7 +279,7 @@ export class HealthBarManager {
       // 60 Hz ≈ 9k geometry ops/sec — the rank-1 GC-pressure source
       // surfaced by the snapshot-diff + the user's 2 MB/s heap
       // climb during combat.
-      entry.gfx.visible = entityId !== hideId;
+      entry.gfx.visible = entityId !== hideId && !fogged;
       entry.gfx.x = ex;
       entry.gfx.y = -ey - BAR_OFFSET_Y;
 

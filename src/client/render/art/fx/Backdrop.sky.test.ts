@@ -107,11 +107,13 @@ describe('Backdrop nebulae from the galaxy map (nebula sectors only)', () => {
   it('thickness follows the shared nebula field, Y flipped (camera is Pixi space)', () => {
     const b = new Backdrop(fakeArt(), () => 'high');
     b.setSector('cygnus-arm');
-    for (const [x, y] of [[0, 150_000], [0, -150_000], [150_000, 60_000], [-150_000, -60_000]] as const) {
+    // Points authored in a ±200 km sector, scaled to the live extent.
+    const k = SECTOR_PLAYABLE_HALF_EXTENT / 200_000;
+    for (const [x, y] of [[0, 150_000 * k], [0, -150_000 * k], [150_000 * k, 60_000 * k], [-150_000 * k, -60_000 * k]] as const) {
       b.update(cam(x, -y), 0);
       expect(b.density).toBeCloseTo(nebulaDensity('cygnus-arm', x, y), 9);
     }
-    expect(nebulaDensity('cygnus-arm', 0, 150_000)).not.toBeCloseTo(nebulaDensity('cygnus-arm', 0, -150_000), 2);
+    expect(nebulaDensity('cygnus-arm', 0, 150_000 * k)).not.toBeCloseTo(nebulaDensity('cygnus-arm', 0, -150_000 * k), 2);
   });
 
   it('a clear sector has no fly-through cloud; leaving a nebula sector removes it', () => {
