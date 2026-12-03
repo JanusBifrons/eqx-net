@@ -203,6 +203,21 @@ export class SensorPicture {
     }
   }
 
+  /**
+   * Sensors S9: a KNOWN target (a broadcasting main building,
+   * `isBroadcastingBase`): mark `targetId` SEEN this beat for EVERY side.
+   * Call after `run`. A target not listed this beat is skipped. No allocation.
+   */
+  holdKnown(targetId: string): void {
+    const slot = this.slotOf.get(targetId);
+    if (slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
+    for (let o = 0; o < this.sideNames.length; o++) {
+      const k = o * this.slotCap + slot;
+      this.lastSeen[k] = this.lastRunMs;
+      this.seenBeat[k] = this.beatIndex;
+    }
+  }
+
   /** The state of `targetId` in `side`'s picture, at game time `nowMs`.
    *  Returns a reused object (read it at once). */
   stateOf(side: string, targetId: string, nowMs: number): Readonly<ContactRead> {

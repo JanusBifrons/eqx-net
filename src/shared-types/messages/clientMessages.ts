@@ -370,6 +370,18 @@ export const SetStructurePowerSchema = z
   })
   .strict();
 
+/** Sensors S9 — client → server: the owner turns a base's main building's
+ *  Broadcast on or off (on: KNOWN to every side, `isBroadcastingBase`).
+ *  Owner-gated server-side; a foreign / non-main-building request is a silent
+ *  no-op. Strict. */
+export const SetBaseBroadcastSchema = z
+  .object({
+    type: z.literal('set_base_broadcast'),
+    entityId: z.number().int().nonnegative(),
+    on: z.boolean(),
+  })
+  .strict();
+
 /** P2b (plan soft-leaping-truffle v3) — client → server: pick the recipe a
  *  processor runs. Owner-gated server-side; a foreign / non-processor /
  *  wrong-recipe request is a silent no-op. Strict. Sending it again (same
@@ -548,6 +560,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   UpgradeStructureSchema,
   SetGateAccessSchema,
   SetStructurePowerSchema,
+  SetBaseBroadcastSchema,
   SetRecipeSchema,
   LoadBlueprintSchema,
   UnloadBlueprintSchema,
@@ -582,6 +595,7 @@ export type UpgradeStructureMessage = z.infer<typeof UpgradeStructureSchema>;
 export type SetGateAccessMessage = z.infer<typeof SetGateAccessSchema>;
 export type SetRecipeMessage = z.infer<typeof SetRecipeSchema>;
 export type SetStructurePowerMessage = z.infer<typeof SetStructurePowerSchema>;
+export type SetBaseBroadcastMessage = z.infer<typeof SetBaseBroadcastSchema>;
 export type PilotShipMessage = z.infer<typeof PilotShipSchema>;
 export type SpectateMessage = z.infer<typeof SpectateSchema>;
 export type FleetOrderMessage = z.infer<typeof FleetOrderSchema>;

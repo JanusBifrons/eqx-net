@@ -28,6 +28,7 @@ import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
+import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
@@ -60,7 +61,7 @@ export interface SensorHost {
   lingeringSlots(): ReadonlyMap<string, number>;
   ship(shipKey: string): SensorShipView | undefined;
   swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get' | 'getByEntityId'>;
-  structureRegistry: Pick<StructureRegistry, 'all'>;
+  structureRegistry: Pick<StructureRegistry, 'all'>; // records carry `broadcastOff` (S9)
   /** An NPC drone's patrol faction, if it flies for one. */
   patrolFactionOf(droneId: string): string | undefined;
   sabF32(): Float32Array;
@@ -93,6 +94,8 @@ export class SensorSubsystem implements LockedVisitor {
   private readonly wire: SensorWireCache;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
+  /** Sensors S9: this beat's broadcasting main buildings (reused, #14). */
+  private readonly known: string[] = [];
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
   private readonly hullIds = new Map<string, string>();
 
@@ -143,13 +146,18 @@ export class SensorSubsystem implements LockedVisitor {
     }
     // Structures: registry membership = standing. A blueprint is a target
     // but no eye (nothing built to see with).
+    const known = this.known;
+    known.length = 0;
     for (const rec of this.h.structureRegistry.all()) {
+      if (isBroadcastingBase(rec.kind, rec.broadcastOff)) known.push(rec.id);
       let s = this.structureCache.get(rec.kind);
       if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
       const live = rec.isConstructed;
       p.add(rec.id, parseOwner(rec.owner).faction, rec.x, rec.y, rec.radius, s.sig, live ? s.eye : 0, live ? s.radar : 0);
     }
     p.run(this.h.now());
+    // Sensors S9: a broadcasting main building is KNOWN: SEEN by every side.
+    for (let i = 0; i < known.length; i++) p.holdKnown(known[i]!);
     // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
     this.h.lockedTargets?.(this);
   }
