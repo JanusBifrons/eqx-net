@@ -14,6 +14,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import { getRecentAudit, clearAuditRing } from '../../../src/server/audit/GameplayAuditLog.js';
 import { ROBOT_DIRECTOR_OPTIONS, ROBOT_SQUAD_LAYOUT } from '../../../src/server/livingworld/robotDirector.js';
 
@@ -25,6 +26,10 @@ const READY_BASE = [
   { kind: 'turret', x: 0, y: 700 },
 ];
 
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
+
 describe('SectorRoom integration — robot director (Living World P1b)', () => {
   let h: LivingWorldTestHarness | undefined;
   afterEach(async () => {
@@ -35,12 +40,12 @@ describe('SectorRoom integration — robot director (Living World P1b)', () => {
   it('spawns rbot- mixed-tier squads and never waves a ready base', async () => {
     clearAuditRing();
     h = await bootLivingWorldTestServer({
-      // greenfall = the only entry sector here (the squad homes there);
-      // emerald-span holds a READY base that a drone director would wave.
-      sectors: ['greenfall', 'emerald-span'],
+      // ENTRY = the only entry sector here (the squad homes there);
+      // INNER holds a READY base that a drone director would wave.
+      sectors: [ENTRY, INNER],
       botCount: 6,
       seed: 11,
-      bases: [{ sector: 'emerald-span', owner: 'base-owner', structures: READY_BASE }],
+      bases: [{ sector: INNER, owner: 'base-owner', structures: READY_BASE }],
       director: {
         ...ROBOT_DIRECTOR_OPTIONS,
         botCount: 6,
@@ -55,7 +60,7 @@ describe('SectorRoom integration — robot director (Living World P1b)', () => {
     await h.waitUntil(() => h!.director.snapshot().active === 6, 8000, 'all 6 robots warped in');
 
     // 1. Real swarm entities: rbot- ids carrying the per-slot robot hulls.
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     const bots = [...room._internals.swarmRegistry.all()].filter((r) => r.kind === 1);
     expect(bots).toHaveLength(6);
     expect(bots.every((b) => b.id.startsWith('rbot-'))).toBe(true);
@@ -73,7 +78,7 @@ describe('SectorRoom integration — robot director (Living World P1b)', () => {
 
   it('a killed robot respawns into its squad (lifecycle works for the rbot- prefix)', async () => {
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall'],
+      sectors: [ENTRY],
       botCount: 6,
       seed: 12,
       director: {
@@ -86,7 +91,7 @@ describe('SectorRoom integration — robot director (Living World P1b)', () => {
 
     // Faithful kill (see livingWorldDirector.test.ts): quiet-remove the body,
     // then emit the ENTITY_DESTROYED the director subscribes to.
-    const room = h.getRoom('greenfall');
+    const room = h.getRoom(ENTRY);
     room.despawnLivingWorldBot('rbot-2');
     room.eventBus().emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: 'rbot-2' });
     await h.waitUntil(() => h!.director.snapshot().active === 5, 3000, 'kill observed');

@@ -1,6 +1,6 @@
 /**
  * Picture of a generated cluster-and-neck galaxy (galaxy rescope step 1).
- * Picture only: the game still runs the baked galaxy from generate-galaxy.ts.
+ * The game bakes seed GALAXY_SEED (42) via scripts/generate-galaxy.ts; other seeds are pictures only.
  *
  *   pnpm tsx scripts/galaxy-picture.ts --seed 42 > out.svg
  *   pnpm tsx scripts/galaxy-picture.ts --seed 42 --out out.svg
@@ -13,11 +13,10 @@
  */
 import { writeFileSync } from 'node:fs';
 import { npcFactionDef } from '../src/shared-types/factions.js';
-import { DEFAULT_SECTOR_KEY, GALAXY_SECTORS } from '../src/core/galaxy/galaxy.js';
-import { bakedSectorKey } from '../src/core/galaxy/galaxyCopies.js';
+import { DEFAULT_SECTOR_KEY } from '../src/core/galaxy/galaxy.js';
+import { GALAXY_SEED, LEGACY_SECTORS } from '../src/core/galaxy/legacySectors.js';
 import {
   generateClusterMap,
-  legacyNamesFrom,
   validateClusterMap,
   type ClusterMap,
 } from '../src/core/galaxy/clusterMapGen.js';
@@ -90,12 +89,9 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const seed = Number(arg('seed') ?? '42');
+const seed = Number(arg('seed') ?? String(GALAXY_SEED));
 if (!Number.isInteger(seed)) throw new Error(`--seed must be an integer, got ${arg('seed')}`);
-const legacy = legacyNamesFrom(
-  GALAXY_SECTORS.filter((sec) => bakedSectorKey(sec.key) === sec.key),
-  DEFAULT_SECTOR_KEY,
-);
+const legacy = LEGACY_SECTORS;
 const by = arg('by');
 if (by !== undefined && by !== 'region') throw new Error(`--by takes 'region', got ${by}`);
 const map = generateClusterMap(seed, {}, legacy);

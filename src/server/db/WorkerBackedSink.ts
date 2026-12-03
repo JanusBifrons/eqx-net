@@ -75,6 +75,7 @@ export class WorkerBackedSink implements IPersistenceSink {
         if (msg.type === 'READY') {
           this.ready = true;
           clearTimeout(readyTimeout);
+          if (msg.galaxyWipe) logger.info(msg.galaxyWipe, 'galaxy epoch wipe applied (world and player progress cleared, accounts kept)');
           this.startFlushTimer();
           resolve();
           return;

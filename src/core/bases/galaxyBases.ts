@@ -24,7 +24,11 @@ import { sectorController } from '../galaxy/control.js';
 import { GALAXY_SECTORS, getSector, isEntrySector } from '../galaxy/galaxy.js';
 import { regionHeart } from '../galaxy/control.js';
 import { minorFactionsOf, type FactionId, type MinorSpecialty } from '../../shared-types/factions.js';
+import { nearbyCompanies } from './companyHomes.js';
 import type { BaseRole } from './baseProfile.js';
+
+/** How many of the nearest companies may own a neutral sector's bases. */
+const NEARBY_COMPANIES = 3;
 
 /** Tiers too big to share a sector. */
 const BIG: ReadonlySet<string> = new Set(['stronghold', 'citadel']);
@@ -54,11 +58,18 @@ const ROLE_SPECIALTY: Readonly<Record<BaseRole, MinorSpecialty>> = {
  */
 export function chooseBaseOwner(sectorKey: string, role: BaseRole, rnd: () => number, taken: readonly FactionId[]): FactionId {
   const controller = sectorController(sectorKey);
-  if (controller !== null) return role === 'trade' || role === 'transit' ? 'traders' : controller;
+  if (controller !== null) {
+    // The Traders run a held sector's trade and transit hubs, except at its
+    // heart: every base there is the power's (see `heartOwner`).
+    const heart = regionHeart(getSector(sectorKey)!.region) === sectorKey;
+    return !heart && (role === 'trade' || role === 'transit') ? 'traders' : controller;
+  }
   const region = getSector(sectorKey)?.region ?? null;
   const weights: Array<[FactionId, number]> = [];
   if (region !== null) {
-    for (const m of minorFactionsOf(region)) weights.push([m.id, m.specialty === ROLE_SPECIALTY[role] ? 4 : 1]);
+    // The companies living nearest (factions plan F1): many small local
+    // companies share the region rather than three owning all of it.
+    for (const m of nearbyCompanies(sectorKey, NEARBY_COMPANIES)) weights.push([m.id, m.specialty === ROLE_SPECIALTY[role] ? 4 : 1]);
     weights.push([region, 1.5]);
   }
   weights.push(['traders', role === 'trade' || role === 'transit' ? 4 : 0.5]);
@@ -204,7 +215,7 @@ function addMilitaryBase(sectorKey: string, out: GalaxyBasePlan[]): void {
   }
   if (used + TIER_MAX_STRUCTURES[tier] > NPC_STRUCTURES_PER_SECTOR_MAX) return;
   const region = getSector(sectorKey)!.region;
-  const militia = minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
+  const militia = nearbyCompanies(sectorKey, 1, 'militia')[0]?.id ?? minorFactionsOf(region).find((m) => m.specialty === 'militia')?.id;
   const owner: FactionId = site === 'heart' ? heartOwner(sectorKey) : (militia ?? region);
   const seed = hashString(`${sectorKey}#${MILITARY_BASE_ID}`);
   const w1 = TIER_WEALTH[tier][1];
@@ -264,10 +275,10 @@ function sectorBasePlan(sectorKey: string): GalaxyBasePlan[] {
 
 /** Per-sector cap on the extra bases beside base 0, for a sector whose
  *  bases don't all fit a base gap apart (`galaxyBases.test.ts`, the room's
- *  site rule). cygnus-arm: its two outposts and the transit hub stopped
- *  fitting when the freight dock grew to the medium size (structure-restyle
- *  2c++), so it drops its trade outpost b1 (no transit links). */
-const EXTRA_BASES_MAX: Readonly<Record<string, number>> = { 'cygnus-arm': 0 };
+ *  site rule). Empty on the cluster map: the old cygnus-arm cap (two
+ *  outposts beside its transit hub) went with the hand-made galaxy, whose
+ *  cygnus-arm held the hub; the new one has none and its bases fit. */
+const EXTRA_BASES_MAX: Readonly<Record<string, number>> = {};
 
 /** Most bases a sector holds: one per pocket a base grows in (deck only 8).
  *  A deck base fills its pocket (`HOME_POCKET_HALF_EXTENT`), so the home

@@ -2,19 +2,21 @@
  * Per-sector game data for the cluster-and-neck map (galaxy switch-over,
  * step 3 slice 1): region, features, asteroid config, entry sectors, names
  * and descriptions, in the SAME shape as the baked `GalaxySector` list
- * (galaxy.ts / scripts/generate-galaxy.ts). The game still runs the baked
- * galaxy; this is the data the switch will bake. Pure, seeded.
+ * (galaxy.ts / scripts/generate-galaxy.ts). scripts/generate-galaxy.ts bakes
+ * it into galaxy.ts (seed and old sectors: legacySectors.ts). Pure, seeded.
  *
  * - Regions: the start cluster is the core. The other clusters split into 3
  *   contiguous groups grown over cluster adjacency (two clusters are adjacent
- *   when one neck touches both) from 3 far-apart seed clusters, one per
- *   frontier power. A neck a group grew through is that group's; any other
+ *   when one neck touches both) from the 3 gateway clusters the start
+ *   cluster's necks lead to (else 3 far-apart seed clusters), one per
+ *   frontier power, so each region meets the core across one route. A neck a group grew through is that group's; any other
  *   neck takes the region of the lowest-id non-start cluster it touches.
  * - Features: kept keys keep their old features; every other sector draws a
  *   (features, asteroid config) pair from the kept sectors' own mix with the
  *   shared seeded hash (seededPick.ts); necks draw only from the non-dense,
  *   station-less pairs. Wreck fields are a seeded pick over all sectors at the
- *   baked share (4 of 21), as the baked `wrecks:v1` draw.
+ *   old baked share (4 of 21), as the old `wrecks:v1` draw; thornfield
+ *   ("tangled debris fields") always has one when on the map, as it did there.
  * - Entry sectors: per frontier region, its dead ends at the outer edge.
  * See docs/architecture/galaxy-graph.md "Cluster-and-neck generator".
  */
@@ -42,8 +44,10 @@ import {
 } from './galaxyValidate.js';
 import { seededChoice, seededPick } from './seededPick.js';
 
-/** Wreck-field share: the baked galaxy's 4 of 21. */
+/** Wreck-field share: the old baked galaxy's 4 of 21. */
 const WRECK_SHARE = 4 / 21;
+/** Sectors that always get a wreck field when on the map (the old `wrecks:v1` rule). */
+export const WRECK_ALWAYS: readonly string[] = ['thornfield'];
 /** Entry sectors per frontier region at most. */
 const MAX_ENTRIES_PER_REGION = 2;
 /** A dead end counts as "outer edge" within this many hexes of its region's farthest sector. */
@@ -169,10 +173,19 @@ export function assignRegions(map: ClusterMap): Map<string, string> {
     const [bx, by] = xy.get(b)!;
     return (ax - bx) ** 2 + (ay - by) ** 2;
   };
+  // When the start cluster has one neck per frontier region (the generator's
+  // gateways), the seeds are exactly those gateway clusters, so each region
+  // reaches the core through its own neck only.
+  const gateways = [
+    ...new Set(
+      comps.filter((c) => c.touches.includes(0)).flatMap((c) => c.touches.filter((t) => t !== 0)),
+    ),
+  ].sort((a, b) => a - b);
+  const pickFrom = gateways.length === frontierIds.length ? gateways : others;
   const seeds: number[] = [];
-  while (seeds.length < frontierIds.length && seeds.length < others.length) {
+  while (seeds.length < frontierIds.length && seeds.length < pickFrom.length) {
     const seeded = new Set(seeds.map((s) => piece.get(s)!));
-    const open = others.filter((c) => !seeds.includes(c));
+    const open = pickFrom.filter((c) => !seeds.includes(c));
     const pool =
       seeded.size < pieces.length ? open.filter((c) => !seeded.has(piece.get(c)!)) : open;
     let best = pool[0]!;
@@ -278,6 +291,7 @@ export function generateGalaxySectors(
     map.sectors.map((s) => s.key),
     Math.round(map.sectors.length * WRECK_SHARE),
     `wrecks:v1:${seed}`,
+    WRECK_ALWAYS,
   );
   const namer = sectorNamer(
     seed,
@@ -304,7 +318,8 @@ export function generateGalaxySectors(
       name: old ? s.name : namer.next(),
       description: describeSector(features, p.asteroidConfigKey, s.kind),
       region: region.get(s.key)!,
-      hex: { q: s.hex.q, r: s.hex.r },
+      // `+ 0` turns a -0 into 0, so the baked literal equals the generated value.
+      hex: { q: s.hex.q + 0, r: s.hex.r + 0 },
       neighbours: [...s.neighbours],
       asteroidConfigKey: p.asteroidConfigKey,
       droneCount: AMBIENT_DRONE_FLOOR,
@@ -324,6 +339,7 @@ export function validateGeneratedGalaxy(g: GeneratedGalaxy, startKey: string): v
     regions: REGION_POWER_IDS,
     entryKeys: g.entrySectorKeys,
     startKey,
+    oneChokepointPerRegion: true,
     label: `generated galaxy (seed ${g.map.seed})`,
   });
 }

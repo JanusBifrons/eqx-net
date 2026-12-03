@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { HEX_DIRS, hexDistance } from '../hex/hex.js';
 import {
   generateClusterMap,
-  legacyNamesFrom,
   validateClusterMap,
   type ClusterMap,
   type ClusterSectorKind,
 } from './clusterMapGen.js';
-import { DEFAULT_SECTOR_KEY, GALAXY_SECTORS } from './galaxy.js';
-import { bakedSectorKey } from './galaxyCopies.js';
+import { DEFAULT_SECTOR_KEY } from './galaxy.js';
+import { LEGACY_SECTORS } from './legacySectors.js';
 
-const BAKED = GALAXY_SECTORS.filter((s) => bakedSectorKey(s.key) === s.key);
-const LEGACY = legacyNamesFrom(BAKED, DEFAULT_SECTOR_KEY);
+/** The old hand-made sectors the start cluster carries on. */
+const BAKED = LEGACY_SECTORS;
+const LEGACY = LEGACY_SECTORS;
 const SEEDS = [11, 42, 2026];
 const cache = new Map<number, ClusterMap>();
 const mapFor = (seed: number): ClusterMap => {

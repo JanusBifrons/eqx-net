@@ -22,6 +22,7 @@ interface FogWash { readonly mask: Graphics; readonly fill: Graphics }
 function makeWash(parent: Container, alpha: number): FogWash {
   const mask = new Graphics(), fill = new Graphics();
   fill.rect(0, 0, 1, 1).fill({ color: FOG_LOOK.colour, alpha });
+  fill.blendMode = FOG_LOOK.blend; // darkens only, never lifts the sky
   fill.setMask({ mask, inverse: true });
   fill.visible = false;
   parent.addChild(mask, fill);

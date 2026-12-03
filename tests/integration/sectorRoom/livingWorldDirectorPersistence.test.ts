@@ -5,11 +5,11 @@
  *
  * Faithful-restart shape: two SEQUENTIAL boots of a real multi-room galaxy that
  * SHARE one injected `DirectorPersistence` (an in-memory captured row). Boot #1
- * lets a squad ROAM into the interior `sol-prime`, then persists. Boot #2 brings
+ * lets a squad ROAM into the interior `INNER`, then persists. Boot #2 brings
  * up FRESH rooms + a FRESH director with roaming DISABLED — so the ONLY way a
- * squad's goal can be the interior `sol-prime` (a non-entry sector a fresh seed
+ * squad's goal can be the interior `INNER` (a non-entry sector a fresh seed
  * never homes at, and roaming-off never drifts to) is the restored state. The
- * bots converging on `sol-prime` after the restart is therefore proof the
+ * bots converging on `INNER` after the restart is therefore proof the
  * director picked up where it left off.
  *
  * (The serialize/restore units are covered by DirectorPersistence.test.ts +
@@ -18,6 +18,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { Logger } from 'pino';
 import { bootLivingWorldTestServer, type LivingWorldTestHarness } from './harness.js';
+import { entryRoute } from '../../../src/core/galaxy/galaxyRoutes.testutil.js';
 import {
   DirectorPersistence,
   type DirectorStatePayload,
@@ -28,6 +29,10 @@ import type { LivingWorldHooks } from '../../../src/server/livingworld/LivingWor
 import type { LivingWorldRoom } from '../../../src/server/livingworld/LivingWorldRoom.js';
 
 const noopLogger = { info: () => undefined, warn: () => undefined } as unknown as Logger;
+
+// Derived from the map: an ENTRY (edge) sector and the interior sector it
+// leads into (both neutral ground), so the test survives a regenerated galaxy.
+const { entry: ENTRY, inner: INNER } = entryRoute();
 
 describe('LivingWorldDirector — state persistence across a restart (Phase 5)', () => {
   let h: LivingWorldTestHarness | undefined;
@@ -50,14 +55,14 @@ describe('LivingWorldDirector — state persistence across a restart (Phase 5)',
 
     // ── Boot #1: a squad gathers at its home edge, then roams into the interior.
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8, // exactly one full squad
       seed: 11,
       directorPersistence: dp,
       director: { roamIntervalMs: 100, hopTravelMs: 40 },
     });
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['emerald-span']!.bots > 0,
+      () => h!.director.snapshot().perSector[INNER]!.bots > 0,
       8000,
       'squad roamed into the interior (boot #1)',
     );
@@ -65,25 +70,25 @@ describe('LivingWorldDirector — state persistence across a restart (Phase 5)',
     h.director.persistState();
     expect(row).toBeDefined();
     const saved = JSON.parse(row!.payload_json) as DirectorStatePayload;
-    expect(saved.squads.some((s) => s.sectorKey === 'emerald-span')).toBe(true);
+    expect(saved.squads.some((s) => s.sectorKey === INNER)).toBe(true);
 
     await h.cleanup();
     h = undefined;
 
     // ── Boot #2: FRESH rooms + director, roaming DISABLED. A fresh seed homes
     //    squads at the entry edge and (roaming off) never drifts inward — so the
-    //    squad's goal can only be the interior `emerald-span` via RESTORE.
+    //    squad's goal can only be the interior `INNER` via RESTORE.
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 11,
       directorPersistence: dp,
       director: { roamIntervalMs: 600_000, hopTravelMs: 40, respawnDelayMs: 50 },
     });
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['emerald-span']!.bots > 0,
+      () => h!.director.snapshot().perSector[INNER]!.bots > 0,
       8000,
-      'restored squad resumes its goal at emerald-span (boot #2)',
+      'restored squad resumes its goal at the interior (boot #2)',
     );
 
     // Ingress invariant survives the restart: every from-nowhere spawn is still
@@ -113,25 +118,25 @@ describe('LivingWorldDirector — state persistence across a restart (Phase 5)',
         restoreSectorControl: (entries) => t.restoreControl(entries),
       };
     };
-    const sectors = ['greenfall', 'emerald-span'];
+    const sectors = [ENTRY, INNER];
 
-    // Boot #1: emerald-span is held by alice (the meter's capture itself is
+    // Boot #1: INNER is held by alice (the meter's capture itself is
     // locked in RobotTerritory.control.test.ts); the director persists it.
     h = await bootLivingWorldTestServer({ sectors, botCount: 0, directorPersistence: dp, directorHooks });
-    expect(territory!.sectorOwner('emerald-span')).toBeNull();
-    territory!.restoreControl([{ sectorKey: 'emerald-span', holder: 'alice', shares: [['alice', 92.5]] }]);
+    expect(territory!.sectorOwner(INNER)).toBeNull();
+    territory!.restoreControl([{ sectorKey: INNER, holder: 'alice', shares: [['alice', 92.5]] }]);
     h.director.persistState();
     const saved = JSON.parse(row!.payload_json) as DirectorStatePayload;
-    expect(saved.sectorControl).toEqual([{ sectorKey: 'emerald-span', holder: 'alice', shares: [['alice', 92.5]] }]);
+    expect(saved.sectorControl).toEqual([{ sectorKey: INNER, holder: 'alice', shares: [['alice', 92.5]] }]);
     await h.cleanup();
     h = undefined;
     territory = undefined;
 
     // Boot #2: a FRESH director + territory — alice still holds it.
     h = await bootLivingWorldTestServer({ sectors, botCount: 0, directorPersistence: dp, directorHooks });
-    expect(territory!.sectorOwner('emerald-span')?.factionId).toBe('alice');
-    expect(territory!.controlState('emerald-span')?.shares.get('alice')).toBe(92.5);
-    expect(territory!.sectorOwner('greenfall')).toBeNull();
+    expect(territory!.sectorOwner(INNER)?.factionId).toBe('alice');
+    expect(territory!.controlState(INNER)?.shares.get('alice')).toBe(92.5);
+    expect(territory!.sectorOwner(ENTRY)).toBeNull();
   }, 30_000);
 
   it('a fresh director with no persisted row falls back to a clean seed (no resume)', async () => {
@@ -147,19 +152,19 @@ describe('LivingWorldDirector — state persistence across a restart (Phase 5)',
     });
 
     h = await bootLivingWorldTestServer({
-      sectors: ['greenfall', 'emerald-span'],
+      sectors: [ENTRY, INNER],
       botCount: 8,
       seed: 11,
       directorPersistence: dp,
       director: { roamIntervalMs: 600_000, hopTravelMs: 40 },
     });
     await h.waitUntil(
-      () => h!.director.snapshot().perSector['greenfall']!.bots === 8,
+      () => h!.director.snapshot().perSector[ENTRY]!.bots === 8,
       8000,
       'squad gathered at its home edge',
     );
     // Roaming off + no restore + no base ⇒ the interior stays empty.
     await h.advance(400);
-    expect(h.director.snapshot().perSector['emerald-span']!.bots).toBe(0);
+    expect(h.director.snapshot().perSector[INNER]!.bots).toBe(0);
   }, 30_000);
 });

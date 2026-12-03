@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { LivingWorldDirector, type LivingWorldOptions } from './LivingWorldDirector.js';
 import type { LivingWorldRoom, SectorLiveCounts } from './LivingWorldRoom.js';
 import { Bus } from '../../core/events/Bus.js';
-import { getSector } from '../../core/galaxy/galaxy.js';
+import { GALAXY_SECTORS, getSector } from '../../core/galaxy/galaxy.js';
+import { isNeutralSector } from '../../core/galaxy/control.js';
+
+// A neutral sector (no power holds it), derived from the map.
+const NEUTRAL = GALAXY_SECTORS.find((s) => isNeutralSector(s.key))!.key;
 
 /** A LivingWorldRoom mock with benign defaults — only the surface the
  *  director's start() + galaxy-stats recompute touches needs real behaviour
@@ -47,20 +51,20 @@ const OPTS: Partial<LivingWorldOptions> & { rng: () => number; nowMs: () => numb
 describe('LivingWorldDirector.galaxySnapshot', () => {
   it('the control meter owner wins; undefined falls back to the static controller, null is neutral', () => {
     const rooms = new Map<string, LivingWorldRoom>([
-      ['orion-belt', withCounts({ players: 1, enemies: 0, neutrals: 3, structures: 0 })],
+      [NEUTRAL, withCounts({ players: 1, enemies: 0, neutrals: 3, structures: 0 })],
       ['sol-prime', withCounts({ players: 0, enemies: 0, neutrals: 0, structures: 0 })],
       ['vega-reach', withCounts({ players: 0, enemies: 0, neutrals: 0, structures: 0 })],
     ]);
     const director = new LivingWorldDirector(rooms, {
       ...OPTS,
       hooks: {
-        sectorOwner: (k) => (k === 'orion-belt' ? { factionId: 'robots', contested: true } : k === 'vega-reach' ? null : undefined),
+        sectorOwner: (k) => (k === NEUTRAL ? { factionId: 'robots', contested: true } : k === 'vega-reach' ? null : undefined),
       },
     });
     director.start();
     try {
       const snap = director.galaxySnapshot();
-      expect(snap.find((s) => s.key === 'orion-belt')!.owner).toEqual({ factionId: 'robots', contested: true });
+      expect(snap.find((s) => s.key === NEUTRAL)!.owner).toEqual({ factionId: 'robots', contested: true });
       expect(snap.find((s) => s.key === 'sol-prime')!.owner!.factionId).toBe(getSector('sol-prime')!.region); // core: held
       // A core sector the meter says nobody holds any more shows as neutral.
       expect(snap.find((s) => s.key === 'vega-reach')!.owner).toBeNull();
@@ -70,19 +74,19 @@ describe('LivingWorldDirector.galaxySnapshot', () => {
   });
 
   it('P1b — extraEnemyCounts (robots) are counted as ENEMIES, capped at present drones', () => {
-    // 5 swarm combatants present in orion-belt: 3 are robots (the robot
+    // 5 swarm combatants present in NEUTRAL: 3 are robots (the robot
     // director's active bots), 2 are roaming neutral drones. Robots are hostile
     // to every player on sight, so the map must show them red.
     const rooms = new Map<string, LivingWorldRoom>([
-      ['orion-belt', withCounts({ players: 0, enemies: 0, neutrals: 5, structures: 0 })],
+      [NEUTRAL, withCounts({ players: 0, enemies: 0, neutrals: 5, structures: 0 })],
       ['sol-prime', withCounts({ players: 0, enemies: 0, neutrals: 1, structures: 0 })],
     ]);
-    const robots = new Map([['orion-belt', 3], ['sol-prime', 9]]); // 9 > present ⇒ capped
+    const robots = new Map([[NEUTRAL, 3], ['sol-prime', 9]]); // 9 > present ⇒ capped
     const director = new LivingWorldDirector(rooms, { ...OPTS, hooks: { extraEnemyCounts: () => robots } });
     director.start();
     try {
       const snap = director.galaxySnapshot();
-      expect(snap.find((s) => s.key === 'orion-belt')).toMatchObject({ enemies: 3, neutrals: 2 });
+      expect(snap.find((s) => s.key === NEUTRAL)).toMatchObject({ enemies: 3, neutrals: 2 });
       expect(snap.find((s) => s.key === 'sol-prime')).toMatchObject({ enemies: 1, neutrals: 0 });
     } finally {
       director.stop();
@@ -97,7 +101,7 @@ describe('LivingWorldDirector.galaxySnapshot', () => {
     // enemy counting is locked in population.test.ts (enemyBotCountsBySector).
     const rooms = new Map<string, LivingWorldRoom>([
       ['sol-prime', withCounts({ players: 2, enemies: 0, neutrals: 1, structures: 3 })],
-      ['orion-belt', withCounts({ players: 0, enemies: 4, neutrals: 2, structures: 0 })],
+      [NEUTRAL, withCounts({ players: 0, enemies: 4, neutrals: 2, structures: 0 })],
     ]);
     const director = new LivingWorldDirector(rooms, OPTS);
     director.start();
@@ -109,7 +113,7 @@ describe('LivingWorldDirector.galaxySnapshot', () => {
       expect(sol).toMatchObject({ players: 2, enemies: 0, neutrals: 1, structures: 3 });
       expect(sol.owner).toEqual({ factionId: getSector('sol-prime')!.region, contested: false });
 
-      const orion = snap.find((s) => s.key === 'orion-belt')!;
+      const orion = snap.find((s) => s.key === NEUTRAL)!;
       // No wave ⇒ enemies 0; the mock's 4 "enemies" + 2 neutrals = 6 present
       // drones, all classified neutral (total preserved).
       expect(orion).toMatchObject({ players: 0, enemies: 0, neutrals: 6, structures: 0 });
@@ -139,14 +143,14 @@ describe('LivingWorldDirector.galaxySnapshot', () => {
     const rc = { shipsDestroyed: 2, structuresDestroyed: 1, lastEventMs: 123 };
     const rooms = new Map<string, LivingWorldRoom>([
       ['sol-prime', fullMockRoom({ recentCombat: () => rc })],
-      ['orion-belt', fullMockRoom({})], // omits recentCombat → null
+      [NEUTRAL, fullMockRoom({})], // omits recentCombat → null
     ]);
     const director = new LivingWorldDirector(rooms, OPTS);
     director.start();
     try {
       const snap = director.galaxySnapshot();
       expect(snap.find((s) => s.key === 'sol-prime')!.recentCombat).toEqual(rc);
-      expect(snap.find((s) => s.key === 'orion-belt')!.recentCombat).toBeNull();
+      expect(snap.find((s) => s.key === NEUTRAL)!.recentCombat).toBeNull();
     } finally {
       director.stop();
     }
@@ -157,7 +161,7 @@ describe('LivingWorldDirector.playerStructurePresence (Equinox Phase 7)', () => 
   it('aggregates owned-structure counts per sector, omitting sectors the player owns nothing in', () => {
     const rooms = new Map<string, LivingWorldRoom>([
       ['sol-prime', fullMockRoom({ ownedStructureCount: (pid) => (pid === 'p1' ? 3 : 0) })],
-      ['orion-belt', fullMockRoom({ ownedStructureCount: (pid) => (pid === 'p1' ? 1 : 9) })],
+      [NEUTRAL, fullMockRoom({ ownedStructureCount: (pid) => (pid === 'p1' ? 1 : 9) })],
       ['vega-reach', fullMockRoom({ ownedStructureCount: () => 0 })], // p1 owns nothing here
       ['lyra-fringe', fullMockRoom({})], // room omits the hook entirely → 0
     ]);
@@ -169,7 +173,7 @@ describe('LivingWorldDirector.playerStructurePresence (Equinox Phase 7)', () => 
       expect(presence).toEqual(
         expect.arrayContaining([
           { key: 'sol-prime', structures: 3 },
-          { key: 'orion-belt', structures: 1 },
+          { key: NEUTRAL, structures: 1 },
         ]),
       );
       expect(presence).toHaveLength(2);
