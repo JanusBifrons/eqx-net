@@ -1733,7 +1733,7 @@ export class SectorRoom extends Room<SectorState> {
       lockGroupsOf: (pid) => this.locks.wireFor(pid),
       lockedByOf: (pid) => this.fireLocks.lockedBy.rowsFor(pid), lockedByBearingsOf: (pid) => this.fireLocks.lockedBy.bearingsFor(pid), // sensors S4 (sensorLockedBy.ts)
       lockedByTotalOf: (pid) => this.fireLocks.lockedBy.totalFor(pid),
-      lockedByLockedOf: (pid) => this.fireLocks.lockedBy.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), sensorMemoryFor: (c, pid) => this.sensors.memoryWireFor(c, pid), // sensors S1b, B2.3
+      lockedByLockedOf: (pid) => this.fireLocks.lockedBy.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), sensorMemoryFor: (c, pid) => this.sensors.memoryWireFor(c, pid), structureSliceFor: (pid) => this.sensors.structureViewFor(pid), // sensors S1b, B2.3, B2.4
       warpArrived: (playerId) => this.warpTravel.arrivedRecently(playerId, this.serverTick),
       // A reclaimed parked hull (`inWorld`) stays visible to others while it
       // joins (RTS Part A seamless take controls).
@@ -1972,7 +1972,7 @@ export class SectorRoom extends Room<SectorState> {
       swarmRegistry: this.swarmRegistry,
       swarmEncoder: this.swarmEncoder,
       snapshotBroadcaster: this.snapshotBroadcaster,
-      logger,
+      logger, structureFilterFor: (pid) => this.sensors.structureViewFor(pid), // sensors B2.4
       viewerRadius: (playerId) => getShipKind(this.getActiveShip(playerId)?.kind).radius,
       interestPointOf: (playerId, spectating) => this.warpTravel.interestPoint(playerId) ?? this.snapshotBroadcaster.spectatorViews.pointOf(playerId, spectating),
     });

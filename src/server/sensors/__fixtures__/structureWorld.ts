@@ -56,7 +56,7 @@ export function structureWorld(enabled = true): StructureWorld {
       get: (id: string) => { const r = structures.get(id); return r ? swarmRec(r) : null; },
       getByEntityId: (n: number) => { for (const r of structures.values()) if (r.entityId === n) return swarmRec(r); return null; },
     } as unknown as SensorHost['swarmRegistry'],
-    structureRegistry: { all: () => structures.values() } as unknown as SensorHost['structureRegistry'],
+    structureRegistry: { all: () => structures.values(), get: (id: string) => structures.get(id) } as unknown as SensorHost['structureRegistry'],
     patrolFactionOf: () => undefined,
     sabF32: () => f,
     isTravelling: () => false,

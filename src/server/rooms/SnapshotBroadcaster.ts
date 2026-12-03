@@ -67,6 +67,7 @@ import type { ShellKeyRecord } from '../../shared-types/messages/shellEvents.js'
 import type { Hold } from '../../shared-types/goods.js';
 import type { SceneWorkCounters } from './scene/SceneWorkCounters.js';
 import type { MountCharges } from './WeaponMountTicker.js';
+import type { StructureSliceFilter } from '../sensors/sideStructureView.js';
 import { setShipCharges, type ShipChargeFields } from './snapshotShipCharges.js';
 
 /**
@@ -244,6 +245,8 @@ export interface SnapshotBroadcasterDeps extends OwnEconomyDeps, OwnHoldDeps { /
   sensorsFor?: (client: Client, playerId: string) => SnapshotMessage['sns'];
   /** Sensors B2.3: the recipient side's remembered structures, on the same snapshot as `sns`. */
   sensorMemoryFor?: (client: Client, playerId: string) => SnapshotMessage['snsMem'];
+  /** Sensors B2.4: the recipient side's cut of `structureTargets` / `structureMountAngles` (undefined ⇒ the shared slices as they are). */
+  structureSliceFor?: (playerId: string) => StructureSliceFilter | undefined;
 }
 
 /** The part of `ShellEventHub` the broadcaster uses. */
@@ -1193,8 +1196,10 @@ export class SnapshotBroadcaster {
       // Structures plan, Phase 3 — the same cached slice array (rebuilt at the
       // 1 Hz pulse, NOT per tick) is attached by reference to every recipient.
       // Undefined when no structures exist (zero cost).
-      setOrDrop(snap, 'structureTargets', this.deps.getStructuresSlice?.());
-      setOrDrop(snap, 'structureMountAngles', this.deps.getStructureMountAngles?.());
+      // Sensors B2.4: in a sensors room, cut once per side per round (shared).
+      const sCut = this.deps.structureSliceFor?.(recipientPlayerId), sT = this.deps.getStructuresSlice?.(), sA = this.deps.getStructureMountAngles?.();
+      setOrDrop(snap, 'structureTargets', sCut !== undefined ? sCut.targets(sT, this.broadcastCounter) : sT);
+      setOrDrop(snap, 'structureMountAngles', sCut !== undefined ? sCut.mountAngles(sA, this.broadcastCounter) : sA);
       // Shells as events (§5): the keyframe of in-flight shells this recipient
       // was sent (pooled records, alloc-free once warm).
       const shellSrc = this.deps.shellEvents?.();
