@@ -22,6 +22,7 @@ import { codeAgeSec, isFadingCode, type SensorContactTable } from '@shared-types
 import { parseOwner } from '@shared-types/relations';
 import { isOwnedByMe } from '../render/shipOwnership';
 import { rememberStructures } from './structureMemoryUpdate';
+import { rememberBaseBlips } from './baseBlipUpdate';
 
 /** Caller-owned result: how to draw, and for a ghost where and how faint. */
 export interface FogLook {
@@ -247,4 +248,5 @@ export function freezeSensorGhosts(mirror: RenderMirror): void {
   t.ships.forEach(recordShip);
   _m = null; _t = null; _g = null; _l = null;
   rememberStructures(mirror); // S8: the same once-a-list cadence
+  rememberBaseBlips(mirror); // S10: after S8 (a remembered building breaks a blip out)
 }

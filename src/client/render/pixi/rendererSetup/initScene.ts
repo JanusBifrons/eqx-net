@@ -317,6 +317,7 @@ export function buildSceneLayers(deps: SceneLayerDeps): SceneLayers {
   deps.camera.addChild(deps.wreckFarLayer);
   // Far-zoom ship icons above the ships they stand in for (FarZoomIcons.ts).
   deps.camera.addChild(deps.farIcons.container);
+  deps.camera.addChild(deps.farIcons.baseBlips.container); // sensors S10: far-known bases, one blip each
 
   // Structures plan, Phase 3 — the grid connector web. Added FIRST so the
   // lines render BEHIND the structure/ship sprites added later.

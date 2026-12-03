@@ -15,6 +15,8 @@ import { SENSOR_FADING, SENSOR_SEEN, type SensorState } from './spotting.js';
 
 /** One remembered base cluster. */
 export interface BaseBlipMemo {
+  /** The cluster's owner string (its key). */
+  owner: string;
   /** Cluster centre (game space, Y up). */
   x: number;
   y: number;
@@ -22,11 +24,16 @@ export interface BaseBlipMemo {
   size: number;
   /** Game ms the side last had it SEEN. */
   seenAt: number;
+  /** Drawn as a blip: none of its buildings is known one by one (SEEN or
+   *  remembered, S8). Set once per list by `rememberBaseBlips` (client). */
+  shown: boolean;
 }
 
 export class BaseBlipMemory {
   /** Cluster owner string → memo. */
   readonly blips = new Map<string, BaseBlipMemo>();
+  /** The same memos, dense, for per-frame indexed loops (no iterator, #14). */
+  readonly list: BaseBlipMemo[] = [];
   private readonly pool: BaseBlipMemo[] = [];
 
   /** One blip from a received list, `state` SEEN or FADING `ageSec` old, at game ms `nowMs`. */
@@ -35,8 +42,11 @@ export class BaseBlipMemory {
     if (m !== undefined && state !== SENSOR_SEEN) return; // FADING: keep the remembered spot
     if (state !== SENSOR_SEEN && state !== SENSOR_FADING) return;
     if (m === undefined) {
-      m = this.pool.pop() ?? { x: 0, y: 0, size: 0, seenAt: 0 };
+      m = this.pool.pop() ?? { owner: '', x: 0, y: 0, size: 0, seenAt: 0, shown: true };
       this.blips.set(owner, m);
+      this.list.push(m);
+      m.owner = owner;
+      m.shown = true;
     }
     m.x = x; m.y = y; m.size = size;
     m.seenAt = state === SENSOR_SEEN ? nowMs : nowMs - ageSec * 1000;
@@ -47,6 +57,9 @@ export class BaseBlipMemory {
     const m = this.blips.get(owner);
     if (m === undefined) return;
     this.blips.delete(owner);
+    const i = this.list.indexOf(m);
+    const last = this.list.pop()!;
+    if (last !== m) this.list[i] = last;
     this.pool.push(m);
   }
 
@@ -54,5 +67,6 @@ export class BaseBlipMemory {
   clear(): void {
     for (const m of this.blips.values()) this.pool.push(m);
     this.blips.clear();
+    this.list.length = 0;
   }
 }

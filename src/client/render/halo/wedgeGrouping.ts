@@ -94,6 +94,8 @@ export interface Candidate {
   marked?: boolean;
   /** Sensors S2: opacity factor (a FADING ghost < 1); absent = 1. */
   dim?: number;
+  /** Sensors S10: icon size factor (a base blip's size class); absent = 1. */
+  scale?: number;
 }
 
 /** Caller-owned scratch for `partitionAndGroupCandidates` — paradigm

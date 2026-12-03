@@ -31,6 +31,9 @@
  * does not see now is hidden here too (its key joins `fogged`, so hits and
  * death blasts stay hidden), and `structureGhosts` draws the remembered
  * snapshot in its place.
+ *
+ * Sensors S10 ("S10 base blips"): a base known only from far away is one
+ * blip (`baseBlips`; initScene places its container above this layer).
  */
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { RenderMirror, SwarmRenderState } from '../../../core/contracts/IRenderer.js';
@@ -42,6 +45,7 @@ import { FAR_ICON, isIconOnly } from '../farIconRule.js';
 import { FOG_GHOST, FOG_LIVE } from '../../../shared-types/sensors/sensorFog.js';
 import { fogOfShip, fogOfSwarm, newFogLook, type FogLook } from '../../sensors/sensorFogView.js';
 import { StructureGhostLayer } from './structureGhosts.js';
+import { BaseBlipLayer } from './baseBlips.js';
 
 /** The ghost ring is drawn once at this radius and scaled (a pixelLine stays 1 px). */
 const GHOST_RING_UNIT = 100;
@@ -157,6 +161,8 @@ export class FarZoomIcons {
   /** Sensors S8: remembered other-side structures, drawn stale (under the
    *  ships; its container is placed by initScene). */
   readonly structureGhosts = new StructureGhostLayer();
+  /** Sensors S10: far-known base clusters, one blip each (container placed by initScene). */
+  readonly baseBlips = new BaseBlipLayer();
   private readonly colours: FarIconColours = { ...DEFAULT_FAR_ICON_COLOURS };
   private gen = 0;
   private readonly fog: FogLook = newFogLook();
@@ -249,6 +255,7 @@ export class FarZoomIcons {
       for (const eid of this.structureKeys.keys()) if (!mirror.swarm.has(eid)) this.structureKeys.delete(eid);
     }
     this.structureGhosts.update(mirror);
+    this.baseBlips.update(mirror, scale);
     this.iconCount = n;
   }
 
@@ -345,5 +352,6 @@ export class FarZoomIcons {
     this.swarmKeys.clear();
     this.structureKeys.clear();
     this.structureGhosts.destroy();
+    this.baseBlips.destroy();
   }
 }
