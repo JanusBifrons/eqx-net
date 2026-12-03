@@ -26,15 +26,14 @@
  * the swarm encoder, the snapshot's drone slices and the events read one
  * byte, and a drone that turns visible is flagged revealed for the beat. A
  * pilot hull (active by playerId, lingering by ship key: its picture id) is
- * in a beat-stamped map. The rule: own, side's or ally's, a kind sensors may
- * not hide (a capital, `isSensorHiddenKind`, the client fog's rule), or the
- * side SEES or has it FADING. Guide: "B1 ships per side".
+ * in a beat-stamped map. The rule: own, side's or ally's, or the side SEES
+ * or has it FADING; capitals too (S9: they fog like any ship, as the client
+ * fog does). Guide: "B1 ships per side".
  */
 import { parseOwner, NO_ALLIANCES, type AllianceProvider } from '../../shared-types/relations.js';
 import { SENSOR_GONE, type SensorState } from '../../shared-types/sensors/spotting.js';
 import { STRUCTURE_TARGET_NONE, STRUCTURE_TARGET_STRIDE } from '../../shared-types/structureStateWire.js';
 import { BEAM_LINK_TRACTOR, TRACTOR_LINK_STRIDE, type BeamLinks } from '../../shared-types/beamLinksWire.js';
-import { isSensorHiddenKind } from '../../core/sensors/kindSenses.js';
 import type { BeatShips } from './beatShips.js';
 
 /** Verdict bytes (0 = no verdict this beat). */
@@ -66,15 +65,15 @@ export interface StructureSliceFilter extends SwarmStructureFilter {
    *  structure hidden from this side. */
   hidesShooter(ownerId: string): boolean;
   /** B1: leave out pilot hull `id` (its picture id: playerId while flown,
-   *  ship key while lingering), owned by `owner`, of kind `kind`. */
-  hidesHull(id: string, owner: string, kind: string): boolean;
+   *  ship key while lingering), owned by `owner`. */
+  hidesHull(id: string, owner: string): boolean;
   /** B1: `src` (ship ids: `boostingIds` / `thrustingIds`) without the
    *  hidden ships; cut once per side per round into reused array `which`. */
   shipIds(src: string[], stamp: number, which: 0 | 1): string[];
 }
 
 /** A pilot hull as the room holds it (ShipState satisfies it). */
-export interface ViewHull { playerId: string; kind: string; isActive: boolean }
+export interface ViewHull { playerId: string; isActive: boolean }
 
 /** A structure as the registry lists it. */
 export interface ViewStructure { id: string; owner: string }
@@ -102,8 +101,6 @@ export interface SideViewHost {
   swarmEntityOf?(id: string): number;
   /** B1 (rare path: no verdict): a drone's side by record id; undefined = not a drone. */
   droneSideOf?(id: string): string | undefined;
-  /** B1 (rare path): a drone's ship kind by record id. */
-  droneKindOf?(id: string): string | undefined;
   /** B1: a pilot hull by playerId or ship key (shooter / target ids). */
   hullOf?(id: string): ViewHull | undefined;
 }
@@ -160,9 +157,8 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
   }
 
   /** B1: a ship of side `side` (picture id `id`) is sent to this side. */
-  private shipVisible(id: string, side: string, hideable: boolean): boolean {
-    return side === this.side || this.allies.areAllied(this.side, side) || !hideable
-      || this.h.stateOf(this.side, id) !== SENSOR_GONE;
+  private shipVisible(id: string, side: string): boolean {
+    return side === this.side || this.allies.areAllied(this.side, side) || this.h.stateOf(this.side, id) !== SENSOR_GONE;
   }
 
   /** Decide every structure for the current beat (once per side per beat). */
@@ -195,13 +191,13 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     let nHulls = 0;
     if (sh !== undefined) {
       for (let i = 0; i < sh.n; i++) {
-        const id = sh.ids[i]!, side = sh.sides[i]!, eid = sh.eids[i]!, hideable = sh.hideable[i] === 1;
-        const show = this.shipVisible(id, side, hideable);
+        const id = sh.ids[i]!, side = sh.sides[i]!, eid = sh.eids[i]!;
+        const show = this.shipVisible(id, side);
         if (eid < 0) { this.hulls.set(id, beat * 4 + (show ? V_SHOW : V_HIDE)); nHulls++; continue; }
         this.ensure(eid);
         const v = this.verdict;
         const prev = (v[eid]! & 0x80) !== 0 ? v[eid]! & 0x7f : V_NONE;
-        const wasHidden = isHide(prev) || (prev === V_NONE && hideable && side !== this.side && !this.allies.areAllied(this.side, side));
+        const wasHidden = isHide(prev) || (prev === V_NONE && side !== this.side && !this.allies.areAllied(this.side, side));
         v[eid] = show ? (wasHidden ? V_REVEALED : V_SHOW) : V_HIDE;
         if (n >= out.length) out = this.spare = grow(out);
         out[n++] = eid;
@@ -235,20 +231,20 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     // B1: a drone spawned (or warping) since the beat.
     const side = this.h.droneSideOf?.(id);
     if (side === undefined) return false; // not a structure or drone we know: unchanged
-    return !this.shipVisible(id, side, isSensorHiddenKind(this.h.droneKindOf?.(id)));
+    return !this.shipVisible(id, side);
   }
 
   /** B1: is pilot hull `id` (picture id) hidden from this side? One stamped
    *  map read; a hull not listed on the beat (new, warping) is decided on
    *  the spot by the same rule. */
-  hidesHull(id: string, owner: string, kind: string): boolean {
+  hidesHull(id: string, owner: string): boolean {
     const v = this.hulls.get(id);
     if (v !== undefined) {
       const d = v - this.builtBeat * 4;
       if (d >= 0 && d < 4) return d === V_HIDE;
     }
     this.stats.fallbacks++;
-    return !this.shipVisible(id, parseOwner(owner).faction, isSensorHiddenKind(kind));
+    return !this.shipVisible(id, parseOwner(owner).faction);
   }
 
   /** B2.6 events (`SideEventGate`): is structure `entityId` hidden from this
@@ -269,7 +265,7 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     const eid = this.h.swarmEntityOf?.(ownerId) ?? this.h.structureEntityOf?.(ownerId) ?? -1;
     if (eid >= 0) return this.hidesEntity(eid);
     const hull = this.h.hullOf?.(ownerId);
-    return hull !== undefined && this.hidesHull(hullPictureId(ownerId, hull), hull.playerId, hull.kind);
+    return hull !== undefined && this.hidesHull(hullPictureId(ownerId, hull), hull.playerId);
   }
 
   shipIds(src: string[], stamp: number, which: 0 | 1): string[] {

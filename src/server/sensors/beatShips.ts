@@ -17,20 +17,16 @@ export class BeatShips {
   readonly sides: string[] = [];
   /** Swarm entityId for a drone; -1 for a pilot hull. */
   eids = new Int32Array(64);
-  /** 1 when sensors may hide its kind (`isSensorHiddenKind`: not a capital). */
-  hideable = new Uint8Array(64);
 
   begin(): void { this.n = 0; }
 
-  add(id: string, side: string, entityId: number, hideable: boolean): void {
+  add(id: string, side: string, entityId: number): void {
     const i = this.n++;
     if (i >= this.eids.length) {
       const e = new Int32Array(this.eids.length * 2); e.set(this.eids); this.eids = e;
-      const h = new Uint8Array(this.hideable.length * 2); h.set(this.hideable); this.hideable = h;
     }
     this.ids[i] = id;
     this.sides[i] = side;
     this.eids[i] = entityId;
-    this.hideable[i] = hideable ? 1 : 0;
   }
 }

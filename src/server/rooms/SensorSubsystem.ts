@@ -16,7 +16,7 @@
 import { isLingeringHull, isPilotedActive } from '../../core/entity/shipLiveness.js';
 import { parseOwner, type AllianceProvider } from '../../shared-types/relations.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
-import { isSensorHiddenKind, shipSenses, structureSenses, type KindSenses } from '../../core/sensors/kindSenses.js';
+import { shipSenses, structureSenses, type KindSenses } from '../../core/sensors/kindSenses.js';
 import { BeatShips } from '../sensors/beatShips.js';
 import { allegianceOfKind } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
@@ -34,6 +34,8 @@ import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
+import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
+import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
@@ -68,7 +70,7 @@ export interface SensorHost {
   lingeringSlots(): ReadonlyMap<string, number>;
   ship(shipKey: string): SensorShipView | undefined;
   swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get' | 'getByEntityId'>;
-  structureRegistry: Pick<StructureRegistry, 'all'> & Partial<Pick<StructureRegistry, 'get'>>;
+  structureRegistry: Pick<StructureRegistry, 'all'> & Partial<Pick<StructureRegistry, 'get'>>; // records carry `broadcastOff` (S9)
   /** An NPC drone's patrol faction, if it flies for one. */
   patrolFactionOf(droneId: string): string | undefined;
   sabF32(): Float32Array;
@@ -116,7 +118,8 @@ export class SensorSubsystem implements LockedVisitor {
   private readonly structureCache = new Map<string, KindSenses>();
   /** Sensors B1: the ships listed on the last beat (the side views walk it). */
   readonly beatShips = new BeatShips();
-  private readonly hideCache = new Map<string, boolean>();
+  /** Sensors S9: this beat's broadcasting main buildings (reused, #14). */
+  private readonly known: string[] = [];
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
   private readonly hullIds = new Map<string, string>();
 
@@ -148,7 +151,6 @@ export class SensorSubsystem implements LockedVisitor {
       ships: () => this.beatShips,
       swarmEntityOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && (r.kind === SWARM_KIND_STRUCTURE || r.kind === SWARM_KIND_DRONE) ? r.entityId : -1; },
       droneSideOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && r.kind === SWARM_KIND_DRONE ? (h.patrolFactionOf(id) ?? allegianceOfKind(r.shipKind)) : undefined; },
-      droneKindOf: (id) => h.swarmRegistry.get(id)?.shipKind,
       hullOf: (id) => h.getActiveShip(id) ?? h.ship(id),
     }, allies);
   }
@@ -238,9 +240,12 @@ export class SensorSubsystem implements LockedVisitor {
     // owner's cluster, listed after as one more target (sum of signatures).
     // B2.1: the same loop lists them for the side memory.
     this.clusters.begin();
+    const known = this.known;
+    known.length = 0;
     const mem = this.memory;
     mem.begin();
     for (const rec of this.h.structureRegistry.all()) {
+      if (isBroadcastingBase(rec.kind, rec.broadcastOff)) known.push(rec.id);
       let s = this.structureCache.get(rec.kind);
       if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
       const live = rec.isConstructed;
@@ -252,6 +257,8 @@ export class SensorSubsystem implements LockedVisitor {
     this.clusters.finish(this.listCluster);
     const now = this.h.now();
     p.run(now);
+    // Sensors S9: a broadcasting main building is KNOWN: SEEN by every side.
+    for (let i = 0; i < known.length; i++) p.holdKnown(known[i]!);
     // Sensors S3a: a completed lock keeps its target SEEN for the locker's side.
     this.h.lockedTargets?.(this);
     // Sensors B2.1: each side's memory of enemy structures, from the final picture.
@@ -346,7 +353,54 @@ export class SensorSubsystem implements LockedVisitor {
     return true;
   }
 
-  /** A lock key's picture id: `s:<n>` → its drone or structure record id;
+  /**
+   * Sensors S11b: list `owner`'s own eyes into `into` for the placement rule
+   * (`core/sensors/placementSight.ts`), live now, not at the last beat, so the
+   * client ghost (`placementSightFor`, the same set from its mirror) agrees
+   * (#15): the owner's ACTIVE hull and LINGERING hulls (#17: TRAVELLING ones
+   * skipped, as `beat`), and their BUILT structures, at the picture's eye
+   * ranges. Only the owner's own (no allies: the client has no ally carrier).
+   * Returns false when the switch is off (no sight rule). No allocation
+   * beyond the registry's iterator, once per placement message.
+   */
+  listOwnerEyes(owner: string, into: EyeCircles): boolean {
+    if (!this.enabled) return false;
+    into.reset();
+    const f = this.h.sabF32();
+    const slot = this.h.playerToSlot().get(owner);
+    const ship = slot === undefined ? undefined : this.h.getActiveShip(owner);
+    if (ship !== undefined && isPilotedActive(ship) && !this.h.isTravelling(owner)) this.addEye(into, ship.kind, f, slot!);
+    this.eyeOwner = owner; this.eyeInto = into; this.eyeF = f;
+    this.h.lingeringSlots().forEach(this.lingeringEye);
+    this.eyeInto = null;
+    for (const rec of this.h.structureRegistry.all()) {
+      if (rec.owner !== owner || !rec.isConstructed) continue;
+      let s = this.structureCache.get(rec.kind);
+      if (s === undefined) { s = structureSenses(rec.kind); this.structureCache.set(rec.kind, s); }
+      into.add(rec.x, rec.y, s.eye);
+    }
+    return true;
+  }
+
+  private eyeOwner = '';
+  private eyeInto: EyeCircles | null = null;
+  private eyeF: Float32Array = new Float32Array(0);
+  /** `listOwnerEyes`' LINGERING visitor (bound once, #14). */
+  private readonly lingeringEye = (slot: number, key: string): void => {
+    const ship = this.h.ship(key);
+    if (ship === undefined || !isLingeringHull(ship) || this.h.isTravelling(key)) return;
+    if ((ship.playerId || key) !== this.eyeOwner) return;
+    this.addEye(this.eyeInto!, ship.kind, this.eyeF, slot);
+  };
+
+  private addEye(into: EyeCircles, kindId: string, f: Float32Array, slot: number): void {
+    let s = this.shipCache.get(kindId);
+    if (s === undefined) { s = shipSenses(kindId); this.shipCache.set(kindId, s); }
+    const b = slotBase(slot);
+    into.add(f[b + SLOT_X_OFF]!, f[b + SLOT_Y_OFF]!, s.eye);
+  }
+
+  /** A lock key's picture id:`s:<n>` → its drone or structure record id;
    *  `p:<id>` → the hull's mirror key. Null: terrain or unknown (not sensed). */
   private pictureIdOf(key: string): string | null {
     const n = swarmLockId(key);
@@ -367,9 +421,7 @@ export class SensorSubsystem implements LockedVisitor {
   private addShip(id: string, side: string, kindId: string, f: Float32Array, slot: number, entityId: number): void {
     let s = this.shipCache.get(kindId);
     if (s === undefined) { s = shipSenses(kindId); this.shipCache.set(kindId, s); }
-    let hide = this.hideCache.get(kindId);
-    if (hide === undefined) { hide = isSensorHiddenKind(kindId); this.hideCache.set(kindId, hide); }
-    this.beatShips.add(id, side, entityId, hide); // B1: the side views decide each ship once per beat
+    this.beatShips.add(id, side, entityId); // B1: the side views decide each ship once per beat
     const b = slotBase(slot);
     this.picture.add(id, side, f[b + SLOT_X_OFF]!, f[b + SLOT_Y_OFF]!, s.sig, s.sig, s.eye, s.radar);
   }

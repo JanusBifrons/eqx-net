@@ -63,7 +63,6 @@ export class SideEventGate {
   private eid = -1;
   private hullId = '';
   private hullOwner = '';
-  private hullKind = '';
   /** Events filtered (a structure or ship involved, switch on) and sends withheld. */
   readonly stats = { filtered: 0, withheld: 0 };
 
@@ -94,7 +93,7 @@ export class SideEventGate {
   hidesHullFor(id: string, playerId: string | undefined): boolean {
     if (!this.h.enabled()) return false;
     const hull = this.h.hullOf?.(id);
-    return hull !== undefined && this.h.viewFor(playerId)?.hidesHull(hullPictureId(id, hull), hull.playerId, hull.kind) === true;
+    return hull !== undefined && this.h.viewFor(playerId)?.hidesHull(hullPictureId(id, hull), hull.playerId) === true;
   }
 
   laserFired(msg: LaserFiredEvent): void {
@@ -147,14 +146,14 @@ export class SideEventGate {
     if (n >= 0) return true;
     const hull = this.h.hullOf?.(id);
     if (hull === undefined) return false;
-    this.hullId = hullPictureId(id, hull); this.hullOwner = hull.playerId; this.hullKind = hull.kind;
+    this.hullId = hullPictureId(id, hull); this.hullOwner = hull.playerId;
     return true;
   }
 
   private withholds(v: SideStructureView, death: boolean): boolean {
     const e = this.eid;
     if (e >= 0) return death ? v.hidesDeath(e) : v.hidesEntity(e);
-    return v.hidesHull(this.hullId, this.hullOwner, this.hullKind);
+    return v.hidesHull(this.hullId, this.hullOwner);
   }
 
   private send(type: string, msg: unknown, gated: boolean, death: boolean): void {

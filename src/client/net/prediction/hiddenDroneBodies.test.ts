@@ -2,7 +2,7 @@
  * Sensors B1: no prediction body for an NPC ship (swarm drone) this side
  * cannot see (fog HIDDEN: GONE on the side's picture, so the server stopped
  * sending it), at once rather than on the next full swarm packet; a SEEN or
- * FADING one, and a capital, keep theirs; switch off unchanged. No crash, no
+ * FADING one keeps it (an unseen capital too has none, S9); switch off unchanged. No crash, no
  * stuck body. Guide: docs/architecture/sensors.md "B1 ships per side".
  */
 import { describe, expect, it } from 'vitest';
@@ -66,15 +66,15 @@ function harness(world: unknown, sensors = true) {
 }
 
 describe('sensors B1: drone prediction bodies follow what the side can see', () => {
-  it('GONE: no body (swept); SEEN or FADING: body; a capital always; seen again: body back', () => {
+  it('GONE: no body (swept); SEEN or FADING: body; an unseen capital none (S9); seen again: body back', () => {
     const f = fakeWorld();
     const { c, mirror, table } = harness(f.w);
     mirror.swarm!.set(1, droneEntry(100));
     mirror.swarm!.set(2, droneEntry(200));
     mirror.swarm!.set(3, droneEntry(300, 'battleship'));
-    table.apply([1, 0, 2, 5]); // 1 SEEN, 2 FADING; 3 not listed (GONE)
+    table.apply([1, 0, 2, 5]); // 1 SEEN, 2 FADING; 3 (a capital) not listed (GONE)
     syncSwarmIntoPredWorld(c);
-    expect([...f.bodies.keys()].sort()).toEqual(['swarm-1', 'swarm-2', 'swarm-3']);
+    expect([...f.bodies.keys()].sort()).toEqual(['swarm-1', 'swarm-2']);
     table.apply([2, 5]); // 1 now GONE
     syncSwarmIntoPredWorld(c);
     expect(f.bodies.has('swarm-1')).toBe(false);

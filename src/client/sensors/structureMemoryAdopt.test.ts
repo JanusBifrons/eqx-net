@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderMirror, SwarmRenderState } from '@core/contracts/IRenderer';
 import { STRUCTURE_KINDS_LIST } from '@shared-types/structureKinds';
+import { BASE_MAIN_BUILDING_KIND } from '@shared-types/sensors/baseBroadcast';
 import { FOG_GHOST, FOG_HIDDEN } from '@shared-types/sensors/sensorFog';
 import { SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { WelcomeSchema } from '@shared-types/messages';
@@ -15,7 +16,8 @@ import { carryWreckDeltas } from '../net/SnapshotCoalescer';
 import type { SnapshotMessage } from '@shared-types/messages';
 import { fogOfStructure, fogOfSwarm, freezeSensorGhosts, newFogLook } from './sensorFogView';
 
-const KIND = STRUCTURE_KINDS_LIST[0].id;
+/** Not the main building: S9 shows a broadcasting one to every side. */
+const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== BASE_MAIN_BUILDING_KIND)!.id;
 
 /** Me at the origin; enemy structure 10 far out (row + pose on the wire). */
 function world(): { m: RenderMirror; table: SensorContactTable } {

@@ -99,12 +99,13 @@ describe('sensors B1: ship events per side', () => {
     expect(n(r, 'foe:destroy')).toBe(1);
   });
 
-  it('a capital is always shown; non-ship events go out plain', () => {
+  it('beams of an unseen enemy capital are withheld (S9: capitals fog too); non-ship events go out plain', () => {
     const r = rig();
     r.w.beat();
     r.gate.laserFired(beam(`swarm-${r.w.drones.get('d-cap')!.entityId}`));
     r.gate.route('bot_aggro', { type: 'bot_aggro' });
-    expect(n(r, 'me:laser_fired')).toBe(1);
+    expect(n(r, 'me:laser_fired')).toBe(0);
+    expect(n(r, 'foe:laser_fired')).toBe(1);
     expect(n(r, 'third:bot_aggro')).toBe(1);
     expect(r.calls.at(-1)!.options).toBeUndefined();
   });

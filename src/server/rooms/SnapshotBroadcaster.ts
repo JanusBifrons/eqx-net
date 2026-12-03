@@ -249,9 +249,8 @@ export interface ShellKeyframeSource {
 interface AllShipEntry {
   playerId: string;
   shipInstanceId: string;
-  /** Sensors B1: its id on the side picture (playerId while flown, else the ship key) and its kind. */
+  /** Sensors B1: its id on the side picture (playerId while flown, else the ship key). */
   pictureId: string;
-  kind: string;
   isActive: boolean;
   pose: ShipPhysicsState;
   lastInput: ShipInputBits;
@@ -622,7 +621,7 @@ export class SnapshotBroadcaster {
       entry = {
         playerId: '',
         shipInstanceId: '',
-        pictureId: '', kind: '',
+        pictureId: '',
         isActive: true,
         // Pose is overwritten below — initial reference is irrelevant
         // (any ShipPhysicsState shape will do; we never read these
@@ -681,7 +680,7 @@ export class SnapshotBroadcaster {
       const entry = this.allShipEntryAt(allShipsCount);
       entry.playerId = playerId;
       entry.shipInstanceId = ship.shipInstanceId !== '' ? ship.shipInstanceId : playerId;
-      entry.pictureId = playerId; entry.kind = ship.kind;
+      entry.pictureId = playerId;
       entry.isActive = ship.isActive;
       entry.pose = pose;
       entry.lastInput.thrust    = !!(flags & FLAG_INPUT_THRUST);
@@ -721,7 +720,7 @@ export class SnapshotBroadcaster {
       const entry = this.allShipEntryAt(allShipsCount);
       entry.playerId = ship.playerId;
       entry.shipInstanceId = shipInstanceId;
-      entry.pictureId = shipInstanceId; entry.kind = ship.kind;
+      entry.pictureId = shipInstanceId;
       entry.isActive = false;
       entry.pose = pose;
       const lflags = d.sabU32[slotBase(slot) + SLOT_FLAGS_OFF] ?? 0;
@@ -815,7 +814,7 @@ export class SnapshotBroadcaster {
       for (const ship of allShips) {
         // A ship still joining is its own pilot's business until it arrives.
         if (ship.joining && ship.playerId !== recipientPlayerId) continue;
-        if (sCut !== undefined && sCut.hidesHull(ship.pictureId, ship.playerId, ship.kind)) continue; // sensors B1
+        if (sCut !== undefined && sCut.hidesHull(ship.pictureId, ship.playerId)) continue; // sensors B1
         // Held bits ride every snapshot; idle ⇒ absent (RTS Part A S1, see
         // `shouldIncludeLastInput`). Stateless, so a dropped snapshot can
         // never leave a control stuck on at a viewer.

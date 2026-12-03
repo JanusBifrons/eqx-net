@@ -2,8 +2,8 @@
  * Sensors B1: the snapshot per side (sensors rooms only). Counts what each
  * recipient is sent: `states` entries (pilots and parked / AI-flown hulls),
  * the `drones[]` slice, `boostingIds`, bolts and missiles. Own, side's and
- * allied ships always; another side's only while SEEN or FADING; a capital
- * always (S9 owner pick); switch off byte-identical. Also prints the cost at
+ * allied ships always; another side's only while SEEN or FADING, capitals
+ * too (S9); switch off byte-identical. Also prints the cost at
  * ~200 ships and 6 clients on 3 sides (never asserted: counts only).
  * Guide: docs/architecture/sensors.md "B1 ships per side".
  */
@@ -115,7 +115,7 @@ const dronesOf = (w: ShipWorld, h: Harness, pid: string): string[] =>
   (h.last.get(`s-${pid}`)!.drones ?? []).map((d) => [...w.drones.values()].find((x) => x.entityId === d.id)!.id).sort();
 
 describe('sensors B1: snapshot ships per side', () => {
-  it('entries per side: own and allied always, enemies never seen left out, capital drone always', () => {
+  it('entries per side: own and allied always, enemies never seen left out, an enemy capital drone too', () => {
     const w = shipWorld();
     w.beat();
     const h = harness(w);
@@ -123,8 +123,8 @@ describe('sensors B1: snapshot ships per side', () => {
     expect(statesOf(h, 'me')).toEqual(['hull-me', 'inst-me']);
     expect(statesOf(h, 'foe')).toEqual(['hull-foe', 'inst-foe']);
     expect(statesOf(h, 'third')).toEqual(['inst-third']);
-    expect(dronesOf(w, h, 'me')).toEqual(['d-cap', 'd-mine']);
-    expect(dronesOf(w, h, 'third')).toEqual(['d-cap']);
+    expect(dronesOf(w, h, 'me')).toEqual(['d-mine']);
+    expect(dronesOf(w, h, 'third')).toEqual([]);
     const me = h.last.get('s-me')!;
     expect(me.boostingIds).toEqual(['me']);
     expect((me.projectiles ?? []).map((p) => p.ownerId)).toEqual(['me']); // the foe's bolt left out
@@ -141,7 +141,7 @@ describe('sensors B1: snapshot ships per side', () => {
     w.beat();
     h.run();
     expect(statesOf(h, 'me')).toEqual(['hull-foe', 'hull-me', 'inst-foe', 'inst-me']);
-    expect(dronesOf(w, h, 'me')).toEqual(['d-cap', 'd-foe', 'd-mine']);
+    expect(dronesOf(w, h, 'me')).toEqual(['d-foe', 'd-mine']);
     expect(h.last.get('s-me')!.missiles).toHaveLength(1);
     w.place('foe', SHIP_FAR); w.place('hull-foe', SHIP_FAR, 200); w.place('d-foe', SHIP_FAR, -200);
     for (let k = 0; k < 5; k++) w.beat();
@@ -150,7 +150,7 @@ describe('sensors B1: snapshot ships per side', () => {
     for (let k = 0; k < 10; k++) w.beat();
     h.run();
     expect(statesOf(h, 'me')).toEqual(['hull-me', 'inst-me']);
-    expect(dronesOf(w, h, 'me')).toEqual(['d-cap', 'd-mine']);
+    expect(dronesOf(w, h, 'me')).toEqual(['d-mine']);
   });
 
   it('a lock holds the target: it keeps flowing while locked', () => {
