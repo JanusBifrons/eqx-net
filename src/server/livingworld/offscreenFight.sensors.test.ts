@@ -87,7 +87,8 @@ describe('offscreenFight sensors S7c: a spot roll each round', () => {
 
   it('switch off: the same fight as before S7c, draw for draw (golden from the old resolver)', () => {
     const golden1 = 'a-0:destroyed:0.000000:0.000000:3|a-1:destroyed:0.000000:0.000000:1|a-2:fled:26.050103:0.000000:3|a-3:destroyed:0.000000:0.000000:5|b-0:fighting:177.067163:0.000000:-1|b-1:destroyed:0.000000:0.000000:3|b-2:fled:286.350676:0.000000:2|w1|r5';
-    const golden2 = 'a-0:destroyed:0.000000:0.000000:2|a-1:destroyed:0.000000:0.000000:1|a-2:destroyed:0.000000:0.000000:3|b-0:fighting:10503.750909:0.000000:-1|w1|r3';
+    // Re-recorded from origin/main's resolver after the battleship's stats changed there.
+    const golden2 = 'a-0:destroyed:0.000000:0.000000:3|a-1:destroyed:0.000000:0.000000:1|a-2:destroyed:0.000000:0.000000:2|b-0:fighting:10495.274910:0.000000:-1|w1|r3';
     for (const opts of [OFFSCREEN_FIGHT_OPTIONS, OFF]) {
       expect(summary(resolveFight(side('a', 'fighter', 4), side('b', 'gunship', 3), 42, opts))).toBe(golden1);
       expect(summary(resolveFight(side('a', 'fighter', 3), side('b', 'battleship', 1), 7, opts))).toBe(golden2);
