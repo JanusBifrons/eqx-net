@@ -26,6 +26,7 @@ import { StructureHologram } from './structureHologram.js';
 import { ghostDeckAngle, ghostDeckContext, ghostRoadArms, snapGhostToDeck } from './placementDeckSnap.js';
 import type { BuildSlotOutlines } from './buildSlotOutlines.js';
 import { addPlanFootprints, PendingRunGhosts, type RunGhostFrame } from './pendingRunGhosts.js';
+import { placementSightFor } from '../../sensors/sensorShotFog.js';
 const DEG_TO_RAD = Math.PI / 180;
 
 export interface PlacementGhostCtx {
@@ -161,7 +162,8 @@ export function updatePlacementGhost(mirror: RenderMirror, ctx: PlacementGhostCt
     // pose (structures, landing pads, rocks, off-deck). The pending ghost is already sent.
     // Plan then Build: the planned buildings count as placed (the batch check's rule).
     // Planned plates are deck too (the batch's plate rule).
-    const deck = addPlanFootprints(ctx.verdict, preview.plan, ghostDeckContext(preview));
+    // Sensors S11b: only inside my eyes (the server's out-of-sight rule).
+    const deck = addPlanFootprints(ctx.verdict, preview.plan, ghostDeckContext(preview), placementSightFor(mirror));
     let rejection: PlacementRejection | null = null;
     if (!pendingGhost && !heldGhost && mirror.swarm) {
       const pose = ctx.pose;
