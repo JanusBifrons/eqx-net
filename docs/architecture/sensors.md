@@ -157,6 +157,18 @@ Slice S8 (plan M5): an enemy base you have seen stays on your map as it was when
   `src/client/render/pixi/structureFogLeaks.test.ts` (no web for a never-seen or remembered base, live when seen, no edge to a structure not drawn live; plates and paint hidden, greyed, live).
 - **Known gaps.** A remembered base draws no cables, walls or fences (they are not remembered); the lit deck spike (`?deckLit=on`) is not gated. The stale image is the classic silhouette in the machined art too, and draws no health bar (hull fraction is stored, not drawn). A structure that dies within one beat of leaving sight is forgotten at once. Contacts lists a stale structure only while it exists. Allies' eyes do not clear a stale spot (only your own).
 
+## Phase B
+
+Phase B moves what a side knows onto the server, so later slices can send it (and AI and Command can use it) without trusting the client.
+
+- **B2.1 side structure memory (server, no wire change).** The server keeps, per side, the memory of other sides' structures that side has seen: `SideStructureMemory` (`src/server/sensors/sideStructureMemory.ts`), owned by `SensorSubsystem`. Same record and rule as the client's S8 memory (`StructureMemory` in `src/shared-types/sensors/structureMemory.ts`: `beginBeat`, `noteStanding`, `noteGone`, `writeMemo`; the client's `rememberStructures` now calls them too, #15). Rules: remembered (kind, pose, built flag, build and hull fractions, last-seen beat) once the side SEES it; while unseen it stays as last seen, so a structure damaged, finished or destroyed out of sight is not updated; seen again, refreshed; captured (now the side's own) or allied, forgotten; gone and remembered, forgotten when it died while seen or once one of the side's own eyes covers the remembered hull (`SensorPicture.eyeCovers`; allies' eyes do not clear it, as on the client).
+  - **Beat.** Once per sensor beat, inside `SensorSubsystem.beat`: the existing structure loop also lists each structure into the memory (`note`), then after `picture.run` and the lock holds, `update` walks every side of the picture. Keys are swarm entityIds (the wire id). Pooled records and reused scratch: no per-beat allocation once warm. Cost: sides × structures `stateOf` reads (O(1) each) a second.
+  - **Read API** for B2.2 / B2.3: `SensorSubsystem.forEachRemembered(side, (memo, entityId) => …)` and `rememberedCount(side)`.
+  - **Switch off:** the beat never runs, nothing is kept.
+  - **Server vs client eyes.** The server's "sees the spot" uses all of the side's eyes; the client's uses its own ships and structures, the same set for a player side.
+  - **Not persisted:** a sector restart (or sleep past the room's life) forgets. Whether to save it is a later question.
+  - **Tests:** `src/server/sensors/sideStructureMemory.test.ts` (never seen, seen, unseen and changed, refreshed, destroyed out of sight and in sight, captured, own side, switch off, pooled record); parity `tests/unit/structureMemoryParity.test.ts` drives one seen / unseen / damaged / destroyed / captured sequence through the server and the client's S8 memory (fed by the side's `sns` list) and requires identical remembered sets.
+
 ## S10 base blips
 
 Slice S10 (owner-approved design): from radar range a base is ONE blip with a size class, "something big is there"; its spot is remembered from then on. Close up (each building spotted on its own, S8) the buildings break out. Phase A: the server still sends every structure. Switch off: unchanged.
@@ -175,6 +187,18 @@ Slice S10 (owner-approved design): from radar range a base is ONE blip with a si
 - **Cost** (#14): per frame, the radar walks `baseMemory.list` by index (no iterator) and the world layer one bound `forEach`; nothing allocated once each blip's Graphics and key exist. The draw pass runs at 1 Hz.
 - **Draw tests:** `src/client/sensors/baseBlips.test.ts` (shown / broken out by a seen or remembered building; kept unseen; forgotten under an eye once gone or re-owned; my side; the Contacts row and chip; the world blip's spot, screen size and no rebuild over 60 frames; switch off), `src/client/render/HaloRadar.baseBlips.test.ts` (one structure icon per blip, bigger for a bigger class, dimmer when remembered, none when broken out or switched off).
 - **Known gaps.** A player's structures are one cluster even when they stand in two far-apart bases (the centre falls between). A FADING blip's spot is the live centre on the wire (kept from the SEEN one on the client). No sensors room seeds an NPC base yet, so a blip is seen in the sandbox from another player's buildings. The blip has no Command-view tap or label.
+
+## S11b no placing into fog
+
+Slice S11b: with the switch on, you can only place a building where your side can see. Switch off: unchanged.
+
+- **Rule.** A player's placement point (the footprint centre) must be inside one of the placer's EYE circles: their own ships (active or parked, not on a warp run) and their own BUILT structures, at the sensor picture's eye ranges (`shipSenses` / `structureSenses`). Else refused `out-of-sight` ("Can't build here: not in sight of your ships or buildings"), checked after the overlap rules, before any crate is taken. Only the placer's own eyes count, not allies' (the client has no ally carrier, so both sides use the same set).
+- **First foothold.** A placer with NO eyes in the sector (no live hull, no built structure) may still place a kind that lands built (the Capital, `constructionCost` 0, `landsAsEye`) anywhere: it becomes the eye the rest of the base needs. Anything else with no eyes is out of sight. A fresh player in a sensors room normally has their ship, so the Capital usually goes in sight anyway.
+- **One rule (#15).** `src/core/sensors/placementSight.ts`: `EyeCircles` (pooled x, y, range² list), `outOfSight`, `structureEyeRange` (which `structureSenses` reads). `placementRejection` takes the sight as its last argument; `BatchPlacementChecker` adds the batch rule: an earlier item that lands built (a planned Capital) sees for the items after it.
+- **Server.** `SensorSubsystem.listOwnerEyes(owner, into)` lists the eyes live (SAB poses now, not the last beat), false when the switch is off; `StructurePlacementSubsystem` reads it through the `listEyes` hook for `place_structure` (`sight: true`) and `place_structures` (`checkBatch`'s last argument). System placements (NPC bases, restore, scenarios, the batch commit after its check) never pass it. Wire code `out-of-sight` appended to `PLACE_REFUSAL_CODES`.
+- **Client.** `placementSightFor(mirror)` in `src/client/sensors/sensorShotFog.ts` (the S2 shot-fog eye list, now an `EyeCircles`) gives the eyes, or null with the switch off. The live ghost (`addPlanFootprints` → `PlacementGhostVerdict.useSight`), fence runs, the Build batch pre-check (`placementCancel`) and placement telemetry pass it, so the ghost goes red with the server's reason.
+- **Tests.** `src/core/sensors/placementSight.test.ts` (rule, first Capital, batch), `src/server/structures/StructurePlacementSubsystem.sight.test.ts` (refused, nothing spawned or charged; switch off; system placements; batch), `src/client/render/pixi/pendingRunGhosts.test.ts` (ghost + planned Capital), `tests/unit/placementSightParity.test.ts` (one world on both sides, every probe point the same verdict; parked, warping, blueprint and foe cases).
+- **Known gaps.** Free-slot outlines on deck plates (`buildSlotOutlines`) are not sight-gated (they recompute only on structure changes); the server still refuses them. An own parked hull outside the client's interest would be missing from the client list (the ghost may read red where the server allows).
 
 ## Future
 
@@ -196,5 +220,7 @@ Slice S10 (owner-approved design): from radar range a base is ONE blip with a si
 - S7b: guided missiles and torpedoes pick and re-acquire only targets their side SEES; a missile on a lock keeps homing.
 - S7c: off-screen fight dice roll each ship's spotting every round (live odds by size); an unseen ship is not a target that round. Switch off: unchanged fights.
 - S8: enemy structures your side has seen stay drawn stale from client memory (kind, pose, state) until seen again; never-seen ones are not drawn; a death out of sight shows only when the spot is seen.
+- B2.1: the server keeps each side's memory of enemy structures it has seen, with the same shared rule as the client's S8 memory (parity test); no wire change, not persisted.
 - S10 (server + wire): a base (one owner's structures) is one far-spotted cluster, signature = the sum of its buildings'; known clusters ride `sns` as a trailing blip array (owner, code, centre, size class) and the client remembers each blip's spot.
 - S10 (draw): a far-known base whose buildings are not spotted is one blip in the world, on the edge radar and as one Contacts row ("Base · large · seen Ns ago"); a spotted building breaks it out; a gone or re-owned base's blip is forgotten once an eye covers the spot.
+- S11b: no placing buildings into fog: a player's placement must be inside one of their eyes (`out-of-sight`), server and ghost on one shared rule; the first Capital of a placer with no eyes is exempt.
