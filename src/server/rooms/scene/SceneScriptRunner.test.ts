@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SceneScriptRunner, SceneScriptSchema, scenePoint, expandRepeats, type SceneHooks } from './SceneScriptRunner';
+import { sceneFormationSpacing, LANE_MARGIN_RADII } from './sceneFormation';
+import { getShipKind } from '../../../shared-types/shipKinds';
 
 function harness(capacity = Infinity): { hooks: SceneHooks; spawned: Array<{ id: string; x: number; y: number; warpIn: boolean }>; hostile: string[] } {
   const spawned: Array<{ id: string; x: number; y: number; warpIn: boolean }> = [];
@@ -144,6 +146,25 @@ describe('SceneScriptRunner', () => {
     const p = { x: 9, y: 9 };
     scenePoint(0, 1, 500, p);
     expect(p).toEqual({ x: 0, y: 0 });
+  });
+
+  it('a spawn with formation wedge lays the fleet wedge along heading: tip on the point, lanes a hull width + margin apart', () => {
+    // heading -π/2 = forward +x (ship angle convention).
+    const script = SceneScriptSchema.parse([
+      { atMs: 0, action: 'spawn', tag: 'w', kind: 'missile-frigate', count: 5, x: 1000, y: 0, formation: 'wedge', heading: -Math.PI / 2 },
+    ]);
+    const h = harness();
+    const r = new SceneScriptRunner(script, h.hooks);
+    r.start(0);
+    r.tick(0);
+    expect(h.spawned).toHaveLength(5);
+    expect(h.spawned[0]!.x).toBeCloseTo(1000); expect(h.spawned[0]!.y).toBeCloseTo(0);
+    const spacing = sceneFormationSpacing('missile-frigate', 'wedge');
+    const r0 = getShipKind('missile-frigate').radius;
+    expect(spacing * Math.SQRT1_2).toBeGreaterThanOrEqual((2 + LANE_MARGIN_RADII) * r0 - 1e-9);
+    for (const s of h.spawned.slice(1)) expect(s.x).toBeLessThan(1000); // behind the tip
+    const ys = h.spawned.map((s) => s.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeGreaterThan(2 * r0);
   });
 
   it('a repeating spawn plays every repeatEveryMs until repeatUntilMs, each with its own tag', () => {

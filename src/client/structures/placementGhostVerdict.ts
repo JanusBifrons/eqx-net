@@ -11,6 +11,9 @@
  * the ghost's footprint). Wreck pieces are not on the client's list yet, so a
  * ghost over a wreck stays green and the server's notice still refuses it.
  *
+ * Sight (sensors S11b): with {@link PlacementGhostVerdict.useSight} given my
+ * eyes, a ghost outside all of them is `out-of-sight`, the server's rule.
+ *
  * Allocation-free after warm-up (#14): the footprints are pooled.
  */
 import type { SwarmRenderState, StructureRenderState } from '../../core/contracts/IRenderer.js';
@@ -19,6 +22,7 @@ import type { DeckSnap } from '../../core/hex/deckSnap.js';
 import { snapPlacementToDeck } from '../../core/structures/deckPlacement.js';
 import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND } from '../../core/structures/deckLinks.js';
 import { placementRejection, type PlacementDeck, type PlacementFootprint, type PlacementRejection } from '../../core/structures/placementRules.js';
+import type { PlacementSight } from '../../core/sensors/placementSight.js';
 import {
   getStructureKind,
   isStructureKindId,
@@ -46,6 +50,14 @@ export interface GhostPose {
 export class PlacementGhostVerdict {
   /** Pooled footprints, one per placed structure (the server's registry view). */
   private readonly footprints: PlacementFootprint[] = [];
+  /** Sensors S11b: the placer's eyes (null = no sight rule, switch off). */
+  private sight: PlacementSight | null = null;
+
+  /** Sensors S11b: judge later checks against `sight` (`placementSightFor`,
+   *  the server's `out-of-sight` rule); null = no sight rule. */
+  useSight(sight: PlacementSight | null): void {
+    this.sight = sight;
+  }
 
   /**
    * Why the ghost can't go at `ghost`, or `null` when it can. `structures` and
@@ -149,7 +161,7 @@ export class PlacementGhostVerdict {
   checkPrepared(ghost: GhostPose, obstacles: readonly GridObstacle[] | null, deck: PlacementDeck | null = null): PlacementRejection | null {
     if (!isStructureKindId(ghost.kind)) return null;
     const rot = normaliseStructureRotation(ghost.angle * RAD_TO_DEG), mirror = ghost.mirror === true;
-    const world = placementRejection(ghost.kind, ghost.x, ghost.y, this.footprints, obstacles, rot, mirror, deck);
+    const world = placementRejection(ghost.kind, ghost.x, ghost.y, this.footprints, obstacles, rot, mirror, deck, this.sight);
     if (world !== null || this.added.length === 0) return world;
     return placementRejection(ghost.kind, ghost.x, ghost.y, this.added, null, rot, mirror, null);
   }

@@ -15,9 +15,17 @@
  * The full list rides one snapshot per recipient per sensor beat (1 Hz of
  * game time), so a late joiner has it on its first snapshot (#16) and a lost
  * one is repaired by the next beat. Absent = no change.
+ *
+ * Sensors S10: base blips ride the same list as ONE trailing array after the
+ * pairs, `[owner, code, x, y, size, ...]` (`baseCluster.ts`); a pre-S10
+ * reader walks pairs while `i + 1 < length` and never reaches it.
  */
 import { FADE_SECONDS, SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN, type SensorState } from './spotting.js';
 import { SensorGhosts } from './sensorGhosts.js';
+import { StructureMemory } from './structureMemory.js';
+import { adoptStructureMemory } from './structureMemoryWire.js';
+import { BaseBlipMemory } from './baseBlipMemory.js';
+import { BASE_BLIP_STRIDE, type BaseBlipWire } from './baseCluster.js';
 
 /** FADING age steps per game second on the wire (0.25 s). */
 export const SENSOR_AGE_STEPS = 4;
@@ -26,8 +34,9 @@ export const SENSOR_MAX_FADE_CODE = FADE_SECONDS * SENSOR_AGE_STEPS;
 /** No code: the contact is GONE and is not sent. */
 export const SENSOR_NO_CODE = -1;
 
-/** The wire list: `[id, code, ...]` pairs. */
-export type SensorWire = Array<number | string>;
+/** The wire list: `[id, code, ...]` pairs, then (S10) at most one trailing
+ *  base-blip array. */
+export type SensorWire = Array<number | string | BaseBlipWire>;
 
 /** Code for a contact in `state`, `ageSec` game seconds since last seen. */
 export function encodeContactCode(state: SensorState, ageSec: number): number {
@@ -74,6 +83,15 @@ export class SensorContactTable {
   elapsed = 0;
   /** S2: where each FADING contact was last seen (`freezeSensorGhosts`). */
   readonly ghosts = new SensorGhosts();
+  /** S8: what each enemy structure looked like when last SEEN (`rememberStructures`). */
+  readonly memory = new StructureMemory();
+  /** B2.3: true once the server's side memory (`snsMem`) has been adopted:
+   *  `memory` is then the server's list and the client stops deriving it. */
+  memoryFromServer = false;
+  /** S10: cluster owner → code, the base blips on the current list. */
+  readonly bases = new Map<string, number>();
+  /** S10: where each base blip was last known (kept after it leaves the list). */
+  readonly baseMemory = new BaseBlipMemory();
 
   constructor(now: () => number) {
     // Not an own field: the table rides the render mirror to the desktop
@@ -95,22 +113,46 @@ export class SensorContactTable {
     if (!Array.isArray(wire)) return; // absent (no change) or malformed: snapshots have no zod schema
     this.swarm.clear();
     this.ships.clear();
+    this.bases.clear();
     for (let i = 0; i + 1 < wire.length; i += 2) {
       const id = wire[i]!, code = wire[i + 1];
       if (typeof code !== 'number') continue;
       if (typeof id === 'number') this.swarm.set(id, code);
-      else this.ships.set(id, code);
+      else if (typeof id === 'string') this.ships.set(id, code);
     }
     this.receivedAt = this.now();
+    const tail = wire.length % 2 === 1 ? wire[wire.length - 1] : undefined;
+    if (Array.isArray(tail)) this.applyBlips(tail, this.receivedAt);
+  }
+
+  /** S10: the trailing base-blip array. */
+  private applyBlips(b: BaseBlipWire, nowMs: number): void {
+    for (let i = 0; i + BASE_BLIP_STRIDE <= b.length; i += BASE_BLIP_STRIDE) {
+      const owner = b[i], code = b[i + 1], x = b[i + 2], y = b[i + 3], size = b[i + 4];
+      if (typeof owner !== 'string' || typeof code !== 'number' || typeof x !== 'number' || typeof y !== 'number' || typeof size !== 'number') continue;
+      const state = codeState(code);
+      if (state === SENSOR_GONE) continue;
+      this.bases.set(owner, code);
+      this.baseMemory.note(owner, state, codeAgeSec(code), x, y, size, nowMs);
+    }
+  }
+
+  /** B2.3: take the server's remembered list (absent or malformed = no change). */
+  adoptMemory(wire: unknown): void {
+    if (adoptStructureMemory(this.memory, wire)) this.memoryFromServer = true;
   }
 
   /** Forget everything (a new room). */
   reset(): void {
+    this.memoryFromServer = false;
     this.swarm.clear();
     this.ships.clear();
     this.receivedAt = NaN;
     this.elapsed = 0;
     this.ghosts.clear();
+    this.memory.clear();
+    this.bases.clear();
+    this.baseMemory.clear();
   }
 
   /** Game seconds since the current list arrived (0 before any). */

@@ -34,7 +34,14 @@ so the fleet is yours to command.
 | `battle-scout-race` | you (a scout, ~8.7 km ahead) + 4 fighters, 2 heavies, 2 gunships, 2 missile frigates | the mirror: an AI scout ahead of the same strike group | `scout` | ~22 km line to line (scouts ~4.5 km apart) |
 
 Each side is a north-south line, every hull nose north, so the fleets start
-side-on. Your hull sits in the gap in the middle of your line. Each gap is a
+side-on. Every sub-cap wing starts in the fleet's own wedge (the group Move's
+slots, spaced by the kind's `flockSeparation` and never closer than a hull
+width plus a hull radius sideways), tip on the group point and pointing at the
+enemy, so no ship has a sister in its forward lane: a frigate at the back no
+longer fires its fixed missile racks into one ahead. Only the START is a
+wedge: once the fight is on, each AI pilot flies its own target (formation
+holding is a peacetime flock job). Your hull sits in the gap in the middle of
+your line. Each gap is a
 little past the longest gun on the field (a battleship reaches ~38.7 km),
 except `battle-railguns-close`, a test bed that starts inside railgun reach,
 the two missile storms and the scout race (below).
@@ -55,7 +62,7 @@ room name picks the side and `shipKind` picks the hull.
 Cruise missiles reach the whole sector, so the frigates fire from the start.
 Every frigate starts outside the battleship's longest gun (the naval_xl,
 ~38.7 km from its hull edge; the gap is derived from `shipLockRange`, the
-hull radius and the frigates' spread): ~50 km in the first start, so you must
+hull radius and a small margin): ~50 km in the first start, so you must
 close ~8 km before your guns answer, and ~46 km in the swarm start. Point
 defence needs 2 hits per cruise missile (the catalogue's `interceptHp`; no
 room overrides it). There are no robots in either start.
@@ -77,7 +84,7 @@ fleet first gets the first lock.
 Every gap comes from the sensor rules, not fixed distances: each scout leads
 its group by the furthest a scout spots any strike-group hull (`spotReach`:
 the eye, or the radar scaled by the target's signature, to its hull edge,
-plus the group's spread), and the scouts start 1 km outside spotting each
+plus how far the group's wedge reaches), and the scouts start 1 km outside spotting each
 other. Lock: `battleRooms.test.ts` (no strike ship spots the enemy group at
 the start, nobody spots any enemy at the start, and each scout spots the
 enemy group before the groups could spot each other at full closing speed).

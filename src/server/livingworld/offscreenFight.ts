@@ -17,6 +17,13 @@
  *    `rollMorale` with the kind's `roleProfile(aiRole).moraleWeights` decides
  *    fight on / fall back (sit out a few rounds) / flee (leaves the fight).
  * The resolver's own knobs (dice, pacing, wrecks) are `OffscreenFightOptions`.
+ *
+ * Sensors S7c (owner pick 2026-12-02: a spot roll each round): with
+ * `opts.sensors` on, every ship in the fight rolls once a round to be seen,
+ * with the live odds (`spotChance(signatureFor(kind))`, the same die
+ * `SensorPicture` rolls to acquire a contact); an unseen ship cannot be picked
+ * as a target that round. Switch off: no roll, no extra rng draw, today's
+ * fight exactly.
  */
 import { getWeapon, weaponTargetFactor, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
 import {
@@ -28,6 +35,8 @@ import {
 } from '../../core/ai/tactics/morale.js';
 import { roleProfile } from '../../core/ai/tactics/roleProfiles.js';
 import { fnv1a32, stream, type Rng } from '../../core/random/rng.js';
+import { signatureFor } from '../../shared-types/combat/lockProfile.js';
+import { spotChance } from '../../shared-types/sensors/spotting.js';
 import { getShipKind, type ShipKind } from '../../shared-types/shipKinds.js';
 import { MOUNT_SIZE_TUNING, mountSizeOf, sizeClassOf } from '../../shared-types/shipScale/tuning.js';
 import { OFFSCREEN_FIGHT_OPTIONS, type OffscreenFightOptions } from './OffscreenFightOptions.js';
@@ -62,6 +71,12 @@ export interface FightShip {
   readonly morale: MoraleTracker;
   readonly idHash: number;
   readonly isCapital: boolean;
+  /** Sensors S7c: chance an enemy spots this ship on one round's roll
+   *  (`spotChance(signatureFor(kind))`, the live acquire odds). */
+  readonly spotChance: number;
+  /** Sensors S7c: seen by the other side this round (always true with the
+   *  sensors switch off). Only a seen ship can be picked as a target. */
+  spotted: boolean;
   /** Damage per round per weapon, before dice, tracking and layer factors. */
   readonly guns: readonly { readonly weapon: WeaponId; readonly perRound: number; readonly mountRadius: number }[];
 }
@@ -105,6 +120,8 @@ function buildShip(input: FightShipInput, side: 0 | 1, opts: OffscreenFightOptio
     morale: new MoraleTracker(),
     idHash: fnv1a32(input.id),
     isCapital: sizeClassOf(kind) === 'capital',
+    spotChance: spotChance(signatureFor(kind)),
+    spotted: true,
     guns,
   };
 }
@@ -164,6 +181,12 @@ export function fightRound(f: Fight): boolean {
   const tick = Math.round((f.round * f.opts.roundMs * TICKS_PER_SECOND) / 1000);
   const ships = f.ships;
   const damageTaken = new Float64Array(ships.length);
+
+  // 0. Sensors S7c: each ship still in the fight rolls to be seen this round,
+  //    in ship order, before any target pick. Switch off: no draw at all.
+  if (f.opts.sensors === true) {
+    for (const s of ships) if (inFight(s)) s.spotted = f.rng.u32() / 4294967296 < s.spotChance;
+  }
 
   // 1. Fire: every fighting ship picks one enemy still in the fight (dice)
   //    and fires every gun at it. Damage lands after everyone fired.
@@ -229,15 +252,15 @@ export function fightRound(f: Fight): boolean {
   return !f.over;
 }
 
-/** A random enemy still in the fight, or −1. */
+/** A random enemy still in the fight and seen this round (S7c), or −1. */
 function pickTarget(f: Fight, s: FightShip): number {
   let n = 0;
-  for (const o of f.ships) if (o.side !== s.side && inFight(o) && o.hull > 0) n++;
+  for (const o of f.ships) if (o.side !== s.side && inFight(o) && o.hull > 0 && o.spotted) n++;
   if (n === 0) return -1;
   let k = f.rng.u32() % n;
   for (let i = 0; i < f.ships.length; i++) {
     const o = f.ships[i]!;
-    if (o.side !== s.side && inFight(o) && o.hull > 0 && k-- === 0) return i;
+    if (o.side !== s.side && inFight(o) && o.hull > 0 && o.spotted && k-- === 0) return i;
   }
   return -1;
 }

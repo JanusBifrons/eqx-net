@@ -67,6 +67,10 @@ export interface WelcomeHandlerCtx {
 
 export function registerWelcomeHandlers(room: Room, hctx: WelcomeHandlerCtx): void {
   const ctx = hctx.welcome;
+  // Sensors S8: the sector this room last welcomed us into (undefined before
+  // the first welcome). A same-room re-welcome (a pilot swap) keeps the
+  // side's picture, structure memory included; a new room or sector voids it.
+  let welcomedSector: string | null | undefined;
   // Campaign 6.1 (invariant #3): `welcome` was the last load-bearing
   // handler consuming a raw cast — parse-and-drop via the pure guard
   // before anything reaches prediction anchoring / the phase machine.
@@ -93,9 +97,12 @@ export function registerWelcomeHandlers(room: Room, hctx: WelcomeHandlerCtx): vo
     ctx.mirror.capitalWrecks = msg.capitalWrecks === true;
     // Sub-cap wrecks on: a dying sub-cap's hull is held until its pieces draw.
     ctx.mirror.subcapWrecks = msg.subcapWrecks === true;
-    // Sensors S1b: the room's switch; the old room's picture is void.
+    // Sensors S1b: the room's switch; the old room's picture is void (S8:
+    // only on a new room or sector, never on a pilot swap's re-welcome).
     ctx.mirror.sensors = msg.sensors === true;
-    ctx.mirror.sensorContacts?.reset();
+    if (welcomedSector === undefined || msg.sectorKey !== welcomedSector) ctx.mirror.sensorContacts?.reset();
+    if (msg.sensors === true) ctx.mirror.sensorContacts?.adoptMemory(msg.snsMem); // B2.3: the side's memory at join (#16)
+    welcomedSector = msg.sectorKey;
     // Cut field on: cut the same rocks as the server from its seed (#16).
     ctx.cutField.setSeed(msg.cutField?.seed ?? null, msg.cutField?.consumed, msg.cutField?.moved, msg.cutField?.clearings);
     // A broken field rock's wreck rebuilds from the same field options, in

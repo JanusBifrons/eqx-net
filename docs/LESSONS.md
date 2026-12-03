@@ -3579,3 +3579,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** the Build ghost refused "plate area not clear" for a plate beside the base's fence that the server accepted.
 - **Cause:** fence posts sit exactly on hex corners; the client tests the wire-rounded pose and the server the exact one, and half a unit decided which plate the post was "on".
 - **Rule:** a client check that classifies a slot-snapped pose (a corner or edge) first snaps the wire pose back to its slot with the same core snap the server used (`PlacementGhostVerdict.prepare`); changing the core rule instead changed what the base generator lays out.
+
+## 2026-12-03 — A whole-sector weapon reach froze the page on a 10x sector
+- **Symptom:** after sectors went 10x wider, e2e `auto-fire-multitouch` (`?room=sector&worker=0`, phone context) hung on "Placing your ship"; the page main thread was blocked for 10–40 s whenever a missile frigate drone was near.
+- **Cause:** the dashed aim-line guide is drawn to the mount's reach, one dash per 10 u; the cruise missile's reach is the sector diagonal (`SECTOR_SPAN_REACH`, ~5,657 km at 10x), so each rack built ~565,000 dashes for Pixi to tessellate and draw.
+- **Rule:** never size drawn geometry from a sector-scaled distance; anything drawn from a reach stops at the widest view (`aimLineLengthForMount` caps at `shellViewHalfExtent` corner to corner).

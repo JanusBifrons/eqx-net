@@ -13,9 +13,10 @@ import { parsedMessage, type ParsedMessageHost, type RoomFeature } from './parse
 import { gateTypeOf } from '../../../core/structures/gateGeometry.js';
 import { gateAccessIndex } from '../../../shared-types/gateAccess.js';
 import { isProcessorKind } from '../../../shared-types/production.js';
-import { EditRecipeQueueSchema, RefineSalvageSchema, SetGateAccessSchema, SetRecipeSchema, SetStructurePowerSchema } from '../../../shared-types/messages.js';
+import { EditRecipeQueueSchema, RefineSalvageSchema, SetBaseBroadcastSchema, SetGateAccessSchema, SetRecipeSchema, SetStructurePowerSchema } from '../../../shared-types/messages.js';
 import { editRecipeQueue } from '../../structures/productionQueue.js';
 import { swapBlueprintFor } from '../../structures/blueprintSwap.js';
+import { hasBroadcastSwitch } from '../../../shared-types/sensors/baseBroadcast.js';
 import type { StructureGridSubsystem } from '../../structures/StructureGridSubsystem.js';
 
 /** What the handlers need from the room; getters read the live field. */
@@ -92,6 +93,20 @@ export function registerStructureSettingMessages(h: StructureSettingMessageHost)
     const switched = h.structureGrid().setSwitchedOn(rec, msg.on);
     const throttled = msg.throttle !== undefined && h.structureGrid().setThrottle(rec, msg.throttle);
     if (switched || throttled) h.rebuildStructuresSlice();
+  });
+
+  // ── Sensors S9 — the owner turns a main building's Broadcast on / off ──
+  // Owner-gated; a foreign / non-main-building request is a silent no-op.
+  parsedMessage(h, 'set_base_broadcast', SetBaseBroadcastSchema, (msg, client) => {
+    const owner = h.sessionToPlayer().get(client.sessionId);
+    if (!owner) return;
+    const swarmRec = h.swarmRegistry.getByEntityId(msg.entityId);
+    if (!swarmRec) return;
+    const rec = h.structureRegistry.get(swarmRec.id);
+    if (!rec || rec.owner !== owner || !hasBroadcastSwitch(rec.kind)) return;
+    if ((rec.broadcastOff !== true) === msg.on) return;
+    if (msg.on) delete rec.broadcastOff; else rec.broadcastOff = true;
+    h.rebuildStructuresSlice();
   });
 
   // ── Living World P1a-2 — refine salvage into a Capital's mineral bank ──
