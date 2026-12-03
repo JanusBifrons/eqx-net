@@ -57,6 +57,7 @@ import { gameNow } from '../time/gameTime.js';
 import { clearReach, clearSpot, fleetClearance, pocketStation } from './flagshipStation.js';
 import { roomKeysOf } from '../rooms/SectorRoomList.js';
 import { CLASS_PREFIX, HULL_NAMES, classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
+import { activePush, newPush, pushArrived, pushTargets, type FleetPush } from './fleetPush.js';
 
 export { classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
 
@@ -119,6 +120,8 @@ export interface FleetState {
   /** F3 S4: the fleet was lost in play and stays lost (no capital
    *  shipyard). Its other fields are kept for the record only. */
   lost?: true;
+  /** F4 M6: a running push order (`fleetPush.ts`). */
+  push?: FleetPush;
 }
 export interface FlagshipStatePayload { version: number; fleets: FleetState[] }
 export const FLAGSHIP_STATE_VERSION = 1;
@@ -136,6 +139,7 @@ const FlagshipStateSchema = z.object({
     escorts: z.array(ShipKindSchema),
     factionId: z.string().optional(),
     lost: z.literal(true).optional(),
+    push: z.object({ target: z.string(), untilMs: z.number(), arrived: z.boolean() }).optional(),
   })),
 });
 
@@ -193,6 +197,8 @@ interface Fleet {
   station: { x: number; y: number } | null;
   /** Lost in play: stays lost (F3 S4). */
   lost: boolean;
+  /** F4 M6: a push order, while it runs (`fleetPush.ts`). */
+  push: FleetPush | null;
 }
 
 export class FlagshipDirector {
@@ -234,7 +240,7 @@ export class FlagshipDirector {
       this.fleets.push({
         factionId, alive: false, sectorKey: null, pocketId: '', leadId: '', escorts: [], kind: 'light-cruiser', name: '',
         moves: 0, respawnAtMs: 0, nextMoveAtMs: 0, settleUntilMs: 0, nextWanderAtMs: 0, leavingFor: null,
-        resume: saved?.lost === true ? null : saved, lost: saved?.lost === true, escortDrop: null, station: null,
+        resume: saved?.lost === true ? null : saved, lost: saved?.lost === true, escortDrop: null, station: null, push: saved?.lost === true ? null : saved?.push ?? null,
       });
     }
   }
@@ -286,6 +292,23 @@ export class FlagshipDirector {
     return null;
   }
 
+  /** F4 M6 — neutral sectors the fleet could push into now (alive, in a held sector, idle). */
+  pushTargets(factionId: string, nowMs = this.now()): string[] {
+    const f = this.fleets.find((x) => x.factionId === factionId);
+    if (!f?.alive || f.sectorKey === null || f.leavingFor !== null || activePush(f.push, nowMs) !== null || this.holderOf(f.sectorKey) !== factionId) return [];
+    return pushTargets(f.sectorKey, (k) => this.rooms.has(k), this.holderOf);
+  }
+
+  /** F4 M6 — order the push into `target` (one of `pushTargets`): the fleet leaves now. */
+  orderPush(factionId: string, target: string, nowMs = this.now()): boolean {
+    const f = this.fleets.find((x) => x.factionId === factionId);
+    if (!f || !this.pushTargets(factionId, nowMs).includes(target)) return false;
+    f.push = newPush(target, nowMs);
+    f.nextMoveAtMs = nowMs;
+    serverLogEvent('flagship_push', { factionId, name: f.name, from: f.sectorKey, to: target });
+    return true;
+  }
+
   /** The abstract state to persist (also on shutdown). */
   state(): FlagshipStatePayload {
     const fleets: FleetState[] = [];
@@ -295,7 +318,7 @@ export class FlagshipDirector {
         continue;
       }
       if (!f.alive || f.sectorKey === null) continue;
-      fleets.push({ sectorKey: f.sectorKey, pocketId: f.pocketId, kind: f.kind, name: f.name, moves: f.moves, escorts: f.escorts.map((e) => e.kind), factionId: f.factionId });
+      fleets.push({ sectorKey: f.sectorKey, pocketId: f.pocketId, kind: f.kind, name: f.name, moves: f.moves, escorts: f.escorts.map((e) => e.kind), factionId: f.factionId, ...(f.push ? { push: f.push } : {}) });
     }
     return { version: FLAGSHIP_STATE_VERSION, fleets };
   }
@@ -402,9 +425,10 @@ export class FlagshipDirector {
     if (f.escortDrop !== null && (ph !== 1 || this.flagshipNearlyAligned(f, lead))) this.sendEscorts(f, room);
     if (ph === 1 || ph === 2) return;
     this.formUp(room, f);
+    if (f.push !== null && activePush(f.push, nowMs) === null) { serverLogEvent('flagship_push_ended', { name: f.name, sectorKey: f.sectorKey, target: f.push.target }); f.push = null; }
     // Its sector is no longer its power's: head home now (the move picks the
-    // hop), not after a full dwell. Holding nothing, it stays and fights.
-    if (f.leavingFor === null && nowMs < f.nextMoveAtMs && nowMs >= f.settleUntilMs
+    // hop), not after a full dwell. Holding nothing, or pushing (F4 M6), it stays.
+    if (f.leavingFor === null && f.push === null && nowMs < f.nextMoveAtMs && nowMs >= f.settleUntilMs
       && this.holderOf(f.sectorKey!) !== f.factionId && this.routes.rehomeHop(f.sectorKey, f.factionId) !== null) {
       f.nextMoveAtMs = nowMs;
     }
@@ -462,10 +486,12 @@ export class FlagshipDirector {
     let dest: SectorSite | undefined;
     // Home first (its sector was lost); else, on a hop move, a neighbour its
     // power holds. Never into a sector another side holds.
-    const to = this.routes.rehomeHop(f.sectorKey, f.factionId) ?? (hop ? this.routes.heldNeighbour(f.sectorKey, f.factionId, this.rng) : null);
+    // A push (F4 M6): on to its target, then stay there (pocket moves only).
+    const p = activePush(f.push, nowMs);
+    const to = p !== null ? (p.arrived ? null : p.target) : this.routes.rehomeHop(f.sectorKey, f.factionId) ?? (hop ? this.routes.heldNeighbour(f.sectorKey, f.factionId, this.rng) : null);
     if (to !== null) {
       dest = sites.find((s) => s.id === `gate:${to}`);
-      if (dest) f.leavingFor = to;
+      if (dest) f.leavingFor = to; else if (p !== null) f.push = null;
     }
     dest ??= this.pick(sites.filter((s) => s.id !== f.pocketId && s.kind !== 'gate'));
     if (!dest) return;
@@ -534,7 +560,7 @@ export class FlagshipDirector {
     f.pocketId = arrival.id;
     // Passing through a sector its power doesn't hold (heading home): only a
     // short stop before the next hop.
-    f.nextMoveAtMs = nowMs + (this.holderOf(toKey) === f.factionId ? this.dwellMs : MOVE_SETTLE_MS);
+    f.nextMoveAtMs = nowMs + (pushArrived(f.push, toKey, nowMs) || this.holderOf(toKey) === f.factionId ? this.dwellMs : MOVE_SETTLE_MS);
     f.nextWanderAtMs = nowMs + MOVE_SETTLE_MS;
     f.settleUntilMs = nowMs + MOVE_SETTLE_MS;
     serverLogEvent('flagship_crossed', { name: f.name, from: fromKey, to: toKey });
@@ -556,6 +582,7 @@ export class FlagshipDirector {
         f.escorts = [];
         f.alive = false;
         f.lost = true; // F3 S4: stays lost (no capital shipyard)
+        f.push = null;
         this.persist(); // the loss survives a restart
         serverLogEvent(fled ? 'flagship_fled' : 'flagship_destroyed', { name: f.name, sectorKey: f.sectorKey });
         if (!fled) this.announce({ type: 'world_notice', kind: 'elite_killed', message: `The ${f.name} has been destroyed!` });

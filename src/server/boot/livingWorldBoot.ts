@@ -157,7 +157,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     if (sleepDriver) logger.info(`sector sleep ON (EQX_SECTOR_SLEEP), cold ${cold ? 'ON' : 'OFF'} (EQX_SECTOR_COLD)`);
     const coldSummary = getColdSectorSummary();
     const coldTaxes = new ColdStationTaxes(() => coldSummary.sectors(), STATION_TAX_PAYEES);
-    world.factionTurns = bootFactionTurns({ database: db, sink: persistence, store: () => world.economyStore, logger });
+    world.factionTurns = bootFactionTurns({ database: db, sink: persistence, store: () => world.economyStore, logger, fleets: () => world.flagshipDirector, territory: () => world.robotTerritory });
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,

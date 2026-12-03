@@ -48,11 +48,12 @@ import type { LivingWorldRoom, SectorLiveCounts } from './LivingWorldRoom.js';
 /** What the territory reads from a sector: a live room, or (lazy sectors S3)
  *  an unloaded sector's stand-in, which parks the nexus and its harvesters. */
 export type TerritoryRoom = Pick<LivingWorldRoom, 'eventBus' | 'hasFreeSlot' | 'spawnLivingWorldBot' | 'despawnLivingWorldBot' | 'getBotPose' | 'setBotMoveTarget'>
-  & Partial<Pick<LivingWorldRoom, 'bankHold' | 'holdWeight' | 'mineAsteroid' | 'nearestHauler' | 'nearestLootPod' | 'nearestOreAsteroid' | 'nearestPlayerStorage' | 'raidStorage' | 'liveCounts' | 'recentCombat' | 'sideStructuresHitWithin'>>;
+  & Partial<Pick<LivingWorldRoom, 'bankHold' | 'holdWeight' | 'mineAsteroid' | 'nearestHauler' | 'nearestLootPod' | 'nearestOreAsteroid' | 'nearestPlayerStorage' | 'raidStorage' | 'liveCounts' | 'recentCombat' | 'sideStructuresHitWithin' | 'broadcastWorldNotice'>>;
 import { gameNow } from '../time/gameTime.js';
 import type { PersistedSectorControl } from './DirectorPersistence.js';
 import { SectorControlHistory } from './sectorControlHistory.js';
 import { roomKeysOf } from '../rooms/SectorRoomList.js';
+import { powerFlipNotice } from './powerFlipNotice.js';
 
 /** The running meter, so a room can ask who holds its sector (the Territory
  *  Lock placement rule) without a director reference. Set in `start()`. */
@@ -281,6 +282,8 @@ export class RobotTerritory {
       if (r.flipped) {
         this.flippedAtMs.set(key, nowMs);
         serverLogEvent('sector_control_changed', { sectorKey: key, from: r.previousHolder, to: s.holder });
+        const notice = powerFlipNotice(key, r.previousHolder, s.holder);
+        if (notice !== null) for (const room of this.rooms.values()) room.broadcastWorldNotice?.(notice);
       }
     }
     if (this.controlHistory.due(nowMs)) {
