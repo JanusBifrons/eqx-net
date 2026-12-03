@@ -146,6 +146,12 @@ export class GalaxyDetailPool {
     this.tier = -1;
   }
 
+  /** Sensors S9b: is entry `i`'s broadcasting-base mark showing (tests / debug)? */
+  baseMarkShown(i: number): boolean {
+    const b = this.slotOf[i]?.badges;
+    return b !== null && b !== undefined && b.root.parent !== null && b.base.visible;
+  }
+
   /** Bound label Texts (tests / debug). */
   boundCount(): number {
     let n = 0;
