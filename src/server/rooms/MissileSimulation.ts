@@ -184,7 +184,7 @@ export interface MissileSimulationDeps extends MissileRouteDeps, MissileSightDep
   ) => void;
   /** Colyseus broadcast facade. Type-narrowed at the call site. */
   broadcastFired: (msg: MissileFiredEvent) => void;
-  broadcastDetonated: (msg: MissileDetonatedEvent) => void;
+  broadcastDetonated: (msg: MissileDetonatedEvent, ownerId?: string) => void; // sensors B1: owner for the per-side gate (not on the wire)
   /** A fence blocks every shot, missiles included (user ruling 2026-11-02):
    *  if this tick's step crosses a blocking shield wall, absorb the missile
    *  (the wall's grid-power damage model) and return true. Absent ⇒ no walls.
@@ -885,11 +885,11 @@ export class MissileSimulation {
     const splashRadius = shot ? def.radius : def.splashRadius;
     if (shot) {
       this.deps.bus.emit('MISSILE_DETONATED', { type: 'MISSILE_DETONATED', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId, cause: 'intercepted' });
-      this.deps.broadcastDetonated({ type: 'missile_detonated', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId, cause: 'intercepted' });
+      this.deps.broadcastDetonated({ type: 'missile_detonated', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId, cause: 'intercepted' }, m.ownerId);
       return;
     }
     this.deps.bus.emit('MISSILE_DETONATED', { type: 'MISSILE_DETONATED', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId });
-    this.deps.broadcastDetonated({ type: 'missile_detonated', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId });
+    this.deps.broadcastDetonated({ type: 'missile_detonated', missileId: m.id, x: dx, y: dy, splashRadius, weaponId: m.weaponId }, m.ownerId);
   }
 
   /** Apply splash damage + queue an impulse for the worker. */

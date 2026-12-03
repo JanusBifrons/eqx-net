@@ -8,7 +8,9 @@
  */
 import { Reconciler } from '@core/prediction/Reconciler';
 import { getShipKind } from '@shared-types/shipKinds';
-import { SWARM_KIND_WRECK } from '@shared-types/swarmWireFormat';
+import { SWARM_KIND_DRONE, SWARM_KIND_WRECK } from '@shared-types/swarmWireFormat';
+import { FOG_HIDDEN } from '@shared-types/sensors/sensorFog';
+import { fogOfSwarm, newFogLook } from '../../sensors/sensorFogView';
 import { PREDWORLD_STRUCTURE_RADIUS, PREDWORLD_WRECK_RADIUS } from '../../../shared-types/structureBudgets.js';
 import { wantPredBody } from '../../structures/predStructureStreaming.js';
 import { useUIStore } from '../../state/store';
@@ -79,6 +81,9 @@ export function tryInitPredWorld(c: PredictionStepCtx, playerId: string): void {
  * sprite key in PixiRenderer and the `targetId` the server emits in
  * `laser_fired` for swarm hits.
  */
+/** Sensors B1: the fog read for a drone's body (reused, #14). */
+const _droneFog = newFogLook();
+
 export function syncSwarmIntoPredWorld(c: PredictionStepCtx): void {
   if (!c.predWorld || !c.mirror.swarm) return;
   // 2026-05-25 heap-growth gate step 5: persistent scratch Set +
@@ -120,6 +125,9 @@ export function syncSwarmIntoPredWorld(c: PredictionStepCtx): void {
     // S2b: a wreck piece needs its wreck's descriptor for its geometry; until
     // it arrives (≤ 0.5 s for a late joiner) the piece has no body yet.
     if (entry.kind === SWARM_KIND_WRECK && (entry.wreckId === undefined || !c.wrecks.has(entry.wreckId))) continue;
+    // Sensors B1: no body for an NPC ship this side cannot see (GONE: the
+    // server stopped sending it); its entry leaves on the next full packet.
+    if (entry.kind === SWARM_KIND_DRONE && c.mirror.sensors === true && fogOfSwarm(c.mirror, entityId, entry, _droneFog) === FOG_HIDDEN) continue;
     // Wreck pieces stream in the same way (soak 2026-11-13: ~700 pieces in
     // the predWorld put 56 % of the client main thread into Rapier's step).
     // A piece only matters to prediction where the local ship can touch it.

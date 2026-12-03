@@ -12,7 +12,7 @@
  * renderer's structured clone of the mirror too.
  */
 import type { RenderMirror, ShipRenderState, SwarmRenderState } from '@core/contracts/IRenderer';
-import { isCapitalKindId } from '@core/combat/capitalHits';
+import { isSensorHiddenKind } from '@core/sensors/kindSenses';
 import { getShipKind } from '@shared-types/shipKinds';
 import {
   FOG_GHOST, FOG_HIDDEN, FOG_LIVE, STALE_STRUCTURE_ALPHA, ghostAlpha, ghostRingRadius, sensorFogDraw, type FogDraw,
@@ -41,7 +41,7 @@ export function newFogLook(): FogLook {
 }
 
 function fogged(kind: string | undefined): boolean {
-  return kind === undefined || !isCapitalKindId(kind); // enemy capitals stay visible until M5
+  return isSensorHiddenKind(kind); // enemy capitals stay visible until S9 (one rule with the server's B1 cut)
 }
 
 function fillGhost(

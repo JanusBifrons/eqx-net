@@ -46,6 +46,9 @@ export interface ShipRouterCtx {
    *  them: a death held for its drawn shell (`DrawnShellTiming`
    *  `deferShipKill`, bounded by the hold). Optional. */
   keepLingering?: { has(id: string): boolean };
+  /** Sensors B1: a hull's kind from its room-state row, for an entry this
+   *  router (re)creates (a hidden hull sent again keeps no entry). Optional. */
+  hullKindOf?: (shipInstanceId: string) => string | undefined;
 }
 
 /**
@@ -105,6 +108,8 @@ export function routeSnapshotShipStates(snap: SnapshotMessage, ctx: ShipRouterCt
         isActive: false,
         shipInstanceId,
       };
+      const kind = ctx.hullKindOf?.(shipInstanceId);
+      if (kind !== undefined) hull.kind = kind;
       mirror.ships.set(shipInstanceId, hull);
     } else {
       hull.ownerPlayerId = entry.playerId;

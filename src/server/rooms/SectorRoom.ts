@@ -728,7 +728,7 @@ export class SectorRoom extends Room<SectorState> {
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
   readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id), structureHealth: (id) => this.swarmHealth.get(id), ownerName: (o) => this.rosterPersistence.resolveOwnerName(o) ?? '' }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
   /** Sensors B2.6: structure shots, hits and deaths sent per side (`sensors/sideEventGate.ts`). */
-  readonly sensorEvents = new SideEventGate({ enabled: () => this.sensors.enabled, viewFor: (pid) => this.sensors.structureViewFor(pid), clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid), swarm: () => this.swarmRegistry, broadcast: (t, m, o) => this.broadcast(t, m, o) });
+  readonly sensorEvents = new SideEventGate({ enabled: () => this.sensors.enabled, viewFor: (pid) => this.sensors.structureViewFor(pid), clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid), swarm: () => this.swarmRegistry, broadcast: (t, m, o) => this.broadcast(t, m, o), hullOf: (id) => this.getActiveShip(id) ?? this.state.ships.get(id) });
   private readonly combatAuditHost: CombatDestructionAuditHost = { sectorKey: () => this.sectorKey, structureRegistry: this.structureRegistry, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), payEliteBounty: (k, n, c) => this.payEliteBounty(k, n, c), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), swarmRegistry: this.swarmRegistry };
   private readonly shipDestroyedHost: ShipDestroyedHost = { sectorKey: () => this.sectorKey, swarmRegistry: this.swarmRegistry, roomId: () => this.roomId, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), getActiveShip: (pid) => this.getActiveShip(pid), ships: () => this.state.ships, forgetSquadMember: (id) => this.fleet.forgetSquadMember(id), vaporisedActiveDeath: () => this.wreckSpawns.vaporisedActiveDeath, clearVaporisedActiveDeath: () => { this.wreckSpawns.vaporisedActiveDeath = null; }, playerToUser: () => this.playerToUser, bountyRoom: () => this, playerToSlot: () => this.playerToSlot, shipPoseCache: () => this.shipPoseCache, sabF32: () => this.sabF32, spillOrLoseShipHold: (...a) => this.spillOrLoseShipHold(...a), deleteRosterRow: (id) => this.deleteRosterRow(id), ownerlessShips: () => this.ownerlessShips, evictOwnerlessShip: (id) => this.evictOwnerlessShip(id), scrapSpawner: () => this.scrapSpawner };
   /** v4 A — the alien gates' guns: who is disabled, and for how long. */
@@ -1417,7 +1417,7 @@ export class SectorRoom extends Room<SectorState> {
         this.applyDamage(targetId, shooterId, damage, hitX, hitY, dirX, dirY, weaponId),
       blockBeamAtWall: (fx, fy, dx, dy, maxDist, damage) =>
         this.blockShotAtWall(fx, fy, dx, dy, maxDist, damage),
-      broadcast: (type, msg) => this.broadcast(type, msg),
+      broadcast: (type, msg) => this.sensorEvents.route(type, msg), // sensors B1: ship beams per side
       serverLogEvent,
       logger,
       malformed: this.malformed,
@@ -1462,7 +1462,7 @@ export class SectorRoom extends Room<SectorState> {
       nonPlayerRayHit: (fx, fy, dx, dy, maxDist, skipId, hw) => this.rayHits.nonPlayerRayHit(fx, fy, dx, dy, maxDist, skipId, hw),
       blockBeamAtWall: (fx, fy, dx, dy, maxDist, damage) =>
         this.blockShotAtWall(fx, fy, dx, dy, maxDist, damage),
-      broadcast: (type, msg) => this.broadcast(type, msg),
+      broadcast: (type, msg) => this.sensorEvents.route(type, msg), // sensors B1
       spawnServerProjectile: (ownerId, x, y, vx, vy, dmg, r, mt, wId) =>
         this.spawnServerProjectile(ownerId, x, y, vx, vy, dmg, r, mt, wId),
       spawnServerMissile: (ownerId, x, y, dx, dy, def, lock) =>
@@ -1485,7 +1485,7 @@ export class SectorRoom extends Room<SectorState> {
       bus: this.bus,
       serverLogEvent,
       postToWorker: (cmd) => this.postToWorker(cmd),
-      broadcast: (type, msg) => this.broadcast(type, msg),
+      broadcast: (type, msg) => this.sensorEvents.route(type, msg), // sensors B1: shield events per side
     });
 
     // Damage routing. Three branches (lingering / active /
@@ -1627,7 +1627,7 @@ export class SectorRoom extends Room<SectorState> {
       serverTick: () => this.serverTick, snapshotBroadcaster: () => this.snapshotBroadcaster, clients: () => this.clients,
       sessionToPlayer: () => this.sessionToPlayer, shipPoseCache: this.shipPoseCache, getActiveShip: (pid) => this.getActiveShip(pid), shellViewer: this.shellViewer,
       interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)),
-      structureEntityOf: (id) => this.sensorEvents.structureEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid) }); // sensors B2.6
+      structureEntityOf: (id) => this.sensorEvents.shooterEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid), hidesHullFor: (id, pid) => this.sensorEvents.hidesHullFor(id, pid) }); // sensors B2.6, B1
 
     // Missile subsystem — guidance, splash damage, impulse queue. The
     // queue is drained each tick and posted to the physics worker as
@@ -1644,8 +1644,8 @@ export class SectorRoom extends Room<SectorState> {
       swarmRegistry: this.swarmRegistry,
       applyDamage: (targetId, shooterId, damage, hitX, hitY) =>
         this.applyDamage(targetId, shooterId, damage, hitX, hitY),
-      broadcastFired: (msg) => this.broadcast('missile_fired', msg),
-      broadcastDetonated: (msg) => this.broadcast('missile_detonated', msg),
+      broadcastFired: (msg) => this.sensorEvents.missileFired(msg), // sensors B1: by the missile's owner
+      broadcastDetonated: (msg, ownerId) => this.sensorEvents.missileDetonated(msg, ownerId),
       // A fence stops missiles too (user ruling 2026-11-02).
       wallBlocksMissile: (x, y, sx, sy, damage) => {
         if (!this.shieldWalls.blockProjectile(x, y, sx, sy, damage, this.gameClock.now())) return false;

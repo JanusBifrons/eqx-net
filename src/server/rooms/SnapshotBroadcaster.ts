@@ -69,20 +69,10 @@ import type { SceneWorkCounters } from './scene/SceneWorkCounters.js';
 import type { MountCharges } from './WeaponMountTicker.js';
 import type { StructureSliceFilter } from '../sensors/sideStructureView.js';
 import { setShipCharges, type ShipChargeFields } from './snapshotShipCharges.js';
+import { setOrDrop, writeAsteroidSlot, writeDroneSlot, type MutableAsteroidEntry, type MutableDroneEntry } from './snapshotSwarmSlots.js';
 
-/**
- * Write `v` into a pooled wire object, or REMOVE the key when `v` is
- * undefined. Emit-when-non-default (#16) needs the key absent: both snapshot
- * encoders (Colyseus's msgpackr on the WebSocket, the WebRTC `Packr`) write an
- * own property whose value is `undefined` as the key name plus a 3-byte ext.
- * The old comments here assumed notepack.io, which skipped them; it doesn't
- * run any more. Those keys were ~8 of capital-fleet's 13 KB/s snapshot JSON
- * (2026-11-14). Alloc-free (#14); the client reads absent and undefined alike.
- */
-export function setOrDrop<T extends object, K extends keyof T>(o: T, k: K, v: T[K] | undefined): void {
-  if (v !== undefined) o[k] = v as T[K];
-  else if (k in o) delete (o as Record<PropertyKey, unknown>)[k as PropertyKey];
-}
+export { setOrDrop };
+
 
 /** Naval shells travel as events (ShellEventHub), never in `projectiles[]`. */
 const NAVAL_SHELL_IDS = NAVAL_SHELL_WEAPON_IDS;
@@ -245,7 +235,8 @@ export interface SnapshotBroadcasterDeps extends OwnEconomyDeps, OwnHoldDeps { /
   sensorsFor?: (client: Client, playerId: string) => SnapshotMessage['sns'];
   /** Sensors B2.3: the recipient side's remembered structures, on the same snapshot as `sns`. */
   sensorMemoryFor?: (client: Client, playerId: string) => SnapshotMessage['snsMem'];
-  /** Sensors B2.4: the recipient side's cut of `structureTargets` / `structureMountAngles` (undefined ⇒ the shared slices as they are). */
+  /** Sensors B2.4: the recipient side's cut of `structureTargets` / `structureMountAngles` (undefined ⇒ the shared slices as they are).
+   *  B1: the same side view leaves out ships it may not see (states, drone slices, ship ids, bolts, missiles). */
   structureSliceFor?: (playerId: string) => StructureSliceFilter | undefined;
 }
 
@@ -258,6 +249,9 @@ export interface ShellKeyframeSource {
 interface AllShipEntry {
   playerId: string;
   shipInstanceId: string;
+  /** Sensors B1: its id on the side picture (playerId while flown, else the ship key) and its kind. */
+  pictureId: string;
+  kind: string;
   isActive: boolean;
   pose: ShipPhysicsState;
   lastInput: ShipInputBits;
@@ -354,32 +348,6 @@ type MutableMissileEntry = {
   weaponId: MissileWeaponId;
   lifePct: number;
   atYou?: true;
-};
-
-type MutableDroneEntry = {
-  id: number;
-  mountAngles?: number[];
-  shieldDown?: boolean;
-  hp?: number;
-  hostile?: boolean;
-  /** Per-mount charge bits + the earliest charge's start tick (emit-when-non-zero). */
-  chargingMask?: number;
-  chargeStartTick?: number;
-  /** Per-mount charge start offsets (emit-when-non-default). */
-  chargeOffsets?: number[];
-  /** The AI pilot holds boost (emit-when-true). */
-  boost?: boolean;
-  elite?: string;
-  fac?: string;
-  /** W2a NPC warp-to: 1 spool, 2 run, 3 just arrived (emit-when-non-zero). */
-  warp?: 1 | 2 | 3;
-};
-
-type MutableAsteroidEntry = {
-  id: number;
-  resources?: number;
-  resourcesMax?: number;
-  mass?: number;
 };
 
 /** Mutable view of the SnapshotMessage so we can poke optional fields
@@ -513,6 +481,7 @@ export class SnapshotBroadcaster {
   private _farInterest: Set<number> | undefined = undefined;
   private _farPlayerId = '';
   private _farCount = 0;
+  private _farCut: StructureSliceFilter | undefined = undefined;
   /** Sub-capital break-up slice 3: wreck descriptor deltas + rolling resync
    *  (shared by every recipient, reused arrays). */
   private readonly _wreckWire = new WreckWireDeltas();
@@ -520,11 +489,12 @@ export class SnapshotBroadcaster {
   private readonly _visitFarDrone = (rec: SwarmDroneRec & { entityId: number }): void => {
     if (rec.kind !== 1) return;
     if (this._farInterest !== undefined && this._farInterest.has(rec.entityId)) return;
+    if (this._farCut !== undefined && this._farCut.hides(rec.entityId, rec.id)) return; // sensors B1
     const d = this.deps;
     const hostile = d.isDroneHostileTo(rec.id, this._farPlayerId);
     const hpPct = this.droneHpPct(rec);
     if (!hostile && hpPct === undefined) return;
-    SnapshotBroadcaster.writeDroneSlot(this._dronesScratch, this._farCount, rec.entityId, undefined, false, hpPct, hostile);
+    writeDroneSlot(this._dronesScratch, this._farCount, rec.entityId, undefined, false, hpPct, hostile);
     this._farCount++;
   };
 
@@ -642,78 +612,6 @@ export class SnapshotBroadcaster {
     slot.lifePct = lifePct; slot.hp = hp;
   }
 
-  private static writeDroneSlot(
-    arr: MutableDroneEntry[], i: number,
-    id: number, mountAngles: number[] | undefined, shieldDown: boolean,
-    hp: number | undefined, hostile: boolean, chargingMask = 0, chargeStartTick = 0, elite?: string, fac?: string,
-    warp: 0 | 1 | 2 | 3 = 0, boost = false, chargeOffsets?: number[],
-  ): void {
-    const slot = arr[i];
-    if (!slot) {
-      const fresh: MutableDroneEntry = { id };
-      if (mountAngles !== undefined) fresh.mountAngles = mountAngles;
-      if (shieldDown) fresh.shieldDown = true;
-      if (hp !== undefined) fresh.hp = hp;
-      if (hostile) fresh.hostile = true;
-      if (chargingMask !== 0) { fresh.chargingMask = chargingMask; fresh.chargeStartTick = chargeStartTick; }
-      if (chargeOffsets !== undefined) fresh.chargeOffsets = chargeOffsets;
-      if (boost) fresh.boost = true;
-      if (elite !== undefined) fresh.elite = elite;
-      if (fac !== undefined) fresh.fac = fac;
-      if (warp !== 0) fresh.warp = warp;
-      arr[i] = fresh;
-      return;
-    }
-    if (chargingMask !== 0) { slot.chargingMask = chargingMask; slot.chargeStartTick = chargeStartTick; }
-    else { delete slot.chargingMask; delete slot.chargeStartTick; }
-    setOrDrop(slot, 'chargeOffsets', chargeOffsets);
-    if (boost) slot.boost = true;
-    else delete slot.boost;
-    if (elite !== undefined) slot.elite = elite;
-    else delete slot.elite;
-    if (fac !== undefined) slot.fac = fac;
-    else delete slot.fac;
-    if (warp !== 0) slot.warp = warp;
-    else delete slot.warp;
-    slot.id = id;
-    // Absent, never `undefined`: msgpackr encodes an undefined property (see
-    // `setOrDrop`). Far drones carry no angles, so this was 15 B each.
-    setOrDrop(slot, 'mountAngles', mountAngles);
-    if (shieldDown) slot.shieldDown = true;
-    else delete slot.shieldDown;
-    if (hp !== undefined) slot.hp = hp;
-    else delete slot.hp;
-    if (hostile) slot.hostile = true;
-    else delete slot.hostile;
-  }
-
-  /** WS-4 Phase 6 — write a MINED-asteroid resource slot (pooled, mutate-in-
-   *  place, invariant #14). Mirrors `writeDroneSlot`: optional fields are
-   *  cleared via `delete` on reuse so a prior occupant can't leak onto the
-   *  wire. `mass` is carried but the loop omits it for now (reserved). */
-  private static writeAsteroidSlot(
-    arr: MutableAsteroidEntry[], i: number,
-    id: number, resources: number | undefined, resourcesMax: number | undefined,
-    mass: number | undefined,
-  ): void {
-    const slot = arr[i];
-    if (!slot) {
-      const fresh: MutableAsteroidEntry = { id };
-      if (resources !== undefined) fresh.resources = resources;
-      if (resourcesMax !== undefined) fresh.resourcesMax = resourcesMax;
-      if (mass !== undefined) fresh.mass = mass;
-      arr[i] = fresh;
-      return;
-    }
-    slot.id = id;
-    if (resources !== undefined) slot.resources = resources;
-    else delete slot.resources;
-    if (resourcesMax !== undefined) slot.resourcesMax = resourcesMax;
-    else delete slot.resourcesMax;
-    if (mass !== undefined) slot.mass = mass;
-    else delete slot.mass;
-  }
-
   /** Acquire-or-create an `AllShipEntry` slot at `index`. Used by
    *  broadcast()'s logical-length-over-physical-slot pattern — the
    *  array's backing buffer + entry instances persist across calls;
@@ -724,6 +622,7 @@ export class SnapshotBroadcaster {
       entry = {
         playerId: '',
         shipInstanceId: '',
+        pictureId: '', kind: '',
         isActive: true,
         // Pose is overwritten below — initial reference is irrelevant
         // (any ShipPhysicsState shape will do; we never read these
@@ -782,6 +681,7 @@ export class SnapshotBroadcaster {
       const entry = this.allShipEntryAt(allShipsCount);
       entry.playerId = playerId;
       entry.shipInstanceId = ship.shipInstanceId !== '' ? ship.shipInstanceId : playerId;
+      entry.pictureId = playerId; entry.kind = ship.kind;
       entry.isActive = ship.isActive;
       entry.pose = pose;
       entry.lastInput.thrust    = !!(flags & FLAG_INPUT_THRUST);
@@ -821,6 +721,7 @@ export class SnapshotBroadcaster {
       const entry = this.allShipEntryAt(allShipsCount);
       entry.playerId = ship.playerId;
       entry.shipInstanceId = shipInstanceId;
+      entry.pictureId = shipInstanceId; entry.kind = ship.kind;
       entry.isActive = false;
       entry.pose = pose;
       const lflags = d.sabU32[slotBase(slot) + SLOT_FLAGS_OFF] ?? 0;
@@ -910,9 +811,11 @@ export class SnapshotBroadcaster {
       // reused Record). The VALUES inside are pooled in
       // `_stateEntryPool` keyed by shipInstanceId.
       const states: SnapshotMessage['states'] = {};
+      const sCut = this.deps.structureSliceFor?.(recipientPlayerId); // sensors B2.4 / B2.6 / B1: this side's view
       for (const ship of allShips) {
         // A ship still joining is its own pilot's business until it arrives.
         if (ship.joining && ship.playerId !== recipientPlayerId) continue;
+        if (sCut !== undefined && sCut.hidesHull(ship.pictureId, ship.playerId, ship.kind)) continue; // sensors B1
         // Held bits ride every snapshot; idle ⇒ absent (RTS Part A S1, see
         // `shouldIncludeLastInput`). Stateless, so a dropped snapshot can
         // never leave a control stuck on at a viewer.
@@ -1023,7 +926,6 @@ export class SnapshotBroadcaster {
       // `arr.length = count` truncates the logical view.
       const projectilesScratch = this._projectilesScratch;
       let projectilesCount = 0;
-      const sCut = this.deps.structureSliceFor?.(recipientPlayerId); // sensors B2.4 / B2.6: this side's structure view
       if (d.liveProjectiles.size > 0) {
         for (const [projId, proj] of d.liveProjectiles) {
           // Shells as events (slice 4): naval shells reach viewers only as
@@ -1056,6 +958,7 @@ export class SnapshotBroadcaster {
       let missilesCount = 0;
       for (const m of d.missileSim.live()) {
         if (Math.abs(m.x - rx) > interestRadius) continue;
+        if (sCut !== undefined && sCut.hidesShooter(m.ownerId)) continue; // sensors B1: a hidden shooter's missiles
         if (Math.abs(m.y - ry) > interestRadius) continue;
         const lifePct = m.weaponDef.lifetimeTicks > 0
           ? m.ticksRemaining / m.weaponDef.lifetimeTicks
@@ -1081,6 +984,7 @@ export class SnapshotBroadcaster {
         for (const eid of interest) {
           const rec = d.swarmRegistry.getByEntityId(eid);
           if (!rec || rec.kind !== 1) continue;
+          if (sCut !== undefined && sCut.hides(eid, rec.id)) continue; // sensors B1
           const droneAngles = d.droneMountAngles.get(rec.id);
           let droneMountAnglesArr: number[] | undefined;
           if (droneAngles && droneAngles.length > 0) {
@@ -1120,7 +1024,7 @@ export class SnapshotBroadcaster {
           // boost flame a pilot's does (#16; emit-when-true).
           const boost = d.isDroneBoosting?.(rec.id) === true;
           if (!droneMountAnglesArr && !rec.shieldDown && hpPct === undefined && !hostile && chargingMask === 0 && elite === undefined && fac === undefined && warp === 0 && !boost) continue;
-          SnapshotBroadcaster.writeDroneSlot(
+          writeDroneSlot(
             dronesScratch, dronesCount,
             eid, droneMountAnglesArr, rec.shieldDown ?? false, hpPct, hostile, chargingMask, chargeStartTick, elite, fac, warp, boost,
             chargeOffsets,
@@ -1132,10 +1036,10 @@ export class SnapshotBroadcaster {
       const warping = d.warpingDrones?.();
       if (warping && warping.size > 0) {
         for (const [id, w] of warping) { // TODO: alloc-debt (iterator; only while an NPC warps)
-          if (interest && interest.has(w.entityId)) continue;
+          if ((interest && interest.has(w.entityId)) || sCut?.hides(w.entityId, id) === true) continue; // B1: hidden
           const warp = d.droneWarpOf?.(id) ?? 0;
           if (warp === 0) continue;
-          SnapshotBroadcaster.writeDroneSlot(dronesScratch, dronesCount, w.entityId, undefined, false, undefined, false, 0, 0, undefined, undefined, warp);
+          writeDroneSlot(dronesScratch, dronesCount, w.entityId, undefined, false, undefined, false, 0, 0, undefined, undefined, warp);
           dronesCount++;
         }
       }
@@ -1146,10 +1050,12 @@ export class SnapshotBroadcaster {
       if (d.swarmRegistry.forEachRecord && this.broadcastCounter % (3 * FAR_DRONE_SLICE_EVERY) < 3) {
         this._farInterest = interest;
         this._farPlayerId = recipientPlayerId;
+        this._farCut = sCut;
         this._farCount = dronesCount;
         d.swarmRegistry.forEachRecord(this._visitFarDrone);
         dronesCount = this._farCount;
         this._farInterest = undefined;
+        this._farCut = undefined;
       }
       dronesScratch.length = dronesCount;
 
@@ -1168,7 +1074,7 @@ export class SnapshotBroadcaster {
           if (!rec || rec.kind !== 0) continue; // kind 0 === asteroid
           if (rec.resources === undefined || rec.resourcesMax === undefined) continue;
           if (rec.resources >= rec.resourcesMax) continue; // full / untouched → omit
-          SnapshotBroadcaster.writeAsteroidSlot(
+          writeAsteroidSlot(
             asteroidsScratch, asteroidsCount,
             eid, rec.resources, rec.resourcesMax, undefined, // mass reserved (see slice JSDoc)
           );
@@ -1188,8 +1094,10 @@ export class SnapshotBroadcaster {
       snap.serverTick = serverTick;
       snap.states = states;
       writeInputAck(snap, recipientAcked, this.inputMargins, recipientPlayerId);
-      setOrDrop(snap, 'boostingIds', boostingIds.length > 0 ? boostingIds : undefined);
-      setOrDrop(snap, 'thrustingIds', thrustingIds.length > 0 ? thrustingIds : undefined);
+      const boostCut = sCut !== undefined && boostingIds.length > 0 ? sCut.shipIds(boostingIds, this.broadcastCounter, 0) : boostingIds; // B1
+      const thrustCut = sCut !== undefined && thrustingIds.length > 0 ? sCut.shipIds(thrustingIds, this.broadcastCounter, 1) : thrustingIds;
+      setOrDrop(snap, 'boostingIds', boostCut.length > 0 ? boostCut : undefined);
+      setOrDrop(snap, 'thrustingIds', thrustCut.length > 0 ? thrustCut : undefined);
       setOrDrop(snap, 'projectiles', projectilesCount > 0 ? projectilesScratch : undefined);
       setOrDrop(snap, 'missiles', missilesCount > 0 ? missilesScratch : undefined);
       setOrDrop(snap, 'drones', dronesCount > 0 ? dronesScratch : undefined);
