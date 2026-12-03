@@ -29,6 +29,8 @@ export interface OpenSupply {
   posterName: string | null;
   /** Wall-clock ms it lapses. */
   endsAtMs: number;
+  /** Deals D4: a restricted deal shown because it is open to the viewer. */
+  forYou?: boolean;
 }
 
 export interface ContractSources {
@@ -36,7 +38,7 @@ export interface ContractSources {
   /** P4c-2 — open player bounties (grouped per target). Optional. */
   bounties?(): readonly OpenBounty[];
   /** Contracts C5 — open supply contracts (sealed sectors left out). Optional. */
-  supply?(): readonly OpenSupply[];
+  supply?(viewer: string | null): readonly OpenSupply[];
   activeEvent(): { kind: WorldEventKind; title: string; endsAtMs: number; sectorKey: string } | null;
 }
 
@@ -47,7 +49,9 @@ const EVENT_DETAIL: Readonly<Record<WorldEventKind, string>> = {
 };
 
 /** Build the board (newest-first is irrelevant: elites, then the event). */
-export function buildContracts(src: ContractSources | null): ContractsResponse {
+/** `viewer`: the signed-in player asking (deals D4), or null; restricted
+ *  deals reach only the pilots they are open to. */
+export function buildContracts(src: ContractSources | null, viewer: string | null = null): ContractsResponse {
   if (src === null) return { contracts: [] };
   const contracts: Contract[] = [];
   for (const e of src.elites()) {
@@ -84,12 +88,12 @@ export function buildContracts(src: ContractSources | null): ContractsResponse {
       endsAtMs: null,
     });
   }
-  for (const s of src.supply?.() ?? []) {
+  for (const s of src.supply?.(viewer) ?? []) {
     contracts.push({
       id: `supply:${s.id}`,
       kind: 'supply',
       title: `Wanted: ${s.qty} ${GOOD_DEFS[s.good].displayName}`,
-      detail: `${s.price}¢ each at ${s.posterName ?? 'a pilot'}'s Freight Dock`.slice(0, 120),
+      detail: `${s.price}¢ each at ${s.posterName ?? 'a pilot'}'s Freight Dock${s.forYou === true ? ' · a deal for you' : ''}`.slice(0, 120),
       sectorKey: s.sectorKey,
       rewardCredits: s.qty * s.price,
       endsAtMs: s.endsAtMs,

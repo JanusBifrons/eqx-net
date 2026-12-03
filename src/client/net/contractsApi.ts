@@ -3,10 +3,13 @@
  * malformed or failed response yields null, never a crash or a fake board.
  */
 import { ContractsResponseSchema, type Contract } from '../../shared-types/contracts.js';
+import { loadToken } from '../auth/tokenStorage.js';
 
 export async function fetchContracts(): Promise<Contract[] | null> {
   try {
-    const res = await fetch('/galaxy/contracts');
+    // Deals D4: signed in, the board also lists the restricted deals open to you.
+    const token = loadToken();
+    const res = token ? await fetch('/galaxy/contracts', { headers: { Authorization: `Bearer ${token}` } }) : await fetch('/galaxy/contracts');
     if (!res.ok) return null;
     const parsed = ContractsResponseSchema.safeParse(await res.json());
     return parsed.success ? parsed.data.contracts : null;
