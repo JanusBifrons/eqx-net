@@ -203,6 +203,21 @@ export class SensorPicture {
     }
   }
 
+  /**
+   * Sensors S9: a KNOWN target (a broadcasting main building,
+   * `isBroadcastingBase`): mark `targetId` SEEN this beat for EVERY side.
+   * Call after `run`. A target not listed this beat is skipped. No allocation.
+   */
+  holdKnown(targetId: string): void {
+    const slot = this.slotOf.get(targetId);
+    if (slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
+    for (let o = 0; o < this.sideNames.length; o++) {
+      const k = o * this.slotCap + slot;
+      this.lastSeen[k] = this.lastRunMs;
+      this.seenBeat[k] = this.beatIndex;
+    }
+  }
+
   /** The state of `targetId` in `side`'s picture, at game time `nowMs`.
    *  Returns a reused object (read it at once). */
   stateOf(side: string, targetId: string, nowMs: number): Readonly<ContactRead> {
@@ -242,6 +257,33 @@ export class SensorPicture {
       if (state === SENSOR_GONE) continue;
       sink.contact(id, state, state === SENSOR_SEEN ? 0 : (nowMs - last) / 1000);
     }
+  }
+
+  /** Sides seen so far (they never shrink); `sideName(i)` for i below it. */
+  get sideCount(): number { return this.sideNames.length; }
+  sideName(i: number): string { return this.sideNames[i]!; }
+
+  /**
+   * Sensors B2.1: does one of `side`'s own EYES (not radar, not allies) on
+   * the last beat cover a hull of `radius` at (x, y)? The structure memory's
+   * "the side sees the spot" test. Cell boxes first, then single eyes.
+   * No allocation.
+   */
+  eyeCovers(side: string, x: number, y: number, radius: number): boolean {
+    const s = this.sideOf.get(side);
+    if (s === undefined) return false;
+    for (let c = this.sideCellStart[s]!; c < this.sideCellEnd[s]!; c++) {
+      const x0 = this.cX0[c]!, y0 = this.cY0[c]!, x1 = x0 + PICTURE_CELL, y1 = y0 + PICTURE_CELL;
+      const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+      const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+      if (edgeDistance(Math.sqrt(dx * dx + dy * dy), radius) > this.cMaxEye[c]!) continue;
+      for (let k = this.cStart[c]!; k < this.cEnd[c]!; k++) {
+        const e = this.order[k]!;
+        const ex = this.eX[e]! - x, ey = this.eY[e]! - y;
+        if (withinEye(this.eEye[e]!, edgeDistance(Math.sqrt(ex * ex + ey * ey), radius))) return true;
+      }
+    }
+    return false;
   }
 
   /** Game ms `side` last spotted `targetId`; NaN if never (or not listed). */

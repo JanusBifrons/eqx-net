@@ -519,7 +519,7 @@ export function joinFreshSpawn(
     sectorKey: d.sectorKey,
     shipInstanceId: ship.shipInstanceId,
   };
-  client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
+  client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.sensorsWelcomeFields?.(playerId), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
 
   // Prefer the auth-validated userId from this connect; fall back to the
   // Limbo-resumed value when this connect was anonymous (covers the

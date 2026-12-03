@@ -25,8 +25,12 @@ import { shellViewHalfExtent } from '../../shared-types/shipScale/tuning.js';
 
 let widestView = 0;
 /** The longest on-screen distance from a ship: the corner of the widest view
- *  any kind's pilot can pull out to. Computed once. */
-function widestViewReach(): number {
+ *  any kind's pilot can pull out to. Computed once. It covers Command view
+ *  too: its zoom-out floor (`zoomFloorFor`, command) is the lowest of every
+ *  kind's floor, so its widest view is the widest of theirs. Any geometry
+ *  whose COUNT grows with a weapon's reach (aim-line dashes, tactical
+ *  distance arcs and ruler marks) is built no farther than this. */
+export function widestViewReach(): number {
   if (widestView === 0) for (const k of SHIP_KINDS_LIST) widestView = Math.max(widestView, shellViewHalfExtent(k) * Math.SQRT2);
   return widestView;
 }

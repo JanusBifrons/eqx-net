@@ -3,11 +3,12 @@
  * radar, the labels and the Contacts list (via `src/client/sensors/
  * sensorFogView.ts`). Guide: docs/architecture/sensors.md "S2 client fog".
  *
- * Fogged = an enemy MOVER (another side's ship, sub-cap or swarm drone) that
- * is not a capital ship (owner pick: capitals stay visible until M5). Own and
+ * Fogged = an enemy MOVER (another side's ship, sub-cap, capital or swarm
+ * drone; capital hulls joined at S9, M5's ship step). Own and
  * allied entities, projectiles and FX are never fogged. Another side's
  * structures are fogged from client memory instead (S8, `fogOfStructure`:
- * remembered = drawn stale, never seen = hidden). With the
+ * remembered = drawn stale, never seen = hidden; a broadcasting main building,
+ * S9, always live). With the
  * room's sensors switch off everything draws LIVE (pixel-identical).
  */
 import { codeAgeSec, codeState } from './sensorWire.js';

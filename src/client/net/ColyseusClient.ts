@@ -1712,6 +1712,7 @@ export class ColyseusGameClient {
     });
     this.lastSnapshotAt = wireArrivalAtMs;
     this.mirror.sensorContacts!.apply(snap.sns); // sensors S1b: absent = no change
+    this.mirror.sensorContacts!.adoptMemory(snap.snsMem); // sensors B2.3: the server's side memory (absent = no change)
     if (snap.sns !== undefined) freezeSensorGhosts(this.mirror); // S2: last-seen poses, once a beat
 
     // Re-anchor the input clock against this snapshot. Phase 6.5 Sub-phase B
