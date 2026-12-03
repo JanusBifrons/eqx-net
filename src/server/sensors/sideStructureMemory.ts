@@ -43,6 +43,9 @@ export interface SideMemoryHost {
   /** B2.6: an owner's display name, as the structure rows carry it
    *  (`structureOwnerNames`, cached per owner); '' or absent = none. */
   ownerName?(owner: string): string;
+  /** B1d: `side` has just learned of the death of remembered structure
+   *  `entityId` (forgotten as gone: died while seen, or its spot seen since). */
+  learnedDeath?(side: string, entityId: number): void;
 }
 
 /** `forEachRemembered` visitor: read the memo at once (it is pooled). */
@@ -154,6 +157,7 @@ export class SideStructureMemory {
   private readonly visitMemo = (memo: StructureMemo, id: number): void => {
     if (this.standing.get(id) === this.beatNo) return;
     this.mem!.noteGone(id, memo, this.spotSeen);
+    if (!this.mem!.structures.has(id)) this.h.learnedDeath?.(this.side, id); // B1d: the side learns of it now
   };
 
   private readonly visitOne = (memo: StructureMemo, id: number): void => { this.visitor!(memo, id); };

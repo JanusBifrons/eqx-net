@@ -20,6 +20,11 @@ const serverRoom = (id: string): SectorRoom => matchMaker.getLocalRoomById(id) a
 const rowsOf = (c: Room): number => (c.state as unknown as SectorState).structures?.size ?? 0;
 const shipRowsOf = (c: Room): number => (c.state as unknown as SectorState).ships?.size ?? 0;
 const hasShipRow = (c: Room, key: string): boolean => (c.state as unknown as SectorState).ships?.has(key) === true;
+/** B1d: the owner ids a client holds (a sensors room's owner rows). */
+const ownerRowsOf = (c: Room): string[] => {
+  const rows = (c.state as unknown as { structureOwnerRows?: Map<string, { id: string }> }).structureOwnerRows;
+  return rows === undefined ? [] : [...rows.values()].map((v) => v.id);
+};
 
 async function until(pred: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -55,6 +60,9 @@ describe('Sensors B2.2 — structure rows per client in a real room', () => {
     // anywhere in the sector: B decodes the row.
     expect(await until(() => rowsOf(a) === 1 && rowsOf(b) === 1, 5_000), 'seen: both decode the row').toBe(true);
     expect(sensors.sideSees(pidB, rec.id)).toBe(true);
+    // B1d: the string owner tables stay empty; the owner rides as an owner row with the row.
+    expect(room.state.structureOwners.size).toBe(0);
+    expect(await until(() => ownerRowsOf(a).includes(rec.owner) && ownerRowsOf(b).includes(rec.owner), 3_000), 'owner rows').toBe(true);
     // B's side loses it (the picture read, stubbed): the next beat drops B's row, never A's.
     const sees = sensors.sideSees.bind(sensors);
     sensors.sideSees = (side, id) => side !== pidB && sees(side, id);
@@ -71,6 +79,7 @@ describe('Sensors B2.2 — structure rows per client in a real room', () => {
     const { a, b, room } = await scene(harness);
     expect(room.state).not.toBeInstanceOf(SensorsSectorState);
     expect(await until(() => rowsOf(a) === 1 && rowsOf(b) === 1, 5_000), 'both decode the row').toBe(true);
+    expect((b.state as unknown as SectorState).structureOwners.size).toBe(1); // B1d: the string tables, as before
     expect(await until(() => shipRowsOf(a) === 2 && shipRowsOf(b) === 2, 5_000), 'B1c: both decode both ship rows').toBe(true);
   });
 
