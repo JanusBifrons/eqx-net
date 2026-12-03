@@ -31,7 +31,7 @@ describe('sensorFogDraw (the one predicate)', () => {
     expect(sensorFogDraw(true, true, fade(8), 1.5)).toBe(FOG_GHOST);
     expect(sensorFogDraw(true, true, fade(8), 2.5)).toBe(FOG_HIDDEN);
   });
-  it('not fogged (own, allied, capital) or switch off: always live', () => {
+  it('not fogged (own, allied) or switch off: always live', () => {
     expect(sensorFogDraw(true, false, undefined, 0)).toBe(FOG_LIVE);
     expect(sensorFogDraw(false, true, undefined, 0)).toBe(FOG_LIVE);
     expect(sensorFogDraw(false, true, fade(3), 0)).toBe(FOG_LIVE);
@@ -76,7 +76,7 @@ const sw = (m: RenderMirror, id: number): SwarmRenderState => m.swarm!.get(id)!;
 const sh = (m: RenderMirror, k: string): ShipRenderState => m.ships.get(k)!;
 
 describe('fogOfSwarm / fogOfShip + ghost freeze', () => {
-  it('SEEN live, FADING ghost at the frozen pose, GONE hidden, capital and own live', () => {
+  it('SEEN live, FADING ghost at the frozen pose, GONE hidden (capitals too, S9), own live', () => {
     const { m, table } = world(true);
     // 1 lost 2 s ago, 4 seen, 2 and 3 not in the picture, "them" lost 2 s ago.
     table.apply([1, fade(2), 4, 0, 'them', fade(2)]);
@@ -84,7 +84,7 @@ describe('fogOfSwarm / fogOfShip + ghost freeze', () => {
     const look = newFogLook();
     expect(fogOfSwarm(m, 4, sw(m, 4), look)).toBe(FOG_LIVE);
     expect(fogOfSwarm(m, 2, sw(m, 2), look)).toBe(FOG_HIDDEN);
-    expect(fogOfSwarm(m, 3, sw(m, 3), look)).toBe(FOG_LIVE); // capital: until M5
+    expect(fogOfSwarm(m, 3, sw(m, 3), look)).toBe(FOG_HIDDEN); // capital hull: fogged since S9
     expect(fogOfShip(m, 'me', sh(m, 'me'), look)).toBe(FOG_LIVE);
     expect(fogOfSwarm(m, 1, sw(m, 1), look)).toBe(FOG_GHOST);
     // Wound back by velocity x age: 500 - 50 * 2.
@@ -162,7 +162,7 @@ describe('edge radar + Contacts filtering', () => {
     const on = new Map(buildContactRows(m, null, []).map((r) => [r.key, r]));
     expect(on.has('s:2')).toBe(false);
     expect(on.has('p:them')).toBe(false);
-    expect(on.has('s:3')).toBe(true); // capital
+    expect(on.has('s:3')).toBe(false); // capital hull, GONE (S9)
     expect(on.get('s:4')!.sensor).toBe('SEEN');
     expect(on.get('s:1')!.sensor).toMatch(/^FADING/);
     const off = buildContactRows(world(false).m, null, []);
@@ -201,13 +201,13 @@ describe('ghost pose = the true last SEEN pose', () => {
 });
 
 describe('per-ship overlays follow the fog', () => {
-  it('fogHidesId: hidden and ghost ships hide overlays; live, own, capital and off do not', () => {
+  it('fogHidesId: hidden and ghost ships (capitals too) hide overlays; live, own and off do not', () => {
     const { m, table } = world(true);
     table.apply([1, fade(2), 4, 0]);
     freezeSensorGhosts(m);
     expect(fogHidesId(m, 'swarm-1')).toBe(true); // ghost
     expect(fogHidesId(m, 'swarm-2')).toBe(true); // GONE
-    expect(fogHidesId(m, 'swarm-3')).toBe(false); // capital
+    expect(fogHidesId(m, 'swarm-3')).toBe(true); // capital hull, GONE (S9)
     expect(fogHidesId(m, 'swarm-4')).toBe(false); // SEEN
     expect(fogHidesId(m, 'them')).toBe(true);
     expect(fogHidesId(m, 'me')).toBe(false);
