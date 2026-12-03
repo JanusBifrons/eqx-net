@@ -10,7 +10,9 @@
  * spotted (S8); then the blip goes (`shown`).
  *
  * Owned by FarZoomIcons (the S2/S8 world gate) and updated from its
- * `update`; initScene adds its container right above the far-icon layer.
+ * `update`. Its container goes on top of the world (`attachAbove`, called by
+ * initScene's buildOverlays): a far base always lies in the Command-view fog,
+ * and under that multiply wash the ring read at about 40 %.
  * One Graphics per blip, built once at a unit radius and scaled, swept by
  * generation: steady state allocates nothing (#14).
  */
@@ -99,6 +101,11 @@ export class BaseBlipLayer {
     const rec = this.recs.get(owner);
     if (rec === undefined) return NaN;
     return ((BASE_BLIP_RING_PX * BLIP_UNIT) / pxOf(rec.size)) * rec.gfx.scale.x * scale;
+  }
+
+  /** Put the container last in `world`, over the fog wash (`tacticalFog.ts`). */
+  attachAbove(world: Container): void {
+    world.addChild(this.container);
   }
 
   /** Tests: the blip drawn for `owner`, if any. */

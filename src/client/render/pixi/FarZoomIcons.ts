@@ -33,7 +33,7 @@
  * snapshot in its place.
  *
  * Sensors S10 ("S10 base blips"): a base known only from far away is one
- * blip (`baseBlips`; initScene places its container above this layer).
+ * blip (`baseBlips`; buildOverlays puts its container on top, over the fog).
  */
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { RenderMirror, SwarmRenderState } from '../../../core/contracts/IRenderer.js';

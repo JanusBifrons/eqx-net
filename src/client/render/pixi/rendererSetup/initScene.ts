@@ -16,6 +16,7 @@ import { ConnectorRenderer } from '../ConnectorRenderer.js';
 import type { PlacementGhostCtx } from '../placementGhostUpdater.js';
 import type { HudDrainCtx } from '../hudDrainUpdater.js';
 import type { FarZoomIcons } from '../FarZoomIcons.js';
+import type { BaseBlipLayer } from '../baseBlips.js';
 import type { WarpFxCtx } from '../warpFxUpdater.js';
 import { StarfieldBackground } from '../../StarfieldBackground.js';
 import { BackgroundGrid } from '../../BackgroundGrid.js';
@@ -317,7 +318,6 @@ export function buildSceneLayers(deps: SceneLayerDeps): SceneLayers {
   deps.camera.addChild(deps.wreckFarLayer);
   // Far-zoom ship icons above the ships they stand in for (FarZoomIcons.ts).
   deps.camera.addChild(deps.farIcons.container);
-  deps.camera.addChild(deps.farIcons.baseBlips.container); // sensors S10: far-known bases, one blip each
 
   // Structures plan, Phase 3 — the grid connector web. Added FIRST so the
   // lines render BEHIND the structure/ship sprites added later.
@@ -354,6 +354,8 @@ export interface OverlayDeps {
   cleanWorld: boolean;
   /** The renderer's entity sprites (keyed like the selection ids). */
   sprites: DrawnSprites;
+  /** Sensors S10: far-known bases, drawn over the fog (FarZoomIcons.baseBlips). */
+  baseBlips: BaseBlipLayer;
 }
 
 export interface Overlays {
@@ -388,5 +390,6 @@ export function buildOverlays(deps: OverlayDeps): Overlays {
   const selectionBracket = new SelectionBracket(deps.app.stage, deps.sprites);
   const hoverBracket = new HoverBracket(deps.world);
   const aimFeedback = new AimFeedbackRenderer(deps.world);
+  deps.baseBlips.attachAbove(deps.world); // sensors S10: over the fog, or a far base reads at ~40 %
   return { fleetOverlay, labels, selectionBracket, hoverBracket, aimFeedback };
 }

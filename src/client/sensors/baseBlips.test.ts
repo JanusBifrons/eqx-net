@@ -17,6 +17,7 @@ import { freezeSensorGhosts } from './sensorFogView';
 import { buildContactRows } from '../components/contactRows';
 import { FarZoomIcons } from '../render/pixi/FarZoomIcons';
 import { BASE_BLIP_COLOUR } from '../render/pixi/baseBlips';
+import { TacticalFogLayer } from '../render/tacticalFog';
 import { BASE_BLIP_PX, baseBlipChip } from './baseBlipView';
 
 const KIND = STRUCTURE_KINDS_LIST[0].id;
@@ -188,6 +189,20 @@ describe('sensors S10: the world blip (FarZoomIcons.baseBlips)', () => {
     beat(m, table, []); // off the list: remembered
     icons.update(m, s, 0.04);
     expect(icons.baseBlips.debugBlip(OWNER)!.alpha).toBeLessThan(live * 0.7);
+  });
+
+  it('draws over the Command-view fog: a far base is always in fog, so under the wash it read at ~40 % (real game, 2026-12-03)', () => {
+    const scene = new Container();
+    const icons = new FarZoomIcons();
+    scene.addChild(icons.baseBlips.container); // where the scene layers first put it
+    const fog = new TacticalFogLayer(scene); // the overlays come after
+    icons.baseBlips.attachAbove(scene);
+    const at = scene.children.indexOf(icons.baseBlips.container);
+    const washes = scene.children.filter((c) => c.blendMode === 'multiply');
+    expect(fog.visible).toBe(false);
+    expect(washes.length).toBe(2);
+    for (const w of washes) expect(at).toBeGreaterThan(scene.children.indexOf(w));
+    expect(scene.children.filter((c) => c === icons.baseBlips.container).length).toBe(1);
   });
 
   it('switch off: nothing', () => {
