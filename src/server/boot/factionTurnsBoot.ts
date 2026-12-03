@@ -12,7 +12,7 @@ import type { EconomyStore } from '../economy/EconomyStore.js';
 import { FACTION_TURNS_KEY, FactionTurns, HOLD_MOVE } from '../economy/factionTurn.js';
 import { earnsMoney } from '../economy/factionTreasury.js';
 import { NPC_TRADE_TAX_KEY, NpcTradeTax, setNpcTradeTax, taxMoves } from '../economy/npcTradeTax.js';
-import { npcFactions } from '../../shared-types/factions.js';
+import { factionDisplayName, npcFactions } from '../../shared-types/factions.js';
 import { FORT_LIST_KEY, FortList, getFortList, setFortList } from '../bases/fortList.js';
 import { fortMove } from '../economy/fortMove.js';
 import { getTradeSink } from '../economy/tradeSink.js';
@@ -25,6 +25,9 @@ import type { BaseTradeView } from '../../core/economy/convoys.js';
 import { COMPANY_ROUTES_KEY, CompanyRoutes, getCompanyRoutes, routeMove, setCompanyRoutes } from '../economy/companyRoutes.js';
 import { transitRouteHops } from '../../core/bases/galaxyBases.js';
 import { COMPANY_MARKUP_KEY, newCompanyMarkup, priceMoves, setCompanyMarkup } from '../economy/companyPrices.js';
+import { bountyMove } from '../economy/bountyMove.js';
+import { getBountyBoard } from '../economy/BountyBoard.js';
+import { convoyRaidersOf, forgetConvoyRaider } from '../economy/convoyCarriers.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
@@ -94,6 +97,12 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
   const markup = newCompanyMarkup({ restore: readRow(d, COMPANY_MARKUP_KEY), save: saver(d, COMPANY_MARKUP_KEY) });
   setCompanyMarkup(markup);
   const prices = priceMoves(() => markup, views);
+  const bounty = bountyMove({
+    board: getBountyBoard, raiders: convoyRaidersOf, forget: forgetConvoyRaider,
+    spend: (f, n) => getTradeSink()?.factionOp?.(f, -n) ?? null,
+    nameOf: (f) => factionDisplayName(f) ?? f,
+    room: { broadcastWorldNotice: (n) => getSectorRooms().view().forEach((r) => r.broadcastWorldNotice?.(n)) },
+  });
   return new FactionTurns({
     factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
     treasuryOf,
@@ -101,7 +110,7 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
     save: saver(d, FACTION_TURNS_KEY),
     // Priority order (F4 plan): short of money → raise tax; fort a border; push; rich → cut tax;
     // F5 company moves; hold.
-    moves: [raise, fort, push, cut, prices.raise, prices.cut, route, HOLD_MOVE],
+    moves: [raise, fort, push, cut, bounty, prices.raise, prices.cut, route, HOLD_MOVE],
     extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {}, routes: getCompanyRoutes()?.readout() ?? {}, markups: markup.readout() }),
   });
 }

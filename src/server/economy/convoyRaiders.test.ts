@@ -5,7 +5,7 @@
  * memory outlives the convoy.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearConvoyHaulers, convoyRaidersOf, forgetConvoyHauler, forgetConvoyRaider, registerConvoyHauler } from './convoyCarriers.js';
+import { clearConvoyHaulers, convoyRaidersOf, forgetConvoyHauler, forgetConvoyRaider, noteConvoyAttacker, registerConvoyHauler } from './convoyCarriers.js';
 import { RoomHitStanding, type RoomHitStandingHost } from '../rooms/features/hitStanding.js';
 import { setTradeSink, type TradeSink } from './tradeSink.js';
 import type { StructureRecord } from '../structures/StructureRegistry.js';
@@ -38,13 +38,15 @@ describe('convoy raiders (F5 C5)', () => {
     now.t = 2000;
     hs.noteEconomicHit(HAULER, 'pstruct-t1');
     expect(damaged.map(([, a]) => a), 'the existing report still runs').toEqual(['alice', 'bob']);
-    expect(convoyRaidersOf('kestrel', 0)).toEqual(['bob', 'alice']);
-    expect(convoyRaidersOf('kestrel', 1500)).toEqual(['bob']);
+    expect(convoyRaidersOf('kestrel', 0).sort(), 'galaxy game time').toEqual(['alice', 'bob']);
+    noteConvoyAttacker(HAULER, 'alice', 9e15);
+    expect(convoyRaidersOf('kestrel', 0), 'latest first').toEqual(['alice', 'bob']);
+    expect(convoyRaidersOf('kestrel', 8e15)).toEqual(['alice']);
     expect(convoyRaidersOf('traders', 0), 'the carrier does not post the bounty').toEqual([]);
     forgetConvoyHauler(HAULER);
-    expect(convoyRaidersOf('kestrel', 0), 'outlives the convoy').toEqual(['bob', 'alice']);
-    forgetConvoyRaider('kestrel', 'bob');
-    expect(convoyRaidersOf('kestrel', 0)).toEqual(['alice']);
+    expect(convoyRaidersOf('kestrel', 0), 'outlives the convoy').toEqual(['alice', 'bob']);
+    forgetConvoyRaider('kestrel', 'alice');
+    expect(convoyRaidersOf('kestrel', 0)).toEqual(['bob']);
   });
 
   it('an NPC attacker, or a hauler that is no convoy\'s, is not recorded', () => {
