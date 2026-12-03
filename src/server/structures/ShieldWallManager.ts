@@ -263,6 +263,7 @@ export class ShieldWallManager {
       if (t !== null && t <= maxDist && t < nearestDist) {
         nearestDist = t;
         nearestId = w.id;
+        this.lastHitPost = w.postA;
       }
     }
     if (nearestId === '') return null;
@@ -276,6 +277,8 @@ export class ShieldWallManager {
    *  `blockShot` / `blockProjectile`; read right after a true result. */
   lastHitX = 0;
   lastHitY = 0;
+  /** Sensors B1b: the hit wall's first post (a structure id; its owner's side always sees the hit). */
+  lastHitPost = '';
 
   /** Whether a projectile's one-tick step `(x,y)→(x+stepX,y+stepY)` crosses a
    *  blocking wall — if so, absorb it and return true so the caller drops the

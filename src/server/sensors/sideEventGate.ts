@@ -28,13 +28,30 @@
  * Your own ships are never hidden from you, so a hit on them always shows.
  * The room's generic `broadcast` deps of the fire resolvers and the shield
  * router go through `route`. Guide: "B1 ships per side".
+ *
+ * Sensors B1b: the leftover ship and point events (guide: "B1b leftover
+ * events"). One rule for all of them: an event names up to two SUBJECTS
+ * (ships or structures) and/or a POINT; a side is sent it when it may see
+ * at least one subject, or when one of its (or an ally's) eyes covers the
+ * point, or when it is the named recipient (`always`). Per event:
+ * `warp_in` / `warp_out` (the ship, the warp point; always its pilot),
+ * `collision_resolved` (either body), `bot_aggro` (the bot; always its
+ * target), `ship_level_up` (the ship), `mine_detonated` (the layer, the
+ * ship it hit, the blast), `shell_blast` (the shooter, the blast),
+ * `wall_hit` (the wall's post, the hit point), `grid_pulse` (cut per side
+ * to the links whose two structures it may see). A `damage` or `destroy`
+ * that reaches a side its shooter is hidden from goes out with
+ * `shooterId: ''`.
  */
 import type { Client } from 'colyseus';
 import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent, MissileFiredEvent } from '../../shared-types/messages.js';
+import type { GridPulseEvent } from '../../shared-types/messages/gridMessages.js';
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
 import { hullPictureId, swarmWireEntityId, type SideStructureView, type ViewHull } from './sideStructureView.js';
 
 export { swarmWireEntityId };
+
+type Except = { except?: Client | Client[] };
 
 /** What the gate reads from the room. */
 export interface SideEventHost {
@@ -48,23 +65,42 @@ export interface SideEventHost {
     get(id: string): { kind: number; entityId: number } | null | undefined;
     getByEntityId(entityId: number): { kind: number } | null | undefined;
   };
-  broadcast(type: string, msg: unknown, options?: { except: Client[] }): void;
+  broadcast(type: string, msg: unknown, options?: Except): void;
   /** B1: a pilot hull by playerId or ship key (undefined: not a hull). */
   hullOf?(id: string): ViewHull | undefined;
+  /** B1b: does an eye of `side` or an ally cover (x, y) at `radius`
+   *  (`SensorPicture.sideEyeCovers`)? Absent: never. */
+  eyeCovers?(side: string, x: number, y: number, radius: number): boolean;
 }
 
 const LIVE = false;
 const DEATH = true;
+const MAX_SUBJECTS = 2;
 
 export class SideEventGate {
   private readonly except: Client[] = [];
+  private readonly blind: Client[] = [];
   private readonly opts = { except: this.except };
-  /** The event's subject, classified once per event (`classify`). */
-  private eid = -1;
-  private hullId = '';
-  private hullOwner = '';
-  /** Events filtered (a structure or ship involved, switch on) and sends withheld. */
-  readonly stats = { filtered: 0, withheld: 0 };
+  /** The event's subjects, classified once per event: a structure or drone
+   *  entityId (`eid`, -1 for a hull), else a hull's picture id and owner. */
+  private nSubj = 0;
+  private readonly eid = new Int32Array(MAX_SUBJECTS + 1);
+  private readonly hullId: string[] = ['', '', ''];
+  private readonly hullOwner: string[] = ['', '', ''];
+  /** The event's point (NaN x: none) and its radius. */
+  private px = NaN;
+  private py = 0;
+  private pr = 0;
+  /** A recipient (playerId) always sent the event ('' = none). */
+  private always = '';
+  /** A `damage` / `destroy` shooter is classified into slot MAX_SUBJECTS. */
+  private shooter = false;
+  /** Grid pulse cut (B1b), reused. */
+  private readonly cutFlashed: GridPulseEvent['flashed'] = [];
+  private readonly cutPulse: GridPulseEvent = { type: 'grid_pulse', flashed: this.cutFlashed, material: 'minerals' };
+  /** Events filtered (a ship, structure or point involved, switch on), sends
+   *  withheld, and sends with the shooter blanked (B1b). */
+  readonly stats = { filtered: 0, withheld: 0, blanked: 0 };
 
   constructor(private readonly h: SideEventHost) {}
 
@@ -97,43 +133,141 @@ export class SideEventGate {
   }
 
   laserFired(msg: LaserFiredEvent): void {
-    this.send('laser_fired', msg, this.classify(msg.shooterId), LIVE);
+    if (this.begin('laser_fired', msg)) { this.subject(msg.shooterId); this.dispatch('laser_fired', msg, LIVE); }
   }
 
+  /** By the target; B1b: the shooter blanked for a side it is hidden from. */
   damage(msg: DamageEvent): void {
-    this.send('damage', msg, this.classify(msg.targetId), LIVE);
+    if (this.begin('damage', msg)) { this.subject(msg.targetId); this.shooterOf(msg.shooterId, msg.targetId); this.dispatch('damage', msg, LIVE); }
   }
 
   destroy(msg: DestroyEvent): void {
-    this.send('destroy', msg, this.classify(msg.targetId), DEATH);
+    if (this.begin('destroy', msg)) { this.subject(msg.targetId); this.shooterOf(msg.shooterId, msg.targetId); this.dispatch('destroy', msg, DEATH); }
   }
 
   /** B1: a launch, by its owner (ship or missile turret). */
   missileFired(msg: MissileFiredEvent): void {
-    this.send('missile_fired', msg, this.classify(msg.ownerId), LIVE);
+    if (this.begin('missile_fired', msg)) { this.subject(msg.ownerId); this.dispatch('missile_fired', msg, LIVE); }
   }
 
   /** B1: a detonation, by its missile's owner (the event names no owner). */
   missileDetonated(msg: MissileDetonatedEvent, ownerId: string | undefined): void {
-    this.send('missile_detonated', msg, ownerId !== undefined && this.classify(ownerId), LIVE);
-  }
-
-  /** B1: the generic `broadcast(type, msg)` dep of the fire resolvers and the
-   *  shield router: their ship events go through the gate, the rest plain. */
-  route(type: string, msg: unknown): void {
-    if (type === 'laser_fired') this.laserFired(msg as LaserFiredEvent);
-    else if (type === 'damage') this.damage(msg as DamageEvent);
-    else if (type === 'shield') this.send(type, msg, this.classify((msg as { targetId: string }).targetId), LIVE);
-    else this.h.broadcast(type, msg);
+    if (this.begin('missile_detonated', msg)) { this.subject(ownerId); this.dispatch('missile_detonated', msg, LIVE); }
   }
 
   /**
-   * Classify the event's subject once: a `swarm-<n>` wire id or a record id
-   * that is a structure or a drone (`eid`), or a pilot hull (`hull*`).
-   * False: nothing a side can be hidden from (or the switch is off).
+   * B1b: a point event (`shell_blast`, `wall_hit`, `mine_detonated`): sent
+   * to a side that may see subject `a` or `b` (the shooter, the wall's
+   * post, the mine's layer or the ship it hit), or whose eyes (or an ally's)
+   * cover the blast of `radius` at (x, y).
    */
-  private classify(id: string): boolean {
-    if (!this.h.enabled()) return false;
+  pointEvent(type: string, msg: unknown, x: number, y: number, radius: number, a?: string, b?: string): void {
+    if (!this.begin(type, msg)) return;
+    this.subject(a); this.subject(b);
+    this.px = x; this.py = y; this.pr = radius;
+    this.dispatch(type, msg, LIVE);
+  }
+
+  /**
+   * B1b: a grid pulse, cut per recipient to the links whose two structures
+   * its side may see: all of them, the event as it is; none, withheld; some,
+   * a cut copy (reused, encoded at once by `send`).
+   */
+  gridPulse(msg: GridPulseEvent): void {
+    if (!this.begin('grid_pulse', msg)) return;
+    this.stats.filtered++;
+    const ex = this.except, f = msg.flashed, cut = this.cutFlashed;
+    ex.length = 0;
+    const clients = this.h.clients();
+    for (let i = 0; i < clients.length; i++) {
+      const c = clients[i]!;
+      const v = this.h.viewFor(this.h.playerOf(c.sessionId));
+      if (v === undefined) continue;
+      let n = 0;
+      for (let k = 0; k < f.length; k++) if (!v.hidesEntity(f[k]![0]) && !v.hidesEntity(f[k]![1])) n++;
+      if (n === f.length) continue;
+      ex.push(c);
+      if (n === 0) { this.stats.withheld++; continue; }
+      cut.length = 0;
+      for (let k = 0; k < f.length; k++) if (!v.hidesEntity(f[k]![0]) && !v.hidesEntity(f[k]![1])) cut.push(f[k]!);
+      this.cutPulse.material = msg.material;
+      c.send('grid_pulse', this.cutPulse);
+    }
+    cut.length = 0;
+    this.finish('grid_pulse', msg, undefined);
+  }
+
+  /** B1: the generic `broadcast(type, msg)` dep of the fire resolvers, the
+   *  shield router and (B1b) every room feature that sends a ship event:
+   *  ship events go through the gate, the rest plain. `options.except`
+   *  (transit's leaver) is honoured. */
+  route(type: string, msg: unknown, options?: Except): void {
+    switch (type) {
+      case 'laser_fired': this.laserFired(msg as LaserFiredEvent); return;
+      case 'damage': this.damage(msg as DamageEvent); return;
+      case 'shield': if (this.begin(type, msg, options)) { this.subject((msg as { targetId?: string }).targetId); this.dispatch(type, msg, LIVE, options); } return;
+      case 'warp_in': case 'warp_out': {
+        // The ship (verdict, or on the spot) or the warp point; always its pilot.
+        if (!this.begin(type, msg, options)) return;
+        const m = msg as { playerId?: string; x?: number; y?: number };
+        this.subject(m.playerId);
+        if (typeof m.x === 'number' && typeof m.y === 'number') { this.px = m.x; this.py = m.y; this.pr = 0; }
+        this.always = typeof m.playerId === 'string' ? m.playerId : '';
+        this.dispatch(type, msg, LIVE, options);
+        return;
+      }
+      case 'collision_resolved': {
+        // Either body: a collision involving a side's own ship always reaches it.
+        if (!this.begin(type, msg, options)) return;
+        const m = msg as { aId?: string; bId?: string };
+        this.subject(m.aId); this.subject(m.bId);
+        this.dispatch(type, msg, LIVE, options);
+        return;
+      }
+      case 'bot_aggro': {
+        // The bot; the pilot it names as its target always gets it.
+        if (!this.begin(type, msg, options)) return;
+        const m = msg as { botEntityId?: string; targetPlayerId?: string };
+        this.subject(m.botEntityId);
+        this.always = typeof m.targetPlayerId === 'string' ? m.targetPlayerId : '';
+        this.dispatch(type, msg, LIVE, options);
+        return;
+      }
+      case 'ship_level_up':
+        if (this.begin(type, msg, options)) { this.subject((msg as { shipInstanceId?: string }).shipInstanceId); this.dispatch(type, msg, LIVE, options); }
+        return;
+      default: this.plain(type, msg, options);
+    }
+  }
+
+  /** Reset the subjects; false (and the plain broadcast sent) when the switch is off. */
+  private begin(type: string, msg: unknown, options?: Except): boolean {
+    if (!this.h.enabled()) { this.plain(type, msg, options); return false; }
+    this.nSubj = 0; this.px = NaN; this.always = ''; this.shooter = false;
+    return true;
+  }
+
+  private plain(type: string, msg: unknown, options: Except | undefined): void {
+    if (options === undefined) this.h.broadcast(type, msg);
+    else this.h.broadcast(type, msg, options);
+  }
+
+  /** Add subject `id` when it is a structure, a drone or a pilot hull. */
+  private subject(id: string | undefined): void {
+    if (typeof id === 'string' && id !== '' && this.classify(this.nSubj, id)) this.nSubj++;
+  }
+
+  /** B1b: the shooter of a hit, when it is not the target itself. */
+  private shooterOf(id: string, targetId: string): void {
+    this.shooter = typeof id === 'string' && id !== '' && id !== targetId && this.classify(MAX_SUBJECTS, id);
+  }
+
+  /**
+   * Classify `id` into slot `k`: a `swarm-<n>` wire id or a record id that
+   * is a structure or a drone (`eid`), or a pilot hull (`hull*`). False:
+   * nothing a side can be hidden from.
+   */
+  private classify(k: number, id: string): boolean {
     let n = swarmWireEntityId(id);
     if (n >= 0) {
       const rec = this.h.swarm().getByEntityId(n);
@@ -142,33 +276,62 @@ export class SideEventGate {
       const rec = this.h.swarm().get(id);
       n = rec != null && (rec.kind === SWARM_KIND_STRUCTURE || rec.kind === SWARM_KIND_DRONE) ? rec.entityId : -1;
     }
-    this.eid = n;
+    this.eid[k] = n;
     if (n >= 0) return true;
     const hull = this.h.hullOf?.(id);
     if (hull === undefined) return false;
-    this.hullId = hullPictureId(id, hull); this.hullOwner = hull.playerId;
+    this.hullId[k] = hullPictureId(id, hull); this.hullOwner[k] = hull.playerId;
     return true;
   }
 
-  private withholds(v: SideStructureView, death: boolean): boolean {
-    const e = this.eid;
+  private hiddenAt(v: SideStructureView, k: number, death: boolean): boolean {
+    const e = this.eid[k]!;
     if (e >= 0) return death ? v.hidesDeath(e) : v.hidesEntity(e);
-    return v.hidesHull(this.hullId, this.hullOwner);
+    return v.hidesHull(this.hullId[k]!, this.hullOwner[k]!);
   }
 
-  private send(type: string, msg: unknown, gated: boolean, death: boolean): void {
-    if (!gated) { this.h.broadcast(type, msg); return; }
+  /** Withheld from this recipient: not its `always`, every subject hidden,
+   *  and the point (if any) outside the side's eyes. */
+  private withholds(v: SideStructureView, pid: string | undefined, death: boolean): boolean {
+    if (this.always !== '' && pid === this.always) return false;
+    if (this.nSubj === 0 && this.px !== this.px) return false; // only a shooter to blank
+    for (let k = 0; k < this.nSubj; k++) if (!this.hiddenAt(v, k, death)) return false;
+    return !(this.px === this.px && this.h.eyeCovers?.(v.side, this.px, this.py, this.pr) === true);
+  }
+
+  private dispatch(type: string, msg: unknown, death: boolean, options?: Except): void {
+    if (this.nSubj === 0 && this.px !== this.px && !this.shooter) { this.plain(type, msg, options); return; }
     this.stats.filtered++;
-    const ex = this.except;
-    ex.length = 0;
+    const ex = this.except, blind = this.blind;
+    ex.length = 0; blind.length = 0;
     const clients = this.h.clients();
+    const skip = options?.except;
     for (let i = 0; i < clients.length; i++) {
       const c = clients[i]!;
-      const v = this.h.viewFor(this.h.playerOf(c.sessionId));
-      if (v !== undefined && this.withholds(v, death)) ex.push(c);
+      if (skip !== undefined && (skip === c || (Array.isArray(skip) && skip.includes(c)))) { ex.push(c); continue; }
+      const pid = this.h.playerOf(c.sessionId);
+      const v = this.h.viewFor(pid);
+      if (v === undefined) continue;
+      if (this.withholds(v, pid, death)) { ex.push(c); this.stats.withheld++; continue; }
+      if (this.shooter && this.hiddenAt(v, MAX_SUBJECTS, LIVE)) { ex.push(c); blind.push(c); }
     }
-    this.stats.withheld += ex.length;
-    if (ex.length === 0) this.h.broadcast(type, msg);
+    this.finish(type, msg, options);
+    if (blind.length === 0) return;
+    // B1b: the hit, not the hidden shooter. Encoded at once by `send`, so the
+    // message is restored after (no copy).
+    const m = msg as { shooterId: string };
+    const keep = m.shooterId;
+    m.shooterId = '';
+    for (let i = 0; i < blind.length; i++) blind[i]!.send(type, msg);
+    m.shooterId = keep;
+    this.stats.blanked += blind.length;
+    blind.length = 0;
+  }
+
+  /** Send to everyone not in `except` (the plain call when nobody is). */
+  private finish(type: string, msg: unknown, options: Except | undefined): void {
+    const ex = this.except;
+    if (ex.length === 0) this.plain(type, msg, options);
     else this.h.broadcast(type, msg, this.opts);
     ex.length = 0;
   }

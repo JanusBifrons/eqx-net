@@ -103,6 +103,10 @@ export interface SideViewHost {
   droneSideOf?(id: string): string | undefined;
   /** B1: a pilot hull by playerId or ship key (shooter / target ids). */
   hullOf?(id: string): ViewHull | undefined;
+  /** B1b: is ship or structure `id` (a drone or structure record id, a pilot id
+   *  or a hull key), at its live pose, inside an eye of `side` or an ally on
+   *  the last beat? The on-the-spot verdict of one not listed on the beat. */
+  inEyeNow?(side: string, id: string): boolean;
 }
 
 /** Test-room hooks (testMode only, set by the room). */
@@ -137,7 +141,7 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
   private readonly idsStamp = [NaN, NaN];
   private readonly idsSrc: [string[] | undefined, string[] | undefined] = [undefined, undefined];
   /** Work counters (tests and the cost note read them). */
-  readonly stats = { rebuilds: 0, structures: 0, ships: 0, fallbacks: 0, cuts: 0 };
+  readonly stats = { rebuilds: 0, structures: 0, ships: 0, fallbacks: 0, cuts: 0, eyeTests: 0 };
 
   constructor(
     readonly side: string,
@@ -223,15 +227,24 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     return entityId < this.verdict.length && this.verdict[entityId] === V_REVEALED;
   }
 
-  /** No verdict yet (new since the beat): the same rule, on the spot. */
+  /** No verdict yet (new since the beat): the same rule, on the spot. B1b:
+   *  one inside an eye of the side (or an ally) at its live pose is shown at
+   *  once, as the next beat would SEE it. */
   private decideNow(id: string): boolean {
     this.stats.fallbacks++;
     const owner = this.h.ownerOf?.(id);
-    if (owner !== undefined) return !this.visible(id, owner);
+    if (owner !== undefined) return !this.visible(id, owner) && (this.test.hideLive || !this.inEyeNow(id));
     // B1: a drone spawned (or warping) since the beat.
     const side = this.h.droneSideOf?.(id);
     if (side === undefined) return false; // not a structure or drone we know: unchanged
-    return !this.shipVisible(id, side);
+    return !this.shipVisible(id, side) && !this.inEyeNow(id);
+  }
+
+  /** B1b: the on-the-spot eye test (rare path; counted). */
+  private inEyeNow(id: string): boolean {
+    if (this.h.inEyeNow === undefined) return false;
+    this.stats.eyeTests++;
+    return this.h.inEyeNow(this.side, id);
   }
 
   /** B1: is pilot hull `id` (picture id) hidden from this side? One stamped
@@ -244,7 +257,7 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
       if (d >= 0 && d < 4) return d === V_HIDE;
     }
     this.stats.fallbacks++;
-    return !this.shipVisible(id, parseOwner(owner).faction);
+    return !this.shipVisible(id, parseOwner(owner).faction) && !this.inEyeNow(id);
   }
 
   /** B2.6 events (`SideEventGate`): is structure `entityId` hidden from this
@@ -289,7 +302,8 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
 
   /** `structureTargets` for this side: a hidden structure's triple is left
    *  out, and a target that is a structure the side may not see reads "no
-   *  target"; ship tractor links pass as they are. */
+   *  target"; a ship tractor link whose emitter or target is hidden from the
+   *  side is left out (B1b). */
   targets(src: BeamLinks | undefined, stamp: number): BeamLinks | undefined {
     if (src === undefined) return undefined;
     if (stamp === this.targetsStamp && src === this.targetsSrc) return this.targetsOut;
@@ -299,7 +313,11 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     while (i < src.length) {
       const head = src[i]!;
       if (head === BEAM_LINK_TRACTOR) {
-        for (let k = 0; k < TRACTOR_LINK_STRIDE; k++) out[n++] = src[i + k]!;
+        // B1b: a link naming a ship (or structure) hidden from the side, as
+        // emitter or target, is left out.
+        if (!this.hidesLinkEnd(src[i + 1]!) && !this.hidesLinkEnd(src[i + 3]!)) {
+          for (let k = 0; k < TRACTOR_LINK_STRIDE; k++) out[n++] = src[i + k]!;
+        }
         i += TRACTOR_LINK_STRIDE;
         continue;
       }
@@ -313,6 +331,11 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     out.length = n;
     this.targetsOut = n > 0 ? out : undefined;
     return this.targetsOut;
+  }
+
+  /** B1b: a tractor link end (a swarm entityId or a pilot / hull id). */
+  private hidesLinkEnd(e: number | string): boolean {
+    return typeof e === 'number' ? e >= 0 && this.hidesEntity(e) : this.hidesShooter(e);
   }
 
   private maskTarget(t: number | string): number | string {

@@ -182,7 +182,7 @@ export interface ProjectilePipelineDeps {
   ) => boolean;
   /** A shell with a blast burst at (x, y): show it (plan coastal-defences).
    *  Absent ⇒ no visual (unit harnesses); the damage still lands. */
-  onBlast?: (x: number, y: number, radius: number) => void;
+  onBlast?: (x: number, y: number, radius: number, shooterId: string) => void;
   /** Swarm pass broadphase (default on). `false` restores the full
    *  every-shell × every-entity scan — the parity oracle in tests. */
   broadphase?: boolean;
@@ -592,7 +592,7 @@ export class ProjectilePipeline {
       hurt(shipInstanceId, d.sabF32[b + SLOT_X_OFF]!, d.sabF32[b + SLOT_Y_OFF]!,
         lship !== undefined ? shipSplashRadius(lship.kind) : GLOBAL_SHIP_TUNING.hitRadius);
     }
-    d.onBlast?.(x, y, R);
+    d.onBlast?.(x, y, R, proj.ownerId);
     return R;
   }
 }

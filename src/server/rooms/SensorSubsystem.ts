@@ -152,6 +152,7 @@ export class SensorSubsystem implements LockedVisitor {
       swarmEntityOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && (r.kind === SWARM_KIND_STRUCTURE || r.kind === SWARM_KIND_DRONE) ? r.entityId : -1; },
       droneSideOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && r.kind === SWARM_KIND_DRONE ? (h.patrolFactionOf(id) ?? allegianceOfKind(r.shipKind)) : undefined; },
       hullOf: (id) => h.getActiveShip(id) ?? h.ship(id),
+      inEyeNow: (side, id) => this.inEyeNow(side, id), // B1b: on the spot
     }, allies);
   }
 
@@ -352,6 +353,26 @@ export class SensorSubsystem implements LockedVisitor {
     out.x = f[b + SLOT_X_OFF]!; out.y = f[b + SLOT_Y_OFF]!;
     return true;
   }
+
+  /**
+   * Sensors B1b: is `id` (a structure or drone record id, a pilot id or a
+   * hull key) inside an eye of `side` or an ally, at its LIVE pose, against
+   * the last beat's eyes? The on-the-spot verdict of a ship or structure the
+   * beat did not list (spawned, placed or arrived since). O(1) lookups plus
+   * the picture's cell walk; no allocation.
+   */
+  inEyeNow(side: string, id: string): boolean {
+    const st = this.h.structureRegistry.get?.(id);
+    if (st !== undefined) return this.picture.sideEyeCovers(side, st.x, st.y, st.radius);
+    if (!this.positionOf(id, this.pos)) return false;
+    const rec = this.h.swarmRegistry.get(id);
+    const kind = rec != null ? rec.shipKind ?? '' : (this.h.getActiveShip(id) ?? this.h.ship(id))?.kind ?? '';
+    let s = this.shipCache.get(kind);
+    if (s === undefined) { s = shipSenses(kind); this.shipCache.set(kind, s); }
+    return this.picture.sideEyeCovers(side, this.pos.x, this.pos.y, s.sig);
+  }
+
+  private readonly pos = { x: 0, y: 0 };
 
   /**
    * Sensors S11b: list `owner`'s own eyes into `into` for the placement rule

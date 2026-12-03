@@ -286,6 +286,21 @@ export class SensorPicture {
     return false;
   }
 
+  /**
+   * Sensors B1b: does an eye of `side` OR of an ally (the picture shares
+   * sightings with allies) cover a hull of `radius` at (x, y), as of the last
+   * beat? The on-the-spot test for a point event (a blast, a wall hit, a warp)
+   * and for a ship or structure not yet listed on a beat. No allocation.
+   */
+  sideEyeCovers(side: string, x: number, y: number, radius: number): boolean {
+    if (this.eyeCovers(side, x, y, radius)) return true;
+    for (let i = 0; i < this.sideNames.length; i++) {
+      const o = this.sideNames[i]!;
+      if (o !== side && this.allies.areAllied(side, o) && this.eyeCovers(o, x, y, radius)) return true;
+    }
+    return false;
+  }
+
   /** Game ms `side` last spotted `targetId`; NaN if never (or not listed). */
   lastSeenAt(side: string, targetId: string): number {
     const s = this.sideOf.get(side);
