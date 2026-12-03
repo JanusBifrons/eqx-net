@@ -2,7 +2,7 @@
 /**
  * Sensors B2.2 perf gate (the StateView trial's go / no-go):
  *
- *   npx tsx --tsconfig tsconfig.server.json perf/structure-views.ts [--beats 30] [--citadel 400]
+ *   npx tsx --tsconfig tsconfig.server.json perf/structure-views.ts [--beats 30] [--citadel 400] [--churn 10]
  *
  * A big-base sector: an NPC citadel (`--citadel` rows, default 400) plus two
  * player bases of 50, and six clients on four sides. The same room state is
@@ -30,6 +30,7 @@ const arg = (name: string, dflt: number): number => {
 };
 const BEATS = arg('beats', 30);
 const CITADEL = arg('citadel', 400);
+const CHURN = arg('churn', 10); // % of the citadel moved in and out of each churning side's picture per beat
 const PATCHES_PER_BEAT = 20;
 const WARM_BEATS = 5;
 const CLIENTS: readonly [string, string][] = [['s1', 'pA'], ['s2', 'pA'], ['s3', 'pB'], ['s4', 'pB'], ['s5', 'pC'], ['s6', 'pD']];
@@ -78,8 +79,8 @@ function run(views: boolean): Run {
     for (const st of rows) st.netPower = 5 + ((beat + st.hpPct!) % 7);
     let syncMs = 0;
     if (sv) {
-      // Picture churn: 10 % of the citadel leaves, the next 10 % arrives, per foreign side.
-      const step = Math.max(1, Math.floor(CITADEL / 10));
+      // Picture churn: CHURN % of the citadel leaves, the next CHURN % arrives, per foreign side.
+      const step = Math.floor((CITADEL * CHURN) / 100);
       for (const [pid, set] of seen) {
         if (pid === 'pD') continue; // pD sees a steady half: no churn
         for (let i = 0; i < step; i++) {
