@@ -12,10 +12,12 @@
  * side (#14: the only growth is a new side's array, or a longer list).
  * In a sensors room the list is sent even when empty (`[stamp]`): its
  * absence of an entry is how a forgotten structure leaves the client.
+ * B2.6: a non-empty list ends with its owner table (one owner / name pair
+ * per distinct owner, an index per entry), in its own reused array per side.
  */
 import { parseOwner } from '../../shared-types/relations.js';
 import type { StructureMemo } from '../../shared-types/sensors/structureMemory.js';
-import { pushMemoryEntry, type StructureMemoryWire } from '../../shared-types/sensors/structureMemoryWire.js';
+import { OwnerTableBuilder, pushMemoryEntry, type StructureMemoryWire } from '../../shared-types/sensors/structureMemoryWire.js';
 
 /** What the cache reads: the picture's beat and the side memory (`SensorSubsystem` / `SideStructureMemory`). */
 export interface SideMemorySource {
@@ -25,13 +27,14 @@ export interface SideMemorySource {
   forEachRemembered(side: string, visitor: (memo: Readonly<StructureMemo>, entityId: number) => void): void;
 }
 
-interface SideList { beat: number; wire: StructureMemoryWire }
+interface SideList { beat: number; wire: StructureMemoryWire; owners: OwnerTableBuilder }
 
 export class SideMemoryWireCache {
   private readonly sides = new Map<string, SideList>();
   /** Beat each recipient (by client object) was last sent. */
   private readonly sentBeat = new WeakMap<object, number>();
   private building: StructureMemoryWire | null = null;
+  private owners: OwnerTableBuilder | null = null;
   /** Side lists built (a test counts them: once per side per beat). */
   builds = 0;
 
@@ -51,12 +54,15 @@ export class SideMemoryWireCache {
   welcomeFor(playerId: string): StructureMemoryWire | undefined {
     const beat = this.src.beat();
     if (beat === 0) return undefined;
-    return this.listFor(parseOwner(playerId).faction, beat).slice();
+    const w = this.listFor(parseOwner(playerId).faction, beat).slice();
+    const last = w[w.length - 1];
+    if (Array.isArray(last)) w[w.length - 1] = last.slice(); // nothing shared with the per-beat list
+    return w;
   }
 
   private listFor(side: string, beat: number): StructureMemoryWire {
     let list = this.sides.get(side);
-    if (list === undefined) { list = { beat: -1, wire: [] }; this.sides.set(side, list); } // once per new side
+    if (list === undefined) { list = { beat: -1, wire: [], owners: new OwnerTableBuilder() }; this.sides.set(side, list); } // once per new side
     if (list.beat !== beat) {
       list.beat = beat;
       this.builds++;
@@ -64,13 +70,19 @@ export class SideMemoryWireCache {
       w.length = 0;
       w.push(this.src.stampOf(side));
       this.building = w;
+      this.owners = list.owners;
+      list.owners.begin();
       this.src.forEachRemembered(side, this.add);
+      const table = list.owners.finish();
+      if (table !== null) w.push(table);
       this.building = null;
+      this.owners = null;
     }
     return list.wire;
   }
 
   private readonly add = (memo: Readonly<StructureMemo>, id: number): void => {
     pushMemoryEntry(this.building!, id, memo);
+    this.owners!.add(memo.owner, memo.ownerName);
   };
 }

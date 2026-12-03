@@ -40,6 +40,9 @@ export interface SideMemoryHost {
   sabF32(): Float32Array;
   /** A structure's current hull points; undefined = undamaged. */
   structureHealth?(id: string): number | undefined;
+  /** B2.6: an owner's display name, as the structure rows carry it
+   *  (`structureOwnerNames`, cached per owner); '' or absent = none. */
+  ownerName?(owner: string): string;
 }
 
 /** `forEachRemembered` visitor: read the memo at once (it is pooled). */
@@ -108,6 +111,11 @@ export class SideStructureMemory {
     this.visitor = null;
   }
 
+  /** B2.6: does `side` remember structure `entityId`? O(1). */
+  remembers(side: string, entityId: number): boolean {
+    return this.bySide.get(side)?.structures.has(entityId) === true;
+  }
+
   rememberedCount(side: string): number {
     return this.bySide.get(side)?.structures.size ?? 0;
   }
@@ -136,7 +144,8 @@ export class SideStructureMemory {
       const hpMax = effectiveStructureMaxHealth(getStructureKind(rec.kind).maxHealth, rec.level, rec.packedQuality);
       hpPct = Math.round((Math.max(0, hp) / hpMax) * 100) / 100;
     }
-    writeMemo(memo, rec.kind, rec.x, rec.y, angle, rec.radius, rec.isConstructed, buildPct, hpPct);
+    writeMemo(memo, rec.kind, rec.x, rec.y, angle, rec.radius, rec.isConstructed, buildPct, hpPct,
+      rec.owner, this.h.ownerName?.(rec.owner) ?? '');
   }
 
   private readonly spotSeen = (memo: StructureMemo): boolean =>

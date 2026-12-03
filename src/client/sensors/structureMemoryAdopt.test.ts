@@ -49,7 +49,7 @@ describe('sensors B2.3: client adopts the server remembered list', () => {
     expect(table.memoryFromServer).toBe(true);
     expect(table.memory.stamp).toBe(4);
     const memo = table.memory.structures.get(10)!;
-    expect(memo).toEqual({ kind: KIND, x: 12_345, y: 50, angle: 1.5, radius: 40, built: true, buildPct: 1, hpPct: 0.4, seenStamp: 3 });
+    expect(memo).toEqual({ kind: KIND, x: 12_345, y: 50, angle: 1.5, radius: 40, built: true, buildPct: 1, hpPct: 0.4, seenStamp: 3, owner: '', ownerName: '' }); // a list with no B2.6 owner table: still read
     // 77 has no row or swarm entry here (hidden by the server): still remembered and drawn stale.
     const look = newFogLook();
     expect(fogOfStructure(m, 77, look)).toBe(FOG_GHOST);

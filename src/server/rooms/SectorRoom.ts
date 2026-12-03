@@ -292,7 +292,7 @@ import { TransitOrchestrator } from '../transit/TransitOrchestrator.js';
 import { SelectionStatsSubsystem } from './SelectionStatsSubsystem.js';
 import { ownerGateStats, resolveSelectionStats, type SelectionStatsResolveHost } from './selectionStatsResolve.js';
 import { sectorLiveCountsCached, sectorPlayerCount, type SectorLiveCountsHost } from './sectorLiveCounts.js';
-import { SENSOR_BEAT_MS, SensorSubsystem, sensorsOnFor } from './SensorSubsystem.js';
+import { SENSOR_BEAT_MS, SensorSubsystem, SideEventGate, sensorsOnFor } from './SensorSubsystem.js';
 import { auditCombatDestruction, onShipDestroyed, type CombatDestructionAuditHost, type ShipDestroyedHost } from './combatDestructionAudit.js';
 import {
   // WEAPON_COOLDOWN_TICKS now used inside PlayerFireResolver + AiFireResolver
@@ -726,7 +726,9 @@ export class SectorRoom extends Room<SectorState> {
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
   });
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
-  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id), structureHealth: (id) => this.swarmHealth.get(id) }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
+  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id), structureHealth: (id) => this.swarmHealth.get(id), ownerName: (o) => this.rosterPersistence.resolveOwnerName(o) ?? '' }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
+  /** Sensors B2.6: structure shots, hits and deaths sent per side (`sensors/sideEventGate.ts`). */
+  readonly sensorEvents = new SideEventGate({ enabled: () => this.sensors.enabled, viewFor: (pid) => this.sensors.structureViewFor(pid), clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid), swarm: () => this.swarmRegistry, broadcast: (t, m, o) => this.broadcast(t, m, o) });
   private readonly combatAuditHost: CombatDestructionAuditHost = { sectorKey: () => this.sectorKey, structureRegistry: this.structureRegistry, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), payEliteBounty: (k, n, c) => this.payEliteBounty(k, n, c), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), swarmRegistry: this.swarmRegistry };
   private readonly shipDestroyedHost: ShipDestroyedHost = { sectorKey: () => this.sectorKey, swarmRegistry: this.swarmRegistry, roomId: () => this.roomId, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), getActiveShip: (pid) => this.getActiveShip(pid), ships: () => this.state.ships, forgetSquadMember: (id) => this.fleet.forgetSquadMember(id), vaporisedActiveDeath: () => this.wreckSpawns.vaporisedActiveDeath, clearVaporisedActiveDeath: () => { this.wreckSpawns.vaporisedActiveDeath = null; }, playerToUser: () => this.playerToUser, bountyRoom: () => this, playerToSlot: () => this.playerToSlot, shipPoseCache: () => this.shipPoseCache, sabF32: () => this.sabF32, spillOrLoseShipHold: (...a) => this.spillOrLoseShipHold(...a), deleteRosterRow: (id) => this.deleteRosterRow(id), ownerlessShips: () => this.ownerlessShips, evictOwnerlessShip: (id) => this.evictOwnerlessShip(id), scrapSpawner: () => this.scrapSpawner };
   /** v4 A — the alien gates' guns: who is disabled, and for how long. */
@@ -1531,8 +1533,8 @@ export class SectorRoom extends Room<SectorState> {
       // find it (already out of shipsMap), so the roster wipe + XP happen here.
       onLingeringHullDeath: (ship, pose, sourceId, vaporised) => this.ownerlessShipEvictor.onLingeringHullDeath(ship, pose, sourceId, vaporised === true),
       bus: this.bus,
-      broadcastDamage: (msg) => this.broadcast('damage', msg),
-      broadcastDestroy: (msg) => this.broadcast('destroy', msg),
+      broadcastDamage: (msg) => this.sensorEvents.damage(msg), // sensors B2.6: a hidden structure's hits per side
+      broadcastDestroy: (msg) => this.sensorEvents.destroy(msg),
       postToWorker: (cmd) => this.postToWorker(cmd),
       logger,
       serverLogEvent,
@@ -1554,7 +1556,7 @@ export class SectorRoom extends Room<SectorState> {
     this.swarmEvictor = new SwarmEvictor({
       bus: this.bus,
       logger,
-      broadcastDestroy: (msg) => this.broadcast('destroy', msg),
+      broadcastDestroy: (msg) => this.sensorEvents.destroy(msg), // sensors B2.6
       postToWorker: (cmd) => this.postToWorker(cmd),
       interestGrid: this.interestGrid,
       swarmRegistry: this.swarmRegistry,
@@ -1624,7 +1626,8 @@ export class SectorRoom extends Room<SectorState> {
     this.shellHub = createRoomShellHub({
       serverTick: () => this.serverTick, snapshotBroadcaster: () => this.snapshotBroadcaster, clients: () => this.clients,
       sessionToPlayer: () => this.sessionToPlayer, shipPoseCache: this.shipPoseCache, getActiveShip: (pid) => this.getActiveShip(pid), shellViewer: this.shellViewer,
-      interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)) });
+      interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)),
+      structureEntityOf: (id) => this.sensorEvents.structureEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid) }); // sensors B2.6
 
     // Missile subsystem — guidance, splash damage, impulse queue. The
     // queue is drained each tick and posted to the physics worker as
@@ -2169,19 +2172,8 @@ export class SectorRoom extends Room<SectorState> {
       beamFirstHit: (fx, fy, dx, dy, maxDist, skipId) => this.rayHits.turretBeamFirstHit(fx, fy, dx, dy, maxDist, skipId),
       // Friendly fire slice 2: a turret holds over its own base / its owner.
       lineOfFireBlocked: (rec, targetId, fx, fy, dx, dy, max, w, k) => this.lineOfFire.structureLineBlocked(rec, targetId, fx, fy, dx, dy, max, w, k),
-      broadcastBeam: (shooterId, fromX, fromY, toX, toY, targetId, mountId) => {
-        this.broadcast('laser_fired', {
-          type: 'laser_fired',
-          shooterId,
-          fromX, fromY, toX, toY,
-          hit: true,
-          targetId,
-          // WS-4: the Miner's mining beam passes mountId 'drill' so the client
-          // routes/tints it distinctly; the turret omits it (undefined → dropped
-          // on the wire). undefined is JSON-omitted, so byte-identical for turrets.
-          mountId,
-        });
-      },
+      // WS-4: the Miner's drill beam passes mountId 'drill' (the client routes / tints it); a turret omits it (undefined: dropped on the wire). Sensors B2.6: per side.
+      broadcastBeam: (shooterId, fromX, fromY, toX, toY, targetId, mountId) => this.sensorEvents.laserFired({ type: 'laser_fired', shooterId, fromX, fromY, toX, toY, hit: true, targetId, mountId }),
       damagePlayersInBeam: (minerId, fromX, fromY, toX, toY, perHit) =>
         this.damagePlayersInMiningBeam(minerId, fromX, fromY, toX, toY, perHit),
       // WS-8 (R2.15) — a Bolt Turret spawns a server projectile toward its drone

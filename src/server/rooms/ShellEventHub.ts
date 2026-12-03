@@ -63,6 +63,11 @@ export interface ShellEventHubDeps {
   /** Call `fn` once per connected viewer with a pose. */
   forEachViewer: (fn: (v: ShellViewer) => void) => void;
   send: (sessionId: string, type: 'shell_salvo' | 'shell_end', msg: ShellSalvo | ShellEnd) => void;
+  /** Sensors B2.6: the owner's swarm entityId when it is a structure (sensors
+   *  rooms only), else -1; read once per shell at spawn. */
+  structureEntityOf?: (ownerId: string) => number;
+  /** Sensors B2.6: is structure `entityId` hidden from `playerId`'s side? */
+  hidesStructureFor?: (entityId: number, playerId: string) => boolean;
 }
 
 class ShellInfo {
@@ -71,6 +76,8 @@ class ShellInfo {
   salvo = 0;
   owner = '';
   ownerWire = '';
+  /** Sensors B2.6: the owner's structure entityId, -1 when not a structure. */
+  structEid = -1;
   w: NavalWeaponId = 'naval_s';
   t = 0;
   n = 1;
@@ -157,6 +164,7 @@ export class ShellEventHub {
     info.id = projId;
     info.owner = rec.ownerId;
     info.ownerWire = this.deps.wireOwnerId(rec.ownerId);
+    info.structEid = this.deps.structureEntityOf?.(rec.ownerId) ?? -1;
     info.w = rec.weaponId as NavalWeaponId;
     info.t = rec.birthTick;
     info.n = rec.maxTicks;
@@ -247,6 +255,10 @@ export class ShellEventHub {
   /** §3: does this viewer get this shell, judged from tick `now`? */
   private eligible(info: ShellInfo, v: ShellViewer, now: number): boolean {
     if (info.owner === v.playerId) return true;
+    // Sensors B2.6: a hidden turret's shell reaches no one on that side, its
+    // target included (the hit still shows: the `damage` event is never held
+    // without a shell). A later re-test sends it once the turret is seen.
+    if (info.structEid >= 0 && this.deps.hidesStructureFor?.(info.structEid, v.playerId) === true) return false;
     if (info.g !== undefined && info.g === v.playerId) return true;
     const end = shellPathEndTick(info.t, info.n);
     if (now < end) {
@@ -434,6 +446,9 @@ export interface RoomShellHubHost {
   interestPointOf: (playerId: string) => { readonly x: number; readonly y: number; readonly half?: number } | null;
   /** The room's one reused viewer object. */
   shellViewer: ShellViewer;
+  /** Sensors B2.6 (`ShellEventHubDeps`); absent = every shell as before. */
+  structureEntityOf?: (ownerId: string) => number;
+  hidesStructureFor?: (entityId: number, playerId: string) => boolean;
 }
 
 /** Shells as events (shell-events.md): the hub that routes event shells to
@@ -469,5 +484,7 @@ export function createRoomShellHub(host: RoomShellHubHost): ShellEventHub {
     send: (sessionId, type, msg) => {
       if (current !== null && current.sessionId === sessionId) current.send(type, msg);
     },
+    structureEntityOf: host.structureEntityOf,
+    hidesStructureFor: host.hidesStructureFor,
   });
 }

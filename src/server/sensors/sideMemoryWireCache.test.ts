@@ -19,7 +19,8 @@ const far = (w: StructureWorld): void => w.moveMe(0);
 function ids(wire: StructureMemoryWire | undefined): number[] {
   const out: number[] = [];
   if (wire === undefined) return out;
-  for (let i = 1; i < wire.length; i += STRUCTURE_MEMORY_STRIDE) out.push(wire[i] as number);
+  const end = Array.isArray(wire[wire.length - 1]) ? wire.length - 1 : wire.length; // B2.6 owner table
+  for (let i = 1; i < end; i += STRUCTURE_MEMORY_STRIDE) out.push(wire[i] as number);
   return out.sort((a, b) => a - b);
 }
 
@@ -142,8 +143,85 @@ describe('sensors B2.3: remembered list on the wire (server)', () => {
     const n = ids(wire).length;
     const packr = new Packr();
     const bytes = packr.pack({ snsMem: wire }).length;
-    console.log(`[B2.3] snsMem: ${n} remembered structures = ${bytes} B per beat (${(bytes / Math.max(1, n)).toFixed(1)} B each)`);
+    const bare = packr.pack({ snsMem: wire.slice(0, -1) }).length; // without the B2.6 owner table
+    console.log(`[B2.3] snsMem: ${n} remembered structures = ${bytes} B per beat (${(bytes / Math.max(1, n)).toFixed(1)} B each; owner table ${bytes - bare} B)`);
     expect(n).toBe(10);
     expect(bytes).toBeLessThan(10 + n * 70);
+  });
+});
+
+describe('sensors B2.6: the owner on the remembered list', () => {
+  function baseWorld(): StructureWorld {
+    const w = structureWorld();
+    w.ownerNames.set('npc:pirates:b1', 'Pirates base');
+    w.ownerNames.set('rival', 'Rival');
+    for (let k = 0; k < 8; k++) w.addStructure(`p${k}`, k + 1, FAR + k * 40, k * 30, 0, 'npc:pirates:b1', 'turret');
+    w.addStructure('r1', 20, FAR, 400, 0, 'rival', 'turret');
+    w.addStructure('r2', 21, FAR + 60, 400, 0, 'rival', 'turret');
+    return w;
+  }
+
+  it('one owner / name pair per distinct owner, an index per entry; the client memo gets both', () => {
+    const w = baseWorld();
+    near(w);
+    w.beat();
+    const wire = w.s.memoryWireFor({}, 'me')!;
+    const table = wire[wire.length - 1] as Array<number | string>;
+    expect(Array.isArray(table)).toBe(true);
+    expect(ids(wire)).toHaveLength(10);
+    expect(table.slice(10).sort()).toEqual(['Pirates base', 'Rival', 'npc:pirates:b1', 'rival']); // 2 pairs, not 10
+    const mem = new StructureMemory();
+    expect(adoptStructureMemory(mem, wire)).toBe(true);
+    expect(mem.structures.get(101)).toMatchObject({ owner: 'npc:pirates:b1', ownerName: 'Pirates base' });
+    expect(mem.structures.get(120)).toMatchObject({ owner: 'rival', ownerName: 'Rival' });
+    expect([...mem.structures].map(([id, m]): [number, StructureMemo] => [id, { ...m }]).sort((a, b) => a[0] - b[0]))
+      .toEqual(serverMemory(w)); // the server memo carries the owner too
+  });
+
+  it('reader-first: a list without the table is still adopted (owner unknown); the welcome schema takes both', () => {
+    const w = baseWorld();
+    near(w);
+    w.beat();
+    const wire = w.s.memoryWireFor({}, 'me')!;
+    const mem = new StructureMemory();
+    expect(adoptStructureMemory(mem, wire.slice(0, -1))).toBe(true);
+    expect(mem.structures.size).toBe(10);
+    expect(mem.structures.get(101)).toMatchObject({ owner: '', ownerName: '' });
+    const base = { type: 'welcome', playerId: 'me', serverTick: 1, sectorKey: 'sandbox', shipInstanceId: 's1', sensors: true };
+    expect(WelcomeSchema.safeParse({ ...base, snsMem: wire }).success).toBe(true);
+    expect(WelcomeSchema.safeParse({ ...base, snsMem: wire.slice(0, -1) }).success).toBe(true);
+    const welcome = w.s.memoryWelcome('me').snsMem!;
+    expect(welcome[welcome.length - 1]).not.toBe(wire[wire.length - 1]); // the welcome shares no array with the per-beat list
+    expect(welcome[welcome.length - 1]).toEqual(wire[wire.length - 1]);
+  });
+
+  it('the table is rebuilt in place each beat (no new array once warm) and switch off sends none', () => {
+    const w = baseWorld();
+    near(w);
+    w.beat();
+    const c = {};
+    const t1 = w.s.memoryWireFor(c, 'me')!.at(-1);
+    w.beat();
+    expect(w.s.memoryWireFor(c, 'me')!.at(-1)).toBe(t1);
+    const off = structureWorld(false);
+    off.addStructure('p0', 1, FAR, 0, 0, 'npc:pirates:b1', 'turret');
+    near(off);
+    off.beat();
+    expect(off.s.memoryWireFor({}, 'me')).toBeUndefined();
+  });
+
+  it('bytes: the table vs the owner and name repeated per entry (printed)', () => {
+    const w = baseWorld();
+    near(w);
+    w.beat();
+    const wire = w.s.memoryWireFor({}, 'me')!;
+    const packr = new Packr();
+    const bare = packr.pack({ snsMem: wire.slice(0, -1) }).length;
+    const withTable = packr.pack({ snsMem: wire }).length;
+    const repeated: Array<number | string> = [];
+    w.s.forEachRemembered('me', (m) => { repeated.push(m.owner, m.ownerName); });
+    const withRepeats = packr.pack({ snsMem: [...wire.slice(0, -1), repeated] }).length;
+    console.log(`[B2.6] snsMem, 10 structures / 2 owners: ${bare} B bare, ${withTable} B with the owner table (+${withTable - bare}), ${withRepeats} B repeating owner + name per entry (+${withRepeats - bare})`);
+    expect(withTable).toBeLessThan(withRepeats);
   });
 });

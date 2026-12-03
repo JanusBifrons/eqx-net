@@ -206,7 +206,9 @@ export const WelcomeSchema = z
     subcapWrecks: z.literal(true).optional(),
     sensors: z.literal(true).optional(),
     wrecks: z.array(WreckDescriptorSchema).max(MAX_WELCOME_WRECKS).optional(),
-    snsMem: z.array(z.union([z.number(), z.string().max(64)])).max(1 + STRUCTURE_MEMORY_STRIDE * MAX_STRUCTURE_MEMORY_ENTRIES).optional(),
+    // B2.6: the trailing owner table is a nested array (an index per entry + owner / name pairs).
+    snsMem: z.array(z.union([z.number(), z.string().max(64), z.array(z.union([z.number(), z.string().max(64)])).max(3 * MAX_STRUCTURE_MEMORY_ENTRIES)]))
+      .max(2 + STRUCTURE_MEMORY_STRIDE * MAX_STRUCTURE_MEMORY_ENTRIES).optional(),
     /** Macro terrain v2 (room flag `cutField`): the field seed. The client
      *  cuts the same rocks from it; none of them ride the wire. */
     cutField: z.object({

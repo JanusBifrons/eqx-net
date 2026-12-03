@@ -150,6 +150,9 @@ function structureFaction(owner: string | undefined, ownerName: string | undefin
   return { faction: structureOwnerLabel(owner, ownerName, localId), id: ref.faction, player: true };
 }
 
+/** A remembered owner field: '' = unknown. */
+const orUndef = (s: string | undefined): string | undefined => (s === undefined || s === '' ? undefined : s);
+
 /** The faction badge's letters: the first letter of each of the first two
  *  words ("Sol Dominion" → "SD", "Drones" → "D"); "?" when there is no name. */
 export function factionInitials(name: string): string {
@@ -253,10 +256,23 @@ export function buildContactRows(
       if (fog === FOG_HIDDEN) return;
       const ghost = fog === FOG_GHOST;
       const name = e.shipKind ? getStructureKind(e.shipKind).displayName : 'Structure';
-      const who = structureFaction(st?.owner, st?.ownerName, localId);
+      // Sensors B2.6: no row (B2.2 hides it): the owner the side remembers.
+      const memo = st === undefined ? sensors?.memory.structures.get(id) : undefined;
+      const who = structureFaction(st?.owner ?? orUndef(memo?.owner), st?.ownerName ?? orUndef(memo?.ownerName), localId);
       add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, ghost ? _fog.x : e.x, ghost ? _fog.y : e.y,
         !ghost && st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
     }
+  });
+  // Sensors B2.6: a remembered structure with no swarm entry (its destroy
+  // arrived but the side has not learned of the death, or it was only ever
+  // listed by the server) stays listed, stale at its remembered spot, until
+  // the server's list drops it.
+  sensors?.memory.structures.forEach((m, id) => {
+    if (mirror.swarm?.get(id)?.kind === 2) return; // listed above
+    if (m.owner !== '' && m.owner === localId) return;
+    const who = structureFaction(orUndef(m.owner), orUndef(m.ownerName), localId);
+    add(`s:${id}`, 'structure', getStructureKind(m.kind).displayName, 'structure', who.faction, who.id, who.player, undefined, m.x, m.y,
+      false, sensors.swarm.get(id));
   });
   mirror.ships.forEach((s, key) => {
     // Every other player's ship, pilot- or AI-flown (the mirror key is the

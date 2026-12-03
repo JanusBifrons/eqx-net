@@ -10,6 +10,9 @@
  * Sensors B2.3: a third client gets ONLY the server's remembered list
  * (`snsMem`: no structure rows, no poses, as when the side's rows are hidden)
  * and must end with the same remembered set.
+ *
+ * Sensors B2.6: the memo carries the owner and its display name; all three
+ * memories must agree on them too.
  */
 import { describe, expect, it } from 'vitest';
 import type { RenderMirror } from '../../src/core/contracts/IRenderer.js';
@@ -30,7 +33,7 @@ function clientMirror(w: StructureWorld, table: SensorContactTable): RenderMirro
     const hp = w.health.get(r.id) ?? hpMax;
     const building = !r.isConstructed && r.constructionCost > 0;
     structures.set(r.entityId, {
-      owner: r.owner, built: r.isConstructed, powered: true,
+      owner: r.owner, ownerName: w.ownerNames.get(r.owner), built: r.isConstructed, powered: true,
       buildPct: Math.fround(building ? r.constructionProgress / r.constructionCost : 0),
       hpPct: Math.round((Math.max(0, hp) / hpMax) * 100) / 100,
     });
@@ -48,6 +51,7 @@ const snapshot = (entries: Iterable<[number, StructureMemo]>): [number, Structur
 describe('structure memory parity (sensors B2.1)', () => {
   it('server side memory == client S8 memory over seen, unseen, damaged, destroyed and captured beats', () => {
     const w = structureWorld();
+    w.ownerNames.set('enemy', 'Enemy base'); // B2.6: the owner rides the memo on every path
     const b1 = w.addStructure('b1', 1, FAR, 0, 0.5);
     const b2 = w.addStructure('b2', 2, FAR + 300, 200, 1.2);
     w.addStructure('b3', 3, -FAR, 0, 0); // never seen
@@ -73,7 +77,7 @@ describe('structure memory parity (sensors B2.1)', () => {
       () => { w.structures.get('b4')!.owner = 'me'; }, // captured
       () => { w.structures.get('b4')!.owner = 'enemy'; },
     ];
-    let compared = 0;
+    let compared = 0, owners = 0;
     for (const step of steps) {
       step();
       w.beat();
@@ -90,8 +94,10 @@ describe('structure memory parity (sensors B2.1)', () => {
       expect(snapshot(server), `beat ${w.t / 1000}`).toEqual(snapshot(table.memory.structures));
       expect(snapshot(wireOnly.memory.structures), `wire-only beat ${w.t / 1000}`).toEqual(snapshot(server));
       compared += server.length;
+      for (const [, m] of server) if (m.owner === 'enemy' && m.ownerName === 'Enemy base') owners++;
     }
     expect(compared).toBeGreaterThan(8); // the sequence really remembered things
+    expect(owners).toBeGreaterThan(0); // and compared owners
     expect(b1.entityId).toBe(101);
   });
 });

@@ -18,7 +18,7 @@ import { parseOwner, type AllianceProvider } from '../../shared-types/relations.
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
 import { shipSenses, structureSenses, type KindSenses } from '../../core/sensors/kindSenses.js';
 import { allegianceOfKind } from '../../shared-types/shipKinds.js';
-import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
+import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
@@ -36,6 +36,7 @@ import { swarmLockId } from './lockSalvage.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
+export { SideEventGate } from '../sensors/sideEventGate.js';
 
 /** The `sensors` room switch: on for the sandbox and the battle rooms only
  *  (the sealed sectors) until the feature is tuned for the real galaxy. */
@@ -84,6 +85,9 @@ export interface SensorHost {
   /** Sensors B2.1: a structure's current hull points (undefined = undamaged),
    *  for the side memory's remembered state. */
   structureHealth?(id: string): number | undefined;
+  /** Sensors B2.6: an owner's display name as the structure rows carry it
+   *  (cached per owner), for the remembered record; absent = ''. */
+  ownerName?(owner: string): string;
 }
 
 /** `SensorHost.lockedTargets` visitor (the subsystem itself: no closure per beat).
@@ -120,6 +124,7 @@ export class SensorSubsystem implements LockedVisitor {
       swarmOf: (id) => h.swarmRegistry.get(id),
       sabF32: () => h.sabF32(),
       structureHealth: h.structureHealth === undefined ? undefined : (id) => h.structureHealth!(id),
+      ownerName: h.ownerName === undefined ? undefined : (o) => h.ownerName!(o),
     }, allies);
     const mem = this.memory, pic = this.picture;
     this.memoryWire = new SideMemoryWireCache({
@@ -133,6 +138,8 @@ export class SensorSubsystem implements LockedVisitor {
       entityIdOf: (id) => h.swarmRegistry.get(id)?.entityId,
       idOfEntity: (eid) => h.swarmRegistry.getByEntityId(eid)?.id,
       ownerOf: reg.get === undefined ? undefined : (id) => reg.get!(id)?.owner,
+      remembers: (side, eid) => mem.remembers(side, eid),
+      structureEntityOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && r.kind === SWARM_KIND_STRUCTURE ? r.entityId : -1; },
     }, allies);
   }
 

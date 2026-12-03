@@ -36,6 +36,12 @@ export interface StructureMemo {
   hpPct: number;
   /** `StructureMemory.stamp` of the last list it was SEEN on. */
   seenStamp: number;
+  /** Sensors B2.6: the owner string as the structure row carries it
+   *  (`parseOwner` decides its side); '' = unknown. */
+  owner: string;
+  /** B2.6: the owner's display name as the row carries it
+   *  (`structureOwnerNames`); '' = none. */
+  ownerName: string;
 }
 
 export class StructureMemory {
@@ -49,7 +55,7 @@ export class StructureMemory {
   take(id: number): StructureMemo {
     let m = this.structures.get(id);
     if (m === undefined) {
-      m = this.pool.pop() ?? { kind: '', x: 0, y: 0, angle: 0, radius: 0, built: false, buildPct: 0, hpPct: 1, seenStamp: 0 };
+      m = this.pool.pop() ?? { kind: '', x: 0, y: 0, angle: 0, radius: 0, built: false, buildPct: 0, hpPct: 1, seenStamp: 0, owner: '', ownerName: '' };
       this.structures.set(id, m);
     }
     return m;
@@ -103,11 +109,13 @@ export class StructureMemory {
 }
 
 /** Fill `memo` with a structure as it is now (`noteStanding`'s memo). A
- *  built structure's build fraction is 1; `hpPct` 1 = undamaged. */
+ *  built structure's build fraction is 1; `hpPct` 1 = undamaged. `owner` and
+ *  `ownerName` as the structure row carries them (B2.6). */
 export function writeMemo(
   memo: StructureMemo, kind: string, x: number, y: number, angle: number, radius: number,
-  built: boolean, buildPct: number, hpPct: number,
+  built: boolean, buildPct: number, hpPct: number, owner: string, ownerName: string,
 ): void {
+  memo.owner = owner; memo.ownerName = ownerName;
   memo.kind = kind; memo.x = x; memo.y = y; memo.angle = angle; memo.radius = radius;
   memo.built = built; memo.buildPct = built ? 1 : buildPct; memo.hpPct = hpPct;
 }

@@ -41,7 +41,8 @@ const visitRow = (row: StructureRenderState, id: number): void => {
   if (e === undefined || e.kind !== 2 || e.shipKind === undefined) return;
   const code = t.swarm.get(id);
   const memo = mem.noteStanding(id, structureOnMySide(m, id), code === 0, code !== undefined);
-  if (memo !== null) writeMemo(memo, e.shipKind, e.x, e.y, e.angle, e.radius, row.built, row.buildPct, row.hpPct ?? 1);
+  if (memo !== null) writeMemo(memo, e.shipKind, e.x, e.y, e.angle, e.radius, row.built, row.buildPct, row.hpPct ?? 1,
+    row.owner ?? '', row.ownerName ?? '');
 };
 
 /** Does one of my eyes cover the remembered hull now? */
