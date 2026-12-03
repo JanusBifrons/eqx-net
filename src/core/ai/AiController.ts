@@ -132,8 +132,8 @@ export class AiController {
   /** Routes round rock handed to brains as `view.nav` (the room's
    *  `NavRoutes` when its sector has a cut field). SERVER-ONLY. */
   nav: IAiNavRoutes | undefined = undefined;
-  /** Sensors S3b: handed to brains as `view.sees` (the room's side picture
-   *  when its sensors switch is on). Absent ⇒ every target is seen. */
+  /** Sensors S3b/S7a: handed to brains as `view.sees` (the room's side picture,
+   *  SEEN only, when its sensors switch is on). Absent ⇒ every target is seen. */
   sees: ((observerId: string, targetId: string) => boolean) | undefined = undefined;
 
   constructor(private readonly sink: AiIntentSink) {}

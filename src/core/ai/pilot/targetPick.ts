@@ -301,7 +301,9 @@ export class TargetPick {
    * Pick the body target from the built buffer: an attack order uncapped
    * (other targets leashed), else the guard leash round (`guardX`, `guardY`)
    * with its retaliation reach, else the sensor-capped pick with the uncapped
-   * fallback.
+   * fallback. Sensors S7a: with `view.sees` (a sensors room) the fallback is
+   * no longer "see anything": `build` left only contacts the side SEES
+   * hostile, so it reaches a known foe only while the side's picture has it.
    */
   pick(
     self: AiEntity, n: number, prevTargetId: string | null, sinceTicks: number, ordered: string | null,
