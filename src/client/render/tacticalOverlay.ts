@@ -27,9 +27,17 @@
  * them; no allocation, #14). Game space is Y-up, Pixi Y-down: points at
  * (x, -y). Every line is one DEVICE pixel (Pixi's `pixelLine`), so a phone's
  * DPR never fattens them.
+ *
+ * Distance arcs and ruler marks stop at the widest view any camera, Fly or
+ * Command, can pull out to (`widestViewReach`, shared with the aim line): a
+ * cruise missile reaches the whole sector (~5,657 km), and an arc every km
+ * out that far was ~5,700 cold builds and as many arcs and ruler marks per
+ * frame. The stencil and aim wedges still run to the full reach (their vertex
+ * count does not grow with it).
  */
 import type { GunGroupModel } from '../../core/combat/gunGroupModel.js';
 import { groupColour } from '../hud/groupColours.js';
+import { widestViewReach } from './aimLineLength.js';
 import {
   groupSectors, LOOP_STRIDE, markerArcsInto, PIECE_ARC, PIECE_STRIDE, stencilInto, type StencilShape,
 } from './tacticalStencil.js';
@@ -79,7 +87,7 @@ export interface TacticalGroupGeom {
   fillAlpha: number;
   /** Coverage: union of the mounts' sectors. */
   readonly stencil: StencilShape;
-  /** Distance arcs every `TACTICAL_TICK_SPACING`, flat [cx, cy, r, a0, sweep, …]. */
+  /** Distance arcs every `TACTICAL_TICK_SPACING` out to the reach or the widest view (`widestViewReach`), flat [cx, cy, r, a0, sweep, …]. */
   readonly markers: number[];
   /** Each marker arc's distance in ticks (r / `TACTICAL_TICK_SPACING`). */
   readonly markerTicks: number[];
@@ -121,7 +129,8 @@ export class TacticalOverlayGeom {
       stencilInto(geo.stencil, groupSectors(grp.mounts, null));
       geo.markers.length = 0;
       geo.markerTicks.length = 0;
-      for (let t = 1; t * TACTICAL_TICK_SPACING < grp.reach - 1; t++) {
+      const markLimit = Math.min(grp.reach - 1, widestViewReach());
+      for (let t = 1; t * TACTICAL_TICK_SPACING < markLimit; t++) {
         markerArcsInto(geo.markers, groupSectors(grp.mounts, t * TACTICAL_TICK_SPACING));
         while (geo.markerTicks.length < geo.markers.length / 5) geo.markerTicks.push(t);
       }
@@ -341,14 +350,15 @@ function turretAim(g: TacticalSink, s: TacticalDrawScratch, lx: number, ly: numb
   g.closePath();
 }
 
-/** Ruler marks across one turret's wedge (apex at the mount, Pixi facing `f`, reach `r`); returns the count. */
+/** Ruler marks across one turret's wedge (apex at the mount, Pixi facing `f`, reach `r`), no farther than the widest view; returns the count. */
 function turretRuler(g: TacticalSink, s: TacticalDrawScratch, lx: number, ly: number, f: number, r: number, spacing: number): number {
   const ax = px(s, lx, ly), ay = py(s, lx, ly);
   const h = halfSpread(s, r);
   const ux = Math.cos(f), uy = Math.sin(f), nx = -uy, ny = ux;
   const minHalf = TACTICAL_LOOK.rulerMinLenPx / (2 * s.scale);
+  const limit = Math.min(r - 1, widestViewReach());
   let n = 0;
-  for (let d = spacing; d < r - 1; d += spacing) {
+  for (let d = spacing; d < limit; d += spacing) {
     const half = Math.max(d * Math.sin(h), minHalf);
     const cx = ax + ux * d * Math.cos(h), cy = ay + uy * d * Math.cos(h);
     g.moveTo(cx - nx * half, cy - ny * half);
