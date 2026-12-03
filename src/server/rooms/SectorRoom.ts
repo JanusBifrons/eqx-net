@@ -21,7 +21,7 @@ import { isHaulerId } from '../livingworld/directorBotIds.js';
 import { getTradeSink } from '../economy/tradeSink.js';
 import type { ColdTradeRecord, TradeNetworkSnapshot, TradeTransferResult, TradeTransferSpec } from '../cargo/StorageService.js';
 import type { TradeNotice } from '../../shared-types/economy.js';
-import { SectorState, ShipState } from './schema/SectorState.js';
+import { SectorState, ShipState } from './schema/SectorState.js'; import { newSectorState } from './schema/sensorsSectorState.js'; // sensors B2.2
 import type { MineFieldSubsystem } from '../structures/MineFieldSubsystem.js';
 import type { ShellBlast } from '../../shared-types/shellBlast.js';
 import { assertRoomSeedBounds } from './roomSeedBounds.js';
@@ -776,7 +776,7 @@ export class SectorRoom extends Room<SectorState> {
     researchLabs: () => this.researchLabs, storage: () => this.storage, mineField: () => this.mineField,
     turretTargeting: () => this.turretTargeting, relationCtx: () => this.relationCtx,
     testTeleportFullCharge: () => this.testTeleportFullCharge, rebuildStructuresSlice: () => this.rebuildStructuresSlice(),
-    broadcastGridPulse: (msg) => { this.broadcast('grid_pulse', msg); },
+    broadcastGridPulse: (msg) => { this.broadcast('grid_pulse', msg); }, rowCreated: (st, owner) => this.sensors.views?.rowCreated(st, owner), // sensors B2.2
   });
   /** B2 (plan soft-leaping-truffle v3) — hostile acts against owners in this
    *  room (attacking an NPC base's structure), read by `relationOf`. */
@@ -1224,7 +1224,7 @@ export class SectorRoom extends Room<SectorState> {
 
   private roomFeatures: { dispose: () => void } | null = null; // features/index.ts; disposed in onDispose
   override async onCreate(options: unknown): Promise<void> {
-    this.setState(new SectorState());
+    this.setState(newSectorState(sensorsOnFor((options as SectorRoomOptions | undefined)?.sectorKey))); // sensors B2.2: a sensors room's structure rows are per-client views
     this.bus = new Bus();
     this.simClock = new SimulationClock(this.bus);
     this.shedder = new LoadShedder({
@@ -1276,7 +1276,7 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
-    this.sensors.enabled = sensorsOnFor(this.sectorKey);
+    this.sensors.enabled = sensorsOnFor(this.sectorKey); if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;

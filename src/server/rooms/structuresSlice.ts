@@ -110,6 +110,9 @@ export interface StructuresSliceHost {
   /** The room's `rebuildStructuresSlice` (stores the targets slice it returns). */
   rebuildStructuresSlice: () => void;
   broadcastGridPulse: (msg: GridPulseEvent) => void;
+  /** Sensors B2.2: a new row `st` for a structure owned by `owner` (a sensors
+   *  room puts it into its own side's views at once, `StructureViews.rowCreated`). */
+  rowCreated?: (st: StructureState, owner: string) => void;
 }
 
 export class StructuresSliceSync {
@@ -141,6 +144,7 @@ export class StructuresSliceSync {
       if (!st) {
         st = new StructureState();
         map.set(key, st);
+        h.rowCreated?.(st, rec.owner);
       }
       this.structureStateGen.set(key, gen);
       const summary = h.structureGrid().powerSummaryFor(rec.id);
