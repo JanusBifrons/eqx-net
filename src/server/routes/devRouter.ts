@@ -141,7 +141,7 @@ export function createDevRouter(deps: DevRouterDeps): ExpressRouter {
     // its last turn (F3 T1).
     if (req.query['allegiance'] === 'treasuries') {
       const store = deps.economyStore();
-      res.json(store ? { ready: true, treasuries: store.treasuryReadout(), turns: deps.factionTurns?.()?.readout() ?? null } : { ready: false });
+      res.json(store ? { ready: true, treasuries: store.treasuryReadout(), turns: deps.factionTurns?.()?.readout() ?? null, ...(deps.factionTurns?.()?.extras() ?? {}) } : { ready: false });
       return;
     }
     // `?allegiance=robots` inspects the robot director (Living World P1b).

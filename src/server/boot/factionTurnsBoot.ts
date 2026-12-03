@@ -1,0 +1,52 @@
+/**
+ * Factions F3 T1 / F4 — boots the NPC factions' turns: every faction that
+ * keeps money, its schedule restored from (and saved to) the `faction_turns`
+ * row, and the moves each turn chooses from (F4 empire moves for the four
+ * powers, Hold for everyone). Each move's own saved state is restored here
+ * too (the trade tax, `npc_trade_tax`).
+ */
+import type { Logger } from 'pino';
+import type { db } from '../db/Database.js';
+import type { persistence } from '../db/PersistenceWorker.js';
+import type { EconomyStore } from '../economy/EconomyStore.js';
+import { FACTION_TURNS_KEY, FactionTurns, HOLD_MOVE } from '../economy/factionTurn.js';
+import { earnsMoney } from '../economy/factionTreasury.js';
+import { NPC_TRADE_TAX_KEY, NpcTradeTax, setNpcTradeTax, taxMoves } from '../economy/npcTradeTax.js';
+import { npcFactions } from '../../shared-types/factions.js';
+
+export interface FactionTurnsBootDeps {
+  database: typeof db;
+  sink: typeof persistence;
+  store: () => EconomyStore | null;
+  logger: Logger;
+}
+
+/** One `economy_state` row's JSON, or null (absent or unreadable). */
+function readRow(d: FactionTurnsBootDeps, key: string): string | null {
+  try {
+    const row = d.database.prepare('SELECT payload_json FROM economy_state WHERE key = ?').get(key) as { payload_json: string } | undefined;
+    return row?.payload_json ?? null;
+  } catch (err) {
+    d.logger.warn({ err, key }, 'economy_state row unreadable — starting fresh');
+    return null;
+  }
+}
+
+function saver(d: FactionTurnsBootDeps, key: string): (payloadJson: string) => void {
+  return (payloadJson) => d.sink.enqueueCritical({ type: 'ECON_STATE_PUT', key, payloadJson, ts: Date.now() });
+}
+
+export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
+  const tax = new NpcTradeTax({ restore: readRow(d, NPC_TRADE_TAX_KEY), save: saver(d, NPC_TRADE_TAX_KEY) });
+  setNpcTradeTax(tax);
+  const { raise, cut } = taxMoves(tax);
+  return new FactionTurns({
+    factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
+    treasuryOf: (f) => d.store()?.treasury(f) ?? 0,
+    restore: readRow(d, FACTION_TURNS_KEY),
+    save: saver(d, FACTION_TURNS_KEY),
+    // Priority order (F4 plan): short of money → raise tax; … rich → cut tax; hold.
+    moves: [raise, cut, HOLD_MOVE],
+    extraReadout: () => ({ tradeTax: tax.readout() }),
+  });
+}

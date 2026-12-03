@@ -99,6 +99,8 @@ export interface FactionTurnsDeps {
   now?: () => number;
   rng?: () => number;
   moves?: readonly FactionMove[];
+  /** More for the dev readout (each move's own state, e.g. the trade tax). */
+  extraReadout?: () => Record<string, unknown>;
 }
 
 /** A stable offset in [0, 1) per faction, so first turns are spread out. */
@@ -164,6 +166,11 @@ export class FactionTurns {
     const out: Record<string, { last: FactionLastTurn | null; turns: number; nextAtMs: number; cooldowns?: Record<string, number> }> = {};
     for (const [f, s] of this.slots) out[f] = { last: s.last, turns: s.turns, nextAtMs: s.nextAtMs, ...(s.cooldowns ? { cooldowns: s.cooldowns } : {}) };
     return out;
+  }
+
+  /** The moves' own state for the dev readout. */
+  extras(): Record<string, unknown> {
+    return this.deps.extraReadout?.() ?? {};
   }
 
   /** Dev: make `moveId` now for `faction` (its checks and cool-down still
