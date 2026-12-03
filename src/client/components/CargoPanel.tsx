@@ -44,6 +44,11 @@ const BODY_SX = {
   // A short screen (a sideways phone) scrolls the grids, never the header or footer.
   flex: '1 1 auto', minHeight: 0, overflowY: 'auto' as const,
 };
+/** Your own Freight Dock: the grids, the standing orders and the contracts
+ *  scroll as ONE area. Alone the grids' body may shrink to nothing (minHeight
+ *  0), so on a sideways phone the orders squashed it to a sliver of header. */
+const ORDERS_SCROLL_SX = { flex: '1 1 auto', minHeight: 0, overflowY: 'auto' as const, display: 'flex', flexDirection: 'column' as const };
+const ORDERS_BODY_SX = { ...BODY_SX, flex: 'none', overflowY: 'visible' as const };
 /** A locked hold's one line still takes the body's room: the footer sits at the bottom. */
 const LOCKED_BODY_SX = { px: 1.5, py: 1.25, flex: '1 1 auto', minHeight: 0, overflowY: 'auto' as const };
 const SIDE_HEAD_SX = {
@@ -343,6 +348,7 @@ export const CargoPanel = memo(function CargoPanel({ entityId, ship, title, subt
   const peek = state?.open === true && state.takeable === false && !own;
   const locked = state !== null && !state.open;
   const loot = state?.open === true && !peek && !own && market === undefined;
+  const withOrders = state?.open === true && state.orders !== undefined && entityId !== undefined;
   const [picked, setPicked] = useState<string | null>(null);
   const selected = own ? (here.find((r) => r.key === picked) ?? null) : null;
   const hidden = state?.open === true ? state.hidden : undefined;
@@ -388,8 +394,9 @@ export const CargoPanel = memo(function CargoPanel({ entityId, ship, title, subt
         </Box>
       )}
 
+      <Box sx={withOrders ? ORDERS_SCROLL_SX : { display: 'contents' }} data-testid="cargo-scroll" data-orders={withOrders ? '1' : '0'}>
       {(loot || peek) && (
-        <Box sx={BODY_SX}>
+        <Box sx={withOrders ? ORDERS_BODY_SX : BODY_SX} data-testid="cargo-body">
           <Box sx={SIDE_SX}>
             <Box sx={SIDE_HEAD_SX}>
               {peek ? 'Their hold' : (theirsLabel ?? 'Contents')}
@@ -471,6 +478,7 @@ export const CargoPanel = memo(function CargoPanel({ entityId, ship, title, subt
       )}
       {state?.open === true && state.orders !== undefined && entityId !== undefined && <FreightOrders entityId={entityId} orders={state.orders} />}
       {state?.open === true && state.orders !== undefined && entityId !== undefined && <SupplyContracts entityId={entityId} orders={state.orders} />}
+      </Box>
 
       {/* One footer of fixed height: a move's verdict, else the hint; then the actions. */}
       {market === undefined && (

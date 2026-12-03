@@ -104,4 +104,14 @@ describe('supply contracts in the dock window (contracts C5)', () => {
     fireEvent.click(screen.getByTestId('supply-contract-post'));
     expect(lastOrders().at(-1)).toMatchObject({ audience: 'pilots', pilots: ['bex-id'] });
   });
+
+  it('your dock: the grids, orders and contracts scroll as one area, so the grids never squash (bug: header sliver on a sideways phone)', () => {
+    render(<CargoPanel entityId={9} />);
+    act(() => useUIStore.getState().setCargoState(state({ orders: [convoy, contract] })));
+    const scroll = screen.getByTestId('cargo-scroll');
+    expect(scroll.getAttribute('data-orders')).toBe('1');
+    expect(scroll.contains(screen.getByTestId('cargo-body'))).toBe(true);
+    expect(scroll.contains(screen.getByTestId('supply-contracts'))).toBe(true);
+    expect(getComputedStyle(screen.getByTestId('cargo-body')).flexShrink).toBe('0');
+  });
 });
