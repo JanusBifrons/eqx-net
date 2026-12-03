@@ -1,3 +1,4 @@
+import type { FactionTurns } from '../economy/factionTurn.js';
 import type { LivingWorldDirector } from '../livingworld/LivingWorldDirector.js';
 import type { RobotTerritory } from '../livingworld/RobotTerritory.js';
 import type { EliteDirector } from '../livingworld/EliteDirector.js';
@@ -33,6 +34,8 @@ export interface WorldHandles {
   economyStore: EconomyStore | null;
   tradeDirector: TradeDirector | null;
   convoyDirector: ConvoyDirector | null;
+  /** Factions F3 T1 — the NPC factions' turns (null when the Living World is disabled). */
+  factionTurns: FactionTurns | null;
 }
 
 export function createWorldHandles(): WorldHandles {
@@ -47,5 +50,6 @@ export function createWorldHandles(): WorldHandles {
     economyStore: null,
     tradeDirector: null,
     convoyDirector: null,
+    factionTurns: null,
   };
 }

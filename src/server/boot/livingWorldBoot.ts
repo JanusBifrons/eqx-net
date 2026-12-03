@@ -28,6 +28,10 @@ import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import { ColdStationTaxes } from '../economy/coldStationTaxes.js';
 import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
+import { FACTION_TURNS_KEY, FactionTurns } from '../economy/factionTurn.js';
+import type { EconomyStore } from '../economy/EconomyStore.js';
+import { earnsMoney } from '../economy/factionTreasury.js';
+import { npcFactions } from '../../shared-types/factions.js';
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
@@ -156,6 +160,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     if (sleepDriver) logger.info(`sector sleep ON (EQX_SECTOR_SLEEP), cold ${cold ? 'ON' : 'OFF'} (EQX_SECTOR_COLD)`);
     const coldSummary = getColdSectorSummary();
     const coldTaxes = new ColdStationTaxes(() => coldSummary.sectors(), STATION_TAX_PAYEES);
+    world.factionTurns = bootFactionTurns(db, persistence, () => world.economyStore, logger);
     world.livingWorldDirector = new LivingWorldDirector(galaxyRooms, {
       ...directorOpts,
       directorPersistence,
@@ -175,6 +180,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
           world.flagshipDirector?.tick(now);
           world.eventDirector?.tick(now);
           coldTaxes.tick(now); // factions F2c: unloaded sectors still pay station taxes
+          world.factionTurns?.tick(now); // factions F3 T1: each NPC faction's turn
         },
         sectorElite: (key) => world.eliteDirector?.sectorElite(key) ?? null,
         // W2a — flagship fleets show as capital sightings on the galaxy map.
@@ -280,4 +286,22 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       'living world director started',
     );
   }
+}
+
+/** Factions F3 T1 — the NPC factions' turns: every faction that keeps money,
+ *  its schedule restored from (and saved to) the `faction_turns` row. */
+function bootFactionTurns(database: typeof db, sink: typeof persistence, store: () => EconomyStore | null, logger: Logger): FactionTurns {
+  let restore: string | null = null;
+  try {
+    const row = database.prepare('SELECT payload_json FROM economy_state WHERE key = ?').get(FACTION_TURNS_KEY) as { payload_json: string } | undefined;
+    restore = row?.payload_json ?? null;
+  } catch (err) {
+    logger.warn({ err }, 'faction turns unreadable — fresh schedule');
+  }
+  return new FactionTurns({
+    factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
+    treasuryOf: (f) => store()?.treasury(f) ?? 0,
+    restore,
+    save: (payloadJson) => sink.enqueueCritical({ type: 'ECON_STATE_PUT', key: FACTION_TURNS_KEY, payloadJson, ts: Date.now() }),
+  });
 }
