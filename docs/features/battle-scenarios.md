@@ -116,19 +116,28 @@ made the same way (scene `fleet`, hostile `spawn` + `aggro`, `warp`):
 - **The battery:** a Capital, two Reactors and five 80 cm siege guns laid on
   the deck by the base generator, each turned to face south (a kind-only
   `prebuiltStructures` entry may give `rot`). All five bear on the rail
-  battleship's arrival 16 km south; nothing else of the battle is inside any
-  gun's ±30° arc, so the one shell each gun has every two minutes is saved
-  for the rail ship. Flight time to the arrival is about 8-10 s.
+  battleship's arrival 16 km south; no other hostile is inside any gun's ±30°
+  arc, so the one shell each gun has every two minutes is saved for the rail
+  ship. Flight time to the arrival is about 8-10 s, and the shells' paths
+  pass clear of your line.
 - **Your line:** a heavy cruiser, a battlecruiser and a battleship (40 % hit
-  points) in a row running west from 14 km west of the arrival, so the rail
-  ship's slugs run down it. Your fighter and a V of four fighters (`escort`,
-  wedge) start by a wreck field north of the battleship.
-- **The enemy:** a light cruiser and six fighters 10 km south of your
+  points) in a row running west from 7 km west of the arrival, so the rail
+  ship's slugs run down it. The head is nearer the arrival than any building:
+  a heavy gun ranks capitals and buildings alike and takes the nearer, and a
+  slug flies on through every deck plate it kills. Your fighter and a V of
+  four fighters (`escort`, wedge) start by a wreck field north of the
+  battleship.
+- **The enemy:** a light cruiser and six fighters south-west of your
   battleship, and the rail battleship, which waits 60 km east and warps to
-  the arrival at 25 s.
+  the arrival at 25 s (it drops ~3 km east of the point, clear of the line).
 
 Lock: `trailerBattleRoom.test.ts` (the arcs, the reach and flight time, the
-interest sizes the shots were framed for, and the seeded room).
+shell paths, the line nearer than the base, the interest sizes the shots
+were framed for, and the seeded room).
+
+Known gap (found here): an enemy capital's turrets aim only at ships a
+player flies and at buildings, never at a player's AI-flown fleet ships, so
+until that is fixed the rail ship will not fire down your line.
 
 ## Future plans
 

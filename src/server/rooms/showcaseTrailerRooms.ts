@@ -13,14 +13,17 @@
  * - The base at the origin: a Capital, two Reactors and five 80 cm siege guns
  *   laid on the deck south of it, every gun turned to face south (rot 180) so
  *   all five bear on the rail battleship's arrival point.
- * - Our capital line on y = RAIL_ARRIVAL.y, running west from ~14 km west of
- *   the arrival: heavy cruiser (nearest), battlecruiser, battleship. Every hull
- *   is outside every gun's ±30° arc, so the guns save their one shell in two
- *   minutes for the rail ship.
+ * - Our capital line on y = RAIL_ARRIVAL.y, running west from 7 km west of
+ *   the arrival: heavy cruiser (nearest), battlecruiser, battleship. The head
+ *   is nearer the arrival than any structure of the base: a heavy gun ranks
+ *   capitals and structures alike and takes the nearer (`mountPriority`), so
+ *   the rail ship's slugs go down the line, not into the base. The siege
+ *   shells' paths to the arrival pass clear of every hull of the line.
  * - The rail battleship waits far east and warps (`warp`) to the arrival at
  *   RAIL_WARP_AT_MS: due east of the line, so its slugs run down the line.
- * - A light cruiser and its fighters (hostile) 10 km south of our battleship,
- *   for the broadside.
+ * - A light cruiser and its fighters (hostile) south-west of our battleship,
+ *   for the broadside. No hostile but the rail ship is in any gun's ±30° arc,
+ *   so the guns save their one shell in two minutes for it.
  * - A wreck field north of the battleship, the pilot's fighter on its south-
  *   east edge with a V of four fighters (`escort`, wedge).
  */
@@ -52,7 +55,7 @@ export const RAIL_WARP_AT_MS = 25_000;
 /** Our line, nearest the arrival first, centres on y = RAIL_ARRIVAL.y. */
 const LINE_KINDS: readonly ShipKindId[] = ['heavy-cruiser', 'battlecruiser', 'battleship'];
 /** The nearest hull's centre is this far west of the arrival. */
-const LINE_HEAD_DX = 14_000;
+const LINE_HEAD_DX = 7_000;
 export const TRAILER_LINE: ReadonlyArray<{ kind: ShipKindId; x: number; y: number }> = (() => {
   const out: Array<{ kind: ShipKindId; x: number; y: number }> = [];
   let x = RAIL_ARRIVAL.x - LINE_HEAD_DX;
@@ -67,12 +70,13 @@ const BATTLESHIP = TRAILER_LINE[TRAILER_LINE.length - 1]!;
  *  hull's hit points. */
 export const LINE_HEALTH_SHARE = 0.4;
 
-/** The enemy light cruiser, 10 km south of our battleship (its guns reach). */
-export const ENEMY_CRUISER: Pt = { x: BATTLESHIP.x, y: BATTLESHIP.y - 10_000 };
+/** The enemy light cruiser, ~9.5 km south-west of our battleship (in its
+ *  guns' reach, out of every siege gun's arc). */
+export const ENEMY_CRUISER: Pt = { x: BATTLESHIP.x - 3000, y: BATTLESHIP.y - 9000 };
 /** The wreck field's centre, north of our battleship. */
 export const TRAILER_WRECKS: Pt = { x: BATTLESHIP.x, y: -2_000 };
 /** The pilot's fighter, on the field's south-east edge. */
-export const TRAILER_SPAWN: Pt = { x: -20_000, y: -9_000 };
+export const TRAILER_SPAWN: Pt = { x: TRAILER_WRECKS.x + 5000, y: TRAILER_WRECKS.y - 6000 };
 
 const AGGRO_EVERY_MS = 20_000;
 const AGGRO_UNTIL_MS = 600_000;

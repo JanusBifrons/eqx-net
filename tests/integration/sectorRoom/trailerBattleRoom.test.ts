@@ -2,9 +2,10 @@
  * Trailer B3: the trailer battle room (`showcase-trailer-battle`,
  * showcaseTrailerRooms.ts). Pins what the trailer's beat takes rely on:
  *   - the layout: all five siege guns bear on the rail battleship's arrival
- *     (inside every gun's ±30° arc and reach), and nothing else of the battle
- *     is in any arc (one shell per gun every two minutes, saved for the rail
- *     ship); the shell's flight time to the arrival fits a shot;
+ *     (inside every gun's ±30° arc and reach), and no other hostile is in any
+ *     arc (one shell per gun every two minutes, saved for the rail ship); the
+ *     shell's flight time to the arrival fits a shot, and its path is clear of
+ *     our line; our line's head is the rail ship's nearest target, not the base;
  *   - the interest sizes the shots were framed for (the bigger-sectors stream
  *     may change them: re-check the shots if these move);
  *   - the room: the battery built, linked, powered and turned south; the
@@ -19,6 +20,7 @@ import {
   ENEMY_CRUISER, RAIL_ARRIVAL, RAIL_WAIT, TRAILER_BASE_PREBUILT, TRAILER_GUN_ROT, TRAILER_LINE, TRAILER_SIEGE_GUNS,
 } from '../../../src/server/rooms/showcaseTrailerRooms.js';
 import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
+import { layoutGap } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
 import { getStructureKind } from '../../../src/shared-types/structureKinds.js';
 import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { getWeapon } from '../../../src/core/combat/WeaponCatalogue.js';
@@ -37,6 +39,13 @@ function offSouth(g: { x: number; y: number }, p: { x: number; y: number }): num
   return (Math.acos(-dy / Math.hypot(dx, dy)) * 180) / Math.PI;
 }
 
+/** Distance from `p` to the segment a-b. */
+function segmentDist(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const ux = b.x - a.x, uy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / (ux * ux + uy * uy)));
+  return Math.hypot(p.x - (a.x + ux * t), p.y - (a.y + uy * t));
+}
+
 describe('trailer battle room (showcase-trailer-battle)', () => {
   const guns = prebuiltPoses(TRAILER_BASE_PREBUILT).filter((p) => p.kind === 'siege_gun_80cm');
 
@@ -51,10 +60,26 @@ describe('trailer battle room (showcase-trailer-battle)', () => {
       const s = d / SHELL.speed;
       expect(s, 'shell flight time (s)').toBeGreaterThan(5);
       expect(s, 'shell flight time (s)').toBeLessThan(12);
-      for (const p of [...TRAILER_LINE, ENEMY_CRUISER, RAIL_WAIT]) {
+      // No other hostile is in the arc (the one shell is saved for the rail ship).
+      for (const p of [ENEMY_CRUISER, RAIL_WAIT]) {
         expect(offSouth(g, p), `(${p.x}, ${p.y}) is out of the arc`).toBeGreaterThan(ARC_DEG + 5);
       }
+      // The shell's path to the arrival passes clear of our line.
+      for (const s of TRAILER_LINE) {
+        expect(segmentDist(s, g, RAIL_ARRIVAL), `the ${s.kind} is clear of the shell path`).toBeGreaterThan(getShipKind(s.kind).radius + 500);
+      }
     }
+  });
+
+  it("our line's head is nearer the arrival than any structure, so the rail ship's slugs go down the line", () => {
+    // A heavy gun ranks capitals and structures alike and takes the nearer
+    // (`mountPriority`): the base must not be the rail ship's nearest target.
+    const head = TRAILER_LINE[0]!;
+    const headGap = Math.hypot(head.x - RAIL_ARRIVAL.x, head.y - RAIL_ARRIVAL.y) - getShipKind(head.kind).radius;
+    const baseGap = layoutGap(prebuiltPoses(TRAILER_BASE_PREBUILT), RAIL_ARRIVAL.x, RAIL_ARRIVAL.y);
+    expect(headGap + 2000, `head ${Math.round(headGap)} u vs base ${Math.round(baseGap)} u`).toBeLessThan(baseGap);
+    // The line lies along the slug's path: every hull centre on y = arrival y, west of it.
+    for (const s of TRAILER_LINE) { expect(s.y).toBe(RAIL_ARRIVAL.y); expect(s.x).toBeLessThan(RAIL_ARRIVAL.x); }
   });
 
   it('pins the interest sizes the shots were framed for', () => {
