@@ -23,8 +23,8 @@ import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import { packedCount, takePacked } from '../../../core/cargo/hold.js';
 import { getShipKind, isPlayableShipKindId, type ShipKindId } from '../../../shared-types/shipKinds.js';
-import { ROSTER_SOFT_GUARD } from '../../playerShips/PlayerShipStore.js';
-import { newHullOrigin, type HullHandOff } from './hullHandOff.js';
+import type { HullHandOff } from './hullHandOff.js';
+import { MAX_UNPACK_WAITING, unpackPulses } from '../../structures/shipyardUnpack.js';
 import { isProcessorKind } from '../../../shared-types/production.js';
 import { blueprintProductFor } from '../../../shared-types/recipes.js';
 import { PackedStockQuerySchema, type PackedStock } from '../../../shared-types/packedStock.js';
@@ -41,7 +41,7 @@ export interface BlueprintMessageHost extends ParsedMessageHost {
   swarmRegistry: Pick<SwarmEntityRegistry, 'getByEntityId'>;
   structureRegistry: Pick<StructureRegistry, 'get' | 'all'>;
   sectorKey(): string | null;
-  production(): Pick<ProductionSubsystem, 'unload' | 'recipeOf'>;
+  production(): Pick<ProductionSubsystem, 'unload' | 'recipeOf' | 'unpackYardFor'>;
   hullHandOff(): Pick<HullHandOff, 'launchNewHull'>;
   storage(): Pick<StorageService, 'loadBlueprint' | 'unloadBlueprint' | 'flushDirty' | 'installBlueprint' | 'network' | 'commitChanged'>;
   rebuildStructuresSlice(): void;
@@ -164,13 +164,12 @@ export function registerBlueprintMessages(h: BlueprintMessageHost): RoomFeature 
 }
 
 /**
- * Economy v2 W5a — unpack one packed `kind` hull from `playerId`'s storage
- * network at `networkEntityId` into their roster: a fresh ship parked beside
- * that storage and, when a physics slot is free, in the world at once (the
- * Shipyard's path, `HullHandOff.launchNewHull`). The packed item is taken
- * (one hold group) BEFORE the ship is created, and put back if that fails
- * (a full roster included), so a hull is never duplicated or lost. Galaxy
- * rooms only (engineering rooms have no roster).
+ * Economy v2 W5a, F3 S2 — unpack one packed `kind` hull from `playerId`'s
+ * storage network at `networkEntityId`: the crate goes to one of their
+ * Shipyards on the same grid network (`ProductionSubsystem.unpackYardFor`),
+ * which readies it and flies it out of its bay (`shipyardUnpack.ts`). With
+ * no Shipyard there, nothing moves. Galaxy rooms only (engineering rooms have
+ * no roster).
  */
 function unpackHull(h: BlueprintMessageHost, playerId: string, networkEntityId: number, kind: ShipKindId): [boolean, string] {
   const name = getShipKind(kind).displayName;
@@ -182,17 +181,14 @@ function unpackHull(h: BlueprintMessageHost, playerId: string, networkEntityId: 
   const product = `hull:${kind}`;
   const from = h.storage().network(s).find((r) => r.hold !== undefined && packedCount(r.hold, product) > 0);
   if (from === undefined) return [false, `There is no packed ${name} in this base.`];
+  const yard = h.production().unpackYardFor(s);
+  if (yard === null) return [false, `Unpacking needs a Shipyard on this base's network with room (${MAX_UNPACK_WAITING} ships waiting at most).`];
   const item = takePacked(from.hold!, product)!;
   h.storage().commitChanged([from], []);
-  const res = h.hullHandOff().launchNewHull(playerId, kind, item.quality, newHullOrigin(s.kind, s.x, s.y, s.rot ?? 0, kind, undefined, s.mirror), false);
-  if (!res.ok) {
-    (from.hold!.packed ??= []).push(item);
-    h.storage().commitChanged([from], []);
-    if (res.reason === 'roster_full') return [false, `Your roster is full (${ROSTER_SOFT_GUARD} ships). Abandon one first.`];
-    return [false, `Could not unpack the ${name}.`];
-  }
-  auditEvent({ event: 'hull_unpacked', sector: sectorKey, playerId, shipInstanceId: res.shipId, kind, quality: item.quality });
-  return [true, res.live ? `${name} unpacked: it's parked outside.` : `${name} unpacked: it's in your roster.`];
+  (yard.unpacking ??= []).push(item);
+  h.rebuildStructuresSlice();
+  auditEvent({ event: 'hull_sent_to_unpack', sector: sectorKey, playerId, kind, quality: item.quality });
+  return [true, `${name} sent to the Shipyard: it flies out in about ${unpackPulses(kind)} seconds.`];
 }
 
 /** Economy v2 — `playerId`'s packed STRUCTURES in this sector, by product:

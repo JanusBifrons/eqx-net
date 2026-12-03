@@ -10,8 +10,8 @@
  *  1b. (loop 3R) Builds fill the slipway's bays in turn (0, 1, 2, …), each
  *     hull starting on its bay's keel; the yard's current bay rides its room
  *     state row (`prodBay`) so a late joiner reads it.
- *  2. Unpacking a packed gunship crate (`unpack_hull`) adds one to the roster
- *     and parks it in the world too.
+ *  2. Unpacking a packed gunship crate (`unpack_hull`) hands it to the
+ *     Shipyard (F3 S2), which readies it and flies it out into the world.
  *  3. The picker gate: a FRESH spawn asking for a gunship gets a starter
  *     fighter (and a notice); resuming the OWNED gunship by its roster id
  *     spawns the gunship.
@@ -26,6 +26,7 @@ import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { getPlayerShipStore } from '../../../src/server/db/PersistenceWorker.js';
 import { RECIPES } from '../../../src/shared-types/recipes.js';
+import { unpackPulses } from '../../../src/server/structures/shipyardUnpack.js';
 import { getShipKind } from '../../../src/shared-types/shipKinds.js';
 import { getStructureKind } from '../../../src/shared-types/structureKinds.js';
 import { worldToLocal } from '../../../src/core/structures/gateGeometry.js';
@@ -130,6 +131,10 @@ describe('SectorRoom integration — Shipyard + hull gate (economy v2 W5b)', () 
     cr.send('unpack_hull', { type: 'unpack_hull', networkEntityId: internals.swarmRegistry.get(where.id)!.entityId, kind: 'gunship' });
     await harness.advance(300);
     expect(results[0]?.ok, results[0]?.message).toBe(true);
+    expect(yard.unpacking?.length, 'the crate went to the Shipyard').toBe(1);
+    // F3 S2: it waits for a loaded build cycle, then readies and flies out.
+    const pulses = RECIPES.build_gunship.cyclePulses * 2 + unpackPulses('gunship') + 2;
+    for (let i = 0; i < pulses && gunships().filter((id) => id !== hullId).length === 0; i++) internals.pulseStructureGrid();
     const unpacked = gunships().find((id) => id !== hullId);
     expect(unpacked).toBeDefined();
     expect(internals.lingeringSlots.has(unpacked!), 'the unpacked hull is parked in the world too').toBe(true);
