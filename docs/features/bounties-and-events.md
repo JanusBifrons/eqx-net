@@ -186,6 +186,10 @@ leave quietly and drop nothing.
   - Open bounties are one persisted `economy_state` record (`bounties`).
   - **Placing** debits bounty + fee from the placer's wallet. The fee is
     burned, and the debit and the record are ONE atomic group.
+  - **A company can place one too** (factions F5 C6, `placeForFaction`): same
+    rules (level, one per pair, cool-down), paid from its treasury as a
+    treasury op in the same atomic group as the record; the notice names the
+    company and why. The killer collects it like any other.
   - **Claiming** happens in the room's PvP branch of `SHIP_DESTROYED`. ONE
     group updates the record and credits the killer's wallet.
 - The pair cooldown is in memory (best effort across restarts).

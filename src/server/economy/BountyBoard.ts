@@ -11,6 +11,11 @@
  *     it except their own, straight into the killer's wallet.
  * Guests are full players (the user's ruling) — no sign-in gate.
  *
+ * Factions F5 C6 — an NPC faction may place one too (`placeForFaction`), on
+ * the same rules, paid from its TREASURY (a treasury op from the caller, in
+ * the same atomic group as the board).
+ * The killer collects it like any other.
+ *
  * The open bounties are a persisted RECORD (`economy_state` key `bounties`),
  * written in ONE atomic group with the wallet debit / payout. The pair
  * cooldown is in memory (best-effort across restarts).
@@ -94,16 +99,40 @@ export class BountyBoard {
     }
   }
 
-  place(room: BountyRoom, placer: string, target: string, amount: number): BountyVerdict {
-    if (target === placer) return { ok: false, message: 'You cannot put a bounty on yourself.' };
-    if (this.players.maxShipLevel(target) < PVP_BOUNTY_MIN_TARGET_LEVEL) {
-      return { ok: false, message: `Bounties need a target of level ${PVP_BOUNTY_MIN_TARGET_LEVEL} or higher.` };
-    }
+  /** Why `placer` can't put a bounty on `target` now, or null. */
+  private refusal(placer: string, target: string): string | null {
+    if (target === placer) return 'You cannot put a bounty on yourself.';
+    if (this.players.maxShipLevel(target) < PVP_BOUNTY_MIN_TARGET_LEVEL) return `Bounties need a target of level ${PVP_BOUNTY_MIN_TARGET_LEVEL} or higher.`;
     const uid = bountyUid(target, placer);
-    if (this.records.has(uid)) return { ok: false, message: 'You already have a bounty on that pilot.' };
-    if (this.now() < (this.cooldownUntil.get(uid) ?? 0)) {
-      return { ok: false, message: 'You recently had a bounty on that pilot claimed — try again later.' };
-    }
+    if (this.records.has(uid)) return 'You already have a bounty on that pilot.';
+    if (this.now() < (this.cooldownUntil.get(uid) ?? 0)) return 'You recently had a bounty on that pilot claimed — try again later.';
+    return null;
+  }
+
+  /** F5 C6 — NPC faction `faction` (shown as `factionName`) puts `amount` on
+   *  `target`, `why` ("for raiding its convoys"). `spend(cost)` takes the
+   *  price plus fee from its treasury as an op for the board's atomic group
+   *  (null: it can't pay). Same rules as a pilot's bounty. */
+  placeForFaction(
+    room: BountyRoom, faction: string, factionName: string, target: string, amount: number, why: string,
+    spend: (cost: number) => PersistOp | null,
+  ): BountyVerdict {
+    const no = this.refusal(faction, target);
+    if (no !== null) return { ok: false, message: no };
+    const pay = spend(pvpBountyCost(amount));
+    if (pay === null) return { ok: false, message: 'Not enough in the treasury.' };
+    this.records.set(bountyUid(target, faction), { target, placer: faction, credits: amount, placedAtMs: this.now() });
+    this.commit([pay]);
+    auditEvent({ event: 'bounty_placed', playerId: faction, target, credits: amount });
+    const name = this.players.nameOf(target) ?? 'a pilot';
+    room.broadcastWorldNotice?.({ type: 'world_notice', kind: 'bounty', message: `${factionName} has put a ${amount}¢ bounty on ${name} ${why}!` });
+    return { ok: true, message: `Bounty of ${amount}¢ placed on ${name}.` };
+  }
+
+  place(room: BountyRoom, placer: string, target: string, amount: number): BountyVerdict {
+    const no = this.refusal(placer, target);
+    if (no !== null) return { ok: false, message: no };
+    const uid = bountyUid(target, placer);
     const cost = pvpBountyCost(amount);
     const pay = this.wallet.debitDeferred(placer, cost, 'bounty_placed');
     if (pay === null) {
