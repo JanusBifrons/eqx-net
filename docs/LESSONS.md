@@ -3569,3 +3569,13 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** the trailer room's rail battleship, sent to a point 7 km from our line, came out of warp ~10 km from the line's head every run.
 - **Cause:** a warp lands at the nearest point clear of other hulls, each kept off by its own `spawnClearance` plus the landing ship's (~10 km for two capitals).
 - **Rule:** a scene that warps a ship to a point keeps every other hull more than both clearances away, or reads the real landing in its test.
+
+## 2026-12-03 — Six films to learn that build taps worked
+- **Symptom:** a touch Build shot's taps "never moved the ghost"; five refilms (about 90 minutes, best-of-3 each) tried theories about full screen, taps landing on HUD, and snap.
+- **Cause:** the taps did work. The build camera opens so close that the screen is smaller than one deck-plate lattice cell, so every tap snapped to the same cell; the cells near the base were taken (its plates, fence, wreck field), and the one accepted was off the deck, so it got no minerals.
+- **Rule:** read the mode's input code and log the values first; aim with `__eqxWorldToScreen`; find free cells with the server's placement check in a booted room; debug films are one take (`EQX_SHOWCASE_TAKES=1`). Full text: [showcase-pipeline](architecture/showcase-pipeline.md#filming-and-review-rules).
+
+## 2026-12-03 — A point on a hex corner belongs to whichever side rounds it
+- **Symptom:** the Build ghost refused "plate area not clear" for a plate beside the base's fence that the server accepted.
+- **Cause:** fence posts sit exactly on hex corners; the client tests the wire-rounded pose and the server the exact one, and half a unit decided which plate the post was "on".
+- **Rule:** never classify a corner or edge point by rounding it into one cell on both sides of the wire; treat boundary kinds as on no cell (`isSeamKind` in `placementRules.ts`).
