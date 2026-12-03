@@ -34,7 +34,14 @@ so the fleet is yours to command.
 | `battle-scout-race` | you (a scout, ~8.7 km ahead) + 4 fighters, 2 heavies, 2 gunships, 2 missile frigates | the mirror: an AI scout ahead of the same strike group | `scout` | ~22 km line to line (scouts ~4.5 km apart) |
 
 Each side is a north-south line, every hull nose north, so the fleets start
-side-on. Your hull sits in the gap in the middle of your line. Each gap is a
+side-on. Every sub-cap wing starts in the fleet's own wedge (the group Move's
+slots, spaced by the kind's `flockSeparation` and never closer than a hull
+width plus a hull radius sideways), tip on the group point and pointing at the
+enemy, so no ship has a sister in its forward lane: a frigate at the back no
+longer fires its fixed missile racks into one ahead. Only the START is a
+wedge: once the fight is on, each AI pilot flies its own target (formation
+holding is a peacetime flock job). Your hull sits in the gap in the middle of
+your line. Each gap is a
 little past the longest gun on the field (a battleship reaches ~38.7 km),
 except `battle-railguns-close`, a test bed that starts inside railgun reach,
 the two missile storms and the scout race (below).
@@ -55,7 +62,7 @@ room name picks the side and `shipKind` picks the hull.
 Cruise missiles reach the whole sector, so the frigates fire from the start.
 Every frigate starts outside the battleship's longest gun (the naval_xl,
 ~38.7 km from its hull edge; the gap is derived from `shipLockRange`, the
-hull radius and the frigates' spread): ~50 km in the first start, so you must
+hull radius and a small margin): ~50 km in the first start, so you must
 close ~8 km before your guns answer, and ~46 km in the swarm start. Point
 defence needs 2 hits per cruise missile (the catalogue's `interceptHp`; no
 room overrides it). There are no robots in either start.
@@ -77,7 +84,7 @@ fleet first gets the first lock.
 Every gap comes from the sensor rules, not fixed distances: each scout leads
 its group by the furthest a scout spots any strike-group hull (`spotReach`:
 the eye, or the radar scaled by the target's signature, to its hull edge,
-plus the group's spread), and the scouts start 1 km outside spotting each
+plus how far the group's wedge reaches), and the scouts start 1 km outside spotting each
 other. Lock: `battleRooms.test.ts` (no strike ship spots the enemy group at
 the start, nobody spots any enemy at the start, and each scout spots the
 enemy group before the groups could spot each other at full closing speed).
@@ -113,27 +120,36 @@ trailer's beats 1-5 are filmed in, one take per beat. It needs a pre-built
 base, so it is a testMode showcase room, not a sealed battle room, but it is
 made the same way (scene `fleet`, hostile `spawn` + `aggro`, `warp`):
 
-- **The battery:** a Capital, two Reactors and five 80 cm siege guns laid on
-  the deck by the base generator, each turned to face south (a kind-only
-  `prebuiltStructures` entry may give `rot`). All five bear on the rail
-  battleship's arrival 16 km south; no other hostile is inside any gun's ±30°
-  arc, so the one shell each gun has every two minutes is saved for the rail
-  ship. Flight time to the arrival is about 8-10 s, and the shells' paths
-  pass clear of your line.
+- **The battery:** a Capital, two Reactors and a shield pylon inside the
+  fence, and five 80 cm siege guns the base generator lays on bastions
+  outside it, each turned 30° west of south (a kind-only
+  `prebuiltStructures` entry may give `rot`). Every shot hits the first
+  thing in its path, own side included, and a laid battery stands in a
+  clump: on an unfenced deck the guns stand one behind another, and a gun's
+  shell hit the gun in front. From the bastions every gun's path to the rail
+  battleship's arrival (south-south-west, 13-17 km off) is clear of every
+  footprint of the base. No other hostile is inside any gun's ±30° arc, so
+  the one shell each gun has every two minutes is saved for the rail ship.
+  Flight time is about 9-12 s, and the shells' paths pass clear of your line.
 - **Your line:** a heavy cruiser, a battlecruiser and a battleship (40 % hit
-  points) in a row running west from 7 km west of the arrival, so the rail
-  ship's slugs run down it. The head is nearer the arrival than any building:
-  a heavy gun ranks capitals and buildings alike and takes the nearer, and a
-  slug flies on through every deck plate it kills. Your fighter and a V of
-  four fighters (`escort`, wedge) start by a wreck field north of the
-  battleship.
-- **The enemy:** a light cruiser and six fighters south-west of your
-  battleship, and the rail battleship, which waits 60 km east and warps to
-  the arrival at 25 s (it drops ~3 km east of the point, clear of the line).
+  points) in a row running east from the arrival, so the rail ship's slugs
+  run down it. A warp sets a ship down clear of other hulls, each kept off by
+  both ships' `spawnClearance` (~10 km for these two): the head stands 1 km
+  past that, so the rail ship lands on the point. The head is still nearer
+  the arrival than any building: a heavy gun ranks capitals and buildings
+  alike and takes the nearer, and a slug flies on through every deck plate
+  it kills. Your fighter and a V of four fighters (`escort`, wedge) start by
+  a wreck field north of the battleship.
+- **The enemy:** a light cruiser and six fighters south-east of your
+  battleship, and the rail battleship, which waits 59 km west and warps to
+  the arrival at 25 s.
 
 Lock: `trailerBattleRoom.test.ts` (the arcs, the reach and flight time, the
-shell paths, the line nearer than the base, the interest sizes the shots
-were framed for, and the seeded room).
+shell paths clear of every footprint of the base and of the line, the line
+nearer than the base, the interest sizes the shots were framed for, and the
+seeded room) and `trailerSiegeVolley.test.ts` (the ship lands on the point,
+all five guns lock and fire on it, the shells that land on it destroy it
+within 4 s, and the rest land in its wreck, hitting nothing else).
 
 Known gap (found here): an enemy capital's turrets aim only at ships a
 player flies and at buildings, never at a player's AI-flown fleet ships, so

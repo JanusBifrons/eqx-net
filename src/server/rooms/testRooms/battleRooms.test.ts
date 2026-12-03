@@ -24,7 +24,7 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
 }));
 import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms, spotReach } from './battleRooms.js';
 import { BATTLE_SECTOR_KEYS, isSealedSectorKey } from '../sealedSectors.js';
-import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
+import { SceneScriptSchema, sceneGroupPoint } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
 import { shipLockRange, mountWeaponReach } from '../../../core/combat/mountReach.js';
@@ -38,9 +38,16 @@ function sides(key: (typeof BATTLE_SECTOR_KEYS)[number]): { own: Body[]; enemy: 
   const steps = SceneScriptSchema.parse(o.sceneScript);
   const own: Body[] = [{ kind: BATTLE_PILOT_KIND[key], x: o.defaultSpawnX!, y: o.defaultSpawnY!, spread: 0 }];
   const enemy: Body[] = [];
+  // Every ship where the runner puts it (wings start in a wedge since the
+  // battle-wing-wedge change, so a group's disc `spread` no longer bounds it):
+  // one Body per hull, spread 0.
+  const p = { x: 0, y: 0 };
   for (const s of steps) {
-    if (s.action === 'fleet') own.push({ kind: s.kind as ShipKindId, x: s.x, y: s.y, spread: s.spread ?? 0 });
-    if (s.action === 'spawn') enemy.push({ kind: s.kind as ShipKindId, x: s.x, y: s.y, spread: s.spread ?? 0 });
+    if (s.action !== 'fleet' && s.action !== 'spawn') continue;
+    for (let i = 0; i < s.count; i++) {
+      sceneGroupPoint(s, i, p);
+      (s.action === 'fleet' ? own : enemy).push({ kind: s.kind as ShipKindId, x: s.x + p.x, y: s.y + p.y, spread: 0 });
+    }
   }
   return { own, enemy };
 }
@@ -154,6 +161,34 @@ describe('battle rooms', () => {
     it('point defence needs 2 hits per cruise missile; no room overrides it', () => {
       expect(getWeapon('cruise-missile').interceptHp).toBe(2);
       for (const key of BATTLE_MISSILE_STARTS) expect(JSON.stringify(BATTLE_ROOMS[key])).not.toContain('interceptHp');
+    });
+
+    // Owner: a frigate at the back fired its fixed forward racks into a sister
+    // ahead of it. Wings now start in the fleet wedge pointing at the enemy:
+    // no hull of the same side sits in a frigate's forward lane (one hull
+    // width each side of its line toward the enemy) at the start.
+    for (const key of BATTLE_MISSILE_STARTS) {
+      it(`${key}: no ship sits in a frigate's forward lane toward the enemy at spawn`, () => {
+        const { own, enemy } = sides(key);
+        for (const [side, foe] of [[own, enemy], [enemy, own]] as const) {
+          const toward = Math.sign(foe[0]!.x - side[0]!.x);
+          for (const a of side.filter((b) => b.kind === 'missile-frigate')) {
+            for (const b of side) {
+              if (b === a || (b.x - a.x) * toward <= 0) continue;
+              const lane = getShipKind(a.kind).radius + getShipKind(b.kind).radius;
+              expect(Math.abs(b.y - a.y), `${b.kind} at ${b.x},${b.y} is in the lane of the frigate at ${a.x},${a.y}`).toBeGreaterThan(lane);
+            }
+          }
+        }
+      });
+    }
+
+    it('battle-missile-storm: the six frigates start in a wedge, tip toward you', () => {
+      const frigates = sides('battle-missile-storm').enemy;
+      expect(frigates).toHaveLength(6);
+      const tip = frigates.reduce((m, f) => (f.x < m.x ? f : m));
+      for (const f of frigates) if (f !== tip) expect(f.x).toBeGreaterThan(tip.x);
+      expect(new Set(frigates.map((f) => Math.round(f.y))).size).toBe(6); // six lanes, none shared
     });
 
     for (const key of BATTLE_MISSILE_STARTS) {

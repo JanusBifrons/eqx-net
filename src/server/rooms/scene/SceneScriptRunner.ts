@@ -9,7 +9,8 @@
  * see the same scene.
  *
  * Actions:
- *  - `spawn`: `count` ships of `kind` in a deterministic disc (`spread`) at
+ *  - `spawn`: `count` ships of `kind` in a deterministic disc (`spread`) or
+ *    in the fleet's `formation` slots along `heading` (`sceneFormation.ts`) at
  *    (x, y), ids `scene-<tag>-<i>`. `warpIn` shows the warp-in effect (the
  *    teleport-raid case). `hostile` marks them hostile to every pilot.
  *    Mixed allegiances (drones vs robots) fight each other on sight, so a
@@ -30,6 +31,8 @@
 import type { ShipKindId } from '../../../shared-types/shipKinds.js';
 import type { SceneStep } from '../../../shared-types/perf/sceneScript.js';
 import { DEFAULT_FLEET_FORMATION_SHAPE, type FleetFormationShape } from '../../../shared-types/messages/fleetStatusMessages.js';
+import { scenePoint, sceneGroupPoint } from './sceneFormation.js';
+export { scenePoint, sceneGroupPoint } from './sceneFormation.js';
 export { SceneScriptSchema, SceneStepSchema, SCENE_MAX_SPAWN, type SceneStep } from '../../../shared-types/perf/sceneScript.js';
 
 export interface SceneHooks {
@@ -91,14 +94,6 @@ export interface SceneStatus {
 
 const TICK_MS = 1000 / 60;
 
-/** Deterministic disc placement: a sunflower spiral, no RNG. */
-export function scenePoint(i: number, count: number, spread: number, out: { x: number; y: number }): void {
-  if (count <= 1 || spread <= 0) { out.x = 0; out.y = 0; return; }
-  const r = spread * Math.sqrt((i + 0.5) / count);
-  const a = i * 2.399963229728653; // golden angle
-  out.x = Math.cos(a) * r;
-  out.y = Math.sin(a) * r;
-}
 
 /** A spawn step with `repeatEveryMs` becomes one step per repeat (built once,
  *  at room creation): repeat k is due at `atMs + k * repeatEveryMs`, while
@@ -194,7 +189,7 @@ export class SceneScriptRunner {
       this.fleetIds.length = 0;
       const opts: SceneFleetOpts = { mode: step.mode ?? 'defend', ids: this.fleetIds, stance: step.stance ?? 'defensive', health: step.health ?? null, moveTo: step.moveTo ?? null };
       for (let i = 0; i < step.count; i++) {
-        scenePoint(i, step.count, spread, this.pt);
+        sceneGroupPoint(step, i, this.pt); // the disc, or the step's formation slot
         const ok = this.hooks.ownedHull?.(step.kind as ShipKindId, step.x + this.pt.x, step.y + this.pt.y, opts) ?? false;
         if (ok) this.status.spawned++; else this.status.refused++;
       }
@@ -202,8 +197,8 @@ export class SceneScriptRunner {
       return;
     }
     for (let i = 0; i < step.count; i++) {
-      scenePoint(i, step.count, spread, this.pt);
-      const id = `scene-${step.tag}-${i}`;
+      sceneGroupPoint(step, i, this.pt);
+      const id =`scene-${step.tag}-${i}`;
       if (!this.hooks.spawn(id, step.kind as ShipKindId, step.x + this.pt.x, step.y + this.pt.y, step.warpIn === true)) {
         this.status.refused++;
         continue;

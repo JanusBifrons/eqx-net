@@ -10,24 +10,32 @@
  * steps (`fleet` with `escort`, hostile `spawn` + `aggro`, `warp`).
  *
  * Layout (y north, game units):
- * - The base at the origin: a Capital, two Reactors and five 80 cm siege guns
- *   laid on the deck south of it, every gun turned to face south (rot 180) so
- *   all five bear on the rail battleship's arrival point.
- * - Our capital line on y = RAIL_ARRIVAL.y, running west from 7 km west of
- *   the arrival: heavy cruiser (nearest), battlecruiser, battleship. The head
- *   is nearer the arrival than any structure of the base: a heavy gun ranks
- *   capitals and structures alike and takes the nearer (`mountPriority`), so
- *   the rail ship's slugs go down the line, not into the base. The siege
- *   shells' paths to the arrival pass clear of every hull of the line.
- * - The rail battleship waits far east and warps (`warp`) to the arrival at
- *   RAIL_WARP_AT_MS: due east of the line, so its slugs run down the line.
- * - A light cruiser and its fighters (hostile) south-west of our battleship,
+ * - The base at the origin: a Capital, two Reactors and a shield pylon inside
+ *   the fence, and five 80 cm siege guns the base generator lays on bastions
+ *   outside it, every gun turned to face south-south-west (rot 150) so all
+ *   five bear on the rail battleship's arrival. Every shot hits the first
+ *   thing in its path, own side included, and a laid battery stands in a
+ *   clump: from these bastions, every gun's path to the arrival is clear of
+ *   the base.
+ * - The rail battleship waits far west and warps (`warp`) to RAIL_ARRIVAL at
+ *   RAIL_WARP_AT_MS, due west of our line, so its slugs run down the line.
+ * - Our capital line on y = RAIL_ARRIVAL.y, running east from the arrival:
+ *   heavy cruiser (nearest), battlecruiser, battleship. A warp lands clear of
+ *   other hulls (each kept off by both ships' `spawnClearance`), so the head
+ *   stands just past that: nearer, and the rail ship would land short of the
+ *   point. The head is still nearer the arrival than any structure of the
+ *   base: a heavy gun ranks capitals and structures alike and takes the
+ *   nearer (`mountPriority`), so the rail ship's slugs go down the line, not
+ *   into the base. The siege shells' paths to the arrival pass clear of every
+ *   hull of the line.
+ * - A light cruiser and its fighters (hostile) south-east of our battleship,
  *   for the broadside. No hostile but the rail ship is in any gun's ±30° arc,
  *   so the guns save their one shell in two minutes for it.
  * - A wreck field north of the battleship, the pilot's fighter on its south-
  *   east edge with a V of four fighters (`escort`, wedge).
  */
 import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
+import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import type { PrebuiltEntry } from './prebuiltPoses.js';
 
 type Pt = { x: number; y: number };
@@ -38,29 +46,37 @@ type Step = Record<string, unknown>;
 const CAPITAL_GAP = 1500;
 const r = (kind: ShipKindId): number => getShipKind(kind).radius;
 
-/** Five siege guns all facing south (rot is degrees; 180 = bore to -y). */
+/** Five siege guns all facing south-south-west (rot is degrees, bore
+ *  (-sin, cos): 180 = bore to -y, 150 = 30° west of it). The shield pylon
+ *  fences the base, so the generator lays the guns on bastions outside the
+ *  fence. */
 export const TRAILER_SIEGE_GUNS = 5;
-export const TRAILER_GUN_ROT = 180;
+export const TRAILER_GUN_ROT = 150;
 export const TRAILER_BASE_PREBUILT: readonly PrebuiltEntry[] = [
-  { kind: 'capital' }, { kind: 'reactor' }, { kind: 'reactor' },
+  { kind: 'capital' }, { kind: 'reactor' }, { kind: 'reactor' }, { kind: 'shield_pylon' },
   ...Array.from({ length: TRAILER_SIEGE_GUNS }, () => ({ kind: 'siege_gun_80cm', rot: TRAILER_GUN_ROT })),
 ];
 
-/** Where the rail battleship drops out of warp: due south of the battery. */
-export const RAIL_ARRIVAL: Pt = { x: 0, y: -16_000 };
-/** It waits here (far east, out of everyone's reach) until it warps. */
-export const RAIL_WAIT: Pt = { x: 60_000, y: RAIL_ARRIVAL.y };
+/** Where the rail battleship warps to and lands, south-south-west of the
+ *  battery. */
+export const RAIL_ARRIVAL: Pt = { x: -11_000, y: -17_000 };
+/** It waits here (far west, out of everyone's reach) until it warps. */
+export const RAIL_WAIT: Pt = { x: -70_000, y: RAIL_ARRIVAL.y };
 export const RAIL_WARP_AT_MS = 25_000;
+const RAIL_KIND: ShipKindId = 'battleship-rail';
 
 /** Our line, nearest the arrival first, centres on y = RAIL_ARRIVAL.y. */
 const LINE_KINDS: readonly ShipKindId[] = ['heavy-cruiser', 'battlecruiser', 'battleship'];
-/** The nearest hull's centre is this far west of the arrival. */
-const LINE_HEAD_DX = 7_000;
+const clearance = (kind: ShipKindId): number => shipTuning(getShipKind(kind)).spawnClearance;
+/** The head's centre is this far east of the arrival: just past the warp's
+ *  landing clearance (the head's and the rail ship's), so the rail ship lands
+ *  on the point. */
+export const LINE_HEAD_DX = Math.round(clearance(LINE_KINDS[0]!) + clearance(RAIL_KIND) + 1000);
 export const TRAILER_LINE: ReadonlyArray<{ kind: ShipKindId; x: number; y: number }> = (() => {
   const out: Array<{ kind: ShipKindId; x: number; y: number }> = [];
-  let x = RAIL_ARRIVAL.x - LINE_HEAD_DX;
+  let x = RAIL_ARRIVAL.x + LINE_HEAD_DX;
   LINE_KINDS.forEach((kind, i) => {
-    if (i > 0) x -= r(LINE_KINDS[i - 1]!) + CAPITAL_GAP + r(kind);
+    if (i > 0) x += r(LINE_KINDS[i - 1]!) + CAPITAL_GAP + r(kind);
     out.push({ kind, x: Math.round(x), y: RAIL_ARRIVAL.y });
   });
   return out;
@@ -70,9 +86,9 @@ const BATTLESHIP = TRAILER_LINE[TRAILER_LINE.length - 1]!;
  *  hull's hit points. */
 export const LINE_HEALTH_SHARE = 0.4;
 
-/** The enemy light cruiser, ~9.5 km south-west of our battleship (in its
+/** The enemy light cruiser, ~9.5 km south-east of our battleship (in its
  *  guns' reach, out of every siege gun's arc). */
-export const ENEMY_CRUISER: Pt = { x: BATTLESHIP.x - 3000, y: BATTLESHIP.y - 9000 };
+export const ENEMY_CRUISER: Pt = { x: BATTLESHIP.x + 3000, y: BATTLESHIP.y - 9000 };
 /** The wreck field's centre, north of our battleship. */
 export const TRAILER_WRECKS: Pt = { x: BATTLESHIP.x, y: -2_000 };
 /** The pilot's fighter, on the field's south-east edge. */
@@ -94,8 +110,8 @@ const SCENE: readonly Step[] = [
   // The pilot's V: four fighters escorting the flown ship.
   { atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 4, x: TRAILER_SPAWN.x, y: TRAILER_SPAWN.y - 400, spread: 200, mode: 'escort', shape: 'wedge', stance: 'aggressive' },
   ...hostile('cruiser', 'light-cruiser', 1, ENEMY_CRUISER),
-  ...hostile('raiders', 'fighter', 6, { x: ENEMY_CRUISER.x + 3000, y: ENEMY_CRUISER.y + 2000 }, 500),
-  ...hostile('rail', 'battleship-rail', 1, RAIL_WAIT),
+  ...hostile('raiders', 'fighter', 6, { x: ENEMY_CRUISER.x - 3000, y: ENEMY_CRUISER.y + 2000 }, 500),
+  ...hostile('rail', RAIL_KIND, 1, RAIL_WAIT),
   { atMs: RAIL_WARP_AT_MS, action: 'warp', tag: 'rail', x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y },
 ];
 
@@ -103,7 +119,7 @@ const SCENE: readonly Step[] = [
  *  in our line, so no wreck lies on a ship or the battery. */
 const CLEARINGS = [
   { x: 0, y: 0, r: 10_000 },
-  { x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, r: r('battleship-rail') + 2000 },
+  { x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, r: r(RAIL_KIND) + 2000 },
   ...TRAILER_LINE.map((s) => ({ x: s.x, y: s.y, r: r(s.kind) + CAPITAL_GAP })),
   { x: ENEMY_CRUISER.x, y: ENEMY_CRUISER.y, r: 4000 },
 ];
