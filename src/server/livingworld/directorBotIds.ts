@@ -33,6 +33,11 @@ export function isDirectorBotId(id: string): boolean {
     || id.startsWith(FLAGSHIP_BOT_ID_PREFIX);
 }
 
+/** A flagship fleet's ship (capital or escort). Alloc-free. */
+export function isFlagshipBotId(id: string): boolean {
+  return id.startsWith(FLAGSHIP_BOT_ID_PREFIX);
+}
+
 export function isHaulerId(id: string): boolean {
   return id.startsWith(HAULER_ID_PREFIX);
 }

@@ -50,10 +50,11 @@ export class ColdSectorSummary {
    *  (the room's own note) or from its last save (a sector never loaded). */
   recordNote(key: string, note: SectorColdNote): void {
     if (isSealedSectorKey(key) || !getSector(key)) return;
-    this.cold.set(key, { structures: coldNoteStructureCount(note), owners: new Map(note.owners), taxes: coldTaxesOf(note.taxes) });
+    const owners = new Map(note.owners);
+    this.cold.set(key, { structures: coldNoteStructureCount(note), owners, taxes: coldTaxesOf(note.taxes) });
     const trade = coldTradeOfNote(note);
     if (trade === undefined || this.holds === null) return;
-    this.standIns.set(key, new ColdSectorRoom(key, trade, this.holds(), undefined, undefined, this.hullLost));
+    this.standIns.set(key, new ColdSectorRoom(key, trade, this.holds(), undefined, undefined, this.hullLost, owners));
     this.changed(key);
   }
 
