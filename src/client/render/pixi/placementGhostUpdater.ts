@@ -95,8 +95,12 @@ export function updatePlacementGhost(mirror: RenderMirror, ctx: PlacementGhostCt
   // never steady-state. (Phase-A3: the create/rebuild/hide branching could
   // move to a pure spriteUpdateDecisions helper if a 3rd preview type lands.)
   const preview = mirror.pendingPlacementPreview;
-  // Show where the picked kind can go (`?buildSlots=off` hides): recomputed on change only.
-  ctx.slotOutlines?.update(preview, mirror);
+  // Sensors S11b: my eyes, listed once a frame while placing (null: switch off
+  // or not placing); the slot outlines and the ghost both judge by them.
+  const sight = preview != null ? placementSightFor(mirror) : null;
+  // Show where the picked kind can go (`?buildSlots=off` hides): recomputed on
+  // change only; slots out of sight are gated per frame (S11b).
+  ctx.slotOutlines?.update(preview, mirror, sight);
   // A "pending" preview is the dim post-Confirm ghost (playtest 2026-06-10
   // Issue 7): placement is DONE, so it must NOT capture pointers (the camera
   // pans again) and it draws at the SENT point, dimmer.
@@ -163,7 +167,7 @@ export function updatePlacementGhost(mirror: RenderMirror, ctx: PlacementGhostCt
     // Plan then Build: the planned buildings count as placed (the batch check's rule).
     // Planned plates are deck too (the batch's plate rule).
     // Sensors S11b: only inside my eyes (the server's out-of-sight rule).
-    const deck = addPlanFootprints(ctx.verdict, preview.plan, ghostDeckContext(preview), placementSightFor(mirror));
+    const deck = addPlanFootprints(ctx.verdict, preview.plan, ghostDeckContext(preview), sight);
     let rejection: PlacementRejection | null = null;
     if (!pendingGhost && !heldGhost && mirror.swarm) {
       const pose = ctx.pose;
