@@ -29,6 +29,7 @@ import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
 
+import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
 
 /** The `sensors` room switch: on for the sandbox and the battle rooms only
@@ -197,6 +198,18 @@ export class SensorSubsystem implements LockedVisitor {
    */
   trackableOn(lockerId: string, targetId: string): boolean {
     return !this.enabled || this.sideSees(this.sideOf(lockerId), this.contactIdOf(targetId));
+  }
+
+  /**
+   * Sensors S7a (#19): may AI pilot `observerId` (a drone id, a pilot id or an
+   * AI-flown hull key) pick, chase or fight picture id `targetId`? Only while
+   * its side SEES it now. FADING does not count: the brain steers on the
+   * target's LIVE pose and has no last-known spot, so a FADING ghost would tell
+   * it where the ship really is (a lock still builds through FADING,
+   * `trackableOn`). Switch off: always. O(1), no allocation.
+   */
+  aiSees(observerId: string, targetId: string): boolean {
+    return !this.enabled || this.picture.stateOf(this.sideOf(observerId), targetId, this.h.now()).state === SENSOR_SEEN;
   }
 
   /**

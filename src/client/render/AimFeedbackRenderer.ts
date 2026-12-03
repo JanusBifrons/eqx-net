@@ -173,8 +173,8 @@ export class AimFeedbackRenderer {
     for (let i = 0; i < layers.length; i++) layers[i]!.fill.visible = on && i < this.tacScratch.aimLayers;
   }
 
-  /** Sensors S6: the Command-view fog pass (`TacticalFogLayer.update`). */
-  updateFog(mirror: RenderMirror, commandView: boolean, view: ArrayLike<number>): void { this.fog.update(mirror, commandView, view); }
+  /** Sensors S6/S5: the fog pass, Command and Fly view (`TacticalFogLayer.update`). */
+  updateFog(mirror: RenderMirror, view: ArrayLike<number>): void { this.fog.update(mirror, view); }
 
   /** Swarm ids the local pilot locks or is locking: they keep their lock ring, no bracket. Alloc-free. */
   private fillLockedIds(mirror: RenderMirror): void {

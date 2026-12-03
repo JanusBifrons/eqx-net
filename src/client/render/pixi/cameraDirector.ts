@@ -16,6 +16,8 @@ import type { CameraCue, CameraGroup } from '@core/contracts/cameraScript';
 import { getShipKind } from '../../../shared-types/shipKinds';
 import { zoomFloorFor } from '../../../shared-types/shipScale/commandZoom.js';
 import { localCameraKey } from '../camera/localCameraKey';
+import { sensorZoomFloor } from '../camera/sensorZoomCap';
+import { shipSenses } from '@core/sensors/kindSenses';
 import { ProjectileLatch, projectilePixiPose } from '../camera/projectileLatch';
 
 // Default gameplay camera zoom (world Container scale). 1.0 preserves the
@@ -68,6 +70,8 @@ export class RendererCameraDirector {
   private _viewW = 0;
   private _viewH = 0;
   _zoomPinned = false;
+  /** Sensors S5: the room's sensors switch as last applied (`mirror.sensors`). */
+  private _sensors = false;
   private readonly _zoomRange = { minScale: GAMEPLAY_MIN_ZOOM, startZoom: 0, maxScale: GAMEPLAY_MAX_ZOOM };
   /** Cinematic camera (docs/architecture/cinematic-camera.md). While a script
    *  plays the director is the sole camera driver: `update()` stops re-issuing
@@ -82,6 +86,11 @@ export class RendererCameraDirector {
   applyHullZoom(mirror: RenderMirror): void {
     const ship = mirror.localPlayerId ? mirror.ships.get(mirror.localPlayerId) : undefined;
     const id = ship?.kind ?? null;
+    const sensors = mirror.sensors === true;
+    if (sensors !== this._sensors) {
+      this._sensors = sensors;
+      if (id === null || id === this._zoomKindId) this.applyZoomCap(); // else the kind change below applies it
+    }
     if (id === null || id === this._zoomKindId) return;
     this._zoomKindId = id;
     const kind = getShipKind(id);
@@ -109,9 +118,15 @@ export class RendererCameraDirector {
   /** The zoom-in cap: the hull you fly fits on screen (`zoomCeilingForView`,
    *  owner decision 2026-11-12), eased down by the Camera, never snapped.
    *  Spectator keeps the ordinary cap (there may be no ship to fit). Also the
-   *  zoom-out floor: command view reaches the widest ship floor (`zoomFloorFor`). */
+   *  zoom-out floor: command view reaches the widest ship floor (`zoomFloorFor`);
+   *  Fly view in a sensors room stops where your eye circle fits the screen
+   *  (`sensorZoomFloor`, Sensors S5), never past the zoom-in cap. Cold path. */
   applyZoomCap(): void {
-    if (this._zoomKindId !== null) this.camera.setMinScale(zoomFloorFor(getShipKind(this._zoomKindId), this._spectator, this._viewW, this._viewH, NAVAL_RANGE));
+    if (this._zoomKindId !== null) {
+      const floor = zoomFloorFor(getShipKind(this._zoomKindId), this._spectator, this._viewW, this._viewH, NAVAL_RANGE);
+      const eye = this._sensors && !this._spectator ? shipSenses(this._zoomKindId).eye : 0;
+      this.camera.setMinScale(sensorZoomFloor(floor, this._zoomRange.maxScale, eye, this._viewW, this._viewH, eye > 0));
+    }
     this.camera.setMaxScale(this._spectator || this._zoomKindId === null ? GAMEPLAY_MAX_ZOOM : this._zoomRange.maxScale);
   }
 
