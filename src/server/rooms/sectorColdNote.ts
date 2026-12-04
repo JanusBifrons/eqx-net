@@ -13,6 +13,7 @@
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import type { ColdTradeRecord } from '../cargo/tradeNetwork.js';
 import { isTeleporterKind } from '../../shared-types/teleport.js';
+import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import { STRUCTURE_KIND_CATALOGUE_VERSION } from '../../shared-types/structureKinds.js';
 import { CURRENT_SCHEMA_VERSION, type ColdTeleporter, type SectorColdNote } from './SectorSnapshot.js';
 
@@ -22,19 +23,22 @@ export type { ColdTeleporter, SectorColdNote } from './SectorSnapshot.js';
  *  (save cadence and unload only). Holds are left out: the HoldStore rows are
  *  the authority and the stand-in re-reads them at every use. */
 export function coldNoteOf(
-  structures: Iterable<{ uid?: string; kind: string; owner: string; isConstructed: boolean }>,
+  structures: Iterable<{ uid?: string; kind: string; owner: string; isConstructed: boolean; broadcastOff?: boolean }>,
   trade: ColdTradeRecord | undefined,
 ): SectorColdNote {
   const owners = new Map<string, number>();
   const teleporters: ColdTeleporter[] = [];
+  let broadcast: string[] | undefined;
   for (const r of structures) {
     owners.set(r.owner, (owners.get(r.owner) ?? 0) + 1);
+    if (isBroadcastingBase(r.kind, r.broadcastOff)) (broadcast ??= []).push(r.owner); // S9b
     const kind = r.kind as StructureRecord['kind'];
     if (r.uid !== undefined && isTeleporterKind(kind)) {
       teleporters.push({ uid: r.uid, kind, owner: r.owner, isConstructed: r.isConstructed });
     }
   }
   const note: SectorColdNote = { owners: [...owners], teleporters };
+  if (broadcast !== undefined) note.broadcast = broadcast;
   if (trade !== undefined) {
     note.trade = {
       structures: trade.structures.map((r) => {
@@ -84,6 +88,8 @@ export function parseColdNote(raw: unknown): SectorColdNote | null {
     if (typeof tp['uid'] !== 'string' || typeof tp['owner'] !== 'string' || typeof tp['isConstructed'] !== 'boolean') return null;
     if (typeof tp['kind'] !== 'string' || !isTeleporterKind(tp['kind'] as StructureRecord['kind'])) return null;
   }
+  const broadcast = o['broadcast'];
+  if (broadcast !== undefined && !isStringArray(broadcast)) return null;
   const trade = o['trade'];
   if (trade !== undefined) {
     if (typeof trade !== 'object' || trade === null) return null;
