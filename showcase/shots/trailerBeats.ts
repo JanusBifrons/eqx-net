@@ -135,17 +135,52 @@ async function waitGone(ctx: ShotContext, kind: string, ms: number): Promise<num
   return -1;
 }
 
-/** Wall ms when this take's `prepare` ran (the room is then ~ROOM_AT_PREPARE_MS old). */
-const entered = new Map<string, number>();
-/** Room game time when `prepare` runs (joining takes a few s; trial 2: the
- *  rail ship warped 25 s into the room and came into view 26 s after prepare,
- *  its landing being ~5.6 s after its warp). The films run at 1x. */
-const ROOM_AT_PREPARE_MS = 4500;
-const stamp = async (ctx: ShotContext): Promise<void> => { entered.set(ctx.testId, Date.now()); };
-/** Sleep until the take's room is `roomMs` old (game ms at 1x). */
-async function untilRoomTime(ctx: ShotContext, roomMs: number): Promise<void> {
-  const since = Date.now() - (entered.get(ctx.testId) ?? Date.now());
-  await ctx.sleep(Math.max(0, roomMs - ROOM_AT_PREPARE_MS - since));
+/**
+ * The take's scene clock (the clock its `atMs` steps run on: it starts as the
+ * pilot arrives), from the dev server's `GET /dev/perf`. One take runs at a
+ * time; a take's room is the newest scene there (least elapsed). Null when
+ * the route has no scene room.
+ */
+async function sceneElapsedMs(ctx: ShotContext): Promise<number | null> {
+  try {
+    const r = await fetch(`${ctx.serverUrl}/dev/perf`);
+    const j = (await r.json()) as { rooms?: Array<{ scene?: { started?: boolean; ended?: boolean; elapsedMs?: number } }> };
+    let best: number | null = null;
+    for (const room of j.rooms ?? []) {
+      const s = room.scene;
+      if (!s?.started || typeof s.elapsedMs !== 'number') continue;
+      if (best === null || s.elapsedMs < best) best = s.elapsedMs;
+    }
+    return best;
+  } catch { return null; }
+}
+
+/** Sleep until the take's scene is `roomMs` old (game ms); logs and goes on after `capMs`. */
+async function untilRoomTime(ctx: ShotContext, roomMs: number, capMs = 180_000): Promise<void> {
+  const t0 = Date.now();
+  let at: number | null = null;
+  while (Date.now() - t0 < capMs) {
+    at = await sceneElapsedMs(ctx);
+    if (at !== null && at >= roomMs) return;
+    await ctx.sleep(at === null ? 500 : Math.min(1000, Math.max(50, roomMs - at)));
+  }
+  ctx.log(`  [trailer] scene clock ${at === null ? 'unreadable' : `${(at / 1000).toFixed(1)} s`}: went on without reaching ${roomMs / 1000} s`);
+}
+
+/**
+ * A level-up pops the full-screen upgrade dialog (phone) over the battle; a
+ * player closes it. Watches until `stop.done`, tapping Close each time.
+ */
+async function closeLevelUps(ctx: ShotContext, pad: TouchPad, stop: { done: boolean }): Promise<void> {
+  while (!stop.done) {
+    const b = await ctx.page.getByTestId('upgrade-close').first().boundingBox({ timeout: 200 }).catch(() => null);
+    if (b) {
+      ctx.log('  [trailer] level-up dialog: Close');
+      await pad.finger().tap(b.x + b.width / 2, b.y + b.height / 2);
+      await ctx.sleep(600);
+    }
+    await ctx.sleep(400);
+  }
 }
 
 /** Beat 1's line through the wrecks by the spawn (west of the lance
@@ -167,6 +202,8 @@ export const trailerV: Shot = {
   async startWhen(ctx) { await artSettled(ctx); },
   async run(ctx) {
     const pad = await touch(ctx.page, ctx.log);
+    const stop = { done: false };
+    const watch = closeLevelUps(ctx, pad, stop);
     try {
       const thumb = pad.finger();
       // The field's big hulls by the spawn (seed 'trailer', wreckFieldLayout):
@@ -186,7 +223,7 @@ export const trailerV: Shot = {
       await thumb.up();
       const me = await myShip(ctx.page);
       ctx.log(`  [trailer-v] at ${me ? `${me.x.toFixed(0)},${me.y.toFixed(0)}` : '?'}, my fighters within 2 km: ${me ? (await myFighters(ctx.page)).filter((s) => Math.hypot(s.x - me.x, s.y - me.y) < 2000).length : 0}`);
-    } finally { await pad.dispose(); }
+    } finally { stop.done = true; await watch; await pad.dispose(); }
   },
 };
 
@@ -203,7 +240,6 @@ export const trailerBroadside: Shot = {
   caption: 'The V runs down a friendly battleship\'s flank and peels away; the view stays and pulls out as the battleship broadsides a light cruiser to pieces.',
   docs: ['fleet-command', 'capital-destruction'],
   durationMs: 75_000,
-  prepare: stamp,
   async startWhen(ctx) {
     await artSettled(ctx);
     // The cruiser warps at CRUISER_WARP_AT_MS and lands ~18 s later; the V
@@ -212,6 +248,8 @@ export const trailerBroadside: Shot = {
   },
   async run(ctx) {
     const pad = await touch(ctx.page, ctx.log);
+    const stop = { done: false };
+    const watch = closeLevelUps(ctx, pad, stop);
     try {
       const thumb = pad.finger();
       // Down the battleship's east flank, ~4 km off its centreline.
@@ -241,7 +279,7 @@ export const trailerBroadside: Shot = {
       const ms = await waitGone(ctx, 'light-cruiser', 55_000);
       ctx.log(`  [trailer-broadside] ${ms < 0 ? 'the light cruiser did not break inside the take' : `light cruiser broke after ${(ms / 1000).toFixed(1)}s`}`);
       if (ms >= 0) await ctx.sleep(3000);
-    } finally { await pad.dispose(); }
+    } finally { stop.done = true; await watch; await pad.dispose(); }
   },
 };
 
@@ -260,6 +298,8 @@ export const trailerCommand: Shot = {
   async startWhen(ctx) { await artSettled(ctx); },
   async run(ctx) {
     const pad = await touch(ctx.page, ctx.log);
+    const stop = { done: false };
+    const watch = closeLevelUps(ctx, pad, stop);
     try {
       const f = pad.finger();
       await ctx.sleep(1200);
@@ -320,7 +360,7 @@ export const trailerCommand: Shot = {
         await panTo(ctx, pad, centre(await myFighters(ctx.page), dest), 0.5, 0.45, 1200);
         await ctx.sleep(1800);
       }
-    } finally { await pad.dispose(); }
+    } finally { stop.done = true; await watch; await pad.dispose(); }
   },
 };
 
@@ -342,7 +382,6 @@ export const trailerSiege: Shot = {
   docs: ['coastal-defences', 'capital-destruction', 'cinematic-camera'],
   durationMs: 45_000,
   async prepare(ctx) {
-    await stamp(ctx);
     await artSettled(ctx);
     const pad = await touch(ctx.page, ctx.log);
     try { await tapId(ctx, pad.finger(), 'spectator-toggle'); } finally { await pad.dispose(); }
@@ -357,6 +396,15 @@ export const trailerSiege: Shot = {
     if ((await liveShip(ctx.page, 'battleship-rail')) !== null) ctx.log('  [trailer-siege] the rail ship is already in view at the start');
   },
   async run(ctx) {
+    const pad = await touch(ctx.page, ctx.log);
+    const stop = { done: false };
+    const watch = closeLevelUps(ctx, pad, stop);
+    try { await siegeRun(ctx); } finally { stop.done = true; await watch; await pad.dispose(); }
+  },
+};
+
+async function siegeRun(ctx: ShotContext): Promise<void> {
+  {
     const k = ctx.viewport.width / 1920;
     const t0 = Date.now();
     while (Date.now() - t0 < 16_000 && (await liveShip(ctx.page, 'battleship-rail')) === null) await ctx.sleep(150);
@@ -372,7 +420,7 @@ export const trailerSiege: Shot = {
       { t: 4500, x: 0, y: -1500, zoom: fit(14_000) * k },
     ] })]);
     await ctx.sleep(6500);
-  },
-};
+  }
+}
 
 export const trailerBeats: readonly Shot[] = [trailerV, trailerBroadside, trailerCommand, trailerSiege];
