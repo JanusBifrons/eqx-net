@@ -23,6 +23,8 @@ import { SectorInfoDrawer } from './SectorInfoDrawer';
 import { isSectorWarpable } from '../render/galaxy/galaxyLayerDecisions';
 import { isTouchDevice } from '../input/TouchInput';
 import { Z } from '../layout/zIndex';
+import { Slot } from '../layout/Slot';
+import { EqxPrompt } from '../../ui/index.js';
 import { useFreshPressSurface } from './touchClickActivate';
 import type { MutableRefObject } from 'react';
 
@@ -287,10 +289,10 @@ export function GalaxyPickerChrome({
   };
 
   // Living Galaxy Phase 6 — derive the hovered-sector tooltip content (pure).
-  const sectorTip = galaxyHover ? buildSectorTooltip(galaxyHover.sectorKey, galaxyStats) : null;
+  const sectorTip = galaxyHover ? buildSectorTooltip(galaxyHover.sectorKey, galaxyStats, storedPlayerId) : null;
   // Equinox Phase 9 (item 2) — the SELECTED sector's drawer content (sector
   // breakdown + the player's ships there + recent combat), all pure.
-  const drawerTip = selectedSectorKey ? buildSectorTooltip(selectedSectorKey, galaxyStats) : null;
+  const drawerTip = selectedSectorKey ? buildSectorTooltip(selectedSectorKey, galaxyStats, storedPlayerId) : null;
   const drawerShips = selectedSectorKey ? shipsInSector(shipRoster, selectedSectorKey, currentSectorKey) : [];
   const drawerRecentCombat = selectedSectorKey
     ? (galaxyStats.find((s) => s.key === selectedSectorKey)?.recentCombat ?? null)
@@ -403,15 +405,22 @@ export function GalaxyPickerChrome({
 
       <Box sx={{ flex: 1, minHeight: 0 }} />
 
-      <Box sx={{ minHeight: 24, px: 3, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10 }}>
-          {isWarp
-            ? 'Tap a sector for info · highlighted neighbours are warp targets.'
-            : limboSector
+      {/* In the warp map the bottom edge belongs to the HUD (credits bar), so
+       *  the hint sits in the top-centre prompt column, the one free zone, as a
+       *  dim readout prompt (its paper keeps it readable over the hexes). */}
+      {isWarp ? (
+        <Slot anchor="top-center-prompt" order={20} pointerEvents="none">
+          <EqxPrompt dim data-testid="galaxy-map-hint" message="Tap a sector for info · highlighted neighbours are warp targets." />
+        </Slot>
+      ) : (
+        <Box sx={{ minHeight: 24, px: 3, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Typography data-testid="galaxy-map-hint" variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10 }}>
+            {limboSector
               ? 'Other sectors are locked while your ship is in flight.'
               : 'Tap a sector to see the fight.'}
-        </Typography>
-      </Box>
+          </Typography>
+        </Box>
+      )}
 
 
       {/* Join flow stage 7 — Quick launch (landing map only): one tap flies a

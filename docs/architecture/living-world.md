@@ -241,7 +241,9 @@ replays exactly. Its own knobs (round length, dice spread, tracking size,
 fall-back rounds, minimum fight length, duration multiplier, wreck and scrap
 shares) are the one table `OffscreenFightOptions.ts`; S6b calibrates it
 against real battle rooms. Shields do not regen inside a fight.
-Lock: `offscreenFight.test.ts`.
+In a sector with the sensors switch on, each round every ship also rolls to be
+seen and only seen ships can be picked ([sensors](sensors.md) "Off-screen fights", S7c).
+Lock: `offscreenFight.test.ts`, `offscreenFight.sensors.test.ts`.
 
 **Tuning the dice (S6b).** `tests/integration/sectorRoom/offscreenFightCalibration.test.ts`
 runs cross-allegiance matchups (drones vs robots vs patrol; two same-side
@@ -502,6 +504,16 @@ ship at its parked hull.
   (`pacedFightMs`) is a follow-up.
 
 Lock: `coldSectorFights.test.ts`.
+
+### AI pilots warp their long legs (bigger sectors Z3)
+
+Owner, 2026-12-02: AI pilots must use the in-sector warp, as players do. One rule in `src/server/livingworld/aiWarpLegs.ts`: a leg longer than `aiWarpLegMin(kind)` (twice the ship's radar range, never under `WARP_MIN_DISTANCE`; values in [server-thresholds](server-thresholds.md)) asks for the SAME bot warp the flagship fleets use (`warpBot`: route check with its near-side stop, landing point, spool → run → drop, out of the world on its run). A shorter leg, a refused warp, or a room without the warp is flown. No second warp system: the helpers only decide when to call it.
+
+- **Trade haulers** (`TradeDirector`): the gate → dock inbound leg warps (`aiTravelTo`); the docked and departing phases do not move. `inboundLegMs` is the warp-sized budget (`aiLegBudgetMs`), not `len / 200`.
+- **Convoy haulers** (`ConvoyDirector`): every leg (pickup, outbound, delivery, leaving) warps when long; `legBudget` uses `aiLegBudgetMs`, and a sleeping sector paces a long leg at warp time (`aiLegTravelMs`).
+- **Roaming hunter squads** (`SquadHerding.flockStep`): when a gathered squad's next flock course is long, the leader and every member warp together in the same control tick, each to its own spot round the destination (`aiWarpGroup`), as a flagship's escorts drop round it. While the leader's warp runs the course is left alone.
+- **Not changed:** flagships and morale warp-outs already warp; elite roams, world-event mobs, robot harvesters, garrison patrols and chases are short or chase a moving target, so they fly. Wave squads' attack travel is driven by the drone brain in `src/core` and is not covered yet. A cold stand-in's `warpBot` drops the ship at once (D1), so a cold hauler's long leg is instant.
+- **Trade-off:** a hauler on a long leg is now catchable mainly while it spools and where it drops, not along an open lane (the 2026-11-07 "long open-space lanes" idea is superseded by the owner's 2026-12-02 call).
 
 ## Instrumentation & observability
 
@@ -805,3 +817,6 @@ The zone `CLAUDE.md` keeps a condensed form of these rules; this is the full wor
 - 🔴 Flock roles are assigned by the director; steering is per tick in the drone brain (`resolveEntityInto`); server-only, no wire bump. Flock and spool numbers are feel knobs: confirm on device. `livingWorldFormation.test.ts`.
 - Director persistence and galaxy stats run on the control loop, never in `update()`. The drone director is the only `/galaxy/snapshot` provider and incoming-player sink.
 
+## History
+
+- 2026-12-02, bigger sectors Z3: AI haulers and roaming squads warp legs longer than twice their radar (`aiWarpLegs.ts`); trade and convoy leg budgets sized for a warp.

@@ -420,6 +420,10 @@ export class LivingWorldDirector {
     return this.galaxyStats.galaxySnapshot();
   }
 
+  /** Sensors S12 — the feed by side (bodies in `GalaxyStatsView`). */
+  sensorSectorKeys(): ReadonlySet<string> { return this.galaxyStats.sensorSectorKeys(); }
+  sideEntry(shared: SectorLiveState, side: string): SectorLiveState { return this.galaxyStats.sideEntry(shared, side); }
+
   /** Equinox Phase 7 — per-sector "my structures" counts (body in `GalaxyStatsView`). */
   playerStructurePresence(playerId: string): SectorStructurePresence[] {
     return this.galaxyStats.playerStructurePresence(playerId);

@@ -54,7 +54,10 @@ import {
 } from './halo/arrowGraphics.js';
 import { resolveRadarReference } from './halo/radarReference.js';
 import { radarLockTint, LOCK_TINT_NONE } from './halo/lockMarks.js';
-import { tagSkipSwarmId } from './halo/tagSkip.js';
+import { tagSkipSwarmId } from './halo/tagSkip.js'; import { LockBearingTicks } from './halo/lockBearingTicks.js';
+import { radarFogPos, radarFogShip, radarFogSwarm } from './halo/radarFog.js';
+import { compareCandidates, writeCandidate } from './halo/radarCandidates.js';
+import { BASE_BLIP_RADAR_MUL, baseBlipAlpha } from '../sensors/baseBlipView.js';
 import {
   circleTouchesViewport,
   deOverlapAlongTrack,
@@ -85,42 +88,6 @@ const SMOOTH_HALF_LIFE_MS = 110;
 const DEFAULT_RADIUS = 20;
 /** Clear gap (CSS px) kept between an icon and any HUD widget. */
 const HUD_GAP_PX = 6;
-
-/** Sort priority for the icon cap: lower = kept first. */
-const CATEGORY_RANK: Record<RadarCategory, number> = {
-  hostile: 0,
-  player: 1,
-  neutral: 2,
-  structure: 3,
-  scrap: 5,
-  asteroid: 6,
-  loot: 4,
-  trader: 3,
-};
-
-function compareCandidates(a: Candidate, b: Candidate): number {
-  // Lock-marked contacts (locking you / your locked targets) are kept first.
-  const ra = a.marked === true ? -1 : a.cat ? CATEGORY_RANK[a.cat] : 9;
-  const rb = b.marked === true ? -1 : b.cat ? CATEGORY_RANK[b.cat] : 9;
-  return ra !== rb ? ra - rb : a.dist - b.dist;
-}
-
-function writeCandidate(
-  arr: Candidate[], i: number, key: string, x: number, y: number,
-  cat: RadarCategory, color: number, dist: number, radius: number, tint: number,
-): void {
-  const slot = arr[i];
-  const hostile = cat === 'hostile';
-  const marked = tint !== LOCK_TINT_NONE;
-  const c = marked ? tint : color;
-  if (!slot) {
-    arr[i] = { key, x, y, color: c, cat, dist, radius, hostile, grouped: false, marked };
-    return;
-  }
-  slot.key = key; slot.x = x; slot.y = y; slot.color = c; slot.cat = cat;
-  slot.dist = dist; slot.radius = radius; slot.hostile = hostile; slot.grouped = false;
-  slot.marked = marked;
-}
 
 interface IconEntry {
   gfx: Graphics;
@@ -174,6 +141,8 @@ export class HaloRadar {
   private readonly partition: PartitionScratch = { result: [], wedges: new Map(), wedgeReps: [] };
   private readonly swarmKeys = new Map<number, string>();
   private readonly shipKeys = new Map<string, string>();
+  /** Sensors S10: `base:<owner>` radar keys, one per base. */
+  private readonly baseKeys = new Map<string, string>();
   /** Fire-control lock keys (`s:<id>` / `p:<id>`), built once per id. */
   private readonly swarmLockKeys = new Map<number, string>();
   private readonly shipLockKeys = new Map<string, string>();
@@ -238,6 +207,7 @@ export class HaloRadar {
   private incomingLabel = '';
   /** Track param of the incoming chevron (debug), -1 when hidden. */
   private incomingParam = -1;
+  /** Sensors S4: bearing ticks for locks on you by unseen ships (public for tests). */ readonly lockTicks = new LockBearingTicks();
   setIncoming(src: IncomingGroups | null): void {
     this.incoming = src;
   }
@@ -322,7 +292,8 @@ export class HaloRadar {
 
     if (mirror.swarm) {
       for (const [id, e] of mirror.swarm) {
-        if (id === tagSkipSwarm) continue;
+        const fog = radarFogSwarm(mirror, id, e); // sensors S2: 0 hidden, <1 a ghost at radarFogPos
+        if (fog === 0 || id === tagSkipSwarm) continue;
         if (n >= MAX_CANDIDATES * 4) break;
         const hostile = e.kind === 1 && (e.isHostileToLocal ?? false);
         const cat = radarCategoryForSwarm(e.kind, hostile, e.shipKind);
@@ -332,8 +303,8 @@ export class HaloRadar {
         // Extrapolation is capped instead (a stale contact freezes in place).
         const ageMs = now - e.latestArrivalMs;
         const dtSec = Math.min(EXTRAP_CAP_MS, Math.max(0, ageMs)) / 1000;
-        const x = e.x + e.vx * dtSec;
-        const y = e.y + e.vy * dtSec;
+        const x = fog < 1 ? radarFogPos.x : e.x + e.vx * dtSec;
+        const y = fog < 1 ? radarFogPos.y : e.y + e.vy * dtSec;
         let key = this.swarmKeys.get(id);
         if (key === undefined) { key = `swarm:${id}`; this.swarmKeys.set(id, key); }
         if (this.consider(key, x, y, e.radius > 0 ? e.radius : DEFAULT_RADIUS, refX, refY, W, H, s, maxRange, hyst, frameId)) {
@@ -345,7 +316,7 @@ export class HaloRadar {
             if (lk === undefined) { lk = `s:${id}`; this.swarmLockKeys.set(id, lk); }
             tint = radarLockTint(lk, lockGroups, lockedBy);
           }
-          writeCandidate(raw, n++, key, x, y, cat, cats[cat].color, dist, e.radius, tint);
+          writeCandidate(raw, n++, key, x, y, cat, cats[cat].color, dist, e.radius, tint, fog);
         }
       }
     }
@@ -354,13 +325,14 @@ export class HaloRadar {
       // ship like any other (RTS Part A owner decision). Your own fleet draws
       // in the own colour; anyone else's ship in the player colour.
       for (const [id, sh] of mirror.ships) {
-        if (id === localId || id === tagSkip) continue;
+        const fog = radarFogShip(mirror, id, sh), sx = fog < 1 ? radarFogPos.x : sh.x, sy = fog < 1 ? radarFogPos.y : sh.y; // sensors S2
+        if (id === localId || id === tagSkip || fog === 0) continue;
         const colour = isOwnedByMe(mirror, id, sh) ? OWN_SHIP_COLOUR : cats.player.color;
         let key = this.shipKeys.get(id);
         if (key === undefined) { key = `ship:${id}`; this.shipKeys.set(id, key); }
         const r = getShipKind(sh.kind).radius;
-        if (this.consider(key, sh.x, sh.y, r, refX, refY, W, H, s, maxRange, hyst, frameId)) {
-          const dist = Math.hypot(sh.x - refX, sh.y - refY);
+        if (this.consider(key, sx, sy, r, refX, refY, W, H, s, maxRange, hyst, frameId)) {
+          const dist = Math.hypot(sx - refX, sy - refY);
           if (dist < closest) closest = dist;
           let tint = LOCK_TINT_NONE;
           if (anyLocks) {
@@ -368,8 +340,23 @@ export class HaloRadar {
             if (lk === undefined) { lk = `p:${id}`; this.shipLockKeys.set(id, lk); }
             tint = radarLockTint(lk, lockGroups, lockedBy);
           }
-          writeCandidate(raw, n++, key, sh.x, sh.y, 'player', colour, dist, r, tint);
+          writeCandidate(raw, n++, key, sx, sy, 'player', colour, dist, r, tint, fog);
         }
+      }
+    }
+    // Sensors S10: a base known only from far away is one structure icon, sized by its class.
+    const sns = mirror.sensors === true && cats.structure.enabled ? mirror.sensorContacts : undefined;
+    if (sns !== undefined) {
+      const list = sns.baseMemory.list;
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i]!, owner = b.owner;
+        if (!b.shown || n >= MAX_CANDIDATES * 4) continue;
+        let key = this.baseKeys.get(owner);
+        if (key === undefined) { key = `base:${owner}`; this.baseKeys.set(owner, key); }
+        if (!this.consider(key, b.x, b.y, DEFAULT_RADIUS, refX, refY, W, H, s, maxRange, hyst, frameId)) continue;
+        const dist = Math.hypot(b.x - refX, b.y - refY);
+        if (dist < closest) closest = dist;
+        writeCandidate(raw, n++, key, b.x, b.y, 'structure', cats.structure.color, dist, DEFAULT_RADIUS, LOCK_TINT_NONE, baseBlipAlpha(sns, owner), BASE_BLIP_RADAR_MUL[b.size] ?? 1);
       }
     }
     raw.length = n;
@@ -421,6 +408,7 @@ export class HaloRadar {
       const t = distanceT(dOffPx > 0 ? dOffPx / s : 0, prefs.nearDistance, prefs.farDistance);
       let size = rampNearFar(t, prefs.sizeNearPx, prefs.sizeFarPx, prefs.sizeGamma) * cp.sizeMul;
       if (c.grouped === true) size *= GROUPED_SIZE_MUL;
+      size *= c.scale ?? 1; // sensors S10: a base blip's size class
       if ((cat === 'hostile' || c.marked === true) && size < prefs.hostileMinSizePx) size = prefs.hostileMinSizePx;
       let a = rampNearFar(t, prefs.opacityNear, prefs.opacityFar, prefs.sizeGamma)
         * cp.opacityMul * rangeFade(c.dist, maxRange, prefs.fadeBand);
@@ -431,7 +419,7 @@ export class HaloRadar {
       const k = drawn.length;
       this.param[k] = p;
       this.sizePx[k] = size;
-      this.alpha[k] = a;
+      this.alpha[k] = a * (c.dim ?? 1); // sensors S2: a ghost is dimmed
       drawn.push(c);
     }
     deOverlapAlongTrack(this.param, drawn.length, prefs.minSpacingPx, this.order, this.sizePx, perimeter);
@@ -483,7 +471,7 @@ export class HaloRadar {
       entry.lastVisible = true;
     }
 
-    this.drawIncoming(W, H, perimeter);
+    this.drawIncoming(W, H, perimeter); this.lockTicks.draw(mirror.localLockedByBearings, this.container, camera, refX, refY, W, H, track, this.blocked, this.blockedCount, perimeter);
 
     // ── 5. Sweep ─────────────────────────────────────────────────────────
     for (const [key, entry] of this.icons) {
@@ -591,7 +579,7 @@ export class HaloRadar {
   }
 
   private hideIncoming(): void {
-    if (this.incomingGfx) this.incomingGfx.visible = false;
+    if (this.incomingGfx) this.incomingGfx.visible = false; this.lockTicks.hide();
     if (this.incomingText) this.incomingText.visible = false;
     this.incomingParam = -1;
   }

@@ -140,8 +140,9 @@ export function registerStructureMessages(h: StructureMessageHost): RoomFeature 
       it.kind,
       it.x,
       it.y,
-      // P2b — only a PLAYER's placement can need a packed structure.
-      { rot: it.rot, mirror: it.mirror, requirePacked: true, deck: h.deck() },
+      // P2b — only a PLAYER's placement can need a packed structure; sensors
+      // S11b — only a player's placement must be in sight (switch on).
+      { rot: it.rot, mirror: it.mirror, requirePacked: true, deck: h.deck(), sight: true },
     );
     if (id === null) {
       // Say why when it was the Capital's packed crate that was missing.
@@ -177,7 +178,7 @@ export function registerStructureMessages(h: StructureMessageHost): RoomFeature 
       batchView.push(snapPlayerPlacement(h, msg.items[i]!, b, roadJoinsAt));
     }
     const placement = h.structurePlacement();
-    placement.checkBatch(owner, batchView, h.deck(), refusedIndex, refusedCode);
+    placement.checkBatch(owner, batchView, h.deck(), refusedIndex, refusedCode, true); // sensors S11b: in sight (switch on)
     // A kind a player may never place here is refused too (merged in order).
     for (let i = 0; i < batchView.length; i++) {
       if (playerMayBuild(h, batchView[i]!.kind)) continue;

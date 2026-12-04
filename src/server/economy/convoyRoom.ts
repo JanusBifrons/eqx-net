@@ -62,6 +62,9 @@ export interface ConvoyRoom {
   despawnLivingWorldBot(botId: string): unknown;
   getBotPose(botId: string): { x: number; y: number; angle: number } | null;
   setBotMoveTarget(botId: string, x: number, y: number): void;
+  /** Bigger sectors Z3: a long leg warps (`aiTravelTo`); absent = flown. */
+  warpBot?(botId: string, x: number, y: number): boolean;
+  botWarpPhase?(botId: string): 0 | 1 | 2 | 3;
   tradeTransfer(ownerId: string, networkUid: string, spec: TradeTransferSpec): TradeTransferResult | null;
   tradeDropAt(hold: Hold, x: number, y: number): void;
   /** T2 — this room's NPC bases. */

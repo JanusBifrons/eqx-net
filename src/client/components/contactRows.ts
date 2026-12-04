@@ -13,6 +13,10 @@
  * `_lgVisitShip`): NPC ships (drones and capitals, swarm kind 1), structures
  * that aren't yours (swarm kind 2) and other players' ships, whether a pilot or
  * an AI pilot flies them (never one of your own).
+ *
+ * Sensors S10: a base your side knows only from far away is ONE row, "Base ·
+ * large", keyed `b:<owner>` (not lockable: a tap selects nothing), with a
+ * "SEEN" / "seen 12s ago" chip, until one of its buildings is spotted (S8).
  */
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { factionDisplayName, type FactionId } from '@shared-types/factions';
@@ -24,10 +28,16 @@ import { getStructureKind } from '@shared-types/structureKinds';
 import { ENTITY_VISUALS, type EntityKind } from '../render/entityVisuals';
 import { farIconRelation } from '../render/relationToLocal';
 import { acquiringPct } from '../hud/lockPct';
-import { isOwnedByMe, shipOwner } from '../render/shipOwnership';
+import { isOwnedByMe, shipOwner, streamCentreShip } from '../render/shipOwnership';
 import { factionColor as ownerColor } from '../render/galaxy/galaxyTerritories';
 import { HUD } from '../hud/tokens';
 import { structureOwnerLabel } from './ownerLabel';
+import { FOG_GHOST, FOG_HIDDEN, FOG_LIVE } from '@shared-types/sensors/sensorFog';
+import { fogOfShip, fogOfStructure, fogOfSwarm, newFogLook } from '../sensors/sensorFogView';
+import { baseBlipChip, baseBlipLive, baseSizeLabel } from '../sensors/baseBlipView';
+
+/** Sensors S2 scratch (the shared fog rule, `sensors/sensorFogView.ts`). */
+const _fog = newFogLook();
 
 /** Coarse object type (the Type column's icon / filter). */
 export type ContactType = 'ship' | 'structure';
@@ -95,7 +105,8 @@ export interface ContactRow {
   /** It is locking you: 0 no, 1 acquiring, 2 locked. */
   lockingYou: 0 | 1 | 2;
   /** Sensors S1b: the chip, "SEEN" or "FADING 4s" (`sensorChip`); null = no
-   *  chip (sensors off, or GONE / never seen: still listed until S2 hides it). */
+   *  chip (sensors off, or GONE / never seen: an enemy mover is then not
+   *  listed (S2), a structure or an enemy capital still is). */
   sensor: string | null;
 }
 
@@ -167,8 +178,9 @@ function lockOf(groupId: string, l: { s: number; p: number }): ContactLock {
 }
 
 /**
- * Pure: the lockable contacts around the local ship, unsorted. Empty when
- * there's no local ship in the mirror.
+ * Pure: the lockable contacts around the local ship, unsorted: the ship I
+ * fly, else (Command view, spectate) my own parked hull (`streamCentreShip`,
+ * the one centre rule). Empty with neither.
  */
 export function buildContactRows(
   mirror: RenderMirror,
@@ -176,7 +188,7 @@ export function buildContactRows(
   reaches: ReadonlyArray<GroupReach>,
 ): ContactRow[] {
   const localId = mirror.localPlayerId;
-  const me = localId ? mirror.ships.get(localId) : undefined;
+  const me = streamCentreShip(mirror);
   if (!localId || !me) return [];
   let activeReach = 0;
   let anyReach = 0;
@@ -229,30 +241,58 @@ export function buildContactRows(
   mirror.swarm?.forEach((e, id) => {
     if (e.kind === 1) {
       if (e.warp === 2) return; // mid warp run: out of the world
+      // Sensors S2: an unseen enemy is not listed; a FADING one sits where it was last seen.
+      const fog = fogOfSwarm(mirror, id, e, _fog);
+      if (fog === FOG_HIDDEN) return;
+      const ex = fog === FOG_GHOST ? _fog.x : e.x, ey = fog === FOG_GHOST ? _fog.y : e.y;
       const hostile = e.isHostileToLocal === true;
       const name = e.eliteName ?? (e.shipKind ? getShipKind(e.shipKind).displayName : 'Ship');
       // A patrol flies for its faction, else its kind's allegiance (as its livery reads).
       const factionId = e.faction ?? allegianceOfKind(e.shipKind);
       const faction = factionName(factionId) ?? UNKNOWN;
-      add(`s:${id}`, hostile ? 'hostile' : 'neutral', name, 'ship', faction, faction === UNKNOWN ? '' : factionId, false, e.shipKind, e.x, e.y, hostile,
+      add(`s:${id}`, hostile ? 'hostile' : 'neutral', name, 'ship', faction, faction === UNKNOWN ? '' : factionId, false, e.shipKind, ex, ey, hostile,
         sensors?.swarm.get(id));
     } else if (e.kind === 2) {
       const st = mirror.structures?.get(id);
       if (st?.owner !== undefined && st.owner === localId) return; // your own: not lockable
+      // Sensors S8: never seen = not listed; remembered (stale) = listed from the memory below.
+      if (fogOfSwarm(mirror, id, e, _fog) !== FOG_LIVE) return;
       const name = e.shipKind ? getStructureKind(e.shipKind).displayName : 'Structure';
       const who = structureFaction(st?.owner, st?.ownerName, localId);
       add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, e.x, e.y,
         st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
     }
   });
+  // Sensors B2.2: a stale structure is listed from the side's memory, whether or
+  // not its row or pose entry reached this client (the server hides rows the side
+  // cannot see); it leaves when it leaves the memory (a death the side learned of).
+  sensors?.memory.structures.forEach((memo, id) => {
+    if (fogOfStructure(mirror, id, _fog) !== FOG_GHOST) return;
+    const st = mirror.structures?.get(id);
+    const who = structureFaction(st?.owner, st?.ownerName, localId);
+    const name = memo.kind ? getStructureKind(memo.kind).displayName : 'Structure';
+    add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, _fog.x, _fog.y, false, sensors.swarm.get(id));
+  });
   mirror.ships.forEach((s, key) => {
     // Every other player's ship, pilot- or AI-flown (the mirror key is the
     // lock key the server resolves); never the ship you fly or your fleet.
     // Named by its hull; the pilot (`displayName`, the server's owner label) is its faction.
     if (isOwnedByMe(mirror, key, s)) return;
+    const fog = fogOfShip(mirror, key, s, _fog); // sensors S2, as for NPC ships
+    if (fog === FOG_HIDDEN) return;
     const name = s.kind ? getShipKind(s.kind).displayName : 'Ship';
-    add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind, s.x, s.y, false, sensors?.ships.get(key));
+    add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind,
+      fog === FOG_GHOST ? _fog.x : s.x, fog === FOG_GHOST ? _fog.y : s.y, false, sensors?.ships.get(key));
   });
+  if (sensors !== undefined && sensors.baseMemory.blips.size > 0) {
+    const nowMs = sensors.receivedAt + elapsed * 1000; // game clock (#20)
+    sensors.baseMemory.blips.forEach((b, owner) => {
+      if (!b.shown) return;
+      const who = structureFaction(owner, undefined, localId);
+      add(`b:${owner}`, 'structure', `Base · ${baseSizeLabel(b.size)}`, 'structure', who.faction, who.id, who.player, undefined, b.x, b.y, false, undefined);
+      rows[rows.length - 1]!.sensor = baseBlipChip(baseBlipLive(sensors, owner), b.seenAt, nowMs);
+    });
+  }
   return rows;
 }
 

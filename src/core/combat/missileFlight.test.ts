@@ -67,11 +67,11 @@ describe('cruise missile row and life clock', () => {
     expect(WEAPON_IDS.indexOf('cruise-missile')).toBe(WEAPON_IDS.indexOf('pdc') + 1);
   });
 
-  it('is absolute: 2x heat-seeker damage and cooldown, energy as heat-seeker, intercept hp 3', () => {
+  it('is absolute: 2x heat-seeker damage and cooldown, energy as heat-seeker, intercept hp 2', () => {
     expect(CRUISE.damage).toBe(300);
     expect(CRUISE.cooldownTicks).toBe(2 * 90);
     expect(CRUISE.energyCost).toBe(60);
-    expect(CRUISE.interceptHp).toBe(3);
+    expect(CRUISE.interceptHp).toBe(2);
     expect(CRUISE.lostTargetTicks).toBe(1800);
     expect(CRUISE.lifetimeTicks).toBe(1800); // not profiled: no ship-scale reach factor
     expect(CRUISE.splashRadius).toBe(HEAT.splashRadius);
