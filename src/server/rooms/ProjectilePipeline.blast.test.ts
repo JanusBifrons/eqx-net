@@ -118,6 +118,37 @@ describe('siege shell blast (coastal defences)', () => {
     expect(blasts).toHaveLength(0);
   });
 
+  it('a structure the blast kills and the room replaces on the spot (a plate blueprint) is not hit again: the blast ends', () => {
+    // Trailer B6 (2026-12-04): a plate anchor killed by a siege blast is put
+    // back as a blueprint on the same spot (`leavePlateBlueprint`), INSIDE the
+    // blast. The blast walked the live registry Map, which visits entries
+    // added mid-walk: it hit the new blueprint, killed it, the room put back
+    // another, forever (the room hung).
+    const sab = new Float32Array(8192);
+    const reg = new Map<string, { id: string; slot: number; radius: number; kind: number }>();
+    const put = (id: string, slot: number, x: number, y: number, kind: number): void => {
+      const b = slotBase(slot);
+      sab[b + SLOT_X_OFF] = x; sab[b + SLOT_Y_OFF] = y;
+      reg.set(id, { id, slot, radius: 12, kind });
+    };
+    put('gun', 0, 0, 0, 2);
+    put('target', 1, 300, 0, 1);
+    put('anchor-0', 2, 300, 60, 2);
+    let n = 0, tick = 0;
+    const hits: string[] = [];
+    const pipe = new ProjectilePipeline({
+      sabF32: sab, serverTick: () => tick, playerToSlot: [], getActiveShip: () => undefined, shipPoseCache: new Map(),
+      playerSweep: () => null, swarmRegistry: { all: () => reg.values() }, lingeringSlots: new Map(),
+      applyDamage: (target) => {
+        hits.push(target);
+        if (target.startsWith('anchor-') && n < 50) { reg.delete(target); n++; put(`anchor-${n}`, 2 + n, 300, 60, 2); }
+      },
+    });
+    pipe.spawn('gun', 20, 0, 1900, 0, 4200, 12, 160, 'naval_siege');
+    for (let i = 0; i < 20; i++) { pipe.advance(); tick++; }
+    expect(hits.filter((h) => h.startsWith('anchor-')), 'the blast hits the anchor once, never its replacement').toEqual(['anchor-0']);
+  });
+
   it('blast damage is full inside the falloff, inverse-square beyond it, nothing outside', () => {
     expect(shellBlastDamage(1000, 10, 160, 30)).toBe(1000);
     expect(shellBlastDamage(1000, 60, 160, 30)).toBeCloseTo(250);

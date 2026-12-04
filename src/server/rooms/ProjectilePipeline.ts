@@ -39,9 +39,10 @@
  * Architecture section of src/server/CLAUDE.md).
  */
 
-import { shipSplashRadius, shipSweepHit } from '../../core/combat/shipHitShape.js';
+import { shipSweepHit } from '../../core/combat/shipHitShape.js';
 import { wreckSweepHit } from '../../core/destruction/wreckHits.js';
 import { ProjectileBroadphase } from './ProjectileBroadphase.js';
+import { ShellBlast } from './projectileBlast.js';
 import { isWeaponTransparent } from '../net/SwarmEntityRegistry.js';
 import { projectileSweepCircle } from '../../core/combat/Weapons.js';
 import {
@@ -50,10 +51,9 @@ import {
   SLOT_ANGLE_OFF,
   slotBase,
 } from '../../shared-types/sabLayout.js';
-import { getWeapon, type WeaponId } from '../../core/combat/WeaponCatalogue.js';
+import type { WeaponId } from '../../core/combat/WeaponCatalogue.js';
 import { shotPassesThrough } from '../../core/combat/blockedLineHold.js';
 import { isOrdnanceOnlyWeapon } from '../../core/combat/pointDefence.js';
-import { shellBlastDamage } from '../../shared-types/shellBlast.js';
 import type { ShipState } from './schema/SectorState.js';
 import { GLOBAL_SHIP_TUNING } from '../../shared-types/shipScale/lookup.js';
 import {
@@ -235,6 +235,8 @@ export class ProjectilePipeline {
   private bestHitY = 0;
   private checks = 0;
 
+  /** A blast shell's burst (`projectileBlast.ts`). */
+  private readonly shellBlast = new ShellBlast(() => this.deps);
   constructor(private readonly deps: ProjectilePipelineDeps) {}
 
   /** (Re)bin every swarm entity at its current SAB pose. O(entities). */
@@ -346,7 +348,7 @@ export class ProjectilePipeline {
         // A slug's victim list doubles as the out-list for the pieces its cut makes.
         const passHits = proj.pass === true ? (proj.hits ??= this.hitListPool.pop() ?? []) : undefined;
         const killed = d.applyDamage(targetId, proj.ownerId, proj.damage, hitX, hitY, proj.vx, proj.vy, proj.weaponId, passHits) === true;
-        const blastR = this.blast(proj, hitX, hitY, targetId);
+        const blastR = this.shellBlast.burst(proj, hitX, hitY, targetId);
         // A kill may evict / spawn swarm entities (scrap, loot). The registry
         // version catches that; a source without one is rebuilt to be safe.
         if (d.swarmRegistry.version === undefined) this.bpStale = true;
@@ -549,50 +551,5 @@ export class ProjectilePipeline {
         // it is down, a capital's hull either way.
         ? shipSweepHit(rec.shipKind, !rec.shieldDown, proj.x, proj.y, stepX, stepY, proj.radius, cx, cy, angle)
         : projectileSweepCircle(proj.x, proj.y, stepX, stepY, proj.radius, cx, cy, rec.radius);
-  }
-
-  /**
-   * Burst a blast shell at (x, y): every ship, drone, structure and lingering
-   * hull within the blast — except the firer and the target the shell struck
-   * directly (it already took the full hit) — takes `shellBlastDamage` by its
-   * distance from the centre, measured to its edge. No-op for a plain shell.
-   * Rare (one siege shell every two minutes), so a plain scan is fine.
-   * Returns the blast radius (0 for a plain shell).
-   */
-  private blast(proj: ProjectileRecord, x: number, y: number, directId: string | null): number {
-    const w = getWeapon(proj.weaponId);
-    const splash = w.mode === 'projectile' ? w.splash : undefined;
-    if (splash === undefined) return 0;
-    const d = this.deps;
-    const R = splash.radius;
-    const hurt = (id: string, cx: number, cy: number, r: number): void => {
-      if (id === proj.ownerId || id === directId) return;
-      const dist = Math.max(0, Math.hypot(cx - x, cy - y) - r);
-      const dmg = shellBlastDamage(proj.damage, dist, R, splash.falloffMin);
-      if (dmg > 0) d.applyDamage(id, proj.ownerId, dmg, x, y, undefined, undefined, proj.weaponId);
-    };
-    for (const [pid] of d.playerToSlot) {
-      const ship = d.getActiveShip(pid);
-      if (!ship || !ship.alive) continue;
-      const pose = d.shipPoseCache.get(pid);
-      // Every ship's edge is its own size (#18), player or NPC alike.
-      if (pose) hurt(pid, pose.x, pose.y, shipSplashRadius(ship.kind));
-    }
-    for (const rec of d.swarmRegistry.all()) {
-      if (rec.kind !== 1 && rec.kind !== 2) continue; // ships and structures; rocks shrug it off
-      const b = slotBase(rec.slot);
-      const r = rec.halfW !== undefined && rec.halfH !== undefined
-        ? Math.min(rec.halfW, rec.halfH)
-        : rec.kind === 1 && rec.shipKind ? shipSplashRadius(rec.shipKind) : rec.radius;
-      hurt(rec.id, d.sabF32[b + SLOT_X_OFF]!, d.sabF32[b + SLOT_Y_OFF]!, r);
-    }
-    for (const [shipInstanceId, slot] of d.lingeringSlots) {
-      const b = slotBase(slot);
-      const lship = d.lingeringShip?.(shipInstanceId);
-      hurt(shipInstanceId, d.sabF32[b + SLOT_X_OFF]!, d.sabF32[b + SLOT_Y_OFF]!,
-        lship !== undefined ? shipSplashRadius(lship.kind) : GLOBAL_SHIP_TUNING.hitRadius);
-    }
-    d.onBlast?.(x, y, R);
-    return R;
   }
 }
