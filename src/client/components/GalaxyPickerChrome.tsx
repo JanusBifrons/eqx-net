@@ -387,16 +387,20 @@ export function GalaxyPickerChrome({
               : 'Server unavailable. Reconnecting…'}
           </Alert>
         )}
-        <Typography
+        {/* A readout card, not bare text: sector names pan under the top-centre
+         *  band at badge zoom, and bare text read as one line with them. The
+         *  card's paper sits over the map like every other HUD element. */}
+        <EqxPrompt
           data-testid="galaxy-landing-player-count"
-          variant="caption"
-          sx={{ color: '#9aa0b4', fontSize: 10, letterSpacing: 0.5 }}
-        >
-          <span style={{ color: '#00ff88' }} data-testid="galaxy-landing-player-count-number">
-            {playersOnline !== null ? playersOnline.toLocaleString() : '—'}
-          </span>{' '}
-          pilots online
-        </Typography>
+          message={
+            <>
+              <span style={{ color: '#00ff88' }} data-testid="galaxy-landing-player-count-number">
+                {playersOnline !== null ? playersOnline.toLocaleString() : '—'}
+              </span>{' '}
+              pilots online
+            </>
+          }
+        />
       </Box>
 
       {/* Equinox Phase 7 (Item 4) — the floating top-bar roster panel is GONE;

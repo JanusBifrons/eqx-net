@@ -184,6 +184,19 @@ describe('GalaxyPickerChrome', () => {
     expect(hint).toHaveAttribute('role', 'status');
   });
 
+  it('landing map: the pilots-online count is a backed readout card, not bare text over the hexes', () => {
+    // Bare text at top-centre let sector names pan underneath it and the two
+    // read as one garbled line at badge zoom. The prompt card's paper occludes
+    // the map like every other HUD element.
+    useUIStore.setState({ playersOnline: 876 });
+    render(<GalaxyPickerChrome activeLimboSectorKey={null} />);
+    const count = screen.getByTestId('galaxy-landing-player-count');
+    expect(count).toHaveAttribute('data-tone', 'plain');
+    expect(count).toHaveTextContent('876 pilots online');
+    expect(screen.getByTestId('galaxy-landing-info')).toContainElement(count);
+    useUIStore.setState({ playersOnline: null });
+  });
+
   it('Quick launch is hidden on the in-game warp map and while a sector is selected', () => {
     useUIStore.setState({ galaxyStatsLoaded: true });
     act(() => { useUIStore.getState().setGalaxyStats([{ key: 'sol-prime', players: 1, enemies: 0, neutrals: 0, structures: 0, owner: null }]); });
