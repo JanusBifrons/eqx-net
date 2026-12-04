@@ -26,6 +26,7 @@ import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { getSectorRooms } from '../rooms/sectorRooms.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
+import { ownerDisplayName } from '../rooms/RosterPersistence.js';
 
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
 
@@ -173,6 +174,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
         sectorElite: (key) => world.eliteDirector?.sectorElite(key) ?? null,
         // W2a — flagship fleets show as capital sightings on the galaxy map.
         sectorCapital: (key) => world.flagshipDirector?.sectorCapital(key) ?? null,
+        // Sensors S9b — broadcasting bases on the galaxy map are named by owner.
+        ownerName: (owner) => ownerDisplayName(owner),
         // P4b — world events show on the galaxy map.
         sectorEvent: (key) => world.eventDirector?.sectorEvent(key) ?? null,
       },
