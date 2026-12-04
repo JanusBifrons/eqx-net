@@ -27,7 +27,8 @@ import type { ShellBlast } from '../../shared-types/shellBlast.js';
 import { assertRoomSeedBounds } from './roomSeedBounds.js';
 import type { SectorRoomOptions } from './sectorRoomOptions.js';
 import { isSealedSectorKey, paysRealCredits } from './sealedSectors.js';
-import { payStationTaxes, type StationTaxPayees } from '../economy/stationTaxes.js';
+import { payStationTaxes } from '../economy/stationTaxes.js';
+import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
 import { StructuresSliceSync } from './structuresSlice.js';
 import { seedScaleGrid, seedScenarioScrap, seedStructureScenario, structureRowsForTests, type StructureScenarioHost } from './scenarioLayouts.js';
 import { seedRoomStartup } from './roomStartupSeed.js';
@@ -123,7 +124,6 @@ import type { FactionLookClaimed } from '../../shared-types/messages/factionMess
 /** B2 — the party string of each roaming NPC side (`npc:<allegiance>`), built
  *  once so turret and missile queries never build strings. */
 const NPC_SIDE_PARTY = Object.fromEntries(NPC_ALLEGIANCE_IDS.map((a) => [a, npcOwner(a)])) as Record<NpcAllegianceId, string>;
-const STATION_TAX_PAYEES: StationTaxPayees = { creditPlayer: (p, n) => getWallet().credit(p, n, 'station_taxes'), creditFaction: (f, n) => getTradeSink()?.creditFaction?.(f, n) }; // F2b, built once
 import { AiStructureTargets } from './features/aiStructureTargets.js';
 import { AlienGateGuard, isAlienGatesDisabled } from '../structures/AlienGateGuard.js';
 import { PatrolSubsystem } from '../bases/PatrolSubsystem.js';
@@ -1268,7 +1268,8 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
-    this.sensors.enabled = sensorsOnFor(this.sectorKey); if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial
+    this.sensors.configure(sensorsOnFor(this.sectorKey) || (this.testMode && roomOpts.sensors === true), this.testMode && roomOpts.sensorsHideLiveStructures === true); // test rooms may opt in (netgate sensors-wall, B2.5)
+    if (sensorsOnFor(this.sectorKey)) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial: only a view-tagged state (SensorsSectorState)
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;

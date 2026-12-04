@@ -137,6 +137,21 @@ async function runInteraction(page: Page, interaction: InteractionId): Promise<v
       await page.keyboard.up('Space').catch(() => undefined);
       await page.waitForTimeout(RUN_MS * 0.1);
       return;
+    case 'ram-wall':
+      // Sensors B2.5: nose north into the remembered Reactor, hold on it,
+      // then slide along its face one way and back (thrust held throughout).
+      await page.keyboard.down('w');
+      await page.waitForTimeout(RUN_MS * 0.4);
+      await page.keyboard.down('a');
+      await page.waitForTimeout(RUN_MS * 0.15);
+      await page.keyboard.up('a');
+      await page.waitForTimeout(RUN_MS * 0.1);
+      await page.keyboard.down('d');
+      await page.waitForTimeout(RUN_MS * 0.25);
+      await page.keyboard.up('d');
+      await page.keyboard.up('w').catch(() => undefined);
+      await page.waitForTimeout(RUN_MS * 0.1);
+      return;
     case 'autopilot-course':
       // The helm takes the course once the local hull is known (re-sent until
       // it does; Fly shows no helm panel since 2026-11-21, so the programmatic
