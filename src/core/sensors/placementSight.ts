@@ -21,6 +21,7 @@
 import { getStructureKind, isStructureKindId } from '../../shared-types/structureKinds.js';
 import { eyeRangeFor } from '../../shared-types/sensors/sensorRanges.js';
 import type { ZoomKind } from '../../shared-types/shipScale/tuning.js';
+import { spanAddCircle, spanBegin, spanEnd, type SightSpan } from './sightSpan.js';
 
 /** What the placement rule reads: how many eyes, and whether a point is inside one. */
 export interface PlacementSight {
@@ -56,6 +57,16 @@ export class EyeCircles implements PlacementSight {
       if (dx * dx + dy * dy <= e[i + 2]!) return true;
     }
     return false;
+  }
+
+  /** Shots from the dark D: the part of the segment (x0, y0) → (x1, y1)
+   *  inside these eyes (`sightSpan.ts`, one quadratic per eye), into `out`;
+   *  false when none is. */
+  clipSegment(x0: number, y0: number, x1: number, y1: number, out: SightSpan): boolean {
+    const e = this.xyr, dx = x1 - x0, dy = y1 - y0;
+    spanBegin(out);
+    for (let i = 0, n = this.count * 3; i < n; i += 3) spanAddCircle(out, x0, y0, dx, dy, e[i]!, e[i + 1]!, Math.sqrt(e[i + 2]!));
+    return spanEnd(out, x0, y0, dx, dy);
   }
 }
 

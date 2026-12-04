@@ -260,6 +260,6 @@ describe('sensors B1b: switch off', () => {
     ]);
     for (let i = 0; i < msgs.length; i++) expect(r.calls[i]!.msg).toBe(msgs[i]![1]);
     expect(r.sends).toEqual([]);
-    expect(r.gate.stats).toEqual({ filtered: 0, withheld: 0, blanked: 0 });
+    expect(r.gate.stats).toEqual({ filtered: 0, withheld: 0, blanked: 0, clipped: 0 });
   });
 });

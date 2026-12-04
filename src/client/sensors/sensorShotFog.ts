@@ -25,6 +25,7 @@
 import type { RenderMirror, ShipRenderState, SwarmRenderState } from '@core/contracts/IRenderer';
 import type { StructureRenderState } from '@core/contracts/render/StructureRenderState';
 import { EyeCircles, type PlacementSight } from '@core/sensors/placementSight';
+import type { SightSpan } from '@core/sensors/sightSpan';
 import { getShipKind } from '@shared-types/shipKinds';
 import { eyeRangeFor } from '@shared-types/sensors/sensorRanges';
 import type { ZoomKind } from '@shared-types/shipScale/tuning';
@@ -106,6 +107,19 @@ export function shotEffectHidden(mirror: RenderMirror, ownerId: string, x: numbe
   if (!shotShooterHidden(mirror, ownerId)) return false;
   beginShotFog(mirror.frameTimeMs);
   return !inMySight(mirror, x, y);
+}
+
+/**
+ * Shots from the dark D: the part of a hidden shooter's beam (x0, y0) →
+ * (x1, y1) inside my side's eyes this frame (first entry into any eye to the
+ * last exit, or the end if it ends inside; `core/sensors/sightSpan.ts`, the
+ * server's clip geometry, #15), into `out`. False: no part is in sight.
+ * Stamps the pass itself (one eye list per frame). No allocation.
+ */
+export function clipToMySight(mirror: RenderMirror, x0: number, y0: number, x1: number, y1: number, out: SightSpan): boolean {
+  beginShotFog(mirror.frameTimeMs);
+  if (_stale || _of !== mirror) listEyes(mirror);
+  return _eyes.clipSegment(x0, y0, x1, y1, out);
 }
 
 /**

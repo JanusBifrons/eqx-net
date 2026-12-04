@@ -164,6 +164,7 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
       hullOf: (id) => h.getActiveShip(id) ?? h.ship(id),
       inEyeNow: (side, id) => this.inEyeNow(side, id), // B1b: on the spot
       shotSight: (side, x, y) => pic.sideEyeCovers(side, x, y, SHOT_SIGHT_MARGIN_U), // shots from the dark C
+      shotClip: (side, x0, y0, x1, y1, out) => pic.sideEyeClip(side, x0, y0, x1, y1, SHOT_SIGHT_MARGIN_U, out), // D
     }, allies);
   }
 

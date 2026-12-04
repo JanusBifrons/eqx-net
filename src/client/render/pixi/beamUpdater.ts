@@ -24,6 +24,11 @@ import type { FxFences, FxShields, ShieldPoseFn } from '../art/fx/FxShields.js';
 import { applyMountOffset } from './spriteBuilders.js';
 import { mainThreadNowMs } from '../mainThreadNow.js';
 import { fogHidesShooter } from '../../sensors/sensorFogView.js';
+import { clipToMySight } from '../../sensors/sensorShotFog.js';
+import { newSightSpan } from '@core/sensors/sightSpan';
+
+/** Shots from the dark D: the in-sight span of a hidden shooter's beam (reused, #14). */
+const _span = newSightSpan();
 
 /** Tractor beams (salvage PR 11b, `tractorBeams.ts`): fill the pooled views
  *  and hand them to the tractor pool. Returns how many views are live. */
@@ -161,10 +166,12 @@ export function updateBeams(mirror: RenderMirror, ctx: BeamCtx): void {
 
     for (const [shooterId, perShooter] of mirror.remoteLasers) {
       // Sensors S2: a beam is drawn from its shooter's live barrel, so a
-      // hidden or ghost shooter's beams would show where it is: none drawn.
-      // Shots from the dark A: nor an unresolved shooter's (fail closed), whose
-      // wire end points below would start at its gun.
-      if (fogHidesShooter(mirror, shooterId)) continue;
+      // hidden or ghost shooter's beam would show where it is. Shots from the
+      // dark D: such a beam (a ghost's, an unresolved shooter's: fail closed,
+      // A; the server's masked `?<slot>`) draws only the part of its wire
+      // line inside my eyes, never from the barrel, and never reads the
+      // shooter's pose (a ghost's pose is its last-seen one).
+      const dark = fogHidesShooter(mirror, shooterId);
       // Player shooters track their live ship pose; the beam sweeps with the
       // ship's rotation between fire events. AI shooters track their
       // mirror.swarm pose for the same reason — drones move every tick, so
@@ -172,9 +179,9 @@ export function updateBeams(mirror: RenderMirror, ctx: BeamCtx): void {
       // jump). Falls back to the wire endpoints if the shooter isn't found
       // (a structure's beam, bare `<eid>`; with sensors off, any shooter out
       // of this viewer's mirror).
-      const shooter = mirror.ships.get(shooterId);
+      const shooter = dark ? undefined : mirror.ships.get(shooterId);
       let swarmShooter: { x: number; y: number; angle: number; radius: number; shipKind?: string } | null = null;
-      if (!shooter && shooterId.startsWith('swarm-')) {
+      if (!dark && !shooter && shooterId.startsWith('swarm-')) {
         const entityId = parseInt(shooterId.slice('swarm-'.length), 10);
         if (!Number.isNaN(entityId)) {
           const sw = mirror.swarm?.get(entityId);
@@ -245,7 +252,15 @@ export function updateBeams(mirror: RenderMirror, ctx: BeamCtx): void {
         // the server's end point (`remoteBeamLine`).
         const style = isMining ? null : remoteBeamStyleForMount(mount);
         const line = ctx.remoteBeamLine;
-        if (shooter) {
+        // D: what of the hit shows (the contact flash at the target): all of
+        // it from a seen shooter; from a hidden one only when the hit point
+        // or the target is in my sight.
+        let hit = laser.hit === true;
+        if (dark) {
+          if (!clipToMySight(mirror, laser.fromX, laser.fromY, laser.toX, laser.toY, _span)) continue;
+          fromX = _span.fromX; fromY = _span.fromY; toX = _span.toX; toY = _span.toY;
+          hit = hit && (_span.t1 >= 1 || (laser.targetId !== undefined && laser.targetId !== '' && !fogHidesShooter(mirror, laser.targetId)));
+        } else if (shooter) {
           const origin = applyMountOffset(shooter.x, shooter.y, shooter.angle, mount);
           // The barrel tip (shared with the server, core/combat/muzzle.ts).
           const muzzleD = mount ? shipShotMuzzle(shooterKind, mount) : shipTuning(shooterKind).muzzleClearance;
@@ -291,12 +306,14 @@ export function updateBeams(mirror: RenderMirror, ctx: BeamCtx): void {
         slot.alpha = alpha;
         slot.style = style;
         // ...and burns full width to its hit point (a short fade past a miss).
-        slot.solidLen = remoteBeamSolidLen(style, Math.hypot(toX - fromX, toY - fromY), laser.hit === true);
-        if (!isMining) { ctx.fxRemoteHit[idx] = laser.hit === true; ctx.beamHitMem.track(shooterId, mountId, laser.hit === true, slot); }
-        // A beam landing on a shield is a held contact there.
-        if (ctx.fxShieldsOn && !isMining && laser.hit && laser.targetId) ctx.fxShields!.beam(laser.targetId, 1 + idx, toX, toY, ctx.fxShieldPose);
+        // A dark beam cut short of its hit point burns as a miss (no flare at the cut).
+        const lands = hit && (!dark || _span.t1 >= 1);
+        slot.solidLen = remoteBeamSolidLen(style, Math.hypot(toX - fromX, toY - fromY), lands);
+        if (!isMining) { ctx.fxRemoteHit[idx] = lands; ctx.beamHitMem.track(shooterId, mountId, lands, slot); }
+        // A beam landing on a shield is a held contact there (at the hit point).
+        if (ctx.fxShieldsOn && !isMining && hit && laser.targetId) ctx.fxShields!.beam(laser.targetId, 1 + idx, dark ? laser.toX : toX, dark ? laser.toY : toY, ctx.fxShieldPose);
         // A beam that hit something with no target id stopped on a fence.
-        else if (!isMining && laser.hit && !laser.targetId) ctx.fxFences?.beam(1 + idx, toX, toY);
+        else if (!isMining && hit && !laser.targetId) ctx.fxFences?.beam(1 + idx, toX, toY);
         if (isMining) miningIdx++;
         else slotIdx++;
       }
