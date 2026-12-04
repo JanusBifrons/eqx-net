@@ -26,6 +26,13 @@ class Room {
     return this.stock.length < n ? null : { x: 500, y: 600, qualities: this.stock.splice(0, n) };
   }
   bankRaidHull(_band: string, _kind: string, q: number): void { this.banked.push(q); }
+  /** F6 R5: holds by ship id, loot pods, and who was marked hostile to whom. */
+  readonly holds = new Map<string, number>();
+  pods: Array<{ x: number; y: number }> = [];
+  readonly marks: Array<[string, string]> = [];
+  holdWeight(id: string): number { return this.holds.get(id) ?? 0; }
+  nearestLootPod(): { x: number; y: number } | null { return this.pods[0] ?? null; }
+  markBotHostileToShip(botId: string, targetId: string): void { this.marks.push([botId, targetId]); }
   hasFreeSlot(): boolean { return this.ships.size < this.slots; }
   spawnLivingWorldBot(s: { botId: string; kind: ShipKindId; x: number; y: number; health?: number; factionId?: string }): boolean {
     if (!this.hasFreeSlot()) return false;
@@ -170,6 +177,47 @@ describe('raid parties (F6 R2)', () => {
     expect(parties.launchFromStock('band-a', home, 'gunship', 2, goal)).toBe(true);
     expect(room.ships.size).toBe(1);
     expect(room.banked).toEqual([80]);
+  });
+
+  it('F6 R5: lying in wait, it hunts the nearest prey, scoops a pod first, and goes home with its load', () => {
+    const { home } = route();
+    const room = new Room();
+    const parties = new RaidParties(asRooms(new Map([[home, room]])));
+    parties.launch('band-a', home, ['gunship', 'gunship'], 0, 0, home); // home === goal: holds at once
+    const [a, b] = [...room.ships.keys()];
+    room.ships.set('hauler-near', { x: 1000, y: 0, kind: 'trader-hauler', health: 100 });
+    room.ships.set('hauler-far', { x: 50_000, y: 0, kind: 'trader-hauler', health: 100 });
+    parties.tick(0);
+    expect(room.marks, 'no prey source: it just waits').toEqual([]);
+    parties.hunt = { preyIn: (k, band) => (k === home && band === 'band-a' ? ['hauler-far', 'hauler-near', 'gone'] : []) };
+    parties.tick(0);
+    expect(room.marks).toEqual([[a, 'hauler-near'], [b, 'hauler-near']]);
+    expect(room.moves.at(-1)).toMatchObject({ id: b, x: 1000, y: 0 });
+
+    room.marks.length = 0;
+    room.pods = [{ x: 700, y: 70 }];
+    parties.tick(0);
+    expect(room.marks, 'a pod is scooped before more hunting').toEqual([]);
+    expect(room.moves.at(-1)).toMatchObject({ id: b, x: 700, y: 70 });
+    expect(parties.partyOf('band-a')!.phase).toBe('hold');
+
+    room.pods = [];
+    room.holds.set(a!, 10_000); // a full hold (over the gunship's cargo)
+    parties.tick(0);
+    expect(parties.partyOf('band-a')!.phase, 'a ship with its load takes the party home').toBe('home');
+  });
+
+  it('F6 R5: a laden party with nothing left to scoop or hunt goes home', () => {
+    const { home, mid } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room()]]);
+    const parties = new RaidParties(asRooms(rooms));
+    parties.launch('band-a', mid, ['gunship'], 0, 0, mid);
+    parties.hunt = { preyIn: () => [] };
+    parties.tick(0);
+    expect(parties.partyOf('band-a')!.phase, 'empty: keeps waiting').toBe('hold');
+    rooms.get(mid)!.holds.set([...rooms.get(mid)!.ships.keys()][0]!, 5);
+    parties.tick(0);
+    expect(parties.partyOf('band-a')!.phase).toBe('home');
   });
 
   it('F6 R3b: away from home, a disbanded party is not packed into stock', () => {

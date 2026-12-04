@@ -17,16 +17,25 @@
  * the raid move). Control cadence only, never the 60 Hz tick.
  */
 import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
-import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import { cargoCapacityForMaxHealth } from '../../shared-types/goods.js';
+import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { FLAGSHIP_BOT_ID_PREFIX } from './directorBotIds.js';
 import type { BotCarry } from './botTypes.js';
 import type { SpecialsRoom } from './LivingWorldRoom.js';
 import { nextHopToward } from './population.js';
+import { lootRunPick, type LootPrey } from './lootRun.js';
 
 /** Every raid-party ship id starts with this (a flagship-director id, so the
  *  room classifies it as an AI ship, never a pilot, and never sheds it). */
 export const RAID_PARTY_ID_PREFIX = `${FLAGSHIP_BOT_ID_PREFIX}raid-`;
+
+/** F6 R5 — a party ship this full (of its hold) has its load: the party goes home. */
+export const RAID_RETURN_FRAC = 0.8;
+
+/** F6 R5 — who a band may hunt in a sector: the company convoy haulers there
+ *  (wired at boot from the convoy director; never its own cargo). */
+export interface RaidHunt { preyIn(sectorKey: string, band: string): readonly string[] }
 
 /** A ship this close to its gate (beyond the gate's own radius) crosses. */
 export const PARTY_GATE_REACH = 1500;
@@ -59,6 +68,8 @@ export class RaidParties {
   private generation = 0;
   /** The last control tick's game time (F6 R4: stamps `heldAtMs`). */
   private nowMs = 0;
+  /** F6 R5 — the prey source (null: nothing to hunt; the party just waits). */
+  hunt: RaidHunt | null = null;
 
   constructor(
     private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
@@ -164,7 +175,7 @@ export class RaidParties {
       if (!lead) continue;
       p.x = lead.x; p.y = lead.y;
       const dest = p.phase === 'out' ? p.goal : p.phase === 'home' ? p.home : null;
-      if (dest === null) continue;
+      if (dest === null) { if (p.phase === 'hold') this.huntStep(p, room); continue; }
       if (p.sectorKey === dest) { this.arrive(p); continue; }
       const next = nextHopToward(p.sectorKey, dest);
       const gate = next !== null ? sectorSites(p.sectorKey).find((s) => s.id === `gate:${next}`) : undefined;
@@ -180,6 +191,34 @@ export class RaidParties {
   /** The abstract state to save (in the flagship director's row). */
   state(): RaidPartyState[] {
     return this.view();
+  }
+
+  /**
+   * F6 R5 — lying in wait: each ship runs the shared loot run (`lootRunPick`,
+   * the robot harvesters' step): scoop a pod (its kill spilled), else hunt
+   * the nearest prey (`markHostile` on its brain: the band's ships treat
+   * that hauler as fair game, its fire control does the rest). A ship with
+   * its load, or a laden party with nothing left to scoop or hunt, sends the
+   * party home with the loot.
+   */
+  private huntStep(p: Party, room: SpecialsRoom): void {
+    const prey = this.hunt?.preyIn(p.sectorKey, p.band) ?? [];
+    let laden = 0, full = false, busy = false;
+    for (const s of p.ships) {
+      const pose = room.getBotPose(s.id);
+      if (!pose) continue;
+      const carried = room.holdWeight?.(s.id) ?? 0;
+      laden += carried;
+      const run = lootRunPick(carried, cargoCapacityForMaxHealth(getShipKind(s.kind)), RAID_RETURN_FRAC,
+        () => room.nearestLootPod?.(pose.x, pose.y) ?? null, () => nearestPrey(room, prey, pose.x, pose.y));
+      if (run.go === 'home') full = true;
+      else if (run.go === 'pod') { busy = true; room.setBotMoveTarget(s.id, run.at.x, run.at.y); }
+      else if (run.go === 'prey') { busy = true; room.markBotHostileToShip?.(s.id, run.at.id); room.setBotMoveTarget(s.id, run.at.x, run.at.y); }
+    }
+    if (full || (laden > 0 && !busy)) {
+      p.phase = 'home';
+      serverLogEvent('raid_party_laden', { band: p.band, sectorKey: p.sectorKey, weight: laden });
+    }
   }
 
   private arrive(p: Party): void {
@@ -243,6 +282,18 @@ function travel(room: SpecialsRoom, id: string, x: number, y: number, gate: Sect
   const drop = warpDropPoint(gate, x, y);
   if (Math.hypot(drop.x - x, drop.y - y) > PARTY_WARP_MIN) room.warpBot?.(id, drop.x, drop.y);
   room.setBotMoveTarget(id, drop.x, drop.y);
+}
+
+/** The nearest of `ids` alive in `room`, or null. */
+function nearestPrey(room: SpecialsRoom, ids: readonly string[], x: number, y: number): LootPrey | null {
+  let best: LootPrey | null = null, bestD = Infinity;
+  for (const id of ids) {
+    const q = room.getBotPose(id);
+    if (!q) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d < bestD) { bestD = d; best = { id, x: q.x, y: q.y }; }
+  }
+  return best;
 }
 
 function stateOf(p: RaidPartyState): RaidPartyState {

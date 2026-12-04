@@ -54,6 +54,7 @@ import type { PersistedSectorControl } from './DirectorPersistence.js';
 import { SectorControlHistory } from './sectorControlHistory.js';
 import { roomKeysOf } from '../rooms/SectorRoomList.js';
 import { powerFlipNotice } from './powerFlipNotice.js';
+import { lootRunPick } from './lootRun.js';
 
 /** The running meter, so a room can ask who holds its sector (the Territory
  *  Lock placement rule) without a director reference. Set in `start()`. */
@@ -458,21 +459,23 @@ export class RobotTerritory {
       const pose = room?.getBotPose(id) ?? null;
       if (!room || pose === null) continue;
       const carried = room.holdWeight?.(id) ?? 0;
-      const pod = room.nearestLootPod?.(pose.x, pose.y) ?? null;
-      const full = carried >= HARVESTER_CAPACITY * HARVESTER_RETURN_FRAC;
-      // Nothing to scoop: hunt a hauler nearby (killing it spills a pod to scoop).
-      const prey = !full && pod === null ? (room.nearestHauler?.(pose.x, pose.y, HAULER_HUNT_RANGE) ?? null) : null;
+      // The shared loot run (F6 R5, `lootRun.ts`): full → home; a pod → scoop
+      // it; else hunt a hauler nearby (killing it spills a pod to scoop).
+      const run = lootRunPick(carried, HARVESTER_CAPACITY, HARVESTER_RETURN_FRAC,
+        () => room.nearestLootPod?.(pose.x, pose.y) ?? null,
+        () => room.nearestHauler?.(pose.x, pose.y, HAULER_HUNT_RANGE) ?? null);
+      const open = run.go === 'none';
       // P3c — no pod and no hauler: raid the nearest player storage near the nexus.
-      const raid = !full && pod === null && prey === null ? (room.nearestPlayerStorage?.(n.x, n.y, RAID_RANGE) ?? null) : null;
+      const raid = open ? (room.nearestPlayerStorage?.(n.x, n.y, RAID_RANGE) ?? null) : null;
       // W6 — nothing to scoop, hunt or raid: mine the nearest rock with ore.
       // It starts mining only empty-handed (anything it scooped is banked first)
       // and then keeps at it until full or the ore runs out.
-      const rock = !full && pod === null && prey === null && raid === null && (carried === 0 || h.mining)
+      const rock = open && raid === null && (carried === 0 || h.mining)
         ? (room.nearestOreAsteroid?.(pose.x, pose.y, MINE_RANGE) ?? null) : null;
       h.mining = rock !== null;
-      const goHome = full || (carried > 0 && pod === null && prey === null && raid === null && rock === null);
-      if (prey !== null) {
-        room.setBotMoveTarget(id, prey.x, prey.y);
+      const goHome = run.go === 'home' || (open && carried > 0 && raid === null && rock === null);
+      if (run.go === 'prey') {
+        room.setBotMoveTarget(id, run.at.x, run.at.y);
       } else if (raid !== null) {
         if (Math.hypot(pose.x - raid.x, pose.y - raid.y) <= RAID_DOCK_RADIUS) {
           const step = Math.min(RAID_STEP_WEIGHT, HARVESTER_CAPACITY - carried);
@@ -498,8 +501,8 @@ export class RobotTerritory {
         } else {
           room.setBotMoveTarget(id, n.x, n.y);
         }
-      } else if (pod !== null) {
-        room.setBotMoveTarget(id, pod.x, pod.y);
+      } else if (run.go === 'pod') {
+        room.setBotMoveTarget(id, run.at.x, run.at.y);
       } else {
         room.setBotMoveTarget(id, n.x + 220, n.y);
       }
