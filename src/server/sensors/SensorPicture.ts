@@ -233,6 +233,11 @@ export class SensorPicture {
     return r;
   }
 
+  /** Sensors S12: `a` is `b` or allied with it (one shared picture). */
+  isFriend(a: string, b: string): boolean {
+    return a === b || this.allies.areAllied(a, b);
+  }
+
   /** Beats run so far: the picture changes only when this moves. */
   get beat(): number { return this.beatIndex; }
 

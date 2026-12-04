@@ -36,6 +36,7 @@ import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
 import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
 import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
+import { sectorSideCounts, type SideKnowledge, type SideSectorCounts } from '../sensors/sideCounts.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
@@ -110,7 +111,7 @@ export interface LockedVisitor {
 /** Per-kind senses live in core (#15: the client's Command-view fog reads them too); re-exported here. */
 export { shipSenses, structureSenses, type KindSenses };
 
-export class SensorSubsystem implements LockedVisitor {
+export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   readonly picture: SensorPicture;
   /** Sensors S10: each owner's structures as one far-seen cluster. */
   readonly clusters = new BaseClusters();
@@ -233,6 +234,25 @@ export class SensorSubsystem implements LockedVisitor {
    *  Off ⇒ undefined: every stream is unchanged, byte for byte. */
   structureViewFor(playerId: string | undefined): SideStructureView | undefined {
     return this.enabled ? this.structureViews.forPlayer(playerId ?? '') : undefined;
+  }
+
+  /**
+   * Sensors S12: this room's galaxy-map counts as `side` knows them
+   * (`sectorSideCounts`); `NO_SIDE` for a viewer who is not logged in.
+   * Switch off: null (the feed keeps the shared counts). Feed cadence only.
+   */
+  sideCounts(side: string): SideSectorCounts | null {
+    return this.enabled ? sectorSideCounts(this.h, this, side) : null;
+  }
+
+  /** `SideKnowledge`: `side` is `owner` or allied with it. */
+  isFriend(side: string, owner: string): boolean {
+    return this.picture.isFriend(side, owner);
+  }
+
+  /** `SideKnowledge`: `side` SEES or sees FADING picture id `id`. */
+  sees(side: string, id: string): boolean {
+    return this.sideSees(side, id);
   }
 
   /** The welcome fields for this room's switch. */

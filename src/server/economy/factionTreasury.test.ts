@@ -6,10 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import type { IPersistenceSink, PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { REGION_POWER_IDS, npcFactions } from '../../shared-types/factions.js';
-import { LAUNCH_COST } from '../../shared-types/launch.js';
 import { EconomyStore } from './EconomyStore.js';
 import { FACTION_STARTING_FUNDS, POWER_STARTING_FUNDS, startingFunds } from './factionTreasury.js';
 import { FLEET_ESCORT_KINDS, powerCapitalKind } from '../livingworld/FlagshipDirector.js';
+import { fleetPrice } from '../livingworld/fleetFunds.js';
 
 function store(): { s: EconomyStore; puts: () => string[] } {
   const ops: PersistOp[] = [];
@@ -83,9 +83,8 @@ describe('faction treasuries (factions F2a)', () => {
     }
     expect(funds.has('traders')).toBe(true);
     expect(funds.has('drones')).toBe(false);
-    // Its flagship plus escorts (gunships carry no launch price yet; F2e
-    // prices them), with room left for garrisons.
-    const escorts = FLEET_ESCORT_KINDS.reduce((n, k) => n + (LAUNCH_COST[k as keyof typeof LAUNCH_COST] ?? 0), 0);
-    for (const p of REGION_POWER_IDS) expect(POWER_STARTING_FUNDS, p).toBeGreaterThan(LAUNCH_COST[powerCapitalKind(p)]! + escorts);
+    // Its whole fleet (flagship plus escorts, priced as F2e charges a
+    // replacement), with room left for garrisons.
+    for (const p of REGION_POWER_IDS) expect(POWER_STARTING_FUNDS, p).toBeGreaterThan(fleetPrice(powerCapitalKind(p), FLEET_ESCORT_KINDS));
   });
 });

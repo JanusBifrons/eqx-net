@@ -12,6 +12,8 @@ import { sectorSites } from '../../core/galaxy/sectorSites.js';
 import { regionHeart } from '../../core/galaxy/control.js';
 import { getNeighbours, isNeighbour } from '../../core/galaxy/galaxy.js';
 import { REGION_POWER_IDS } from '../../shared-types/factions.js';
+import { fleetPrice } from './fleetFunds.js';
+import { clearEvents, getRecentEventsByTag } from '../debug/ServerEventLog.js';
 
 interface Bot { kind: string; x: number; y: number; elite?: string; factionId?: string }
 
@@ -315,6 +317,32 @@ describe('FlagshipDirector — one fleet per power (owner 2026-11-17)', () => {
     clock.advance(6000);
     d.tick(now());
     expect(d.fleetsView()[0]?.sectorKey).toBe(A);
+  });
+
+  it('a lost fleet comes back only when its power can pay for it (factions F2e)', () => {
+    const room = fakeRoom();
+    let funds = 0;
+    const spent: number[] = [];
+    const purse = { spend: (_f: string, n: number) => { if (funds < n) return false; funds -= n; spent.push(n); return true; }, refund: (_f: string, n: number) => { funds += n; } };
+    const { d, clock, now } = director(new Map([[A, room]]), { purse });
+    clearEvents();
+    d.start();
+    expect(d.fleetsView(), 'the first fleet is not a replacement: no charge').toHaveLength(1);
+    expect(spent).toEqual([]);
+    const leadId = [...room.bots.keys()].find((id) => id.endsWith('-lead'))!;
+    room.bots.delete(leadId);
+    room.bus.emit('ENTITY_DESTROYED', { type: 'ENTITY_DESTROYED', entityId: leadId });
+    const price = fleetPrice(powerCapitalKind('core'), FLEET_ESCORT_KINDS);
+    expect(price).toBeGreaterThan(60_000); // a battleship plus two destroyers and four priced gunships
+    for (let i = 0; i < 5; i++) { clock.advance(6000); d.tick(now()); }
+    expect(d.fleetsView(), 'broke: the power stays without its fleet').toHaveLength(0);
+    expect(getRecentEventsByTag('fleet_waiting_funds'), 'logged once per wait').toHaveLength(1);
+    funds = price + 10;
+    clock.advance(1500);
+    d.tick(now());
+    expect(d.fleetsView()).toHaveLength(1);
+    expect(spent).toEqual([price]);
+    expect(funds).toBe(10);
   });
 
   it('drops a fleet from an old save without a power; each power spawns fresh at home', () => {

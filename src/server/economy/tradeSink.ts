@@ -54,6 +54,8 @@ export interface TradeSink {
   spendFreeLaunch?(playerId: string): boolean;
   /** T4 — an NPC faction collects a toll. */
   creditFaction?(faction: string, credits: number): void;
+  /** Factions F2a — a faction pays from its treasury; false (nothing taken) if short. */
+  spendFaction?(faction: string, credits: number): boolean;
   /** Robot reputation ≥ ROBOT_TRUCE_AT. Hot-path safe (one Map lookup). */
   robotTruce(playerId: string): boolean;
   /** Drone-reputation wave spacing multiplier (≥ 1). */

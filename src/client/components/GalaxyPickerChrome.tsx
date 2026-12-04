@@ -387,16 +387,20 @@ export function GalaxyPickerChrome({
               : 'Server unavailable. Reconnecting…'}
           </Alert>
         )}
-        <Typography
+        {/* A readout card, not bare text: sector names pan under the top-centre
+         *  band at badge zoom, and bare text read as one line with them. The
+         *  card's paper sits over the map like every other HUD element. */}
+        <EqxPrompt
           data-testid="galaxy-landing-player-count"
-          variant="caption"
-          sx={{ color: '#9aa0b4', fontSize: 10, letterSpacing: 0.5 }}
-        >
-          <span style={{ color: '#00ff88' }} data-testid="galaxy-landing-player-count-number">
-            {playersOnline !== null ? playersOnline.toLocaleString() : '—'}
-          </span>{' '}
-          pilots online
-        </Typography>
+          message={
+            <>
+              <span style={{ color: '#00ff88' }} data-testid="galaxy-landing-player-count-number">
+                {playersOnline !== null ? playersOnline.toLocaleString() : '—'}
+              </span>{' '}
+              pilots online
+            </>
+          }
+        />
       </Box>
 
       {/* Equinox Phase 7 (Item 4) — the floating top-bar roster panel is GONE;
@@ -413,12 +417,15 @@ export function GalaxyPickerChrome({
           <EqxPrompt dim data-testid="galaxy-map-hint" message="Tap a sector for info · highlighted neighbours are warp targets." />
         </Slot>
       ) : (
+        // A readout card like the count above: bare text let sector names show
+        // through it at badge zoom. Not dim, so its paper fully covers the map.
         <Box sx={{ minHeight: 24, px: 3, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Typography data-testid="galaxy-map-hint" variant="caption" sx={{ color: '#555', textAlign: 'center', fontSize: 10 }}>
-            {limboSector
+          <EqxPrompt
+            data-testid="galaxy-map-hint"
+            message={limboSector
               ? 'Other sectors are locked while your ship is in flight.'
               : 'Tap a sector to see the fight.'}
-          </Typography>
+          />
         </Box>
       )}
 
