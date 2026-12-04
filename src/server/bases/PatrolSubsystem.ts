@@ -30,6 +30,10 @@
  *    turns ownerless and its garrison stands down (`watchBaseFalls`): no
  *    respawn, no roaming; surviving ships carry on as attached ships.
  *
+ * Paid (factions F2f): every ship put up, the first included, is bought
+ * (`buy`, `garrisonFunds.ts`); unpaid, it waits and retries. On unload the
+ * living ships are banked back as money (`bankLive`, `bank`).
+ *
  * Not persisted: NPC bases
  * regenerate on boot, and so do their patrols. Room-owned, ticked from the
  * 1 Hz structure pulse; steady state allocates nothing.
@@ -61,6 +65,10 @@ export interface PatrolHooks {
   forEachPilot(cb: (playerId: string, x: number, y: number) => void): void;
   /** The pilot is hostile to this owner (a hostile act, or low standing). */
   isHostileToOwner(playerId: string, owner: string): boolean;
+  /** F2f: buy one ship for `owner`; false (nothing taken) when short. */
+  buy?(owner: string): boolean;
+  /** F2f: give `owner` back the price of `ships` ships. */
+  bank?(owner: string, ships: number): void;
 }
 
 interface Ship {
@@ -94,6 +102,8 @@ export class PatrolSubsystem {
   private currentAttachedId = '';
   private currentAttachedOwner = '';
   private watchingFalls = false;
+  /** The living garrison was banked (the room is going): no more ticks. */
+  private banked = false;
 
   constructor(private readonly h: PatrolHooks) {}
 
@@ -178,6 +188,7 @@ export class PatrolSubsystem {
 
   /** ~1 Hz: respawn, roam, engage. */
   tick(nowMs: number): void {
+    if (this.banked) return;
     for (const p of this.patrols) {
       for (const s of p.ships) {
         if (!s.spawned) {
@@ -231,11 +242,26 @@ export class PatrolSubsystem {
     for (const s of p.ships) this.h.markHostile(s.id, playerId);
   };
 
+  /**
+   * F2f: the room is going (unload or shutdown). Bank each garrison's living
+   * ships back to its owner as money. Once only; the patrols stop.
+   */
+  bankLive(): void {
+    if (this.banked) return;
+    this.banked = true;
+    for (const p of this.patrols) {
+      let n = 0;
+      for (const s of p.ships) if (s.spawned && this.h.poseOf(s.id, this.scratch)) n++;
+      if (n > 0) this.h.bank?.(p.owner, n);
+    }
+  }
+
   private spawnShip(p: Patrol, s: Ship): void {
+    if (this.h.buy !== undefined && !this.h.buy(p.owner)) return;
     if (this.h.spawn(s.id, p.points[s.leg * 2]!, p.points[s.leg * 2 + 1]!)) {
       s.spawned = true;
       s.deadAtMs = -Infinity;
       this.h.moveTo(s.id, p.points[s.leg * 2]!, p.points[s.leg * 2 + 1]!);
-    }
+    } else this.h.bank?.(p.owner, 1); // not placed: the price goes back
   }
 }

@@ -2290,7 +2290,7 @@ export class ColyseusGameClient {
           if (from !== null) this.rekeyShip(from, shipInstanceId);
         }
         let lEntry = this.mirror.ships.get(shipInstanceId);
-        if (!lEntry) {
+        if (!lEntry) { if (this.mirror.sensors === true) continue; // sensors B1c: a hull (back) in view is made by the router (pose + kind)
           lEntry = {
             x: 0, y: 0, vx: 0, vy: 0, angle: 0,
             ownerPlayerId: playerId,
@@ -2383,7 +2383,7 @@ export class ColyseusGameClient {
         if (prevEntry) {
           if (kind !== undefined) prevEntry.kind = kind;
           if (displayName !== undefined) prevEntry.displayName = displayName;
-        } else {
+        } else if (this.mirror.sensors !== true) { // sensors B1c: a pilot (back) in view is made by the router, at its snapshot pose
           this.mirror.ships.set(playerId, mirrorEntry);
         }
         // No body spawn here (B2): the schema has no pose. The next snapshot
@@ -2415,7 +2415,7 @@ export class ColyseusGameClient {
         // or fell out of state). Mirror the server's `purgeHostility` call
         // so client-side drones forget them at the same Colyseus state-diff
         // point the server forgets them at its own `onLeave`.
-        this._aiController.purgeHostility(key);
+        if (this.mirror.sensors !== true) this._aiController.purgeHostility(key); // sensors B1c: a row leaving the view is not a leave (hostility decays)
       }
     }
 
