@@ -16,8 +16,9 @@ interface Rig { w: ShipWorld; gate: SideEventGate; got: Map<string, number>; cal
 /** Sessions: one client per side. */
 function rig(enabled = true): Rig {
   const w = shipWorld(enabled);
-  const clients = [{ sessionId: 'me' }, { sessionId: 'foe' }, { sessionId: 'third' }] as unknown as Client[];
   const got = new Map<string, number>();
+  // B1b: a hit whose shooter is hidden goes to that client alone (`send`), shooter blanked.
+  const clients = ['me', 'foe', 'third'].map((sessionId) => ({ sessionId, send: (type: string) => got.set(`${sessionId}:${type}`, (got.get(`${sessionId}:${type}`) ?? 0) + 1) })) as unknown as Client[];
   const calls: Rig['calls'] = [];
   const gate = new SideEventGate({
     enabled: () => w.s.enabled,

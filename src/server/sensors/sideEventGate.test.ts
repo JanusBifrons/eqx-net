@@ -30,9 +30,10 @@ function rig(enabled = true): Rig {
   const w = structureWorld(enabled);
   w.addStructure('t1', 1, FAR, 0, 0, 'enemy', TURRET); // entity 101
   w.addStructure('mine', 2, 0, 900, 0, 'me', TURRET); // entity 102, my own
-  const clients = [{ sessionId: 'me' }, { sessionId: 'foe' }, { sessionId: 'other' }] as unknown as Client[];
   const players = new Map([['me', 'me'], ['foe', 'enemy'], ['other', 'third']]);
   const got = new Map<string, number>();
+  // B1b: a hit whose shooter is hidden goes to that client alone (`send`), shooter blanked.
+  const clients = ['me', 'foe', 'other'].map((sessionId) => ({ sessionId, send: (type: string) => got.set(`${sessionId}:${type}`, (got.get(`${sessionId}:${type}`) ?? 0) + 1) })) as unknown as Client[];
   const calls: Rig['calls'] = [];
   const gate = new SideEventGate({
     enabled: () => w.s.enabled,
@@ -76,7 +77,7 @@ describe('sensors B2.6: structure events per side', () => {
     r.gate.destroy(death('swarm-101'));
     expect(n(r, 'me:destroy')).toBe(0); // never seen, not remembered: no death either
     expect(n(r, 'foe:destroy')).toBe(1);
-    expect(r.gate.stats).toEqual({ filtered: 3, withheld: 6 });
+    expect(r.gate.stats).toEqual({ filtered: 3, withheld: 6, blanked: 0 });
   });
 
   it('seen: every event reaches the side', () => {
@@ -113,14 +114,14 @@ describe('sensors B2.6: structure events per side', () => {
     r.gate.damage(hit('swarm-102')); // my own building
     expect(n(r, 'me:laser_fired')).toBe(0);
     expect(n(r, 'me:damage')).toBe(2);
-    expect(r.calls[1]!.options).toBeUndefined(); // the ship hit is a plain broadcast
+    expect(r.gate.stats.blanked).toBe(3); // B1b: the hidden turret's id blanked: me twice, the third side once (the unclassified ship hit)
   });
 
   it('events with no structure (ships, drones, unknown ids) are plain broadcasts', () => {
     const r = rig();
     r.w.beat();
     r.gate.laserFired(beam('pilot-1'));
-    r.gate.damage(hit('swarm-999'));
+    r.gate.damage(hit('swarm-999', 'pilot-1')); // B1b: a hidden shooter would be blanked
     r.gate.destroy(death('pilot-2'));
     expect(r.gate.stats.filtered).toBe(0);
     expect(r.calls.every((c) => c.options === undefined)).toBe(true);
