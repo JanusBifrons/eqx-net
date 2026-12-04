@@ -28,9 +28,16 @@ const BS_HALF_WIDTH = Math.max(...BS_OUTLINE.map((p) => Math.abs(p[0])));
 /** Beat 2 runs this far off the battleship's keel: the hull's half-width, the
  *  V's inner arm and room to spare, so no fighter crosses the hull. */
 const FLANK_OFF = BS_HALF_WIDTH + 850;
-/** A waypoint counts as passed once level with it along the keel within this
- *  far of the flank lane (never across the hull). */
-const FLANK_LANE = 600;
+/** Beat 2's approach point stands this much further out than the flank lane,
+ *  abeam the battleship's middle: clear of its bow's sweep as it swings. */
+const FLANK_STANDOFF = 2500;
+/** The approach point counts as reached within this distance (a fighter at
+ *  full stick covers ~250 u per steering step). */
+const FLANK_JOIN_R = 900;
+/** Down the flank the V steers at a point this far ahead of it in the lane. */
+const FLANK_LEAD = 2000;
+/** The flank run gives up after this long (wall time). */
+const FLANK_RUN_CAP_MS = 40_000;
 
 const TARGET = {
   room: 'showcase-trailer-battle',
@@ -287,39 +294,44 @@ export const trailerBroadside: Shot = {
     const watch = closeLevelUps(ctx, pad, stop);
     try {
       const thumb = pad.finger();
-      // Alongside the battleship where it is NOW (it is AI-flown and moves):
-      // in past its near end on the pilot's side, FLANK_OFF off its
-      // centreline (clear of the hull with the V's inner arm), down the flank
-      // parallel to its keel, then the 90° turn away from it.
-      // The side and end are fixed in the hull's frame at the start; each
-      // waypoint is re-aimed from the LIVE hull every step, as it swings its
-      // guns onto the cruiser (a point fixed in the world ends up across it).
-      let bs = (await myCapital(ctx.page, 'battleship')) ?? { ...BATTLESHIP, angle: Math.PI / 2 };
+      // The battleship is AI-flown and swings its guns onto the cruiser from
+      // the take's start, about its centre: the end nearer the pilot's start
+      // (its bow) sweeps INTO the pilot's side, the far end sweeps away
+      // (filmed take 13: heading -0.17 → -0.44 rad in 14 s). A run down the
+      // flank from the near end chased a lane swinging with the bow and hung
+      // over the hull. So: (1) straight out abeam its middle, FLANK_OFF +
+      // FLANK_STANDOFF off the keel, clear of the bow's sweep; (2) in and
+      // down the flank toward the far end (which opens away), in a lane
+      // FLANK_OFF off the LIVE keel, steering at a point FLANK_LEAD ahead in
+      // the lane so the V closes on it smoothly, never across a diagonal;
+      // (3) the 90° turn away.
+      let bs = (await myCapital(ctx.page, 'battleship')) ?? { ...BATTLESHIP, angle: 0 };
       const me0 = (await myShip(ctx.page)) ?? TRAILER_WRECKS;
       const axes = (a: number): { fx: number; fy: number; sx: number; sy: number } => ({ fx: -Math.sin(a), fy: Math.cos(a), sx: Math.cos(a), sy: Math.sin(a) }); // keel, starboard
       let ax = axes(bs.angle);
       const side = (me0.x - bs.x) * ax.sx + (me0.y - bs.y) * ax.sy >= 0 ? 1 : -1;
       const end = (me0.x - bs.x) * ax.fx + (me0.y - bs.y) * ax.fy >= 0 ? 1 : -1; // the near end
-      const at2 = (along: number): Pt => ({ x: bs.x + ax.fx * along * end + ax.sx * side * FLANK_OFF, y: bs.y + ax.fy * along * end + ax.sy * side * FLANK_OFF });
+      // `along` > 0 toward the near end; the run goes to the far end (< 0).
+      const at2 = (along: number, off: number): Pt => ({ x: bs.x + ax.fx * along * end + ax.sx * side * off, y: bs.y + ax.fy * along * end + ax.sy * side * off });
+      const finish = -BS_HALF_LEN * 0.7;
       const t0 = Date.now();
-      for (const along of [BS_HALF_LEN * 0.9, -BS_HALF_LEN * 0.4]) {
-        while (Date.now() - t0 < 30_000) {
-          bs = (await myCapital(ctx.page, 'battleship')) ?? bs;
-          ax = axes(bs.angle);
-          const wp = at2(along);
-          const p = await myShip(ctx.page);
-          // Passed once the ship is level with the waypoint along the keel
-          // (it flies from the near end inward): a radius test at full stick
-          // overshot and circled back, a jerky V that never got there.
-          if (!p) break;
-          const u = ((p.x - bs.x) * ax.fx + (p.y - bs.y) * ax.fy) * end;
-          const off = ((p.x - bs.x) * ax.sx + (p.y - bs.y) * ax.sy) * side;
-          if (u <= along && Math.abs(off - FLANK_OFF) < FLANK_LANE) break;
-          await steer(ctx, thumb, wp.x - p.x, wp.y - p.y, 200);
-          await ctx.sleep(200);
-        }
+      let joined = false;
+      while (Date.now() - t0 < FLANK_RUN_CAP_MS) {
+        bs = (await myCapital(ctx.page, 'battleship')) ?? bs;
+        ax = axes(bs.angle);
+        const p = await myShip(ctx.page);
+        if (!p) break;
+        const u = ((p.x - bs.x) * ax.fx + (p.y - bs.y) * ax.fy) * end;
+        if (u <= finish) break;
+        let wp: Pt;
+        if (!joined) {
+          wp = at2(0, FLANK_OFF + FLANK_STANDOFF);
+          if (Math.hypot(wp.x - p.x, wp.y - p.y) < FLANK_JOIN_R || u <= 0) joined = true;
+        } else wp = at2(Math.max(finish, Math.min(0, u) - FLANK_LEAD), FLANK_OFF);
+        await steer(ctx, thumb, wp.x - p.x, wp.y - p.y, 200);
+        await ctx.sleep(200);
       }
-      ctx.log(`  [trailer-broadside] down the flank after ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      ctx.log(`  [trailer-broadside] down the flank after ${((Date.now() - t0) / 1000).toFixed(1)}s (joined: ${joined})`);
       // The 90° turn, away from the hull.
       await steer(ctx, thumb, ax.sx * side, ax.sy * side, 300);
       await ctx.sleep(1000);
@@ -336,10 +348,12 @@ export const trailerBroadside: Shot = {
       const tGone = Date.now() + 55_000;
       let ms = -1;
       let foe: Pt = ENEMY_CRUISER;
+      let seenFoe = false;
       while (Date.now() < tGone) {
+        // Gone only after it was seen: off the client's interest it is simply absent.
         const live = await liveShip(ctx.page, 'light-cruiser');
-        if (live === null) { ms = 55_000 - (tGone - Date.now()); break; }
-        foe = live;
+        if (live === null && seenFoe) { ms = 55_000 - (tGone - Date.now()); break; }
+        if (live !== null) { foe = live; seenFoe = true; }
         await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: bsKey, weapon: 'naval_xl', zoom: fit(5_000) * k, waitZoom: fit(8_000) * k, latchEaseMs: 700, leadMs: 150 } }]);
         await ctx.sleep(6000);
       }
