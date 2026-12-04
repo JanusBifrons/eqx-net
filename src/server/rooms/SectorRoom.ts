@@ -18,15 +18,16 @@ import {
   unregisterPlayerSession,
 } from '../identity/PlayerSessionRegistry.js';
 import { isHaulerId } from '../livingworld/directorBotIds.js';
-import { getTradeSink } from '../economy/tradeSink.js';
+import { SINK_STANDING as ROOM_STANDING, getTradeSink, sinkPolicyOf as ROOM_POLICY } from '../economy/tradeSink.js';
 import type { ColdTradeRecord, TradeNetworkSnapshot, TradeTransferResult, TradeTransferSpec } from '../cargo/StorageService.js';
 import type { TradeNotice } from '../../shared-types/economy.js';
-import { SectorState, ShipState } from './schema/SectorState.js';
+import { SectorState, ShipState } from './schema/SectorState.js'; import { newSectorState } from './schema/sensorsSectorState.js'; // sensors B2.2
 import type { MineFieldSubsystem } from '../structures/MineFieldSubsystem.js';
 import type { ShellBlast } from '../../shared-types/shellBlast.js';
 import { assertRoomSeedBounds } from './roomSeedBounds.js';
 import type { SectorRoomOptions } from './sectorRoomOptions.js';
 import { isSealedSectorKey, paysRealCredits } from './sealedSectors.js';
+import { payStationTaxes, type StationTaxPayees } from '../economy/stationTaxes.js';
 import { StructuresSliceSync } from './structuresSlice.js';
 import { seedScaleGrid, seedScenarioScrap, seedStructureScenario, structureRowsForTests, type StructureScenarioHost } from './scenarioLayouts.js';
 import { seedRoomStartup } from './roomStartupSeed.js';
@@ -77,7 +78,7 @@ import { ShieldWallManager } from '../structures/ShieldWallManager.js';
 import type { GateController } from '../structures/GateController.js';
 import { buildGateController } from '../structures/gateControllerFactory.js';
 import { PadDoors } from '../structures/padDoors.js';
-import { createRelationContext, isNpcOwner, npcOwner, parseOwner, relationOf, walletOwnerOf, type StandingQuery } from '../../shared-types/relations.js';
+import { createRelationContext, isNpcOwner, npcOwner, parseOwner, relationOf, walletOwnerOf } from '../../shared-types/relations.js';
 import { BreakInSubsystem } from './BreakInSubsystem.js';
 import { ForceFieldSubsystem, lockKeyBodyId } from './ForceFieldSubsystem.js';
 import { registerRoomFeatures } from './features/index.js';
@@ -117,21 +118,12 @@ function withAsteroidResources<T extends { id: string }>(roster: readonly T[], f
   });
 }
 import { NPC_ALLEGIANCE_IDS, type NpcAllegianceId } from '../../shared-types/allegiances.js';
-import {
-  defaultFactionPolicy,
-  type FactionPolicy,
-} from '../../shared-types/factions.js';
 import type { FactionLookClaimed } from '../../shared-types/messages/factionMessages.js';
 
 /** B2 — the party string of each roaming NPC side (`npc:<allegiance>`), built
  *  once so turret and missile queries never build strings. */
-/** Factions F1 — the standing web, read through the trade sink (the economy
- *  store owns it). No sink (tests, Living World off) reads as 0. */
-const ROOM_STANDING: StandingQuery = { of: (from, to) => getTradeSink()?.standing?.(from, to) ?? 0 };
-/** F3 — a faction's policy, read through the trade sink (players' own
- *  settings live in the economy store). No sink ⇒ the catalogue defaults. */
-const ROOM_POLICY = (faction: string): FactionPolicy => getTradeSink()?.policyOf?.(faction) ?? defaultFactionPolicy(faction);
 const NPC_SIDE_PARTY = Object.fromEntries(NPC_ALLEGIANCE_IDS.map((a) => [a, npcOwner(a)])) as Record<NpcAllegianceId, string>;
+const STATION_TAX_PAYEES: StationTaxPayees = { creditPlayer: (p, n) => getWallet().credit(p, n, 'station_taxes'), creditFaction: (f, n) => getTradeSink()?.creditFaction?.(f, n) }; // F2b, built once
 import { AiStructureTargets } from './features/aiStructureTargets.js';
 import { AlienGateGuard, isAlienGatesDisabled } from '../structures/AlienGateGuard.js';
 import { PatrolSubsystem } from '../bases/PatrolSubsystem.js';
@@ -726,7 +718,7 @@ export class SectorRoom extends Room<SectorState> {
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
   });
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
-  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id) }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
+  readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id), structureHealth: (id) => this.swarmHealth.get(id) }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
   private readonly combatAuditHost: CombatDestructionAuditHost = { sectorKey: () => this.sectorKey, structureRegistry: this.structureRegistry, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), payEliteBounty: (k, n, c) => this.payEliteBounty(k, n, c), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), swarmRegistry: this.swarmRegistry };
   private readonly shipDestroyedHost: ShipDestroyedHost = { sectorKey: () => this.sectorKey, swarmRegistry: this.swarmRegistry, roomId: () => this.roomId, recentCombatLog: this.recentCombatLog, now: () => this.gameClock.now(), awardKillXp: (k, h) => this.shipProgression.awardKillXp(k, h), getActiveShip: (pid) => this.getActiveShip(pid), ships: () => this.state.ships, forgetSquadMember: (id) => this.fleet.forgetSquadMember(id), vaporisedActiveDeath: () => this.wreckSpawns.vaporisedActiveDeath, clearVaporisedActiveDeath: () => { this.wreckSpawns.vaporisedActiveDeath = null; }, playerToUser: () => this.playerToUser, bountyRoom: () => this, playerToSlot: () => this.playerToSlot, shipPoseCache: () => this.shipPoseCache, sabF32: () => this.sabF32, spillOrLoseShipHold: (...a) => this.spillOrLoseShipHold(...a), deleteRosterRow: (id) => this.deleteRosterRow(id), ownerlessShips: () => this.ownerlessShips, evictOwnerlessShip: (id) => this.evictOwnerlessShip(id), scrapSpawner: () => this.scrapSpawner };
   /** v4 A — the alien gates' guns: who is disabled, and for how long. */
@@ -776,7 +768,7 @@ export class SectorRoom extends Room<SectorState> {
     researchLabs: () => this.researchLabs, storage: () => this.storage, mineField: () => this.mineField,
     turretTargeting: () => this.turretTargeting, relationCtx: () => this.relationCtx,
     testTeleportFullCharge: () => this.testTeleportFullCharge, rebuildStructuresSlice: () => this.rebuildStructuresSlice(),
-    broadcastGridPulse: (msg) => { this.broadcast('grid_pulse', msg); },
+    broadcastGridPulse: (msg) => { this.broadcast('grid_pulse', msg); }, rowCreated: (st, owner) => this.sensors.views?.rowCreated(st, owner), // sensors B2.2
   });
   /** B2 (plan soft-leaping-truffle v3) — hostile acts against owners in this
    *  room (attacking an NPC base's structure), read by `relationOf`. */
@@ -1224,7 +1216,7 @@ export class SectorRoom extends Room<SectorState> {
 
   private roomFeatures: { dispose: () => void } | null = null; // features/index.ts; disposed in onDispose
   override async onCreate(options: unknown): Promise<void> {
-    this.setState(new SectorState());
+    this.setState(newSectorState(sensorsOnFor((options as SectorRoomOptions | undefined)?.sectorKey))); // sensors B2.2: a sensors room's structure rows are per-client views
     this.bus = new Bus();
     this.simClock = new SimulationClock(this.bus);
     this.shedder = new LoadShedder({
@@ -1276,7 +1268,7 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
-    this.sensors.enabled = sensorsOnFor(this.sectorKey);
+    this.sensors.enabled = sensorsOnFor(this.sectorKey); if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;
@@ -1733,7 +1725,7 @@ export class SectorRoom extends Room<SectorState> {
       lockGroupsOf: (pid) => this.locks.wireFor(pid),
       lockedByOf: (pid) => this.fireLocks.lockedBy.rowsFor(pid), lockedByBearingsOf: (pid) => this.fireLocks.lockedBy.bearingsFor(pid), // sensors S4 (sensorLockedBy.ts)
       lockedByTotalOf: (pid) => this.fireLocks.lockedBy.totalFor(pid),
-      lockedByLockedOf: (pid) => this.fireLocks.lockedBy.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), // sensors S1b
+      lockedByLockedOf: (pid) => this.fireLocks.lockedBy.lockedTotalFor(pid), sensorsFor: (c, pid) => this.sensors.wireFor(c, pid), sensorMemoryFor: (c, pid) => this.sensors.memoryWireFor(c, pid), structureSliceFor: (pid) => this.sensors.structureViewFor(pid), // sensors S1b, B2.3, B2.4
       warpArrived: (playerId) => this.warpTravel.arrivedRecently(playerId, this.serverTick),
       // A reclaimed parked hull (`inWorld`) stays visible to others while it
       // joins (RTS Part A seamless take controls).
@@ -1833,7 +1825,7 @@ export class SectorRoom extends Room<SectorState> {
       postToWorker: (cmd) => this.postToWorker(cmd),
       broadcast: (type, message) => this.broadcast(type, message),
       wreckWelcomeFields: () => this.wreckWelcomeFields(),
-      shellWelcomeFields: (client, playerId) => this.shellWelcomeFields(client, playerId),
+      shellWelcomeFields: (client, playerId) => this.shellWelcomeFields(client, playerId), sensorsWelcomeFields: (pid) => this.sensors.memoryWelcome(pid),
       shipHullMax: (kindMax, alloc, id) => this.shipHullMax(kindMax, alloc, id),
       setTimeScale: (scale) => this.setTimeScale(scale),
       setLockTimeCap: (capS) => this.setLockTimeCap(capS),
@@ -1972,7 +1964,7 @@ export class SectorRoom extends Room<SectorState> {
       swarmRegistry: this.swarmRegistry,
       swarmEncoder: this.swarmEncoder,
       snapshotBroadcaster: this.snapshotBroadcaster,
-      logger,
+      logger, structureFilterFor: (pid) => this.sensors.structureViewFor(pid), // sensors B2.4
       viewerRadius: (playerId) => getShipKind(this.getActiveShip(playerId)?.kind).radius,
       interestPointOf: (playerId, spectating) => this.warpTravel.interestPoint(playerId) ?? this.snapshotBroadcaster.spectatorViews.pointOf(playerId, spectating),
     });
@@ -2123,7 +2115,7 @@ export class SectorRoom extends Room<SectorState> {
       sectorKey: () => this.sectorKey, freeBuild: () => this.state.freeBuilds,
       packedGateForBuild: (owner, kindId) => packedGateForBuild(packedGateHost, owner, kindId),
       placementRefusal: (owner, kindId, earlier) => territoryLockRefusal(owner, kindId, this.sectorKey ?? '', liveSectorHolder(this.sectorKey ?? ''), this.structureRegistry.all(), earlier),
-      freeSpawnSlots: () => this.freeSlots.length,
+      freeSpawnSlots: () => this.freeSlots.length, listEyes: (o, into) => this.sensors.listOwnerEyes(o, into), // sensors S11b: no placing into fog
       shipHulls: () => this.obstacles.hullCircles(''), // round a ship: a hologram, parked hulls ordered clear (blueprintBody.ts)
       parkedHulls: { lingeringPoses: this.lingeringPoseCache, ship: (id) => this.state.ships.get(id), extentOf: (k) => (isShipKindId(k) ? hullExtent(k) : undefined), landingPoint: (p, x, y, k, s) => this.landingPoint(p, x, y, k, s), applyOrder: (o, ids, ord) => this.fleet.applyOrder(o, ids, ord) },
     });
@@ -2241,7 +2233,7 @@ export class SectorRoom extends Room<SectorState> {
       onBlueprintSpent: (rec) => this.storage.persistSlot(rec), swapBlueprint: (rec, recipe) => swapBlueprintFor(this.storage, rec, recipe),
       // Active power: processors draw full only while running.
       setActive: (rec, active) => this.structureGrid.setActive(rec, active),
-      payCredits: (rec, n) => { const w = walletOwnerOf(rec.owner); if (w !== null && paysRealCredits(this.sectorKey)) getWallet().credit(w, n, 'station_taxes'); }, // D3 station taxes: a player's base pays their wallet; NPC / ownerless bases and a sealed sandbox pay nothing
+      payCredits: (rec, n) => payStationTaxes(rec.owner, n, this.sectorKey, STATION_TAX_PAYEES), // D3 / factions F2b: the base's owner (wallet or faction treasury) is paid
       // A finished hull goes live: out of a Shipyard's slipway on a Move order to its park spot (`HullHandOff.launchNewHull`).
       launchHull: (rec, kind, q) => walletOwnerOf(rec.owner) !== null && this.hullHandOff.launchNewHull(rec.owner, kind, q, newHullOrigin(rec.kind, rec.x, rec.y, rec.rot ?? 0, kind, rec.prodCycles, rec.mirror), true).ok,
     });
@@ -3979,7 +3971,7 @@ export class SectorRoom extends Room<SectorState> {
     getActiveShip: (pid) => this.getActiveShip(pid), postToWorker: (cmd) => this.postToWorker(cmd),
     applyStatMulToWorker: (key, alloc) => this.shipProgression.applyStatMulToWorker(key, alloc),
     shipHullMax: (kindMax, alloc, sid) => this.shipHullMax(kindMax, alloc, sid),
-    shellWelcomeFields: (client, pid) => this.shellWelcomeFields(client, pid), wreckWelcomeFields: () => this.wreckWelcomeFields(),
+    shellWelcomeFields: (client, pid) => this.shellWelcomeFields(client, pid), wreckWelcomeFields: () => this.wreckWelcomeFields(), sensorsWelcomeFields: (pid) => this.sensors.memoryWelcome(pid),
   });
   // ── Phase 4 — ship progression: kill XP, upgrades (`features/shipProgression.ts`) ──
   private readonly shipProgression: ShipProgression = new ShipProgression({

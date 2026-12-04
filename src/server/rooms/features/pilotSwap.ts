@@ -17,6 +17,7 @@ import type { ShipPhysicsState } from '../../../core/physics/World.js';
 import { factionLooksWelcomeField } from '../../../shared-types/factions.js';
 import type { WelcomeMessage } from '../../../shared-types/messages.js';
 import type { ShellSalvo } from '../../../shared-types/messages/shellEvents.js';
+import type { StructureMemoryWire } from '../../../shared-types/sensors/structureMemoryWire.js';
 import {
   TICK_IDX, SLOT_X_OFF, SLOT_Y_OFF, SLOT_VX_OFF, SLOT_VY_OFF, SLOT_ANGLE_OFF, SLOT_ANGVEL_OFF, slotBase,
 } from '../../../shared-types/sabLayout.js';
@@ -75,6 +76,8 @@ export interface PilotSwapHost {
   shipHullMax(kindMax: number, alloc: CoreStatAlloc | undefined, shipInstanceId: string): number;
   shellWelcomeFields(client: Client, playerId: string): { shellEvents?: true; shellsInFlight?: ShellSalvo[] };
   wreckWelcomeFields(): WreckWelcomeFields;
+  /** Sensors B2.3: the pilot's side remembered-structure list (`snsMem`). */
+  sensorsWelcomeFields?(playerId: string): { snsMem?: StructureMemoryWire };
 }
 
 export class PilotSwap {
@@ -387,7 +390,7 @@ export class PilotSwap {
       sectorKey: this.h.sectorKey(),
       shipInstanceId: shipId,
     };
-    client.send('welcome', withShipScale({ ...welcome, ...this.h.shellWelcomeFields(client, playerId), ...this.h.wreckWelcomeFields(), ...this.h.cutField()?.welcome, ...factionLooksWelcomeField() }));
+    client.send('welcome', withShipScale({ ...welcome, ...this.h.shellWelcomeFields(client, playerId), ...this.h.wreckWelcomeFields(), ...this.h.sensorsWelcomeFields?.(playerId), ...this.h.cutField()?.welcome, ...factionLooksWelcomeField() }));
     this.h.pendingJoin().set(playerId, {
       joinTick: tick,
       watchdogTick: tick + CLIENT_READY_TIMEOUT_TICKS,

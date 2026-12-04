@@ -12,12 +12,18 @@
  *   covers the remembered hull) or when it died while seen; until then the
  *   stale image stays, so a death out of sight is not revealed.
  *
- * Bound visitors and module scratch: nothing allocates per beat once the
+ * Sensors B2.3: once the server sends its per-side memory (`snsMem`,
+ * `SensorContactTable.adoptMemory`) this derivation stops; the server's list
+ * is the memory (rows the side cannot see may never reach the client).
+ *
+ * The rule itself is shared with the server's per-side memory (#15,
+ * `StructureMemory.noteStanding` / `noteGone`); this file only reads the
+ * mirror. Bound visitors and module scratch: nothing allocates per beat once the
  * memo pool has grown (#14).
  */
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import type { StructureRenderState } from '@core/contracts/render/StructureRenderState';
-import type { StructureMemo, StructureMemory } from '@shared-types/sensors/structureMemory';
+import { writeMemo, type StructureMemo, type StructureMemory } from '@shared-types/sensors/structureMemory';
 import type { SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { FOG_EYE_STRIDE, SensorFogCoverage } from '../render/sensorFog';
 import { structureOnMySide } from './sensorFogView';
@@ -29,31 +35,17 @@ let _m: RenderMirror | null = null;
 let _t: SensorContactTable | null = null;
 let _mem: StructureMemory | null = null;
 
-function write(memo: StructureMemo, row: StructureRenderState, kind: string, x: number, y: number, angle: number, radius: number): void {
-  memo.kind = kind; memo.x = x; memo.y = y; memo.angle = angle; memo.radius = radius;
-  memo.built = row.built; memo.buildPct = row.built ? 1 : row.buildPct;
-  memo.hpPct = row.hpPct ?? 1;
-}
-
 const visitRow = (row: StructureRenderState, id: number): void => {
   const m = _m!, t = _t!, mem = _mem!;
   const e = m.swarm?.get(id);
   if (e === undefined || e.kind !== 2 || e.shipKind === undefined) return;
-  if (structureOnMySide(m, id)) { mem.drop(id); return; }
   const code = t.swarm.get(id);
-  if (code === 0) {
-    const memo = mem.take(id);
-    write(memo, row, e.shipKind, e.x, e.y, e.angle, e.radius);
-    memo.seenStamp = mem.stamp;
-  } else if (code !== undefined && !mem.structures.has(id)) {
-    const memo = mem.take(id);
-    write(memo, row, e.shipKind, e.x, e.y, e.angle, e.radius);
-    memo.seenStamp = 0;
-  }
+  const memo = mem.noteStanding(id, structureOnMySide(m, id), code === 0, code !== undefined);
+  if (memo !== null) writeMemo(memo, e.shipKind, e.x, e.y, e.angle, e.radius, row.built, row.buildPct, row.hpPct ?? 1);
 };
 
 /** Does one of my eyes cover the remembered hull now? */
-function spotSeen(memo: StructureMemo): boolean {
+const spotSeen = (memo: StructureMemo): boolean => {
   const cov = _cov!;
   const eyes = cov.eyes;
   for (let i = 0; i < cov.count; i++) {
@@ -62,21 +54,20 @@ function spotSeen(memo: StructureMemo): boolean {
     if (Math.hypot(ex - memo.x, ey - memo.y) - memo.radius <= eye) return true;
   }
   return false;
-}
-
-const visitMemo = (memo: StructureMemo, id: number): void => {
-  const m = _m!, mem = _mem!;
-  if (m.structures?.has(id) === true) return;
-  // Gone. Deleting the current key while iterating a Map is safe.
-  if (memo.seenStamp === mem.stamp - 1 || spotSeen(memo)) mem.drop(id);
 };
 
-/** One beat of structure memory; a no-op with the sensors switch off. */
+const visitMemo = (memo: StructureMemo, id: number): void => {
+  if (_m!.structures?.has(id) === true) return;
+  _mem!.noteGone(id, memo, spotSeen); // gone; deleting the current key mid-forEach is safe
+};
+
+/** One beat of structure memory; a no-op with the sensors switch off, or
+ *  once the server sends the side's memory (B2.3, `memoryFromServer`). */
 export function rememberStructures(mirror: RenderMirror): void {
   const t = mirror.sensorContacts;
-  if (mirror.sensors !== true || t === undefined) return;
+  if (mirror.sensors !== true || t === undefined || t.memoryFromServer) return;
   const mem = t.memory;
-  mem.stamp++;
+  mem.beginBeat();
   _m = mirror; _t = t; _mem = mem;
   mirror.structures?.forEach(visitRow);
   if (mem.structures.size > 0) {

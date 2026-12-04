@@ -19,6 +19,7 @@ import {
   type TradeDealView,
   type TradeHistoryEntry,
 } from '../../shared-types/economy.js';
+import { FactionTreasuries } from './factionTreasury.js';
 import { GOOD_IDS } from '../../shared-types/goods.js';
 import { createMarket, type MarketState } from '../../core/economy/market.js';
 import { applyRep, neutralRep, type RepTable } from '../../core/economy/reputation.js';
@@ -100,8 +101,8 @@ export class EconomyStore {
   private readonly npcWeb = new Map<string, Map<string, number>>();
   /** Player → their resolved policy, built when it is set (hot-path reads). */
   private readonly policyCache = new Map<string, FactionPolicy>();
-  /** T4 — credits paid to NPC factions (teleporter tolls). */
-  private readonly treasuries = new Map<string, number>();
+  /** T4 / factions F2a — NPC factions' money (tolls, convoy cuts; spending). */
+  private readonly treasuries = new FactionTreasuries();
   private readonly deals = new Map<string, TradeDeal>();
   market: MarketState;
   private readonly now: () => number;
@@ -120,12 +121,7 @@ export class EconomyStore {
     standings?: string | null;
     treasuries?: string | null;
   }): { players: number; deals: number } {
-    if (rows.treasuries) {
-      try {
-        const t = JSON.parse(rows.treasuries) as Record<string, number>;
-        for (const [f, v] of Object.entries(t)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) this.treasuries.set(f, v);
-      } catch { /* corrupt row — start empty */ }
-    }
+    this.treasuries.hydrate(rows.treasuries);
     if (rows.standings) {
       try {
         const web = JSON.parse(rows.standings) as Record<string, Record<string, number>>;
@@ -357,17 +353,17 @@ export class EconomyStore {
     return this.playerOp(playerId);
   }
 
-  /** An NPC faction's treasury (tolls it collected). */
-  treasury(faction: string): number {
-    return this.treasuries.get(faction) ?? 0;
-  }
-
-  creditTreasury(faction: string, n: number): void {
-    if (n <= 0) return;
-    this.treasuries.set(faction, (this.treasuries.get(faction) ?? 0) + n);
-    const all: Record<string, number> = {};
-    for (const [f, v] of this.treasuries) all[f] = v;
-    this.enqueue({ type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: JSON.stringify(all), ts: this.now() });
+  // ── Faction treasuries (factions F2a; saved by `flushTreasuries`, never per coin) ──
+  treasury(faction: string): number { return this.treasuries.get(faction); }
+  treasuryReadout(): Record<string, number> { return this.treasuries.snapshot(); }
+  creditTreasury(faction: string, n: number): void { this.treasuries.credit(faction, n); }
+  /** Pays out; false (nothing taken) when the faction is short. */
+  spendTreasury(faction: string, n: number): boolean { return this.treasuries.spend(faction, n); }
+  /** Opening funds, only for a galaxy that never saved treasuries. */
+  seedStartingFunds(funds: ReadonlyMap<string, number>): boolean { return this.treasuries.seedIfNew(funds); }
+  flushTreasuries(): void {
+    const json = this.treasuries.takeDirty();
+    if (json !== null) this.enqueue({ type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: json, ts: this.now() });
   }
 
   private saveStandings(): void {
