@@ -1,0 +1,29 @@
+/**
+ * Contracts plan C1 — the priced half of a Freight Dock's standing orders.
+ * `set_freight_orders` carries the owner's whole list (last order per good
+ * wins); an order with a `price` is a supply contract and lives in the
+ * `SupplyBook` (escrowed, saved with the wallet), never in `freightOrders`
+ * (which convoys fill at regional prices). Re-sending an unchanged contract
+ * keeps it; a changed or missing one is cancelled (its escrow returned) and a
+ * new one posted.
+ */
+import { SUPPLY_DEFAULT_HOURS, type FreightOrder } from '../../../shared-types/messages/cargoMessages.js';
+import type { SupplyBook } from '../../economy/SupplyBook.js';
+
+/** Brings the dock's contracts in line with the owner's priced orders. Returns
+ *  the first refusal (e.g. not enough credits), or null. */
+export function applySupplyOrders(
+  book: SupplyBook, owner: string, sectorKey: string | null, dockUid: string, priced: readonly FreightOrder[],
+): string | null {
+  for (const c of book.onDock(dockUid)) {
+    const o = priced.find((p) => p.good === c.good);
+    if (o === undefined || o.price !== c.price || o.level !== c.qty || c.poster !== owner) book.close(dockUid, c.good, 'cancelled');
+  }
+  let refusal: string | null = null;
+  for (const o of priced) {
+    if (o.price === undefined || book.get(dockUid, o.good) !== undefined) continue;
+    const v = book.post(owner, sectorKey, dockUid, o.good, o.level, o.price, o.hours ?? SUPPLY_DEFAULT_HOURS);
+    if (!v.ok && refusal === null) refusal = v.message;
+  }
+  return refusal;
+}
