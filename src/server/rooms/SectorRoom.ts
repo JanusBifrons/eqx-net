@@ -29,7 +29,7 @@ import type { SectorRoomOptions } from './sectorRoomOptions.js';
 import { isSealedSectorKey, paysRealCredits } from './sealedSectors.js';
 import { payStationTaxes } from '../economy/stationTaxes.js';
 import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
-import { garrisonStockHooks } from '../bases/garrisonStock.js';
+import { bankRaidHull, garrisonStockHooks, takeRaidHulls } from '../bases/garrisonStock.js';
 import { StructuresSliceSync } from './structuresSlice.js';
 import { seedScaleGrid, seedScenarioScrap, seedStructureScenario, structureRowsForTests, type StructureScenarioHost } from './scenarioLayouts.js';
 import { seedRoomStartup } from './roomStartupSeed.js';
@@ -4195,7 +4195,7 @@ export class SectorRoom extends Room<SectorState> {
   }
 
   /** P3c — LivingWorldRoom hook: a harvester raids a storage network (`features/tradeMessages.ts`). */
-  raidStorage(harvesterId: string, owner: string, uid: string, stepWeight: number): number { return this.storageRaid.raid(harvesterId, owner, uid, stepWeight); }
+  raidStorage(harvesterId: string, owner: string, uid: string, stepWeight: number): number { return this.storageRaid.raid(harvesterId, owner, uid, stepWeight); } takeRaidHulls(band: string, kind: string, n: number) { return takeRaidHulls(band, kind, n, this.stockHost); } bankRaidHull(band: string, kind: string, quality: number): void { bankRaidHull(band, kind, quality, this.stockHost); } private readonly stockHost = { registry: () => this.structureRegistry, componentOf: (id: string) => this.structureGrid.componentMembersOf(id), storage: () => this.storage, sectorKey: () => this.sectorKey }; // F6 R3b: raid parties fly from the hideout's stock
 
   // ── Living World P2 — TradeRoom hooks (driven by the TradeDirector) ──────
 
