@@ -19,6 +19,7 @@
  */
 import { MILITARY_BASE_ID } from '../../core/bases/galaxyBases.js';
 import { addPacked, packedCount, takePacked } from '../../core/cargo/hold.js';
+import type { Hold } from '../../shared-types/goods.js';
 import { npcOwner } from '../../shared-types/relations.js';
 import { RECIPES, type RecipeId } from '../../shared-types/recipes.js';
 import { isHullYardKind } from '../../shared-types/recipes.js';
@@ -37,7 +38,7 @@ export const GARRISON_HULL = `hull:${GARRISON_HULL_KIND}`;
 export interface GarrisonStockHost {
   registry(): Pick<StructureRegistry, 'all' | 'get'>;
   componentOf(id: string): readonly string[];
-  storage(): Pick<StorageService, 'networkFor' | 'commitChanged'> | undefined;
+  storage(): (Pick<StorageService, 'networkFor' | 'commitChanged'> & Partial<Pick<StorageService, 'tradeTransfer'>>) | undefined;
   sectorKey(): string | null;
 }
 
@@ -162,4 +163,25 @@ export function takeRaidHulls(band: string, kind: string, n: number, h: Garrison
 /** F6 R3 — a raid ship home at its hideout is packed back into stock. */
 export function bankRaidHull(band: string, kind: string, quality: number, h: GarrisonStockHost): void {
   bankPackedHull(npcOwner(band, MILITARY_BASE_ID), `hull:${kind}`, quality, h);
+}
+
+/**
+ * F6 R6 — a raid party home at its hideout unloads: every ship's whole hold
+ * goes into the storage network of the hideout's raid yard in ONE atomic
+ * `tradeTransfer` group (`release`: value only moves). What doesn't fit
+ * comes back as `overflow` (with where to drop it, at that storage). Null
+ * (nothing moved) with no yard, no storage there, or no trade path.
+ */
+export function unloadRaidHolds(band: string, shipIds: readonly string[], h: GarrisonStockHost): { overflow: Hold; x: number; y: number } | null {
+  const storage = h.storage();
+  if (storage?.tradeTransfer === undefined || shipIds.length === 0) return null;
+  const owner = npcOwner(band, MILITARY_BASE_ID);
+  for (const r of h.registry().all()) {
+    if (!isYardOf(r, owner)) continue;
+    const to = storage.networkFor(r).find(holdsCargo);
+    if (to?.uid === undefined) continue;
+    const res = storage.tradeTransfer(owner, to.uid, { release: shipIds });
+    return res === null ? null : { overflow: res.overflow, x: res.x, y: res.y };
+  }
+  return null;
 }

@@ -126,6 +126,23 @@ export class RaidParties {
     return this.launch(band, home, take.qualities.map(() => kind), take.x, take.y, goal, take.qualities);
   }
 
+  /**
+   * F6 R6 — stand a party down at home: unload every ship's hold into the
+   * hideout's storage in one group (`unloadRaidHolds`), then its ships go
+   * back into stock (`disband`). False (nothing done) unless it is docked at
+   * a loaded hideout: a cold stand-in has no storage, so the party waits
+   * (parked, its holds kept) until someone loads the hideout.
+   */
+  standDown(band: string): boolean {
+    const p = this.parties.get(band);
+    if (!p || p.phase !== 'docked' || p.sectorKey !== p.home || !p.placed) return false;
+    const room = this.rooms.get(p.home);
+    if (!room?.unloadRaidHolds?.(band, p.ships.map((s) => s.id))) return false;
+    serverLogEvent('raid_party_unloaded', { band, ships: p.ships.length });
+    this.disband(band);
+    return true;
+  }
+
   /** Send the party home (from wherever it is). */
   recall(band: string): boolean {
     const p = this.parties.get(band);

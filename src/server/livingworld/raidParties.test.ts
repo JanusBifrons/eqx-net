@@ -33,6 +33,10 @@ class Room {
   holdWeight(id: string): number { return this.holds.get(id) ?? 0; }
   nearestLootPod(): { x: number; y: number } | null { return this.pods[0] ?? null; }
   markBotHostileToShip(botId: string, targetId: string): void { this.marks.push([botId, targetId]); }
+  /** F6 R6: unloads (null: a cold stand-in, no hook). */
+  unloadOk: boolean | null = true;
+  readonly unloaded: string[][] = [];
+  unloadRaidHolds(_b: string, ids: readonly string[]): boolean { if (this.unloadOk === null) throw new Error('cold'); this.unloaded.push([...ids]); return this.unloadOk; }
   hasFreeSlot(): boolean { return this.ships.size < this.slots; }
   spawnLivingWorldBot(s: { botId: string; kind: ShipKindId; x: number; y: number; health?: number; factionId?: string }): boolean {
     if (!this.hasFreeSlot()) return false;
@@ -230,5 +234,35 @@ describe('raid parties (F6 R2)', () => {
     parties.tick();
     parties.disband('band-a');
     expect(rooms.get(mid)!.banked).toEqual([]);
+  });
+  it('F6 R6: stands down only docked at a loaded hideout: unloads every hold in one go, then packs its ships back', () => {
+    const { home, mid } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room()]]);
+    const parties = new RaidParties(asRooms(rooms));
+    rooms.get(home)!.stock = [70, 80];
+    parties.launchFromStock('band-a', home, 'gunship', 2, mid);
+    const ids = parties.partyOf('band-a')!.ships.map((s) => s.id);
+    expect(parties.standDown('band-a'), 'not docked').toBe(false);
+    parties.recall('band-a'); // still at home: docked at once
+    rooms.get(home)!.unloadOk = false;
+    expect(parties.standDown('band-a'), 'no storage: waits').toBe(false);
+    expect(parties.partyOf('band-a')).toBeDefined();
+    rooms.get(home)!.unloadOk = true;
+    rooms.get(home)!.unloaded.length = 0;
+    expect(parties.standDown('band-a')).toBe(true);
+    expect(rooms.get(home)!.unloaded).toEqual([ids]);
+    expect(rooms.get(home)!.banked).toEqual([70, 80]);
+    expect(parties.partyOf('band-a')).toBeUndefined();
+  });
+
+  it('F6 R6: a cold hideout (no unload hook) keeps the docked party, holds and all', () => {
+    const { home } = route();
+    const cold = new Room() as unknown as Record<string, unknown>;
+    cold.unloadRaidHolds = undefined;
+    const parties = new RaidParties(asRooms(new Map([[home, cold as unknown as Room]])));
+    parties.launch('band-a', home, ['gunship'], 0, 0, home);
+    parties.recall('band-a');
+    expect(parties.standDown('band-a')).toBe(false);
+    expect(parties.partyOf('band-a')!.phase).toBe('docked');
   });
 });
