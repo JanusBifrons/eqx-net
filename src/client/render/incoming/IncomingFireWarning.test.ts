@@ -287,3 +287,40 @@ describe('IncomingFireWarning: missiles locked on you', () => {
     expect(warn.markerCount()).toBe(0);
   });
 });
+
+// Shots from the dark B (docs/architecture/sensors.md): a missile from a
+// shooter my side does not see LIVE warns only once it is inside my eyes.
+describe('IncomingFireWarning: missiles from the dark', () => {
+  it('sensors on: no marker and no chevron while the hidden shooter\'s missile is outside my eyes; inside, both', async () => {
+    const { eyeRangeFor } = await import('@shared-types/sensors/sensorRanges');
+    const { getShipKind } = await import('@shared-types/shipKinds');
+    const eye = eyeRangeFor(getShipKind('fighter'));
+    // Zoomed in so a missile half an eye out is still off screen.
+    const cam = fakeCamera((4 * H / 2) / eye);
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const halo = new HaloRadar(false);
+    halo.init(cam);
+    halo.setIncoming(warn);
+    const m = mirrorWith([]);
+    // swarm-3 is in my mirror but not SEEN by my side.
+    Object.assign(m, {
+      sensors: true,
+      sensorContacts: new SensorContactTable(() => 0),
+      swarm: new Map([[3, { kind: 1, shipKind: 'fighter', x: 0, y: 3 * eye, vx: 0, vy: 0, angle: 0, radius: 10 }]]),
+      missiles: new Map<number, unknown>([
+        [1, { x: 0, y: 2 * eye, vx: 0, vy: -900, angle: 0, weaponId: 'cruise-missile', ownerId: 'swarm-3', lifePct: 1, atYou: true }],
+      ]),
+    });
+    warn.update(m, 0);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(0);
+    expect(halo.getDebugIncoming()).toBeNull();
+    (m.missiles!.get(1) as { y: number }).y = eye / 2; // inside my eyes, still off screen
+    m.frameTimeMs = 16;
+    warn.update(m, 16);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(1);
+    expect(halo.getDebugIncoming()).not.toBeNull();
+  });
+});

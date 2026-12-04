@@ -449,6 +449,17 @@ The rule (owner-approved 2026-12-04): a shot is drawn if it is yours or your sid
 - **Edge:** a shot from my own parked hull that is out of my mirror (outside my interest window) is unresolved, so it shows only inside my eyes.
 - **Tests:** `src/client/sensors/shotsFromTheDark.test.ts`, `src/server/rooms/SnapshotBroadcaster.missileOwner.test.ts`, `src/server/sensors/sideEventGate.test.ts` (bare structure beam id), `tests/unit/shooterIdParity.test.ts`.
 
+### Shots from the dark — slice B
+
+Warnings and effects follow the shot. The owner's call (2026-12-04): a missile from an unseen shooter is warned about ONLY once the missile is inside your sight; there is no direction-only arrow before that. One test, `shotEffectHidden(mirror, ownerId, x, y)` (`src/client/sensors/sensorShotFog.ts`): the shooter is not drawn LIVE (`shotShooterHidden`) and the point is outside every eye of my side. It stamps the eye list itself with `mirror.frameTimeMs` (module state is per thread: the React HUD and the main-thread network code list their own; the main-thread renderer shares theirs), and checks the shooter first, so an own or seen shot costs one Map read.
+
+- **Inbound warning (L3):** `scanInbound` (`src/client/hud/inboundMissiles.ts`) skips such missiles, so a FADING shooter's missile locked on you, still near its launcher, gives no `LockStatusBand` count or compass, no edge chevron or marker (`IncomingFireWarning`, `HaloRadar.setIncoming`) and no FOCUS glide until it is inside your eyes. It reads the missile's newest pose (`m.x`, `m.y`), not the drawn one, so near an eye's edge the warning can lead the drawn missile by the display delay.
+- **PDC flak (L4):** `syncProjectiles` queues no puff for a round whose last pose was hidden.
+- **Explosions and bursts (L5):** filtered where they are queued, so the renderer drains only what may show. Missile detonations and intercept bursts: `pushMissileExplosion` (`MissileMirror`), by the missile's owner; a missile never in my mirror has no known owner and fails closed. PDC hit sparks: at the hp drop (`applyMissileSnapshot`). Naval shell bursts: `ShellSalvoStore.applyEnd` / `place` with the mirror (`DrawnShellTiming` passes it), by the salvo's owner; a pass-through burst keeps its owner (`passOwners`); an end for a shell I never had fails closed.
+- **Unchanged:** mine, my side's and seen shooters' effects; hits on things I see (target-gated); everything with the switch off.
+- **Not covered:** a siege `shell_blast` carries no owner, so its explosion still shows outside my eyes.
+- **Tests:** `src/client/sensors/shotsFromTheDarkB.test.ts`, `src/client/render/incoming/IncomingFireWarning.test.ts` ("missiles from the dark").
+
 ## Future
 
 - Shots from the dark, later slices: lock marks are S3a's; `missile_fired.ownerId` still carries the raw owner id (no client reader yet).

@@ -9,8 +9,15 @@
  * `rendererProbes.worldToScreenGame`). ETA is distance over the missile's
  * current speed toward you (its closing speed); a missile still boosting or
  * turning reads a little long and tightens as it closes.
+ *
+ * Shots from the dark B (docs/architecture/sensors.md): a missile whose
+ * shooter my side does not see LIVE warns only once it is inside one of my
+ * side's eyes (`shotEffectHidden`); before that it gives no count, compass,
+ * chevron or FOCUS glide. Runs on the React main thread and in the renderer:
+ * the eye list is per thread, stamped by the mirror's frame time.
  */
 import type { RenderMirror } from '@core/contracts/IRenderer';
+import { shotEffectHidden } from '../sensors/sensorShotFog.js';
 
 export interface InboundSummary {
   /** Missiles locked on you. */
@@ -68,7 +75,7 @@ export function scanInbound(mirror: RenderMirror, out: InboundScan): boolean {
   const mvy = me.vy ?? 0;
   let nearD = Infinity;
   for (const m of missiles.values()) {
-    if (m.atYou !== true) continue;
+    if (m.atYou !== true || shotEffectHidden(mirror, m.ownerId, m.x, m.y)) continue;
     out.count++;
     const dx = m.x - me.x;
     const dy = m.y - me.y;
