@@ -27,7 +27,10 @@ describe('SectorRoom integration — flagship fleets (W2a)', () => {
   }
 
   it('arrives at a gate pocket with escorts on station round it, warps on, and resumes after a restart', { timeout: 90_000 }, async () => {
-    h = await bootLivingWorldTestServer({ sectors: [A, B], botCount: 0, seed: 5, solarSectors: true } as never);
+    // Sector A runs at 4x game speed (time-scale trigger, #20): the test is
+    // about the fleet's flow, and in 10x sectors its jump from the gate to the
+    // next pocket is a ~1,600 km run (~80 s of game time at WARP_SPEED).
+    h = await bootLivingWorldTestServer({ sectors: [A, B], botCount: 0, seed: 5, solarSectors: true, roomOptions: { [A]: { timeScale: 4 } } } as never);
     const rooms = new Map<string, LivingWorldRoom>([
       [A, h.getRoom(A) as unknown as LivingWorldRoom],
       [B, h.getRoom(B) as unknown as LivingWorldRoom],

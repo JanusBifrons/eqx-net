@@ -19,6 +19,7 @@ import { forgetRemote } from '../remotePredictionGuard';
 import { isOwnedByMe, isParkedHull, streamCentreShip } from '../../render/shipOwnership.js';
 import { moveKey, moveSetKey } from '../../render/shipRekey.js';
 import type { PredictionStepCtx } from './predictionStepCtx.js';
+import { syncRememberedStructureBodies } from './rememberedStructureBodies.js';
 
 /** Spawn the local ship's predWorld body + Reconciler once its mirror entry exists. */
 export function tryInitPredWorld(c: PredictionStepCtx, playerId: string): void {
@@ -95,6 +96,7 @@ export function syncSwarmIntoPredWorld(c: PredictionStepCtx): void {
   const ctx = c.clientSpawnCtx;
   ctx.predWorld = c.predWorld;
   ctx.structures = c.mirror.structures; // hologram pass-through (structure leaf)
+  ctx.rememberedFacts = undefined; // B2.5: only the remembered pass sets it
   // A3 — structures stream in by distance from the local ship (every
   // correction replays the whole prediction world). No local ship (Command
   // view, spectate) ⇒ around my parked hull, the cut field's centre
@@ -157,7 +159,11 @@ export function syncSwarmIntoPredWorld(c: PredictionStepCtx): void {
     // shield collider (same body, pose and velocity kept).
     leaf.onSync(ctx);
   }
-  // Sweep predWorld bodies whose entityId no longer appears in mirror.swarm.
+  // Sensors B2.5: remembered structures with no swarm entry keep a body at
+  // their remembered pose (same key; marks them seen for the sweep).
+  syncRememberedStructureBodies(c, seen, me);
+  // Sweep predWorld bodies whose entityId no longer appears in mirror.swarm
+  // (nor in the remembered pass).
   for (const key of c.predSwarmKeys) {
     if (!seen.has(key)) {
       c.predWorld.despawnShip(key);

@@ -16,6 +16,7 @@ import { ConnectorRenderer } from '../ConnectorRenderer.js';
 import type { PlacementGhostCtx } from '../placementGhostUpdater.js';
 import type { HudDrainCtx } from '../hudDrainUpdater.js';
 import type { FarZoomIcons } from '../FarZoomIcons.js';
+import type { BaseBlipLayer } from '../baseBlips.js';
 import type { WarpFxCtx } from '../warpFxUpdater.js';
 import { StarfieldBackground } from '../../StarfieldBackground.js';
 import { BackgroundGrid } from '../../BackgroundGrid.js';
@@ -308,6 +309,10 @@ export function buildSceneLayers(deps: SceneLayerDeps): SceneLayers {
   deps.camera.addChild(deps.cutField.container); // cut-field rocks: under everything that moves
   const shipContainer = new Container();
   deps.camera.addChild(shipContainer);
+  // Sensors S8: stale enemy structures, in the ship layer over the deck floor
+  // and under every body (its own zIndex, `STRUCTURE_GHOST_Z`).
+  shipContainer.sortableChildren = true;
+  shipContainer.addChild(deps.farIcons.structureGhosts.container);
   deps.placementGhostCtx.camera = deps.camera; deps.placementGhostCtx.shipContainer = shipContainer;
   // Far-zoom wreck specks (wreckArt.ts `setFarZoom`): one batch, under the ship icons.
   deps.camera.addChild(deps.wreckFarLayer);
@@ -349,6 +354,8 @@ export interface OverlayDeps {
   cleanWorld: boolean;
   /** The renderer's entity sprites (keyed like the selection ids). */
   sprites: DrawnSprites;
+  /** Sensors S10: far-known bases, drawn over the fog (FarZoomIcons.baseBlips). */
+  baseBlips: BaseBlipLayer;
 }
 
 export interface Overlays {
@@ -383,5 +390,6 @@ export function buildOverlays(deps: OverlayDeps): Overlays {
   const selectionBracket = new SelectionBracket(deps.app.stage, deps.sprites);
   const hoverBracket = new HoverBracket(deps.world);
   const aimFeedback = new AimFeedbackRenderer(deps.world);
+  deps.baseBlips.attachAbove(deps.world); // sensors S10: over the fog, or a far base reads at ~40 %
   return { fleetOverlay, labels, selectionBracket, hoverBracket, aimFeedback };
 }

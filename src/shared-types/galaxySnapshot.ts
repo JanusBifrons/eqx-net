@@ -15,6 +15,9 @@
  */
 import { z } from 'zod';
 import { WorldEventViewSchema, type WorldEventView } from './worldEvents.js';
+import {
+  BASE_SIZE_IDS, BROADCAST_NAME_MAX, BROADCAST_OWNER_MAX, MAX_BROADCAST_BASES, type BroadcastBaseView,
+} from './sensors/baseBroadcast.js';
 
 /** Ownership/control of a sector. Cosmetic/static in v1 (see file header). */
 export interface SectorOwner {
@@ -93,6 +96,10 @@ export interface SectorLiveState {
   event?: WorldEventView | null;
   /** Galaxy feed — the live control meter; absent with no meter. Additive. */
   control?: SectorControl;
+  /** Sensors S9b — broadcasting bases here (main building's Broadcast on):
+   *  KNOWN to everyone, so listed whatever the room's sensors switch. Absent
+   *  with none. Additive (optional). */
+  bases?: BroadcastBaseView[];
 }
 
 export interface GalaxySnapshotResponse {
@@ -126,6 +133,13 @@ export const SectorControlSchema = z
     locked: z.boolean(),
   });
 
+export const BroadcastBaseViewSchema = z
+  .object({
+    name: z.string().max(BROADCAST_NAME_MAX),
+    owner: z.string().min(1).max(BROADCAST_OWNER_MAX),
+    size: z.enum(BASE_SIZE_IDS),
+  });
+
 export const SectorLiveStateSchema = z
   .object({
     key: z.string(),
@@ -145,6 +159,8 @@ export const SectorLiveStateSchema = z
     event: WorldEventViewSchema.nullable().optional(),
     // Galaxy feed — additive, optional.
     control: SectorControlSchema.optional(),
+    // Sensors S9b — additive, optional (accepted before any server sends it).
+    bases: z.array(BroadcastBaseViewSchema).max(MAX_BROADCAST_BASES).optional(),
   });
 
 export const GalaxySnapshotResponseSchema = z

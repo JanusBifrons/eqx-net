@@ -52,6 +52,13 @@ function makeLookup(poses: Record<string, { x: number; y: number; group?: Camera
       out.x = vw;
       out.y = vh;
     },
+    armProjectileLatch() {},
+    latchProjectile() {
+      return null;
+    },
+    projectilePose() {
+      return false;
+    },
   };
 }
 

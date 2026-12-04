@@ -9,7 +9,8 @@
 import { buildWreckPieces, hullLocalCutAngle, type WreckDeathPose, type WreckFractureInputs, type WreckPieceSpec, WRECK_RECENT_DAMAGE_TICKS } from '../../core/destruction/wreckPieces.js';
 import { killCutStripWidth } from '../../shared-types/shipScale/destruction.js';
 import { fnv1a32, fnvMixU32 } from '../../core/random/rng.js';
-import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import { getShipKind, isShipKindId, type ShipKindId } from '../../shared-types/shipKinds.js';
+import { MAX_WRECK_AIM, wreckAimToU16 } from '../../shared-types/messages/wreckDescriptor.js';
 import { WEAPONS } from '../../core/combat/WeaponCatalogue.js';
 import { asWreckSource, type WreckSource } from '../../core/destruction/wreckSource.js';
 import { deathExtraCuts } from './wreckBurnHits.js';
@@ -45,7 +46,7 @@ const VAPORISED: WreckDeathOutcome = { pieces: 0, vaporised: true };
 
 /** What the break-up reads and calls on its subsystem. */
 export interface WreckBreakUpHost {
-  readonly d: Pick<CapitalWreckDeps, 'serverTick' | 'positionOf'>;
+  readonly d: Pick<CapitalWreckDeps, 'serverTick' | 'positionOf' | 'mountAnglesOf'>;
   /** Per target: the tick it last broke (a double death breaks once). */
   readonly lastDeathTick: Map<string, number>;
   /** The test seam's fixed fracture seed, or null. */
@@ -105,6 +106,7 @@ export function breakUpWreck(
   // Fracture v11: a cut kill that left no piece (each burned away) is a
   // vaporised ship. Its body goes too: nothing is left to hand over to.
   const vaporised = pieces.length === 0 && fracture.cutKind !== undefined;
+  const aim = pieces.length > 0 ? deathAim(h, targetId, source) : undefined; // before the body (and its aims) go
   if (pieces.length > 0 || vaporised) despawnDyingBody?.();
   if (vaporised) return VAPORISED;
   // The profile decides the hold (capital: `WRECK_CRACK_MS` in game ticks;
@@ -112,6 +114,28 @@ export function breakUpWreck(
   // A cut kill splits at once (owner, weapon cuts): no hold whatever the
   // profile; the client reads the same from the descriptor's `cutKind`.
   const held = src.profile.holdMs > 0 && fracture.cutKind === undefined;
-  const spawned = h.spawnWreck(src, targetId, pieces, fracture, hull, pose.angle, held ? HELD : NOT_HELD);
+  const opts = held ? HELD : NOT_HELD;
+  const spawned = h.spawnWreck(src, targetId, pieces, fracture, hull, pose.angle, aim !== undefined ? { ...opts, aim } : opts);
   return { pieces: spawned, vaporised: false };
+}
+
+/** The descriptor's `aim` for a dying ship whose wreck pieces wear its guns
+ *  (`fx.pieceGuns`): its turret aims, u16 per catalogue mount; undefined for
+ *  any other source, a hull with no aims, or every gun at rest. Once per
+ *  death (allocates). */
+export function deathAim(h: WreckBreakUpHost, targetId: string, source: ShipKindId | WreckSource): number[] | undefined {
+  if (typeof source !== 'string' || !isShipKindId(source)) return undefined;
+  const mounts = getShipKind(source).mounts ?? [];
+  if (mounts.length === 0 || !asWreckSource(source).profile.fx.pieceGuns) return undefined;
+  const angles = h.d.mountAnglesOf?.(targetId);
+  if (angles === undefined) return undefined;
+  const n = Math.min(mounts.length, angles.length, MAX_WRECK_AIM);
+  let any = false;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const u = wreckAimToU16(angles[i] ?? 0);
+    if (u !== 0) any = true;
+    out.push(u);
+  }
+  return any ? out : undefined;
 }

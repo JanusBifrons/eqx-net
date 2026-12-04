@@ -30,6 +30,11 @@ export interface GalaxyStatsProvider {
    *  registry — off the 60 Hz tick, called at the ~4 s presence poll. Sectors
    *  where the player owns nothing are omitted. */
   playerStructurePresence(playerId: string): SectorStructurePresence[];
+  /** Sensors S12 — sectors whose feed entry depends on the viewer's side (the
+   *  `sensors` switch on); empty or absent: one shared feed for everyone. */
+  sensorSectorKeys?(): ReadonlySet<string>;
+  /** Sensors S12 — `shared` (a key in `sensorSectorKeys`) as `side` knows it. */
+  sideEntry?(shared: SectorLiveState, side: string): SectorLiveState;
 }
 
 let provider: GalaxyStatsProvider | null = null;

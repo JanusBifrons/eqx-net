@@ -38,7 +38,8 @@ export const CRUISE_MISSILE_DEF: MissileWeaponDef = {
   directImpulseBonus: 20,
   splashExcludeOwner: true,
   proximityFuseRadius: 0,
-  interceptHp: 3,
+  // Two PDC rounds (owner take 10: "PDCs are effective"); the torpedo takes five.
+  interceptHp: 2,
 };
 
 /**

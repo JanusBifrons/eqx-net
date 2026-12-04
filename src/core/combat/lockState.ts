@@ -93,6 +93,16 @@ export function newLock(target: string, hostile: boolean, track: LockTrack = LOC
 }
 
 /**
+ * Sensors (#19): THE rule for a lock whose target the locker's side can't
+ * track (GONE, `canLockState` false): an unfinished lock fails at once; a
+ * completed one holds (it is itself a sensor). Shared by `stepLock` and the
+ * AI pilots' lock machine (`NpcLockSubsystem`), so the rule lives once.
+ */
+export function unseenLockFails(locked: boolean, trackable: boolean): boolean {
+  return !trackable && !locked;
+}
+
+/**
  * Advance one lock by `dt` seconds. `lockSecs` is the current lock time
  * (Infinity = can't lock right now), `failsafeSecs` the failsafe duration.
  * `trackable` (sensors S3a, #19): the locker's side SEES or sees FADING the
@@ -114,7 +124,7 @@ export function stepLock(
   // Released before it finished: drain back to 0 (`decayMul`× the build
   // rate), then drop. A failsafe drained to 0 did no harm.
   e.secsLeft = Infinity;
-  if (!trackable && e.stage !== 'locked') return 'dropped';
+  if (unseenLockFails(e.stage === 'locked', trackable)) return 'dropped';
   if (e.track === LOCK_TRACK.released && e.stage !== 'locked') {
     const secs = e.stage === 'failsafe' ? failsafeSecs : lockSecs;
     const rate = Number.isFinite(secs) ? decayMul / Math.max(1e-6, secs) : 2;

@@ -15,6 +15,8 @@ import { tallyFaction, type FactionPresenceMap } from '../livingworld/factionPre
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { isLiveTerritoryLock } from '../structures/territoryLockRules.js';
+import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
+import type { BroadcastBaseCount } from '../livingworld/LivingWorldRoom.js';
 import type { PatrolSubsystem } from '../bases/PatrolSubsystem.js';
 import type { ShipState } from './schema/SectorState.js';
 
@@ -104,11 +106,23 @@ export function sectorLiveCounts(host: SectorLiveCountsHost): SectorLiveCounts {
   }
   let playerStructures = 0;
   let lockSides: string[] | undefined;
+  let bases: BroadcastBaseCount[] | undefined;
   for (const rec of host.structureRegistry.all()) {
     const o = parseOwner(rec.owner);
     if (o.kind === 'player') playerStructures++;
     tallyFaction(byFaction, o.faction, 'structures');
     if (isLiveTerritoryLock(rec)) (lockSides ??= []).push(o.faction);
+    // Sensors S9b: a broadcasting main building (the galaxy-map marker).
+    if (isBroadcastingBase(rec.kind, rec.broadcastOff)) (bases ??= []).push({ owner: rec.owner, buildings: 0 });
   }
-  return { players: present.length, enemies, neutrals, structures: host.structureRegistry.size, playerStructures, byFaction, lockSides };
+  if (bases !== undefined) countBaseBuildings(host, bases);
+  return { players: present.length, enemies, neutrals, structures: host.structureRegistry.size, playerStructures, byFaction, lockSides, broadcastBases: bases };
+}
+
+/** Sensors S9b: each broadcasting base's size = its owner's buildings here
+ *  (bases are few; control cadence). */
+function countBaseBuildings(host: SectorLiveCountsHost, bases: BroadcastBaseCount[]): void {
+  for (const rec of host.structureRegistry.all()) {
+    for (const b of bases) if (b.owner === rec.owner) b.buildings++;
+  }
 }

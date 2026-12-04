@@ -21,6 +21,21 @@ export const MAX_WRECK_OWNER_LEN = 128;
  *  multi-cut). Equals `FRACTURE_MAX_EXTRA_CUTS` (`wreckMultiCut.test.ts`). */
 export const MAX_WRECK_EXTRA_CUTS = 3;
 
+/** Most turret aims a descriptor carries (`aim`): one per catalogue mount. */
+export const MAX_WRECK_AIM = 32;
+const TURN = Math.PI * 2;
+/** A mount's aim offset (radians off its `baseAngle`, as `mountAngles`)
+ *  as the descriptor's u16 (65536 per turn). */
+export function wreckAimToU16(rad: number): number {
+  const t = (((rad % TURN) + TURN) % TURN) / TURN;
+  return Math.round(t * 0x10000) & 0xffff;
+}
+/** The descriptor's u16 aim back to radians off `baseAngle`, in (-π, π]. */
+export function wreckAimFromU16(v: number): number {
+  const r = (v / 0x10000) * TURN;
+  return r > Math.PI ? r - TURN : r;
+}
+
 /** Fracture v12 multi-cut: one further beam's cut line, hull 1× Pixi-up
  *  frame: the line through (x, y) along the u16 angle `ang` (decoded by the
  *  shared `cutDirFromAngle`), `w` its strip width (absent = a zero-width
@@ -121,6 +136,7 @@ export const WreckDescriptorSchema = z
     parentWreck: z.number().int().min(1).max(WRECK_ID_END - 1).optional(),
     parentPiece: z.number().int().min(0).max(MAX_WRECK_PIECE_INDEX).optional(),
     owner: z.string().min(1).max(MAX_WRECK_OWNER_LEN).optional(),
+    aim: z.array(z.number().int().min(0).max(0xffff)).min(1).max(MAX_WRECK_AIM).optional(),
     rock: WreckRockRefSchema.optional(),
     structure: WreckStructureRefSchema.optional(),
   })
@@ -164,6 +180,16 @@ function isExtraCuts(v: unknown): boolean {
     const a = e['ang'];
     if (typeof a !== 'number' || !Number.isInteger(a) || a < 0 || a > 0xffff) return false;
     if (e['w'] !== undefined && !(finite(e['w']) && (e['w'] as number) >= 0)) return false;
+  }
+  return true;
+}
+
+/** Alloc-free twin of `aim` in `WreckDescriptorSchema`. */
+function isAim(v: unknown): boolean {
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_WRECK_AIM) return false;
+  for (let i = 0; i < v.length; i++) {
+    const a = v[i] as unknown;
+    if (typeof a !== 'number' || !Number.isInteger(a) || a < 0 || a > 0xffff) return false;
   }
   return true;
 }
@@ -215,6 +241,7 @@ export function isWreckDescriptor(v: unknown): v is WreckDescriptor {
     && (d['cutW'] === undefined || (finite(d['cutW']) && (d['cutW'] as number) >= 0))
     && (d['extraCuts'] === undefined || (d['cutKind'] !== undefined && isExtraCuts(d['extraCuts'])))
     && (d['owner'] === undefined || (typeof d['owner'] === 'string' && d['owner'].length > 0 && d['owner'].length <= MAX_WRECK_OWNER_LEN))
+    && (d['aim'] === undefined || isAim(d['aim']))
     && (d['rock'] === undefined || (isRockRef(d['rock']) && d['parentWreck'] === undefined && d['parentKind'] === WRECK_ROCK_PARENT_KIND))
     && (d['structure'] === undefined || (isStructureRef(d['structure']) && d['parentWreck'] === undefined
       && d['parentKind'] === WRECK_STRUCTURE_PARENT_KIND && d['rock'] === undefined))
@@ -287,6 +314,12 @@ export interface WreckDescriptor {
    *  patrol's faction; absent = the kind's allegiance. Not a fracture input:
    *  the client's wreck pieces reuse the bake the live hull wore. */
   owner?: string;
+  /** Capital wrecks keep their guns: each catalogue mount's aim at death
+   *  (`wreckAimToU16` of its `mountAngles` offset), in `kind.mounts`
+   *  order, so a wreck's guns hold where they pointed. ROOT ship wrecks
+   *  only (a child draws its root's). Absent = rest angles (a wreck-field
+   *  hull, an old save). Not a fracture input. */
+  aim?: number[];
   /** Rock cut: a ROOT wreck cut from a rock (`parentKind` is then
    *  `WRECK_ROCK_PARENT_KIND`, not a ship kind): the rock's stable id, shape
    *  seed and radius, whose outline the fracture cuts. A rock's child wrecks
