@@ -20,6 +20,8 @@ import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.j
 import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
 import { SensorSubsystem, type SensorHost } from './SensorSubsystem.js';
 import { SHIP_EYE, SHIP_FAR, shipWorld, type ShipWorld } from '../sensors/__fixtures__/shipWorld.js';
+import { HIDDEN_SHOOTER, SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
+import { CELL_SIZE } from '../interest/SpatialGrid.js';
 
 const packr = new Packr({ useRecords: false });
 const stubLogger = {
@@ -127,8 +129,10 @@ describe('sensors B1: snapshot ships per side', () => {
     expect(dronesOf(w, h, 'third')).toEqual([]);
     const me = h.last.get('s-me')!;
     expect(me.boostingIds).toEqual(['me']);
-    expect((me.projectiles ?? []).map((p) => p.ownerId)).toEqual(['me']); // the foe's bolt left out
-    expect(me.missiles).toBeUndefined(); // the foe's missile (locked on me) left out
+    // Shots from the dark C: the foe's bolt and missile (locked on me) are at
+    // my ship, inside my eyes: sent, the shooter masked.
+    expect((me.projectiles ?? []).map((p) => p.ownerId)).toEqual([HIDDEN_SHOOTER, 'me']);
+    expect((me.missiles ?? []).map((m) => m.ownerId)).toEqual([HIDDEN_SHOOTER]);
   });
 
   it('hidden, then SEEN: the very next snapshot after the beat carries it; FADING still sent; GONE left out again', () => {
@@ -173,6 +177,71 @@ describe('sensors B1: snapshot ships per side', () => {
     expect(ha.bytes.size).toBe(3);
     for (const [sid, bytes] of hb.bytes) expect(ha.bytes.get(sid), sid).toEqual(bytes);
     expect(statesOf(ha, 'me')).toHaveLength(5);
+  });
+});
+
+/** Shots from the dark C: a bolt and a missile of shooter `owner` at (x, 0). */
+function shots(owner: string, xs: number[]): Partial<SnapshotBroadcasterDeps> {
+  return {
+    liveProjectiles: new Map(xs.map((x, i) => [`b${i}`, { x, y: 0, vx: 1, vy: 0, ownerId: owner, weaponId: 'laser' }])),
+    missileSim: {
+      live: function* () {
+        for (let i = 0; i < xs.length; i++) {
+          yield { id: i + 1, x: xs[i]!, y: 0, vx: 0, vy: 0, angle: 0, angvel: 0, ownerId: owner, weaponId: 'missile', ticksRemaining: 10, weaponDef: { lifetimeTicks: 20 }, hp: 1, lockedTargetId: null };
+        }
+      },
+    },
+  } as unknown as Partial<SnapshotBroadcasterDeps>;
+}
+
+describe("shots from the dark C: a GONE shooter's shots inside my eyes", () => {
+  // My scout sits at x = 0 (my wingman and drone 300 u off the axis); the foe is far away (GONE).
+  const IN_EYE = SHIP_EYE / 2, IN_MARGIN = SHIP_EYE + SHOT_SIGHT_MARGIN_U / 2, OUT = SHIP_EYE + SHOT_SIGHT_MARGIN_U + 150;
+
+  it('outside my eyes (+ margin): not sent; inside (or in the margin): sent with the owner masked', () => {
+    expect(OUT).toBeLessThan(CELL_SIZE * 1.5); // inside the interest box: only sight cuts it
+    const w = shipWorld();
+    w.beat();
+    for (const owner of ['foe', 'hull-foe', 'd-foe']) {
+      const h = harness(w, true, shots(owner, [OUT, IN_EYE, IN_MARGIN]));
+      h.run();
+      const me = h.last.get('s-me')!;
+      expect((me.projectiles ?? []).map((p) => [p.id, p.ownerId]), owner).toEqual([['b1', HIDDEN_SHOOTER], ['b2', HIDDEN_SHOOTER]]);
+      expect((me.missiles ?? []).map((m) => [m.id, m.ownerId]), owner).toEqual([[2, HIDDEN_SHOOTER], [3, HIDDEN_SHOOTER]]);
+      // The shooter's own side gets them named, as before.
+      const foe = h.last.get('s-foe');
+      if (foe !== undefined) for (const p of foe.projectiles ?? []) expect(p.ownerId).not.toBe(HIDDEN_SHOOTER);
+    }
+  });
+
+  it("a SEEN shooter's shots are named; the sight test runs once per side per round", () => {
+    const w = shipWorld();
+    w.place('foe', SHIP_EYE / 2);
+    w.beat();
+    const h = harness(w, true, shots('foe', [OUT, IN_EYE]));
+    h.run();
+    expect((h.last.get('s-me')!.projectiles ?? []).map((p) => p.ownerId)).toEqual(['foe', 'foe']);
+    w.place('foe', SHIP_FAR);
+    for (let k = 0; k < 15; k++) w.beat(); // GONE
+    const h2 = harness(w, true, shots('foe', [OUT, IN_EYE]));
+    h2.run();
+    expect((h2.last.get('s-me')!.projectiles ?? []).map((p) => p.ownerId)).toEqual([HIDDEN_SHOOTER]);
+    // Every recipient on the side reads one verdict per shot per round.
+    const v = w.s.structureViewFor('me')!;
+    const before = v.stats.shotTests;
+    for (let r = 0; r < 3; r++) { expect(v.shotInSight(IN_EYE, 0, -7, 0, 0)).toBe(true); expect(v.shotInSight(OUT, 0, -7, 0, 1)).toBe(false); }
+    expect(v.stats.shotTests - before).toBe(2);
+    v.shotInSight(IN_EYE, 0, -8, 0, 0); // the next round (a stamp the harness never uses): tested again
+    expect(v.stats.shotTests - before).toBe(3);
+  });
+
+  it('switch off: byte-identical to a room with no side view, shots from a far shooter included', () => {
+    const a = shipWorld(false), b = shipWorld(false);
+    a.beat(); b.beat();
+    const ha = harness(a, true, shots('foe', [OUT, IN_EYE])), hb = harness(b, false, shots('foe', [OUT, IN_EYE]));
+    ha.run(); hb.run();
+    for (const [sid, bytes] of hb.bytes) expect(ha.bytes.get(sid), sid).toEqual(bytes);
+    expect((ha.last.get('s-me')!.projectiles ?? []).map((p) => p.ownerId)).toEqual(['foe', 'foe']);
   });
 });
 
@@ -221,8 +290,17 @@ describe('sensors B1: cost at ~200 ships, 6 clients, 3 sides (printed, never ass
       const s = new SensorSubsystem(host, true);
       const w = { s, host, f, pilots, hulls, drones, locks: [], t: 0, place: () => {}, beat: () => { t += 1000; s.beat(); }, hullOf: (id: string) => pilots.get(id) ?? hulls.get(id) } as unknown as ShipWorld;
       w.beat();
-      const on = harness(w, true, { sendSnapshot: () => {} });
-      const off = harness(w, false, { sendSnapshot: () => {} });
+      // Shots from the dark C: 120 bolts and 30 missiles fired by drones, half
+      // way back toward the origin cluster, so a side sees some shots of
+      // shooters it cannot see (masked) and misses others.
+      const BOLTS = 120, MISSILES = 30;
+      const shotAt = (i: number): Pose => { const b = slotBase(drones.get(`d${i}`)!.slot); return { x: f[b + SLOT_X_OFF]! * 0.5, y: f[b + SLOT_Y_OFF]! }; };
+      const fire = {
+        liveProjectiles: new Map(Array.from({ length: BOLTS }, (_, i) => [`b${i}`, { ...shotAt(i), vx: 1, vy: 0, ownerId: `d${i}`, weaponId: 'laser' }])),
+        missileSim: { live: function* () { for (let i = 0; i < MISSILES; i++) yield { id: i + 1, ...shotAt(i), vx: 0, vy: 0, angle: 0, angvel: 0, ownerId: `d${i}`, weaponId: 'missile', ticksRemaining: 10, weaponDef: { lifetimeTicks: 20 }, hp: 1, lockedTargetId: null }; } },
+      } as unknown as Partial<SnapshotBroadcasterDeps>;
+      const on = harness(w, true, { ...fire, sendSnapshot: () => {} });
+      const off = harness(w, false, { ...fire, sendSnapshot: () => {} });
       const ROUNDS = 600;
       const time = (fn: () => void): number => { const t0 = performance.now(); fn(); return performance.now() - t0; };
       on.run(60); off.run(60); // warm
@@ -232,6 +310,19 @@ describe('sensors B1: cost at ~200 ships, 6 clients, 3 sides (printed, never ass
       const tReb = time(() => { for (let k = 0; k < REB; k++) { w.beat(); for (const side of SIDES) s.structureViewFor(`${side}0`); } });
       const tBeat = time(() => { for (let k = 0; k < REB; k++) w.beat(); });
       const v = s.structureViewFor('a0')!;
+      // Bytes per snapshot (and the masked shots in them), sensors on vs off.
+      const sizes = (sensors: boolean): [number, number, number] => {
+        let n = 0, sum = 0, masked = 0;
+        const hb = harness(w, sensors, { ...fire, sendSnapshot: (_c: Client, snap: SnapshotMessage) => {
+          const { serverSendPerfNow: _t, ...rest } = snap; n++; sum += packr.pack(rest).length;
+          for (const p of snap.projectiles ?? []) if (p.ownerId === HIDDEN_SHOOTER) masked++;
+          for (const m of snap.missiles ?? []) if (m.ownerId === HIDDEN_SHOOTER) masked++;
+        } });
+        hb.run(60);
+        return [sum / n, masked / n, n];
+      };
+      const [bOn, mOn] = sizes(true), [bOff] = sizes(false);
+      console.log(`[C cost] ${spread === 0 ? 'all in sight' : 'three clusters'}: ${BOLTS} bolts + ${MISSILES} missiles: snapshot ${bOff.toFixed(0)} B off, ${bOn.toFixed(0)} B on, ${mOn.toFixed(1)} masked shots per snapshot`);
       console.log(`[B1 cost] ${spread === 0 ? "all in sight" : "three clusters"}: ${HULLS + 6} hulls + ${DRONES} drones, 6 clients, 3 sides: broadcast ${(tOff / ROUNDS * 1000).toFixed(1)} us off, ` +
         `${(tOn / ROUNDS * 1000).toFixed(1)} us on (+${((tOn - tOff) / ROUNDS * 1000).toFixed(1)} us per broadcast call, ~2 of the 6 clients sent each call at the 20 Hz phase); ` +
         `side views ${(((tReb - tBeat) / REB / 3) * 1000).toFixed(1)} us/side/beat (1 Hz); sensor beat ${(tBeat / REB * 1000).toFixed(1)} us`);

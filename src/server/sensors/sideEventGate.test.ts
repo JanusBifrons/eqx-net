@@ -9,7 +9,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from 'colyseus';
 import { FADE_SECONDS } from '../../shared-types/sensors/spotting.js';
-import type { DamageEvent, DestroyEvent, LaserFiredEvent } from '../../shared-types/messages.js';
+import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent } from '../../shared-types/messages.js';
+import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
+import { SHIP_EYE, SHIP_FAR, shipWorld } from './__fixtures__/shipWorld.js';
 import { EYE, FAR, structureWorld, type StructureWorld } from './__fixtures__/structureWorld.js';
 import { SideEventGate, swarmWireEntityId } from './sideEventGate.js';
 
@@ -157,5 +159,61 @@ describe('sensors B2.6: structure events per side', () => {
     expect(swarmWireEntityId('swarm-')).toBe(-1);
     expect(swarmWireEntityId('swarm-1x')).toBe(-1);
     expect(swarmWireEntityId('pstruct-1')).toBe(-1);
+  });
+});
+
+describe('shots from the dark C: a hidden shooter missile detonation follows sight', () => {
+  /** One client per side over the ship world ('me' at x = 0, the foe far and GONE), the room's eye test wired. */
+  function shipRig(enabled = true): { gate: SideEventGate; got: Map<string, number>; calls: string[]; w: ReturnType<typeof shipWorld> } {
+    const w = shipWorld(enabled);
+    const got = new Map<string, number>();
+    const calls: string[] = [];
+    const clients = ['me', 'foe', 'third'].map((sessionId) => ({ sessionId, send: () => {} })) as unknown as Client[];
+    const gate = new SideEventGate({
+      enabled: () => w.s.enabled,
+      viewFor: (pid) => w.s.structureViewFor(pid),
+      clients: () => clients,
+      playerOf: (sid) => sid,
+      swarm: () => w.host.swarmRegistry as never,
+      hullOf: (id) => w.hullOf(id),
+      eyeCovers: (side, x, y, r) => w.s.picture.sideEyeCovers(side, x, y, r),
+      broadcast: (type, _msg, options) => {
+        calls.push(type);
+        const ex = (options?.except ?? []) as Client[];
+        for (const c of clients) if (!ex.includes(c)) got.set(c.sessionId, (got.get(c.sessionId) ?? 0) + 1);
+      },
+    });
+    w.beat();
+    return { gate, got, calls, w };
+  }
+  const boomAt = (x: number): MissileDetonatedEvent => ({ type: 'missile_detonated', missileId: 1, x, y: 0, splashRadius: 10, weaponId: 'missile' } as MissileDetonatedEvent);
+
+  it('inside my eyes (or the margin): sent to me; outside: withheld; the shooter side always', () => {
+    const r = shipRig();
+    r.gate.missileDetonated(boomAt(SHIP_EYE / 2), 'foe');
+    expect(r.got.get('me')).toBe(1);
+    expect(r.got.get('foe')).toBe(1);
+    expect(r.got.get('third') ?? 0).toBe(0); // far from 'third' too
+    r.gate.missileDetonated(boomAt(SHIP_EYE + SHOT_SIGHT_MARGIN_U / 2), 'foe');
+    expect(r.got.get('me')).toBe(2);
+    r.gate.missileDetonated(boomAt(SHIP_EYE + SHOT_SIGHT_MARGIN_U + 150), 'foe');
+    expect(r.got.get('me')).toBe(2); // out of sight: withheld
+    expect(r.got.get('foe')).toBe(3);
+  });
+
+  it('a seen shooter detonation reaches me anywhere; an unknown owner goes to all, as before', () => {
+    const r = shipRig();
+    r.w.place('foe', SHIP_EYE / 2);
+    r.w.beat();
+    r.gate.missileDetonated(boomAt(SHIP_FAR), 'foe');
+    expect(r.got.get('me')).toBe(1);
+    r.gate.missileDetonated(boomAt(SHIP_FAR), undefined);
+    expect([r.got.get('me'), r.got.get('foe'), r.got.get('third')]).toEqual([2, 2, 1]); // third never saw the foe: only the second
+  });
+
+  it('switch off: the plain broadcast to all', () => {
+    const r = shipRig(false);
+    r.gate.missileDetonated(boomAt(SHIP_FAR), 'foe');
+    expect([r.got.get('me'), r.got.get('foe'), r.got.get('third')]).toEqual([1, 1, 1]);
   });
 });
