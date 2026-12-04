@@ -15,6 +15,10 @@ import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { rollHullLoot } from '../cargo/hullLoot.js';
 import { OFFSCREEN_FIGHT_OPTIONS } from '../livingworld/OffscreenFightOptions.js';
+import { clearConvoyHaulers, registerConvoyHauler } from '../economy/convoyCarriers.js';
+import { CONVOY_HAULER_ID_PREFIX } from '../livingworld/directorBotIds.js';
+import { MINOR_FACTIONS } from '../../shared-types/factions.js';
+import { isCompanyFaction } from '../economy/factionTurn.js';
 
 const KEY = GALAXY_SECTORS[5]!.key;
 const SINK: IPersistenceSink = {
@@ -183,5 +187,42 @@ describe('cold sectors C10c-2: dice fights in an unloaded sector', () => {
     await t.played();
     expect(heard).toEqual(t.dead);
     subs.stop();
+  });
+});
+
+describe('F6 R5: a raid party lying in wait in an unloaded sector', () => {
+  afterEach(() => { takeParkedBots(KEY); clearConvoyHaulers(); });
+  const band = MINOR_FACTIONS.find((f) => f.specialty === 'raider')!.id;
+  const company = MINOR_FACTIONS.find((f) => isCompanyFaction(f.id))!.id;
+  const hauler = (n: string, owner: string, carrier = owner): string => {
+    const id = `${CONVOY_HAULER_ID_PREFIX}${n}`;
+    registerConvoyHauler(id, { owner, carrier });
+    parkBot(KEY, { botId: id, carry: carry('trader-hauler') });
+    return id;
+  };
+
+  it('fights the company convoy haulers parked there with the dice (not the guild, not its own cargo)', async () => {
+    const t = setup();
+    const prey = hauler('c1', company);
+    const guild = hauler('c2', 'traders');
+    const own = hauler('c3', band);
+    t.room.spawnLivingWorldBot({ botId: 'flagship-raid-x-0-0', kind: 'gunship', x: 0, y: 0, factionId: band });
+    t.room.spawnLivingWorldBot({ botId: 'flagship-raid-x-0-1', kind: 'gunship', x: 0, y: 0, factionId: band });
+    await t.played();
+    const full = getShipKind('trader-hauler').maxHealth;
+    const fought = t.dead.includes(prey) || (parkedBot(KEY, prey)?.carry.health ?? full) < full;
+    expect(fought, 'the company hauler was fought (killed, or hurt and fled: the dice)').toBe(true);
+    for (const id of [guild, own]) {
+      expect(t.dead).not.toContain(id);
+      expect(parkedBot(KEY, id)?.carry.health, `${id} left alone`).toBe(full);
+    }
+  });
+
+  it('with no prey parked there, nothing fights', async () => {
+    const t = setup();
+    hauler('c2', 'traders');
+    t.room.spawnLivingWorldBot({ botId: 'flagship-raid-x-0-0', kind: 'gunship', x: 0, y: 0, factionId: band });
+    await t.played();
+    expect(t.dead).toEqual([]);
   });
 });

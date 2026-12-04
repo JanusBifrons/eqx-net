@@ -13,7 +13,8 @@ import type { StructureRegistry } from '../../structures/StructureRegistry.js';
 import type { GameClock } from '../../../core/clock/GameClock.js';
 import { isHaulerId } from '../../livingworld/directorBotIds.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
-import { convoyHaulerFactions, noteConvoyAttacker } from '../../economy/convoyCarriers.js';
+import { convoyHaulerFactions, noteConvoyAttacker, noteConvoyBand } from '../../economy/convoyCarriers.js';
+import { isRaiderBand } from '../../../shared-types/factions.js';
 import { allegianceOfKind } from '../../../shared-types/shipKinds.js';
 import { isUnownedOwner, parseOwner } from '../../../shared-types/relations.js';
 import { STANDING_HIT_DELTA, STANDING_HIT_WINDOW_MS, isNpcFactionId } from '../../../shared-types/factions.js';
@@ -33,6 +34,8 @@ export interface RoomHitStandingHost {
   gameClock: Pick<GameClock, 'now'>;
   playerToSlot: () => ReadonlyMap<string, number>;
   structureRegistry: () => Pick<StructureRegistry, 'get'>;
+  /** F6 R5 — the faction an AI ship flies for (`PatrolSubsystem.factionOf`): a raid party's band. */
+  shipFactionOf?: (id: string) => string | undefined;
 }
 
 export class RoomHitStanding {
@@ -116,6 +119,8 @@ export class RoomHitStanding {
       sink.onHaulerDamaged(targetId, attacker);
       // F5 C5 — a pilot (or their structure) hitting a convoy is remembered by its goods' owner.
       if (attacker !== null && parseOwner(attacker).kind === 'player') noteConvoyAttacker(targetId, attacker);
+      // F6 R5 — a raider band's ship: remembered as the band, apart from the pilots.
+      else if (attacker === null) { const band = this.h.shipFactionOf?.(shooterId); if (band !== undefined && isRaiderBand(band)) noteConvoyBand(targetId, band); }
     }
     else if (attacker !== null) sink.onRobotDamaged(attacker);
   }
