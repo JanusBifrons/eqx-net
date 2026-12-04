@@ -181,8 +181,20 @@ Slice S7c (owner pick: a spot roll each round): a fight in a sleeping sector is 
 - **Capitals roll too.** The live AI rule (`aiSees`, S7a) has no capital exception (the client fog had one until S9). A capital's odds are so high it is seen nearly every round.
 - **Switch.** `OffscreenFightOptions.sensors`, set by `planColdFight` from `sensorsOnFor(sectorKey)`. Off: no roll and no extra rng draw, so every fight is the one rolled before S7c (golden test).
 - **Dice.** From the fight's own `rng`, in ship order, before any target pick: replayable. The flag is the mutable `FightShip.spotted`; nothing allocated per round.
-- **Not gated:** the morale triggers (outnumbered and the rest) still count every enemy in the fight (the live flee and morale scan counts only SEEN ones).
+- **Morale:** counts only spotted enemies since S7g (below).
 - **Tests:** `offscreenFight.sensors.test.ts`, `rooms/coldSectorFights.sensors.test.ts`.
+
+### S7g off-screen morale counts only what is spotted
+
+Slice S7g (plan "AI pilots use what their side sees", last slice): in the off-screen dice, a ship's morale (`fightRound` step 3: the outnumbered trigger and the `enemiesNear` / `enemySize` the roll weighs) counts only the enemies its side has SPOTTED, SEEN or FADING. Allies always count.
+
+- **SEEN or FADING.** There is no `SensorPicture` in a sleeping sector, so the S7c spot roll stands in for it: a ship spotted on a round stamps `FightShip.lastSpottedMs` (the round's fight time, `round × roundMs`), and once a round the live `contactState` (`shared-types/sensors/spotting.ts`, `FADE_SECONDS` = 10) sets `FightShip.known` (not GONE). At `roundMs` 2000 an enemy last seen up to 8 s (4 rounds) ago still counts; at 10 s it is GONE and does not. A ship never spotted never counts. The target pick stays SEEN only (S7c).
+- **Why FADING counts here.** The live scan counts only SEEN, but a live contact is held without a roll while it stays in range; the dice re-roll every round, so SEEN alone would make a fighter's enemy count flicker by half each round. FADING keeps the count steady for ships that are still there.
+- **Structures.** None: a cold fight has only parked ships (`planColdFight`).
+- **Not ported:** the S7e size trigger (`ThreatSpotted`, `threatRatio`) is not passed by the dice; it stays as before.
+- **Switch off.** `known` stays true and nothing new is drawn or read: every enemy counts, the fight is the S7c golden.
+- **Cost** (#14): one `contactState` per ship per round (O(n), not per pair), one boolean read per pair; two fields per `FightShip`, nothing allocated per round. Measured on the dev box (vitest, print-only, switch on, fighters that never die): 5 v 5 ≈ 5 µs a round, 20 v 20 ≈ 25 µs, 50 v 50 ≈ 90–120 µs, the same as before within run-to-run noise.
+- **Tests:** `src/server/livingworld/offscreenFight.spotted.test.ts` (four enemies never spotted do not trigger outnumbered, switch off they do; seen once they count while FADING and not once GONE; only the spotted ones count).
 
 ## S8 structure memory
 
