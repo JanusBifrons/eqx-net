@@ -16,6 +16,8 @@
  * Game space is Y-up, Pixi Y-down: points at (x, -y).
  */
 import type { SwarmRenderState } from '../../core/contracts/render/SwarmRenderState.js';
+import type { RenderMirror } from '../../core/contracts/IRenderer.js';
+import { fogHidesSwarm } from '../sensors/sensorFogView.js';
 import { fillRangeShape } from '../../core/combat/fireControlBearing.js';
 import type { MountRangeTarget } from '../../core/combat/mountReach.js';
 import { turretCanEngage } from '../../core/combat/turretLockPick.js';
@@ -89,6 +91,7 @@ export function bracketGroup(
 export function drawTacticalBrackets(
   g: TacticalSink, geom: TacticalOverlayGeom, swarm: ReadonlyMap<number, SwarmRenderState> | undefined,
   sx: number, sy: number, sa: number, scale: number, skipId: number, s: TacticalBracketScratch,
+  mirror?: RenderMirror,
 ): void {
   s.count = 0;
   if (!swarm || geom.groupCount === 0 || !geom.model) return;
@@ -99,6 +102,7 @@ export function drawTacticalBrackets(
     // Hostile swarm ships on screen (a warping-out hull, `warp === 2`, has no sprite).
     if (e.kind !== 1 || e.isHostileToLocal !== true || id === skipId || e.warp === 2) continue;
     if (isLocked(s, id)) continue;
+    if (mirror !== undefined && fogHidesSwarm(mirror, id, e)) continue; // sensors S2: no bracket on a hidden or ghost hull
     fillRangeShape(s.shape, e.angle, true, e.shipKind ?? null, e.shieldDown !== true, e.radius);
     const gi = bracketGroup(geom, sx, sy, sa, e.x, e.y, s.shape);
     if (gi < 0) continue;

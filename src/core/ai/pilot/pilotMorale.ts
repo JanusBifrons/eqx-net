@@ -59,8 +59,14 @@ export class PilotMorale {
     this._morale.noteCapitalLost();
   }
 
+  /** Nothing SEEN in sensor range: the ThreatSpotted trigger re-arms (S7e). */
+  rearmThreat(): void {
+    this._morale.rearmThreat();
+  }
+
   /**
-   * A trigger (hull 50 / 25 %, burst, capital lost, outnumbered) rolls the
+   * A trigger (hull 50 / 25 %, burst, capital lost, outnumbered, a far bigger
+   * threat SEEN: `senses.spottedSize` over `ownSize`, sensors S7e) rolls the
    * die; FallBack then runs locked. A fleeing ship keeps fleeing (no roll).
    * Returns the outcome, or -1 when nothing rolled.
    */
@@ -68,16 +74,23 @@ export class PilotMorale {
     tick: number, c: TacticalContext, fleeing: boolean, senses: PilotSenses,
     ownSize: number, weights: MoraleWeights, idHash: number,
   ): MoraleOutcome | -1 {
-    const trig = tick >= this.nextRollAt ? this._morale.update(tick, c.hullFrac, c.allies, c.enemies) : -1;
+    const ratio = ownSize > 0 ? senses.spottedSize / ownSize : 0;
+    const trig = tick >= this.nextRollAt ? this._morale.update(tick, c.hullFrac, c.allies, c.enemies, ratio) : -1;
     if (trig === -1 || fleeing) return -1;
     const outcome = this.rollNow(tick, c.hullFrac, c.sensorEnemies, senses, ownSize, weights, idHash);
+    this.adopt(tick, outcome);
+    return outcome;
+  }
+
+  /** Take `outcome` as this tick's roll (a follower takes its leader's,
+   *  sensors S7e): it holds `MORALE_LOCK_TICKS`, a FallBack locked. */
+  adopt(tick: number, outcome: MoraleOutcome): void {
     this.nextRollAt = tick + MORALE_LOCK_TICKS;
     this.last = outcome;
     if (outcome === MORALE_OUTCOME.FallBack) {
       this.lockUntil = tick + MORALE_LOCK_TICKS;
       this.fallBackCapUntil = tick + FALLBACK_MAX_TICKS;
     }
-    return outcome;
   }
 
   /** Roll the morale die from the current sensor picture (alloc-free). */

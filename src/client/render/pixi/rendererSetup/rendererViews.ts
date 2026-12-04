@@ -216,7 +216,8 @@ export function spriteFnsView(h: RendererViewHost): RendererSpriteFns {
     /** Pixi-space pose of an entity's sprite, for the new shields. */
     fxShieldPose: (id: string, out: { x: number; y: number }): boolean => {
       const sp = h.sprites.get(id);
-      if (!sp) return false;
+      // A hidden hull (warped out, or fogged by sensors S2) shows no shield, hit or break.
+      if (!sp || !sp.visible) return false;
       out.x = sp.x; out.y = sp.y;
       return true;
     },

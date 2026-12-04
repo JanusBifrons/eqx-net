@@ -8,7 +8,7 @@ The capital-ship work needed room: "dramatically increase sector sizes and every
 
 ## Layout
 
-A sector spans ±200,000 u (`SOLAR_SECTOR_HALF_EXTENT`). `sectorSites(sectorKey)` (`src/core/galaxy/sectorSites.ts`) lays out its pockets. The layout is deterministic per sector key: server and client derive the same one, and nothing is saved.
+A sector spans ±2,000,000 u (`SOLAR_SECTOR_HALF_EXTENT`: ±200,000 u × the solar space scale, 10 by default; see below). `sectorSites(sectorKey)` (`src/core/galaxy/sectorSites.ts`) lays out its pockets. The layout is deterministic per sector key: server and client derive the same one, and nothing is saved.
 
 | Pocket | Where | What happens there |
 |---|---|---|
@@ -38,7 +38,7 @@ So in Sol Prime the Vega Reach gate is due east of Home, and warping there flies
 - **Elites and world events:** use the battle-zone pocket.
 - **The client sky:** shows the system's own few distant bodies, drifting as you cross it (`Backdrop`).
 
-**A sector with no pockets** (switch off, or a test room whose key is not a galaxy sector) uses the classic edge (`SECTOR_BASE_HALF_EXTENT`, 5 km; not `HOME_POCKET_HALF_EXTENT`, which in solar mode is the 12.5 km deck-base pocket), never the ±200 km extent. Before W1c, test-room haulers spawned 190 km out and never docked.
+**A sector with no pockets** (switch off, or a test room whose key is not a galaxy sector) uses the classic edge (`SECTOR_BASE_HALF_EXTENT`, 5 km; not `HOME_POCKET_HALF_EXTENT`, which in solar mode is the 12.5 km deck-base pocket), never the sector extent. Before W1c, test-room haulers spawned 190 km out and never docked.
 
 ## Cost
 
@@ -74,9 +74,32 @@ Measured on the same machine in the same session (2026-11-08):
 - **Page:** `?solar=0`. The renderer worker gets `;solar=0` in its name so it agrees with the page.
 - **A single test room:** the room option `solarSectors: false`. This sets the room's own rules (warp drop points, the placement clamp); process-wide placement (arrivals, convoys) follows the env switch.
 
+## Solar space scale (bigger sectors)
+
+One factor, `SOLAR_SPACE_SCALE` (`src/shared-types/sectorBounds.ts`), makes a solar-system sector N times wider with "the same things, just more space between". It sets `SOLAR_SECTOR_HALF_EXTENT` (200,000 u × N) and the pocket spacing in `sectorSites` (`solarPocketSpacing(N)`: minimum gap 50 km, maximum gap 150 km, gate pockets 170 km out, other pockets 60–140 km out, all × N). Nothing else changes: ship sizes and speeds, weapon ranges, spotting, bases, each pocket's own radius and the cut asteroid field (`SLICED`) keep their sizes.
+
+- **Default:** 10 (±2,000 km). Why: at ±200 km a base was spotted from across the whole sector, so every pocket was in view of every other. Ten times the room puts the pockets out of each other's sight with the same ships, ranges and spotting numbers. `EQX_SOLAR_SCALE=1` (and `?solarScale=1`) still gives the old ±200 km sectors.
+- **Saves:** the switch wipes saves (owner decision); see "Wiping saves" below.
+- **Server:** env `EQX_SOLAR_SCALE=10`.
+- **Page:** `?solarScale=N` (sets `window.__EQX_SOLAR_SCALE__`). It must match the server. The welcome has a `solarScale` field (`stampSolarScale`) and the client logs `solar_scale_mismatch` when it differs (`solarScaleMismatch`; a welcome without it makes no claim). The server stamps it in `withShipScale`; the reader landed on main first because `WelcomeSchema` is strict (LESSONS 2026-11-14). Locked by `joinConstants.solarScale.test.ts`.
+- **Workers:** the page appends `;solarScale=10` to the renderer worker's name (`solarWorkerNameSuffix`).
+- Accepted values are 1–20; anything else reads as 1.
+- **Not `SECTOR_SPACE_SCALE`:** that older knob (`EQX_SECTOR_SCALE`, `?sectorScale=`) spreads things *inside* pockets (asteroid configs, base gaps, elite and event radii) and leaves the sector extent alone.
+- Already follow the extent, no work needed: `SECTOR_PLAYABLE_HALF_EXTENT`, `clampToSectorBounds`, `SECTOR_SPAN_REACH`, `DRONE_MAX_BOUNDS`, `nebulaField`, `ALIEN_GATE_EDGE_RADIUS` (= `GATE_POCKET_RADIUS`).
+- **Rocks at scale 10:** the cut field stays 150 km round home. In a sector with a cut field (`hasCutField`: the map marks it `asteroid`) the BELT pockets keep the 1× spacing (60–140 km out, `FIELD_BELT_SPACING`), so they stay inside the field as clearings among the rocks; asteroid sectors skip the belt rings (`GalaxyRegistry`), so the field is their mining. Every other pocket (gates, the outer base, the battle zone) spreads ×10 and lies outside the field with no clearing. Sectors without a cut field spread their belts too and keep their belt rings.
+- **Sky:** `SOLAR_SKY_SCALE` (`render/art/fx/depth.ts`) is a fixed 0.04 drift factor, not derived from the extent, so it is unchanged: the landmarks drift per km as before, so crossing a 10× wider sector sweeps 10× more sky.
+
+### Wiping saves
+
+The switch to 10 wipes saves (owner decision): saved pockets' structures and parked hulls sat at ±200 km positions. The wipe is the galaxy epoch wipe of the cluster-map switch (`GALAXY_EPOCH` in `core/galaxy/legacySectors.ts`, `server/db/galaxyEpochWipe.ts`, persistence-and-migrations "Galaxy epoch wipe"), never a second mechanism. If the scale ships in the same release as the epoch-2 map switch, that one wipe covers both; if it ships later, it bumps `GALAXY_EPOCH` by one.
+
+Locks: `src/core/galaxy/sectorSites.scale.test.ts` (today's layout at 1, ×10 spacing at 10 with field belts kept inside the field, the env read, the welcome stamp).
+
 ## History
 
 - 2026-11-21, warp route check (#1210–#1223): warps stop at the near side of an asteroid field or structure instead of passing through.
+- 2026-12-02, bigger sectors Z1: `SOLAR_SPACE_SCALE` added, default 1 (no change in play).
+- 2026-12-02, bigger sectors Z6: default 10 (±2,000 km); belts of a cut-field sector stay inside the field; the welcome learns the solar scale field (sent once the reader is on main).
 
 ## Server implementation notes
 
@@ -84,5 +107,5 @@ Measured on the same machine in the same session (2026-11-08):
 
 ### Solar-system sectors are on by default (wrap-up W1c, 2026-11-08)
 
-- `SECTOR_PLAYABLE_HALF_EXTENT` is ±200,000 u unless `EQX_SOLAR_SECTORS=0`. Arrivals, convoys, elites and events place themselves by POCKET (`sectorSites`, `pocketCentre`, the gate-pocket rims), never by "the edge of the playable area".
+- `SECTOR_PLAYABLE_HALF_EXTENT` is ±2,000,000 u (±200,000 u × `SOLAR_SPACE_SCALE`) unless `EQX_SOLAR_SECTORS=0`. Arrivals, convoys, elites and events place themselves by POCKET (`sectorSites`, `pocketCentre`, the gate-pocket rims), never by "the edge of the playable area".
 - A sector with no pockets (a test room whose key isn't a galaxy sector) falls back to the classic edge, `SECTOR_BASE_HALF_EXTENT` (not the deck-base pocket `HOME_POCKET_HALF_EXTENT`). Never fall back to `SECTOR_PLAYABLE_HALF_EXTENT`: in solar mode that is 190 km away (test-room trade haulers never docked).

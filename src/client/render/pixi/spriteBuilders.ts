@@ -293,7 +293,8 @@ export function structureRenderVerts(
  * `-angle`. Unknown subtype ⇒ the Capital's look (forgiving, like
  * `getStructureKind`).
  */
-export function buildStructureGfx(structureKindId: string | undefined, _radius?: number, seed = 1, style?: string): Graphics {
+/** `paint` (sensors S8 ghost): maps every plan colour (`staleGrey`); absent = the plan's own. */
+export function buildStructureGfx(structureKindId: string | undefined, _radius?: number, seed = 1, style?: string, paint?: (color: number) => number): Graphics {
   // Phase V (plan soft-leaping-truffle v2) — the architectural draw plan at the
   // kind's catalogue footprint (the SAME plan the design sheet renders), in
   // local pixi space centred on the body; the sprite's rotation carries the
@@ -308,19 +309,19 @@ export function buildStructureGfx(structureKindId: string | undefined, _radius?:
     : buildStructureVisual(kind.id, { accent: kind.color, seed, omitSpans: true, style });
   for (const r of plan.rects) {
     g.rect(r.x, r.y, r.w, r.h);
-    g.fill({ color: r.color, alpha: r.alpha });
+    g.fill({ color: paint ? paint(r.color) : r.color, alpha: r.alpha });
   }
   // A structure style (`?restyle=`) draws polygons: flat fills in the
   // plan's colours, so the ghost / no-art fallback has the styled outline.
   for (const p of plan.polys ?? []) {
     g.poly(p.pts.flat());
-    g.fill({ color: p.color, alpha: p.mat === 'glow' ? 0.6 * (p.alpha ?? 1) : 1 });
+    g.fill({ color: paint ? paint(p.color) : p.color, alpha: p.mat === 'glow' ? 0.6 * (p.alpha ?? 1) : 1 });
   }
   for (const l of plan.lights) {
     g.circle(l.x, l.y, l.r * 2.2);
-    g.fill({ color: l.color, alpha: 0.22 });
+    g.fill({ color: paint ? paint(l.color) : l.color, alpha: 0.22 });
     g.circle(l.x, l.y, l.r);
-    g.fill({ color: l.color, alpha: 0.95 });
+    g.fill({ color: paint ? paint(l.color) : l.color, alpha: 0.95 });
   }
   return g;
 }

@@ -109,7 +109,11 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   is its lock. Each barrel then passes the AI pilots' one `LineOfFireGate`
   (`hullLineBlocked`; [allegiances](allegiances.md) "Line of fire"): a
   player's ship, the owner's structures or a wreck piece on the line holds it,
-  and the brain hears the blocker (`noteBlocked`). Charges: the player
+  and the brain hears the blocker (`noteBlocked`). The line is measured to
+  that MOUNT's group lock (else the brain's trigger target) and runs the
+  shot's whole reach, naval shells included (a missed shell flies on): a
+  fleet capital never fires a shell along a line with a friendly capital on
+  it, before or beyond its target. Lock: `fleetCapitalShellLine.test.ts`. Charges: the player
   pipeline has no wind-up, so a hull never writes the one charge store
   (`WeaponMountTicker.charges`); `isCharging` reads false for it and nothing
   there needs re-keying in `shipKeyMoved`. Locks:
@@ -137,8 +141,12 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   point as the flock leader's course (`holdHullAt` `leads` ⇒
   `setFlockLeaderCourse`), a patrol on its legs (followers are never
   stepped). `escortTargetOf(id)` (the squad's Escort target for every
-  member, the leader too, else the ship's own Escort) ⇒ pack on the
-  escorted ship (`setFlockFollow(escorted, members + escorted)`) and guard
+  member, the leader too, else the ship's own Escort) ⇒ a squad flies its
+  formation shape on the escorted ship, which takes slot 0 and the members
+  slots 1..n (`followEscorted`, the one `squadFollowSlot` generator; Keep
+  shape and a lone escort stay a loose pack; locked by
+  `squadFollowSlot.escort.test.ts`; a scene `fleet` step with `mode:
+  'escort'` and `shape` builds one, trailer B1) and guard
   a zone that follows it (`setGuardPost(x, y, 0, escorted)`, the flagship
   escorts' anchored post). `resolveEntityInto` covers owned hulls and
   pilots' active ships (`entityPoseInto`). (Un)registering a hull clears

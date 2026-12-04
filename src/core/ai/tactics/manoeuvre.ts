@@ -303,12 +303,15 @@ export const JOB_GUARD = 4;
 export const JOB_SEARCH = 5;
 /** The origin orbit (nothing else to do). */
 export const JOB_ORBIT = 6;
-export const JOB_COUNT = 7;
+/** Chase a contact that slipped away to its last-seen spot (sensors S7d,
+ *  `modes/pursueMode.ts`). */
+export const JOB_PURSUE = 7;
+export const JOB_COUNT = 8;
 export type PilotJobId = number;
 
 /** `pilotJob()` orders. TICK: what `tick()` flies when it does not fight
- *  (leaving, flock, travel / patrol leg, course, guard post, hunt search,
- *  orbit). NO_FLOCK: the same for a follower whose leader can't be resolved.
+ *  (leaving, flock, travel / patrol leg, course, chase, guard post, hunt
+ *  search, orbit). NO_FLOCK: the same for a follower whose leader can't be resolved.
  *  `getActivity()` reports by the same orders, so the panel reads the job
  *  the ship flies. */
 export const JOB_ORDER_TICK = 0;
