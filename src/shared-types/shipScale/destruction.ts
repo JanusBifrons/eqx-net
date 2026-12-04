@@ -162,6 +162,11 @@ export interface DestructionFx {
    *  (2026-11-14): a robot-square's biggest piece kept the robot's glowing
    *  eye and "reads as a live robot". Not darkening: same paint and light. */
   readonly deadArt: boolean;
+  /** The pieces wear the dead hull's guns, each on the piece its pivot sits
+   *  on (`shipWreckGunArt`), so a capital's turrets do not vanish the frame
+   *  its pieces replace the hull. False: bare pieces (the sub-capital quiet
+   *  look). Structures carry theirs by their own rig path. */
+  readonly pieceGuns: boolean;
   /** The ship's normal death explosion, scaled (radius / smoke linger), while
    *  the room breaks this profile into wrecks (welcome `subcapWrecks` for a
    *  sub-capital). 1: unchanged. Owner 2026-11-13: "Shrink it", so the
@@ -325,6 +330,7 @@ const CAPITAL: DestructionProfile = {
     deadTint: null,
     burntArt: true,
     deadArt: false,
+    pieceGuns: true,
     deathBlastScale: 1,
     deathBlastLinger: 1,
     vaporiseBlastScale: 0.8,
@@ -452,6 +458,7 @@ const SUBCAP: DestructionProfile = {
     deadTint: null,
     burntArt: false,
     deadArt: true,
+    pieceGuns: false,
     deathBlastScale: 0.5,
     deathBlastLinger: 0.5,
     // Sized to the hull it burned away (the break-up blast is half size;
@@ -492,6 +499,7 @@ const NONE: DestructionProfile = {
     deadTint: null,
     burntArt: false,
     deadArt: false,
+    pieceGuns: false,
     deathBlastScale: 1,
     deathBlastLinger: 1,
     vaporiseBlastScale: 0.8,

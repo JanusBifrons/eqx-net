@@ -57,6 +57,7 @@ import { convoyDockTarget, edgeNear, pickConvoyBay, solarLanePoint } from './con
 const HAULER_BUDGET_SPEED = 200;
 import type { HoldStore } from '../cargo/HoldStore.js';
 import { CONVOY_HAULER_ID_PREFIX } from '../livingworld/directorBotIds.js';
+import { aiLegBudgetMs, aiLegTravelMs, aiTravelTo, aiWarpFieldShort } from '../livingworld/aiWarpLegs.js';
 import { transitRouteHops } from '../../core/bases/galaxyBases.js';
 import { LINK_HOP_COST } from '../../core/bases/transitNetwork.js';
 import { getSector } from '../../core/galaxy/galaxy.js';
@@ -68,7 +69,6 @@ import { auditEvent } from '../audit/GameplayAuditLog.js';
 import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 import { gameNow, gameSetInterval, gameClearTimer, type GameTimer } from '../time/gameTime.js';
 import { holdWeight } from '../../core/cargo/hold.js';
-import { getShipKind } from '../../shared-types/shipKinds.js';
 
 /** Ops kill switch: `EQX_DISABLE_CONVOYS=1` (also off when NPC bases are). */
 export function isConvoysDisabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -375,7 +375,7 @@ export class ConvoyDirector {
       target: { x: 0, y: 0 },
     };
     c.target = convoyDockTarget(c.from, this.opts.dockMargin, at.x, at.y);
-    c.phaseBudgetMs = this.legBudget(at.x, at.y, c.target);
+    c.phaseBudgetMs = this.legBudget(at.x, at.y, c);
     this.convoys.set(id, c);
     serverLogEvent('convoy_launch', { haulerId, from: plan.from, to: plan.to, good: plan.good, qty: plan.qty, carrier, cut });
   }
@@ -385,11 +385,13 @@ export class ConvoyDirector {
   private setPhase(c: Convoy, phase: Phase, now: number, from?: { x: number; y: number }): void {
     c.phase = phase;
     c.phaseAtMs = now;
-    c.phaseBudgetMs = from ? this.legBudget(from.x, from.y, c.target) : this.opts.phaseTimeoutMs;
+    c.phaseBudgetMs = from ? this.legBudget(from.x, from.y, c) : this.opts.phaseTimeoutMs;
   }
 
-  private legBudget(x: number, y: number, target: { x: number; y: number }): number {
-    return this.opts.phaseTimeoutMs + (Math.hypot(target.x - x, target.y - y) / HAULER_BUDGET_SPEED) * 1000;
+  /** The leg's time: its warp, plus the flight in from a field's near side. */
+  private legBudget(x: number, y: number, c: Convoy): number {
+    const t = c.target;
+    return this.opts.phaseTimeoutMs + aiLegBudgetMs('trader-hauler', Math.hypot(t.x - x, t.y - y), HAULER_BUDGET_SPEED, aiWarpFieldShort(c.inSector, 'trader-hauler', x, y, t.x, t.y));
   }
 
   private advance(c: Convoy, now: number): void {
@@ -411,14 +413,14 @@ export class ConvoyDirector {
     // atomic trade runs (no crane: the crane needs the room's tick).
     if (room.isSectorAsleep?.() === true) {
       if (c.crane !== undefined) { room.craneCancel?.(c.haulerId); c.crane = undefined; }
-      const flyMs = (Math.hypot(c.target.x - pose.x, c.target.y - pose.y) / getShipKind('trader-hauler').maxSpeed) * 1000;
+      const flyMs = aiLegTravelMs('trader-hauler', Math.hypot(c.target.x - pose.x, c.target.y - pose.y), aiWarpFieldShort(c.inSector, 'trader-hauler', pose.x, pose.y, c.target.x, c.target.y));
       if (now - c.phaseAtMs >= flyMs) this.dock(c, room, now, c.target, true);
       return;
     }
     const arrived = Math.hypot(pose.x - c.target.x, pose.y - c.target.y) <= this.opts.arriveRadius;
     const timedOut = now - c.phaseAtMs >= c.phaseBudgetMs;
     if (!arrived && !timedOut) {
-      room.setBotMoveTarget(c.haulerId, c.target.x, c.target.y);
+      aiTravelTo(room, c.haulerId, 'trader-hauler', pose.x, pose.y, c.target.x, c.target.y); // Z3: long legs warp
       return;
     }
     // 3h — at a reachable bay the dock's crane serves the hauler; the trade

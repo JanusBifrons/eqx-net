@@ -338,7 +338,7 @@ export function joinFreshSpawn(
   // resolveActiveShipKey. The Colyseus diff broadcast now carries
   // ship records keyed by shipInstanceId; the snapshot wire format
   // already matched this since Phase 6a.
-  d.shipsMap.set(ship.shipInstanceId, ship);
+  d.shipsMap.set(ship.shipInstanceId, ship); d.shipRowCreated?.(ship, ship.shipInstanceId); // sensors B1c: on the spot
   // Phase 4 WS-B2 review must-fix #1 — the NON-PHYSICS stat upgrades
   // (maxHull / shield / energy) are applied server-authoritatively at their
   // seed sites via the `effectiveShip*` helpers (ONE source each, so the
@@ -519,7 +519,7 @@ export function joinFreshSpawn(
     sectorKey: d.sectorKey,
     shipInstanceId: ship.shipInstanceId,
   };
-  client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
+  client.send('welcome', withShipScale({ ...welcome, ...d.shellWelcomeFields(client, playerId), ...d.wreckWelcomeFields(), ...d.sensorsWelcomeFields?.(playerId), ...d.cutField?.welcome, ...factionLooksWelcomeField() }));
 
   // Prefer the auth-validated userId from this connect; fall back to the
   // Limbo-resumed value when this connect was anonymous (covers the

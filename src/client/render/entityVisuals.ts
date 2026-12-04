@@ -9,7 +9,7 @@
  * When a new entity type needs an icon, add it HERE and every surface inherits it.
  */
 
-export type EntityKind = 'hostile' | 'neutral' | 'ship' | 'structure' | 'loot';
+export type EntityKind = 'hostile' | 'neutral' | 'ship' | 'structure' | 'loot' | 'base';
 export type EntityShape = 'star' | 'diamond' | 'triangle' | 'hexagon';
 
 export interface EntityVisual {
@@ -72,6 +72,13 @@ export const ENTITY_VISUALS: Record<EntityKind, EntityVisual> = {
   loot: {
     kind: 'loot', shape: 'diamond', color: 0xffc83a, cssColor: '#ffc83a',
     singular: 'loot', plural: 'loot', numCenterYFrac: 0.0, numScale: 1,
+  },
+  // Sensors S9b — a broadcasting base (its main building's Broadcast is on):
+  // the galaxy map's base mark and the sector panel line (NOT in
+  // ENTITY_KIND_ORDER: a mark, not a count).
+  base: {
+    kind: 'base', shape: 'hexagon', color: 0x8fd3ff, cssColor: '#8fd3ff',
+    singular: 'broadcasting base', plural: 'broadcasting bases', numCenterYFrac: 0.0, numScale: 1,
   },
 };
 

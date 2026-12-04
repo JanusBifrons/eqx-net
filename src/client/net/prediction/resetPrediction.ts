@@ -115,7 +115,7 @@ export function resetPredictionState(ctx: PredictionResetCtx): void {
   // Deaths held for their drawn shell belong to the old sector too.
   ctx.shellTiming.reset();
   // Fire control: NPC locks and blocked-line timers belong to the old sector.
-  ctx.mirror.localLockedBy = NO_LOCKED_BY;
+  ctx.mirror.localLockedBy = NO_LOCKED_BY; ctx.mirror.localLockedByBearings = undefined; // sensors S4
   ctx.clearLineHold();
   // A new sector / ship: seed the energy pool again from the new ship.
   ctx.energySeeded = false;

@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectileRenderState, RenderMirror } from '@core/contracts/IRenderer';
 import type { Camera } from '../worker/Camera';
+import { SensorContactTable } from '@shared-types/sensors/sensorWire';
 
 vi.mock('pixi.js', () => {
   class FakeContainer {
@@ -106,6 +107,31 @@ describe('IncomingFireWarning', () => {
     halo.update(m);
     expect(warn.markerCount()).toBe(0);
     expect(halo.getDebugIncoming()).toBeNull();
+  });
+
+  it('sensors on: a shell from a gun my side cannot see gives no marker and no chevron; once seen, it warns', () => {
+    const cam = fakeCamera(0.5);
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const halo = new HaloRadar(false);
+    halo.init(cam);
+    halo.setIncoming(warn);
+    const m = mirrorWith([['p1', shell(-D, 0, XL.speed, 0)]]);
+    const table = new SensorContactTable(() => 0);
+    Object.assign(m, {
+      sensors: true,
+      sensorContacts: table,
+      swarm: new Map([[9, { kind: 1, shipKind: 'fighter', x: -2 * D, y: 0, vx: 0, vy: 0, angle: 0, radius: 10 }]]),
+    });
+    warn.update(m, 0);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(0);
+    expect(halo.getDebugIncoming()).toBeNull();
+    table.swarm.set(9, 0); // the gun is SEEN
+    warn.update(m, 16);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(1);
+    expect(halo.getDebugIncoming()).not.toBeNull();
   });
 
   it('groups a 3-gun salvo into one marker and clears it when the shells are gone', () => {
@@ -211,5 +237,90 @@ describe('projectile updater — far naval shells keep a minimum on-screen size'
     ctx.cameraScale = 1;
     updateProjectileSprites(m, ctx as never);
     expect(g.scale.x).toBe(1);
+  });
+});
+
+// Ordnance plan 4d: cruise missiles locked on you (`atYou`) are incoming fire
+// too. They home on the ship, so the marker sits on it with the impact
+// countdown, and off screen the edge chevron points at the nearest missile.
+describe('IncomingFireWarning: missiles locked on you', () => {
+  const missile = (x: number, y: number, vx: number, vy: number, atYou: boolean) =>
+    ({ x, y, vx, vy, angle: 0, weaponId: 'cruise-missile', ownerId: 'swarm-3', lifePct: 1, atYou });
+
+  it('marks the ship with the nearest missile\'s countdown and points the chevron north at it', () => {
+    const cam = fakeCamera(0.05);
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const halo = new HaloRadar(false);
+    halo.init(cam);
+    halo.setIncoming(warn);
+    const m = mirrorWith([]);
+    // North of you (game +y), 18 km out at 900 m/s: 20 s. A farther one and
+    // one locked on someone else do not change it.
+    (m as unknown as { missiles: Map<number, unknown> }).missiles = new Map<number, unknown>([
+      [1, missile(0, 18000, 0, -900, true)],
+      [2, missile(0, 30000, 0, -900, true)],
+      [3, missile(0, 9000, 0, -900, false)],
+    ]);
+    warn.update(m, 0);
+    halo.update(m);
+    const markers = warn.getDebugMarkers();
+    expect(markers).toHaveLength(1);
+    expect(markers[0]!.count).toBe(2);
+    expect(markers[0]!.label).toBe(countdownLabel(20));
+    expect(markers[0]!.x).toBeCloseTo(W / 2, 3);
+    expect(markers[0]!.y).toBeCloseTo(H / 2, 3);
+    const chev = halo.getDebugIncoming();
+    expect(chev).not.toBeNull();
+    expect(chev!.label).toBe(countdownLabel(20));
+    // Game +y is screen up: the chevron is on the TOP edge.
+    expect(chev!.y).toBeLessThan(H / 4);
+  });
+
+  it('draws nothing for missiles locked on someone else', () => {
+    const cam = fakeCamera();
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const m = mirrorWith([]);
+    (m as unknown as { missiles: Map<number, unknown> }).missiles = new Map<number, unknown>([[1, missile(0, 9000, 0, -900, false)]]);
+    warn.update(m, 0);
+    expect(warn.markerCount()).toBe(0);
+  });
+});
+
+// Shots from the dark B (docs/architecture/sensors.md): a missile from a
+// shooter my side does not see LIVE warns only once it is inside my eyes.
+describe('IncomingFireWarning: missiles from the dark', () => {
+  it('sensors on: no marker and no chevron while the hidden shooter\'s missile is outside my eyes; inside, both', async () => {
+    const { eyeRangeFor } = await import('@shared-types/sensors/sensorRanges');
+    const { getShipKind } = await import('@shared-types/shipKinds');
+    const eye = eyeRangeFor(getShipKind('fighter'));
+    // Zoomed in so a missile half an eye out is still off screen.
+    const cam = fakeCamera((4 * H / 2) / eye);
+    const warn = new IncomingFireWarning();
+    warn.init(cam);
+    const halo = new HaloRadar(false);
+    halo.init(cam);
+    halo.setIncoming(warn);
+    const m = mirrorWith([]);
+    // swarm-3 is in my mirror but not SEEN by my side.
+    Object.assign(m, {
+      sensors: true,
+      sensorContacts: new SensorContactTable(() => 0),
+      swarm: new Map([[3, { kind: 1, shipKind: 'fighter', x: 0, y: 3 * eye, vx: 0, vy: 0, angle: 0, radius: 10 }]]),
+      missiles: new Map<number, unknown>([
+        [1, { x: 0, y: 2 * eye, vx: 0, vy: -900, angle: 0, weaponId: 'cruise-missile', ownerId: 'swarm-3', lifePct: 1, atYou: true }],
+      ]),
+    });
+    warn.update(m, 0);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(0);
+    expect(halo.getDebugIncoming()).toBeNull();
+    (m.missiles!.get(1) as { y: number }).y = eye / 2; // inside my eyes, still off screen
+    m.frameTimeMs = 16;
+    warn.update(m, 16);
+    halo.update(m);
+    expect(warn.markerCount()).toBe(1);
+    expect(halo.getDebugIncoming()).not.toBeNull();
   });
 });

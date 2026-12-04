@@ -312,5 +312,6 @@ export function initSceneAndOverlays(s: RendererInitState, h: InitSceneHost, r: 
   } = buildOverlays({
     app: r.app, camera: r.camera, world: r.world, incomingFire: r.incomingFire,
     helmMarker: r.helmMarker, halo: r.halo, hudCtx: r.hudCtx, cleanWorld: s.cleanWorld, sprites: r.sprites,
+    baseBlips: r.farIcons.baseBlips,
   }));
 }

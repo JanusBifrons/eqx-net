@@ -20,11 +20,12 @@
  *
  * Records and projectile entries are pooled and mutated in place (#14).
  */
-import type { ProjectileRenderState, ShellSalvoRenderInfo } from '@core/contracts/IRenderer';
+import type { ProjectileRenderState, RenderMirror, ShellSalvoRenderInfo } from '@core/contracts/IRenderer';
 import { shellHitTick, shellPathEndTick, SHELL_TICK_DT_S } from '@core/combat/shellFlight';
 import type { ShellEnd, ShellKeyRecord, ShellSalvo } from '@shared-types/messages/shellEvents';
 import { getWeapon, isWeaponId } from '@core/combat/WeaponCatalogue';
 import { shellBurstSize } from '../render/art/fx/turretFx.js';
+import { shotEffectHidden } from '../sensors/sensorShotFog.js';
 
 /** A shell's own radius when its gun is unknown (a burst still shows). */
 const DEFAULT_SHELL_RADIUS = 3;
@@ -32,6 +33,12 @@ const DEFAULT_SHELL_RADIUS = 3;
 function shellRadiusOf(w: string): number {
   const def = isWeaponId(w) ? getWeapon(w) : null;
   return def && def.mode !== 'hitscan' ? def.radius : DEFAULT_SHELL_RADIUS;
+}
+
+/** Shots from the dark B: a burst from `owner` at (x, y) is withheld (no
+ *  `fog` mirror: never). */
+function burstHidden(fog: RenderMirror | undefined, owner: string, x: number, y: number): boolean {
+  return fog !== undefined && shotEffectHidden(fog, owner, x, y);
 }
 
 /** Floats per queued pass-through burst: `[tick, x, y, burstSize]`. */
@@ -43,6 +50,8 @@ export class ShellSalvoStore {
   /** Pass-through hits waiting for the display clock: `PASS_STRIDE` floats
    *  each (pooled, compacted in place; #14). */
   private readonly passes: number[] = [];
+  /** Each queued pass's shooter, at its pass index (`i / PASS_STRIDE`). */
+  private readonly passOwners: string[] = [];
   private passLen = 0;
 
   /** Pass-through bursts still waiting for the display (tests, diagnostics). */
@@ -78,13 +87,14 @@ export class ShellSalvoStore {
    * A `shell_end`: those shells hit something at `tick`, at (x, y). The shell
    * keeps flying on screen until the display clock reaches the hit
    * (`place`): the fraction of the step the hit lies along, not the step's
-   * start (`shellHitTick`). An end for a shell we never saw bursts at once.
+   * start (`shellHitTick`). An end for a shell we never saw bursts at once
+   * (its shooter unknown: with `fog`, only inside my side's eyes).
    */
-  applyEnd(msg: ShellEnd, bursts?: number[]): void {
+  applyEnd(msg: ShellEnd, bursts?: number[], fog?: RenderMirror): void {
     for (const e of msg.e) {
       const r = this.map.get(e[0]);
       if (r === undefined) {
-        if (bursts) bursts.push(e[2], e[3], DEFAULT_SHELL_RADIUS);
+        if (bursts && !burstHidden(fog, '', e[2], e[3])) bursts.push(e[2], e[3], DEFAULT_SHELL_RADIUS);
         continue;
       }
       // The drawn shell reaches the hit a fraction of a step after the
@@ -96,6 +106,7 @@ export class ShellSalvoStore {
         const p = this.passes;
         const i = this.passLen;
         p[i] = at; p[i + 1] = e[2]; p[i + 2] = e[3]; p[i + 3] = shellBurstSize(r.w, r.wr);
+        this.passOwners[i / PASS_STRIDE] = r.o;
         this.passLen = i + PASS_STRIDE;
         continue;
       }
@@ -115,13 +126,15 @@ export class ShellSalvoStore {
    * One frame (slice 2b): draw every live shell at `displayTick` (fractional
    * server ticks) into `projectiles` as an `event` entry; burst and remove
    * shells whose hit the display has reached; remove misses past their path;
-   * remove `event` entries we no longer hold. Alloc-free once warm.
+   * remove `event` entries we no longer hold. Alloc-free once warm. With
+   * `fog` (shots from the dark B), a burst from a shooter my side does not
+   * see LIVE is queued only inside my side's eyes.
    */
-  place(projectiles: Map<string, ProjectileRenderState>, displayTick: number, bursts: number[]): void {
+  place(projectiles: Map<string, ProjectileRenderState>, displayTick: number, bursts: number[], fog?: RenderMirror): void {
     for (const [id, r] of this.map) {
       const hit = r.endTick >= 0 && displayTick >= r.endTick;
       if (hit || displayTick > shellPathEndTick(r.t, r.n)) {
-        if (hit) bursts.push(r.ex, r.ey, shellBurstSize(r.w, r.wr));
+        if (hit && !burstHidden(fog, r.o, r.ex, r.ey)) bursts.push(r.ex, r.ey, shellBurstSize(r.w, r.wr));
         if (projectiles.get(id)?.event === true) projectiles.delete(id);
         this.drop(id);
         continue;
@@ -144,19 +157,23 @@ export class ShellSalvoStore {
       p.event = true;
     }
     for (const [id, p] of projectiles) if (p.event === true && !this.map.has(id)) projectiles.delete(id);
-    if (this.passLen > 0) this.burstPasses(displayTick, bursts);
+    if (this.passLen > 0) this.burstPasses(displayTick, bursts, fog);
   }
 
   /** Burst the pass-through hits the display has reached; keep the rest. */
-  private burstPasses(displayTick: number, bursts: number[]): void {
+  private burstPasses(displayTick: number, bursts: number[], fog?: RenderMirror): void {
     const p = this.passes;
+    const o = this.passOwners;
     let w = 0;
     for (let i = 0; i < this.passLen; i += PASS_STRIDE) {
       if (displayTick >= p[i]!) {
-        bursts.push(p[i + 1]!, p[i + 2]!, p[i + 3]!);
+        if (!burstHidden(fog, o[i / PASS_STRIDE]!, p[i + 1]!, p[i + 2]!)) bursts.push(p[i + 1]!, p[i + 2]!, p[i + 3]!);
         continue;
       }
-      if (w !== i) { p[w] = p[i]!; p[w + 1] = p[i + 1]!; p[w + 2] = p[i + 2]!; p[w + 3] = p[i + 3]!; }
+      if (w !== i) {
+        p[w] = p[i]!; p[w + 1] = p[i + 1]!; p[w + 2] = p[i + 2]!; p[w + 3] = p[i + 3]!;
+        o[w / PASS_STRIDE] = o[i / PASS_STRIDE]!;
+      }
       w += PASS_STRIDE;
     }
     this.passLen = w;
