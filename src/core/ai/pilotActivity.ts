@@ -9,13 +9,14 @@
  * leg or a broadside capital's route fires on the move); a flock ⇒
  * `guarding` once with its pack, else `moving`; a course ⇒ `moving` until it
  * arrives (`idle` there), a course onto its post reads as the post; a post ⇒
- * `guarding` (`moving` while flying back to it); a hunt ⇒ `searching`; the
+ * `guarding` (`moving` while flying back to it); a chase of a contact that
+ * slipped away ⇒ `chasing`; a hunt ⇒ `searching`; the
  * orbit ⇒ `idle`. Hold fire picks no target, so it reports the job.
  *
  * Pure and allocation-free (called per fleet-status read).
  */
 import type { AiShipActivity } from '../contracts/IAiBehaviour.js';
-import { JOB_COURSE, JOB_FLOCK, JOB_GUARD, JOB_LEAVING, JOB_SEARCH, JOB_TRAVEL, type PilotJobId } from './tactics/manoeuvre.js';
+import { JOB_COURSE, JOB_FLOCK, JOB_GUARD, JOB_LEAVING, JOB_PURSUE, JOB_SEARCH, JOB_TRAVEL, type PilotJobId } from './tactics/manoeuvre.js';
 
 /** The guard post (`GuardReturn`): on, centre and radius. */
 export interface ActivityPost { readonly on: boolean; readonly x: number; readonly y: number; readonly r: number }
@@ -51,6 +52,8 @@ export function pilotActivity(t: ActivityTick): AiShipActivity {
     // With its pack (RTS squads / escorts): guarding once it is close.
     case JOB_FLOCK: return t.withPack ? 'guarding' : 'moving';
     case JOB_SEARCH: return 'searching';
+    // Flying to where a contact slipped away (sensors S7d).
+    case JOB_PURSUE: return 'chasing';
     case JOB_GUARD: return postActivity(t.x, t.y, t.post);
     case JOB_COURSE: {
       const mt = t.moveTarget!;

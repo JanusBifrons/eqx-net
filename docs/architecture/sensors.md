@@ -113,12 +113,24 @@ Slice S5 (owner-approved 2026-12-01): in Fly view, with the sensors switch on, t
 Slice S7a (plan M4): an AI pilot sees, chases and picks only what its SIDE SEES now.
 
 - **Predicate.** `SensorSubsystem.aiSees(observerId, targetId)`: the observer's side (`sideOf`: a drone's allegiance, a pilot's or AI-flown hull's owner) must have the target SEEN on the picture. Switch off: always true. Every brain gets it as `AiWorldView.sees` (`AiController.sees`, one bound closure set in `SectorRoom`).
-- **FADING does not count.** The brain steers on the target's LIVE pose and keeps no last-known spot, so chasing a FADING contact would leak where the ship really is. Locks keep `trackableOn` (SEEN or FADING): a lock may build through FADING, but the pilot no longer picks or chases the target; a completed lock keeps its target SEEN anyway (S3a).
+- **FADING does not count for the pick.** The pick and the fight steer on the target's LIVE pose, so picking a FADING contact would leak where the ship really is. A FADING target is chased only to its last-seen spot ("S7d chase" below). Locks keep `trackableOn` (SEEN or FADING): a lock may build through FADING, but the pilot no longer picks or chases the target; a completed lock keeps its target SEEN anyway (S3a).
 - **The "see anything" fallback is gone.** `TargetPick.pick` falls back to an uncapped pick of any known (ledger) foe when nothing is inside the pilot's sensor range. `TargetPick.build` marks a candidate hostile only when `view.sees` says SEEN, so in a sensors room that fallback reaches a known foe only while the side's picture has it (an ally's eye counts: the picture is shared). Attack orders and kept locks go through the same build.
-- **Nothing seen.** A pilot whose side sees no foe flies its peacetime job (`pilotJob`: flock, travel, course, guard post, the Hunt search square, else the orbit). It does not come looking unless it is hunting or ordered to move.
+- **Nothing seen.** A pilot whose side sees no foe flies its peacetime job (`pilotJob`: flock, travel, course, the S7d chase, guard post, the Hunt search square, else the orbit). It does not come looking unless it is hunting or ordered to move.
 - **Cost** (#14). Per candidate one `stateOf` read: two `Map.get`s, one clock read and a reused read object; `sideOf` is two registry `get`s and a cached `parseOwner`. No allocation. Switch off: one closure call returning true.
-- **Tests:** `src/server/rooms/sensorsAiSight.test.ts` (SEEN only; switch off; steady-state counts; a drone ignores a far known foe until its side sees it and drops it once it fades; switch off chases as before).
-- **Known gaps.** The flee and morale scan (`PilotSenses.scanSensors`) still counts every enemy inside the pilot's sensor range, seen or not. Missile picks: "Missile sight" below. Off-screen fights: "Off-screen fights" below. Pilots with no job (a scout included) orbit where they are rather than search.
+- **Tests:** `src/server/rooms/sensorsAiSight.test.ts` (SEEN only; switch off; steady-state counts; a drone ignores a far known foe until its side sees it, and once it fades flies to its last-seen spot; switch off chases as before).
+- **Known gaps.** Missile picks: "Missile sight" below. Off-screen fights: "Off-screen fights" below. Pilots with no job (a scout included) orbit where they are rather than search.
+
+### S7d chase
+
+Slice S7d (owner 2026-12-04): a pilot whose target slips out of sight flies to where its side last SAW it, searches a little there, then gives up. Mode file `src/core/ai/modes/pursueMode.ts`, job `JOB_PURSUE` (the fleet panel reads `chasing`).
+
+- **The spot.** `SensorPicture` keeps `lastX` / `lastY` per (side, slot), written wherever `lastSeen` is (`run`, the lock hold `holdSeen`, the broadcast hold `holdKnown`, each with that beat's pose) and copied in `shareWithAllies`; `lastKnownInto` reads it. `SensorSubsystem.aiLastKnown(observerId, targetId, out)` (through `contactIdOf`) returns it only while the side sees the target FADING. Brains get it as the optional `AiWorldView.lastKnown`, wired in `SectorRoom` only when the room's switch is on: off, it is absent and nothing changes.
+- **Fair play.** The spot is the pose on the last beat the side SAW the contact, the same spot as the client's grey ghost (`freezeSensorGhosts`, #15), exact even for a radar-only contact. The brain never reads the live pose; the pick stays SEEN-only. Movement is one fly-to (`MODE_GOAL_MOVE_TO` through `MoveToHelm`, player controls); the chase never fires and claims the id on `view.claims`.
+- **Trigger.** Last tick's body target (`PursueMode.track`) is FADING now and nothing else was picked (`sense`, on the tick's peacetime path). One decision per lost target: a target SEEN again ends the chase (the pick takes it), and one given up on is not chased again until it is SEEN again.
+- **At the spot.** An expanding square of `PURSUE_SEARCH_LEGS` legs (d, d, 2d, 2d with d = `PURSUE_LEG_SENSOR_MUL` × sensor range), then the ship gives up and flies its previous job. A broadside capital closes only until the spot is inside `PURSUE_BROADSIDE_REACH_FRAC` × fire reach, holds broadside on it for `PURSUE_BROADSIDE_HOLD_TICKS`, then gives up.
+- **Who chases.** Aggressive: yes. Defensive: only a contact on the retaliation ledger. Hold fire: never (`setHoldFire` ends a chase). An attack order's target: one sweep, then back (the order stands). A guard post: only a spot inside its radius (an order is exempt). A follower (`JOB_FLOCK`): never on its own. Never after a morale roll of Fall back or Flee, and never a spot beyond `PURSUE_GIVE_UP_SENSOR_MUL` × sensor range. `pilotJob` ranks it below flock, travel and course.
+- **Cost** (#14). On a tick with no target after one had a target: one `stateOf` and one `lastKnownInto` read (two `Map.get`s each), then nothing per tick but the fly-to. No allocation: the spot and the waypoints are fields of the mode.
+- **Tests:** `src/server/sensors/SensorPicture.test.ts` ("last-known spot"), `tests/unit/sensorGhostSpotParity.test.ts` (server spot = client ghost over a fade-out), `src/core/ai/HostileDroneBehaviour.pursue.test.ts` (every rule above), `src/server/rooms/sensorsAiSight.test.ts`.
 
 ## Missile sight
 
@@ -138,7 +150,7 @@ Slice S7c (owner pick: a spot roll each round): a fight in a sleeping sector is 
 - **Capitals roll too.** The live AI rule (`aiSees`, S7a) has no capital exception (the client fog had one until S9). A capital's odds are so high it is seen nearly every round.
 - **Switch.** `OffscreenFightOptions.sensors`, set by `planColdFight` from `sensorsOnFor(sectorKey)`. Off: no roll and no extra rng draw, so every fight is the one rolled before S7c (golden test).
 - **Dice.** From the fight's own `rng`, in ship order, before any target pick: replayable. The flag is the mutable `FightShip.spotted`; nothing allocated per round.
-- **Not gated:** the morale triggers (outnumbered and the rest) still count every enemy in the fight, as the live flee and morale scan does (S7a gap).
+- **Not gated:** the morale triggers (outnumbered and the rest) still count every enemy in the fight (the live flee and morale scan counts only SEEN ones).
 - **Tests:** `offscreenFight.sensors.test.ts`, `rooms/coldSectorFights.sensors.test.ts`.
 
 ## S8 structure memory

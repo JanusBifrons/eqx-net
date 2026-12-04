@@ -1,4 +1,4 @@
-import type { AiEntity, AiWorldView } from '../../contracts/IAiBehaviour.js';
+import type { AiEntity, AiWorldView, IAiTargetClaims } from '../../contracts/IAiBehaviour.js';
 import { shipAimRadius } from '../../combat/shipHitShape.js';
 import {
   isOnSightHostile,
@@ -295,6 +295,37 @@ export class TargetPick {
     if (cand.length !== n) cand.length = n;
     this.anyHostile = anyHostile;
     return n;
+  }
+
+  /**
+   * Hold fire under an attack order: the ordered target is the only foe.
+   * Narrows the first `n` candidates in place (hostile and ledger only for
+   * the ordered one); returns whether it is still hostile. No allocation.
+   */
+  narrowToOrder(n: number, ordered: string | null): boolean {
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cand[i]!;
+      c.hostile = c.ledger = c.id === ordered && c.hostile;
+      if (c.hostile) any = true;
+    }
+    return any;
+  }
+
+  /**
+   * Spread targets (owner 2026-11-14): how many of my side already hold each
+   * hostile candidate; the pick scores a held one worse, so a free enemy wins
+   * and the surplus doubles up only when we outnumber them. Returns whether
+   * the ordered target is a hostile candidate (`orderedLive`). No allocation.
+   */
+  countClaims(n: number, claims: IAiTargetClaims | undefined, ordered: string | null): boolean {
+    let orderedLive = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cand[i]!;
+      c.claims = claims !== undefined && c.hostile ? claims.count(this.allegiance, c.id) : 0;
+      if (c.hostile && c.id === ordered) orderedLive = true;
+    }
+    return orderedLive;
   }
 
   /**

@@ -169,6 +169,12 @@ export interface AiWorldView {
    *  pick, its out-of-range fallback included, never picks an unseen one.
    *  SERVER-ONLY, no wire surface. Absent (switch off) ⇒ always. */
   sees?(observerId: string, targetId: string): boolean;
+  /** Sensors S7d: while `observerId`'s side sees `targetId` FADING, the spot
+   *  it was last SEEN at (the client ghost's, never the live pose) into `out`
+   *  (`SensorSubsystem.aiLastKnown`); false otherwise. The brain may chase
+   *  that spot (`modes/pursueMode.ts`). SERVER-ONLY, no wire surface.
+   *  Absent (switch off) ⇒ no chase. */
+  lastKnown?(observerId: string, targetId: string, out: { x: number; y: number }): boolean;
   /** Routes round rock (navigation slice 7): the waypoint to fly to now on
    *  the way to a goal. SERVER-ONLY, no wire surface (the client runs no
    *  drone brain). Absent (no field in the sector) ⇒ fly straight. */
