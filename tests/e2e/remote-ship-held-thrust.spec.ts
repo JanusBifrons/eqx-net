@@ -16,10 +16,13 @@
  * (pred stats, print-only) over the window the pilot holds W + A. We wait on
  * the sample count (game state), never a paced sleep.
  *
- * Only a window with no stalled frame on either page counts: on a slow CI
- * runner the freshly loaded pages (software WebGL) stall for 100–300 ms
- * frames, the clients fall behind the server, and corrections of 0.07–1.7 u
- * show up with the fix in place (same commit passing at 0.000 on a re-run).
+ * Only on-time snapshots count. After each snapshot the observer forward-
+ * predicts the held keys for a capped number of ticks
+ * (`remoteForwardTickCap`, about 5 live ticks past the replay), then lets the
+ * ship coast. So a snapshot arriving more than ~80 ms after the last one, or
+ * after an observer frame long enough to hit MAX_CATCH_UP_TICKS, corrects by
+ * design. On a starved CI runner (server tick 44–56 Hz, snapshot jitter
+ * 200–500 ms) those late snapshots alone pushed the mean to 0.14–1.7 u.
  */
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -41,49 +44,82 @@ async function remoteCorr(page: Page): Promise<RemoteCorr> {
   });
 }
 
-/** A frame this long is a main-thread stall (the client's own `raf_gap`
- *  bound). A stalled client steps at most MAX_CATCH_UP_TICKS a frame, so the
- *  pilot's inputs and the observer's prediction fall behind the server and
- *  every snapshot then corrects: that measures the runner, not prediction. */
-const STALL_FRAME_MS = 100;
-/** Measurement windows tried before giving up on a stall-free one. */
-const MAX_WINDOWS = 5;
+/** A snapshot is on time when it lands within this long of the previous one
+ *  (nominal 50 ms; the held keys are forward-predicted ~5 ticks ≈ 83 ms). */
+const ON_TIME_SNAPSHOT_GAP_MS = 80;
+/** ...and no observer frame since the previous one ran past the client's
+ *  catch-up cap (MAX_CATCH_UP_TICKS = 4 ticks ≈ 67 ms). */
+const MAX_FRAME_BETWEEN_SNAPSHOTS_MS = 70;
+/** On-time snapshots the mean is taken over. */
+const MEASURED_SNAPSHOTS = 40;
 
-interface FrameProbe { last: number; max: number; moved: number }
-type ProbeWindow = Window & { __heldThrustProbe?: FrameProbe };
+interface SnapshotProbe {
+  armed: boolean;
+  lastFrame: number;
+  frameMaxSinceSnap: number;
+  lastSnaps: number;
+  lastSamples: number;
+  lastTotal: number;
+  lastRecvAt: number;
+  cleanTotal: number;
+  cleanCount: number;
+  cleanSamples: number;
+  skipped: number;
+  moved: number;
+}
+type ProbeWindow = Window & {
+  __heldThrustProbe?: SnapshotProbe;
+  __eqxClient?: { stats: {
+    snapshotCount?: number; remoteCorrSamples?: number; remoteCorrTotalUnits?: number; lastSnapshotRecvAtMs?: number;
+  } };
+};
 
-/** Test-side rAF probe: the longest frame since the last reset and (observer
- *  only) the farthest the tracked ship has been drawn from its start. The
- *  ship circles under W + A, so the start-to-end chord is phase-dependent;
- *  the farthest point is not. */
-async function installFrameProbe(page: Page, track: { id: string; x: number; y: number } | null): Promise<void> {
-  await page.evaluate((t) => {
-    const probe: FrameProbe = { last: performance.now(), max: 0, moved: 0 };
+/** Test-side rAF probe on the observer. Each frame it reads the live pred
+ *  stats (`__eqxClient.stats`); when one new remote correction sample has
+ *  landed it adds that snapshot's correction to the clean sum if the
+ *  snapshot was on time (see above), else counts it as skipped. It also keeps the farthest the tracked ship has been
+ *  drawn from its start: the ship circles under W + A, so the start-to-end
+ *  chord is phase-dependent; the farthest point is not. */
+async function installSnapshotProbe(page: Page, track: { id: string; x: number; y: number }): Promise<void> {
+  await page.evaluate(({ t, gapMs, frameMs }) => {
+    const probe: SnapshotProbe = {
+      armed: false, lastFrame: performance.now(), frameMaxSinceSnap: 0, lastSnaps: -1, lastSamples: 0, lastTotal: 0,
+      lastRecvAt: -1, cleanTotal: 0, cleanCount: 0, cleanSamples: 0, skipped: 0, moved: 0,
+    };
     (window as ProbeWindow).__heldThrustProbe = probe;
     const tick = (now: number): void => {
-      probe.max = Math.max(probe.max, now - probe.last);
-      probe.last = now;
-      if (t) {
-        const raw = document.querySelector('[data-testid="game-surface"]')?.getAttribute('data-ship-positions') ?? '{}';
-        const p = (JSON.parse(raw) as Record<string, { x: number; y: number }>)[t.id];
-        if (p) probe.moved = Math.max(probe.moved, Math.hypot(p.x - t.x, p.y - t.y));
+      probe.frameMaxSinceSnap = Math.max(probe.frameMaxSinceSnap, now - probe.lastFrame);
+      probe.lastFrame = now;
+      const surface = document.querySelector('[data-testid="game-surface"]');
+      // The live stats object (dev build): the DOM attribute is written only
+      // every 5th frame, too coarse to see one snapshot at a time.
+      const s = (window as ProbeWindow).__eqxClient?.stats ?? {};
+      const snaps = s.snapshotCount ?? 0;
+      if (snaps !== probe.lastSnaps) {
+        const samples = s.remoteCorrSamples ?? 0;
+        const total = s.remoteCorrTotalUnits ?? 0;
+        const recvAt = s.lastSnapshotRecvAtMs ?? -1;
+        if (probe.armed && probe.lastSnaps >= 0) {
+          const onTime = snaps - probe.lastSnaps === 1 && samples > probe.lastSamples && probe.lastRecvAt >= 0
+            && recvAt - probe.lastRecvAt <= gapMs && probe.frameMaxSinceSnap <= frameMs;
+          if (onTime) { probe.cleanTotal += total - probe.lastTotal; probe.cleanSamples += samples - probe.lastSamples; probe.cleanCount++; } else probe.skipped++;
+        }
+        probe.lastSnaps = snaps;
+        probe.lastSamples = samples;
+        probe.lastTotal = total;
+        probe.lastRecvAt = recvAt;
+        probe.frameMaxSinceSnap = 0;
       }
+      const p = (JSON.parse(surface?.getAttribute('data-ship-positions') ?? '{}') as Record<string, { x: number; y: number }>)[t.id];
+      if (p) probe.moved = Math.max(probe.moved, Math.hypot(p.x - t.x, p.y - t.y));
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, track);
+  }, { t: track, gapMs: ON_TIME_SNAPSHOT_GAP_MS, frameMs: MAX_FRAME_BETWEEN_SNAPSHOTS_MS });
 }
 
-async function resetFrameProbe(page: Page): Promise<void> {
-  await page.evaluate(() => { (window as ProbeWindow).__heldThrustProbe!.max = 0; });
-}
-
-async function maxFrameMs(page: Page): Promise<number> {
-  return page.evaluate(() => (window as ProbeWindow).__heldThrustProbe!.max);
-}
-
-async function maxMoved(page: Page): Promise<number> {
-  return page.evaluate(() => (window as ProbeWindow).__heldThrustProbe!.moved);
+async function readProbe(page: Page): Promise<SnapshotProbe> {
+  return page.evaluate(() => ({ ...(window as ProbeWindow).__heldThrustProbe! }));
 }
 
 async function waitForRemoteSamples(page: Page, n: number, timeout: number): Promise<void> {
@@ -111,8 +147,8 @@ test('an observer forward-predicts a remote pilot holding thrust + turn on every
       }, pilotId, { timeout: 15_000 },
     );
     const start = (await getShipPositions(observer.page))[pilotId]!;
-    await installFrameProbe(pilot.page, null);
-    await installFrameProbe(observer.page, { id: pilotId, x: start.x, y: start.y });
+    await installSnapshotProbe(observer.page, { id: pilotId, x: start.x, y: start.y });
+    expect(await observer.page.evaluate(() => (window as ProbeWindow).__eqxClient !== undefined), 'dev build exposes __eqxClient').toBe(true);
 
     await pilot.page.keyboard.down('w');
     await pilot.page.keyboard.down('a');
@@ -120,29 +156,18 @@ test('an observer forward-predicts a remote pilot holding thrust + turn on every
     const warm = await remoteCorr(observer.page);
     await waitForRemoteSamples(observer.page, warm.samples + 10, 15_000);
 
-    // Measure 40-snapshot windows until one has no stalled frame on either
-    // page: a window with a stall measures the runner, not the prediction.
-    let mean = NaN;
-    let samples = 0;
-    let lastStallMs = 0;
-    for (let w = 0; w < MAX_WINDOWS && Number.isNaN(mean); w++) {
-      await resetFrameProbe(pilot.page);
-      await resetFrameProbe(observer.page);
-      const before = await remoteCorr(observer.page);
-      await waitForRemoteSamples(observer.page, before.samples + 40, 20_000);
-      const after = await remoteCorr(observer.page);
-      lastStallMs = Math.max(await maxFrameMs(pilot.page), await maxFrameMs(observer.page));
-      const windowMean = (after.total - before.total) / (after.samples - before.samples);
-      console.log(`window ${w}: mean ${windowMean.toFixed(3)} u over ${after.samples - before.samples} snapshots; longest frame ${lastStallMs.toFixed(0)} ms`);
-      if (lastStallMs < STALL_FRAME_MS) { mean = windowMean; samples = after.samples - before.samples; }
-    }
+    await observer.page.evaluate(() => { (window as ProbeWindow).__heldThrustProbe!.armed = true; });
+    await observer.page.waitForFunction(
+      (n) => ((window as ProbeWindow).__heldThrustProbe?.cleanCount ?? 0) >= (n as number),
+      MEASURED_SNAPSHOTS, { timeout: 30_000 },
+    );
+    const probe = await readProbe(observer.page);
     await pilot.page.keyboard.up('a');
     await pilot.page.keyboard.up('w');
 
-    const moved = await maxMoved(observer.page);
-    console.log(`remote reset correction while held: mean ${mean.toFixed(3)} u over ${samples} snapshots; pilot moved up to ${moved.toFixed(0)} u on the observer`);
-    expect(moved, 'the pilot never moved on the observer').toBeGreaterThan(50);
-    expect(mean, `no stall-free window in ${MAX_WINDOWS} (longest frame ${lastStallMs.toFixed(0)} ms): the runner, not the prediction`).not.toBeNaN();
+    const mean = probe.cleanTotal / probe.cleanSamples;
+    console.log(`remote reset correction while held: mean ${mean.toFixed(3)} u over ${probe.cleanCount} on-time snapshots (${probe.skipped} late skipped); pilot moved up to ${probe.moved.toFixed(0)} u on the observer`);
+    expect(probe.moved, 'the pilot never moved on the observer').toBeGreaterThan(50);
     expect(mean, 'the observer stopped forward-predicting the held keys (corrections every snapshot)').toBeLessThan(MAX_MEAN_CORRECTION_U);
   } finally {
     await pilot.ctx.close();
