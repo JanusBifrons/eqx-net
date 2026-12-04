@@ -131,7 +131,7 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
       send({ type: 'cargo_state', entityId, open: false, hold: null, used: 0, capacity: 0, ship: null, shipCapacity: 0, message: access.message, ...(breakIn ? { breakIn } : {}), ...(move ? { ok: false } : {}) });
       return;
     }
-    if (access.market && !isNpcOwner(access.rec.owner)) { send(contractMarket(h.storage(), h.sectorKey(), playerId, entityId, access, move, sectorHeldBy(h.sectorKey() ?? '', liveSectorHolder(h.sectorKey() ?? '')))); return; }
+    if (access.market && !isNpcOwner(access.rec.owner)) { send(contractMarket(h.storage(), h.sectorKey(), playerId, entityId, access, move, sectorHeldBy(h.sectorKey() ?? '', liveSectorHolder(h.sectorKey() ?? '')), relationOf(playerId, access.rec.owner, h.relationCtx))); return; }
     if (access.market) { send(dockMarket(h, playerId, entityId, access, move)); return; }
     send(structureCargoState(structureCargo, playerId, entityId, access, move));
   };
@@ -221,7 +221,7 @@ function cargoAccess(h: CargoMessageHost, playerId: string, entityId: number):
   let market = false;
   // Contracts C2/C6: a player's dock with open contracts buys under contract
   // from every pilot but its owner (allies included) and a hostile.
-  if (!isNpcOwner(rec.owner) && sellsUnderContract(relation, isFreightDockKind(rec.kind), rec.uid !== undefined && getSupplyBook()?.hasDock(rec.uid) === true)) {
+  if (!isNpcOwner(rec.owner) && sellsUnderContract(relation, isFreightDockKind(rec.kind), rec.uid !== undefined && getSupplyBook()?.hasDockFor(rec.uid, relation, playerId) === true)) {
     market = true;
   // C2 — a successful break-in opens it for a short window.
   } else if (!cargoOpensFor(relation, false) && !h.breakIns.hasGrant(playerId, rec.id)) {
