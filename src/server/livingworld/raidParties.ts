@@ -53,6 +53,9 @@ export interface RaidPartyState {
   phase: RaidPartyPhase;
   /** F6 R4: when it reached its goal and began to lie in wait (game ms). */
   heldAtMs?: number;
+  /** F6 R6b: where it left its hideout from (the raid yard's bay): home again, it flies back there to dock. */
+  dockX?: number;
+  dockY?: number;
   /** Where the lead ship last stood (a restore puts the party back there). */
   x: number;
   y: number;
@@ -107,7 +110,7 @@ export class RaidParties {
       else if (q !== undefined) room.bankRaidHull?.(band, kinds[i]!, q);
     }
     if (ships.length === 0) return false;
-    this.parties.set(band, { band, ships, sectorKey: home, home, goal, phase: home === goal ? 'hold' : 'out', x, y, placed: true, ...(home === goal ? { heldAtMs: this.nowMs } : {}) });
+    this.parties.set(band, { band, ships, sectorKey: home, home, goal, phase: home === goal ? 'hold' : 'out', x, y, dockX: x, dockY: y, placed: true, ...(home === goal ? { heldAtMs: this.nowMs } : {}) });
     serverLogEvent('raid_party_launched', { band, home, goal, ships: ships.length });
     return true;
   }
@@ -143,11 +146,11 @@ export class RaidParties {
     return true;
   }
 
-  /** Send the party home (from wherever it is). */
+  /** Send the party home (from wherever it is): it docks at its yard bay (`dockX`/`dockY`), not at the sector's gate. */
   recall(band: string): boolean {
     const p = this.parties.get(band);
     if (!p || p.phase === 'docked') return false;
-    p.phase = p.sectorKey === p.home ? 'docked' : 'home';
+    p.phase = p.sectorKey === p.home && p.dockX === undefined ? 'docked' : 'home';
     return true;
   }
 
@@ -193,7 +196,7 @@ export class RaidParties {
       p.x = lead.x; p.y = lead.y;
       const dest = p.phase === 'out' ? p.goal : p.phase === 'home' ? p.home : null;
       if (dest === null) { if (p.phase === 'hold') this.huntStep(p, room); continue; }
-      if (p.sectorKey === dest) { this.arrive(p); continue; }
+      if (p.sectorKey === dest) { if (p.phase === 'home' && this.toDock(p, room, lead.x, lead.y)) continue; this.arrive(p); continue; }
       const next = nextHopToward(p.sectorKey, dest);
       const gate = next !== null ? sectorSites(p.sectorKey).find((s) => s.id === `gate:${next}`) : undefined;
       if (next === null || gate === undefined) continue;
@@ -229,13 +232,26 @@ export class RaidParties {
       const run = lootRunPick(carried, cargoCapacityForMaxHealth(getShipKind(s.kind)), RAID_RETURN_FRAC,
         () => room.nearestLootPod?.(pose.x, pose.y) ?? null, () => nearestPrey(room, prey, pose.x, pose.y));
       if (run.go === 'home') full = true;
-      else if (run.go === 'pod') { busy = true; room.setBotMoveTarget(s.id, run.at.x, run.at.y); }
-      else if (run.go === 'prey') { busy = true; room.markBotHostileToShip?.(s.id, run.at.id); room.setBotMoveTarget(s.id, run.at.x, run.at.y); }
+      else if (run.go === 'pod') { busy = true; goTo(room, s.id, pose.x, pose.y, run.at.x, run.at.y); }
+      else if (run.go === 'prey') { busy = true; room.markBotHostileToShip?.(s.id, run.at.id); goTo(room, s.id, pose.x, pose.y, run.at.x, run.at.y); }
     }
     if (full || (laden > 0 && !busy)) {
       p.phase = 'home';
       serverLogEvent('raid_party_laden', { band: p.band, sectorKey: p.sectorKey, weight: laden });
     }
+  }
+
+  /** F6 R6b — home again: fly (far: warp) every ship to the yard bay it left
+   *  from. True while the lead is still on its way; false at the bay, or for a
+   *  party saved before it knew its bay (it docks where it is, as before). */
+  private toDock(p: Party, room: SpecialsRoom, x: number, y: number): boolean {
+    if (p.dockX === undefined || p.dockY === undefined) return false;
+    if (Math.hypot(p.dockX - x, p.dockY - y) <= PARTY_DOCK_REACH) return false;
+    for (const s of p.ships) {
+      const pose = room.getBotPose(s.id);
+      if (pose) goTo(room, s.id, pose.x, pose.y, p.dockX, p.dockY);
+    }
+    return true;
   }
 
   private arrive(p: Party): void {
@@ -290,6 +306,8 @@ export class RaidParties {
 
 /** A ship this far from its drop warps there (the fleets' own bot warp). */
 export const PARTY_WARP_MIN = 5000;
+/** F6 R6b: a party home within this of its yard bay has docked. */
+export const PARTY_DOCK_REACH = PARTY_GATE_REACH;
 
 /** Fly (or, when far, warp) one ship toward a gate's drop point, leaving a
  *  warp already under way alone, as the fleets move. */
@@ -299,6 +317,16 @@ function travel(room: SpecialsRoom, id: string, x: number, y: number, gate: Sect
   const drop = warpDropPoint(gate, x, y);
   if (Math.hypot(drop.x - x, drop.y - y) > PARTY_WARP_MIN) room.warpBot?.(id, drop.x, drop.y);
   room.setBotMoveTarget(id, drop.x, drop.y);
+}
+
+/** F6 R6b — fly a party ship to a point in its sector, warping when it is far
+ *  (sectors are huge: prey or a pod across the sector is out of reach at
+ *  cruise speed), leaving a warp already under way alone. */
+function goTo(room: SpecialsRoom, id: string, x: number, y: number, tx: number, ty: number): void {
+  const phase = room.botWarpPhase?.(id) ?? 0;
+  if (phase === 1 || phase === 2) return;
+  if (Math.hypot(tx - x, ty - y) > PARTY_WARP_MIN) room.warpBot?.(id, tx, ty);
+  room.setBotMoveTarget(id, tx, ty);
 }
 
 /** The nearest of `ids` alive in `room`, or null. */
@@ -314,5 +342,5 @@ function nearestPrey(room: SpecialsRoom, ids: readonly string[], x: number, y: n
 }
 
 function stateOf(p: RaidPartyState): RaidPartyState {
-  return { band: p.band, ships: p.ships.map((s) => ({ ...s })), sectorKey: p.sectorKey, home: p.home, goal: p.goal, phase: p.phase, x: p.x, y: p.y, ...(p.heldAtMs !== undefined ? { heldAtMs: p.heldAtMs } : {}) };
+  return { band: p.band, ships: p.ships.map((s) => ({ ...s })), sectorKey: p.sectorKey, home: p.home, goal: p.goal, phase: p.phase, x: p.x, y: p.y, ...(p.heldAtMs !== undefined ? { heldAtMs: p.heldAtMs } : {}), ...(p.dockX !== undefined && p.dockY !== undefined ? { dockX: p.dockX, dockY: p.dockY } : {}) };
 }

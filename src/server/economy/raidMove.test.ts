@@ -109,6 +109,10 @@ describe('the raid move (F6 R4)', () => {
     expect(back.act(look(band, 1000 + RAID_HOLD_MS))).toBe(true);
     expect(parties.partyOf(band)!.phase).toBe('home');
     step(home, 2000);
+    expect(parties.partyOf(band)!.phase, 'through the gate: flying to its yard bay (F6 R6b)').toBe('home');
+    expect(back.canDo(look(band, 2500)), 'no stand-down away from the bay').toBe(false);
+    for (const s of roomOf(home).ships.values()) { s.x = 0; s.y = 0; }
+    parties.tick(2500);
     expect(parties.partyOf(band)!.phase).toBe('docked');
     expect(back.act(look(band, 3000))).toBe(true);
     expect(parties.partyOf(band)).toBeUndefined();
