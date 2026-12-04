@@ -54,14 +54,16 @@ const look = (faction: string, nowMs: number): FactionLook =>
   ({ faction, treasury: 0, isPower: false, isCompany: false, isRaider: true, nowMs }) as FactionLook;
 
 describe('the raid move (F6 R4)', () => {
-  it('picks the nearest border sector a company convoy is bound for; never its own cargo, a non-border sector, one out of reach, or a convoy not in transit', () => {
+  it('picks the nearest border sector a company convoy is bound for, else the nearest other stop; never its own cargo, its own sector, one out of reach, or a convoy not in transit', () => {
     const { band, home, near, far, keys } = setting();
     const inner = keys.find((k) => !isChokepoint(k) && hopDistance(home, k) <= 2)!;
     const away = keys.find((k) => isChokepoint(k) && hopDistance(home, k) > RAID_REACH_HOPS);
     const c = (over: Partial<RaidConvoy>): RaidConvoy => ({ id: 'c', phase: 'transit', owner: company, carrier: company, toSector: far, arriveAtMs: 100, ...over });
     expect(pickRaidSector(band, home, [c({})])).toBe(far);
     expect(pickRaidSector(band, home, [c({}), c({ toSector: near, arriveAtMs: 999 })]), 'nearest first').toBe(near);
-    expect(pickRaidSector(band, home, [c({ toSector: inner })]), 'not a border sector').toBeNull();
+    expect(pickRaidSector(band, home, [c({ toSector: inner })]), 'no border stop: lie in wait at the convoy stop').toBe(inner);
+    expect(pickRaidSector(band, home, [c({ toSector: inner }), c({})]), 'a border stop first, even farther').toBe(far);
+    expect(pickRaidSector(band, home, [c({ toSector: home })]), 'not its own sector').toBeNull();
     if (away !== undefined) expect(pickRaidSector(band, home, [c({ toSector: away })]), 'out of reach').toBeNull();
     expect(pickRaidSector(band, home, [c({ owner: band })]), 'its own loot').toBeNull();
     expect(pickRaidSector(band, home, [c({ carrier: band })])).toBeNull();
