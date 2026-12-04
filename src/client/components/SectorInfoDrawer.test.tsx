@@ -24,6 +24,7 @@ const TIP: SectorTooltipData = {
   holderId: 'sol',
   challengerId: 'robots',
   control: CONTROL,
+  bases: [],
 };
 
 // The drawer fetches the sector's history itself; each test sets `history`.

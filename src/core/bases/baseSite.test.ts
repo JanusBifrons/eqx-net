@@ -3,7 +3,7 @@ import { chooseBaseSite, grownExtent, nearestClearPoint, type BaseExtent } from 
 import { growBase } from './growBase.js';
 import { baseProfileFor, contextForSector, hashString } from './baseProfile.js';
 import { GALAXY_SECTORS } from '../galaxy/galaxy.js';
-import { SECTOR_PLAYABLE_HALF_EXTENT } from '../../shared-types/sectorBounds.js';
+import { HOME_POCKET_HALF_EXTENT } from '../../shared-types/sectorBounds.js';
 
 const OPTS = { halfExtent: 5000, margin: 200, step: 250, seed: 7 };
 const SMALL: BaseExtent = { x0: -1000, x1: 1000, y0: -500, y1: 500 };
@@ -78,12 +78,15 @@ describe('chooseBaseSite (T1)', () => {
     expect(chooseBaseSite(SMALL, [], [], OPTS)).toEqual(chooseBaseSite(SMALL, [], [], OPTS));
   });
 
-  it('every real galaxy sector base fits its sector (empty sector)', () => {
+  it('every real galaxy sector base fits its home pocket (empty sector)', () => {
+    // The pocket the seeder sites in (NpcBaseSubsystem: HOME_POCKET_HALF_EXTENT),
+    // not the whole sector: at solar scale 10 a 250 u grid over the sector is
+    // ~2.6e8 sites per sector and the run never ends.
     for (const s of GALAXY_SECTORS) {
       const seed = hashString(s.key);
       const grown = growBase(baseProfileFor(contextForSector(s.key), seed), seed, s.features);
       const ext = grownExtent(grown.placements);
-      const site = chooseBaseSite(ext, [], [], { ...OPTS, halfExtent: SECTOR_PLAYABLE_HALF_EXTENT, seed });
+      const site = chooseBaseSite(ext, [], [], { ...OPTS, halfExtent: HOME_POCKET_HALF_EXTENT, seed });
       expect(site, `${s.key} base must fit`).not.toBeNull();
     }
   });

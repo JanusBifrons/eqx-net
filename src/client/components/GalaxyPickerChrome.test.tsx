@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { LayoutProvider } from '../layout/LayoutProvider';
 import { GalaxyPickerChrome, type GalaxyPickerApi } from './GalaxyPickerChrome';
 import { useUIStore } from '../state/store';
 import { useAuthStore } from '../auth/authStore';
@@ -170,10 +171,44 @@ describe('GalaxyPickerChrome', () => {
     }
   });
 
+  it('warp map: the hint sits in the top-centre prompt column, clear of the bottom credits bar', () => {
+    render(<LayoutProvider><GalaxyPickerChrome activeLimboSectorKey={null} context="warp" /></LayoutProvider>);
+    const hint = screen.getByText(/highlighted neighbours are warp targets/);
+    expect(screen.getByTestId('slot-anchor-top-center-prompt')).toContainElement(hint);
+  });
+
+  it('warp map: the hint is a dim readout prompt (its paper keeps it readable over the hexes)', () => {
+    render(<LayoutProvider><GalaxyPickerChrome activeLimboSectorKey={null} context="warp" /></LayoutProvider>);
+    const hint = screen.getByTestId('galaxy-map-hint');
+    expect(hint).toHaveAttribute('data-tone', 'plain');
+    expect(hint).toHaveAttribute('role', 'status');
+  });
+
+  it('landing map: the pilots-online count is a backed readout card, not bare text over the hexes', () => {
+    // Bare text at top-centre let sector names pan underneath it and the two
+    // read as one garbled line at badge zoom. The prompt card's paper occludes
+    // the map like every other HUD element.
+    useUIStore.setState({ playersOnline: 876 });
+    render(<GalaxyPickerChrome activeLimboSectorKey={null} />);
+    const count = screen.getByTestId('galaxy-landing-player-count');
+    expect(count).toHaveAttribute('data-tone', 'plain');
+    expect(count).toHaveTextContent('876 pilots online');
+    expect(screen.getByTestId('galaxy-landing-info')).toContainElement(count);
+    useUIStore.setState({ playersOnline: null });
+  });
+
+  it('landing map: the bottom hint is a backed readout card too (labels no longer show through it)', () => {
+    render(<GalaxyPickerChrome activeLimboSectorKey={null} />);
+    const hint = screen.getByTestId('galaxy-map-hint');
+    expect(hint).toHaveAttribute('data-tone', 'plain');
+    expect(hint).toHaveAttribute('role', 'status');
+    expect(hint).toHaveTextContent('Tap a sector to see the fight.');
+  });
+
   it('Quick launch is hidden on the in-game warp map and while a sector is selected', () => {
     useUIStore.setState({ galaxyStatsLoaded: true });
     act(() => { useUIStore.getState().setGalaxyStats([{ key: 'sol-prime', players: 1, enemies: 0, neutrals: 0, structures: 0, owner: null }]); });
-    const { unmount } = render(<GalaxyPickerChrome activeLimboSectorKey={null} context="warp" />);
+    const { unmount } = render(<LayoutProvider><GalaxyPickerChrome activeLimboSectorKey={null} context="warp" /></LayoutProvider>);
     expect(screen.queryByTestId('galaxy-quick-launch')).not.toBeInTheDocument();
     unmount();
     const apiRef = { current: null as GalaxyPickerApi | null };

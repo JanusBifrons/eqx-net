@@ -62,6 +62,14 @@ would refuse a Terminal on the plate beside the Capital. A plate building (Large
 Teleporter, Freight Terminal) is a connector kind (`isConnectorKind`): it anchors
 its own plate, so it may lay a new plate like a connector.
 
+**The ghost tests fence poses on their slot.** A new plate is refused
+`plate-blocked` when a structure stands on any of its 7 hexes. Fence posts
+(hex corners) and gates (hex edges) stand exactly on a boundary, so which plate
+they are "on" depends on the last fraction of a unit: the client's verdict
+(`PlacementGhostVerdict.prepare`) snaps a post's or gate's wire-rounded pose
+back to its slot (`snapPlacementToDeck`) before the check, so it gets the
+server's answer (#15). Lock: `placementGhostVerdict.fence.test.ts`.
+
 **Plan then Build (`place_structures`).** One message carries up to
 `PLACE_STRUCTURES_MAX` (32) `place_structure` items, ALL OR NOTHING: `checkBatch`
 runs every item through the same checks as one placement (`validate`), each also
