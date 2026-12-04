@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useUIStore } from '../state/store';
 import { GALAXY_FEED_INTERVAL_MS, GalaxySnapshotResponseSchema } from '../../shared-types/galaxySnapshot.js';
+import { loadToken } from '../auth/tokenStorage';
+import { galaxyFeedInit } from './galaxyFeedRequest';
 
 /** Poll cadence (ms): the ONE shared galaxy-feed interval (the server rebuilds
  *  the snapshot this often) — see docs/architecture/living-galaxy.md. */
@@ -21,7 +23,8 @@ export function useGalaxyStats(active: boolean): void {
     let cancelled = false;
     const poll = async (): Promise<void> => {
       try {
-        const res = await fetch('/galaxy/snapshot');
+        // Sensors S12: the login token, so switch-on sectors show this side's view.
+        const res = await fetch('/galaxy/snapshot', galaxyFeedInit(loadToken()));
         if (!res.ok) return;
         const parsed = GalaxySnapshotResponseSchema.safeParse(await res.json());
         if (!cancelled && parsed.success) {

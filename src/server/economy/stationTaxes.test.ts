@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { npcOwner, unownedOwner } from '../../shared-types/relations.js';
 import { SANDBOX_SECTOR_KEY } from '../rooms/sealedSectors.js';
-import { payStationTaxes, type StationTaxPayees } from './stationTaxes.js';
+import { payNpcOwner, payStationTaxes, type StationTaxPayees } from './stationTaxes.js';
 
 function payees(): StationTaxPayees & { players: Map<string, number>; factions: Map<string, number> } {
   const players = new Map<string, number>();
@@ -39,5 +39,15 @@ describe('station taxes (factions F2b)', () => {
     payStationTaxes('player-1', 300, SANDBOX_SECTOR_KEY, to);
     payStationTaxes(npcOwner('core', 'b0'), 0, 'g-1-1', to);
     expect(to.factions.size + to.players.size).toBe(0);
+  });
+
+  it('a dock buy pays only an NPC owner faction (F2d)', () => {
+    const to = payees();
+    expect(payNpcOwner(npcOwner('core', 'b0'), 120, 'g-1-1', to.creditFaction)).toBe(true);
+    expect(payNpcOwner('player-1', 120, 'g-1-1', to.creditFaction)).toBe(false);
+    expect(payNpcOwner(npcOwner('robots', 'b0'), 120, 'g-1-1', to.creditFaction)).toBe(false);
+    expect(payNpcOwner(npcOwner('core', 'b0'), 120, SANDBOX_SECTOR_KEY, to.creditFaction)).toBe(false);
+    expect(to.factions).toEqual(new Map([['core', 120]]));
+    expect(to.players.size).toBe(0);
   });
 });

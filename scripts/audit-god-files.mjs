@@ -77,7 +77,7 @@ export const ALLOWLIST = {
       'v3 plan commits 16-19 split this into 15 collaborators (PredictionStateManager, ' +
       'SnapshotApplier, MirrorUpdater, etc.); orchestrator target ~350 LOC.',
   },
-  'src/client/render/HaloRadar.ts': { cap: 662, target: 600, reason: RATCHET_ONLY },
+  'src/client/render/HaloRadar.ts': { cap: 645, target: 600, reason: RATCHET_ONLY },
   'src/client/render/MountVisualManager.ts': { cap: 932, target: 600, reason: RATCHET_ONLY },
   'src/client/render/art/ArtService.ts': { cap: 689, target: 600, reason: RATCHET_ONLY },
   'src/client/render/art/fields.ts': { cap: 943, target: 600, reason: RATCHET_ONLY },
