@@ -28,7 +28,8 @@ import { assertRoomSeedBounds } from './roomSeedBounds.js';
 import type { SectorRoomOptions } from './sectorRoomOptions.js';
 import { isSealedSectorKey, paysRealCredits } from './sealedSectors.js';
 import { payStationTaxes } from '../economy/stationTaxes.js';
-import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
+import { FLEET_TREASURY, STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
+import { bankGarrisonShips, buyGarrisonShip } from '../bases/garrisonFunds.js';
 import { StructuresSliceSync } from './structuresSlice.js';
 import { seedScaleGrid, seedScenarioScrap, seedStructureScenario, structureRowsForTests, type StructureScenarioHost } from './scenarioLayouts.js';
 import { seedRoomStartup } from './roomStartupSeed.js';
@@ -716,7 +717,11 @@ export class SectorRoom extends Room<SectorState> {
       }
     },
     isHostileToOwner: (playerId, owner) => relationOf(playerId, owner, this.relationCtx) === 'hostile',
+    buy: (owner) => buyGarrisonShip(owner, this.sectorKey, FLEET_TREASURY.spend), // factions F2f
+    bank: (owner, n) => bankGarrisonShips(owner, n, this.sectorKey, STATION_TAX_PAYEES.creditFaction),
   });
+  /** F2f: bank the living garrison back to its owners (unload, shutdown). */
+  bankGarrisons(): void { this.patrols.bankLive(); }
   private readonly liveCountsHost: SectorLiveCountsHost = { playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrols: this.patrols, npcHostileTo: (e, p) => this.npcHostileTo(e, p), isAsleep: () => this.isSectorAsleep() };
   readonly sensors = new SensorSubsystem({ playerToSlot: () => this.playerToSlot, getActiveShip: (pid) => this.getActiveShip(pid), lingeringSlots: () => this.lingeringSlots, ship: (key) => this.state.ships.get(key), swarmRegistry: this.swarmRegistry, structureRegistry: this.structureRegistry, patrolFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined), sabF32: () => this.sabF32, isTravelling: (id) => this.warpTravel.isTravelling(id) || (this.livingWorldBotHooks.npcWarps.size > 0 && this.livingWorldBotHooks.botWarpPhase(id) === 2), now: () => this.gameClock.now(), lockedTargets: (v) => { this.fireLocks.forEachCompletedLock(v); this.mountTicker.forEachLocked(v); this.structureGrid.forEachTurretLock(v); }, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id), structureHealth: (id) => this.swarmHealth.get(id), ownerName: (o) => this.rosterPersistence.resolveOwnerName(o) ?? '' }); // Sensors S1a: per-side picture (S3a/S3b: every completed lock feeds it); `sensors` switch set in onCreate
   /** Sensors B2.6: structure shots, hits and deaths sent per side (`sensors/sideEventGate.ts`). */
@@ -1621,7 +1626,7 @@ export class SectorRoom extends Room<SectorState> {
       serverTick: () => this.serverTick, snapshotBroadcaster: () => this.snapshotBroadcaster, clients: () => this.clients,
       sessionToPlayer: () => this.sessionToPlayer, shipPoseCache: this.shipPoseCache, getActiveShip: (pid) => this.getActiveShip(pid), shellViewer: this.shellViewer,
       interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)),
-      structureEntityOf: (id) => this.sensorEvents.shooterEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid), hidesHullFor: (id, pid) => this.sensorEvents.hidesHullFor(id, pid) }); // sensors B2.6, B1
+      structureEntityOf: (id) => this.sensorEvents.shooterEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid), hidesHullFor: (id, pid) => this.sensorEvents.hidesHullFor(id, pid), shotInSightFor: (pid, x, y) => this.sensorEvents.shotInSightFor(pid, x, y) }); // sensors B2.6, B1
 
     // Missile subsystem — guidance, splash damage, impulse queue. The
     // queue is drained each tick and posted to the physics worker as
@@ -4358,6 +4363,7 @@ export class SectorRoom extends Room<SectorState> {
   private readonly npcLoot = new NpcLootHolds({ sectorKey: () => this.sectorKey, sabF32: () => this.sabF32, loot: () => this.loot, swarmRegistry: this.swarmRegistry, shipPoseCache: this.shipPoseCache, lingeringPoseCache: this.lingeringPoseCache });
 
   override onDispose(): void {
+    this.bankGarrisons();
     this.roomFeatures?.dispose();
     if (this.sceneRunner) unregisterScenePerfRoom(this);
     this.simLoopStopped = true;

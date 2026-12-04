@@ -70,6 +70,7 @@ import type { MountCharges } from './WeaponMountTicker.js';
 import type { StructureSliceFilter } from '../sensors/sideStructureView.js';
 import { setShipCharges, type ShipChargeFields } from './snapshotShipCharges.js';
 import { setOrDrop, writeAsteroidSlot, writeDroneSlot, type MutableAsteroidEntry, type MutableDroneEntry } from './snapshotSwarmSlots.js';
+import { HIDDEN_SHOOTER } from '../../shared-types/sensors/shotSight.js';
 
 export { setOrDrop };
 
@@ -949,10 +950,20 @@ export class SnapshotBroadcaster {
       const projectilesScratch = this._projectilesScratch;
       let projectilesCount = 0;
       if (d.liveProjectiles.size > 0) {
+        let pi = -1; // the entry's index in the round's list (the side's sight cache key)
         for (const [projId, proj] of d.liveProjectiles) {
+          pi++;
           // Shells as events (slice 4): naval shells reach viewers only as
           // shell_salvo / shell_end / keyframes (ShellEventHub), never here.
-          if (NAVAL_SHELL_IDS.has(proj.weaponId) || sCut?.hidesShooter(proj.ownerId) === true) continue; // B2.6: a hidden turret's bolts
+          if (NAVAL_SHELL_IDS.has(proj.weaponId)) continue;
+          if (sCut !== undefined && sCut.hidesShooter(proj.ownerId)) {
+            // B2.6 / B1: a hidden shooter's bolt; shots from the dark C: sent
+            // only inside the side's eyes (+ margin), its owner masked.
+            if (Math.abs(proj.x - rx) > interestRadius || Math.abs(proj.y - ry) > interestRadius) continue;
+            if (!sCut.shotInSight(proj.x, proj.y, this.broadcastCounter, 0, pi)) continue;
+            SnapshotBroadcaster.writeProjectileSlot(projectilesScratch, projectilesCount++, projId, proj.x, proj.y, proj.vx, proj.vy, HIDDEN_SHOOTER, proj.weaponId);
+            continue;
+          }
           if (Math.abs(proj.x - rx) > interestRadius || Math.abs(proj.y - ry) > interestRadius) {
             // Out of the box: still send it if a WIDE owner (a capital, seen
             // from several cells away) is in this viewer's interest, so its
@@ -978,17 +989,21 @@ export class SnapshotBroadcaster {
       // Pooled scratch (Invariant #14) — mirrors Phase 5d projectile pattern.
       const missilesScratch = this._missilesScratch;
       let missilesCount = 0;
+      let mi = -1;
       for (const m of d.missileSim.live()) {
-        if (Math.abs(m.x - rx) > interestRadius) continue;
-        if (sCut !== undefined && sCut.hidesShooter(m.ownerId)) continue; // sensors B1: a hidden shooter's missiles
-        if (Math.abs(m.y - ry) > interestRadius) continue;
+        mi++;
+        if (Math.abs(m.x - rx) > interestRadius || Math.abs(m.y - ry) > interestRadius) continue;
+        // Sensors B1: a hidden shooter's missile; shots from the dark C: sent
+        // only inside the side's eyes (+ margin), its owner masked.
+        const hidden = sCut !== undefined && sCut.hidesShooter(m.ownerId);
+        if (hidden && !sCut.shotInSight(m.x, m.y, this.broadcastCounter, 1, mi)) continue;
         const lifePct = m.weaponDef.lifetimeTicks > 0
           ? m.ticksRemaining / m.weaponDef.lifetimeTicks
           : 0;
         SnapshotBroadcaster.writeMissileSlot(
           missilesScratch, missilesCount,
           m.id, m.x, m.y, m.vx, m.vy, m.angle, m.angvel,
-          this.wireOwnerId(m.ownerId), m.weaponId, lifePct > 0 ? lifePct : 0, m.hp, m.lockedTargetId === recipientPlayerId,
+          hidden ? HIDDEN_SHOOTER : this.wireOwnerId(m.ownerId), m.weaponId, lifePct > 0 ? lifePct : 0, m.hp, m.lockedTargetId === recipientPlayerId,
         );
         missilesCount++;
       }
