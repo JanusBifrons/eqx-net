@@ -1,3 +1,4 @@
+import { raidHunt } from '../economy/raidMove.js';
 import type { Logger } from 'pino';
 import type { SectorRoom } from '../rooms/SectorRoom.js';
 import { persistence, getPersistence, getPlayerShipStore, getWallet } from '../db/PersistenceWorker.js';
@@ -210,6 +211,8 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
           type: 'ALLEGIANCE_DIRECTOR_STATE_PUT', allegiance: 'flagships', payloadJson: JSON.stringify(payload), ts: Date.now(),
         }),
       });
+      // F6 R5 — raid parties hunt company convoy haulers (the convoy director boots later: read lazily).
+      world.flagshipDirector.parties.hunt = raidHunt(() => world.convoyDirector?.active() ?? null);
       world.flagshipDirector.start();
     }
     world.eliteDirector = new EliteDirector(specialRooms);

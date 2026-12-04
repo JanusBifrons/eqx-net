@@ -3509,7 +3509,7 @@ export class SectorRoom extends Room<SectorState> {
 
   markBotHostile(botId: string): void {
     this.livingWorldBotHooks.markBotHostile(botId);
-  }
+  } markBotHostileToShip(botId: string, targetId: string): void { this.livingWorldBotHooks.markBotHostileToShip(botId, targetId); } // F6 R5
 
   /** W2a NPC warp-to (LivingWorldRoom contract): see LivingWorldBotHooks. */
   warpBot(botId: string, x: number, y: number): boolean {

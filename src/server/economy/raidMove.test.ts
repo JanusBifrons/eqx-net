@@ -15,7 +15,7 @@ import type { SpecialsRoom } from '../livingworld/LivingWorldRoom.js';
 import { hopDistance, nextHopToward } from '../livingworld/population.js';
 import { RaidParties } from '../livingworld/raidParties.js';
 import { isCompanyFaction, type FactionLook } from './factionTurn.js';
-import { RAID_HOLD_MS, RAID_PARTY_SIZE, RAID_REACH_HOPS, pickRaidSector, raidMoves, type RaidConvoy } from './raidMove.js';
+import { RAID_HOLD_MS, RAID_PARTY_SIZE, RAID_REACH_HOPS, pickRaidSector, raidHunt, raidMoves, type RaidConvoy } from './raidMove.js';
 
 class Room {
   readonly ships = new Map<string, { x: number; y: number; kind: ShipKindId }>();
@@ -118,5 +118,23 @@ describe('the raid move (F6 R4)', () => {
     const { raid } = raidMoves({ parties: () => parties, convoys: () => [{ id: 'c', phase: 'transit', owner: company, carrier: company, toSector: near, arriveAtMs: 0 }], hideoutOf: () => home });
     expect(raid.act(look(band, 0))).toBe(false);
     expect(parties.partyOf(band)).toBeUndefined();
+  });
+});
+
+describe('the raid hunt (F6 R5)', () => {
+  it('a band\'s prey in a sector is the haulers of company convoys there, never its own cargo or carriage', () => {
+    const { band } = setting();
+    const c = (over: Partial<{ haulerId: string; inSector: string | null; owner: string; carrier: string }>) =>
+      ({ haulerId: 'h', inSector: 'g-1-1', owner: company, carrier: company, ...over });
+    const hunt = raidHunt(() => [
+      c({ haulerId: 'yes' }),
+      c({ haulerId: 'elsewhere', inSector: 'g-2-2' }),
+      c({ haulerId: 'in-transit', inSector: null }),
+      c({ haulerId: 'own-cargo', owner: band }),
+      c({ haulerId: 'own-carriage', carrier: band }),
+      c({ haulerId: 'guild', owner: 'traders' }),
+    ]);
+    expect(hunt.preyIn('g-1-1', band)).toEqual(['yes']);
+    expect(raidHunt(() => null).preyIn('g-1-1', band)).toEqual([]);
   });
 });

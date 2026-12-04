@@ -15,7 +15,7 @@
 import { isChokepoint } from '../../core/bases/transitNetwork.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import { hopDistance } from '../livingworld/population.js';
-import type { RaidParties } from '../livingworld/raidParties.js';
+import type { RaidHunt, RaidParties } from '../livingworld/raidParties.js';
 import { isCompanyFaction, raidersOnly, type FactionMove } from './factionTurn.js';
 
 /** How far (galaxy hops) a band ranges from its hideout. */
@@ -102,4 +102,17 @@ export function raidMoves(d: RaidMoveDeps): { raid: FactionMove; home: FactionMo
     },
   });
   return { raid, home };
+}
+
+/** What the hunt reads of a convoy in a sector (`ConvoyDirector.active()`). */
+export interface HuntConvoy { haulerId: string; inSector: string | null; owner: string; carrier: string }
+
+/** F6 R5 — a band's prey in a sector: the haulers of company convoys there
+ *  (never its own cargo or carriage). Control cadence. */
+export function raidHunt(convoys: () => readonly HuntConvoy[] | null): RaidHunt {
+  return {
+    preyIn: (sectorKey, band) => (convoys() ?? [])
+      .filter((c) => c.inSector === sectorKey && c.owner !== band && c.carrier !== band && isCompanyFaction(c.owner))
+      .map((c) => c.haulerId),
+  };
 }

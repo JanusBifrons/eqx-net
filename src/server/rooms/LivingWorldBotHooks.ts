@@ -447,6 +447,15 @@ export class LivingWorldBotHooks {
     }
   }
 
+  /** F6 R5 — mark ONE bot hostile to one other AI ship (a raider to its prey):
+   *  the existing `markHostile` channel, server-only (no `bot_aggro`: no pilot
+   *  is the target). Re-pulsed each control step while it hunts. */
+  markBotHostileToShip(botId: string, targetId: string): void {
+    const d = this.deps;
+    if (!d.swarmRegistry.has(botId) || !d.swarmRegistry.has(targetId)) return;
+    d.aiController.markHostile(botId, targetId, d.serverTick());
+  }
+
   /**
    * Wave-system Phase 4 — mark ONE bot hostile to a whole faction: the faction's
    * player (so the drone may also engage the pilot, and the owner's radar

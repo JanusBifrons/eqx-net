@@ -112,6 +112,8 @@ export interface LivingWorldRoom {
   takeRaidHulls?(band: string, kind: string, n: number): { x: number; y: number; qualities: number[] } | null;
   /** F6 R3: a raid ship home at its hideout is packed back into stock. */
   bankRaidHull?(band: string, kind: string, quality: number): void;
+  /** F6 R5: a raider hunts one AI ship (its prey): `markHostile` on the bot's brain, server-only. */
+  markBotHostileToShip?(botId: string, targetId: string): void;
   /** W6 — nearest asteroid to (x, y) within `range` that still has ore.
    *  Control cadence only. OPTIONAL. */
   nearestOreAsteroid?(x: number, y: number, range: number): { entityId: number; x: number; y: number; radius: number } | null;
@@ -219,4 +221,5 @@ export type SpecialsRoom = Pick<LivingWorldRoom,
   | 'eventBus' | 'hasFreeSlot' | 'spawnLivingWorldBot' | 'despawnLivingWorldBot'
   | 'getBotPose' | 'setBotMoveTarget' | 'setBotFlockLeaderCourse'
   | 'markElite' | 'dropEventLoot' | 'broadcastWorldNotice' | 'setBotGuardPost'
-  | 'clearPointNear' | 'warpBot' | 'botWarpPhase' | 'takeRaidHulls' | 'bankRaidHull'>;
+  | 'clearPointNear' | 'warpBot' | 'botWarpPhase' | 'takeRaidHulls' | 'bankRaidHull'
+  | 'markBotHostileToShip' | 'holdWeight' | 'nearestLootPod'>;

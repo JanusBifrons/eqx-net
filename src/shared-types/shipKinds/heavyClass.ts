@@ -160,6 +160,8 @@ export const GUNSHIP: ShipKind = defineShipKind({
   id: 'gunship',
   displayName: 'Gunship',
   description: 'Fore-and-aft platform. Forward laser plus a backward rear gun — fire while you flee.',
+  // Factions F6 R5: a raid hull: it scoops loot pods into its hold, whoever flies it (pilots always scoop; an AI one does too).
+  collectsLoot: true,
   // d=0.25 → 60% retained after 2 s (between fighter 0.3 and heavy 0.2).
   // F=1.75, boost=2 → v_boosted = 1.75*2 / (1-e^(-0.25/60)) = 3.5 / 0.00415 ≈ 842 u/s.
   // 0.5× speed / +50% hull pass (2026-05-18): halved thrust + maxSpeed for
