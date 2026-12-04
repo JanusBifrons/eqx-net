@@ -28,6 +28,9 @@ const BS_HALF_WIDTH = Math.max(...BS_OUTLINE.map((p) => Math.abs(p[0])));
 /** Beat 2 runs this far off the battleship's keel: the hull's half-width, the
  *  V's inner arm and room to spare, so no fighter crosses the hull. */
 const FLANK_OFF = BS_HALF_WIDTH + 850;
+/** A waypoint counts as passed once level with it along the keel within this
+ *  far of the flank lane (never across the hull). */
+const FLANK_LANE = 600;
 
 const TARGET = {
   room: 'showcase-trailer-battle',
@@ -116,6 +119,16 @@ async function myCapital(page: Page, kind: string): Promise<{ x: number; y: numb
     let hit: { x: number; y: number; angle: number } | null = null;
     m?.ships.forEach((e) => { if (hit === null && e.ownerPlayerId === m.localPlayerId && e.kind === k) hit = { x: e.x, y: e.y, angle: e.angle }; });
     return hit as { x: number; y: number; angle: number } | null;
+  }, kind).catch(() => null);
+}
+
+/** The mirror key of my AI-flown capital of `kind` (its shells' owner on the wire). */
+async function myCapitalKey(page: Page, kind: string): Promise<string | null> {
+  return page.evaluate((k) => {
+    const m = (globalThis as { __eqxClient?: { mirror: { localPlayerId: string | null; ships: Map<string, { ownerPlayerId?: string; kind?: string }> } } }).__eqxClient?.mirror;
+    let hit: string | null = null;
+    m?.ships.forEach((e, id) => { if (hit === null && e.ownerPlayerId === m.localPlayerId && e.kind === k) hit = id; });
+    return hit as string | null;
   }, kind).catch(() => null);
 }
 
@@ -249,22 +262,24 @@ export const trailerV: Shot = {
 /**
  * Beat 2, the battleship: the V runs south down the battleship's flank, turns
  * 90° away, and the pilot lifts out into Command at the turn: the camera stays,
- * lets the V go and pulls out along the battleship as it broadsides the enemy
+ * lets the V go and rides the battleship's main-gun shells into the enemy
  * light cruiser, which breaks up.
  */
 export const trailerBroadside: Shot = {
   ...BASE,
   id: 'trailer-broadside',
   title: 'The battleship',
-  caption: 'The V runs down a friendly battleship\'s flank and peels away; the view stays and pulls out as the battleship broadsides a light cruiser to pieces.',
+  caption: 'The V runs down a friendly battleship\'s flank and peels away; the view rides the battleship\'s shells into a light cruiser until it breaks.',
   docs: ['fleet-command', 'capital-destruction'],
   durationMs: 75_000,
   endsWithRun: true,
   async startWhen(ctx) {
     await artSettled(ctx);
-    // The cruiser warps at CRUISER_WARP_AT_MS and lands ~18 s later; the V
-    // needs ~13 s to reach the flank. Start so the turn comes just before it lands.
-    await untilRoomTime(ctx, CRUISER_WARP_AT_MS + 2000);
+    // The battleship starts swinging its guns onto the incoming cruiser ~11 s
+    // after the cruiser warps (filmed: ~31 s room time); a flank run during
+    // the swing chased waypoints swinging with the hull and hung over its
+    // edge. The V needs ~13 s: start so it is down the flank before the swing.
+    await untilRoomTime(ctx, CRUISER_WARP_AT_MS - 6000);
   },
   async run(ctx) {
     const pad = await touch(ctx.page, ctx.log);
@@ -293,12 +308,17 @@ export const trailerBroadside: Shot = {
           ax = axes(bs.angle);
           const wp = at2(along);
           const p = await myShip(ctx.page);
-          if (!p || Math.hypot(wp.x - p.x, wp.y - p.y) < 400) break;
+          // Passed once the ship is level with the waypoint along the keel
+          // (it flies from the near end inward): a radius test at full stick
+          // overshot and circled back, a jerky V that never got there.
+          if (!p) break;
+          const u = ((p.x - bs.x) * ax.fx + (p.y - bs.y) * ax.fy) * end;
+          const off = ((p.x - bs.x) * ax.sx + (p.y - bs.y) * ax.sy) * side;
+          if (u <= along && Math.abs(off - FLANK_OFF) < FLANK_LANE) break;
           await steer(ctx, thumb, wp.x - p.x, wp.y - p.y, 200);
           await ctx.sleep(200);
         }
       }
-      const flank = at2(-BS_HALF_LEN * 0.4);
       ctx.log(`  [trailer-broadside] down the flank after ${((Date.now() - t0) / 1000).toFixed(1)}s`);
       // The 90° turn, away from the hull.
       await steer(ctx, thumb, ax.sx * side, ax.sy * side, 300);
@@ -307,22 +327,25 @@ export const trailerBroadside: Shot = {
       await thumb.up();
       await tapId(ctx, pad.finger(), 'spectator-toggle');
       await ctx.sleep(900);
-      // Pull out toward the light cruiser (the landscape frame is ~1.9x wider than tall).
+      // Ride the battleship's main-gun shells into the cruiser, one after
+      // another, until it breaks (as the rail slug ride). The two ships are
+      // ~9.5 km apart, a 16" shell's ~4 s flight; a still frame wide enough
+      // for both hit Command's zoom-out limit with the cruiser under the HUD.
       const k = ctx.viewport.width / 1920;
-      const foe = (await liveShip(ctx.page, 'light-cruiser')) ?? ENEMY_CRUISER;
-      const here = (await myShip(ctx.page)) ?? flank;
-      // Weighted to the cruiser: the view stops widening at Command's zoom-out
-      // limit, so the battleship sits at the top edge and its shells cross the frame.
-      const mid = { x: BATTLESHIP.x + (foe.x - BATTLESHIP.x) * 0.7, y: BATTLESHIP.y + (foe.y - BATTLESHIP.y) * 0.7 };
-      const span = Math.max(Math.abs(BATTLESHIP.x - foe.x), Math.abs(BATTLESHIP.y - foe.y) * 1.9) + 4000;
-      await ctx.cinema.play([cue(0, 0, { kind: 'path', keys: [
-        { t: 0, x: here.x, y: here.y, zoom: fit(6_000) * k },
-        { t: 3500, x: mid.x, y: mid.y, zoom: fit(span) * k },
-      ] })]);
-      // It lands ~18 s after its warp; our guns kill it 16-38 s after that
-      // (trailerBattleTimeline.test.ts).
-      const ms = await waitGone(ctx, 'light-cruiser', 55_000);
+      const bsKey = (await myCapitalKey(ctx.page, 'battleship')) ?? '';
+      const tGone = Date.now() + 55_000;
+      let ms = -1;
+      let foe: Pt = ENEMY_CRUISER;
+      while (Date.now() < tGone) {
+        const live = await liveShip(ctx.page, 'light-cruiser');
+        if (live === null) { ms = 55_000 - (tGone - Date.now()); break; }
+        foe = live;
+        await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: bsKey, weapon: 'naval_xl', zoom: fit(5_000) * k, waitZoom: fit(8_000) * k, latchEaseMs: 700, leadMs: 150 } }]);
+        await ctx.sleep(6000);
+      }
       ctx.log(`  [trailer-broadside] ${ms < 0 ? 'the light cruiser did not break inside the take' : `light cruiser broke after ${(ms / 1000).toFixed(1)}s`}`);
+      // Hold on where it broke: its wreck drifting apart.
+      await ctx.cinema.play([cue(0, 0, { kind: 'hold', x: foe.x, y: foe.y, zoom: fit(8_000) * k })]);
       await ctx.sleep(4000);
     } finally { stop.done = true; await watch; await pad.dispose(); }
   },
