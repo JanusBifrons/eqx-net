@@ -420,7 +420,7 @@ export class ConvoyDirector {
     const arrived = Math.hypot(pose.x - c.target.x, pose.y - c.target.y) <= this.opts.arriveRadius;
     const timedOut = now - c.phaseAtMs >= c.phaseBudgetMs;
     if (!arrived && !timedOut) {
-      aiTravelTo(room, c.haulerId, 'trader-hauler', pose.x, pose.y, c.target.x, c.target.y); // Z3: long legs warp
+      aiTravelTo(room, c.haulerId, 'trader-hauler', pose.x, pose.y, c.target.x, c.target.y, c.inSector); // Z3: long legs warp
       return;
     }
     // 3h — at a reachable bay the dock's crane serves the hauler; the trade

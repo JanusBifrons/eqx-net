@@ -584,7 +584,7 @@ export class TradeDirector implements TradeSink {
     } else {
       this.store.saveDeal(next);
     }
-    aiTravelTo(room!, haulerId, 'trader-hauler', edge.x, edge.y, run.dockX, run.dockY);
+    aiTravelTo(room!, haulerId, 'trader-hauler', edge.x, edge.y, run.dockX, run.dockY, deal.sectorKey);
     this.notify(next, 'inbound', `A trade hauler is inbound to your base in ${sectorLabel(deal.sectorKey)}.`);
     serverLogEvent('trade_run_start', { dealId: deal.dealId, haulerId, sectorKey: deal.sectorKey });
   }
@@ -601,7 +601,7 @@ export class TradeDirector implements TradeSink {
       } else if (elapsed >= this.opts.inboundTimeoutMs + (run.inboundLegMs ?? 0)) {
         this.abortRun(deal, run, room, 'Visit aborted: the hauler never reached the base');
       } else {
-        aiTravelTo(room, run.haulerId, 'trader-hauler', pose.x, pose.y, run.dockX, run.dockY);
+        aiTravelTo(room, run.haulerId, 'trader-hauler', pose.x, pose.y, run.dockX, run.dockY, deal.sectorKey);
       }
     } else if (run.phase === 'docked') {
       room.setBotMoveTarget(run.haulerId, run.dockX, run.dockY);

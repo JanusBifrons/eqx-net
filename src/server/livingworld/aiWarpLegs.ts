@@ -12,7 +12,7 @@
  * Control cadence only (the directors' ~1 s loops), never the 60 Hz tick.
  */
 import { engagementProfile } from '../../core/ai/pilot/engagementProfile.js';
-import { sectorCutField } from '../../core/galaxy/sectorSites.js';
+import { sectorCutField, sectorSites, type SectorSite } from '../../core/galaxy/sectorSites.js';
 import { newWarpTarget, warpStopMargin, warpTargetFor, WARP_MIN_DISTANCE } from '../../core/galaxy/warpTarget.js';
 import { CoarseFieldMap } from '../../core/nav/coarseField.js';
 import { cutFieldOpts } from '../../core/terrain/chunkStreamer.js';
@@ -108,8 +108,53 @@ export function aiWarpFieldShort(sectorKey: string | null, kindId: string, fromX
   if (sectorKey === null || !aiLegWarps(kindId, Math.hypot(toX - fromX, toY - fromY))) return 0;
   const field = fieldMapOf(sectorKey);
   if (field === null) return 0;
+  const short = fieldShortOf(field, kindId, fromX, fromY, toX, toY);
+  // A leg that goes round by an open site (`aiWarpDetour`) flies nothing.
+  return short > AI_WARP_FLY_BUDGET_CAP && aiWarpDetour(sectorKey, kindId, fromX, fromY, toX, toY, detourScratch) ? 0 : short;
+}
+
+/** The raw stretch the field cuts off a warp from (fromX, fromY) to (toX, toY) (u), detours aside. */
+export function aiWarpFieldBlock(sectorKey: string, kindId: string, fromX: number, fromY: number, toX: number, toY: number): number {
+  const field = fieldMapOf(sectorKey);
+  return field === null ? 0 : fieldShortOf(field, kindId, fromX, fromY, toX, toY);
+}
+
+function fieldShortOf(field: CoarseFieldMap, kindId: string, fromX: number, fromY: number, toX: number, toY: number): number {
   const t = warpTargetFor(toX, toY, fromX, fromY, field, null, warpStopMargin(getShipKind(kindId)), fieldShortScratch);
   return t.blocked ? Math.hypot(toX - t.x, toY - t.y) : 0;
+}
+
+const SITES = new Map<string, readonly SectorSite[]>();
+const detourScratch = { x: 0, y: 0 };
+
+/**
+ * F6 R8 (take 5: a raid party crawled 900 km through a hideout sector's rock
+ * field at sub-light, 28 min): a long leg whose warp line the field blocks
+ * goes round by one of the sector's own open sites (its gates and pockets,
+ * `sectorSites`), as a pilot would plot it: the site with a clear warp line
+ * from here AND a clear one on to (toX, toY), shortest way round first.
+ * Writes the site to `out`; false when no site clears both lines (the ship
+ * flies the field, as before) or the sector has no field. Field only: the
+ * room's own route check still stops each warp short of a structure. Leg
+ * starts on the control cadence, never per tick.
+ */
+export function aiWarpDetour(sectorKey: string | null, kindId: string, fromX: number, fromY: number, toX: number, toY: number, out: { x: number; y: number }): boolean {
+  if (sectorKey === null) return false;
+  const field = fieldMapOf(sectorKey);
+  if (field === null) return false;
+  let sites = SITES.get(sectorKey);
+  if (sites === undefined) { sites = sectorSites(sectorKey); SITES.set(sectorKey, sites); }
+  const min = aiWarpLegMin(kindId);
+  let best = Infinity;
+  for (const s of sites) {
+    const a = Math.hypot(s.x - fromX, s.y - fromY);
+    const b = Math.hypot(toX - s.x, toY - s.y);
+    if (a <= min || a + b >= best) continue;
+    if (fieldShortOf(field, kindId, fromX, fromY, s.x, s.y) > 0) continue;
+    if (b > min && fieldShortOf(field, kindId, s.x, s.y, toX, toY) > 0) continue;
+    best = a + b; out.x = s.x; out.y = s.y;
+  }
+  return best < Infinity;
 }
 
 /** The room calls a leg needs (SectorRoom and the cold stand-in answer them). */
@@ -135,12 +180,20 @@ export function aiWarpUnderWay(room: AiLegRoom, botId: string): boolean {
  * that is too close) and points the move target at the real destination so
  * the ship flies the rest after the drop; otherwise (short, refused, or no
  * warp in this room) it flies. Re-called every control tick, so a leg that a
- * near-side stop cut short warps again once its line is clear.
+ * near-side stop cut short warps again once its line is clear. Given its
+ * `sectorKey`, a leg the field blocks by more than `AI_WARP_FLY_BUDGET_CAP`
+ * warps first to an open site round it (`aiWarpDetour`); the next call warps
+ * on from there.
  */
-export function aiTravelTo(room: AiLegRoom, botId: string, kindId: string, fromX: number, fromY: number, x: number, y: number): AiLegMove {
+export function aiTravelTo(room: AiLegRoom, botId: string, kindId: string, fromX: number, fromY: number, x: number, y: number, sectorKey: string | null = null): AiLegMove {
   if (aiWarpUnderWay(room, botId)) return 'warping';
   let move: AiLegMove = 'fly';
-  if (room.warpBot !== undefined && aiLegWarps(kindId, Math.hypot(x - fromX, y - fromY)) && room.warpBot(botId, x, y)) move = 'warp';
+  if (room.warpBot !== undefined && aiLegWarps(kindId, Math.hypot(x - fromX, y - fromY))) {
+    const field = sectorKey !== null ? fieldMapOf(sectorKey) : null;
+    const via = field !== null && fieldShortOf(field, kindId, fromX, fromY, x, y) > AI_WARP_FLY_BUDGET_CAP
+      && aiWarpDetour(sectorKey, kindId, fromX, fromY, x, y, detourScratch);
+    if (room.warpBot(botId, via ? detourScratch.x : x, via ? detourScratch.y : y)) move = 'warp';
+  }
   room.setBotMoveTarget(botId, x, y);
   return move;
 }
