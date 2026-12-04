@@ -175,6 +175,10 @@ export interface AiWorldView {
    *  that spot (`modes/pursueMode.ts`). SERVER-ONLY, no wire surface.
    *  Absent (switch off) ⇒ no chase. */
   lastKnown?(observerId: string, targetId: string, out: { x: number; y: number }): boolean;
+  /** Sensors S7e: each pack leader's last threat-watch roll, which its
+   *  followers take instead of rolling their own (`pilot/threatWatch.ts`).
+   *  Owned by `AiController`. Absent ⇒ followers do not inherit. */
+  readonly squadMorale?: IAiSquadMorale;
   /** Routes round rock (navigation slice 7): the waypoint to fly to now on
    *  the way to a goal. SERVER-ONLY, no wire surface (the client runs no
    *  drone brain). Absent (no field in the sector) ⇒ fly straight. */
@@ -214,6 +218,18 @@ export interface IAiTargetClaims {
   /** Set (or clear, with `null`) this brain's claim. */
   claim(entityId: string, side: string, targetId: string | null): void;
   count(side: string, targetId: string): number;
+}
+
+/** A leader's last threat-watch roll (sensors S7e), keyed by entity id.
+ *  Alloc-free after a leader's first post: `read` fills the `read*` fields
+ *  and returns false when `id` never posted. */
+export interface IAiSquadMorale {
+  post(id: string, outcome: number, tick: number, dirX: number, dirY: number): void;
+  read(id: string): boolean;
+  readonly readOutcome: number;
+  readonly readTick: number;
+  readonly readDirX: number;
+  readonly readDirY: number;
 }
 
 /** Each brain's current aim point, keyed by entity id (AI slice 5b).
@@ -303,6 +319,9 @@ export interface AiEntity {
 export interface AiTickStats {
   /** Decision-layer re-scores (running total). */
   decisions: number;
+  /** Threat-watch beats run by pilots with no target (sensors S7e; running
+   *  total). Absent ⇒ not counted. */
+  threatWatches?: number;
 }
 
 /**

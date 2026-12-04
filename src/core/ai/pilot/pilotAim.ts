@@ -101,4 +101,26 @@ export class PilotAim {
     this.bearingError = bearingError;
     this.hullCone = hullCone;
   }
+
+  /** The shot request for this tick's lead (`lead` first), written into the
+   *  brain's pooled `f`. */
+  fireAlong<F extends { dirX: number; dirY: number; targetId: string; cone: number }>(f: F, self: AiEntity, targetId: string): F {
+    // Fire along the EXACT lead vector, NOT the body-forward axis. The
+    // body only turns toward the lead at a rate-limited angvel and is
+    // allowed to fire anywhere inside the (wide) aim cone, so body-forward
+    // ≈ lead but off by up to the tolerance — enough to miss a moving
+    // target at range. Aiming the shot itself at the intercept point
+    // decouples accuracy from the imperfect body aim (2026-06-03).
+    const aimLen = Math.hypot(this.aimDx, this.aimDy);
+    if (aimLen > 1e-6) {
+      f.dirX = this.aimDx / aimLen;
+      f.dirY = this.aimDy / aimLen;
+    } else {
+      f.dirX = -Math.sin(self.angle);
+      f.dirY = Math.cos(self.angle);
+    }
+    f.targetId = targetId;
+    f.cone = this.hullCone;
+    return f;
+  }
 }

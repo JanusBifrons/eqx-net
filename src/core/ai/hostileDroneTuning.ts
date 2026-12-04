@@ -283,6 +283,18 @@ export const TICKS_PER_S_SIM = 60;
 export const HIT_HALF_LIFE_TICKS = 60;
 /** Ally / enemy counts read at decision time within this × fire range. */
 export const COUNT_RANGE_MUL = 1.5;
+// ── Run from what they spot (sensors S7e, `pilot/threatWatch.ts`) ───────
+/** A pilot with no target checks its side's picture once per this many ticks. */
+export const WATCH_BEAT_TICKS = 60;
+/** Recent hostiles the pilot remembers (the flee line counts them while FADING). */
+export const THREAT_MEMORY = 4;
+/** A FADING remembered hostile's weight halves every this many ticks since seen. */
+export const THREAT_FADE_HALF_LIFE_TICKS = 120;
+/** A remembered hostile unseen this long is forgotten. */
+export const THREAT_FORGET_TICKS = 600;
+/** The threats' weighted pull away is under this share of their weight
+ *  (they cancel out): the flee line keeps its heading. */
+export const FLEE_CANCEL_FRAC = 0.3;
 /** A fleeing ship warps out this many × its sensor range along its escape
  *  heading (well clear of the fight it ran from; #18: sensor range follows
  *  the ship's fire range). */
