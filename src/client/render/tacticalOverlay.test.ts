@@ -15,6 +15,7 @@ import {
   rulerSpacing, type TacticalFill, type TacticalSink, type TacticalStroke,
 } from './tacticalOverlay.js';
 import { groupSectors, insideSector, stencilInto, type StencilShape } from './tacticalStencil.js';
+import { widestViewReach } from './aimLineLength.js';
 
 type Pt = { x: number; y: number };
 type Op = { op: 'fill'; style: TacticalFill; paths: Pt[][] } | { op: 'cut'; paths: Pt[][] } | { op: 'stroke'; style: TacticalStroke; paths: Pt[][] };
@@ -362,5 +363,50 @@ describe('tactical aim wedges', () => {
     const { s } = draw(geom, 0, 0, 0, zoomIn, undefined);
     expect(s.turretAims).toBe(1);
     expect(geom.groups[0]!.stencil.loopCount).toBe(1);
+  });
+});
+
+describe('tactical geometry stops at the widest view (sector-wide cruise reach)', () => {
+  // A cruise missile reaches the whole sector (~5,657 km at 10x): distance
+  // arcs every km out that far meant ~5,700 cold builds and as many arcs and
+  // ruler marks per frame. Past the widest view any camera can pull out to
+  // none of it is ever on screen.
+  const cruise = gunGroupModel(getShipKind('missile-frigate'));
+  const far = Math.max(...cruise.groups.map((g) => g.reach));
+
+  it('a cruise group builds distance arcs only out to the widest view', () => {
+    expect(far).toBeGreaterThan(widestViewReach() * 10);
+    const geom = new TacticalOverlayGeom();
+    geom.set(cruise);
+    let ticks = 0;
+    for (let gi = 0; gi < geom.groupCount; gi++) {
+      const geo = geom.groups[gi]!;
+      for (let k = 0; k < geo.markerCount; k++) expect(geo.markerTicks[k]! * TACTICAL_TICK_SPACING).toBeLessThan(widestViewReach());
+      ticks += geo.markerCount;
+    }
+    expect(ticks).toBeGreaterThan(0);
+    expect(ticks).toBeLessThanOrEqual(geom.groupCount * 4 * Math.ceil(widestViewReach() / TACTICAL_TICK_SPACING));
+  });
+
+  it('ruler marks across a cruise wedge stop at the widest view (zoomed in: 1 km spacing)', () => {
+    const geom = new TacticalOverlayGeom();
+    geom.set(cruise);
+    let mounts = 0;
+    for (let gi = 0; gi < geom.groupCount; gi++) mounts += geom.groups[gi]!.mountCount;
+    const scale = TACTICAL_LOOK.rulerMinGapPx / 1_000;
+    expect(rulerSpacing(scale)).toBe(1_000);
+    const { s } = draw(geom, 0, 0, 0, scale, undefined);
+    expect(s.rulerMarks).toBeGreaterThan(0);
+    expect(s.rulerMarks).toBeLessThanOrEqual(mounts * Math.ceil(widestViewReach() / 1_000));
+  });
+
+  it('a battleship (reach inside the view) keeps every distance arc out to its reach', () => {
+    const geom = new TacticalOverlayGeom();
+    geom.set(gunGroupModel(kind));
+    for (let gi = 0; gi < geom.groupCount; gi++) {
+      const geo = geom.groups[gi]!;
+      if (geo.reach <= TACTICAL_TICK_SPACING + 1) continue;
+      expect(Math.max(...geo.markerTicks.slice(0, geo.markerCount))).toBe(Math.ceil((geo.reach - 1) / TACTICAL_TICK_SPACING) - 1);
+    }
   });
 });

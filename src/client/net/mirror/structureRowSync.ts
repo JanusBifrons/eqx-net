@@ -35,6 +35,8 @@ interface DecoderHook { triggerChanges?: ChangeFeed }
 /** The slice of the Colyseus room this sync reads. */
 export interface StructureRoom { readonly state?: unknown }
 
+const NO_ROWS: Map<number, StructureRenderState> = new Map();
+
 export class StructureRowSync {
   /** Base platforms — the derived plate set, the same core module the server
    *  registry keeps (#15): refreshed as rows decode (owner / kind / pose) and
@@ -43,6 +45,10 @@ export class StructureRowSync {
   /** entityId → generation last seen in room state (stale sweep). */
   private readonly gen = new Map<number, number>();
   private genN = 0;
+  /** Sensors B2.2: structures whose row left while the side remembers them
+   *  (the server hid the row): their pose entry is kept until the row comes
+   *  back or the memory drops them. */
+  private readonly held = new Set<number>();
   private map: Map<number, StructureRenderState> | null = null;
   /** entityId → the room-state row instance last decoded into its mirror row. */
   private readonly decodedRow = new Map<number, StructureStateView>();
@@ -141,7 +147,9 @@ export class StructureRowSync {
 
   /** Mirror `state.structures` into `mirror.structures`; a row gone from room
    *  state is gone (with its pose entry: room state owns a structure's
-   *  lifetime, the binary full refresh never sweeps structures). */
+   *  lifetime, the binary full refresh never sweeps structures). Sensors
+   *  B2.2: a row the side still remembers was hidden, not removed: its pose
+   *  entry stays until the row returns or the memory drops it. */
   sync(room: StructureRoom | null | undefined): void {
     this.syncRows(room);
     this.syncDeckPlates();
@@ -180,6 +188,7 @@ export class StructureRowSync {
       this.decodedKind.clear();
       this.dirty.clear();
       this.plates.clear();
+      if (this.held.size > 0) this.sweepHeld(NO_ROWS);
       return;
     }
     let map = this.mirror.structures;
@@ -198,8 +207,31 @@ export class StructureRowSync {
       this.decodedKind.delete(id);
       this.plates.remove(id);
       map.delete(id);
-      const sw = this.mirror.swarm?.get(id);
-      if (sw && sw.kind === SWARM_KIND_STRUCTURE) this.mirror.swarm!.delete(id);
+      if (this.remembered(id)) this.held.add(id); // hidden, not dead (B2.2)
+      else this.dropPose(id);
     }
+    if (this.held.size > 0) this.sweepHeld(map);
+  }
+
+  /** Sensors B2.2: does the side remember structure `id` (a stale image)? In a
+   *  sensors room the server hides the rows a side cannot see, and a hidden row
+   *  arrives as the same delete as a death; only the memory (B2.3) or the death
+   *  path says it is gone. */
+  private remembered(id: number): boolean {
+    return this.mirror.sensors === true && this.mirror.sensorContacts?.memory.structures.has(id) === true;
+  }
+
+  /** A held pose entry goes when its row is back (it is live) or the memory
+   *  drops the structure (a death the side learned of). */
+  private sweepHeld(map: Map<number, StructureRenderState>): void {
+    for (const id of this.held) {
+      if (map.has(id)) this.held.delete(id);
+      else if (!this.remembered(id)) { this.held.delete(id); this.dropPose(id); }
+    }
+  }
+
+  private dropPose(id: number): void {
+    const sw = this.mirror.swarm?.get(id);
+    if (sw && sw.kind === SWARM_KIND_STRUCTURE) this.mirror.swarm!.delete(id);
   }
 }

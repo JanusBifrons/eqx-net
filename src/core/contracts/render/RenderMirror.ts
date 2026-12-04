@@ -291,6 +291,13 @@ export interface RenderMirror {
    * ⇒ no skip.
    */
   worldTagEdgeId?: string | null;
+  /**
+   * Sensors S11a: the build-mode camera bound (GAME space box), written per
+   * frame on the main thread (`structures/buildCameraBounds.ts` via
+   * `gameRafLoop`): the camera centre and zoom-out stay inside it while
+   * placing. null/absent ⇒ no bound (the switch off, not placing, no base near).
+   */
+  buildCameraBounds?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Ships currently flashing due to recent damage (set of player IDs). */
   damagedShips?: Set<string>;
   /** Ships that just exploded (single-frame trigger). */

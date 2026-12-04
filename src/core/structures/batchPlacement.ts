@@ -13,7 +13,10 @@
  *   - batch items never block the plate a batch connector lays (they are the
  *     planned contents of that plate);
  *   - {@link BatchPlacementChecker.countOf} gives how many items of a kind came
- *     earlier, so a stock (packed crates) is summed across the batch.
+ *     earlier, so a stock (packed crates) is summed across the batch;
+ *   - sensors S11b: with a sight (`begin`'s), every item must be in sight; an
+ *     EARLIER item that lands built (the Capital, `landsAsEye`) sees for the
+ *     items after it, as it will once placed.
  *
  * Allocation-free after warm-up (the footprint pool grows to the largest
  * batch once): it runs from `onMessage` (invariant 14).
@@ -30,6 +33,7 @@ import {
   type PlacementFootprint,
   type PlacementRejection,
 } from './placementRules.js';
+import { landsAsEye, structureEyeRange, type PlacementSight } from '../sensors/placementSight.js';
 
 /** One planned building (pose already snapped and normalised). */
 export interface BatchPlacementItem {
@@ -61,6 +65,31 @@ const HEX: AxialHex = { q: 0, r: 0 };
 const PLATE: PlateIndex = { i: 0, j: 0 };
 const EXT = { hw: 0, hh: 0 };
 
+/** Sensors S11b: the placer's eyes (`base`) plus each batch item before
+ *  `upTo` that lands built (`landsAsEye`: it is an eye once placed). */
+class BatchSight implements PlacementSight {
+  base: PlacementSight | null = null;
+  upTo = 0;
+  constructor(private readonly slots: readonly BatchSlot[]) {}
+
+  get count(): number {
+    let c = this.base?.count ?? 0;
+    for (let i = 0; i < this.upTo; i++) if (landsAsEye(this.slots[i]!.kind)) c++;
+    return c;
+  }
+
+  covers(x: number, y: number): boolean {
+    if (this.base?.covers(x, y) === true) return true;
+    for (let i = 0; i < this.upTo; i++) {
+      const s = this.slots[i]!;
+      if (!landsAsEye(s.kind)) continue;
+      const r = structureEyeRange(s.kind), dx = x - s.x, dy = y - s.y;
+      if (dx * dx + dy * dy <= r * r) return true;
+    }
+    return false;
+  }
+}
+
 /**
  * Checks a batch item by item. Use: `begin(items, deck)`, then for each index
  * `rejection(i, structures, obstacles)` in order (each sees the items before
@@ -76,6 +105,8 @@ export class BatchPlacementChecker {
   private base: PlacementDeck | null = null;
   private readonly deck: PlacementDeck;
   private readonly earlier: Iterable<BatchSlot>;
+  /** The placer's eyes plus the earlier items that land built (S11b). */
+  private readonly batchSight = new BatchSight(this.slots);
 
   constructor() {
     const plates: DeckPlateQuery = {
@@ -94,9 +125,11 @@ export class BatchPlacementChecker {
     this.earlier = { [Symbol.iterator]: () => { k = 0; return it; } };
   }
 
-  /** Start a batch placed by `owner`. `deck`: the room's deck rule (null = none). */
-  begin(items: readonly BatchPlacementItem[], deck: PlacementDeck | null, owner = ''): void {
+  /** Start a batch placed by `owner`. `deck`: the room's deck rule (null =
+   *  none). `sight`: the placer's eyes (sensors S11b; null = no sight rule). */
+  begin(items: readonly BatchPlacementItem[], deck: PlacementDeck | null, owner = '', sight: PlacementSight | null = null): void {
     this.base = deck;
+    this.batchSight.base = sight;
     if (deck !== null) this.deck.owner = deck.owner;
     this.n = items.length;
     for (let i = 0; i < items.length; i++) {
@@ -123,7 +156,9 @@ export class BatchPlacementChecker {
   rejection(index: number, structures: Iterable<PlacementFootprint>, obstacles?: readonly GridObstacle[] | null): PlacementRejection | null {
     const s = this.slots[index]!;
     this.self = index;
-    const world = placementRejection(s.kind, s.x, s.y, structures, obstacles, s.rot, s.mirror, this.base === null ? null : this.deck);
+    this.batchSight.upTo = index;
+    const world = placementRejection(s.kind, s.x, s.y, structures, obstacles, s.rot, s.mirror, this.base === null ? null : this.deck,
+      this.batchSight.base === null ? null : this.batchSight);
     this.self = -1;
     if (world !== null) return world;
     this.upTo = index;
@@ -159,6 +194,14 @@ export class BatchPlacementChecker {
     return this.base === null ? null : this.deck;
   }
 
+  /** The sight as the batch sees it (sensors S11b): `begin`'s sight plus every
+   *  batch item that lands built, for the live ghost judged against the plan.
+   *  Null when `begin` had no sight. Valid until the next `begin` / `rejection`. */
+  sightWithBatch(): PlacementSight | null {
+    this.batchSight.upTo = this.n;
+    return this.batchSight.base === null ? null : this.batchSight;
+  }
+
   /** Is (x, y) on a plate another item of the batch lays? */
   private onBatchPlate(x: number, y: number): boolean {
     let found = false;
@@ -180,7 +223,8 @@ export class BatchPlacementChecker {
  * Every refused item of a batch, for the client's planned list: writes the
  * refused indices into `outIndex` and their reasons into `outCode` (same
  * length; both cleared first). `obstaclesFor(i)` gives the obstacles near
- * item i (omit for structures only). Crate stock is the server's
+ * item i (omit for structures only); `sight` the placer's eyes (sensors
+ * S11b, null = no sight rule). Crate stock is the server's
  * (`countOf`), not checked here.
  */
 export function batchPlacementRejections(
@@ -191,10 +235,11 @@ export function batchPlacementRejections(
   outIndex: number[],
   outCode: PlacementRejection[],
   obstaclesFor?: (index: number) => readonly GridObstacle[] | null,
+  sight: PlacementSight | null = null,
 ): number {
   outIndex.length = 0;
   outCode.length = 0;
-  checker.begin(items, deck);
+  checker.begin(items, deck, '', sight);
   for (let i = 0; i < items.length; i++) {
     const r = checker.rejection(i, structures, obstaclesFor?.(i));
     if (r !== null) { outIndex.push(i); outCode.push(r); }

@@ -12,6 +12,7 @@ import { ghostDeckContext } from './placementDeckSnap.js';
 import { plateCentreWorldInto } from '../../../core/hex/plates.js';
 import type { RenderMirror, StructureRenderState, SwarmRenderState } from '../../../core/contracts/IRenderer.js';
 import type { HexPoint } from '../../../core/hex/hex.js';
+import { EyeCircles } from '../../../core/sensors/placementSight.js';
 
 type Placed = { id: number; kind: string; x: number; y: number; angleDeg?: number };
 
@@ -131,5 +132,60 @@ describe('build-slot outlines', () => {
     expect(o.gfx.visible).toBe(false);
     o.update(undefined, m);
     expect(o.gfx.visible).toBe(false);
+  });
+  describe('sensors S11b: no free slot shown out of sight', () => {
+    it('a slot outside every eye is not offered; in sight it is; no sight (switch off) all are', () => {
+      const o = new BuildSlotOutlines(new Container());
+      const m = mirrorFor('reactor', []);
+      o.update(m.pendingPlacementPreview, m, null);
+      expect(o.count).toBe(7);
+      const far = new EyeCircles();
+      far.add(centre.x + 100_000, centre.y, 1400);
+      o.update(m.pendingPlacementPreview, m, far);
+      expect(o.count).toBe(0);
+      expect(o.gfx.visible).toBe(false);
+      // An eye over the plate's centre hex only (a hex is DECK_HEX_SIZE across): some slots, not all.
+      const one = new EyeCircles();
+      one.add(centre.x, centre.y, 10);
+      o.update(m.pendingPlacementPreview, m, one);
+      expect(o.count).toBe(1);
+      expect(o.gfx.visible).toBe(true);
+      // Every shown slot is one the ghost with the same sight accepts.
+      const v = new PlacementGhostVerdict();
+      v.useSight(one);
+      const p = m.pendingPlacementPreview!;
+      for (let n = 0; n < o.slots.length; n += SLOT_STRIDE) {
+        const ok = v.check({ kind: p.kind, x: o.slots[n]!, y: o.slots[n + 1]!, angle: 0 }, m.structures, m.swarm!, null, ghostDeckContext(p)) === null;
+        expect(o.shown(n / SLOT_STRIDE)).toBe(ok);
+      }
+    });
+
+    it('sight changes re-gate without recomputing the slot set; redraws only on a change', () => {
+      const o = new BuildSlotOutlines(new Container());
+      const prepare = vi.spyOn((o as unknown as { verdict: PlacementGhostVerdict }).verdict, 'prepare');
+      const m = mirrorFor('reactor', []);
+      const eyes = new EyeCircles();
+      eyes.add(centre.x + 100_000, centre.y, 1400);
+      o.update(m.pendingPlacementPreview, m, eyes);
+      const clear = vi.spyOn(o.gfx, 'clear');
+      o.update(m.pendingPlacementPreview, m, eyes);
+      o.update(m.pendingPlacementPreview, m, eyes);
+      expect(clear).toHaveBeenCalledTimes(0); // same eyes: no redraw
+      eyes.reset();
+      eyes.add(centre.x, centre.y, 50_000); // the ship flew over: everything in sight
+      o.update(m.pendingPlacementPreview, m, eyes);
+      expect(o.count).toBe(7);
+      expect(clear).toHaveBeenCalledTimes(1);
+      expect(prepare).toHaveBeenCalledTimes(1); // the slot set was never recomputed
+    });
+
+    it('the first Capital: no eyes at all still offers its slots (the server allows it)', () => {
+      const o = new BuildSlotOutlines(new Container());
+      const m = mirrorFor('capital', []);
+      o.update(m.pendingPlacementPreview, m, null);
+      const all = o.count;
+      o.update(m.pendingPlacementPreview, m, new EyeCircles());
+      expect(o.count).toBe(all);
+    });
   });
 });

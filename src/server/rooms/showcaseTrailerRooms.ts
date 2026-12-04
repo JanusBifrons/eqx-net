@@ -36,6 +36,7 @@
  */
 import { getShipKind, type ShipKindId } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
+import { CAPITAL_STARTING_MINERALS } from '../../core/structures/structureGridConstants.js';
 import type { PrebuiltEntry } from './prebuiltPoses.js';
 
 type Pt = { x: number; y: number };
@@ -134,6 +135,8 @@ export const TRAILER_BATTLE_OPTS = {
   droneCount: 0,
   prebuiltStructures: TRAILER_BASE_PREBUILT,
   prebuiltStorageGoods: { munitions: 400, fuel: 400 },
+  // The beat-6 build take (C1) builds on this base: a player's starting bank.
+  prebuiltCapitalMinerals: CAPITAL_STARTING_MINERALS,
   wreckField: { seed: 'trailer', x: TRAILER_WRECKS.x, y: TRAILER_WRECKS.y, sides: ['ashen-league', 'vel-concord'] as const, clearings: CLEARINGS },
   sceneScript: SCENE,
   defaultSpawnX: TRAILER_SPAWN.x,
