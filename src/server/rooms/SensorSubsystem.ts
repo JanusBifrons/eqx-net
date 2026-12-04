@@ -24,6 +24,9 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
+import { SideFadingList } from '../sensors/sideFadingList.js';
+import type { AiFadingList } from '../../core/contracts/IAiBehaviour.js';
+import { PLAYERS_SIDE } from '../../shared-types/allegiances.js';
 import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
 import { SideMemoryWireCache } from '../sensors/sideMemoryWireCache.js';
@@ -119,6 +122,8 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   /** Sensors S10: each owner's structures as one far-seen cluster. */
   readonly clusters = new BaseClusters();
   private readonly wire: SensorWireCache;
+  /** Sensors S7f: each hunting side's FADING ships, once per side per beat. */
+  readonly fading: SideFadingList;
   private readonly memory: SideStructureMemory;
   /** Sensors B2.3: each side's remembered list on the wire (`snsMem`). */
   readonly memoryWire: SideMemoryWireCache;
@@ -144,6 +149,20 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
     this.picture = new SensorPicture(allies);
     this.allies = allies;
     this.wire = new SensorWireCache(this.picture, h.swarmRegistry, this.clusters);
+    this.fading = new SideFadingList(this.picture, {
+      shipOf: (id, out) => {
+        const r = h.swarmRegistry.get(id);
+        if (r != null) {
+          if (r.kind !== SWARM_KIND_DRONE) return false;
+          out.allegiance = allegianceOfKind(r.shipKind); out.ownerId = null; // as `AiSwarmView.allegiance`
+          return true;
+        }
+        const ship = h.getActiveShip(id) ?? h.ship(id);
+        if (ship === undefined) return false;
+        out.allegiance = PLAYERS_SIDE; out.ownerId = ship.playerId || id;
+        return true;
+      },
+    });
     this.memory = new SideStructureMemory(this.picture, {
       swarmOf: (id) => h.swarmRegistry.get(id),
       sabF32: () => h.sabF32(),
@@ -426,12 +445,23 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
    * `targetId` FADING, where it last SAW it (the pose on that beat, the
    * client ghost's spot, #15), into `out`. Never the live pose. False when
    * SEEN (the brain fights the live contact), GONE, never seen, or the switch
-   * is off. O(1), no allocation.
+   * is off. S7f: `orGone` also answers GONE while the slot is listed (an
+   * attack order's one sweep; dead or warped ships are not). O(1), no allocation.
    */
-  aiLastKnown(observerId: string, targetId: string, out: { x: number; y: number }): boolean {
+  aiLastKnown(observerId: string, targetId: string, out: { x: number; y: number }, orGone = false): boolean {
     if (!this.enabled) return false;
     const side = this.sideOf(observerId), id = this.contactIdOf(targetId);
-    return this.picture.stateOf(side, id, this.h.now()).state === SENSOR_FADING && this.picture.lastKnownInto(side, id, out);
+    const st = this.picture.stateOf(side, id, this.h.now()).state;
+    return (st === SENSOR_FADING || (orGone && st !== SENSOR_SEEN)) && this.picture.lastKnownInto(side, id, out);
+  }
+
+  /**
+   * Sensors S7f: AI pilot `observerId`'s side's FADING ships with their
+   * last-seen spots (`SideFadingList`: built on the side's first ask of a
+   * beat, so only sides with a hunter pay). Undefined with the switch off.
+   */
+  aiFadingContacts(observerId: string): AiFadingList | undefined {
+    return this.enabled ? this.fading.listFor(this.sideOf(observerId)) : undefined;
   }
 
   /**

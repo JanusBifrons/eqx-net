@@ -13,8 +13,10 @@
  * this is a peacetime job (player controls only, through the brain's fly-to).
  *
  * Who chases (owner 2026-12-04): Aggressive ships; a Defensive ship only a
- * contact on its retaliation ledger; Hold fire never; an attack order's
- * target always (one sweep, then the ship's previous job); a guard post only
+ * contact on its retaliation ledger; Hold fire never (but its attack order,
+ * S7f); an attack order's target always (one sweep, then the ship's
+ * previous job), S7f: even one it never fought, and even GONE (the spot the
+ * side last saw it at, while it is still in the sector); a guard post only
  * a spot inside its radius; a follower never on its own; never after a
  * morale roll of Fall back or Flee; never a spot beyond
  * `PURSUE_GIVE_UP_SENSOR_MUL` sensor ranges. The brain ranks it below flock,
@@ -98,12 +100,15 @@ export class PursueMode implements IPilotMode {
    *  FADING now and this pilot may chase it. */
   sense(self: AiEntity, view: AiWorldView): void {
     this.view = view;
-    const id = this.watchId;
-    if (id === null) return;
+    let id = this.watchId;
     this.watchId = null;
+    // S7f: no target last tick ⇒ an attack order's target, FADING or GONE.
+    const orGone = id === null;
+    if (orGone) id = this.brain.tgt.orderedTargetId;
+    if (id === null) return;
     if (this.on || id === this.gaveUpId || view.lastKnown === undefined || !this.allowed(id)) return;
     const s = this.spot;
-    if (!view.lastKnown(self.id, id, s)) return; // still SEEN, or GONE (dead, warped)
+    if (!view.lastKnown(self.id, id, s, orGone)) return; // still SEEN, or GONE (dead, warped; GONE ok for an order)
     const reach = PURSUE_GIVE_UP_SENSOR_MUL * this.sensorRange;
     const dx = s.x - self.x, dy = s.y - self.y;
     if (dx * dx + dy * dy > reach * reach) return;
@@ -123,10 +128,11 @@ export class PursueMode implements IPilotMode {
     this.dirY = len > 1e-6 ? dy / len : Math.cos(self.angle);
   }
 
-  /** Stance, hold fire, follower and morale gates (owner 2026-12-04). */
+  /** Stance, hold fire (an attack order excepted, S7f), follower and morale
+   *  gates (owner 2026-12-04). */
   private allowed(id: string): boolean {
     const b = this.brain, t = b.tgt;
-    if (t.holdFire || b.flock.leaderId !== null) return false;
+    if ((t.holdFire && id !== t.orderedTargetId) || b.flock.leaderId !== null) return false;
     if (b.morale.last === MORALE_OUTCOME.FallBack || b.morale.last === MORALE_OUTCOME.Flee) return false;
     return id === t.orderedTargetId || t.engageOnSight || t.hostileTo.has(id);
   }

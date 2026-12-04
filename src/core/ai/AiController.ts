@@ -7,6 +7,7 @@ import type {
   AiStructureView,
   AiSwarmView,
   AiWorldView,
+  AiFadingList,
   AiInputBits,
   IAiNeighbourQuery,
   AiTickStats,
@@ -141,7 +142,10 @@ export class AiController {
   sees: ((observerId: string, targetId: string) => boolean) | undefined = undefined;
   /** Sensors S7d: handed to brains as `view.lastKnown` (a FADING contact's
    *  last-seen spot). Absent (switch off) ⇒ no chase. */
-  lastKnown: ((observerId: string, targetId: string, out: { x: number; y: number }) => boolean) | undefined = undefined;
+  lastKnown: ((observerId: string, targetId: string, out: { x: number; y: number }, orGone?: boolean) => boolean) | undefined = undefined;
+  /** Sensors S7f: handed to brains as `view.fadingContacts` (the side's
+   *  FADING ships, for Hunt). Absent (switch off) ⇒ no search where last seen. */
+  fadingContacts: ((observerId: string) => AiFadingList | undefined) | undefined = undefined;
 
   constructor(private readonly sink: AiIntentSink) {}
 
@@ -341,7 +345,7 @@ export class AiController {
     // every behaviour. The 60/sec rate is negligible vs the rest of
     // the engine; leave as-is. See `swarmEntitySnapshot` doc for the
     // full GC-pressure story.
-    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees, lastKnown: this.lastKnown, squadMorale: this.squadMorale };
+    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees, lastKnown: this.lastKnown, fadingContacts: this.fadingContacts, squadMorale: this.squadMorale };
     this.inputsQueued = 0;
     for (const [id, reg] of this.entities) {
       this.runEntity(id, reg, view, tick, entitySnapshot);
