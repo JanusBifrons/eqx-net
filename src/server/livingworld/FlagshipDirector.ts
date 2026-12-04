@@ -38,7 +38,6 @@
  * restart does not bring it back.
  */
 import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
-import { z } from 'zod';
 import { regionHeart, sectorController } from '../../core/galaxy/control.js';
 import { GALAXY_FACTIONS, getFaction } from '../../core/galaxy/galaxy.js';
 import { HeldSectorRoutes } from './heldSectorRoutes.js';
@@ -47,7 +46,8 @@ import { liveSectorHolder } from './RobotTerritory.js';
 import type { BusEventPayloads } from '../../core/events/Bus.js';
 import { RoomBusSubs } from '../rooms/RoomBusSubs.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
-import { getShipKind, isShipKindId } from '../../shared-types/shipKinds.js';
+import { getShipKind } from '../../shared-types/shipKinds.js';
+import { FLAGSHIP_STATE_VERSION, parseFlagshipState, type FlagshipStatePayload, type FleetState } from './flagshipState.js';
 import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { FLAGSHIP_BOT_ID_PREFIX } from './directorBotIds.js';
@@ -58,6 +58,7 @@ import { clearReach, clearSpot, fleetClearance, pocketStation } from './flagship
 import { roomKeysOf } from '../rooms/SectorRoomList.js';
 import { CLASS_PREFIX, HULL_NAMES, classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
 import { activePush, newPush, pushArrived, pushTargets, type FleetPush } from './fleetPush.js';
+import { RaidParties } from './raidParties.js';
 
 export { classOf, powerCapitalKind, styledKind } from './flagshipKinds.js';
 
@@ -106,49 +107,7 @@ export interface FleetSummary {
   escorts: number;
 }
 
-/** One fleet as persisted (abstract: no poses, no ids). `factionId` was
- *  appended with per-power fleets: an older save has none, and its fleet is
- *  dropped (each power spawns fresh at home). */
-export interface FleetState {
-  sectorKey: string;
-  pocketId: string;
-  kind: ShipKindId;
-  name: string;
-  moves: number;
-  escorts: ShipKindId[];
-  factionId?: string;
-  /** F3 S4: the fleet was lost in play and stays lost (no capital
-   *  shipyard). Its other fields are kept for the record only. */
-  lost?: true;
-  /** F4 M6: a running push order (`fleetPush.ts`). */
-  push?: FleetPush;
-}
-export interface FlagshipStatePayload { version: number; fleets: FleetState[] }
-export const FLAGSHIP_STATE_VERSION = 1;
-
-const ShipKindSchema = z.string().refine(isShipKindId).transform((k) => k as ShipKindId);
-/** The persisted row (tolerant: unknown keys pass, `factionId` optional). */
-const FlagshipStateSchema = z.object({
-  version: z.number(),
-  fleets: z.array(z.object({
-    sectorKey: z.string(),
-    pocketId: z.string(),
-    kind: ShipKindSchema,
-    name: z.string(),
-    moves: z.number(),
-    escorts: z.array(ShipKindSchema),
-    factionId: z.string().optional(),
-    lost: z.literal(true).optional(),
-    push: z.object({ target: z.string(), untilMs: z.number(), arrived: z.boolean() }).optional(),
-  })),
-});
-
-/** Validate a persisted payload; null when malformed or another version. */
-export function parseFlagshipState(raw: unknown): FlagshipStatePayload | null {
-  const r = FlagshipStateSchema.safeParse(raw);
-  return r.success && r.data.version === FLAGSHIP_STATE_VERSION ? r.data : null;
-}
-
+export { FLAGSHIP_STATE_VERSION, parseFlagshipState, type FlagshipStatePayload, type FleetState } from './flagshipState.js';
 export interface FlagshipDirectorOptions {
   rng?: Rng;
   nowMs?: () => number;
@@ -224,6 +183,8 @@ export class FlagshipDirector {
   private nextPersistAtMs = 0;
   private readonly holderOf: (sectorKey: string) => string | null;
   private readonly routes: HeldSectorRoutes;
+  /** F6 R2: the raider bands' raid parties (ticked, saved and lost here). */
+  readonly parties: RaidParties;
 
   constructor(
     private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
@@ -234,7 +195,9 @@ export class FlagshipDirector {
     this.dwellMs = opts.dwellMs ?? FLEET_DWELL_MS;
     this.holderOf = opts.holderOf ?? defaultHolderOf;
     this.routes = new HeldSectorRoutes(roomKeysOf(rooms), this.holderOf);
-    const restored = parseFlagshipState(opts.restore)?.fleets ?? [];
+    const parsed = parseFlagshipState(opts.restore);
+    const restored = parsed?.fleets ?? [];
+    this.parties = new RaidParties(rooms, parsed?.parties ?? []);
     for (const factionId of opts.powers ?? REGION_POWER_IDS) {
       const saved = restored.find((r) => r.factionId === factionId) ?? null;
       this.fleets.push({
@@ -271,6 +234,7 @@ export class FlagshipDirector {
       }
       this.steer(f, nowMs);
     }
+    this.parties.tick();
     if (this.opts.save && nowMs >= this.nextPersistAtMs) {
       this.nextPersistAtMs = nowMs + (this.opts.persistMs ?? 60_000);
       this.persist();
@@ -320,7 +284,7 @@ export class FlagshipDirector {
       if (!f.alive || f.sectorKey === null) continue;
       fleets.push({ sectorKey: f.sectorKey, pocketId: f.pocketId, kind: f.kind, name: f.name, moves: f.moves, escorts: f.escorts.map((e) => e.kind), factionId: f.factionId, ...(f.push ? { push: f.push } : {}) });
     }
-    return { version: FLAGSHIP_STATE_VERSION, fleets };
+    return { version: FLAGSHIP_STATE_VERSION, fleets, parties: this.parties.state() };
   }
 
   persist(): void {
@@ -570,6 +534,7 @@ export class FlagshipDirector {
 
   /** A fleet ship is gone: killed, or (`fled`) warped out on its own morale. */
   private onShipDestroyed(id: string, fled = false): void {
+    if (this.parties.lost(id)) return;
     for (const f of this.fleets) {
       if (!f.alive) continue;
       if (f.leadId === id) {

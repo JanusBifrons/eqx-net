@@ -1,0 +1,140 @@
+/**
+ * Factions F6 R2 — raid parties: a raider band's small fleet flies gate to gate
+ * on real galaxy sectors, keeping its ship ids across sectors (holds ride
+ * along), crossing all or nothing, holding at its goal, coming home when
+ * recalled, and surviving a restart in the flagship director's save row.
+ */
+import { describe, expect, it } from 'vitest';
+import { getSector } from '../../core/galaxy/galaxy.js';
+import { sectorSites } from '../../core/galaxy/sectorSites.js';
+import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import type { BotCarry } from './botTypes.js';
+import { FlagshipDirector, parseFlagshipState } from './FlagshipDirector.js';
+import type { SpecialsRoom } from './LivingWorldRoom.js';
+import { nextHopToward } from './population.js';
+import { RAID_PARTY_ID_PREFIX, RaidParties } from './raidParties.js';
+
+class Room {
+  readonly ships = new Map<string, { x: number; y: number; kind: ShipKindId; health: number; factionId?: string }>();
+  readonly warps: string[] = [];
+  readonly moves: Array<{ id: string; x: number; y: number }> = [];
+  constructor(public slots = 50) {}
+  hasFreeSlot(): boolean { return this.ships.size < this.slots; }
+  spawnLivingWorldBot(s: { botId: string; kind: ShipKindId; x: number; y: number; health?: number; factionId?: string }): boolean {
+    if (!this.hasFreeSlot()) return false;
+    this.ships.set(s.botId, { x: s.x, y: s.y, kind: s.kind, health: s.health ?? 100, ...(s.factionId ? { factionId: s.factionId } : {}) });
+    return true;
+  }
+  despawnLivingWorldBot(id: string): BotCarry | null {
+    const s = this.ships.get(id);
+    if (!s) return null;
+    this.ships.delete(id);
+    return { kind: s.kind, health: s.health, x: s.x, y: s.y, vx: 0, vy: 0, angle: 0, angvel: 0 } as BotCarry;
+  }
+  getBotPose(id: string): { x: number; y: number; angle: number } | null {
+    const s = this.ships.get(id);
+    return s ? { x: s.x, y: s.y, angle: 0 } : null;
+  }
+  setBotMoveTarget(id: string, x: number, y: number): void { this.moves.push({ id, x, y }); }
+  warpBot(id: string): boolean { this.warps.push(id); return true; }
+  botWarpPhase(): 0 { return 0; }
+  eventBus(): never { throw new Error('no bus'); }
+}
+
+const asRooms = (m: Map<string, Room>) => m as unknown as ReadonlyMap<string, SpecialsRoom>;
+
+/** A real two-hop route: home → mid → goal. */
+function route(): { home: string; mid: string; goal: string } {
+  const home = 'g-7-12';
+  const mid = getSector(home)!.neighbours[0]!;
+  const goal = getSector(mid)!.neighbours.find((k) => k !== home && nextHopToward(home, k) === mid)!;
+  return { home, mid, goal };
+}
+
+/** Put every ship of the party on the gate toward `toKey`. */
+function atGate(room: Room, from: string, toKey: string): void {
+  const g = sectorSites(from).find((s) => s.id === `gate:${toKey}`)!;
+  for (const s of room.ships.values()) { s.x = g.x; s.y = g.y; }
+}
+
+describe('raid parties (F6 R2)', () => {
+  it('launches the band\'s ships where they stand, as the band\'s ships, then flies toward the gate on its route', () => {
+    const { home, mid, goal } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room()], [goal, new Room()]]);
+    const parties = new RaidParties(asRooms(rooms));
+    expect(parties.launch('band-a', home, ['gunship', 'gunship'], 0, 0, goal)).toBe(true);
+    expect(parties.launch('band-a', home, ['gunship'], 0, 0, goal), 'one party per band').toBe(false);
+    const ships = [...rooms.get(home)!.ships.entries()];
+    expect(ships.map(([id]) => id.startsWith(RAID_PARTY_ID_PREFIX))).toEqual([true, true]);
+    expect(ships.every(([, s]) => s.factionId === 'band-a')).toBe(true);
+    parties.tick();
+    const gate = sectorSites(home).find((s) => s.id === `gate:${mid}`)!;
+    const last = rooms.get(home)!.moves.at(-1)!;
+    expect(Math.hypot(last.x - gate.x, last.y - gate.y)).toBeLessThanOrEqual(gate.r + 1);
+    expect(rooms.get(home)!.warps.length, 'a far gate is warped to').toBe(2);
+  });
+
+  it('crosses gate to gate keeping its ship ids, holds at its goal, and comes home when recalled', () => {
+    const { home, mid, goal } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room()], [goal, new Room()]]);
+    const parties = new RaidParties(asRooms(rooms));
+    parties.launch('band-a', home, ['gunship', 'gunship'], 0, 0, goal);
+    const ids = [...rooms.get(home)!.ships.keys()];
+    atGate(rooms.get(home)!, home, mid);
+    parties.tick();
+    expect(rooms.get(home)!.ships.size).toBe(0);
+    expect([...rooms.get(mid)!.ships.keys()], 'same ids: holds ride along').toEqual(ids);
+    expect(parties.partyOf('band-a')!.sectorKey).toBe(mid);
+    atGate(rooms.get(mid)!, mid, goal);
+    parties.tick(); // → goal
+    parties.tick(); // arrived
+    expect(parties.partyOf('band-a')).toMatchObject({ sectorKey: goal, phase: 'hold' });
+    expect(parties.recall('band-a')).toBe(true);
+    expect(parties.partyOf('band-a')!.phase).toBe('home');
+    atGate(rooms.get(goal)!, goal, mid); parties.tick();
+    atGate(rooms.get(mid)!, mid, home); parties.tick(); parties.tick();
+    expect(parties.partyOf('band-a')).toMatchObject({ sectorKey: home, phase: 'docked' });
+    expect(parties.disband('band-a').map((s) => s.id)).toEqual(ids);
+    expect(rooms.get(home)!.ships.size).toBe(0);
+    expect(parties.partyOf('band-a')).toBeUndefined();
+  });
+
+  it('crosses all or nothing: a destination without room for every ship keeps the party where it was', () => {
+    const { home, mid, goal } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room(1)], [goal, new Room()]]);
+    const parties = new RaidParties(asRooms(rooms));
+    parties.launch('band-a', home, ['gunship', 'gunship'], 0, 0, goal);
+    atGate(rooms.get(home)!, home, mid);
+    parties.tick();
+    expect(rooms.get(home)!.ships.size).toBe(2);
+    expect(rooms.get(mid)!.ships.size).toBe(0);
+    expect(parties.partyOf('band-a')!.sectorKey).toBe(home);
+  });
+
+  it('a lost ship leaves the party; the last one lost ends it', () => {
+    const { home, goal } = route();
+    const rooms = new Map([[home, new Room()]]);
+    const parties = new RaidParties(asRooms(rooms));
+    parties.launch('band-a', home, ['gunship', 'gunship'], 0, 0, goal);
+    const [a, b] = [...rooms.get(home)!.ships.keys()];
+    expect(parties.lost('flagship-0-lead')).toBe(false);
+    expect(parties.lost(a!)).toBe(true);
+    expect(parties.partyOf('band-a')!.ships.map((s) => s.id)).toEqual([b]);
+    parties.lost(b!);
+    expect(parties.partyOf('band-a')).toBeUndefined();
+  });
+
+  it('rides in the flagship director\'s save row and is put back after a restart', () => {
+    const { home, mid, goal } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room()], [goal, new Room()]]);
+    const dir = new FlagshipDirector(asRooms(rooms), { powers: [], nowMs: () => 0 });
+    dir.parties.launch('band-a', home, ['gunship'], 10, 20, goal);
+    const saved = parseFlagshipState(JSON.parse(JSON.stringify(dir.state())));
+    expect(saved?.parties?.[0]).toMatchObject({ band: 'band-a', sectorKey: home, goal, phase: 'out' });
+    const fresh = new Map([[home, new Room()], [mid, new Room()], [goal, new Room()]]);
+    const again = new FlagshipDirector(asRooms(fresh), { powers: [], nowMs: () => 0, restore: saved });
+    again.tick(0);
+    expect([...fresh.get(home)!.ships.keys()]).toEqual(saved!.parties![0]!.ships.map((s) => s.id));
+    expect(parseFlagshipState({ version: 1, fleets: [] }), 'an older save without parties still loads').not.toBeNull();
+  });
+});
