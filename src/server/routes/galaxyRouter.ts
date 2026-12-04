@@ -10,6 +10,7 @@ import {
   getGalaxyStatsProvider,
 } from '../livingworld/galaxyStatsProvider.js';
 import { getGalaxyFeed } from '../livingworld/galaxyFeed.js';
+import { feedSideOf } from '../livingworld/galaxyFeedSide.js';
 import { liveSectorHistory } from '../livingworld/RobotTerritory.js';
 import { buildContracts, getContractsProvider } from '../livingworld/contractsProvider.js';
 
@@ -28,11 +29,24 @@ galaxyRouter.get('/sectors', (_req: Request, res: Response) => {
  */
 /** Galaxy feed — the snapshot's public cache lifetime, matching the feed rebuild. */
 const FEED_CACHE_CONTROL = `public, max-age=${GALAXY_FEED_INTERVAL_MS / 1000}`;
+/** Sensors S12 — a body that depends on the viewer's login: never in a shared cache. */
+const SIDED_CACHE_CONTROL = `private, max-age=${GALAXY_FEED_INTERVAL_MS / 1000}`;
 
-galaxyRouter.get('/snapshot', (_req: Request, res: Response) => {
+galaxyRouter.get('/snapshot', (req: Request, res: Response) => {
   // Galaxy feed — one memoised body for every viewer, rebuilt every ~10 s (galaxyFeed.ts).
-  res.setHeader('Cache-Control', FEED_CACHE_CONTROL);
-  res.type('application/json').send(getGalaxyFeed().json());
+  const feed = getGalaxyFeed();
+  if (feed.isUniform()) {
+    res.setHeader('Cache-Control', FEED_CACHE_CONTROL);
+    res.type('application/json').send(feed.json());
+    return;
+  }
+  // Sensors S12 — a sector with the `sensors` switch on: the viewer's side
+  // comes from the login token only (galaxyFeedSide.ts), never the request.
+  void feedSideOf(req.headers.authorization).then((side) => {
+    res.setHeader('Cache-Control', SIDED_CACHE_CONTROL);
+    res.setHeader('Vary', 'Authorization');
+    res.type('application/json').send(feed.json(side));
+  });
 });
 
 /**
