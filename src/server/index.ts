@@ -26,6 +26,7 @@ import { setIncomingPlayerSink } from './livingworld/incomingPlayerSink.js';
 import { setGalaxyStatsProvider } from './livingworld/galaxyStatsProvider.js';
 import { setContractsProvider } from './livingworld/contractsProvider.js';
 import { setBountyBoard } from './economy/BountyBoard.js';
+import { getSupplyBook } from './economy/SupplyBook.js';
 import { resolveCorsPolicy, corsMiddleware, securityHeadersMiddleware } from './net/httpCors.js';
 import { shouldRegisterSandboxRoom, shouldRegisterTestRooms } from './rooms/testRoomGating.js';
 import { defineSandboxRoom } from './rooms/testRooms/sandboxRoom.js';
@@ -283,6 +284,7 @@ const shutdown = async (sig: string, exitCode = 0): Promise<void> => {
     setTradeSink(null);
     setEconomyRouteProvider(null);
     world.tradeDirector?.stop();
+    getSupplyBook()?.stop();
     world.convoyDirector?.stop();
     world.economyStore?.saveMarket();
   } catch (err) {

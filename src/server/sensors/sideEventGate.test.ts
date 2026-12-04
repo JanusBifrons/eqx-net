@@ -1,7 +1,8 @@
 /**
  * Sensors B2.6: structure combat events per side (`SideEventGate`), counted
  * per recipient: a turret's beams, hits on a structure and its death reach
- * only the sides that see it (a death also the sides that remember it); a hit
+ * only the sides that see it (B1d: a death reaches a side that remembers it
+ * only once its memory learns of the death, shooter blanked); a hit
  * on your own ship or building always reaches you; switch off sends every
  * event exactly as before. Non-capital kind (a Turret): S9 shows capitals.
  * Guide: docs/architecture/sensors.md "B2.6 hidden turret events".
@@ -25,6 +26,8 @@ interface Rig {
   /** Deliveries per session, by event type. */
   got: Map<string, number>;
   calls: Array<{ type: string; msg: unknown; options: unknown }>;
+  /** Per-client sends (B1b blanked hits, B1d held deaths), with the shooter at send time. */
+  sends: Array<{ to: string; type: string; shooterId?: string }>;
 }
 
 /** Sessions: 'me' (my side), 'foe' (the turret's own side), 'other' (a third side). */
@@ -35,7 +38,11 @@ function rig(enabled = true): Rig {
   const players = new Map([['me', 'me'], ['foe', 'enemy'], ['other', 'third']]);
   const got = new Map<string, number>();
   // B1b: a hit whose shooter is hidden goes to that client alone (`send`), shooter blanked.
-  const clients = ['me', 'foe', 'other'].map((sessionId) => ({ sessionId, send: (type: string) => got.set(`${sessionId}:${type}`, (got.get(`${sessionId}:${type}`) ?? 0) + 1) })) as unknown as Client[];
+  const sends: Rig['sends'] = [];
+  const clients = ['me', 'foe', 'other'].map((sessionId) => ({ sessionId, send: (type: string, msg: { shooterId?: string }) => {
+    got.set(`${sessionId}:${type}`, (got.get(`${sessionId}:${type}`) ?? 0) + 1);
+    sends.push({ to: sessionId, type, shooterId: msg.shooterId });
+  } })) as unknown as Client[];
   const calls: Rig['calls'] = [];
   const gate = new SideEventGate({
     enabled: () => w.s.enabled,
@@ -49,7 +56,8 @@ function rig(enabled = true): Rig {
       for (const c of clients) if (!ex.includes(c)) got.set(`${c.sessionId}:${type}`, (got.get(`${c.sessionId}:${type}`) ?? 0) + 1);
     },
   });
-  return { w, gate, got, calls };
+  w.s.deathLearned = (side, eid) => gate.deathLearned(side, eid); // B1d: as the room wires it
+  return { w, gate, got, calls, sends };
 }
 
 const beam = (shooterId: string, targetId = 'me'): LaserFiredEvent =>
@@ -92,7 +100,7 @@ describe('sensors B2.6: structure events per side', () => {
     expect(n(r, 'other:destroy')).toBe(0);
   });
 
-  it('remembered but hidden: no beams or hits, but its death is delivered', () => {
+  it('remembered but hidden: no beams or hits; its death only once the side learns of it (B1d)', () => {
     const r = rig();
     near(r.w);
     r.w.beat();
@@ -102,10 +110,32 @@ describe('sensors B2.6: structure events per side', () => {
     expect(r.w.s.structureViewFor('me')!.hides(101, 't1')).toBe(true);
     volley(r);
     r.gate.destroy(death('swarm-101'));
+    r.w.structures.delete('t1'); // the room removes the dead structure
     expect(n(r, 'me:laser_fired')).toBe(0);
     expect(n(r, 'me:damage')).toBe(0);
-    expect(n(r, 'me:destroy')).toBe(1);
+    expect(n(r, 'me:destroy')).toBe(0); // its picture has not learned of the death
+    expect(n(r, 'foe:destroy')).toBe(1);
+    for (let k = 0; k < 3; k++) r.w.beat(); // still out of sight: still remembered, nothing sent
+    expect([n(r, 'me:destroy'), r.w.s.rememberedCount('me')]).toEqual([0, 1]);
+    near(r.w); // my eye covers the remembered spot: the memory learns, the death is sent
+    r.w.beat();
+    expect([n(r, 'me:destroy'), r.w.s.rememberedCount('me')]).toEqual([1, 0]);
+    expect(r.sends.filter((x) => x.type === 'destroy')).toEqual([{ to: 'me', type: 'destroy', shooterId: '' }]);
+    r.w.beat();
+    expect(n(r, 'me:destroy')).toBe(1); // once
     expect(n(r, 'other:destroy')).toBe(0); // the third side never saw it
+    expect(r.gate.deaths).toEqual({ held: 1, delivered: 1 });
+  });
+
+  it('a death seen live is not sent again when the memory forgets it (B1d)', () => {
+    const r = rig();
+    near(r.w);
+    r.w.beat();
+    r.gate.destroy(death('swarm-101'));
+    r.w.structures.delete('t1');
+    r.w.beat();
+    expect([n(r, 'me:destroy'), r.w.s.rememberedCount('me')]).toEqual([1, 0]);
+    expect(r.gate.deaths).toEqual({ held: 0, delivered: 0 });
   });
 
   it('a hidden turret hitting my ship or my building: the hit still reaches me (the beam does not)', () => {
@@ -152,6 +182,19 @@ describe('sensors B2.6: structure events per side', () => {
     r.w.beat();
     expect(r.w.s.structureViewFor('me')!.hidesShooter('t1')).toBe(false);
     expect(rig(false).gate.structureEntityOf('t1')).toBe(-1); // switch off: never a structure
+  });
+
+  it('a structure beam on the wire id (bare entity id, shots from the dark A) is gated the same', () => {
+    const r = rig();
+    r.w.beat();
+    r.gate.laserFired(beam('101'));
+    expect([n(r, 'me:laser_fired'), n(r, 'other:laser_fired'), n(r, 'foe:laser_fired')]).toEqual([0, 0, 1]);
+    near(r.w);
+    r.w.beat();
+    r.gate.laserFired(beam('101'));
+    expect(n(r, 'me:laser_fired')).toBe(1);
+    r.gate.laserFired(beam('999')); // no such structure: a plain broadcast
+    expect(n(r, 'other:laser_fired')).toBe(1);
   });
 
   it('parses swarm wire ids by hand', () => {

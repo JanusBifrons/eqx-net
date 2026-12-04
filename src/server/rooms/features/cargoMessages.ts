@@ -18,8 +18,10 @@ import { isOperationalStorage } from '../../cargo/storageHolds.js';
 import { getPlayerShipStore, getHoldStore, getWallet } from '../../db/PersistenceWorker.js';
 import { paysRealCredits } from '../sealedSectors.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
-import { payNpcOwner } from '../../economy/stationTaxes.js';
-import { STATION_TAX_PAYEES } from '../../economy/stationTaxPayees.js';
+import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
+import { getSupplyBook } from '../../economy/SupplyBook.js';
+import { applySupplyOrders } from './supplyOrders.js';
+import { contractMarket } from './contractMarket.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import { emptyHold, holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
@@ -29,7 +31,7 @@ import type { GoodId } from '../../../shared-types/goods.js';
 import { cargoOpensFor, isNpcOwner, relationOf, type RelationContext } from '../../../shared-types/relations.js';
 import { isFreightDockKind } from '../../../shared-types/structureKinds.js';
 import {
-  BreakInCancelSchema, BreakInSchema, MAX_FREIGHT_ORDERS, SetFreightOrdersSchema, type CargoState,
+  BreakInCancelSchema, BreakInSchema, MAX_FREIGHT_ORDERS, SetFreightOrdersSchema, type CargoState, type FreightOrder,
 } from '../../../shared-types/messages/cargoMessages.js';
 import { CAPITAL_CRATE_PRODUCT, capitalCratePrice, packedSellRefusal } from '../../economy/capitalCrateTrade.js';
 import { buyCapitalCrateAtDock, DOCK_CAPITAL_LISTING } from '../../economy/dockCapitalCrate.js';
@@ -125,6 +127,7 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
       send({ type: 'cargo_state', entityId, open: false, hold: null, used: 0, capacity: 0, ship: null, shipCapacity: 0, message: access.message, ...(breakIn ? { breakIn } : {}), ...(move ? { ok: false } : {}) });
       return;
     }
+    if (access.market && !isNpcOwner(access.rec.owner)) { send(contractMarket(h.storage(), h.sectorKey(), playerId, entityId, access, move)); return; }
     if (access.market) { send(dockMarket(h, playerId, entityId, access, move)); return; }
     send(structureCargoState(structureCargo, playerId, entityId, access, move));
   };
@@ -168,7 +171,14 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
     const rec = swarmRec ? h.structureRegistry.get(swarmRec.id) : undefined;
     if (!rec || rec.owner !== owner || !isFreightDockKind(rec.kind) || !rec.isConstructed) return;
     const byGood = new Map<GoodId, { good: GoodId; mode: 'import' | 'export'; level: number }>();
-    for (const o of p.data.orders) byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level });
+    const priced = new Map<GoodId, FreightOrder>();
+    for (const o of p.data.orders) {
+      byGood.delete(o.good); priced.delete(o.good);
+      if (o.price !== undefined) priced.set(o.good, o); else byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level });
+    }
+    // Contracts C1: priced orders are escrowed supply contracts, not convoy orders.
+    const book = getSupplyBook();
+    if (book !== null && rec.uid !== undefined) applySupplyOrders(book, owner, h.sectorKey(), rec.uid, [...priced.values()]);
     rec.freightOrders = [...byGood.values()].slice(0, MAX_FREIGHT_ORDERS);
     if (rec.freightOrders.length === 0) delete rec.freightOrders;
     auditEvent({ event: 'freight_orders_set', sector: h.sectorKey() ?? undefined, playerId: owner, orders: rec.freightOrders?.length ?? 0 });
@@ -208,6 +218,8 @@ function cargoAccess(h: CargoMessageHost, playerId: string, entityId: number):
     // T4 — an NPC Freight Dock trades with anyone who isn't hostile.
     if (isNpcOwner(rec.owner) && isFreightDockKind(rec.kind) && relation !== 'hostile' && getTradeSink() !== null) {
       market = true;
+    } else if (isFreightDockKind(rec.kind) && relation !== 'hostile' && rec.uid !== undefined && getSupplyBook()?.hasDock(rec.uid) === true) {
+      market = true; // Contracts C2: a player's dock with open contracts buys under contract.
     } else {
       return { ok: false, locked: rec, message: relation === 'hostile' ? 'Locked. They will not trade with you.' : 'Locked. That cargo is not yours.' };
     }
@@ -280,11 +292,12 @@ function dockMarket(
         const cost = Math.ceil(n * unit);
         const op = cost > 0 ? wallet.debitDeferred(playerId, cost, 'dock_buy') : null;
         if (cost > 0 && op === null) continue;
-        const moved = storage.marketBuy(shipId, playerId, dock, g, n, op ? [op] : []);
-        if (moved <= 0) { if (cost > 0) wallet.credit(playerId, cost, 'dock_refund'); continue; }
+        // Factions F2d/C0: what the pilot paid goes to the base owner's
+        // treasury in the SAME atomic group as the goods and the wallet.
+        const pay = op ? npcOwnerCreditOp(dock.owner, cost, sectorKey) : null;
+        const moved = storage.marketBuy(shipId, playerId, dock, g, n, op ? (pay ? [op, pay.op] : [op]) : []);
+        if (moved <= 0) { if (cost > 0) wallet.credit(playerId, cost, 'dock_refund'); pay?.undo(); continue; }
         sink.recordDockFill(playerId, g, moved, 'buy', cost);
-        // Factions F2d: what the pilot paid goes to the base owner's treasury.
-        payNpcOwner(dock.owner, cost, sectorKey, STATION_TAX_PAYEES.creditFaction);
         total += cost;
         any = true;
       } else {
