@@ -101,7 +101,7 @@ export class BinarySwarmBroadcast {
      *  the packet's tick: the client stamps samples by it. Absent ⇒ `serverTick`. */
     poseTick?: number,
     /** Sensors B2.4 (sensors rooms only): the recipient side's structure
-     *  filter. A structure it hides is left out; one it revealed this beat
+     *  filter (B1: ship drones too). One it hides is left out; one it revealed this beat
      *  rides every decimation tick. Absent ⇒ unchanged, byte for byte. */
     structures?: SwarmStructureFilter,
   ): Uint8Array | null {
@@ -121,7 +121,7 @@ export class BinarySwarmBroadcast {
       // by its key.
       if (rec.fieldRock === true && !fieldRockOnWire(rec)) continue;
       let revealed = false;
-      if (structures !== undefined && rec.kind === SWARM_KIND_STRUCTURE) {
+      if (structures !== undefined && (rec.kind === SWARM_KIND_STRUCTURE || rec.kind === SWARM_KIND_DRONE)) { // B1: ship drones too
         if (structures.hides(rec.entityId, rec.id)) continue;
         revealed = decimationTickThisFrame && structures.revealed(rec.entityId);
       }

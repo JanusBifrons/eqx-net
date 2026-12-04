@@ -63,11 +63,13 @@ export interface ShellEventHubDeps {
   /** Call `fn` once per connected viewer with a pose. */
   forEachViewer: (fn: (v: ShellViewer) => void) => void;
   send: (sessionId: string, type: 'shell_salvo' | 'shell_end', msg: ShellSalvo | ShellEnd) => void;
-  /** Sensors B2.6: the owner's swarm entityId when it is a structure (sensors
-   *  rooms only), else -1; read once per shell at spawn. */
+  /** Sensors B2.6: the owner's swarm entityId when it is a structure (B1: or
+   *  a drone; sensors rooms only), else -1; read once per shell at spawn. */
   structureEntityOf?: (ownerId: string) => number;
-  /** Sensors B2.6: is structure `entityId` hidden from `playerId`'s side? */
+  /** Sensors B2.6: is structure (B1: or drone) `entityId` hidden from `playerId`'s side? */
   hidesStructureFor?: (entityId: number, playerId: string) => boolean;
+  /** Sensors B1: is pilot hull `ownerId` hidden from `playerId`'s side? (Shooters with no entityId.) */
+  hidesHullFor?: (ownerId: string, playerId: string) => boolean;
 }
 
 class ShellInfo {
@@ -258,7 +260,7 @@ export class ShellEventHub {
     // Sensors B2.6: a hidden turret's shell reaches no one on that side, its
     // target included (the hit still shows: the `damage` event is never held
     // without a shell). A later re-test sends it once the turret is seen.
-    if (info.structEid >= 0 && this.deps.hidesStructureFor?.(info.structEid, v.playerId) === true) return false;
+    if (info.structEid >= 0 ? this.deps.hidesStructureFor?.(info.structEid, v.playerId) === true : this.deps.hidesHullFor?.(info.owner, v.playerId) === true) return false; // B1: ships too
     if (info.g !== undefined && info.g === v.playerId) return true;
     const end = shellPathEndTick(info.t, info.n);
     if (now < end) {
@@ -449,6 +451,7 @@ export interface RoomShellHubHost {
   /** Sensors B2.6 (`ShellEventHubDeps`); absent = every shell as before. */
   structureEntityOf?: (ownerId: string) => number;
   hidesStructureFor?: (entityId: number, playerId: string) => boolean;
+  hidesHullFor?: (ownerId: string, playerId: string) => boolean;
 }
 
 /** Shells as events (shell-events.md): the hub that routes event shells to
@@ -486,5 +489,6 @@ export function createRoomShellHub(host: RoomShellHubHost): ShellEventHub {
     },
     structureEntityOf: host.structureEntityOf,
     hidesStructureFor: host.hidesStructureFor,
+    hidesHullFor: host.hidesHullFor,
   });
 }

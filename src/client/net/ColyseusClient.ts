@@ -123,6 +123,7 @@ import { syncTidiFromRoom } from './tidiSync.js';
 import { updateRttAndLookahead } from './rttLookaheadUpdater.js';
 import { stepTravel, TRAVEL_OUT_S, holdingPicture, noteSwarmPacket, type TravelTrip } from './mirror/travelPass.js';
 import { DisplayPoseHitscan } from '../combat/displayPoseHitscan.js';
+import { dropUnsentShipBodies, roomHullKind } from '../sensors/hiddenShips';
 import { preResetRemoteShips, applyRemoteShipInputs, type RemoteInput, type PreResetEntry, applyDroneMountAngles, applyAsteroidResources, applyShipLevels, applyShipWarp, applyActivatedMounts, applyParkedHullShieldDown, type PreResetRemoteCtx } from './snapshotRemoteSync.js';
 import { applyShipCharges } from './shipChargeSync.js';
 import { computeRemoteLerpOffsets, type RemoteShipOffset } from './remoteLerpOffsets.js';
@@ -795,7 +796,11 @@ export class ColyseusGameClient {
     dropShip: this._boundDropRemoteShip,
     rekeyShip: this._boundRekeyShip,
     keepLingering: this._shellTiming.shipKills,
+    hullKindOf: (sid) => roomHullKind(this.room?.state, sid), // sensors B1: a hidden hull sent again
   };
+  /** Sensors B1: remote ships with a body but not in the snapshot (left out for this side). */
+  private readonly _unsentBodies: string[] = [];
+  private readonly _boundDropOutOfWorld = (key: string): void => { this.dropRemoteShip(key, 'outOfWorld'); };
   /** 2026-05-26 heap-growth gate step 12 — pooled ctx for
    *  `preResetRemoteShips`. Same pattern as above; `predWorld` is the
    *  only volatile field. Pre-fix allocated a fresh 6-field ctx per
@@ -1644,6 +1649,7 @@ export class ColyseusGameClient {
     // Remote bodies (other pilots + parked hulls) spawn here, from the
     // snapshot pose only (B2).
     this.spawnRemoteShipBodies(snap);
+    dropUnsentShipBodies(snap, this.mirror, this.predRemoteShipIds, this._unsentBodies, this._boundDropOutOfWorld); // sensors B1: no body for a ship we can't see
 
     // Wire-discipline P3: projectiles arrive on the snapshot, interest-filtered
     // per recipient. Sync into the mirror first so the rest of this handler can

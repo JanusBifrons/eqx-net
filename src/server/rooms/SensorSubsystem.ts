@@ -17,6 +17,7 @@ import { isLingeringHull, isPilotedActive } from '../../core/entity/shipLiveness
 import { parseOwner, type AllianceProvider } from '../../shared-types/relations.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
 import { shipSenses, structureSenses, type KindSenses } from '../../core/sensors/kindSenses.js';
+import { BeatShips } from '../sensors/beatShips.js';
 import { allegianceOfKind } from '../../shared-types/shipKinds.js';
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
@@ -117,6 +118,8 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   readonly structureViews: SideStructureViews;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
+  /** Sensors B1: the ships listed on the last beat (the side views walk it). */
+  readonly beatShips = new BeatShips();
   /** Sensors S9: this beat's broadcasting main buildings (reused, #14). */
   private readonly known: string[] = [];
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
@@ -148,6 +151,11 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
       ownerOf: reg.get === undefined ? undefined : (id) => reg.get!(id)?.owner,
       remembers: (side, eid) => mem.remembers(side, eid),
       structureEntityOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && r.kind === SWARM_KIND_STRUCTURE ? r.entityId : -1; },
+      // Sensors B1: ships.
+      ships: () => this.beatShips,
+      swarmEntityOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && (r.kind === SWARM_KIND_STRUCTURE || r.kind === SWARM_KIND_DRONE) ? r.entityId : -1; },
+      droneSideOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && r.kind === SWARM_KIND_DRONE ? (h.patrolFactionOf(id) ?? allegianceOfKind(r.shipKind)) : undefined; },
+      hullOf: (id) => h.getActiveShip(id) ?? h.ship(id),
     }, allies);
   }
 
@@ -241,26 +249,27 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
     const p = this.picture;
     const f = this.h.sabF32();
     p.begin();
+    this.beatShips.begin();
     // Pilot hulls are not in the swarm registry or grid: walk them here.
     // ACTIVE hulls (isPilotedActive), skipping TRAVELLING ones.
     for (const [pid, slot] of this.h.playerToSlot()) {
       const ship = this.h.getActiveShip(pid);
       if (ship === undefined || !isPilotedActive(ship) || this.h.isTravelling(pid)) continue;
-      this.addShip(pid, parseOwner(ship.playerId || pid).faction, ship.kind, f, slot);
+      this.addShip(pid, parseOwner(ship.playerId || pid).faction, ship.kind, f, slot, -1);
     }
     // LINGERING hulls (isLingeringHull): parked pilots and AI wingmen, on
     // their owner's side.
     for (const [key, slot] of this.h.lingeringSlots()) {
       const ship = this.h.ship(key);
       if (ship === undefined || !isLingeringHull(ship) || this.h.isTravelling(key)) continue;
-      this.addShip(key, parseOwner(ship.playerId || key).faction, ship.kind, f, slot);
+      this.addShip(key, parseOwner(ship.playerId || key).faction, ship.kind, f, slot, -1);
     }
     // NPC drones: a registry record is live (evicted on death); warping
     // (TRAVELLING) bots are skipped.
     for (const rec of this.h.swarmRegistry.all()) {
       if (rec.kind !== SWARM_KIND_DRONE || this.h.isTravelling(rec.id)) continue;
       const side = this.h.patrolFactionOf(rec.id) ?? allegianceOfKind(rec.shipKind);
-      this.addShip(rec.id, side, rec.shipKind ?? '', f, rec.slot);
+      this.addShip(rec.id, side, rec.shipKind ?? '', f, rec.slot, rec.entityId);
     }
     // Structures: registry membership = standing. A blueprint is a target
     // but no eye (nothing built to see with). S10: each also joins its
@@ -447,9 +456,10 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
     return id;
   }
 
-  private addShip(id: string, side: string, kindId: string, f: Float32Array, slot: number): void {
+  private addShip(id: string, side: string, kindId: string, f: Float32Array, slot: number, entityId: number): void {
     let s = this.shipCache.get(kindId);
     if (s === undefined) { s = shipSenses(kindId); this.shipCache.set(kindId, s); }
+    this.beatShips.add(id, side, entityId); // B1: the side views decide each ship once per beat
     const b = slotBase(slot);
     this.picture.add(id, side, f[b + SLOT_X_OFF]!, f[b + SLOT_Y_OFF]!, s.sig, s.sig, s.eye, s.radar);
   }

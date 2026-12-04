@@ -14,6 +14,7 @@ import { encodeStructureMountAngles } from '../../shared-types/structureStateWir
 import { SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN, type SensorState } from '../../shared-types/sensors/spotting.js';
 import { SideStructureViews, type SideViewHost } from '../sensors/sideStructureView.js';
 import { structureWorld } from '../sensors/__fixtures__/structureWorld.js';
+import { BeatShips } from '../sensors/beatShips.js';
 
 const FULL_TICK = 60; // full snapshot (and decimation) tick
 const DECIMATION_TICK = 66; // decimation, not full
@@ -190,5 +191,78 @@ describe('sensors B2.4: cost (printed, never asserted)', () => {
       `${(filt / ROUNDS * 1000).toFixed(1)} us/client filtered (2/3 hidden), ${(over / ROUNDS * 1000).toFixed(1)} us/client filter hiding none; ` +
       `side rebuild ${(reb / REB * 1000).toFixed(1)} us/side/beat; 60-turret angle cut ${(cut / ROUNDS * 1000).toFixed(1)} us/side/round`);
     expect(v.stats.fallbacks).toBe(0);
+  });
+});
+
+describe('sensors B1: ship drones per side in the swarm packet', () => {
+  /** Drones of side 'me' and 'foe' (one a capital), and a rock; picture states by id. */
+  function shipRig(): Rig & { ships: BeatShips } {
+    const sab = new SharedArrayBuffer(SAB_TOTAL_BYTES);
+    const ships = new BeatShips();
+    const r = {
+      reg: new SwarmEntityRegistry(), f32: new Float32Array(sab), u32: new Uint32Array(sab),
+      owners: new Map(), states: new Map<string, SensorState>(), beat: 1, views: undefined as unknown as SideStructureViews, ships,
+    };
+    const sides = new Map<string, string>();
+    let slot = 1;
+    const add = (id: string, kind: number, side?: string): void => {
+      const s = slot++;
+      r.reg.register(id, s, kind as 0, 20, s * 100, 0, 0);
+      r.f32[slotBase(s) + SLOT_X_OFF] = s * 100;
+      if (side !== undefined) sides.set(id, side);
+    };
+    add('mine', SWARM_KIND_DRONE, 'me');
+    add('seen', SWARM_KIND_DRONE, 'foe');
+    add('fading', SWARM_KIND_DRONE, 'foe');
+    add('hidden', SWARM_KIND_DRONE, 'foe');
+    add('cap', SWARM_KIND_DRONE, 'foe'); // a capital: the view never reads kinds, it fogs like any ship (S9)
+    add('rock', 0);
+    r.states.set('seen', SENSOR_SEEN);
+    r.states.set('fading', SENSOR_FADING);
+    const list = (): void => {
+      ships.begin();
+      for (const [id, side] of sides) ships.add(id, side, r.reg.get(id)!.entityId);
+    };
+    list();
+    r.views = new SideStructureViews({
+      beat: () => r.beat, stateOf: (_s, id) => r.states.get(id) ?? SENSOR_GONE, structures: () => [],
+      entityIdOf: (id) => r.reg.get(id)?.entityId, idOfEntity: (n) => r.reg.getByEntityId(n)?.id,
+      ships: () => ships, droneSideOf: (id) => sides.get(id),
+    });
+    return r;
+  }
+
+  it('own, SEEN and FADING ride; a GONE enemy drone does not, an unseen enemy capital neither (S9); rocks untouched', () => {
+    const r = shipRig();
+    const me = new BinarySwarmBroadcast().encode(r.reg, r.f32, r.u32, FULL_TICK, undefined, FULL_TICK, r.views.forSide('me'));
+    expect(ids(r, me)).toEqual(['fading', 'mine', 'rock', 'seen']);
+    const foe = new BinarySwarmBroadcast().encode(r.reg, r.f32, r.u32, FULL_TICK, undefined, FULL_TICK, r.views.forSide('foe'));
+    expect(ids(r, foe)).toEqual(['cap', 'fading', 'hidden', 'rock', 'seen']); // 'mine' is GONE for the foe
+  });
+
+  it('hidden, then SEEN: resent on the reveal beat\'s decimation ticks even out of interest', () => {
+    const r = shipRig();
+    const enc = new BinarySwarmBroadcast();
+    const none = new Set<number>();
+    enc.encode(r.reg, r.f32, r.u32, FULL_TICK, none, FULL_TICK, r.views.forSide('me'));
+    r.beat++;
+    r.states.set('hidden', SENSOR_SEEN);
+    r.beat++;
+    const v = r.views.forSide('me');
+    expect(v.revealed(r.reg.get('hidden')!.entityId)).toBe(true);
+    expect(ids(r, enc.encode(r.reg, r.f32, r.u32, DECIMATION_TICK, none, DECIMATION_TICK, v))).toContain('hidden');
+    r.states.set('hidden', SENSOR_GONE);
+    r.beat++;
+    expect(ids(r, enc.encode(r.reg, r.f32, r.u32, FULL_TICK * 3, undefined, FULL_TICK * 3, r.views.forSide('me')))).not.toContain('hidden');
+  });
+
+  it('a drone spawned since the beat is decided on the spot: an enemy one hidden, a capital too', () => {
+    const r = shipRig();
+    r.ships.begin(); // nothing listed this beat
+    r.beat++;
+    const v = r.views.forSide('me');
+    expect(ids(r, new BinarySwarmBroadcast().encode(r.reg, r.f32, r.u32, FULL_TICK, undefined, FULL_TICK, v)))
+      .toEqual(['fading', 'mine', 'rock', 'seen']);
+    expect(v.stats.fallbacks).toBeGreaterThan(0);
   });
 });
