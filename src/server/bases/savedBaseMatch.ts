@@ -6,7 +6,7 @@
  * seeder re-places only the survivors, on the grown graph's explicit edges.
  */
 import type { GrownPlacement } from '../../core/bases/growBuilder.js';
-import { isGarrisonYard } from '../../core/bases/growBase.js';
+import { isGarrisonYard, isRaidYard } from '../../core/bases/growBase.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 
@@ -47,13 +47,21 @@ export function matchSavedBase(placements: readonly GrownPlacement[], saved: rea
  * `garrisonYards` stamp) has no row for its yard: the placements to put up
  * fresh, in place, so the base gains its yard without anything else moving
  * (the yard is laid last, `growBase`). On a newer save a missing yard was
- * destroyed and stays gone: pass `preYardSave` false. Pure.
+ * destroyed and stays gone: pass `preYardSave` false. F6 R3: the same for a
+ * raider hideout's raid Shipyard and a save before it (`preRaidYardSave`). Pure.
  */
-export function adoptGarrisonYards(placements: readonly GrownPlacement[], match: SavedBaseMatch, preYardSave: boolean): Set<number> {
+export function adoptBaseYards(placements: readonly GrownPlacement[], match: SavedBaseMatch, preYardSave: boolean, preRaidYardSave = false): Set<number> {
   const out = new Set<number>();
-  if (!preYardSave) return out;
-  placements.forEach((p, i) => { if (isGarrisonYard(p) && !match.rows.has(i)) out.add(i); });
+  placements.forEach((p, i) => {
+    if (match.rows.has(i)) return;
+    if ((preYardSave && isGarrisonYard(p)) || (preRaidYardSave && isRaidYard(p))) out.add(i);
+  });
   return out;
+}
+
+/** F3 S3 name, kept for its callers and tests. */
+export function adoptGarrisonYards(placements: readonly GrownPlacement[], match: SavedBaseMatch, preYardSave: boolean): Set<number> {
+  return adoptBaseYards(placements, match, preYardSave);
 }
 
 /** The kind a transit link's pad was grown as before teleporter roles R4. */

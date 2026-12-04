@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { getSector, isEntrySector } from '../galaxy/galaxy.js';
 import { regionHeart, sectorController } from '../galaxy/control.js';
 import { MILITARY_BASE_ID, galaxyBasePlan, militarySites } from './galaxyBases.js';
-import { TURRET_KINDS, growBase } from './growBase.js';
+import { TURRET_KINDS, growBase, isBaseYard } from './growBase.js';
 import { minorFactionsOf } from '../../shared-types/factions.js';
 import { nearbyCompanies, raiderHideouts } from './companyHomes.js';
 import { fencedSeams, hexOf, hk, insideHexes } from './deckChecks.testutil.js';
@@ -71,8 +71,8 @@ describe('military bases (v4 M)', () => {
       expect(mil.profile.fenced).toBe(true);
       const grown = growBase(mil.profile, mil.seed, getSector(k)!.features);
       const guns = grown.placements.filter((p) => TURRETS.has(p.kind));
-      // What the base works with: everything but its guns, fence, wiring, power and core.
-      const work = grown.placements.filter((p) => !TURRETS.has(p.kind) && !FENCE.has(p.kind) && !POWER.has(p.kind));
+      // What the base works with: everything but its guns, fence, wiring, power, core and its own yards (outside the fence and the balance).
+      const work = grown.placements.filter((p) => !TURRETS.has(p.kind) && !FENCE.has(p.kind) && !POWER.has(p.kind) && !isBaseYard(p));
       expect(guns.length, k).toBeGreaterThanOrEqual(4);
       expect(guns.length, `${k}: more guns than working structures`).toBeGreaterThan(work.length);
       // Deck only 10: outside the deck's seam ring (the row base's fence

@@ -44,9 +44,9 @@ import type { Logger } from 'pino';
 import type { StorageService } from '../cargo/StorageService.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
-import { adoptGarrisonYards, adoptPreR4LinkPads, matchSavedBase } from './savedBaseMatch.js';
+import { adoptBaseYards, adoptPreR4LinkPads, matchSavedBase } from './savedBaseMatch.js';
 import { addPacked } from '../../core/cargo/hold.js';
-import { isGarrisonYard } from '../../core/bases/growBase.js';
+import { isBaseYard } from '../../core/bases/growBase.js';
 import { GARRISON_HULL } from './garrisonStock.js';
 import { baseSiteAt, chooseBaseSite, deckExtent, deckSiteOnRock, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import type { GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
@@ -207,8 +207,8 @@ export class NpcBaseSubsystem {
           };
         }
       }
-      // F3 S3 — the garrison yard packs what it builds (its patrol's stock).
-      if (isGarrisonYard(p)) rec.packOutput = true;
+      // F3 S3 / F6 R3 — a base's own yard packs what it builds (its patrol's or raid parties' stock).
+      if (isBaseYard(p)) rec.packOutput = true;
       // A military base admits only its owner and allies (v4 M).
       if (gateTypeOf(p.kind) !== null) rec.gateAccess = gateAccessIndex(profile.role === 'military' ? 'allies' : 'open');
       // v4 H — a transit link's teleporter: fires when a ship boards, charges
@@ -421,8 +421,8 @@ function seedSavedGalaxyBase(
   if (match.unmatched > 0) h.logger.warn({ sectorKey, baseId: plan.baseId, unmatched: match.unmatched }, 'npc base: saved pieces off the layout; dropped');
   const { rocks, soft } = rockSites(h);
   for (const i of baseSiteAt(match.at, ext, soft, SITE_MARGIN).overlapped) h.evictSwarmEntity(rocks[i]!, { broadcast: false, emitDestroyed: false });
-  const fresh = adoptGarrisonYards(grown.placements, match, h.structureRegistry.preGarrisonYardSave); // F3 S3
-  if (fresh.size > 0) h.logger.info({ sectorKey, baseId: plan.baseId }, 'npc base: garrison Shipyard added to a pre-F3 save');
+  const fresh = adoptBaseYards(grown.placements, match, h.structureRegistry.preGarrisonYardSave, h.structureRegistry.preRaidYardSave); // F3 S3, F6 R3
+  if (fresh.size > 0) h.logger.info({ sectorKey, baseId: plan.baseId }, 'npc base: its own Shipyard added to an older save');
   const r = sub.seed({ ...spec, x: match.at.x, y: match.at.y }, grown, match.rows, fresh);
   const fallen = fallenBaseOrigins(h.structureRegistry).has(r.owner);
   if (plan.profile.role === 'military' && !fallen) addGarrisonPatrol(h, `${sectorKey}-${plan.baseId}`, r.owner, plan.profile.ownerFaction, plan.profile.tier, match.at.x, match.at.y);

@@ -340,6 +340,8 @@ export class StructureRegistry {
   /** F3 S3 — the hydrated save predates garrison Shipyards: a saved military
    *  base without one gains it (`adoptGarrisonYards`). */
   preGarrisonYardSave = false;
+  /** F6 R3 — the hydrated save predates hideout raid Shipyards (`adoptBaseYards`). */
+  preRaidYardSave = false;
 
   /** Hydrate: the saved `fallenBases` (unvalidated JSON; non-`npc:` dropped). */
   restoreFallenBases(origins: readonly unknown[]): void {

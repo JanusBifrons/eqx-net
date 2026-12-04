@@ -8,11 +8,12 @@
 import { describe, expect, it } from 'vitest';
 import { StructureRegistry } from '../structures/StructureRegistry.js';
 import { StructurePlacementSubsystem } from '../structures/StructurePlacementSubsystem.js';
-import { isGarrisonYard } from '../../core/bases/growBase.js';
+import { isGarrisonYard, isRaidYard } from '../../core/bases/growBase.js';
+import { MINOR_FACTIONS } from '../../shared-types/factions.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { NpcBaseSubsystem, garrisonShipCount, type NpcBaseSpec } from './NpcBaseSubsystem.js';
 import { GARRISON_HULL } from './garrisonStock.js';
-import { adoptGarrisonYards } from './savedBaseMatch.js';
+import { adoptBaseYards, adoptGarrisonYards } from './savedBaseMatch.js';
 
 function rig() {
   const registry = new StructureRegistry();
@@ -80,5 +81,24 @@ describe('a seeded garrison (F3 S3)', () => {
     lost.sub.seed(lost.spec, grown, rows);
     expect([...lost.registry.all()].some((x) => x.kind === 'shipyard')).toBe(false);
     expect(crates(lost.registry), 'a saved base never mints stock').toBe(0);
+  });
+
+  it('F6 R3: a raider hideout seeds a raid Shipyard in Pack mode; a pre-R3 save gains it in place', () => {
+    const band = MINOR_FACTIONS.find((f) => f.specialty === 'raider')!.id;
+    const first = rig();
+    const spec: NpcBaseSpec = { ...first.spec, side: band };
+    const grown = first.sub.grow(spec);
+    const raidAt = grown.placements.findIndex(isRaidYard);
+    expect(raidAt, 'a hideout grows a raid yard').toBeGreaterThanOrEqual(0);
+    first.sub.seed(spec);
+    const raid = [...first.registry.all()].find((x) => x.kind === 'shipyard' && x.recipe === 'build_gunship');
+    expect(raid?.packOutput).toBe(true);
+    expect(rig().sub.grow(first.spec).placements.some(isRaidYard), 'a non-raider garrison has none').toBe(false);
+
+    const rows = new Map<number, SectorSnapshotStructure>();
+    grown.placements.forEach((p, i) => { if (i !== raidAt) rows.set(i, { kind: p.kind, x: p.x, y: p.y, health: 1 } as unknown as SectorSnapshotStructure); });
+    const match = { at: { x: 0, y: 0 }, rows, unmatched: 0 };
+    expect([...adoptBaseYards(grown.placements, match, false, false)], 'newer save: stays gone').toEqual([]);
+    expect([...adoptBaseYards(grown.placements, match, false, true)], 'pre-R3 save: gains it').toEqual([raidAt]);
   });
 });

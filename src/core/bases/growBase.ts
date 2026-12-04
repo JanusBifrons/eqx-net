@@ -29,6 +29,7 @@ import { powerShareCost } from './powerShareCost.js';
 import { linkEnds } from './transitNetwork.js';
 import { roleUnits, type Want } from './roleUnits.js';
 import { seededRandom, type BaseProfile, type BaseTier } from './baseProfile.js';
+import { isRaiderBand } from '../../shared-types/factions.js';
 import type { SectorFeature } from '../galaxy/galaxy.js';
 import type { GoodId } from '../../shared-types/goods.js';
 
@@ -85,8 +86,9 @@ export type { GrowBaseOptions } from './growDeck.js';
  *  42→43 (structure shapes S7b): the Large Teleporter becomes the plate chamber (2120×2120 → 3347×3638), so bases with one re-grow.
  *  43→44 (structure shapes S3): the storage + light production kinds take their option-B footprints (first keyed 35, then 39, re-keyed onto p10).
  *  44→45 (teleporter roles R4): a transit link's pad is a Large Teleporter laying its own plate at the deck's edge (was a small pad in a hex slot), so every base ending a link re-grows.
- *  45→46 (F3 S3): a military base adds its garrison Shipyard LAST (on a bastion when fenced), outside the wealth budget and the power balance, so nothing laid before it moves; a saved pre-S3 base gains it in place (`adoptGarrisonYards`). */
-export const BASE_GROWTH_VERSION = 46;
+ *  45→46 (F3 S3): a military base adds its garrison Shipyard LAST (on a bastion when fenced), outside the wealth budget and the power balance, so nothing laid before it moves; a saved pre-S3 base gains it in place (`adoptGarrisonYards`).
+ *  46→47 (F6 R3): a raider band's hideout also adds its raid Shipyard, laid after the garrison yard (outside the wealth budget and the power balance), so nothing laid before it moves; a saved pre-R3 hideout gains it in place (`adoptBaseYards`). */
+export const BASE_GROWTH_VERSION = 47;
 
 /** F3 S3 — a military base's garrison Shipyard: it builds its patrol's
  *  interceptors in Pack mode from the base's minerals. Not bought from the
@@ -94,6 +96,22 @@ export const BASE_GROWTH_VERSION = 46;
  *  it draws full power only while it builds, from the grid's surplus and
  *  batteries. */
 export const GARRISON_YARD: Want = { kind: 'shipyard', recipe: 'build_interceptor' };
+
+/** F6 R3 — a raider band's hideout also keeps a raid Shipyard: it packs the
+ *  gunships its raid parties fly (armed, and they carry loot), from goods the
+ *  hideout buys in by convoy. Like the garrison yard, outside the wealth
+ *  budget and the power balance. */
+export const RAID_YARD: Want = { kind: 'shipyard', recipe: 'build_gunship' };
+
+/** Is `p` a hideout's raid Shipyard? */
+export function isRaidYard(p: { kind: string; recipe?: string }): boolean {
+  return p.kind === RAID_YARD.kind && p.recipe === RAID_YARD.recipe;
+}
+
+/** A base's own Shipyard (garrison or raid): laid last, packs its hulls, left out of the power balance. */
+export function isBaseYard(p: { kind: string; recipe?: string }): boolean {
+  return isGarrisonYard(p) || isRaidYard(p);
+}
 
 /** Is `p` the garrison Shipyard? */
 export function isGarrisonYard(p: { kind: string; recipe?: string }): boolean {
@@ -295,8 +313,8 @@ function growOnce(profile: BaseProfile, seed: number, features: readonly SectorF
   if (batteries >= 5) normal.push({ kind: 'battery_bank' });
   else for (let b = 0; b < batteries; b++) normal.push({ kind: 'battery' });
   // Base platforms: the base stands on plates; a fenced one rings its deck and puts its guns outside.
-  const last = profile.role === 'military' ? [GARRISON_YARD] : [];
+  const last = profile.role === 'military' ? (isRaiderBand(profile.ownerFaction) ? [GARRISON_YARD, RAID_YARD] : [GARRISON_YARD]) : [];
   const d = layDeckBase([...normal, ...huge], deck, profile.fenced ? posts : null, { last });
-  // The garrison yard is left out of the power balance (see GARRISON_YARD).
-  return summariseGrown(d.B, profile, rnd, spent, d.fencePylons, d.fenceGates, isGarrisonYard);
+  // The base's own yards are left out of the power balance (see GARRISON_YARD).
+  return summariseGrown(d.B, profile, rnd, spent, d.fencePylons, d.fenceGates, isBaseYard);
 }
