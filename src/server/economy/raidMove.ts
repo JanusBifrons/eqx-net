@@ -1,7 +1,9 @@
 /**
  * Factions F6 R4 — the raider bands' moves. A band with no party out looks
- * for a company convoy on its way to a border sector (`isChokepoint`, a neck
- * between regions) within `RAID_REACH_HOPS` of its hideout, and sends a party
+ * for a company convoy on its way to a sector within `RAID_REACH_HOPS` of its
+ * hideout, a border sector (`isChokepoint`, a neck between regions) first
+ * (R8 measured: convoys jump straight to their stop, and few stops are
+ * border sectors, so border-only never fired), and sends a party
  * of `RAID_PARTY_SIZE` gunships out of the hideout's stock to lie in wait
  * there (`RaidParties.launchFromStock`: only from a loaded hideout; nothing
  * from nowhere). Convoys cross between sectors on a timer (`hopMs` a hop), so
@@ -42,19 +44,21 @@ export interface RaidConvoy {
 }
 
 /**
- * The sector `band` (hideout in `home`) should lie in wait at: the nearest
- * border sector a company convoy is on its way to (soonest first on a tie),
- * or null. Never a convoy the band itself owns or carries (its own loot on
- * the way to a buyer). Pure.
+ * The sector `band` (hideout in `home`) should lie in wait at: the stop a
+ * company convoy is on its way to, a border sector first, then the nearest
+ * (soonest first on a tie), or null. Never its own sector, nor a convoy the
+ * band itself owns or carries (its own loot on the way to a buyer). Pure.
  */
 export function pickRaidSector(band: string, home: string, convoys: readonly RaidConvoy[]): string | null {
-  let best: { sector: string; hops: number; at: number } | null = null;
+  let best: { sector: string; neck: boolean; hops: number; at: number } | null = null;
   for (const c of convoys) {
     if (c.phase !== 'transit' || c.owner === band || c.carrier === band) continue;
-    if (!isCompanyFaction(c.owner) || !isChokepoint(c.toSector)) continue;
+    if (!isCompanyFaction(c.owner) || c.toSector === home) continue;
     const hops = hopDistance(home, c.toSector);
     if (hops > RAID_REACH_HOPS) continue;
-    if (best === null || hops < best.hops || (hops === best.hops && c.arriveAtMs < best.at)) best = { sector: c.toSector, hops, at: c.arriveAtMs };
+    const neck = isChokepoint(c.toSector);
+    const better = best === null || (neck !== best.neck ? neck : hops < best.hops || (hops === best.hops && c.arriveAtMs < best.at));
+    if (better) best = { sector: c.toSector, neck, hops, at: c.arriveAtMs };
   }
   return best?.sector ?? null;
 }
