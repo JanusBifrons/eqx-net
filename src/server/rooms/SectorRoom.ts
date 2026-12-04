@@ -1621,7 +1621,7 @@ export class SectorRoom extends Room<SectorState> {
       serverTick: () => this.serverTick, snapshotBroadcaster: () => this.snapshotBroadcaster, clients: () => this.clients,
       sessionToPlayer: () => this.sessionToPlayer, shipPoseCache: this.shipPoseCache, getActiveShip: (pid) => this.getActiveShip(pid), shellViewer: this.shellViewer,
       interestPointOf: (pid) => this.warpTravel.interestPoint(pid) ?? this.snapshotBroadcaster.spectatorViews.pointOf(pid, !this.playerToSlot.has(pid)),
-      structureEntityOf: (id) => this.sensorEvents.shooterEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid), hidesHullFor: (id, pid) => this.sensorEvents.hidesHullFor(id, pid) }); // sensors B2.6, B1
+      structureEntityOf: (id) => this.sensorEvents.shooterEntityOf(id), hidesStructureFor: (eid, pid) => this.sensorEvents.hidesFor(eid, pid), hidesHullFor: (id, pid) => this.sensorEvents.hidesHullFor(id, pid), shotInSightFor: (pid, x, y) => this.sensorEvents.shotInSightFor(pid, x, y) }); // sensors B2.6, B1
 
     // Missile subsystem — guidance, splash damage, impulse queue. The
     // queue is drained each tick and posted to the physics worker as
