@@ -40,6 +40,7 @@ import { sectorSideCounts, type SideKnowledge, type SideSectorCounts } from '../
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
 import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
+import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
 export { SideEventGate } from '../sensors/sideEventGate.js';
 
@@ -162,6 +163,7 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
       droneSideOf: (id) => { const r = h.swarmRegistry.get(id); return r != null && r.kind === SWARM_KIND_DRONE ? (h.patrolFactionOf(id) ?? allegianceOfKind(r.shipKind)) : undefined; },
       hullOf: (id) => h.getActiveShip(id) ?? h.ship(id),
       inEyeNow: (side, id) => this.inEyeNow(side, id), // B1b: on the spot
+      shotSight: (side, x, y) => pic.sideEyeCovers(side, x, y, SHOT_SIGHT_MARGIN_U), // shots from the dark C
     }, allies);
   }
 
