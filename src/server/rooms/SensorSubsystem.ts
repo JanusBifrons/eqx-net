@@ -26,12 +26,14 @@ import { SensorWireCache } from '../sensors/sensorWireCache.js';
 import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
 import { SideMemoryWireCache } from '../sensors/sideMemoryWireCache.js';
+import { SideStructureViews, type SideStructureView } from '../sensors/sideStructureView.js';
 import type { StructureMemoryWire } from '../../shared-types/sensors/structureMemoryWire.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { isSealedSectorKey } from './sealedSectors.js';
 import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
+import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
 import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
@@ -67,7 +69,7 @@ export interface SensorHost {
   lingeringSlots(): ReadonlyMap<string, number>;
   ship(shipKey: string): SensorShipView | undefined;
   swarmRegistry: Pick<SwarmEntityRegistry, 'all' | 'get' | 'getByEntityId'>;
-  structureRegistry: Pick<StructureRegistry, 'all'>; // records carry `broadcastOff` (S9)
+  structureRegistry: Pick<StructureRegistry, 'all'> & Partial<Pick<StructureRegistry, 'get'>>; // records carry `broadcastOff` (S9)
   /** An NPC drone's patrol faction, if it flies for one. */
   patrolFactionOf(droneId: string): string | undefined;
   sabF32(): Float32Array;
@@ -106,12 +108,16 @@ export class SensorSubsystem implements LockedVisitor {
   private readonly memory: SideStructureMemory;
   /** Sensors B2.3: each side's remembered list on the wire (`snsMem`). */
   readonly memoryWire: SideMemoryWireCache;
+  /** Sensors B2.4: per side, which structures it is sent live (swarm, aim). */
+  readonly structureViews: SideStructureViews;
   private readonly shipCache = new Map<string, KindSenses>();
   private readonly structureCache = new Map<string, KindSenses>();
   /** Sensors S9: this beat's broadcasting main buildings (reused, #14). */
   private readonly known: string[] = [];
   /** `p:<id>` lock key → picture id `<id>` (no slice per lock step, #14). */
   private readonly hullIds = new Map<string, string>();
+  /** Sensors B2.2: per-client structure-row views (the room sets it when its state is view-tagged). */
+  views: StructureViews | null = null;
 
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
@@ -126,6 +132,15 @@ export class SensorSubsystem implements LockedVisitor {
     this.memoryWire = new SideMemoryWireCache({
       beat: () => pic.beat, stampOf: (side) => mem.stampOf(side), forEachRemembered: (side, v) => mem.forEachRemembered(side, v),
     });
+    const reg = h.structureRegistry;
+    this.structureViews = new SideStructureViews({
+      beat: () => pic.beat,
+      stateOf: (side, id) => pic.stateOf(side, id, pic.lastRunMs).state,
+      structures: () => reg.all(),
+      entityIdOf: (id) => h.swarmRegistry.get(id)?.entityId,
+      idOfEntity: (eid) => h.swarmRegistry.getByEntityId(eid)?.id,
+      ownerOf: reg.get === undefined ? undefined : (id) => reg.get!(id)?.owner,
+    }, allies);
   }
 
   /** Sensors B2.1: visit `side`'s remembered enemy structures (swarm
@@ -141,9 +156,22 @@ export class SensorSubsystem implements LockedVisitor {
 
   /** Sensors S1b: the snapshot's `sns` for `client` (playing as
    *  `playerId`): its side's full list on its first snapshot after each
-   *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged). */
-  wireFor(client: object, playerId: string): SensorWire | undefined {
-    return this.enabled ? this.wire.wireFor(client, playerId) : undefined;
+   *  beat, else undefined. Off ⇒ always undefined (the wire is unchanged).
+   *  B2.2: also builds the client's structure-row view on its first snapshot. */
+  wireFor(client: ViewClient, playerId: string): SensorWire | undefined {
+    if (!this.enabled) return undefined;
+    this.views?.ensure(client, playerId);
+    return this.wire.wireFor(client, playerId);
+  }
+
+  /** Sensors B2.2: per-client structure-row views over the room's rows and
+   *  clients; the structures and the side rule (SEEN or FADING) are ours. */
+  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf'>): void {
+    this.views = new StructureViews({
+      rows: room.rows, clients: room.clients, playerOf: room.playerOf,
+      structures: () => this.h.structureRegistry.all(),
+      sees: (side, id) => this.sideSees(side, id),
+    });
   }
 
   /** Sensors B2.3: the snapshot's `snsMem` for `client`: its side's FULL
@@ -157,6 +185,13 @@ export class SensorSubsystem implements LockedVisitor {
   memoryWelcome(playerId: string): { snsMem?: StructureMemoryWire } {
     const w = this.enabled ? this.memoryWire.welcomeFor(playerId) : undefined;
     return w === undefined ? NO_MEMORY_WELCOME : { snsMem: w };
+  }
+
+  /** Sensors B2.4: the structure filter for a recipient playing as
+   *  `playerId` (swarm records, `structureTargets`, `structureMountAngles`).
+   *  Off ⇒ undefined: every stream is unchanged, byte for byte. */
+  structureViewFor(playerId: string | undefined): SideStructureView | undefined {
+    return this.enabled ? this.structureViews.forPlayer(playerId ?? '') : undefined;
   }
 
   /** The welcome fields for this room's switch. */
@@ -219,6 +254,8 @@ export class SensorSubsystem implements LockedVisitor {
     this.h.lockedTargets?.(this);
     // Sensors B2.1: each side's memory of enemy structures, from the final picture.
     mem.update(now);
+    // B2.2: each client's structure rows follow the new picture.
+    this.views?.sync();
   }
 
   /** Sensors S10: list one base cluster as a target (no eye, no radar). Bound once. */

@@ -23,6 +23,8 @@ export interface ColdSector {
   structures: number;
   /** Structures per owner. */
   owners: ReadonlyMap<string, number>;
+  /** Sensors S9b — owners with a broadcasting main building. */
+  broadcast: readonly string[];
 }
 
 export class ColdSectorSummary {
@@ -47,7 +49,7 @@ export class ColdSectorSummary {
    *  (the room's own note) or from its last save (a sector never loaded). */
   recordNote(key: string, note: SectorColdNote): void {
     if (isSealedSectorKey(key) || !getSector(key)) return;
-    this.cold.set(key, { structures: coldNoteStructureCount(note), owners: new Map(note.owners) });
+    this.cold.set(key, { structures: coldNoteStructureCount(note), owners: new Map(note.owners), broadcast: note.broadcast ?? [] });
     const trade = coldTradeOfNote(note);
     if (trade === undefined || this.holds === null) return;
     this.standIns.set(key, new ColdSectorRoom(key, trade, this.holds(), undefined, undefined, this.hullLost));

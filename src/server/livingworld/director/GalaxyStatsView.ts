@@ -16,6 +16,7 @@ import type { SquadPool } from './SquadPool.js';
 import { getColdSectorSummary, type ColdSectorSummary } from './coldSectorSummary.js';
 import type { SectorLiveCounts } from '../LivingWorldRoom.js';
 import type { RecentCombat } from '../../../shared-types/galaxySnapshot.js';
+import { broadcastBaseViews, coldBaseCounts } from './broadcastBaseViews.js';
 
 export interface GalaxyStatsViewDeps {
   rooms: ReadonlyMap<string, LivingWorldRoom>;
@@ -27,6 +28,7 @@ export interface GalaxyStatsViewDeps {
     sectorOwner?: (sectorKey: string) => SectorOwner | null | undefined;
     sectorElite?: (sectorKey: string) => string | null;
     sectorCapital?: (sectorKey: string) => { name: string; kind: string } | null;
+    ownerName?: (owner: string) => string | null;
     sectorEvent?: (sectorKey: string) => WorldEventView | null;
   };
   /** Cold sectors C7 — sectors with no room (default: the process-wide summary). */
@@ -42,6 +44,16 @@ export class GalaxyStatsView {
   /** Phase-3 — cached live per-sector snapshot for `GET /galaxy/snapshot`,
    *  recomputed once per ~1.5 s control tick so HTTP requests are O(1). */
   private galaxyStatsCache: SectorLiveState[] = [];
+  /** Sensors S9b — resolved base-owner names (a DB read at most once per
+   *  owner; an unresolved one is asked again next tick). */
+  private readonly ownerNames = new Map<string, string>();
+  private readonly nameOf = (owner: string): string | null => {
+    const hit = this.ownerNames.get(owner);
+    if (hit !== undefined) return hit;
+    const name = this.hooks.ownerName?.(owner) ?? null;
+    if (name !== null) this.ownerNames.set(owner, name);
+    return name;
+  };
 
   constructor(deps: GalaxyStatsViewDeps) {
     this.rooms = deps.rooms;
@@ -78,14 +90,20 @@ export class GalaxyStatsView {
         neutrals: 0,
         structures: 0,
       };
-      out.push(this.entry(key, counts, room.recentCombat?.() ?? null, enemyBySector, extraEnemies));
+      const e = this.entry(key, counts, room.recentCombat?.() ?? null, enemyBySector, extraEnemies);
+      const bases = broadcastBaseViews(counts.broadcastBases, this.nameOf);
+      if (bases !== undefined) e.bases = bases;
+      out.push(e);
     }
     // Cold sectors C7 — a sector with no room keeps its last structure count
     // and shows its parked ships; nobody is there and nothing is fighting.
     for (const [key, c] of this.cold.sectors()) {
       if (this.rooms.has(key)) continue;
       const counts = { players: 0, enemies: 0, neutrals: this.cold.drones(key), structures: c.structures };
-      out.push(this.entry(key, counts, null, enemyBySector, extraEnemies));
+      const e = this.entry(key, counts, null, enemyBySector, extraEnemies);
+      const bases = broadcastBaseViews(coldBaseCounts(c), this.nameOf);
+      if (bases !== undefined) e.bases = bases;
+      out.push(e);
     }
     this.galaxyStatsCache = out;
   }

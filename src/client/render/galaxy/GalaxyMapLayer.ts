@@ -119,6 +119,8 @@ interface HexEntry {
   counts: number[];
   /** Recent fighting here (the ⚔ mark), from setGalaxyStats. */
   combat: boolean;
+  /** Sensors S9b: a broadcasting base here (the base mark), from setGalaxyStats. */
+  base: boolean;
   /** Name alpha by state (current / selectable / locked), set by repaint. */
   labelAlpha: number;
   /** Index into `territories` / `territoryContainers`. */
@@ -619,7 +621,7 @@ export class GalaxyMapLayer extends Container {
       // Name, glyphs, count badges, sigil and combat mark are pooled by
       // `this.detail` for on-screen hexes at a readable zoom (galaxyMapLod.ts).
 
-      this.entries.push({ sector: s, x: pos.x, y: pos.y, hex, counts: [0, 0, 0, 0], combat: false, labelAlpha: 1, territoryIndex: ti, ownerId: this.territories[ti]?.ownerId ?? '',
+      this.entries.push({ sector: s, x: pos.x, y: pos.y, hex, counts: [0, 0, 0, 0], combat: false, base: false, labelAlpha: 1, territoryIndex: ti, ownerId: this.territories[ti]?.ownerId ?? '',
         weight: 0, nebulaLift: Math.min(0.5, sectorNebulaPeak(s.key) * 0.35), stroke: STROKE_LOCKED, cutL: [], cutR: [] });
     }
     this.drawOutlines(null);
@@ -653,7 +655,7 @@ export class GalaxyMapLayer extends Container {
       const old = saved[i];
       if (!old) continue;
       this.entries[i]!.counts = old.counts;
-      this.entries[i]!.combat = old.combat;
+      this.entries[i]!.combat = old.combat; this.entries[i]!.base = old.base;
     }
   }
 
