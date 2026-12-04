@@ -28,8 +28,8 @@ import { isOwnedByMe, shipOwner } from '../render/shipOwnership';
 import { factionColor as ownerColor } from '../render/galaxy/galaxyTerritories';
 import { HUD } from '../hud/tokens';
 import { structureOwnerLabel } from './ownerLabel';
-import { FOG_GHOST, FOG_HIDDEN } from '@shared-types/sensors/sensorFog';
-import { fogOfShip, fogOfSwarm, newFogLook } from '../sensors/sensorFogView';
+import { FOG_GHOST, FOG_HIDDEN, FOG_LIVE } from '@shared-types/sensors/sensorFog';
+import { fogOfShip, fogOfStructure, fogOfSwarm, newFogLook } from '../sensors/sensorFogView';
 
 /** Sensors S2 scratch (the shared fog rule, `sensors/sensorFogView.ts`). */
 const _fog = newFogLook();
@@ -252,27 +252,27 @@ export function buildContactRows(
     } else if (e.kind === 2) {
       const st = mirror.structures?.get(id);
       if (st?.owner !== undefined && st.owner === localId) return; // your own: not lockable
-      const fog = fogOfSwarm(mirror, id, e, _fog); // sensors S8: never seen = not listed
-      if (fog === FOG_HIDDEN) return;
-      const ghost = fog === FOG_GHOST;
+      // Sensors S8: never seen = not listed; remembered (stale) = listed from the memory below.
+      if (fogOfSwarm(mirror, id, e, _fog) !== FOG_LIVE) return;
       const name = e.shipKind ? getStructureKind(e.shipKind).displayName : 'Structure';
       // Sensors B2.6: no row (B2.2 hides it): the owner the side remembers.
       const memo = st === undefined ? sensors?.memory.structures.get(id) : undefined;
       const who = structureFaction(st?.owner ?? orUndef(memo?.owner), st?.ownerName ?? orUndef(memo?.ownerName), localId);
-      add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, ghost ? _fog.x : e.x, ghost ? _fog.y : e.y,
-        !ghost && st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
+      add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, e.x, e.y,
+        st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
     }
   });
-  // Sensors B2.6: a remembered structure with no swarm entry (its destroy
-  // arrived but the side has not learned of the death, or it was only ever
-  // listed by the server) stays listed, stale at its remembered spot, until
-  // the server's list drops it.
-  sensors?.memory.structures.forEach((m, id) => {
-    if (mirror.swarm?.get(id)?.kind === 2) return; // listed above
-    if (m.owner !== '' && m.owner === localId) return;
-    const who = structureFaction(orUndef(m.owner), orUndef(m.ownerName), localId);
-    add(`s:${id}`, 'structure', getStructureKind(m.kind).displayName, 'structure', who.faction, who.id, who.player, undefined, m.x, m.y,
-      false, sensors.swarm.get(id));
+  // Sensors B2.2: a stale structure is listed from the side's memory, whether or
+  // not its row or pose entry reached this client (the server hides rows the side
+  // cannot see); it leaves when it leaves the memory (a death the side learned of).
+  // B2.6: with no row, the owner is the one the side remembers.
+  sensors?.memory.structures.forEach((memo, id) => {
+    if (fogOfStructure(mirror, id, _fog) !== FOG_GHOST) return;
+    if (memo.owner !== '' && memo.owner === localId) return;
+    const st = mirror.structures?.get(id);
+    const who = structureFaction(st?.owner ?? orUndef(memo.owner), st?.ownerName ?? orUndef(memo.ownerName), localId);
+    const name = memo.kind ? getStructureKind(memo.kind).displayName : 'Structure';
+    add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, _fog.x, _fog.y, false, sensors.swarm.get(id));
   });
   mirror.ships.forEach((s, key) => {
     // Every other player's ship, pilot- or AI-flown (the mirror key is the
