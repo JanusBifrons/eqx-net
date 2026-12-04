@@ -26,9 +26,8 @@
 import type { RenderMirror, ShipRenderState } from '@core/contracts/IRenderer';
 import { shipSenses, structureSenses, type KindSenses } from '@core/sensors/kindSenses';
 import { isStructureKindId } from '@shared-types/structureKinds';
-import { isOwnedByMe } from './shipOwnership';
+import { isOwnedByMe, isOwnStructureId } from './shipOwnership';
 import { arcSubpath, type ArcPathSink } from './arcSubpath';
-import { isOwnStructureId } from './fleetSelection';
 import type { StructureRenderState } from '@core/contracts/render/StructureRenderState';
 
 /** The fog's look, in one place. Alphas 0..1. The two washes stack: beyond
