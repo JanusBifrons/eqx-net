@@ -93,6 +93,22 @@ export function shotHidden(mirror: RenderMirror, ownerId: string, x: number, y: 
 }
 
 /**
+ * Shots from the dark B: an EFFECT of a shot from `ownerId` at (x, y) (its
+ * explosion, intercept burst, shell burst, flak puff or inbound warning) is
+ * withheld: the shooter is fogged and the point is outside every eye of my
+ * side. For callers outside a renderer shot pass (snapshot and event
+ * handlers, the per-frame missile step, the React HUD): it stamps the pass
+ * itself with `mirror.frameTimeMs` (one eye list per frame, shared with the
+ * renderer when it runs on this thread; module state is per thread). The
+ * shooter check comes first, so an own or seen shot costs one Map read.
+ */
+export function shotEffectHidden(mirror: RenderMirror, ownerId: string, x: number, y: number): boolean {
+  if (!shotShooterHidden(mirror, ownerId)) return false;
+  beginShotFog(mirror.frameTimeMs);
+  return !inMySight(mirror, x, y);
+}
+
+/**
  * Sensors S11b: my eyes NOW, for the placement rule (the ghost's verdict and
  * the planned list's batch check pass it to `placementRejection`), or null
  * when the sensors switch is off (no sight rule). Re-lists from `mirror` on
