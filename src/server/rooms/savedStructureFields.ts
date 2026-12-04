@@ -38,6 +38,7 @@ export function applySavedStructureFields(
   const door = parseSavedDoor(r.doorPos, r.doorClip);
   if (door) rec.doorRestore = door;
   if (r.switchedOff === true) rec.switchedOff = true;
+  if (r.broadcastOff === true) rec.broadcastOff = true; // sensors S9
   const throttle = normalizeStructureThrottle(r.throttle);
   if (throttle !== undefined) rec.throttle = throttle;
   // v4 T1 — a teleporter's partner, rules, charge and pad hold survive a restart.

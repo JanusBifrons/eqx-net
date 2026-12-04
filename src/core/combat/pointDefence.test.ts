@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { getWeapon, WEAPON_IDS } from './WeaponCatalogue.js';
 import {
-  allPointDefence, burstOpen, hasPointDefence, isOrdnanceOnlyWeapon, ORDNANCE_LOCK_SECS, weaponSpreadAngle,
+  allPointDefence, burstOpen, hasPointDefence, isOrdnanceOnlyWeapon, ORDNANCE_LOCK_SECS, PD_AIM_WANDER_RAD, PD_WALK_ON_RAD, pdAimWander, pdWalkOnBears, weaponSpreadAngle,
 } from './pointDefence.js';
 import { mountClassPriority, mountPriority, NEVER_PRIORITY, ORDNANCE_TARGET_CLASS, STRUCTURE_TARGET_CLASS } from './mountTargeting.js';
 import type { WeaponMount } from '../../shared-types/shipKinds/types.js';
@@ -22,9 +22,13 @@ describe('pdc catalogue row', () => {
     if (w.mode !== 'projectile') return;
     expect(w.ordnanceOnly).toBe(true);
     expect(w.damage).toBe(1); // one round downs a 1-hp heat-seeker
-    expect(w.speed).toBeGreaterThan(2000);
+    expect(w.speed).toBeGreaterThan(1500); // slow enough that a swinging tub's stream visibly bends (owner, take 4)
     expect(w.cooldownTicks).toBeLessThanOrEqual(6);
     expect(w.burst!.onTicks).toBeLessThan(w.burst!.periodTicks); // bursts, not a hose
+    // PDC redo (owner 2026-12-01; take 15 "fire more frequently"): 60 rounds/s in long streams, 0.9 s of every second.
+    expect(60 / w.cooldownTicks).toBe(60);
+    expect(w.burst).toEqual({ onTicks: 54, periodTicks: 60 });
+    expect(w.spread).toBe(0.015); // owner take 10: effective, only a few get through (a spray covers tracking lag at 4 km)
     expect(w.spread).toBeGreaterThan(0);
   });
 
@@ -86,5 +90,37 @@ describe('bursts and spread', () => {
       expect(weaponSpreadAngle(w, i)).toBe(a);
     }
     expect(weaponSpreadAngle(getWeapon('laser'), 7)).toBe(0);
+  });
+});
+
+describe("walking the stream on", () => {
+  it("fires within a few degrees of the lead bearing, across the wrap, and not beyond", () => {
+    expect(PD_WALK_ON_RAD).toBeGreaterThan(0.03); // wider than the spread: it fires while still swinging
+    expect(PD_WALK_ON_RAD).toBeLessThan(0.3); // still pointed at the missile, not hosing the sky
+    expect(pdWalkOnBears(1, 1)).toBe(true);
+    expect(pdWalkOnBears(1, 1 + PD_WALK_ON_RAD * 0.9)).toBe(true);
+    expect(pdWalkOnBears(1, 1 - PD_WALK_ON_RAD * 1.1)).toBe(false);
+    expect(pdWalkOnBears(Math.PI - 0.01, -Math.PI + 0.01)).toBe(true);
+  });
+});
+
+describe('the point-defence gunner tracking error', () => {
+  it('drifts within its bound, slowly, and differs per gun', () => {
+    let lo = 0, hi = 0, maxStep = 0;
+    for (let t = 0; t < 3600; t++) {
+      const a = pdAimWander(0, t);
+      expect(Math.abs(a)).toBeLessThanOrEqual(PD_AIM_WANDER_RAD);
+      lo = Math.min(lo, a); hi = Math.max(hi, a);
+      maxStep = Math.max(maxStep, Math.abs(pdAimWander(0, t + 1) - a));
+    }
+    // It really wanders (not aimbot) over most of its range, both ways...
+    expect(hi).toBeGreaterThan(PD_AIM_WANDER_RAD * 0.6);
+    expect(lo).toBeLessThan(-PD_AIM_WANDER_RAD * 0.6);
+    // ...smoothly: a drift, not per-tick jitter.
+    expect(maxStep).toBeLessThan(PD_AIM_WANDER_RAD * 0.1);
+    // Narrower than the walk-on cone, so a drifting gun still fires.
+    expect(PD_AIM_WANDER_RAD).toBeLessThan(PD_WALK_ON_RAD / 4);
+    expect(pdAimWander(0, 100)).not.toBeCloseTo(pdAimWander(1, 100), 3);
+    expect(pdAimWander(2, 77)).toBe(pdAimWander(2, 77));
   });
 });

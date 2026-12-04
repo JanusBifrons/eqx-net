@@ -26,6 +26,11 @@ vi.mock('pixi.js', () => {
     closePath = vi.fn().mockReturnThis();
     fill = vi.fn().mockReturnThis();
     stroke = vi.fn().mockReturnThis();
+    rect = vi.fn().mockReturnThis();
+    mask: unknown = null;
+    setMask(o: { mask: unknown }): void { this.mask = o.mask; }
+    position = { set: vi.fn() };
+    scale = { set: vi.fn() };
   }
   class FakeText extends FakeContainer {
     text = '';

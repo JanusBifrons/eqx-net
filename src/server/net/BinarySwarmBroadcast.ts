@@ -35,6 +35,7 @@ import { structureKindToIndex, isStructureKindId } from '../../shared-types/stru
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE, SWARM_KIND_SCRAP, SWARM_KIND_WRECK } from '../../shared-types/swarmWireFormat.js';
 import { SwarmEntityRegistry, fieldRockOnWire, type SwarmEntityRecord } from './SwarmEntityRegistry.js';
 import { STRUCTURE_OUT_OF_INTEREST_FULL_EVERY } from '../../shared-types/structureStateWire.js';
+import type { SwarmStructureFilter } from '../sensors/sideStructureView.js';
 
 /** Tick cadence at which a full snapshot is forced regardless of changes. */
 const FULL_SNAPSHOT_INTERVAL_TICKS = 60;
@@ -99,6 +100,10 @@ export class BinarySwarmBroadcast {
     /** The physics tick the SAB poses stand for (`sabPoseTick`), written as
      *  the packet's tick: the client stamps samples by it. Absent ⇒ `serverTick`. */
     poseTick?: number,
+    /** Sensors B2.4 (sensors rooms only): the recipient side's structure
+     *  filter (B1: ship drones too). One it hides is left out; one it revealed this beat
+     *  rides every decimation tick. Absent ⇒ unchanged, byte for byte. */
+    structures?: SwarmStructureFilter,
   ): Uint8Array | null {
     if (registry.size() === 0) return null;
 
@@ -115,6 +120,11 @@ export class BinarySwarmBroadcast {
       // only one they can't (awake, or left off its cut pose) rides the wire,
       // by its key.
       if (rec.fieldRock === true && !fieldRockOnWire(rec)) continue;
+      let revealed = false;
+      if (structures !== undefined && (rec.kind === SWARM_KIND_STRUCTURE || rec.kind === SWARM_KIND_DRONE)) { // B1: ship drones too
+        if (structures.hides(rec.entityId, rec.id)) continue;
+        revealed = decimationTickThisFrame && structures.revealed(rec.entityId);
+      }
       const fieldKey = rec.fieldRock === true && rec.fieldKey !== undefined ? rec.fieldKey : -1;
       const base = slotBase(rec.slot);
       const x = sabF32[base + SLOT_X_OFF]!;
@@ -149,7 +159,9 @@ export class BinarySwarmBroadcast {
       // (entities × clients × 24 B / DECIMATION_TICKS) and removes a class
       // of subtle "stale pose" bugs around interest-window crossings.
       let include = false;
-      if (isFullSnapshot) {
+      if (revealed) {
+        include = true;
+      } else if (isFullSnapshot) {
         include = rec.kind !== SWARM_KIND_STRUCTURE || !sleeping || inInterestForThisClient || structureFullThisFrame || sleepChanged;
       } else if (sleepChanged) {
         include = true;

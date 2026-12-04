@@ -297,6 +297,22 @@ proximity-fusing, the target's evasive arc still costs them — they
 feel the explosion even on a successful dodge, just at a reduced
 falloff.
 
+## Hull aim points on capitals
+
+A missile does not home on a capital's centre. When it locks a capital-class
+ship (`isCapitalKindId`), at launch and again on every re-acquire,
+`pickMissileAimOffset` (`core/combat/missileAimPoint.ts`) rejection-samples one
+random point inside the kind's hull polygon (`shipCollisionParts`, the physics
+collider, so the spread scales with the hull, #18) and stores it target-local on
+the record (`aimLx` / `aimLy`). Each tick `resolveLockPose` also returns the
+target's heading and kind; guidance and the proximity fuse aim at the centre plus
+that offset turned by the heading (`aimOffsetX` / `aimOffsetY`, plain numbers,
+no allocation). A salvo on a battleship therefore spreads along the hull instead
+of converging on one point. Any other target (fighters, drones, structures) keeps
+offset 0, 0. The pick draws from `deps.random` (default `Math.random`; tests
+inject a seeded one). Server-only: the snapshot and wire are unchanged. Locks:
+`missileAimPoint.test.ts`, `MissileSimulation.hullAim.test.ts`.
+
 ## One-pose-per-frame on the client
 
 `MissileMirror.resolveMissileDisplayPose` is the **single ownership
@@ -576,7 +592,7 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 
 - **The candidate query.** `forEachMissileNear`'s visitor is `(id, x, y, vx, vy, radius, ownerId, isHostile, key)`. `isHostile` is the missile's own launch rule; `key` is `MissileRecord.targetKey` (`missile-<id>`), made once at `spawn` so the turret pass allocates no id string per tick. `SectorRoom` hands the ticker `visitOrdnance` = a sector-wide walk (`forEachMissileNear(0, 0, Infinity, v)`).
 - **Hostility.** A missile is hostile to a capital when the missile's own launch rule would home on that capital (`CapitalTargetList.hostileTo`), so point defence needs no new hostility source. A player-fired missile's rule is side-aware: it is never hostile to any hull of its owning player, piloted (playerId) or AI-flown (shipInstanceId, resolved through `fleet.ownerOfAttached`), so a wing never shoots down or homes on its own missiles (`pointDefenceOwnSide.test.ts`).
-- **PDC rounds** are ordinary `ProjectilePipeline` projectiles. An ordnance-only round skips ships, structures, rocks and walls and is handed to `PdcRoundSweep` (`src/server/rooms/pdcRoundSweep.ts`): a swept circle in the missile's frame (both move over the step, so a fast round can't tunnel past a crossing missile), earliest hit wins, the shooter's own missiles are skipped, and the hit is applied through `damageMissile` AFTER the walk returns (`damageMissile` swap-pops the live list). One 1-damage round downs a 1-hp heat-seeker (`cause: 'intercepted'`).
+- **PDC rounds** are ordinary `ProjectilePipeline` projectiles. An ordnance-only round skips ships, structures, rocks and walls and is handed to `PdcRoundSweep` (`src/server/rooms/pdcRoundSweep.ts`): a swept circle in the missile's frame (both move over the step, so a fast round can't tunnel past a crossing missile), earliest hit wins, the shooter's own missiles are skipped, and the hit is applied through `damageMissile` AFTER the walk returns (`damageMissile` swap-pops the live list). One 1-damage round downs a 1-hp heat-seeker (`cause: 'intercepted'`). Rate (owner take 15, 2026-12-02): 60 rounds/s per tub in 54-of-60-tick bursts, ±0.015 rad spread, 1,700 u/s for up to 169 ticks; a battleship's eight tubs all engaging keep up to ~1,200 rounds live (each ~96 B in the snapshot `projectiles[]` before interest culling, so the wire and draw cost on a phone is owed a measurement); a round within `PD_BURST_RADIUS` of a missile bursts and damages it, out to `PD_FUSE_RADIUS` it bursts harmlessly; numbers in `weapon-mounts.md` "Point defence". A hit that does not kill sends no event: the missile's snapshot entry carries `hp` (`MissileSnapshotEntry.hp`, written by `SnapshotBroadcaster.writeMissileSlot`), and the client draws a hit spark when it drops ([visual-effects](visual-effects.md#point-defence-hits-and-kills); parity `tests/unit/missileHitWireParity.test.ts`).
 - **Cost.** One sector-wide missile walk per tick builds the candidate list (shared by every capital that tick); each PD search is O(missiles). Fine at today's counts; a spatial cut is the first step if salvos grow large.
 
 ## Cruise missile (plan ordnance cruise 1)
@@ -586,7 +602,8 @@ Capitals and the missile frigate carry `pdc` mounts that shoot missiles down (we
 - **Boost, then coast.** `launchSpeed` 150 u/s rises linearly to `speed` 900 u/s over `boostTicks` 180, then holds: no drag in space. The ramp lives in `src/core/combat/missileFlight.ts` (#15): the server sets speed from `missileSpeedAt(def, ageTicks)` (`MissileRecord.ageTicks` counts ticks since launch); `MissileMirror` dead-reckons with `missileMeanSpeedOver`, the same ramp seen from the sampled speed. Pure and allocation-free.
 - **No range limit.** `unlimitedReach: true` makes its reach `SECTOR_SPAN_REACH` (`shared-types/sectorBounds.ts`, the playable sector diagonal, finite) for `weaponAutoFireRange` and the launch lock (`missileLockReach`). If it can lock, it can fire.
 - **Life clock.** With `lostTargetTicks` set (1800), the clock is paused while the missile has its target: it flies until it hits. Once the target is gone it keeps its heading, does NOT re-acquire (`missileReacquires`), and is cleared within `lostTargetTicks`. `lifetimeTicks` (1800) is not profiled.
-- **Numbers.** Absolute, not ship-scaled: damage 300 and cooldown 180 ticks (2x the heat-seeker), energy 60, turn rate 0.5, interceptHp 3; splash follows the combat profile as the heat-seeker's does.
+- **AI launch hold.** An AI pilot's missile rack holds (no cooldown spent) while a friend is on its launch stretch, `missileLaunchStretch(def)` (`missileFlight.ts`): the distance flown, on the boost ramp, before it can turn `MISSILE_LAUNCH_TURN_RAD` (a quarter turn) at `turnRate`. Cruise ~1.7 km, torpedo ~1.9 km, heat-seeker ~0.4 km. Checked by the line-of-fire gate ([allegiances](allegiances.md)); a pilot's own trigger never is. Lock: `npcLineOfFire.missileLaunch.test.ts`.
+- **Numbers.** Absolute, not ship-scaled: damage 300 and cooldown 180 ticks (2x the heat-seeker), energy 60, turn rate 0.5, interceptHp 2 (two PDC rounds); splash follows the combat profile as the heat-seeker's does.
 
 ### Routing round obstacles (plan ordnance 4b)
 
@@ -594,12 +611,13 @@ A missile whose def sets `steersAroundObstacles` (only `CRUISE_MISSILE_DEF`; hea
 
 - **One obstacle test.** The route query is the warp route check: `WarpRouteCheck.lineStop` (`warpLineStop` at margin 0: the asteroid field's rock body from the room's `CoarseFieldMap` and every structure footprint). SectorRoom passes its `warpRoute` as the optional `routes` dep; absent (unit harnesses, by default) means no routing.
 - **Waypoint.** `MissileRouter` (`src/server/rooms/missileRouting.ts`, per-pool-slot typed arrays, no tick allocation) takes the first blocked point on the line and tries offsets perpendicular to it (`ROUTE_OFFSETS` 600 to 19 200 u, both sides, smallest first). The first whose two legs (missile to waypoint, waypoint to target) are both clear wins; on a tie the side nearer the missile's heading. None clear: fly straight at the target. The missile yaws at its own `turnRate` toward the waypoint; within `WAYPOINT_REACHED` (400 u) it rechecks at once.
+- **Ships (ordnance 4b step 3).** At each check `MissileShipObstacles` (`src/server/rooms/missileShipObstacles.ts`) gathers the ships that block this missile, from the sweep's sources (registry kind-1 ships with `shipKind`, pilots' active ships, lingering hulls): every capital-class hull (`isCapitalKindId`) that is not the target, and every hull the launch-time `isHostile` rule says is not hostile (the owner's side, any size). The target and the owner are never obstacles, nor a small hostile; a ship whose circle already holds the missile is skipped. Each is a `shipHitBound` circle at its pose at check time (no velocity lead), and the router takes the nearer of the terrain stop and the ship stop. Same cadence and turn, no braking: a ship that crosses between checks still gets hit.
 - **Target slack.** A line blocked only within `ROUTE_TARGET_SLACK` (1500 u, about the cruise turn radius) of the target counts as clear, so a structure target's own footprint never reads as an obstacle.
-- **Cost.** At most 1 + 24 line tests per routed missile per second; each structure test walks the room's structures, the field test marches the coarse map.
+- **Cost.** At most 1 + 24 line tests per routed missile per second; each structure test walks the room's structures, the field test marches the coarse map. The ship gather walks the registry once per check (the sweep walks it every tick); each line test then scans only the gathered obstacles. Measured (`missileShipAvoidance.test.ts`): a 6-frigate + battleship scene examines 7 hulls and keeps 2 per check.
 
-Locks: `missileRouting.test.ts` (bends round a blocking obstacle and hits the target; a clear line flies the same track as without routing; a heat-seeker never queries) and `warpRouteCheck.test.ts` (`lineStop`).
+Locks: `missileRouting.test.ts` (bends round a blocking obstacle and hits the target; a clear line flies the same track as without routing; a heat-seeker never queries), `missileShipAvoidance.test.ts` (round a friendly frigate and a non-target hostile capital; never round the target, the owner or a small hostile; heat-seekers unchanged; per-check counts) and `warpRouteCheck.test.ts` (`lineStop`).
 
-History: 2026-12-01, plan ordnance 4b: cruise missiles route round the field and structures.
+History: 2026-12-01, plan ordnance 4b: cruise missiles route round the field and structures. 2026-12-03, step 3: and round non-target capitals and their own side's ships.
 
 ## Torpedo (plan ordnance 3b)
 
@@ -640,6 +658,7 @@ Each snapshot missile entry carries `atYou: true` only when that missile is lock
 - [src/core/combat/missileFlight.ts](../../src/core/combat/missileFlight.ts) — boost ramp, lock reach, life clock (server + client)
 - [src/server/rooms/MissileSimulation.ts](../../src/server/rooms/MissileSimulation.ts) — the simulation itself
 - [src/server/rooms/missileRouting.ts](../../src/server/rooms/missileRouting.ts) — cruise routing round obstacles (`MissileRouter`)
+- [src/server/rooms/missileShipObstacles.ts](../../src/server/rooms/missileShipObstacles.ts) — the ships a cruise missile routes round (`MissileShipObstacles`)
 - [src/server/rooms/SectorRoom.ts](../../src/server/rooms/SectorRoom.ts) — wiring + impulse drain
 - [src/server/rooms/SnapshotBroadcaster.ts](../../src/server/rooms/SnapshotBroadcaster.ts) — `missiles[]` AOI encode
 - [src/server/rooms/PlayerFireResolver.ts](../../src/server/rooms/PlayerFireResolver.ts) + [AiFireResolver.ts](../../src/server/rooms/AiFireResolver.ts) — the `'missile'` mode branch

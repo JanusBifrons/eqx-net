@@ -11,6 +11,9 @@
 
 import type { SnapshotMessage } from '@shared-types/messages';
 import type { RenderMirror, ProjectileRenderState } from '@core/contracts/IRenderer';
+import { isOrdnanceOnlyWeapon } from '@core/combat/pointDefence';
+import type { WeaponId } from '@core/combat/WeaponCatalogue';
+import { shotEffectHidden } from '../sensors/sensorShotFog.js';
 
 // Use RenderMirror directly — `projectiles` is optional on the
 // contract, and the function early-returns when missing.
@@ -73,7 +76,13 @@ export function syncProjectiles(
   }
   for (const [id, entry] of mirror.projectiles) {
     if (entry.isGhost || entry.event === true) continue; // event shells: ShellSalvoStore.place owns them
-    if (!seen.has(id)) mirror.projectiles.delete(id);
+    if (seen.has(id)) continue;
+    // A point-defence round always ends in a burst (its proximity or
+    // end-of-flight fuse): queue a flak puff where it was drawn. A round
+    // that was not drawn (shots from the dark B) puffs nowhere.
+    if (isOrdnanceOnlyWeapon(entry.weaponId as WeaponId | undefined)
+      && !shotEffectHidden(mirror, entry.ownerId, entry.x, entry.y)) (mirror.pendingPdcFlak ??= []).push(entry.x, entry.y);
+    mirror.projectiles.delete(id);
   }
   if (stopped) for (const id of stopped) if (!seen.has(id)) stopped.delete(id);
 }

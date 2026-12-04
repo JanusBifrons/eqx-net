@@ -125,6 +125,8 @@ export interface StructureRenderState {
   drawFull?: boolean;
   /** The owner switched it Off (no draw, no work). */
   switchedOff?: boolean;
+  /** Sensors S9: the main building's Broadcast is off (absent ⇒ on). */
+  broadcastOff?: boolean;
   /** The owner's power throttle in tenths (0..9); absent ⇒ 100%. */
   throttle?: number;
   /** C2 — someone is breaking into its cargo right now. */

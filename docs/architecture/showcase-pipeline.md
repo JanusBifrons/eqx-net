@@ -228,6 +228,13 @@ Root `CLAUDE.md` keeps the short form of these; this is the full text.
 
 **Look and feature R&D happens in the game, behind a flag, on a branch (standing user directive).** Not in a parallel renderer. Film it with `EQX_SHOWCASE_PARAMS=<flag>` on existing shots and measure it with `pnpm perf:scenes --base <sha> --head-params <flag>`. Example: GPU-lit art (`?shiplight=gpu`, [gpu-lit-ships.md](gpu-lit-ships.md)).
 
+**A film is not a debugger (owner, 2026-12-03).** A full showcase run films best-of-3 takes, and at 4× game speed (or any take the smoothness gate fails) all three are filmed: about 10 minutes plus the queue per run. So:
+- **Debug and trial runs film one take:** `EQX_SHOWCASE_TAKES=1`. Best-of-3 only for the take that goes to the owner.
+- **Read the input code before scripting input.** Before writing touch or mouse steps for a mode, read that mode's client handler (Build: `rendererInputController.routeBuildTouch`, `placementPointerDecision.ts`, `placementGhostUpdater.ts`). A tap off the build ghost goes through the Command router: a tap moves the ghost, a drag pans.
+- **No refilm without new information.** A take that failed is refilmed only after a code read or a logged value explains the failure; never on a guess.
+- **Aim taps by world point with `__eqxWorldToScreen`** (dev hook in `App.tsx`; every showcase page runs the main-thread renderer), never by tap calibration. Read back the ghost from the `game-surface` dataset (`placementWorldX/Y`).
+- **Work out placement spots offline.** Ask the server's own check (`StructurePlacementSubsystem.checkBatch` on a room booted with the integration harness) which cells are free before the film, not by trial on camera. Deck plates snap to a coarse lattice (`snapPlacementToDeck`), and a plate that touches no deck gets no minerals.
+
 **Before EVERY recording**, clean up first ([agent-workflow](../ops/agent-workflow.md) "Clean up at every stage"), then film through the heavy-job queue (`pnpm heavy run --kind film --priority 5 -- pnpm showcase …`, [agent-workflow](../ops/agent-workflow.md#heavy-job-queue)); it waits for sole use of the machine and ≥ 4 GB free RAM. Use `EQX_SHOWCASE_PORT_OFFSET` when another session's server holds the canonical ports.
 
 ## Known limits
@@ -312,7 +319,7 @@ in the audit's conversion list.)
   `cards.deviceFrame` draws a dark bezel with a transparent rounded screen over
   them. Portrait sits centred with the caption in the left margin (`side`).
   Landscape leaves a ~150 px band above the device for a compact `top` caption.
-  `shot.captionLayout` overrides this (`none` drops the caption).
+  `shot.captionLayout` overrides this (`none` drops the caption). Trailer beats (docs/trailer/) always use `none`: a trailer has no captions.
 - **Small standalone clips.** `shot.maxBitrateKbps` encodes at CRF 20 under a
   VBV ceiling (`-maxrate`/`-bufsize`), still h264 yuv420p + faststart.
   `--export <dir>` copies each new clip to `<dir>/<id>.mp4`. `--shot` accepts

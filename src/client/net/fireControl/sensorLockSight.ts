@@ -37,3 +37,32 @@ export function keyLockSighted(mirror: RenderMirror, key: string): boolean {
   }
   return key.startsWith('p:') ? shipLockSighted(mirror, key.slice(2)) : true;
 }
+
+/** `swarm-<n>` -> n, else -1. Alloc-free (parsed by hand, as `fogHidesId`). */
+function swarmIdOf(id: string): number {
+  if (id.length <= 6 || !id.startsWith('swarm-')) return -1;
+  let n = 0;
+  for (let i = 6; i < id.length; i++) {
+    const c = id.charCodeAt(i) - 48;
+    if (c < 0 || c > 9) return -1;
+    n = n * 10 + c;
+  }
+  return n;
+}
+
+/**
+ * The Lock hexes' read (personal Lock, fleet Lock / Attack): may the tapped
+ * focus (a pick id: a `mirror.ships` key or `swarm-<n>`) be offered as a NEW
+ * lock target? The same shared rule as `keyLockSighted` and the server's
+ * `lockTrackable` (#15): SEEN or FADING, never GONE. Unknown
+ * ids and neutral terrain: true. Allocation-free (store selectors call it).
+ */
+export function focusLockSighted(mirror: RenderMirror, focusId: string): boolean {
+  const t = mirror.sensors === true ? mirror.sensorContacts : undefined;
+  if (t === undefined) return true;
+  if (mirror.ships.has(focusId)) return shipLockSighted(mirror, focusId);
+  const n = swarmIdOf(focusId);
+  const e = n < 0 ? undefined : mirror.swarm?.get(n);
+  if (e === undefined) return true;
+  return swarmLockSighted(mirror, n, e.kind);
+}

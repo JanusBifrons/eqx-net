@@ -15,7 +15,7 @@
  * steps (default groups, then the rig).
  */
 import { ClientEntityLeafBase } from '../ClientEntityLeafBase.js';
-import type { ClientSpawnCtx, ClientSyncCtx } from '../IClientEntityLeaf.js';
+import type { ClientSpawnCtx, ClientStructureFacts, ClientSyncCtx } from '../IClientEntityLeaf.js';
 import { structureHullPoints } from '../../../../shared-types/structureKinds.js';
 import { structureColliderPolygons } from '../../../../core/structures/structureHitParts.js';
 import { rigForStructureKind } from '../../../../core/articulation/rigCatalogue.js';
@@ -26,17 +26,22 @@ import { BLUEPRINT_COLLISION_GROUPS, DEFAULT_COLLISION_GROUPS } from '../../../.
  *  non-drone kind. */
 const STRUCTURE_MASS = 3;
 
-/** Is `ctx`'s structure body solid? The room-state row decides; no row yet
- *  (or no structure state at all) ⇒ the wire default, solid. */
-function bodySolid(ctx: ClientSpawnCtx): boolean {
-  const row = ctx.structures?.get(ctx.entityId);
-  return row === undefined || isStructureBodySolid(row);
+/** The facts `ctx`'s body is built from: the room-state row, else (sensors
+ *  B2.5: a remembered structure with no row) the remembered facts the
+ *  caller passed, else undefined (no row yet). */
+function bodyFacts(ctx: ClientSpawnCtx): ClientStructureFacts | undefined {
+  return ctx.structures?.get(ctx.entityId) ?? ctx.rememberedFacts;
 }
 
-/** Is `ctx`'s structure placed mirrored (build mirror)? The room-state row
- *  decides; no row yet ⇒ unmirrored (rebuilt once when the row says so). */
-function bodyMirrored(ctx: ClientSpawnCtx): boolean {
-  return ctx.structures?.get(ctx.entityId)?.mirror === true;
+/** Solid? The facts decide; none ⇒ the wire default, solid. */
+function bodySolid(f: ClientStructureFacts | undefined): boolean {
+  return f === undefined || isStructureBodySolid(f);
+}
+
+/** Placed mirrored (build mirror)? The facts decide; none ⇒ unmirrored
+ *  (rebuilt once when the row says so). */
+function bodyMirrored(f: ClientStructureFacts | undefined): boolean {
+  return f?.mirror === true;
 }
 
 export class StructureClientLeaf extends ClientEntityLeafBase {
@@ -52,8 +57,9 @@ export class StructureClientLeaf extends ClientEntityLeafBase {
 
   spawnBody(ctx: ClientSpawnCtx): void {
     this.forgetPose(ctx.key);
-    const solid = bodySolid(ctx);
-    const mirror = bodyMirrored(ctx);
+    const facts = bodyFacts(ctx);
+    const solid = bodySolid(facts);
+    const mirror = bodyMirrored(facts);
     if (mirror) this.mirroredKeys.add(ctx.key);
     else this.mirroredKeys.delete(ctx.key);
     // Polygon hull from the single hull-points source — a convexHull collider
@@ -87,8 +93,14 @@ export class StructureClientLeaf extends ClientEntityLeafBase {
   }
 
   onSync(ctx: ClientSyncCtx): void {
-    const solid = bodySolid(ctx);
-    if (bodyMirrored(ctx) !== this.mirroredKeys.has(ctx.key)) {
+    const facts = bodyFacts(ctx);
+    // No facts (sensors B2.2 hid the row of a structure the side no longer
+    // sees; B2.5): keep the body as it was built and only re-pose it. A
+    // missing row does not mean "solid and unmirrored": the server body is
+    // unchanged.
+    if (facts === undefined) { this.reposeIfMoved(ctx); return; }
+    const solid = bodySolid(facts);
+    if (bodyMirrored(facts) !== this.mirroredKeys.has(ctx.key)) {
       // The swarm entry spawned the body before its row said mirrored (or the
       // flag changed): rebuild ONCE with the flipped parts. spawnBody also
       // re-reads the ghost state, so this covers a ghost change too.
