@@ -104,8 +104,10 @@ function beamsDrawn(m: RenderMirror): string[] {
     swarmPoseScratch: { x: 0, y: 0, angle: 0 }, feedback: {},
   } as never);
   m.frameTimeMs = 0;
+  // Out of my sight: shots from the dark D draws a hidden shooter's beam
+  // only where it is in sight (shotsFromTheDarkD.test.ts).
   m.remoteLasers = new Map(IDS.map((id) => [id, new Map([['forward', {
-    fromX: 0, fromY: 0, toX: 100, toY: 0, range: 100, expiresAt: 1000, hit: false,
+    fromX: 0, fromY: 20_000, toX: 100, toY: 20_000, range: 100, expiresAt: 1000, hit: false,
   }]])])) as never;
   updateBeams(m, ctx);
   return drawn;

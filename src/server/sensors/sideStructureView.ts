@@ -35,6 +35,7 @@ import { SENSOR_GONE, type SensorState } from '../../shared-types/sensors/spotti
 import { STRUCTURE_TARGET_NONE, STRUCTURE_TARGET_STRIDE } from '../../shared-types/structureStateWire.js';
 import { BEAM_LINK_TRACTOR, TRACTOR_LINK_STRIDE, type BeamLinks } from '../../shared-types/beamLinksWire.js';
 import type { BeatShips } from './beatShips.js';
+import type { SightSpan } from '../../core/sensors/sightSpan.js';
 
 /** Verdict bytes (0 = no verdict this beat). */
 const V_NONE = 0;
@@ -75,6 +76,9 @@ export interface StructureSliceFilter extends SwarmStructureFilter {
    *  entry `i` of list `which` (0 bolts, 1 missiles) is cached for every
    *  recipient on the side that round (the list's order is the round's). */
   shotInSight(x: number, y: number, stamp?: number, which?: 0 | 1, i?: number): boolean;
+  /** Shots from the dark D: the part of a beam (x0, y0) → (x1, y1) inside
+   *  the same sight, into `out`; false when none is (or no sight host). */
+  shotClip(x0: number, y0: number, x1: number, y1: number, out: SightSpan): boolean;
 }
 
 /** A pilot hull as the room holds it (ShipState satisfies it). */
@@ -115,6 +119,9 @@ export interface SideViewHost {
   /** Shots from the dark C: does an eye of `side` or an ally (the last
    *  beat's) cover (x, y) plus `SHOT_SIGHT_MARGIN_U`? Absent: never. */
   shotSight?(side: string, x: number, y: number): boolean;
+  /** Shots from the dark D: the part of a beam (x0, y0) → (x1, y1) inside
+   *  that sight (`SensorPicture.sideEyeClip`), into `out`; false: none. */
+  shotClip?(side: string, x0: number, y0: number, x1: number, y1: number, out: SightSpan): boolean;
 }
 
 /** Test-room hooks (testMode only, set by the room). */
@@ -301,6 +308,12 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     for (let i = 0; i < src.length; i++) if (!this.hidesShooter(src[i]!)) out[n++] = src[i]!;
     out.length = n;
     return out;
+  }
+
+  shotClip(x0: number, y0: number, x1: number, y1: number, out: SightSpan): boolean {
+    if (this.h.shotClip === undefined) return false;
+    this.stats.shotTests++;
+    return this.h.shotClip(this.side, x0, y0, x1, y1, out);
   }
 
   shotInSight(x: number, y: number, stamp = NaN, which: 0 | 1 = 0, i = -1): boolean {

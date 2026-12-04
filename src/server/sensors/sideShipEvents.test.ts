@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from 'colyseus';
 import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent, MissileFiredEvent } from '../../shared-types/messages.js';
-import { SHIP_EYE, shipWorld, type ShipWorld } from './__fixtures__/shipWorld.js';
+import { SHIP_EYE, SHIP_FAR, shipWorld, type ShipWorld } from './__fixtures__/shipWorld.js';
 import { SideEventGate } from './sideEventGate.js';
 
 interface Rig { w: ShipWorld; gate: SideEventGate; got: Map<string, number>; calls: Array<{ type: string; options: unknown }> }
@@ -36,8 +36,10 @@ function rig(enabled = true): Rig {
   return { w, gate, got, calls };
 }
 
+/** At the foe, out of my sight (shots from the dark D sends a hidden
+ *  shooter's beam only where it is in sight: sideEventGateBeams.test.ts). */
 const beam = (shooterId: string, targetId = 'me'): LaserFiredEvent =>
-  ({ type: 'laser_fired', shooterId, fromX: 0, fromY: 0, toX: 1, toY: 1, hit: true, targetId });
+  ({ type: 'laser_fired', shooterId, fromX: SHIP_FAR, fromY: 0, toX: SHIP_FAR + 1, toY: 1, hit: true, targetId });
 const hit = (targetId: string, shooterId: string): DamageEvent =>
   ({ type: 'damage', targetId, damage: 5, newHealth: 50, shooterId, newShield: 0, shieldMax: 0, hullMax: 100, hitLayer: 'hull' });
 const death = (targetId: string): DestroyEvent => ({ type: 'destroy', targetId, shooterId: 'me' });

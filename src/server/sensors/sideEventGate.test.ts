@@ -60,8 +60,10 @@ function rig(enabled = true): Rig {
   return { w, gate, got, calls, sends };
 }
 
+/** At the turret, out of my sight (shots from the dark D sends a hidden
+ *  shooter's beam only where it is in sight: sideEventGateBeams.test.ts). */
 const beam = (shooterId: string, targetId = 'me'): LaserFiredEvent =>
-  ({ type: 'laser_fired', shooterId, fromX: 0, fromY: 0, toX: 1, toY: 1, hit: true, targetId });
+  ({ type: 'laser_fired', shooterId, fromX: FAR, fromY: 0, toX: FAR + 1, toY: 1, hit: true, targetId });
 const hit = (targetId: string, shooterId = 't1'): DamageEvent =>
   ({ type: 'damage', targetId, damage: 5, newHealth: 50, shooterId, newShield: 0, shieldMax: 0, hullMax: 100, hitLayer: 'hull' });
 const death = (targetId: string): DestroyEvent => ({ type: 'destroy', targetId, shooterId: 'x' });
@@ -87,7 +89,7 @@ describe('sensors B2.6: structure events per side', () => {
     r.gate.destroy(death('swarm-101'));
     expect(n(r, 'me:destroy')).toBe(0); // never seen, not remembered: no death either
     expect(n(r, 'foe:destroy')).toBe(1);
-    expect(r.gate.stats).toEqual({ filtered: 3, withheld: 6, blanked: 0 });
+    expect(r.gate.stats).toEqual({ filtered: 3, withheld: 6, blanked: 0, clipped: 0 });
   });
 
   it('seen: every event reaches the side', () => {
