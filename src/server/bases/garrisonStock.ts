@@ -17,7 +17,10 @@
  * Message / patrol-tick cadence (1 Hz, only while a garrison is short); not a
  * hot loop.
  */
+import { MILITARY_BASE_ID } from '../../core/bases/galaxyBases.js';
 import { addPacked, packedCount, takePacked } from '../../core/cargo/hold.js';
+import { npcOwner } from '../../shared-types/relations.js';
+import { RECIPES, type RecipeId } from '../../shared-types/recipes.js';
 import { isHullYardKind } from '../../shared-types/recipes.js';
 import { getStructureKind } from '../../shared-types/structureKinds.js';
 import { npcPayer } from '../economy/stationTaxes.js';
@@ -25,6 +28,7 @@ import { isOperationalStorage } from '../cargo/storageHolds.js';
 import type { StorageService } from '../cargo/StorageService.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
 import { pickUnpackYard } from '../structures/shipyardUnpack.js';
+import { newHullOrigin } from '../rooms/features/newHullOrigin.js';
 import { GARRISON_HULL_KIND, type PatrolHooks } from './PatrolSubsystem.js';
 
 /** The packed product a garrison ship is. */
@@ -76,6 +80,12 @@ export function requestGarrisonHull(owner: string, h: GarrisonStockHost): boolea
  *  storage on a Shipyard's network first, else any of theirs. Dropped (with
  *  nowhere to keep it) only when the owner has no operational storage left. */
 export function bankGarrisonHull(owner: string, quality: number, h: GarrisonStockHost): void {
+  bankPackedHull(owner, GARRISON_HULL, quality, h);
+}
+
+/** Pack one living ship (packed product `product`) back into `owner`'s
+ *  storage, as `bankGarrisonHull` does for a garrison ship. */
+export function bankPackedHull(owner: string, product: string, quality: number, h: GarrisonStockHost): void {
   const storage = h.storage();
   if (storage === undefined) return;
   let to: StructureRecord | undefined;
@@ -85,7 +95,7 @@ export function bankGarrisonHull(owner: string, quality: number, h: GarrisonStoc
   }
   if (to === undefined) for (const r of h.registry().all()) if (r.owner === owner && holdsCargo(r)) { to = r; break; }
   if (to === undefined) return;
-  addPacked(to.hold ??= { goods: {}, blueprints: [] }, GARRISON_HULL, quality);
+  addPacked(to.hold ??= { goods: {}, blueprints: [] }, product, quality);
   storage.commitChanged([to], []);
 }
 
@@ -103,4 +113,53 @@ export function garrisonStockHooks(h: GarrisonStockHost): Required<Pick<PatrolHo
     requestHull: (owner) => requestGarrisonHull(owner, h),
     bank: (owner, quality) => bankGarrisonHull(owner, quality, h),
   };
+}
+
+/** F6 R3 — where a raid party leaves from and what its ships were packed as. */
+export interface RaidHullTake { x: number; y: number; qualities: number[] }
+
+/** Does `yard` build `product` (its recipe's hull output)? */
+function buildsProduct(yard: StructureRecord, product: string): boolean {
+  const def = yard.recipe !== undefined ? RECIPES[yard.recipe as RecipeId] : undefined;
+  return def?.outputs.some((o) => 'hull' in o && `hull:${o.hull}` === product) === true;
+}
+
+/**
+ * F6 R3 — a raider band's party takes `n` packed `hull:<kind>` crates from
+ * its hideout's storage on the network of the yard that builds them (or any
+ * yard of the hideout), ALL or none, and leaves from that yard's bay. Ships
+ * from stock only: null (nothing moved) with no yard, no storage or too few
+ * crates (the garrison's own interceptors are a different product, so its
+ * floor is never touched).
+ */
+export function takeRaidHulls(band: string, kind: string, n: number, h: GarrisonStockHost): RaidHullTake | null {
+  const storage = h.storage();
+  if (storage === undefined || n <= 0) return null;
+  const owner = npcOwner(band, MILITARY_BASE_ID), product = `hull:${kind}`;
+  let yard: StructureRecord | undefined;
+  for (const r of h.registry().all()) {
+    if (!isYardOf(r, owner)) continue;
+    if (buildsProduct(r, product)) { yard = r; break; }
+    yard ??= r;
+  }
+  if (yard === undefined) return null;
+  const net = storage.networkFor(yard).filter((s) => s.hold !== undefined && packedCount(s.hold, product) > 0);
+  let have = 0;
+  for (const s of net) have += packedCount(s.hold!, product);
+  if (have < n) return null;
+  const qualities: number[] = [];
+  const changed: StructureRecord[] = [];
+  for (const s of net) {
+    while (qualities.length < n && packedCount(s.hold!, product) > 0) qualities.push(takePacked(s.hold!, product)!.quality);
+    changed.push(s);
+    if (qualities.length === n) break;
+  }
+  storage.commitChanged(changed, []);
+  const o = newHullOrigin(yard.kind, yard.x, yard.y, yard.rot ?? 0, kind, yard.prodCycles, yard.mirror);
+  return { x: o.parkX, y: o.parkY, qualities };
+}
+
+/** F6 R3 — a raid ship home at its hideout is packed back into stock. */
+export function bankRaidHull(band: string, kind: string, quality: number, h: GarrisonStockHost): void {
+  bankPackedHull(npcOwner(band, MILITARY_BASE_ID), `hull:${kind}`, quality, h);
 }

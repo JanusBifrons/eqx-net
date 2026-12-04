@@ -45,7 +45,7 @@ const FlagshipStateSchema = z.object({
   })),
   parties: z.array(z.object({
     band: z.string(),
-    ships: z.array(z.object({ id: z.string(), kind: ShipKindSchema })),
+    ships: z.array(z.object({ id: z.string(), kind: ShipKindSchema, quality: z.number().optional() })),
     sectorKey: z.string(),
     home: z.string(),
     goal: z.string(),

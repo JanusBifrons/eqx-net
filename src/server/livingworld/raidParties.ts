@@ -36,7 +36,8 @@ export type RaidPartyPhase = 'out' | 'hold' | 'home' | 'docked';
 /** One party as saved (and shown): its ships by id, where it is, where it goes. */
 export interface RaidPartyState {
   band: string;
-  ships: Array<{ id: string; kind: ShipKindId }>;
+  /** `quality` set when the ship came out of the hideout's stock (F6 R3b): it is packed back at that quality. */
+  ships: Array<{ id: string; kind: ShipKindId; quality?: number }>;
   sectorKey: string;
   home: string;
   goal: string;
@@ -76,20 +77,38 @@ export class RaidParties {
    * Launch `band`'s party of `kinds` at (x, y) in `home` (where its ships
    * stand: the hideout yard), bound for `goal`. False (nothing spawned) when
    * the band already has a party out, the room is missing, or no ship fits.
+   * `qualities` marks ships taken from the hideout's stock: one that doesn't
+   * fit goes straight back into stock (never lost, never minted).
    */
-  launch(band: string, home: string, kinds: readonly ShipKindId[], x: number, y: number, goal: string): boolean {
+  launch(band: string, home: string, kinds: readonly ShipKindId[], x: number, y: number, goal: string, qualities?: readonly number[]): boolean {
     const room = this.rooms.get(home);
-    if (this.parties.has(band) || !room || kinds.length === 0) return false;
+    if (this.parties.has(band) || !room || kinds.length === 0) { if (room && qualities) for (let i = 0; i < kinds.length; i++) room.bankRaidHull?.(band, kinds[i]!, qualities[i]!); return false; }
     const gen = this.generation++;
     const ships: Party['ships'] = [];
     for (let i = 0; i < kinds.length; i++) {
       const id = `${RAID_PARTY_ID_PREFIX}${band}-${gen}-${i}`;
-      if (room.hasFreeSlot() && room.spawnLivingWorldBot({ botId: id, kind: kinds[i]!, x: x + i * 120, y, factionId: band })) ships.push({ id, kind: kinds[i]! });
+      const q = qualities?.[i];
+      if (room.hasFreeSlot() && room.spawnLivingWorldBot({ botId: id, kind: kinds[i]!, x: x + i * 120, y, factionId: band })) ships.push({ id, kind: kinds[i]!, ...(q !== undefined ? { quality: q } : {}) });
+      else if (q !== undefined) room.bankRaidHull?.(band, kinds[i]!, q);
     }
     if (ships.length === 0) return false;
     this.parties.set(band, { band, ships, sectorKey: home, home, goal, phase: home === goal ? 'hold' : 'out', x, y, placed: true });
     serverLogEvent('raid_party_launched', { band, home, goal, ships: ships.length });
     return true;
+  }
+
+  /**
+   * F6 R3b — launch `band`'s party of `n` `kind` ships out of its hideout's
+   * stock in `home` (the hideout must be loaded: a live room with the
+   * `takeRaidHulls` hook): the crates are taken all or none and the ships
+   * leave from the raid yard's bay. False (nothing taken) otherwise.
+   */
+  launchFromStock(band: string, home: string, kind: ShipKindId, n: number, goal: string): boolean {
+    const room = this.rooms.get(home);
+    if (this.parties.has(band) || !room?.takeRaidHulls) return false;
+    const take = room.takeRaidHulls(band, kind, n);
+    if (take === null) return false;
+    return this.launch(band, home, take.qualities.map(() => kind), take.x, take.y, goal, take.qualities);
   }
 
   /** Send the party home (from wherever it is). */
@@ -100,12 +119,15 @@ export class RaidParties {
     return true;
   }
 
-  /** Stand the party down (it is home and unloaded): its ships leave the world. */
-  disband(band: string): Array<{ id: string; kind: ShipKindId }> {
+  /** Stand the party down (it is home and unloaded): its ships leave the
+   *  world; at home, a ship from stock is packed back into it (F6 R3b). */
+  disband(band: string): Array<{ id: string; kind: ShipKindId; quality?: number }> {
     const p = this.parties.get(band);
     if (!p) return [];
     const room = this.rooms.get(p.sectorKey);
-    if (p.placed) for (const s of p.ships) room?.despawnLivingWorldBot(s.id);
+    if (p.placed) for (const s of p.ships) {
+      if (room?.despawnLivingWorldBot(s.id) && p.sectorKey === p.home && s.quality !== undefined) room.bankRaidHull?.(band, s.kind, s.quality);
+    }
     this.parties.delete(band);
     serverLogEvent('raid_party_disbanded', { band, ships: p.ships.length });
     return p.ships;

@@ -18,7 +18,14 @@ class Room {
   readonly ships = new Map<string, { x: number; y: number; kind: ShipKindId; health: number; factionId?: string }>();
   readonly warps: string[] = [];
   readonly moves: Array<{ id: string; x: number; y: number }> = [];
+  /** F6 R3b: the hideout's packed raid hulls (qualities) and what came back. */
+  stock: number[] = [];
+  readonly banked: number[] = [];
   constructor(public slots = 50) {}
+  takeRaidHulls(_band: string, _kind: string, n: number): { x: number; y: number; qualities: number[] } | null {
+    return this.stock.length < n ? null : { x: 500, y: 600, qualities: this.stock.splice(0, n) };
+  }
+  bankRaidHull(_band: string, _kind: string, q: number): void { this.banked.push(q); }
   hasFreeSlot(): boolean { return this.ships.size < this.slots; }
   spawnLivingWorldBot(s: { botId: string; kind: ShipKindId; x: number; y: number; health?: number; factionId?: string }): boolean {
     if (!this.hasFreeSlot()) return false;
@@ -136,5 +143,44 @@ describe('raid parties (F6 R2)', () => {
     again.tick(0);
     expect([...fresh.get(home)!.ships.keys()]).toEqual(saved!.parties![0]!.ships.map((s) => s.id));
     expect(parseFlagshipState({ version: 1, fleets: [] }), 'an older save without parties still loads').not.toBeNull();
+  });
+
+  it('F6 R3b: launches from the hideout\'s stock (all or none) and packs its ships back when stood down at home', () => {
+    const { home, goal } = route();
+    const room = new Room();
+    const parties = new RaidParties(asRooms(new Map([[home, room]])));
+    room.stock = [70];
+    expect(parties.launchFromStock('band-a', home, 'gunship', 2, goal), 'too few crates').toBe(false);
+    expect(room.ships.size).toBe(0);
+    room.stock = [70, 80, 90];
+    expect(parties.launchFromStock('band-a', home, 'gunship', 2, goal)).toBe(true);
+    expect(room.stock).toEqual([90]);
+    expect([...room.ships.values()].every((s) => Math.hypot(s.x - 500, s.y - 600) < 500), 'leaves from the yard').toBe(true);
+    expect(parties.partyOf('band-a')!.ships.map((s) => s.quality)).toEqual([70, 80]);
+    parties.recall('band-a');
+    parties.disband('band-a');
+    expect(room.banked, 'both ships back in stock at their quality').toEqual([70, 80]);
+  });
+
+  it('F6 R3b: a ship from stock that finds no slot goes straight back into stock', () => {
+    const { home, goal } = route();
+    const room = new Room(1);
+    room.stock = [70, 80];
+    const parties = new RaidParties(asRooms(new Map([[home, room]])));
+    expect(parties.launchFromStock('band-a', home, 'gunship', 2, goal)).toBe(true);
+    expect(room.ships.size).toBe(1);
+    expect(room.banked).toEqual([80]);
+  });
+
+  it('F6 R3b: away from home, a disbanded party is not packed into stock', () => {
+    const { home, mid, goal } = route();
+    const rooms = new Map([[home, new Room()], [mid, new Room()]]);
+    rooms.get(home)!.stock = [70];
+    const parties = new RaidParties(asRooms(rooms));
+    parties.launchFromStock('band-a', home, 'gunship', 1, goal);
+    atGate(rooms.get(home)!, home, mid);
+    parties.tick();
+    parties.disband('band-a');
+    expect(rooms.get(mid)!.banked).toEqual([]);
   });
 });
