@@ -125,7 +125,7 @@ export type AuditEvent =
   | (AuditEventBase & { event: 'freight_orders_set'; playerId: string; orders: number })
   | (AuditEventBase & { event: 'contract_posted'; playerId: string; good: string; qty: number; price: number })
   | (AuditEventBase & { event: 'contract_filled'; playerId: string; owner: string; good: string; qty: number; credits: number; cut?: number; cutTo?: string })
-  | (AuditEventBase & { event: 'contract_closed'; playerId: string; good: string; qty: number; why: 'cancelled' | 'expired' })
+  | (AuditEventBase & { event: 'contract_closed'; playerId: string; good: string; qty: number; why: 'cancelled' | 'expired' | 'dock_lost' })
   | (AuditEventBase & { event: 'freight_order_filled'; playerId: string; good: string; qty: number; dir: 'import' | 'export'; credits: number })
   // T4 — a pilot bought from / sold to an NPC Freight Dock.
   | (AuditEventBase & { event: 'dock_trade'; playerId: string; owner: string; dir: 'buy' | 'sell'; credits: number })
