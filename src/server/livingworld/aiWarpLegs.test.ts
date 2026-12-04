@@ -4,11 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { WARP_MIN_DISTANCE } from '../../core/galaxy/warpTarget.js';
+import { GALAXY_SECTORS } from '../../core/galaxy/galaxy.js';
+import { sectorSites } from '../../core/galaxy/sectorSites.js';
 import { engagementProfile } from '../../core/ai/pilot/engagementProfile.js';
 import { roleSensorRange } from '../../shared-types/sensors/sensorRanges.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import {
-  AI_WARP_LEG_RADAR_MUL, aiLegBudgetMs, aiLegTravelMs, aiLegWarps, aiTravelTo, aiWarpGroup, aiWarpLegMin,
+  AI_WARP_FLY_BUDGET_CAP, AI_WARP_LEG_RADAR_MUL, aiLegBudgetMs, aiWarpDetour, aiWarpFieldBlock, aiWarpFieldShort, aiLegTravelMs, aiLegWarps, aiTravelTo, aiWarpGroup, aiWarpLegMin,
   type AiGroupLegRoom,
 } from './aiWarpLegs.js';
 
@@ -79,6 +81,47 @@ describe('aiTravelTo', () => {
     const moves: number[] = [];
     expect(aiTravelTo({ setBotMoveTarget: (_i, x) => { moves.push(x); } }, 'h', HAULER, 0, 0, 1e6, 0)).toBe('fly');
     expect(moves).toEqual([1e6]);
+  });
+});
+
+/** A real sector whose rock field blocks a long warp between two of its own
+ *  sites by more than the fly budget, where a third site clears both lines. */
+function blockedLeg() {
+  for (const s of GALAXY_SECTORS) {
+    const sites = sectorSites(s.key);
+    for (const a of sites) for (const b of sites) {
+      if (a === b || aiWarpFieldShort(s.key, 'gunship', a.x, a.y, b.x, b.y) !== 0) continue;
+      const out = { x: 0, y: 0 };
+      if (!aiWarpDetour(s.key, 'gunship', a.x, a.y, b.x, b.y, out)) continue;
+      if (aiWarpFieldBlock(s.key, 'gunship', a.x, a.y, b.x, b.y) > AI_WARP_FLY_BUDGET_CAP && (out.x !== b.x || out.y !== b.y)) return { key: s.key, a, b, via: out };
+    }
+  }
+  return null;
+}
+
+describe('aiWarpDetour (F6 R8: a leg the rock field blocks goes round by an open site)', () => {
+  const leg = blockedLeg();
+
+  it('finds a sector where a warp line is field-blocked and a site clears both lines', () => {
+    expect(leg, 'a solar sector with a field between two of its sites').not.toBeNull();
+  });
+
+  it('the long leg warps to the site first, then on to the destination; the move target stays the destination', () => {
+    const { key, a, b, via } = leg!;
+    const r = new LegRoom();
+    expect(aiTravelTo(r, 'g', 'gunship', a.x, a.y, b.x, b.y, key)).toBe('warp');
+    expect(r.warps).toEqual([{ id: 'g', x: via.x, y: via.y }]);
+    expect(r.moves).toEqual([{ id: 'g', x: b.x, y: b.y }]);
+    r.phase.set('g', 0);
+    expect(aiTravelTo(r, 'g', 'gunship', via.x, via.y, b.x, b.y, key)).toBe('warp');
+    expect(r.warps.at(-1), 'from the site the line is clear: straight on').toEqual({ id: 'g', x: b.x, y: b.y });
+  });
+
+  it('without its sector the leg warps straight at the destination, as before', () => {
+    const { a, b } = leg!;
+    const r = new LegRoom();
+    aiTravelTo(r, 'g', 'gunship', a.x, a.y, b.x, b.y);
+    expect(r.warps).toEqual([{ id: 'g', x: b.x, y: b.y }]);
   });
 });
 
