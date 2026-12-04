@@ -18,6 +18,7 @@ import { allOf, cargoRows, rowHold, type CargoRow } from './cargoRows';
 import { DROP_SIDE_ATTR, useTileDrag, type TileDrag } from './useTileDrag';
 import { CargoIcon } from './cargoIcons';
 import { TradeMarket } from './TradeMarket';
+import { SupplyContracts } from './SupplyContracts';
 import { HUD } from '../hud/tokens';
 import { WINDOW_BTN_BASE_SX, WINDOW_BTN_SECONDARY_SX, WINDOW_FOOT_SX, WINDOW_HEAD_SX, WINDOW_ROOT_SX, WINDOW_TITLE_SX, WINDOW_X_SX } from './GameWindow';
 import { MAX_FREIGHT_ORDERS, type CargoItems, type CargoState, type FreightOrder } from '../../shared-types/messages/cargoMessages';
@@ -207,15 +208,19 @@ const INPUT_SX = {
   borderRadius: '3px', padding: '1px 2px',
 } as const;
 
-/** T4b — a player's own Freight Dock: standing orders NPC convoys fill. */
-function FreightOrders({ entityId, orders }: { entityId: number; orders: FreightOrder[] }): JSX.Element {
+/** T4b — a player's own Freight Dock: standing orders NPC convoys fill. The
+ *  priced ones are supply contracts (`SupplyContracts`, C5); every save sends
+ *  them along unchanged, since the server takes the whole list. */
+function FreightOrders({ entityId, orders: all }: { entityId: number; orders: FreightOrder[] }): JSX.Element {
   const [good, setGood] = useState<GoodId>('minerals');
   const [mode, setMode] = useState<'import' | 'export'>('import');
   const [level, setLevel] = useState(100);
-  const save = (next: FreightOrder[]): void => { sendSetFreightOrders(entityId, next); };
+  const orders = all.filter((o) => o.price === undefined);
+  const contracts = all.filter((o) => o.price !== undefined);
+  const save = (next: FreightOrder[]): void => { sendSetFreightOrders(entityId, [...contracts, ...next.slice(Math.max(0, next.length - (MAX_FREIGHT_ORDERS - contracts.length)))]); };
   const add = (): void => {
     const lv = Math.max(1, Math.min(100_000, Math.floor(level) || 1));
-    save([...orders.filter((o) => o.good !== good), { good, mode, level: lv }].slice(-MAX_FREIGHT_ORDERS));
+    save([...orders.filter((o) => o.good !== good), { good, mode, level: lv }]);
   };
   return (
     <Box data-testid="freight-orders" sx={{ px: 1.5, pb: 1 }}>
@@ -465,6 +470,7 @@ export const CargoPanel = memo(function CargoPanel({ entityId, ship, title, subt
         <TradeMarket target={target} state={state} market={market} notice={notice} onClose={onClose} />
       )}
       {state?.open === true && state.orders !== undefined && entityId !== undefined && <FreightOrders entityId={entityId} orders={state.orders} />}
+      {state?.open === true && state.orders !== undefined && entityId !== undefined && <SupplyContracts entityId={entityId} orders={state.orders} />}
 
       {/* One footer of fixed height: a move's verdict, else the hint; then the actions. */}
       {market === undefined && (

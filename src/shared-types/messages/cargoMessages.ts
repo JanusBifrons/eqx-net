@@ -124,6 +124,9 @@ export const CargoStateSchema = z
         sell: z.partialRecord(z.enum(GOOD_IDS), z.number().nonnegative()),
         /** Packed items for sale here, by product (a Capital crate). */
         packed: z.record(z.string().min(1).max(64), z.number().nonnegative()).optional(),
+        /** Contracts C5 — a player's dock buying under supply contracts: `hold`
+         *  is what it still wants; the sector holder takes `cutPct` of your pay. */
+        contract: z.object({ cutPct: z.number().min(0).max(100) }).strict().optional(),
       })
       .strict()
       .optional(),
