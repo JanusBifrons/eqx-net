@@ -46,8 +46,8 @@ import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { applySavedStructureFields } from '../rooms/savedStructureFields.js';
 import { adoptBaseYards, adoptPreR4LinkPads, matchSavedBase } from './savedBaseMatch.js';
 import { addPacked } from '../../core/cargo/hold.js';
-import { isBaseYard } from '../../core/bases/growBase.js';
-import { GARRISON_HULL } from './garrisonStock.js';
+import { isBaseYard, isGarrisonYard, isRaidYard } from '../../core/bases/growBase.js';
+import { GARRISON_HULL, RAID_HULL_CRATE, RAID_START_CRATES } from './garrisonStock.js';
 import { baseSiteAt, chooseBaseSite, deckExtent, deckSiteOnRock, type BaseExtent, type SiteBox, type SiteCircle } from '../../core/bases/baseSite.js';
 import type { GalaxyBasePlan } from '../../core/bases/galaxyBases.js';
 import { FORT_BASE_ID } from '../../core/bases/fortSites.js';
@@ -251,7 +251,7 @@ export class NpcBaseSubsystem {
     // F4: a power's border fort is bought: its materials, no free patrol crates.
     if (!saved && !this.restoreHolds(recs)) this.stock(recs, profile.tier, spec.baseId !== FORT_BASE_ID);
     // F3 S3 — a saved base gaining its garrison yard gets its first patrol's stock.
-    else if (saved && fresh !== undefined && fresh.size > 0) this.stockGarrison(recs, profile.tier);
+    else if (saved && fresh !== undefined && fresh.size > 0) this.stockGarrison(recs, profile.tier, [...fresh].flatMap((i) => { const id = ids[i]; const r = id ? this.h.registry.get(id) : undefined; return r ? [r] : []; }));
     return { owner, grown, placed: ids.length - rejectedPlace - (saved ? grown.placements.length - saved.size : 0), rejectedPlace, rejectedEdge };
   }
 
@@ -264,14 +264,14 @@ export class NpcBaseSubsystem {
     return any;
   }
 
-  /** F3 S3 — a garrison's first patrol, packed in its storage: one
-   *  interceptor crate per patrol ship, when the base has its garrison yard. */
-  private stockGarrison(recs: readonly StructureRecord[], tier: string): void {
-    if (!recs.some((r) => r.kind === 'shipyard' && r.packOutput === true)) return;
+  /** F3 S3 / F6 R3 — first ships, packed in its storage, only for the base's own yards in `yards` (a saved base: just
+   *  the ones it gains): a garrison yard, one interceptor crate per patrol ship; a raid yard, one raid party of gunships. */
+  private stockGarrison(recs: readonly StructureRecord[], tier: string, yards: readonly StructureRecord[] = recs): void {
     const to = recs.find((r) => (getStructureKind(r.kind).holdCapacity ?? 0) > 0);
     if (to === undefined) return;
     const hold = (to.hold ??= { goods: {}, blueprints: [] });
-    for (let i = 0; i < garrisonShipCount(tier); i++) addPacked(hold, GARRISON_HULL, GARRISON_START_QUALITY);
+    if (yards.some((r) => r.packOutput === true && isGarrisonYard(r))) for (let i = 0; i < garrisonShipCount(tier); i++) addPacked(hold, GARRISON_HULL, GARRISON_START_QUALITY);
+    if (yards.some((r) => r.packOutput === true && isRaidYard(r))) for (let i = 0; i < RAID_START_CRATES; i++) addPacked(hold, RAID_HULL_CRATE, GARRISON_START_QUALITY);
   }
 
   /** Fill the base's storage with what it needs to run from the start. */

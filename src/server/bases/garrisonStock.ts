@@ -116,6 +116,12 @@ export function garrisonStockHooks(h: GarrisonStockHost): Required<Pick<PatrolHo
   };
 }
 
+/** F6 R3 — a raid ship packed (the raid yard's `build_gunship`), and how many a
+ *  new hideout starts with: one raid party (`RAID_PARTY_SIZE`), as a new
+ *  garrison starts with its first patrol. */
+export const RAID_HULL_CRATE = 'hull:gunship';
+export const RAID_START_CRATES = 2;
+
 /** F6 R3 — where a raid party leaves from and what its ships were packed as. */
 export interface RaidHullTake { x: number; y: number; qualities: number[] }
 
