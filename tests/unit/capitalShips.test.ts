@@ -84,10 +84,11 @@ describe('the catalogue capitals', () => {
     // a sub-cap appended after it) follow them; neither is a warship.
     const NOT_WARSHIPS = new Set(['barge', 'barge-look', 'mining-skiff']);
     const warships = ids.filter((id) => !NOT_WARSHIPS.has(id));
-    expect(warships.slice(-18)).toEqual([...CAPITAL_CLASS_IDS, ...variants]);
+    // Ordnance 4c: the missile cruiser is appended after the skiff.
+    expect(warships.slice(-19)).toEqual([...CAPITAL_CLASS_IDS, ...variants, 'heavy-cruiser-missile']);
     // Player capitals (owner 2026-11-17): the five classes and three fits are
     // pilotable but owned only (never a random spawn); the -b/-c styles are not.
-    const fits = ['battleship-rail', 'heavy-cruiser-beam', 'battlecruiser-lance'];
+    const fits = ['battleship-rail', 'heavy-cruiser-beam', 'battlecruiser-lance', 'heavy-cruiser-missile'];
     for (const id of [...CAPITAL_CLASS_IDS, ...fits]) {
       expect(isPlayableShipKindId(id), id).toBe(true);
       expect(getShipKind(id).randomSpawn, id).toBe(false);
@@ -127,6 +128,24 @@ describe('the catalogue capitals', () => {
         expect(m.barrels).toBe(1);
       } else expect(m.weaponId).toBe(base.mounts[i]!.weaponId);
     }
+  });
+
+  it('ordnance 4c: the missile cruiser launches cruise missiles from its main cells, any bearing, naval secondaries', () => {
+    const base = getShipKind('heavy-cruiser');
+    const mc = getShipKind('heavy-cruiser-missile');
+    expect(mc.id).toBe('heavy-cruiser-missile');
+    expect(mc.displayName).toBe(base.displayName);
+    expect(mc.mounts.map((m) => m.id)).toEqual(base.mounts.map((m) => m.id));
+    let mains = 0;
+    for (const [i, m] of mc.mounts.entries()) {
+      if (m.id.startsWith('main-')) {
+        mains++;
+        expect(m.weaponId).toBe('cruise-missile');
+        expect(m.barrels).toBe(1);
+        expect(m.arcMax - m.arcMin).toBeCloseTo(2 * Math.PI, 5);
+      } else expect(m.weaponId).toBe(base.mounts[i]!.weaponId);
+    }
+    expect(mains).toBeGreaterThan(0);
   });
 
   it('plan section 9: the beam cruiser (heavy beam secondaries) and lance battlecruiser (heavy beam main), one emitter each', () => {

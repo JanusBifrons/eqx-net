@@ -85,7 +85,7 @@ describe('randomSpawn: false opt-out', () => {
     const optOut = SHIP_KINDS_LIST.filter((k) => k.randomSpawn === false && k.id !== 'barge-look').map((k) => k.id);
     expect(optOut).toEqual([
       'destroyer', 'light-cruiser', 'heavy-cruiser', 'battlecruiser', 'battleship',
-      'battleship-rail', 'heavy-cruiser-beam', 'battlecruiser-lance', 'barge', 'mining-skiff',
+      'battleship-rail', 'heavy-cruiser-beam', 'battlecruiser-lance', 'barge', 'mining-skiff', 'heavy-cruiser-missile',
     ]);
     expect(GAMEPLAY_SHIP_KINDS_LIST.map((k) => k.id)).toEqual(
       SHIP_KINDS_LIST.filter((k) => !k.engineeringOnly && !k.npcOnly && !optOut.includes(k.id)).map((k) => k.id),

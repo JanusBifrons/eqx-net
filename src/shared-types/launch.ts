@@ -36,6 +36,7 @@ export const LAUNCH_COST: Readonly<Record<string, number>> = {
   'light-cruiser': 8_000,
   'heavy-cruiser': 15_000,
   'heavy-cruiser-beam': 15_000,
+  'heavy-cruiser-missile': 15_000,
   battlecruiser: 30_000,
   'battlecruiser-lance': 30_000,
   battleship: 60_000,

@@ -30,7 +30,7 @@ export const BATTLECRUISER: ShipKind = build('battlecruiser');
 export const BATTLESHIP: ShipKind = build('battleship');
 
 /** A fitted kind's main-battery id suffix (`variant`). */
-const MAIN_FIT_SUFFIX: Readonly<Record<CapitalFit['main'], string>> = { naval: '', railgun: '-rail', beam: '-lance' };
+const MAIN_FIT_SUFFIX: Readonly<Record<CapitalFit['main'], string>> = { naval: '', railgun: '-rail', beam: '-lance', missile: '-missile' };
 
 /**
  * Hull-style variants (wrap-up W2b, user 2026-11-08: keep all three styles
@@ -76,6 +76,9 @@ export const BATTLESHIP_RAIL: ShipKind = variant('battleship', null, { main: 'ra
 export const HEAVY_CRUISER_BEAM: ShipKind = variant('heavy-cruiser', null, { main: 'naval', secondary: 'beam' });
 /** Plan section 9: the lance battlecruiser, a battlecruiser whose main battery is heavy beams. */
 export const BATTLECRUISER_LANCE: ShipKind = variant('battlecruiser', null, { main: 'beam', secondary: 'naval' });
+/** Plan ordnance 4c: the missile cruiser, a heavy cruiser whose main battery is
+ *  cruise-missile launch cells (no max range: it hits anything it can lock). */
+export const HEAVY_CRUISER_MISSILE: ShipKind = variant('heavy-cruiser', null, { main: 'missile', secondary: 'naval' });
 
 /**
  * A capital class's kinds: its hull styles in order A, B, C (base kind first),
@@ -84,13 +87,13 @@ export const BATTLECRUISER_LANCE: ShipKind = variant('battlecruiser', null, { ma
 export const CAPITAL_STYLE_VARIANTS: Readonly<Record<string, readonly string[]>> = {
   destroyer: ['destroyer', 'destroyer-b', 'destroyer-c'],
   'light-cruiser': ['light-cruiser', 'light-cruiser-b', 'light-cruiser-c'],
-  'heavy-cruiser': ['heavy-cruiser', 'heavy-cruiser-b', 'heavy-cruiser-c', 'heavy-cruiser-beam'],
+  'heavy-cruiser': ['heavy-cruiser', 'heavy-cruiser-b', 'heavy-cruiser-c', 'heavy-cruiser-beam', 'heavy-cruiser-missile'],
   battlecruiser: ['battlecruiser', 'battlecruiser-b', 'battlecruiser-c', 'battlecruiser-lance'],
   battleship: ['battleship', 'battleship-b', 'battleship-c', 'battleship-rail'],
 };
 
 /** A pilotable warship's fit: the base naval fit or one of the fitted kinds. */
-export type CapitalFitName = 'naval' | 'rail' | 'lance' | 'beam';
+export type CapitalFitName = 'naval' | 'rail' | 'lance' | 'beam' | 'missile';
 
 /**
  * Join flow stage 5: which capital class a pilotable warship kind belongs to,
@@ -103,7 +106,7 @@ export function capitalClassAndFitOf(kind: string): { classId: string; fit: Capi
     if (!kinds.includes(kind) || /-(b|c)$/.test(kind)) continue;
     if (kind === classId) return { classId, fit: 'naval' };
     const fit = kind.slice(classId.length + 1);
-    if (fit === 'rail' || fit === 'lance' || fit === 'beam') return { classId, fit };
+    if (fit === 'rail' || fit === 'lance' || fit === 'beam' || fit === 'missile') return { classId, fit };
   }
   return null;
 }
