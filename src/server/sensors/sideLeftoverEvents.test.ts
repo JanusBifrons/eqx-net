@@ -49,6 +49,7 @@ function rig(enabled = true): Rig {
     swarm: () => w.host.swarmRegistry as never,
     hullOf: (id) => w.hullOf(id),
     eyeCovers: (side, x, y, r) => w.s.picture.sideEyeCovers(side, x, y, r),
+    pointSubjectSeen: (side, id) => w.s.pointSubjectSeen(side, id), // B1d
     broadcast: (type, msg, options) => {
       calls.push({ type, msg, options });
       const ex = options?.except;
@@ -180,6 +181,32 @@ describe('sensors B1b: point events (blast, wall hit, mine)', () => {
     expect([n(r, 'me:mine_detonated'), n(r, 'foe:mine_detonated')]).toEqual([0, 1]);
     r.gate.pointEvent('mine_detonated', { type: 'mine_detonated' }, 0, 0, 30, 'foe', 'me'); // a hidden layer's mine hits me
     expect([n(r, 'me:mine_detonated'), n(r, 'third:mine_detonated')]).toEqual([1, 0]);
+  });
+
+  it('B1d: a subject my side sees only by radar (not in my eyes) does not give the spot away', () => {
+    const r = rig();
+    r.w.locks.push(['me', 'p:foe']); // my lock holds the foe SEEN at any range: a track, not a view
+    r.w.beat();
+    expect(r.w.s.structureViewFor('me')!.hidesHull('foe', 'foe')).toBe(false); // its own data still flows
+    const blast = { type: 'shell_blast' };
+    r.gate.pointEvent('shell_blast', blast, SHIP_FAR + 2000, 0, 50, 'foe');
+    expect([n(r, 'me:shell_blast'), n(r, 'foe:shell_blast')]).toEqual([0, 1]); // withheld, not moved
+    r.gate.pointEvent('shell_blast', blast, IN_MY_EYE, 0, 50, 'foe'); // it lands where I look
+    expect(n(r, 'me:shell_blast')).toBe(1);
+    r.w.place('foe', IN_MY_EYE); // the shooter in my eye: its blasts anywhere reach me, as before
+    r.w.beat();
+    r.gate.pointEvent('shell_blast', blast, SHIP_FAR, 0, 50, 'foe');
+    expect(n(r, 'me:shell_blast')).toBe(2);
+    r.gate.pointEvent('wall_hit', { type: 'wall_hit' }, SHIP_FAR * 3, 0, 0, swarmId(r, 'd-mine')); // my own subject: always
+    expect(n(r, 'me:wall_hit')).toBe(1);
+  });
+
+  it('B1d: warp_in keeps the B1b rule (its spot is the ship itself)', () => {
+    const r = rig();
+    r.w.locks.push(['me', 'p:foe']);
+    r.w.beat();
+    r.gate.route('warp_out', { type: 'warp_out', playerId: 'foe', x: SHIP_FAR, y: 0 });
+    expect(n(r, 'me:warp_out')).toBe(1);
   });
 });
 

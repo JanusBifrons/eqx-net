@@ -69,6 +69,8 @@ export interface MineFieldBuildHost extends Required<Pick<MineFieldDeps, 'powere
   /** The synced `SectorState.structures` map (rows keyed by `rec.stateKey`). */
   structures(): MapSchema<StructureState>;
   internStructureOwner(owner: string): number;
+  /** Sensors B1d: a laid mine's new row, into the client views that may see it at once. */
+  mineRowCreated?(row: MineState, mineId: string): void;
 }
 
 /**
@@ -100,6 +102,7 @@ export function buildMineField(h: MineFieldBuildHost): MineFieldSubsystem {
       st.x = Math.round(mine.x);
       st.y = Math.round(mine.y);
       h.mines().set(mine.id, st);
+      h.mineRowCreated?.(st, mine.id);
     },
     onRemoved: (mine) => { h.mines().delete(mine.id); },
     setActive: (rec, active) => h.setActive(rec, active),

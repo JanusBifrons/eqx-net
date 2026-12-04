@@ -138,7 +138,7 @@ export class IncomingFireWarning implements IncomingGroups {
     const local = localId ? mirror.ships.get(localId) : undefined;
     const shipR = local ? tuningFor(local.kind).incomingFireRadius : 0;
     let n = 0;
-    beginShotFog();
+    beginShotFog(mirror.frameTimeMs);
     if (mirror.projectiles) for (const [id, p] of mirror.projectiles) {
       const w = p.weaponId;
       if (p.beam || w === undefined || !NAVAL_SHELL_WEAPON_IDS.has(w)) continue;
