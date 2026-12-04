@@ -276,26 +276,32 @@ export const trailerBroadside: Shot = {
       // in past its near end on the pilot's side, FLANK_OFF off its
       // centreline (clear of the hull with the V's inner arm), down the flank
       // parallel to its keel, then the 90° turn away from it.
-      const bs = (await myCapital(ctx.page, 'battleship')) ?? { ...BATTLESHIP, angle: Math.PI / 2 };
+      // The side and end are fixed in the hull's frame at the start; each
+      // waypoint is re-aimed from the LIVE hull every step, as it swings its
+      // guns onto the cruiser (a point fixed in the world ends up across it).
+      let bs = (await myCapital(ctx.page, 'battleship')) ?? { ...BATTLESHIP, angle: Math.PI / 2 };
       const me0 = (await myShip(ctx.page)) ?? TRAILER_WRECKS;
-      const fx = -Math.sin(bs.angle), fy = Math.cos(bs.angle); // keel
-      const sx = fy, sy = -fx; // starboard
-      const side = (me0.x - bs.x) * sx + (me0.y - bs.y) * sy >= 0 ? 1 : -1;
-      const end = (me0.x - bs.x) * fx + (me0.y - bs.y) * fy >= 0 ? 1 : -1; // the near end
-      const at2 = (along: number): Pt => ({ x: bs.x + fx * along * end + sx * side * FLANK_OFF, y: bs.y + fy * along * end + sy * side * FLANK_OFF });
-      const flank = at2(-BS_HALF_LEN * 0.4);
+      const axes = (a: number): { fx: number; fy: number; sx: number; sy: number } => ({ fx: -Math.sin(a), fy: Math.cos(a), sx: Math.cos(a), sy: Math.sin(a) }); // keel, starboard
+      let ax = axes(bs.angle);
+      const side = (me0.x - bs.x) * ax.sx + (me0.y - bs.y) * ax.sy >= 0 ? 1 : -1;
+      const end = (me0.x - bs.x) * ax.fx + (me0.y - bs.y) * ax.fy >= 0 ? 1 : -1; // the near end
+      const at2 = (along: number): Pt => ({ x: bs.x + ax.fx * along * end + ax.sx * side * FLANK_OFF, y: bs.y + ax.fy * along * end + ax.sy * side * FLANK_OFF });
       const t0 = Date.now();
-      for (const wp of [at2(BS_HALF_LEN * 0.9), flank]) {
+      for (const along of [BS_HALF_LEN * 0.9, -BS_HALF_LEN * 0.4]) {
         while (Date.now() - t0 < 30_000) {
+          bs = (await myCapital(ctx.page, 'battleship')) ?? bs;
+          ax = axes(bs.angle);
+          const wp = at2(along);
           const p = await myShip(ctx.page);
           if (!p || Math.hypot(wp.x - p.x, wp.y - p.y) < 400) break;
           await steer(ctx, thumb, wp.x - p.x, wp.y - p.y, 200);
           await ctx.sleep(200);
         }
       }
+      const flank = at2(-BS_HALF_LEN * 0.4);
       ctx.log(`  [trailer-broadside] down the flank after ${((Date.now() - t0) / 1000).toFixed(1)}s`);
       // The 90° turn, away from the hull.
-      await steer(ctx, thumb, sx * side, sy * side, 300);
+      await steer(ctx, thumb, ax.sx * side, ax.sy * side, 300);
       await ctx.sleep(1000);
       // Thumb off the stick, then Command (a second touch gets no click).
       await thumb.up();
