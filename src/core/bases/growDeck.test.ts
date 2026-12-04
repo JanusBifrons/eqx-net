@@ -55,7 +55,7 @@ function density(b: GrownBase, cap: number): { plates: number; buildings: number
 
 describe('growBase on the deck (base platforms 23)', () => {
   it('bumps the growth version', () => {
-    expect(BASE_GROWTH_VERSION).toBe(46); // F3 S3: military bases grow a garrison Shipyard
+    expect(BASE_GROWTH_VERSION).toBe(47); // F6 R3: raider hideouts grow a raid Shipyard
   });
 
   // Slice 25: the same invariants hold for a dense (asteroid-field) base.

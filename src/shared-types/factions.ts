@@ -283,6 +283,12 @@ export function isNpcFactionId(id: string): boolean {
   return NPC_FACTIONS.has(id);
 }
 
+/** A raider band (F1 bands; F6 raider moves): a minor faction of specialty 'raider'. */
+export function isRaiderBand(id: FactionId): boolean {
+  const d = npcFactionDef(id);
+  return d?.kind === 'minor' && d.specialty === 'raider';
+}
+
 export function npcFactionDef(id: FactionId): FactionDef | undefined {
   return NPC_FACTIONS.get(id);
 }

@@ -129,6 +129,8 @@ export interface SectorPersistenceDeps {
   restoreFallenBases?: (origins: readonly unknown[]) => void;
   /** F3 S3 — the save predates garrison Shipyards (`garrisonYards` absent). */
   notePreGarrisonYardSave?: () => void;
+  /** F6 R3 — the save predates hideout raid Shipyards (`raidYards` absent). */
+  notePreRaidYardSave?: () => void;
   /** Free-floating scrap pieces to persist (pose from SAB + parent kind +
    *  componentIndex + health). Owned by `SectorRoom` (it reads the SAB). */
   scrapEntities: () => Iterable<SectorSnapshotScrap>;
@@ -317,6 +319,7 @@ export class SectorPersistence {
       swarm,
       rosterRocksComplete: true,
       garrisonYards: true,
+      raidYards: true,
       ...(structures.length > 0 ? { structures } : {}),
       ...(scrap.length > 0 ? { scrap } : {}),
       ...(lingeringHulls.length > 0 ? { lingeringHulls } : {}),
@@ -452,6 +455,7 @@ export class SectorPersistence {
     // hydrate and skip them). Older snapshots have none; a non-array is ignored.
     if (Array.isArray(payload.fallenBases)) d.restoreFallenBases?.(payload.fallenBases);
     if (payload.garrisonYards !== true) d.notePreGarrisonYardSave?.(); // F3 S3
+    if (payload.raidYards !== true) d.notePreRaidYardSave?.(); // F6 R3
     const scrap = payload.scrap ?? [];
     if (scrap.length > 0) {
       try {

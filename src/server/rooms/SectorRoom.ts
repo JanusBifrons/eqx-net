@@ -1935,7 +1935,7 @@ export class SectorRoom extends Room<SectorState> {
       swarmHealth: this.shieldHullRouter.swarmHealth,
       structures: () => this.structureRegistry.all(), gateDoorOf: (id) => this.gates.savedDoor(id),
       restoreStructures: (rows) => this.snapshotRestore.restoreStructures(rows),
-      fallenBases: () => this.structureRegistry.fallenBases, restoreFallenBases: (o) => this.structureRegistry.restoreFallenBases(o), notePreGarrisonYardSave: () => { this.structureRegistry.preGarrisonYardSave = true; }, // 4E S6, F3 S3
+      fallenBases: () => this.structureRegistry.fallenBases, restoreFallenBases: (o) => this.structureRegistry.restoreFallenBases(o), notePreGarrisonYardSave: () => { this.structureRegistry.preGarrisonYardSave = true; }, notePreRaidYardSave: () => { this.structureRegistry.preRaidYardSave = true; }, // 4E S6, F3 S3, F6 R3
       scrapEntities: () => this.snapshotRestore.scrapEntities(),
       restoreScrap: (rows) => this.snapshotRestore.restoreScrap(rows),
       lingeringHulls: () => this.snapshotRestore.lingeringHulls(),

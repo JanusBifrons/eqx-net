@@ -254,6 +254,10 @@ export interface SectorSnapshotPayload {
    *  yard gains it in place (`adoptGarrisonYards`); present, a missing yard
    *  was destroyed and stays gone. */
   garrisonYards?: true;
+  /** F6 R3 — written by every save since raider hideouts grew a raid
+   *  Shipyard. Absent on an older save: a saved hideout without one gains it
+   *  in place; present, a missing raid yard was destroyed and stays gone. */
+  raidYards?: true;
   /** Lazy sectors S2 — what the galaxy knows of this sector while it is
    *  unloaded, as of this save (`readColdNote`). Optional, additive (no
    *  version bump); only read when the save's versions match the live ones. */
