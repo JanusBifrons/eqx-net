@@ -8,7 +8,8 @@
  * a party can't beat the convoy it saw; it waits at that sector for the
  * company haulers that come and go there (the hit is R5) and, when nothing
  * has come for `RAID_HOLD_MS`, flies home empty. Home again, the party
- * stands down and its ships go back into stock (R6 unloads it first).
+ * unloads into the hideout's storage and its ships go back into stock (R6
+ * `standDown`; a cold hideout: it waits, docked, until someone loads it).
  *
  * Turn cadence only (every few minutes per band), never a hot loop.
  */
@@ -97,8 +98,7 @@ export function raidMoves(d: RaidMoveDeps): { raid: FactionMove; home: FactionMo
       const what = due(l.faction, l.nowMs);
       if (p === null || what === null) return false;
       if (what === 'recall') return p.recall(l.faction);
-      p.disband(l.faction);
-      return true;
+      return p.standDown(l.faction);
     },
   });
   return { raid, home };

@@ -32,6 +32,8 @@ class Room {
     return this.stock.length < n ? null : { x: 0, y: 0, qualities: this.stock.splice(0, n) };
   }
   bankRaidHull(_b: string, _k: string, q: number): void { this.banked.push(q); }
+  readonly unloaded: string[][] = [];
+  unloadRaidHolds(_b: string, ids: readonly string[]): boolean { this.unloaded.push([...ids]); return true; }
 }
 
 /** A band with a border sector in reach of its hideout, and two such sectors (near, far). */
@@ -108,6 +110,8 @@ describe('the raid move (F6 R4)', () => {
     expect(parties.partyOf(band)!.phase).toBe('docked');
     expect(back.act(look(band, 3000))).toBe(true);
     expect(parties.partyOf(band)).toBeUndefined();
+    expect(roomOf(home).unloaded, 'unloaded into the hideout first, in one go').toHaveLength(1);
+    expect(roomOf(home).unloaded[0]).toHaveLength(RAID_PARTY_SIZE);
     expect(roomOf(home).banked, 'both gunships back in stock').toEqual([60, 70]);
   });
 

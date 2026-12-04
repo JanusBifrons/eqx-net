@@ -9,7 +9,7 @@ import { MILITARY_BASE_ID } from '../../core/bases/galaxyBases.js';
 import { npcOwner } from '../../shared-types/relations.js';
 import type { StorageService } from '../cargo/StorageService.js';
 import type { StructureRecord, StructureRegistry } from '../structures/StructureRegistry.js';
-import { GARRISON_HULL, bankRaidHull, takeRaidHulls } from './garrisonStock.js';
+import { GARRISON_HULL, bankRaidHull, takeRaidHulls, unloadRaidHolds } from './garrisonStock.js';
 
 const BAND = 'band-a';
 const OWNER = npcOwner(BAND, MILITARY_BASE_ID);
@@ -23,19 +23,21 @@ function rig(gunships: number, interceptors = 3) {
     ...Array.from({ length: gunships }, (_, i) => ({ product: RAID, quality: 50 + i })),
     ...Array.from({ length: interceptors }, () => ({ product: GARRISON_HULL, quality: 60 })),
   ];
-  const bay = rec('bay', 'cargo_bay', { hold: { goods: {}, blueprints: [], packed } });
+  const bay = rec('bay', 'cargo_bay', { uid: 'bay-uid', hold: { goods: {}, blueprints: [], packed } });
   const garrisonYard = rec('gy', 'shipyard', { recipe: 'build_interceptor', x: -5000, packOutput: true });
   const raidYard = rec('ry', 'shipyard', { recipe: 'build_gunship', x: 9000, y: 100, packOutput: true });
   const byId = new Map([bay, garrisonYard, raidYard].map((r) => [r.id, r]));
   const registry = { all: () => byId.values(), get: (id: string) => byId.get(id) } as unknown as StructureRegistry;
   const commits: string[][] = [];
+  const transfers: Array<{ owner: string; uid: string; release: readonly string[] }> = [];
   const storage = {
     networkFor: () => [bay],
     commitChanged: (t: readonly StructureRecord[]) => { commits.push(t.map((r) => r.id)); },
+    tradeTransfer: (owner: string, uid: string, spec: { release?: readonly string[] }) => { transfers.push({ owner, uid, release: spec.release ?? [] }); return { taken: { goods: {}, blueprints: [] }, overflow: { goods: { alloy: 2 }, blueprints: [] }, x: 1, y: 2 }; },
   } as unknown as StorageService;
   const h = { registry: () => registry, componentOf: () => [...byId.keys()], storage: () => storage, sectorKey: () => 'g-1-1' };
   const count = (product: string): number => bay.hold!.packed!.filter((p) => p.product === product).length;
-  return { h, count, commits, raidYard };
+  return { h, count, commits, raidYard, transfers };
 }
 
 describe('raid hulls from stock (F6 R3b)', () => {
@@ -64,5 +66,15 @@ describe('raid hulls from stock (F6 R3b)', () => {
     bankRaidHull(BAND, 'gunship', 77, h);
     expect(count(RAID)).toBe(1);
     expect(takeRaidHulls(BAND, 'gunship', 1, h)!.qualities).toEqual([77]);
+  });
+
+  it('R6: a party home unloads every hold into the hideout storage in one transfer; overflow comes back to drop there', () => {
+    const { h, transfers } = rig(0, 0);
+    const r = unloadRaidHolds(BAND, ['s1', 's2'], h)!;
+    expect(transfers).toEqual([{ owner: OWNER, uid: 'bay-uid', release: ['s1', 's2'] }]);
+    expect(r).toEqual({ overflow: { goods: { alloy: 2 }, blueprints: [] }, x: 1, y: 2 });
+    expect(unloadRaidHolds('band-b', ['s1'], h), 'another band has no yard here').toBeNull();
+    expect(unloadRaidHolds(BAND, [], h)).toBeNull();
+    expect(transfers).toHaveLength(1);
   });
 });
