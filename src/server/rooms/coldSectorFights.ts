@@ -26,6 +26,11 @@
  * breaking off). A patrol's owner is the room's patrol subsystem: a dead
  * patrol is simply missing when the room is rebuilt.
  *
+ * Factions F6 R5 — a raider band's parked ships (its raid party, lying in
+ * wait) fight the company convoy haulers parked there, as their brains would
+ * in a loaded room (`raidHunt`'s prey: never the band's own cargo or
+ * carriage): the same dice, the same spill.
+ *
  * Lazy sectors S4 — a logged-off player's hull fights too, on the PLAYERS
  * side (owner, 2026-11-30: players aren't special). Its death deletes its
  * roster row, as a death in a loaded room does, so the rebuilt room's restore
@@ -41,6 +46,9 @@ import type { HoldRecord, HoldStore } from '../cargo/HoldStore.js';
 import { rollHullLoot } from '../cargo/hullLoot.js';
 import { LOOT_POD_TTL_MS } from '../cargo/LootSubsystem.js';
 import { pacedFightMs, resolveFight, type FightShipInput } from '../livingworld/offscreenFight.js';
+import { convoyHaulerFactions } from '../economy/convoyCarriers.js';
+import { isCompanyFaction } from '../economy/factionTurn.js';
+import { isRaiderBand } from '../../shared-types/factions.js';
 import { parkedBot, parkedBots, takeParkedBot, type ParkedBot } from './coldBotPark.js';
 
 /** Game timers, injectable for tests (default: game time). */
@@ -69,7 +77,7 @@ export function planColdFight(sectorKey: string, now: number): ColdFightPlan | n
     const list = bySide.get(side);
     if (list === undefined) bySide.set(side, [b]); else list.push(b);
   }
-  const pair = hostilePair(bySide);
+  const pair = raidPair(sectorKey) ?? hostilePair(bySide);
   if (pair === null) return null;
   const f = resolveFight(pair[0].map(input), pair[1].map(input), fnv1a32(`${sectorKey}:${now}`));
   const total = pacedFightMs(f.round);
@@ -161,6 +169,19 @@ export class ColdFights {
 
 function input(b: ParkedBot): FightShipInput {
   return { id: b.botId, kind: b.carry.kind, hull: b.carry.health, ...(b.elite ? { maxHull: b.elite.maxHealth } : {}) };
+}
+
+/** F6 R5 — a raider band's parked ships and the company convoy haulers parked
+ *  with them (the first band that has prey here), or null. */
+function raidPair(sectorKey: string): [ParkedBot[], ParkedBot[]] | null {
+  const bots = parkedBots(sectorKey);
+  for (const r of bots) {
+    const band = r.factionId;
+    if (band === undefined || !isRaiderBand(band)) continue;
+    const prey = bots.filter((b) => { const f = convoyHaulerFactions(b.botId); return f !== undefined && f.owner !== band && f.carrier !== band && isCompanyFaction(f.owner); });
+    if (prey.length > 0) return [bots.filter((b) => b.factionId === band), prey];
+  }
+  return null;
 }
 
 function hostilePair(bySide: ReadonlyMap<AllegianceSide, ParkedBot[]>): [ParkedBot[], ParkedBot[]] | null {

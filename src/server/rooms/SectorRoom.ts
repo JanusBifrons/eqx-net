@@ -583,7 +583,7 @@ export class SectorRoom extends Room<SectorState> {
    *  Every gameplay read and timer in the room uses it; at 1× it IS Date.now(). */
   readonly gameClock: GameClock = createSectorClock();
   /** Hit-side standing + economy notes (`features/hitStanding.ts`); `applyDamage` and the tractor call them. */
-  private readonly hitStanding = new RoomHitStanding({ swarmRegistry: this.swarmRegistry, gameClock: this.gameClock, playerToSlot: () => this.playerToSlot, structureRegistry: () => this.structureRegistry });
+  private readonly hitStanding = new RoomHitStanding({ swarmRegistry: this.swarmRegistry, gameClock: this.gameClock, playerToSlot: () => this.playerToSlot, structureRegistry: () => this.structureRegistry, shipFactionOf: (id) => (this.patrols.count > 0 ? this.patrols.factionOf(id) : undefined) }); // F6 R5: a raid ship's band
 
   /** C2 — break-ins (channels + access grants); ticked with the structure tick. */
   private readonly breakIns = new BreakInSubsystem({
