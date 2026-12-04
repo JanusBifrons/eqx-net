@@ -3594,3 +3594,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** (trailer B6, trial 4) four beats in one `pnpm showcase --shot a,b,c,d` run: the later beats' story never happened on screen (no light cruiser in the broadside, a still rail hull in the siege, no fighters in Command). The siege beat run alone was perfect.
 - **Cause:** a showcase room has a `sectorKey`, so it is `autoDispose: false`; `filterBy(['testId'])` gives each take a NEW room, but every earlier take's room keeps simulating its whole battle on the same server for the rest of the run.
 - **Rule:** film heavy scene-room beats (a scripted battle) one shot per `pnpm showcase` run; judge a beat from its run-alone take before blaming the shot's script.
+
+## 2026-12-04 — A loop that kills can grow the Map it walks
+- **Symptom:** (trailer B6) the room froze mid-battle: the event loop never came back, no timeout fired. A paused stack (Node inspector, `Debugger.pause`) sat in `ProjectilePipeline.blast` -> `applyDamage` -> `evictSwarmEntity` -> `leavePlateBlueprint` -> `place`.
+- **Cause:** the siege blast walked `swarmRegistry.all()` (a live `Map`) while applying damage. Killing a plate anchor puts a blueprint back on the same spot; a `Map` iteration visits entries added during the walk, so the blast hit the new blueprint, killed it, and got another, forever.
+- **Rule:** a loop that applies damage (or anything that can spawn or evict) gathers its candidates first into reused scratch, then acts (`projectileBlast.ts`). For a hang with no output, run the test with `--inspect` and pause it over CDP rather than adding logs.
