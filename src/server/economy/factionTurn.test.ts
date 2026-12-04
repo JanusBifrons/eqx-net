@@ -10,7 +10,7 @@ import { MINOR_FACTIONS, npcFactions } from '../../shared-types/factions.js';
 import { earnsMoney } from './factionTreasury.js';
 import { WorldNoticeSchema } from '../../shared-types/worldNotice.js';
 import {
-  FACTION_TURN_MAX_MS, FACTION_TURN_MIN_MS, FACTION_TURNS_PER_TICK, FactionTurns, HOLD_MOVE, companiesOnly, isCompanyFaction, powersOnly, type FactionMove,
+  FACTION_TURN_MAX_MS, FACTION_TURN_MIN_MS, FACTION_TURNS_PER_TICK, FactionTurns, HOLD_MOVE, companiesOnly, isCompanyFaction, isRaiderFaction, powersOnly, raidersOnly, type FactionMove,
 } from './factionTurn.js';
 
 function rig(factions: readonly string[], extra: Partial<ConstructorParameters<typeof FactionTurns>[0]> = {}) {
@@ -134,6 +134,20 @@ describe('faction moves (F4)', () => {
     run(FACTION_TURN_MAX_MS + 1500);
     expect(turns.readout()[company]?.last?.move).toBe('route');
     for (const f of [raider, 'traders', 'core']) expect(turns.readout()[f]?.last?.move, f).toBe('hold');
+    expect(made).toBeGreaterThan(0);
+  });
+
+  it('raider moves (F6) run for the raider bands only: never a company, a power or the traders guild', () => {
+    const company = MINOR_FACTIONS.find((f) => f.specialty !== 'raider')!.id;
+    const raider = MINOR_FACTIONS.find((f) => f.specialty === 'raider')!.id;
+    expect(isRaiderFaction(raider)).toBe(true);
+    for (const f of [company, 'traders', 'core', 'robots', 'player-1']) expect(isRaiderFaction(f), f).toBe(false);
+    let made = 0;
+    const raid: FactionMove = raidersOnly({ id: 'raid', canDo: () => true, act: () => { made++; } });
+    const { turns, run } = rig([company, raider, 'traders', 'core'], { moves: [raid, HOLD_MOVE] });
+    run(FACTION_TURN_MAX_MS + 1500);
+    expect(turns.readout()[raider]?.last?.move).toBe('raid');
+    for (const f of [company, 'traders', 'core']) expect(turns.readout()[f]?.last?.move, f).toBe('hold');
     expect(made).toBeGreaterThan(0);
   });
 

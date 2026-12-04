@@ -18,7 +18,7 @@ const [CO, OTHER] = MINOR_FACTIONS.filter((f) => f.specialty !== 'raider').map((
 const view = (faction: string, stock: number): BaseTradeView => ({
   key: `sol-prime|npc:${faction}:b`, sectorKey: 'sol-prime', stock: { alloy: stock }, freeCapacity: 1e4, uses: {}, makes: { alloy: 10 },
 });
-const look = (faction: string, isCompany = true) => ({ faction, treasury: 0, isPower: false, isCompany, nowMs: 0 });
+const look = (faction: string, isCompany = true) => ({ faction, treasury: 0, isPower: false, isCompany, isRaider: false, nowMs: 0 });
 
 afterEach(() => setCompanyMarkup(null));
 
