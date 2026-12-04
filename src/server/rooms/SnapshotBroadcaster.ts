@@ -1023,11 +1023,12 @@ export class SnapshotBroadcaster {
       // `arr.length = count` truncates the logical view.
       const projectilesScratch = this._projectilesScratch;
       let projectilesCount = 0;
+      const sCut = this.deps.structureSliceFor?.(recipientPlayerId); // sensors B2.4 / B2.6: this side's structure view
       if (d.liveProjectiles.size > 0) {
         for (const [projId, proj] of d.liveProjectiles) {
           // Shells as events (slice 4): naval shells reach viewers only as
           // shell_salvo / shell_end / keyframes (ShellEventHub), never here.
-          if (NAVAL_SHELL_IDS.has(proj.weaponId)) continue;
+          if (NAVAL_SHELL_IDS.has(proj.weaponId) || sCut?.hidesShooter(proj.ownerId) === true) continue; // B2.6: a hidden turret's bolts
           if (Math.abs(proj.x - rx) > interestRadius || Math.abs(proj.y - ry) > interestRadius) {
             // Out of the box: still send it if a WIDE owner (a capital, seen
             // from several cells away) is in this viewer's interest, so its
@@ -1197,7 +1198,7 @@ export class SnapshotBroadcaster {
       // 1 Hz pulse, NOT per tick) is attached by reference to every recipient.
       // Undefined when no structures exist (zero cost).
       // Sensors B2.4: in a sensors room, cut once per side per round (shared).
-      const sCut = this.deps.structureSliceFor?.(recipientPlayerId), sT = this.deps.getStructuresSlice?.(), sA = this.deps.getStructureMountAngles?.();
+      const sT = this.deps.getStructuresSlice?.(), sA = this.deps.getStructureMountAngles?.();
       setOrDrop(snap, 'structureTargets', sCut !== undefined ? sCut.targets(sT, this.broadcastCounter) : sT);
       setOrDrop(snap, 'structureMountAngles', sCut !== undefined ? sCut.mountAngles(sA, this.broadcastCounter) : sA);
       // Shells as events (§5): the keyframe of in-flight shells this recipient

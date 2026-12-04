@@ -5,7 +5,7 @@
  * test (`tests/unit/structureMemoryParity.test.ts`).
  */
 import { slotBase, SLOT_ANGLE_OFF, SLOT_X_OFF, SLOT_Y_OFF } from '../../../shared-types/sabLayout.js';
-import { STRUCTURE_KINDS_LIST } from '../../../shared-types/structureKinds.js';
+import { STRUCTURE_KINDS_LIST, getStructureKind } from '../../../shared-types/structureKinds.js';
 import { SWARM_KIND_STRUCTURE } from '../../../shared-types/swarmWireFormat.js';
 import { shipSenses, structureSenses } from '../../../core/sensors/kindSenses.js';
 import { BASE_MAIN_BUILDING_KIND } from '../../../shared-types/sensors/baseBroadcast.js';
@@ -31,11 +31,13 @@ export interface StructureWorld {
   f: Float32Array;
   structures: Map<string, FakeStructure>;
   health: Map<string, number>;
+  /** Owner → display name (the room's `structureOwnerNames`). */
+  ownerNames: Map<string, string>;
   t: number;
   /** Put my scout at (x, 0). */
   moveMe(x: number): void;
-  /** Add an enemy structure (entityId = 100 + slot). */
-  addStructure(id: string, slot: number, x: number, y: number, angle: number, owner?: string): FakeStructure;
+  /** Add an enemy structure (entityId = 100 + slot); `kind` defaults to KIND. */
+  addStructure(id: string, slot: number, x: number, y: number, angle: number, owner?: string, kind?: string): FakeStructure;
   /** One sensor beat, 1 s of game time later. */
   beat(): void;
 }
@@ -46,6 +48,7 @@ export function structureWorld(enabled = true): StructureWorld {
   const pilots = new Map([['me', 0]]);
   const structures = new Map<string, FakeStructure>();
   const health = new Map<string, number>();
+  const ownerNames = new Map<string, string>();
   const swarmRec = (r: FakeStructure): { id: string; kind: number; shipKind: string; entityId: number; slot: number } =>
     ({ id: r.id, kind: SWARM_KIND_STRUCTURE, shipKind: r.kind, entityId: r.entityId, slot: r.slot });
   const host: SensorHost = {
@@ -64,14 +67,15 @@ export function structureWorld(enabled = true): StructureWorld {
     isTravelling: () => false,
     now: () => w.t,
     structureHealth: (id) => health.get(id),
+    ownerName: (o) => ownerNames.get(o) ?? '',
   };
   const w: StructureWorld = {
     s: new SensorSubsystem(host, enabled),
-    host, f, structures, health, t: 0,
+    host, f, structures, health, ownerNames, t: 0,
     moveMe(x) { f[slotBase(0) + SLOT_X_OFF] = x; f[slotBase(0) + SLOT_Y_OFF] = 0; },
-    addStructure(id, slot, x, y, angle, owner = 'enemy') {
-      const radius = STRUCTURE_KINDS_LIST[0]!.radius;
-      const r: FakeStructure = { id, kind: KIND, owner, x, y, radius, isConstructed: true, constructionProgress: 0, constructionCost: 0, level: 1, slot, entityId: 100 + slot };
+    addStructure(id, slot, x, y, angle, owner = 'enemy', kind = KIND) {
+      const radius = getStructureKind(kind).radius;
+      const r: FakeStructure = { id, kind, owner, x, y, radius, isConstructed: true, constructionProgress: 0, constructionCost: 0, level: 1, slot, entityId: 100 + slot };
       structures.set(id, r);
       const b = slotBase(slot);
       f[b + SLOT_X_OFF] = x; f[b + SLOT_Y_OFF] = y; f[b + SLOT_ANGLE_OFF] = angle;

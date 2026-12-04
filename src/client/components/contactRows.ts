@@ -155,6 +155,9 @@ function structureFaction(owner: string | undefined, ownerName: string | undefin
   return { faction: structureOwnerLabel(owner, ownerName, localId), id: ref.faction, player: true };
 }
 
+/** A remembered owner field: '' = unknown. */
+const orUndef = (s: string | undefined): string | undefined => (s === undefined || s === '' ? undefined : s);
+
 /** The faction badge's letters: the first letter of each of the first two
  *  words ("Sol Dominion" → "SD", "Drones" → "D"); "?" when there is no name. */
 export function factionInitials(name: string): string {
@@ -258,7 +261,9 @@ export function buildContactRows(
       // Sensors S8: never seen = not listed; remembered (stale) = listed from the memory below.
       if (fogOfSwarm(mirror, id, e, _fog) !== FOG_LIVE) return;
       const name = e.shipKind ? getStructureKind(e.shipKind).displayName : 'Structure';
-      const who = structureFaction(st?.owner, st?.ownerName, localId);
+      // Sensors B2.6: no row (B2.2 hides it): the owner the side remembers.
+      const memo = st === undefined ? sensors?.memory.structures.get(id) : undefined;
+      const who = structureFaction(st?.owner ?? orUndef(memo?.owner), st?.ownerName ?? orUndef(memo?.ownerName), localId);
       add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, e.x, e.y,
         st?.turretTargetPlayerId === localId, sensors?.swarm.get(id));
     }
@@ -266,10 +271,12 @@ export function buildContactRows(
   // Sensors B2.2: a stale structure is listed from the side's memory, whether or
   // not its row or pose entry reached this client (the server hides rows the side
   // cannot see); it leaves when it leaves the memory (a death the side learned of).
+  // B2.6: with no row, the owner is the one the side remembers.
   sensors?.memory.structures.forEach((memo, id) => {
     if (fogOfStructure(mirror, id, _fog) !== FOG_GHOST) return;
+    if (memo.owner !== '' && memo.owner === localId) return;
     const st = mirror.structures?.get(id);
-    const who = structureFaction(st?.owner, st?.ownerName, localId);
+    const who = structureFaction(st?.owner ?? orUndef(memo.owner), st?.ownerName ?? orUndef(memo.ownerName), localId);
     const name = memo.kind ? getStructureKind(memo.kind).displayName : 'Structure';
     add(`s:${id}`, 'structure', name, 'structure', who.faction, who.id, who.player, undefined, _fog.x, _fog.y, false, sensors.swarm.get(id));
   });

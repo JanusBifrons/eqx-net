@@ -32,6 +32,10 @@ const V_SHOW = 1;
 const V_HIDE = 2;
 /** Shown, and hidden (or unknown) on the side's previous verdict: resend. */
 const V_REVEALED = 3;
+/** B2.6: hidden, and the side remembers it (B2.1 memory): its destroy is still sent. */
+const V_HIDE_KNOWN = 4;
+
+const isHide = (b: number): boolean => b === V_HIDE || b === V_HIDE_KNOWN;
 
 /** What the swarm encoder asks per structure record (B2.4). */
 export interface SwarmStructureFilter {
@@ -47,6 +51,9 @@ export interface SwarmStructureFilter {
 export interface StructureSliceFilter {
   targets(src: BeamLinks | undefined, stamp: number): BeamLinks | undefined;
   mountAngles(src: number[] | undefined, stamp: number): number[] | undefined;
+  /** B2.6: leave out a per-tick projectile whose owner (`ownerId`) is a
+   *  structure hidden from this side. */
+  hidesShooter(ownerId: string): boolean;
 }
 
 /** A structure as the registry lists it. */
@@ -65,6 +72,10 @@ export interface SideViewHost {
   idOfEntity(entityId: number): string | undefined;
   /** A structure's owner by id (rare path: no verdict yet); undefined = not a structure. */
   ownerOf?(id: string): string | undefined;
+  /** B2.6: a record id → its swarm entityId when it is a STRUCTURE, else -1. */
+  structureEntityOf?(id: string): number;
+  /** B2.6: does `side` remember structure `entityId` (its B2.1 memory, as of the last beat)? */
+  remembers?(side: string, entityId: number): boolean;
 }
 
 /** Test-room hooks (testMode only, set by the room). */
@@ -131,8 +142,8 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
       const show = this.visible(s.id, s.owner);
       // A reveal: hidden before, or never decided and not friendly (the
       // on-the-spot rule hid it until now).
-      const wasHidden = prev === V_HIDE || (prev === V_NONE && !this.friendly(s.owner));
-      v[eid] = show ? (wasHidden ? V_REVEALED : V_SHOW) : V_HIDE;
+      const wasHidden = isHide(prev) || (prev === V_NONE && !this.friendly(s.owner));
+      v[eid] = show ? (wasHidden ? V_REVEALED : V_SHOW) : this.h.remembers?.(this.side, eid) === true ? V_HIDE_KNOWN : V_HIDE;
       if (n >= out.length) out = this.spare = grow(out);
       out[n++] = eid;
     }
@@ -145,7 +156,7 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
 
   hides(entityId: number, id: string): boolean {
     const b = entityId < this.verdict.length ? this.verdict[entityId]! : V_NONE;
-    if (b !== V_NONE) return b === V_HIDE;
+    if (b !== V_NONE) return isHide(b);
     return this.decideNow(id);
   }
 
@@ -161,11 +172,27 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     return !this.visible(id, owner);
   }
 
-  private hidesEntity(entityId: number): boolean {
+  /** B2.6 events (`SideEventGate`): is structure `entityId` hidden from this
+   *  side? One byte read (the rare no-verdict path decides on the spot). */
+  hidesEntity(entityId: number): boolean {
     const b = entityId < this.verdict.length ? this.verdict[entityId]! : V_NONE;
-    if (b !== V_NONE) return b === V_HIDE;
+    if (b !== V_NONE) return isHide(b);
     const id = this.h.idOfEntity(entityId);
     return id !== undefined && this.decideNow(id);
+  }
+
+  hidesShooter(ownerId: string): boolean {
+    const eid = this.h.structureEntityOf?.(ownerId) ?? -1;
+    return eid >= 0 && this.hidesEntity(eid);
+  }
+
+  /** B2.6: is structure `entityId`'s destroy withheld from this side? Hidden
+   *  AND not remembered (a remembered one's death still reaches the side;
+   *  its stale image stays until the B2.3 list drops it). One byte read. */
+  hidesDeath(entityId: number): boolean {
+    const b = entityId < this.verdict.length ? this.verdict[entityId]! : V_NONE;
+    if (b !== V_NONE) return b === V_HIDE;
+    return this.hidesEntity(entityId); // placed since the beat: never remembered
   }
 
   /** `structureTargets` for this side: a hidden structure's triple is left
