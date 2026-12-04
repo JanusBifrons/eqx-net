@@ -111,6 +111,10 @@ describe('raid parties (F6 R2)', () => {
     expect(parties.partyOf('band-a')!.phase).toBe('home');
     atGate(rooms.get(goal)!, goal, mid); parties.tick();
     atGate(rooms.get(mid)!, mid, home); parties.tick(); parties.tick();
+    expect(parties.partyOf('band-a'), 'through the gate: not docked yet').toMatchObject({ sectorKey: home, phase: 'home' });
+    expect(rooms.get(home)!.moves.at(-1), 'it flies to the bay it left from').toMatchObject({ x: 0, y: 0 });
+    for (const s of rooms.get(home)!.ships.values()) { s.x = 0; s.y = 0; }
+    parties.tick();
     expect(parties.partyOf('band-a')).toMatchObject({ sectorKey: home, phase: 'docked' });
     expect(parties.disband('band-a').map((s) => s.id)).toEqual(ids);
     expect(rooms.get(home)!.ships.size).toBe(0);
@@ -197,6 +201,13 @@ describe('raid parties (F6 R2)', () => {
     parties.tick(0);
     expect(room.marks).toEqual([[a, 'hauler-near'], [b, 'hauler-near']]);
     expect(room.moves.at(-1)).toMatchObject({ id: b, x: 1000, y: 0 });
+    expect(room.warps, 'near prey: flown to, no warp').toEqual([]);
+    room.ships.delete('hauler-near');
+    parties.tick(0);
+    expect(room.marks.at(-1)).toEqual([b, 'hauler-far']);
+    expect(room.warps, 'prey across the sector: warped to (F6 R6b)').toEqual([a, b]);
+    room.ships.set('hauler-near', { x: 1000, y: 0, kind: 'trader-hauler', health: 100 });
+    room.warps.length = 0;
 
     room.marks.length = 0;
     room.pods = [{ x: 700, y: 70 }];
@@ -243,7 +254,8 @@ describe('raid parties (F6 R2)', () => {
     parties.launchFromStock('band-a', home, 'gunship', 2, mid);
     const ids = parties.partyOf('band-a')!.ships.map((s) => s.id);
     expect(parties.standDown('band-a'), 'not docked').toBe(false);
-    parties.recall('band-a'); // still at home: docked at once
+    parties.recall('band-a'); // still at its bay: docks on the next step
+    parties.tick();
     rooms.get(home)!.unloadOk = false;
     expect(parties.standDown('band-a'), 'no storage: waits').toBe(false);
     expect(parties.partyOf('band-a')).toBeDefined();
@@ -262,6 +274,7 @@ describe('raid parties (F6 R2)', () => {
     const parties = new RaidParties(asRooms(new Map([[home, cold as unknown as Room]])));
     parties.launch('band-a', home, ['gunship'], 0, 0, home);
     parties.recall('band-a');
+    parties.tick();
     expect(parties.standDown('band-a')).toBe(false);
     expect(parties.partyOf('band-a')!.phase).toBe('docked');
   });
