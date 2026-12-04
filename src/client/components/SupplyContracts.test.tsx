@@ -12,6 +12,9 @@ vi.mock('../net/clientSingleton', () => ({
   getGameClient: () => ({ getRoom: () => ({ send }) }),
 }));
 
+vi.mock('../net/tradeApi', async (orig) => ({ ...(await orig<object>()), fetchFactions: async () => ({ rows: [{ factionId: 'bex-id', name: 'Bex', kind: 'player', color: 0, theirView: 0, yourView: 0 }, { factionId: 'npc-x', name: 'Guild', kind: 'guild', color: 0, theirView: 0, yourView: 0 }] }) }));
+vi.mock('../identity/token', async (orig) => ({ ...(await orig<object>()), loadStoredPlayerId: () => 'me' }));
+
 import { CargoPanel } from './CargoPanel';
 import { useUIStore } from '../state/store';
 import type { CargoState, FreightOrder } from '../../shared-types/messages/cargoMessages';
@@ -78,5 +81,27 @@ describe('supply contracts in the dock window (contracts C5)', () => {
     fireEvent.click(screen.getByTestId('trade-sell-minerals'));
     expect(row().getAttribute('data-stock')).toBe('0');
     expect((screen.getByTestId('trade-sell-minerals') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('D3: posts an allies deal and a free named-pilot deal beside a public one for the same good', async () => {
+    render(<CargoPanel entityId={9} />);
+    act(() => useUIStore.getState().setCargoState(state({ orders: [convoy, contract] })));
+    fireEvent.change(screen.getByTestId('supply-contract-audience'), { target: { value: 'allies' } });
+    const goods = [...(screen.getByTestId('supply-contract-good') as HTMLSelectElement).options].map((o) => o.value);
+    expect(goods).toContain('minerals');
+    fireEvent.change(screen.getByTestId('supply-contract-good'), { target: { value: 'minerals' } });
+    fireEvent.change(screen.getByTestId('supply-contract-qty'), { target: { value: '99999' } });
+    fireEvent.change(screen.getByTestId('supply-contract-price'), { target: { value: '0' } });
+    expect(screen.getByTestId('supply-contract-post').textContent).toBe('Post (free)');
+    fireEvent.click(screen.getByTestId('supply-contract-post'));
+    expect(lastOrders().at(-1)).toMatchObject({ good: 'minerals', level: 99999, price: 0, audience: 'allies' });
+
+    fireEvent.change(screen.getByTestId('supply-contract-audience'), { target: { value: 'pilots' } });
+    const box = await screen.findByTestId('supply-contract-pilot');
+    expect(screen.getByTestId('supply-contract-pilots').textContent).toContain('Bex');
+    expect(screen.getByTestId('supply-contract-pilots').textContent).not.toContain('Guild');
+    fireEvent.click(box);
+    fireEvent.click(screen.getByTestId('supply-contract-post'));
+    expect(lastOrders().at(-1)).toMatchObject({ audience: 'pilots', pilots: ['bex-id'] });
   });
 });
