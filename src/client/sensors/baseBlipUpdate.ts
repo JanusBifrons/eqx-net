@@ -6,7 +6,11 @@
  *
  *  - SHOWN: none of the cluster's buildings is known one by one (SEEN now,
  *    or remembered by S8). One spotted building and the buildings stand for
- *    the base (the S8 rule draws each).
+ *    the base (the S8 rule draws each). S10c (owner pick 2026-12-04): a
+ *    broadcasting main building (KNOWN, S9 `isBroadcastingBase`, read as
+ *    `structureBroadcasting` does: swarm kind + the row's flag) counts as
+ *    spotted, so it replaces the ring. Turned off, it stands for the base
+ *    only while S8 remembers it; destroyed, the rest is a ring again.
  *  - FORGOTTEN: a cluster on my side; or a base that is gone or changed
  *    owner (no structure row has its owner string any more) and is off the
  *    current list, once one of my eyes covers its spot (the S8 rule: a death
@@ -19,10 +23,12 @@ import type { StructureRenderState } from '@core/contracts/render/StructureRende
 import type { BaseBlipMemo, BaseBlipMemory } from '@shared-types/sensors/baseBlipMemory';
 import type { SensorContactTable } from '@shared-types/sensors/sensorWire';
 import { parseOwner } from '@shared-types/relations';
+import { isBroadcastingBase } from '@shared-types/sensors/baseBroadcast';
 import { FOG_EYE_STRIDE, SensorFogCoverage } from '../render/sensorFog';
 
 /** Built on first use (an import cycle through `render/sensorFog`). */
 let _cov: SensorFogCoverage | null = null;
+let _m: RenderMirror | null = null;
 let _t: SensorContactTable | null = null;
 let _mem: BaseBlipMemory | null = null;
 let _myFaction = '';
@@ -39,7 +45,9 @@ const visitRow = (row: StructureRenderState, id: number): void => {
   const memo = _mem!.blips.get(owner);
   if (memo === undefined || !memo.shown) return;
   const t = _t!;
-  if (t.swarm.get(id) === 0 || t.memory.structures.has(id)) memo.shown = false;
+  if (t.swarm.get(id) === 0 || t.memory.structures.has(id) || isBroadcastingBase(_m!.swarm?.get(id)?.shipKind, row.broadcastOff)) {
+    memo.shown = false;
+  }
 };
 
 const resetMemo = (memo: BaseBlipMemo, owner: string): void => {
@@ -71,7 +79,7 @@ export function rememberBaseBlips(mirror: RenderMirror): void {
   const mem = t.baseMemory;
   if (mem.blips.size === 0) return;
   const local = mirror.localPlayerId;
-  _t = t; _mem = mem; _myFaction = local !== null ? parseOwner(local).faction : '';
+  _m = mirror; _t = t; _mem = mem; _myFaction = local !== null ? parseOwner(local).faction : '';
   mem.blips.forEach(resetMemo);
   _exists.clear();
   mirror.structures?.forEach(visitRow);
@@ -86,5 +94,5 @@ export function rememberBaseBlips(mirror: RenderMirror): void {
     _dropping = false;
   }
   _exists.clear();
-  _t = null; _mem = null;
+  _m = null; _t = null; _mem = null;
 }
