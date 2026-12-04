@@ -13,6 +13,7 @@ import type {
 } from '../contracts/IAiBehaviour.js';
 import { AimBoard } from './tactics/fireLanes.js';
 import { TargetClaimBoard } from './tactics/targetClaims.js';
+import { SquadMoraleBoard } from './pilot/threatWatch.js';
 import { AI_INPUT_BOOST } from '../contracts/IAiBehaviour.js';
 
 /**
@@ -95,13 +96,16 @@ export class AiController {
   private readonly entities = new Map<string, AiRegistration>();
   /** Work counters behaviours bump through `view.stats` (running totals,
    *  print-only: the scene counters read `decisions`). */
-  readonly stats: AiTickStats = { decisions: 0 };
+  readonly stats: AiTickStats = { decisions: 0, threatWatches: 0 };
   /** Each brain's current aim point (fire-lane awareness, AI slice 5b): one
    *  slot per registered entity, handed to brains as `view.aims`. */
   readonly aims = new AimBoard();
   /** Each brain's body target per side (spread targets, 2026-11-14), handed
    *  to brains as `view.claims`. */
   readonly claims = new TargetClaimBoard();
+  /** Each pack leader's last threat-watch roll (sensors S7e), handed to
+   *  brains as `view.squadMorale`: followers take it instead of rolling. */
+  readonly squadMorale = new SquadMoraleBoard();
   private readonly fireQueue: AiFireRequest[] = [];
   /** Morale warp-out requests this tick (AI slice 6b): parallel arrays,
    *  reused (rare; amortised growth only). */
@@ -157,6 +161,7 @@ export class AiController {
     this.aims.remove(entityId);
     this.claims.remove(entityId);
     this.claims.forgetTarget(entityId);
+    this.squadMorale.remove(entityId);
     this.pendingHostile.delete(entityId);
     // A guard post anchored to this ship is cleared (escorts of a dead ship).
     // Per removal, not per tick.
@@ -272,6 +277,7 @@ export class AiController {
     this.entities.clear();
     this.aims.clear();
     this.claims.clear();
+    this.squadMorale.clear();
     this.pendingHostile.clear();
   }
 
@@ -335,7 +341,7 @@ export class AiController {
     // every behaviour. The 60/sec rate is negligible vs the rest of
     // the engine; leave as-is. See `swarmEntitySnapshot` doc for the
     // full GC-pressure story.
-    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees, lastKnown: this.lastKnown };
+    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees, lastKnown: this.lastKnown, squadMorale: this.squadMorale };
     this.inputsQueued = 0;
     for (const [id, reg] of this.entities) {
       this.runEntity(id, reg, view, tick, entitySnapshot);

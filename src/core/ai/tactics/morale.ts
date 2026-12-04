@@ -9,7 +9,8 @@
  *
  * Two pieces, both pure and allocation-free after construction (#14):
  *  - `MoraleTracker`: per-ship plain-field state that says WHEN to roll
- *    (hull thresholds, burst damage, own capital lost, outnumbered).
+ *    (hull thresholds, burst damage, own capital lost, outnumbered, a far
+ *    bigger threat spotted).
  *  - `rollMorale`: the weighted roll itself (FIGHT_ON / FALL_BACK / FLEE),
  *    seeded by `moraleSeed(entity id, trigger count)` through the shared
  *    mulberry32 `Rng`, so the same ship and event always roll the same way.
@@ -183,6 +184,10 @@ export const MORALE_TRIGGER = {
   Burst: 2,
   CapitalLost: 3,
   Outnumbered: 4,
+  /** Sensors S7e: the SEEN enemy size in sensor range is at least
+   *  `MORALE_THREAT_SIZE_RATIO` × the ship's own. (Outnumbered, the other
+   *  half of "a threat spotted", stays its own trigger above.) */
+  ThreatSpotted: 5,
 } as const;
 export type MoraleTrigger = (typeof MORALE_TRIGGER)[keyof typeof MORALE_TRIGGER];
 
@@ -203,12 +208,24 @@ export const MORALE_BURST_REARM = 0.5;
 export const MORALE_OUTNUMBER_RATIO = 3;
 /** Outnumbered re-arms once enemies < this × (allies + self). */
 export const MORALE_OUTNUMBER_REARM = 2;
+/**
+ * Sensors S7e: a threat is "far bigger" when the summed hull radius of the
+ * enemies SEEN in sensor range is at least this × the ship's own radius (its
+ * kind's, whoever flies it). 4 × radius is about 16 × the hull area: a lone
+ * fighter (r ≈ 20-30) spotting a robot nexus (110), a Crossguard (213) or any
+ * capital (1220+); four fighters spotting a scout (also outnumbered); a
+ * destroyer (1220) spotting two battleships (2 × 2876); but not a fighter
+ * spotting a missile frigate (48, × 2.4) or a destroyer one battleship (× 2.4).
+ */
+export const MORALE_THREAT_SIZE_RATIO = 4;
+/** ThreatSpotted re-arms once the SEEN size ratio falls below this. */
+export const MORALE_THREAT_REARM = 2;
 
 /**
  * Per-ship trigger detector. Each trigger fires once, then re-arms only after
  * the condition clearly clears (hysteresis). `update` returns at most one
  * trigger per call (priority: capital lost, hull 25 %, hull 50 %, burst,
- * outnumbered); each fire bumps `triggerCount`, which seeds the roll.
+ * outnumbered, threat spotted); each fire bumps `triggerCount`, which seeds the roll.
  */
 export class MoraleTracker {
   /** Number of triggers fired so far: the roll's seed counter. */
@@ -218,6 +235,7 @@ export class MoraleTracker {
   private hull25Armed = true;
   private burstArmed = true;
   private outnumberedArmed = true;
+  private threatArmed = true;
   private capitalLostPending = false;
 
   /** Damage fractions (of max hull) per bucket; the bucket for tick t is floor(t / width) % N. */
@@ -246,8 +264,14 @@ export class MoraleTracker {
     return sum;
   }
 
-  /** Check the triggers at `tick`. Returns the fired `MoraleTrigger`, or -1. */
-  update(tick: number, hullFrac: number, alliesNear: number, enemiesNear: number): MoraleTrigger | -1 {
+  /** Nothing SEEN in sensor range: ThreatSpotted re-arms (sensors S7e). */
+  rearmThreat(): void {
+    this.threatArmed = true;
+  }
+
+  /** Check the triggers at `tick`. `threatRatio`: the SEEN enemy size over
+   *  the ship's own (0 with sensors off). Returns the fired `MoraleTrigger`, or -1. */
+  update(tick: number, hullFrac: number, alliesNear: number, enemiesNear: number, threatRatio = 0): MoraleTrigger | -1 {
     // Re-arm first.
     if (hullFrac > MORALE_HULL_HIGH + MORALE_HULL_HYSTERESIS) this.hull50Armed = true;
     if (hullFrac > MORALE_HULL_LOW + MORALE_HULL_HYSTERESIS) this.hull25Armed = true;
@@ -255,6 +279,7 @@ export class MoraleTracker {
     if (burst < MORALE_BURST_FRAC * MORALE_BURST_REARM) this.burstArmed = true;
     const side = (alliesNear > 0 ? alliesNear : 0) + 1;
     if (enemiesNear < MORALE_OUTNUMBER_REARM * side) this.outnumberedArmed = true;
+    if (threatRatio < MORALE_THREAT_REARM) this.threatArmed = true;
 
     let fired: MoraleTrigger | -1 = -1;
     if (this.capitalLostPending) {
@@ -274,6 +299,9 @@ export class MoraleTracker {
     } else if (this.outnumberedArmed && enemiesNear >= MORALE_OUTNUMBER_RATIO * side) {
       this.outnumberedArmed = false;
       fired = MORALE_TRIGGER.Outnumbered;
+    } else if (this.threatArmed && threatRatio >= MORALE_THREAT_SIZE_RATIO) {
+      this.threatArmed = false;
+      fired = MORALE_TRIGGER.ThreatSpotted;
     }
     if (fired !== -1) this.triggerCount++;
     return fired;
@@ -282,7 +310,7 @@ export class MoraleTracker {
   /** Back to a fresh ship (respawn / pool reuse). */
   reset(): void {
     this.triggerCount = 0;
-    this.hull50Armed = this.hull25Armed = this.burstArmed = this.outnumberedArmed = true;
+    this.hull50Armed = this.hull25Armed = this.burstArmed = this.outnumberedArmed = this.threatArmed = true;
     this.capitalLostPending = false;
     this.buckets.fill(0);
     this.headBucket = 0;
