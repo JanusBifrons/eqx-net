@@ -35,6 +35,7 @@ import { DECK_FENCE_GATE_KIND, DECK_FENCE_POST_KIND } from './deckLinks.js';
 import { isOnDeckCorner, isOnDeckEdgeMid } from '../hex/deckCorners.js';
 import { connectorOnRoadHex, DECK_ROAD_KIND } from './deckGateRoad.js';
 import { structurePlacementParts } from './structureHitParts.js';
+import { outOfSight, type PlacementSight } from '../sensors/placementSight.js';
 
 /** A circular footprint to test against (a placed structure or the ghost). */
 export interface PlacementFootprint {
@@ -53,7 +54,7 @@ export interface PlacementFootprint {
 }
 
 /** Why a placement is illegal. `null` (from {@link placementRejection}) = legal. */
-export type PlacementRejection = 'overlap-structure' | 'overlap-obstacle' | 'overlap-pad' | 'off-deck' | 'plate-blocked';
+export type PlacementRejection = 'overlap-structure' | 'overlap-obstacle' | 'overlap-pad' | 'off-deck' | 'plate-blocked' | 'out-of-sight';
 
 /** The one plate query the deck rule needs (`PlateSet` on the server and the
  *  client mirror; `OwnerPlateList` in the renderer). */
@@ -78,6 +79,8 @@ export const PLACEMENT_REJECTION_TEXT: Readonly<Record<PlacementRejection, strin
   'overlap-pad': "Keep the landing pad clear",
   'off-deck': 'Off your deck',
   'plate-blocked': 'Plate area not clear',
+  // Sensors S11b: build only where your ships or built structures see.
+  'out-of-sight': 'Not in sight of your ships or buildings',
 });
 
 /** The notice a player gets when the server refuses a placement, e.g.
@@ -414,6 +417,10 @@ export function onOwnDeck(kindId: string, x: number, y: number, deck: PlacementD
  * centred on it, else `plate-blocked`. Roads are optional: a shield gate
  * needs no road beside its seam (owner ruling). A road and a connector never share a hex (`connectorOnRoadHex`: the road paves
  * its whole hex, past its footprint box), else `overlap-structure`.
+ * `sight` given (sensors S11b: the room's sensors switch is on and this is a
+ * player's placement) ⇒ the point must be inside one of the placer's eye
+ * circles (`outOfSight`, `core/sensors/placementSight.ts`), else
+ * `out-of-sight`, checked after every overlap rule.
  */
 export function placementRejection(
   kindId: string,
@@ -424,6 +431,7 @@ export function placementRejection(
   rotDeg: number = 0,
   mirror?: boolean,
   deck?: PlacementDeck | null,
+  sight?: PlacementSight | null,
 ): PlacementRejection | null {
   // A quarter turn keeps the exact axis-aligned rules (byte-identical); a
   // 30° step tests the real turned box (base platforms 16).
@@ -478,6 +486,7 @@ export function placementRejection(
   }
   if (standing === OFF_DECK) return 'off-deck';
   if (plateBlocked) return 'plate-blocked';
+  if (outOfSight(sight, kindId, x, y)) return 'out-of-sight';
   return null;
 }
 
@@ -491,8 +500,9 @@ export function canPlaceStructureAt(
   rotDeg: number = 0,
   mirror?: boolean,
   deck?: PlacementDeck | null,
+  sight?: PlacementSight | null,
 ): boolean {
-  return placementRejection(kindId, x, y, structures, obstacles, rotDeg, mirror, deck) === null;
+  return placementRejection(kindId, x, y, structures, obstacles, rotDeg, mirror, deck, sight) === null;
 }
 
 /** A road on one side and a connector on the other, the connector reaching

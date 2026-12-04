@@ -23,6 +23,7 @@ import type { FxBeams } from '../art/fx/FxWeapons.js';
 import type { FxFences, FxShields, ShieldPoseFn } from '../art/fx/FxShields.js';
 import { applyMountOffset } from './spriteBuilders.js';
 import { mainThreadNowMs } from '../mainThreadNow.js';
+import { fogHidesShooter } from '../../sensors/sensorFogView.js';
 
 /** Tractor beams (salvage PR 11b, `tractorBeams.ts`): fill the pooled views
  *  and hand them to the tractor pool. Returns how many views are live. */
@@ -159,12 +160,18 @@ export function updateBeams(mirror: RenderMirror, ctx: BeamCtx): void {
     let miningIdx = 0;
 
     for (const [shooterId, perShooter] of mirror.remoteLasers) {
+      // Sensors S2: a beam is drawn from its shooter's live barrel, so a
+      // hidden or ghost shooter's beams would show where it is: none drawn.
+      // Shots from the dark A: nor an unresolved shooter's (fail closed), whose
+      // wire end points below would start at its gun.
+      if (fogHidesShooter(mirror, shooterId)) continue;
       // Player shooters track their live ship pose; the beam sweeps with the
       // ship's rotation between fire events. AI shooters track their
       // mirror.swarm pose for the same reason — drones move every tick, so
       // a wire-frozen beam origin would re-anchor on each fire (visible
       // jump). Falls back to the wire endpoints if the shooter isn't found
-      // (defensive — e.g. ID mapping mismatch).
+      // (a structure's beam, bare `<eid>`; with sensors off, any shooter out
+      // of this viewer's mirror).
       const shooter = mirror.ships.get(shooterId);
       let swarmShooter: { x: number; y: number; angle: number; radius: number; shipKind?: string } | null = null;
       if (!shooter && shooterId.startsWith('swarm-')) {

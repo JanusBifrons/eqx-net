@@ -37,7 +37,7 @@ import { rotateMountToward } from '../../core/ai/WeaponMountController.js';
 import { leadArcBearing, mountCanEngage, turretShotBears } from '../../core/combat/mountFireControl.js';
 import { mountPriority, type TargetClass } from '../../core/combat/mountTargeting.js';
 import { getWeapon, type WeaponDef } from '../../core/combat/WeaponCatalogue.js';
-import { newLock, stepLock, type LockEntry } from '../../core/combat/lockState.js';
+import { newLock, stepLock, unseenLockFails, type LockEntry } from '../../core/combat/lockState.js';
 import { capLockSeconds, lockSeconds, type LockInputs } from '../../core/combat/lockTime.js';
 import { LOCK_TUNING, STRUCTURE_SENSOR, WEAPON_LOCK_PROFILE, type MountSize } from '../../shared-types/combat/lockProfile.js';
 import { structureLocalToWorld, type StructureKind } from '../../shared-types/structureKinds.js';
@@ -91,6 +91,10 @@ export interface StructureMountSink {
    *  munitions), so the reload is not spent. */
   fire(rec: StructureRecord, kind: StructureKind, mountIdx: number, mount: WeaponMount, def: WeaponDef,
     ndx: number, ndy: number, target: TurretTargetView, nowMs: number): boolean;
+  /** Sensors S3b (#19): `owner`'s side SEES or sees FADING contact `targetId`
+   *  (`SensorSubsystem.trackableOn`). A turret never picks, keeps, or builds
+   *  a lock on a GONE contact; its completed lock holds. Absent ⇒ always. */
+  trackable?(owner: string, targetId: string): boolean;
 }
 
 interface MountState {
@@ -100,6 +104,8 @@ interface MountState {
   lastOkMs: Float64Array;
   /** Per-mount lock on `targetIds[i]` (made once, reused; `target` '' = none). */
   locks: LockEntry[];
+  /** The structure's owner at its last tick (its side, for `forEachLocked`). */
+  owner: string;
 }
 
 export class StructureMountTicker {
@@ -186,9 +192,11 @@ export class StructureMountTicker {
         reloadMs: new Float64Array(n).fill(-Infinity),
         lastOkMs: new Float64Array(n),
         locks: Array.from({ length: n }, () => newLock('', true)),
+        owner: rec.owner,
       };
       this.states.set(rec.id, st);
     }
+    st.owner = rec.owner;
     const frame = (rec.rot ?? 0) * DEG;
     const reach = kind.weaponRange ?? 0;
     // One candidate gather per structure: its mounts sit at its centre.
@@ -206,6 +214,8 @@ export class StructureMountTicker {
       const prev = st.targetIds[i];
       if (prev !== null) {
         for (let j = 0; j < count; j++) if (cands[j]!.id === prev) { best = j; break; }
+        // Sensors S3b: a held contact gone off the picture is let go, unless locked.
+        if (best >= 0 && unseenLockFails(st.locks[i]!.stage === 'locked' && st.locks[i]!.target === cands[best]!.id, this.sees(rec.owner, cands[best]!.id))) best = -1;
         if (best >= 0) {
           const t = cands[best]!;
           engageable = mountCanEngage(mount, frame, t.x - mx, t.y - my, reach, t.vx, t.vy, t);
@@ -218,6 +228,7 @@ export class StructureMountTicker {
         let bestPri = Infinity, bestD2 = Infinity;
         for (let j = 0; j < count; j++) {
           const t = cands[j]!;
+          if (!this.sees(rec.owner, t.id)) continue; // sensors S3b: never a GONE contact
           const dx = t.x - mx, dy = t.y - my;
           if (!mountCanEngage(mount, frame, dx, dy, reach, t.vx, t.vy, t)) continue;
           const d2 = dx * dx + dy * dy;
@@ -235,7 +246,7 @@ export class StructureMountTicker {
       }
       const t = cands[best]!;
       st.targetIds[i] = t.id;
-      const locked = this.stepMountLock(lock, mount, t, mx, my, reach, dtSec);
+      const locked = this.stepMountLock(lock, mount, t, mx, my, reach, dtSec, this.sees(rec.owner, t.id));
       if (first === null) first = t;
       const def = getWeapon(mount.weaponId);
       const dx = t.x - mx, dy = t.y - my;
@@ -259,10 +270,10 @@ export class StructureMountTicker {
    * Advance mount lock `e` on target `t` by `dtSec`; true once LOCKED. A new
    * target restarts it (a structure only targets hostiles: no failsafe ring).
    */
-  private stepMountLock(e: LockEntry, mount: WeaponMount, t: TurretTargetView, mx: number, my: number, reach: number, dtSec: number): boolean {
+  private stepMountLock(e: LockEntry, mount: WeaponMount, t: TurretTargetView, mx: number, my: number, reach: number, dtSec: number, seen: boolean): boolean {
     if (e.target !== t.id) resetLock(e, t.id);
     if (e.stage === 'locked') return true;
-    if (this.instantLocks) {
+    if (this.instantLocks && seen) {
       e.stage = 'locked';
       e.progress = 1;
       return true;
@@ -290,11 +301,21 @@ export class StructureMountTicker {
     // unlockable (Infinity). testMode
     // `lockTimeCapS` still caps the result.
     const secs = capLockSeconds(lockSeconds(inp, STRUCTURE_LOCK_TUNING), inp, this.lockTimeCapS);
-    const ev = stepLock(e, dtSec, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, true); // trackable: sensors S3b wires this path
+    const ev = stepLock(e, dtSec, secs, secs * LOCK_TUNING.failsafeMul, LOCK_TUNING.lostGraceSeconds, LOCK_TUNING.decayMul, seen); // sensors S3b
     // Unlockable past the grace: start over on the same target (it stays the
     // mount's target; targeting is the arc/tracking rules', not the lock's).
     if (ev === 'dropped') resetLock(e, t.id);
     return ev === 'locked'; // an already-locked entry returned above
+  }
+
+  /** Sensors S3b: visit every COMPLETED structure-turret lock (a sensor for
+   *  the owner's side, `SensorSubsystem.lockedOn`). Once per sensor beat. */
+  forEachLocked(v: { lockedOn(lockerId: string, targetId: string): void }): void {
+    for (const st of this.states.values()) for (const e of st.locks) if (e.stage === 'locked' && e.target !== '') v.lockedOn(st.owner, e.target);
+  }
+
+  private sees(owner: string, targetId: string): boolean {
+    return this.sink.trackable?.(owner, targetId) !== false;
   }
 
   /** A mount's reload: the beam cadence for a hitscan turret (a continuous

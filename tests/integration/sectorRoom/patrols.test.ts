@@ -1,5 +1,5 @@
 /**
- * v4 M2 — a garrison's patrol, in a real Sol Prime room growing its real NPC
+ * v4 M2 — a garrison's patrol, in a real region-heart room growing its real NPC
  * bases (the region power's garrison is one of them).
  *
  *  - The patrol ships spawn with the garrison and fly for its owner: their
@@ -12,9 +12,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { resolveSectorConfig } from '../../../src/server/galaxy/GalaxyRegistry.js';
-import { MILITARY_BASE_ID, galaxyBasePlan } from '../../../src/core/bases/galaxyBases.js';
+import { MILITARY_BASE_ID, galaxyBasePlan, militarySites } from '../../../src/core/bases/galaxyBases.js';
 
-const KEY = 'sol-prime';
+/** The first region heart (by key) with its own garrison base, from the live map. */
+const KEY = [...militarySites()].filter(([, site]) => site === 'heart').map(([k]) => k).sort()
+  .find((k) => galaxyBasePlan(k).some((b) => b.baseId === MILITARY_BASE_ID))!;
 
 describe('SectorRoom integration — garrison patrols (v4 M2)', () => {
   let harness: SectorTestHarness | undefined;

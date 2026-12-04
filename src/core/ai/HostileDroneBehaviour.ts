@@ -34,7 +34,7 @@ import {
   type ManoeuvreGoal,
   type ManoeuvreId,
   type TacticalContext,
-  JOB_COURSE, JOB_FLOCK, JOB_GUARD, JOB_LEAVING, JOB_ORBIT, JOB_SEARCH, JOB_TRAVEL,
+  JOB_COURSE, JOB_FLOCK, JOB_GUARD, JOB_LEAVING, JOB_ORBIT, JOB_PURSUE, JOB_SEARCH, JOB_TRAVEL,
   JOB_ORDER_NO_FLOCK, JOB_ORDER_TICK, MODE_GOAL_MOVE_TO, makePilotModeContext, makePilotModeGoal,
   type IPilotMode, type PilotJobId, type PilotModeContext, type PilotModeGoal, type PilotOrderModes,
 } from './tactics/manoeuvre.js';
@@ -43,6 +43,7 @@ import { ActivityTick, pilotActivity } from './pilotActivity.js';
 import { GuardReturnMode } from './modes/guardReturnMode.js';
 import { LeavingMode } from './modes/leavingMode.js';
 import { PatrolMode } from './modes/patrolMode.js';
+import { PursueMode } from './modes/pursueMode.js';
 import { SearchMode } from './modes/searchMode.js';
 import { TravelMode } from './modes/travelMode.js';
 import { engagementProfile, type EngagementProfile } from './pilot/engagementProfile.js';
@@ -52,6 +53,7 @@ import { PilotHelm } from './pilot/pilotHelm.js';
 import { PilotMorale } from './pilot/pilotMorale.js';
 import { PilotSenses } from './pilot/pilotSenses.js';
 import { PilotTargeting } from './pilot/pilotTargeting.js';
+import { ThreatWatch } from './pilot/threatWatch.js';
 import { TargetPick } from './pilot/targetPick.js';
 import { BroadsideHelm } from './tactics/broadside.js';
 import { TacticalFill } from './tactics/tacticalFill.js';
@@ -206,6 +208,8 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   private readonly _patrol = new PatrolMode(this._guardReturn);
   private readonly _travel: TravelMode;
   private readonly _search: SearchMode;
+  /** Chase a contact that slipped away (sensors S7d, `modes/pursueMode.ts`). */
+  private readonly _pursue: PursueMode;
   private _modeCtx!: PilotModeContext;
   /** The modes as the order setters see each other (built once, #14). */
   private readonly _orders: PilotOrderModes;
@@ -213,6 +217,8 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   /** The decision layer's state and cadence, and combat context steering (`ai/tactics/`). */
   private readonly _decide: CombatDecision;
   private readonly _steer: CombatSteer;
+  /** No target: the look round for what the side spots (sensors S7e, `ai/pilot/threatWatch.ts`). */
+  private readonly _watch: ThreatWatch;
 
   constructor(kind?: ShipKind | string, opts?: HostileDroneBehaviourOptions) {
     // Accept the kind as either a `ShipKind` record or a kind id (string), so
@@ -248,6 +254,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     this.sensorRange = roleSensorRange(this.kind.aiRole, this.eng.fireRange);
     this._travel = new TravelMode(this.eng, this._fireScratch);
     this._search = new SearchMode(this.sensorRange);
+    this._pursue = new PursueMode(this.sensorRange, this.eng.broadside, this.eng.fireReach, this.allegiance, { tgt: this._tgt, guard: this._guardReturn, flock: this._flock, morale: this._moraleP });
     this._orders = { guard: this._guardReturn, travel: this._travel, search: this._search, flock: this._flock, course: this._patrol };
     this._flock.helm = this._moveTo = new MoveToHelm(this.kind, this.handling, this.shieldPad, this._avoid);
     this._tacFill.init(this._tac, this.kind, this.handling, this.eng, this.role, this.sensorRange, this.shieldPad);
@@ -255,6 +262,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     this._guardReturn.configure(shipTuning(this.kind).guardRadiusMin, this.eng.broadside, this.eng.fireRange, this._targets);
     this._senses = new PilotSenses(this._nbIdx, this.allegiance, this.friendlyToPilots, this.sensorRange, this.eng.fireRange);
     this._decide = new CombatDecision(this._avoid, this._senses, this._moraleP, this._lanes);
+    this._watch = new ThreatWatch(this._senses, this._moraleP, this._decide, this._flock, this.role, this.kind.radius, this.kind.maxHealth);
     this._steer = new CombatSteer({
       kind: this.kind, handling: this.handling, allegiance: this.allegiance, friendlyToPilots: this.friendlyToPilots,
       combatSeparation: shipTuning(this.kind).combatSeparation, shieldPad: this.shieldPad, fireRange: this.eng.fireRange,
@@ -269,6 +277,8 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   getCruiseSpeed(): number { return this.handling.cruiseSpeed; }
   /** Test-visible: the body target currently held (null = none). */
   getTargetId(): string | null { return this._tgt.prevTargetId; }
+  /** Test-visible: the contact chased to its last-seen spot (sensors S7d; null = none). */
+  getPursuitId(): string | null { return this._pursue.targetId; }
   getWeaponMode(): WeaponMode { return this.eng.weaponMode; }
 
   /** Test-visible peek at the current state. */
@@ -381,15 +391,11 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const holdOrder = this._tgt.holdFire && this._tgt.orderedTargetId !== null;
     if (this._tgt.holdFire && !holdOrder) {
       this._tgt.prevTargetId = null;
-      if (this._decide.picker.current === MANOEUVRE_FLEE) return this.tickFleeClear(self, view.tick);
-      return this.tickJob(self, view, JOB_ORDER_TICK);
+      return this.idle(self, view);
     }
     // An owned ship sights enemy bases on every stance (`TargetPick.seesStructures`).
     const canEngageOnSight = (this._tgt.engageOnSight && (this.onSightPlayers || (view.swarms !== undefined && view.swarms.length > 0))) || this._targets.seesStructures(view);
-    if (this._tgt.state === 'IDLE' && !canEngageOnSight && this._tgt.keptLockId === null) {
-      if (this._decide.picker.current === MANOEUVRE_FLEE) return this.tickFleeClear(self, view.tick);
-      return this.tickJob(self, view, JOB_ORDER_TICK);
-    }
+    if (this._tgt.state === 'IDLE' && !canEngageOnSight && this._tgt.keptLockId === null) return this.idle(self, view);
 
     // 3) COMBAT — pick the *hostile* player to engage. Non-hostile players
     //    are invisible to a drone in combat (so a bystander flying through
@@ -418,38 +424,18 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const onSight = this._tgt.engageOnSight;
     const ordered = this._tgt.orderedTargetId;
     const n = tp.build(self, view, engageR2, onSight, ordered, this._tgt.keptLockId);
-    let anyHostile = tp.anyHostile;
     // Hold fire under an attack order: the ordered target is the only foe.
-    if (holdOrder) {
-      anyHostile = false;
-      for (let i = 0; i < n; i++) {
-        const c = cand[i]!;
-        c.hostile = c.ledger = c.id === ordered && c.hostile;
-        if (c.hostile) anyHostile = true;
-      }
-      if (!anyHostile) {
-        this._tgt.prevTargetId = null;
-        if (this._decide.picker.current === MANOEUVRE_FLEE) return this.tickFleeClear(self, view.tick);
-        return this.tickJob(self, view, JOB_ORDER_TICK);
-      }
+    const anyHostile = holdOrder ? tp.narrowToOrder(n, ordered) : tp.anyHostile;
+    if (holdOrder && !anyHostile) {
+      this._tgt.prevTargetId = null;
+      return this.idle(self, view);
     }
-    // Spread targets (owner 2026-11-14): how many of my side already hold each
-    // hostile candidate; the pick scores a held one worse, so a free enemy wins
-    // and the surplus doubles up only when we outnumber them.
-    const claims = view.claims;
-    let orderedLive = false;
-    for (let i = 0; i < n; i++) {
-      const c = cand[i]!;
-      c.claims = claims !== undefined && c.hostile ? claims.count(this.allegiance, c.id) : 0;
-      if (c.hostile && c.id === ordered) orderedLive = true;
-    }
+    // Spread targets: how many of my side already hold each hostile candidate.
+    const orderedLive = tp.countClaims(n, view.claims, ordered);
 
     // An IDLE entity with nothing on-sight-hostile in range keeps patrolling /
     // flocking (it never entered COMBAT; no state change).
-    if (this._tgt.state === 'IDLE' && !anyHostile) {
-      if (this._decide.picker.current === MANOEUVRE_FLEE) return this.tickFleeClear(self, view.tick);
-      return this.tickJob(self, view, JOB_ORDER_TICK);
-    }
+    if (this._tgt.state === 'IDLE' && !anyHostile) return this.idle(self, view);
 
     // Sensor cap (AI overhaul slice 3): NEW picks only within the role's
     // sensor range; the held target stays eligible at any range
@@ -477,14 +463,12 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const newId = target?.id ?? null;
     if (newId !== this._tgt.prevTargetId) this._tgt.prevTargetSinceTick = view.tick;
     this._tgt.prevTargetId = newId;
+    this._pursue.track(newId);
     view.claims?.claim(self.id, this.allegiance, newId);
-    if (target === null) {
-      if (this._decide.picker.current === MANOEUVRE_FLEE) return this.tickFleeClear(self, view.tick);
-      // A follower with nothing to shoot keeps with its pack (RTS Part B
-      // slice 10): under fire from out of reach it must not drop out of the
-      // flock and fly its old post / the origin orbit.
-      return this.tickJob(self, view, JOB_ORDER_TICK);
-    }
+    // A follower with nothing to shoot keeps with its pack (RTS Part B
+    // slice 10): under fire from out of reach it must not drop out of the
+    // flock and fly its old post / the origin orbit.
+    if (target === null) return this.idle(self, view);
 
     const tdx = target.x - self.x;
     const tdy = target.y - self.y;
@@ -497,6 +481,14 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     if (this._search.on) this._search.reset = true;
     this._act.fought = true;
     return this.tickCombat(self, view, target);
+  }
+
+  /** No target this tick: the threat watch (sensors S7e; a Fall back flies to
+   *  its friends), then Flee's run-out, else the peacetime job. */
+  private idle(self: AiEntity, view: AiWorldView): AiIntent {
+    if (this._watch.beat(self, view, this._tac)) return this.tickMoveTo(self, this._watch.anchorX, this._watch.anchorY, -1, true);
+    if (this._decide.picker.current === MANOEUVRE_FLEE) return this.tickFleeClear(self, view.tick);
+    return this.tickJob(self, view, JOB_ORDER_TICK);
   }
 
   /**
@@ -526,6 +518,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     if (order === JOB_ORDER_TICK && this._flock.leaderId !== null) return JOB_FLOCK;
     if (this._travel.state === TRAVEL_ON_THE_WAY) return JOB_TRAVEL;
     if (this._patrol.moveTarget !== null) return JOB_COURSE;
+    if (this._pursue.on) return JOB_PURSUE; // sensors S7d: a contact that slipped away
     // Guard leash: nothing to fight ⇒ back to the post.
     if (this._guardReturn.leashes()) return JOB_GUARD;
     // Hunt: nothing to fight ⇒ search the sector.
@@ -535,7 +528,9 @@ export class HostileDroneBehaviour implements IAiBehaviour {
 
   /** Fly the peacetime job: a mode file (`ai/modes/`) or a brain helper. */
   private tickJob(self: AiEntity, view: AiWorldView, order: number): AiIntent {
+    this._pursue.sense(self, view);
     const job = this.pilotJob(order);
+    if (job !== JOB_PURSUE) this._pursue.stop();
     switch (job) {
       case JOB_TRAVEL: return this.tickTravel(self, view, null);
       case JOB_FLOCK:
@@ -543,10 +538,10 @@ export class HostileDroneBehaviour implements IAiBehaviour {
         if (!this._flock.sense(view)) return this.tickJob(self, view, JOB_ORDER_NO_FLOCK);
         this.modeCtx(self, view.tick, job);
         return this.runMode(this._flock, self);
-      default: // leaving, search, guard, course, orbit: mode files
+      default: // leaving, search, guard, course, chase, orbit: mode files
         this.modeCtx(self, view.tick, job);
         return this.runMode(
-          job === JOB_LEAVING ? this._leaving : job === JOB_SEARCH ? this._search : job === JOB_GUARD ? this._guardReturn : this._patrol,
+          job === JOB_LEAVING ? this._leaving : job === JOB_SEARCH ? this._search : job === JOB_GUARD ? this._guardReturn : job === JOB_PURSUE ? this._pursue : this._patrol,
           self,
         );
     }
@@ -588,7 +583,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const rangeDist = a.hullRange(self, target, dist);
     if (this.eng.broadside) return this.tickBroadside(self, target, rawDx, rawDy, dist, rangeDist);
     a.lead(self, view, target, dist, rangeDist);
-    const aimX = a.x, aimY = a.y, aimDx = a.aimDx, aimDy = a.aimDy;
+    const aimX = a.x, aimY = a.y;
     const desiredAngle = a.desiredAngle, bearingError = a.bearingError, hullCone = a.hullCone;
 
     // Weapon-aware stand-off (`CombatSteer.standOff`).
@@ -667,26 +662,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     const windUpRoom = !this.eng.chargeHoldsLine || rangeDist >= this._tac.overshoot
       || view.isCharging?.(self.id) === true;
     const willFire = aimed && inRange && windUpRoom;
-    if (willFire) {
-      const f = this._fireScratch;
-      // Fire along the EXACT lead vector, NOT the body-forward axis. The
-      // body only turns toward the lead at a rate-limited angvel and is
-      // allowed to fire anywhere inside the (wide) aim cone, so body-forward
-      // ≈ lead but off by up to the tolerance — enough to miss a moving
-      // target at range. Aiming the shot itself at the intercept point
-      // decouples accuracy from the imperfect body aim (2026-06-03).
-      const aimLen = Math.hypot(aimDx, aimDy);
-      if (aimLen > 1e-6) {
-        f.dirX = aimDx / aimLen;
-        f.dirY = aimDy / aimLen;
-      } else {
-        f.dirX = -Math.sin(self.angle);
-        f.dirY = Math.cos(self.angle);
-      }
-      f.targetId = target.id;
-      f.cone = hullCone;
-      intent.fire = f;
-    }
+    if (willFire) intent.fire = a.fireAlong(this._fireScratch, self, target.id);
     return intent;
   }
 
@@ -767,7 +743,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
    *  within `FORGET_TICKS`. An attack order (`setOrderedTarget`) is still
    *  obeyed: that target alone is chased and fired on. Independent of `setEngageOnSight`, which keeps
    *  the attitude to return to. Default off. Server-only. */
-  setHoldFire(on: boolean): void { this._tgt.holdFire = on; }
+  setHoldFire(on: boolean): void { this._tgt.holdFire = on; if (on) this._pursue.stop(); }
 
   /** The owner's ATTACK ORDER (rules: `PilotTargeting.setOrderedTarget`). */
   setOrderedTarget(id: string | null, atTick: number): void { this._tgt.setOrderedTarget(id, atTick); }

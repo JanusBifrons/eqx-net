@@ -88,6 +88,8 @@ export interface StructureGridHooks extends BlueprintBodyHooks {
   registry: StructureRegistry;
   /** Read a structure's current hull (from `swarmHealth`). */
   getHealth(id: string): number;
+  /** Sensors S3b: the turrets' sight gate (`StructureMountSink.trackable`). Absent ⇒ always. */
+  turretTrackable?(owner: string, targetId: string): boolean;
   /** Write a structure's hull (into `swarmHealth`). */
   setHealth(id: string, hp: number): void;
   /** Despawn a structure's swarm entity (used by deconstruction). */
@@ -249,7 +251,13 @@ export class StructureGridSubsystem {
       targets: (x, y, range, owner, out) => this.turretTargets(x, y, range, owner, out),
       fire: (rec, kind, mountIdx, mount, def, ndx, ndy, target, nowMs) =>
         this.fireMount(rec, kind, mountIdx, mount, def, ndx, ndy, target, nowMs),
+      trackable: (owner, targetId) => this.hooks.turretTrackable?.(owner, targetId) !== false,
     });
+  }
+
+  /** Sensors S3b: every completed structure-turret lock (`SensorSubsystem.beat`). */
+  forEachTurretLock(v: { lockedOn(lockerId: string, targetId: string): void }): void {
+    this.mounts.forEachLocked(v);
   }
 
   /** A defence structure's slewed mount angles (arc-local, catalogue order),

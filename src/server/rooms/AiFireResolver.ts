@@ -35,6 +35,8 @@ import { NEVER_FIRED } from '../../core/combat/fireTemporal.js';
 import { resolveSlotEnergyCost } from '../../core/combat/Energy.js';
 import { isOrdnanceOnlyWeapon, mountShotCost, weaponSpreadAngle } from '../../core/combat/pointDefence.js';
 import { NOT_CHARGING, type MountCharges } from './WeaponMountTicker.js';
+import { slotChargeTicks } from './mountSalvoGate.js';
+import { missileLaunchStretch } from '../../core/combat/missileFlight.js';
 
 /** Per-player pose the resolver reads to test target hits. */
 export interface ShipPose {
@@ -77,8 +79,9 @@ export interface AiFireResolverDeps {
   /** NPC line of fire (friendly fire slice 2): true ⇒ a FRIENDLY body lies
    *  between the shooter at (fx, fy) and `targetId` along unit (dx, dy), so
    *  the drone holds fire this tick (no cooldown spent). The room resolves the
-   *  target's distance. Absent ⇒ never blocked (unit harnesses). */
-  lineOfFireBlocked?: (shooterId: string, targetId: string, fx: number, fy: number, dx: number, dy: number) => boolean;
+   *  target's distance; `maxDist` given ⇒ that stretch (a missile rack's
+   *  launch line). Absent ⇒ never blocked (unit harnesses). */
+  lineOfFireBlocked?: (shooterId: string, targetId: string, fx: number, fy: number, dx: number, dy: number, maxDist?: number) => boolean;
   /** Blocked-line hold, per slot mount (its own weapon and timer, `BlockedLineHold`): true ⇒ mount
    *  `mountIdx` holds, its line (fx, fy) → (tx, ty) to `targetId` blocked for the tolerance. */
   slotLineHeld?: (shooterId: string, targetId: string, mountIdx: number, weaponId: WeaponId, fx: number, fy: number, tx: number, ty: number) => boolean;
@@ -315,6 +318,10 @@ export class AiFireResolver implements WeaponFireSink {
       const tol = mountFireTolerance(m.weaponId, reach);
       if (!barrelBearsOn(0, 0, a, dirX, dirY, cone < tol ? cone : tol)) continue;
       if (target !== null && this.deps.slotLineHeld?.(shooterId, targetId, i, m.weaponId, mx, my, target.x, target.y)) continue;
+      // A missile leaves down its rack and only then turns: a friend on that
+      // launch stretch holds the rack, whatever the line to the target says.
+      const w = getWeapon(m.weaponId);
+      if (w.mode === 'missile' && this.deps.lineOfFireBlocked?.(shooterId, targetId, mx, my, -Math.sin(a), Math.cos(a), missileLaunchStretch(w)) === true) continue;
       mask |= 1 << i;
     }
     return mask;
@@ -585,15 +592,4 @@ export class AiFireResolver implements WeaponFireSink {
   tractor(): void {
     if (this._mount !== null && this._targetId !== '') this.deps.fireTractor?.(this._shooterId, this._mount, this._targetId);
   }
-}
-
-/** The salvo path's charge time: the longest `chargeTicks` among the slot's
- *  mounts (the slot fires as one trigger), 0 ⇒ no charge weapon. */
-function slotChargeTicks(slotMounts: ReadonlyArray<WeaponMount>): number {
-  let t = 0;
-  for (let i = 0; i < slotMounts.length; i++) {
-    const c = getWeapon(slotMounts[i]!.weaponId).chargeTicks ?? 0;
-    if (c > t) t = c;
-  }
-  return t;
 }
