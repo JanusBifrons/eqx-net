@@ -27,7 +27,8 @@ import type { ShellBlast } from '../../shared-types/shellBlast.js';
 import { assertRoomSeedBounds } from './roomSeedBounds.js';
 import type { SectorRoomOptions } from './sectorRoomOptions.js';
 import { isSealedSectorKey, paysRealCredits } from './sealedSectors.js';
-import { payStationTaxes, type StationTaxPayees } from '../economy/stationTaxes.js';
+import { payStationTaxes } from '../economy/stationTaxes.js';
+import { STATION_TAX_PAYEES } from '../economy/stationTaxPayees.js';
 import { StructuresSliceSync } from './structuresSlice.js';
 import { seedScaleGrid, seedScenarioScrap, seedStructureScenario, structureRowsForTests, type StructureScenarioHost } from './scenarioLayouts.js';
 import { seedRoomStartup } from './roomStartupSeed.js';
@@ -123,7 +124,6 @@ import type { FactionLookClaimed } from '../../shared-types/messages/factionMess
 /** B2 — the party string of each roaming NPC side (`npc:<allegiance>`), built
  *  once so turret and missile queries never build strings. */
 const NPC_SIDE_PARTY = Object.fromEntries(NPC_ALLEGIANCE_IDS.map((a) => [a, npcOwner(a)])) as Record<NpcAllegianceId, string>;
-const STATION_TAX_PAYEES: StationTaxPayees = { creditPlayer: (p, n) => getWallet().credit(p, n, 'station_taxes'), creditFaction: (f, n) => getTradeSink()?.creditFaction?.(f, n) }; // F2b, built once
 import { AiStructureTargets } from './features/aiStructureTargets.js';
 import { AlienGateGuard, isAlienGatesDisabled } from '../structures/AlienGateGuard.js';
 import { PatrolSubsystem } from '../bases/PatrolSubsystem.js';

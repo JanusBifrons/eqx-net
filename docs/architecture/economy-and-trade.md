@@ -145,13 +145,16 @@ Locks: `src/core/economy/freight.test.ts` (who carries, cut range), `ConvoyDirec
 
 Every NPC faction that owns things (the powers, the Traders, companies and raider bands) keeps money in a treasury (`economy/factionTreasury.ts`, held by `EconomyStore`). Drones, robots and the Ancients are wild and keep none.
 
-- **In.** Teleporter tolls, convoy carrier cuts, and the station taxes of the faction's own bases in live sectors (`payStationTaxes`, F2b), all via `TradeDirector.creditFaction`.
+- **In.** Teleporter tolls, convoy carrier cuts, and the station taxes of the faction's own bases (`payStationTaxes`, F2b), all via `TradeDirector.creditFaction`.
+- **Empty sectors still earn (F2c).** A sector's unload note keeps each NPC owner's tax rate (`SectorColdNote.taxes`: built habitat and tower modules, at their upkeep recipe's credits per cycle). `ColdStationTaxes` (`economy/coldStationTaxes.ts`), on the Living World tick, pays it every `COLD_TAX_PERIOD_MS` of game time in whole credits, carrying the fraction; a newly cold sector starts its clock with no back pay. A player's modules are left out: they pay only while stocked, which the stand-in cannot see.
+- **Dock sales pay the owner (F2d).** What a pilot pays for goods at an NPC Freight Dock goes to the base owner's treasury (`payNpcOwner` in `economy/stationTaxes.ts`, called from `dockMarket`); wild sides and the sandbox are paid nothing. Selling to the dock is unchanged: it pays the pilot from nowhere until the contract board (escrowed buy orders) replaces it. Lock: `dockMarket.test.ts`, `stationTaxes.test.ts`.
+- **Fleets wait for funds (F2e).** A power's lost flagship fleet comes back after `FLEET_RESPAWN_MS` only if its treasury pays the fleet's price (`fleetPrice` in `livingworld/fleetFunds.ts`: each hull's `LAUNCH_COST`, else its build bill `hullBillValue`, which prices the gunship escorts). Short, it waits and retries each control tick, logging `fleet_waiting_funds` once per wait. The first fleet of a galaxy and a fleet restored from a save are not charged. With no trade sink the fleet is free. Lock: `FlagshipDirector.test.ts`.
 - **Out.** `spendTreasury` / `TradeDirector.spendFaction` pays all or nothing: a faction that is short pays nothing and gets `false`.
 - **Saving.** All treasuries are one `economy_state` row (`treasuries`). Credits and spends only mark it dirty; `TradeDirector.tick` saves it at most every `treasurySaveMs` (game time) and `stop()` saves it once more. Never one write per coin.
 - **Opening funds.** A galaxy with no saved row gets `startingFunds()` once at boot (`seedStartingFunds`): each power enough for its fleet and garrisons, every other owning faction a small float. A saved row, even an empty one, is never re-seeded.
 - **Readout.** `GET /dev/population?allegiance=treasuries` lists every faction's money.
 
-Locks: `factionTreasury.test.ts` (refused when short, batched saves, seeded once, opening funds cover a fleet), `TradeDirector.test.ts` (timed save and save on stop).
+Locks: `coldStationTaxes.test.ts` (cold rate and pay), `factionTreasury.test.ts` (refused when short, batched saves, seeded once, opening funds cover a fleet), `TradeDirector.test.ts` (timed save and save on stop).
 
 ## Client rules in detail
 

@@ -199,6 +199,9 @@ export interface SectorColdNote {
   /** Structures per owner, `[owner, count]` (the counts sum to the total). */
   owners: Array<[string, number]>;
   teleporters: ColdTeleporter[];
+  /** Factions F2c — station taxes the sector's NPC bases pay per game
+   *  second, `[owner, credits/s]` (built modules only); absent when none. */
+  taxes?: Array<[string, number]>;
   /** Sensors S9b — owners with a broadcasting main building (the galaxy-map
    *  marker of an unloaded sector). Absent: none (or an older save). */
   broadcast?: string[];

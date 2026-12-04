@@ -18,6 +18,8 @@ import { isOperationalStorage } from '../../cargo/storageHolds.js';
 import { getPlayerShipStore, getHoldStore, getWallet } from '../../db/PersistenceWorker.js';
 import { paysRealCredits } from '../sealedSectors.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
+import { payNpcOwner } from '../../economy/stationTaxes.js';
+import { STATION_TAX_PAYEES } from '../../economy/stationTaxPayees.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import { emptyHold, holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
@@ -281,6 +283,8 @@ function dockMarket(
         const moved = storage.marketBuy(shipId, playerId, dock, g, n, op ? [op] : []);
         if (moved <= 0) { if (cost > 0) wallet.credit(playerId, cost, 'dock_refund'); continue; }
         sink.recordDockFill(playerId, g, moved, 'buy', cost);
+        // Factions F2d: what the pilot paid goes to the base owner's treasury.
+        payNpcOwner(dock.owner, cost, sectorKey, STATION_TAX_PAYEES.creditFaction);
         total += cost;
         any = true;
       } else {
