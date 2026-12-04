@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { bootSectorTestServer, type SectorTestHarness } from './harness.js';
 import { SHOWCASE_ROOMS } from '../../../src/server/rooms/showcaseRooms.js';
 import {
-  ENEMY_CRUISER, RAIL_ARRIVAL, RAIL_WAIT, TRAILER_BASE_PREBUILT, TRAILER_GUN_ROT, TRAILER_LINE, TRAILER_SIEGE_GUNS,
+  CRUISER_WAIT, ENEMY_CRUISER, RAIL_ARRIVAL, RAIL_WAIT, TRAILER_BASE_PREBUILT, TRAILER_GUN_ROT, TRAILER_LINE, TRAILER_SIEGE_GUNS,
 } from '../../../src/server/rooms/showcaseTrailerRooms.js';
 import { prebuiltPoses } from '../../../src/server/rooms/prebuiltPoses.js';
 import { layoutGap } from '../../../src/server/rooms/showcaseDefenceLayouts.js';
@@ -97,7 +97,7 @@ describe('trailer battle room (showcase-trailer-battle)', () => {
       expect(s, 'shell flight time (s)').toBeGreaterThan(5);
       expect(s, 'shell flight time (s)').toBeLessThan(12);
       // No other hostile is in the arc (the one shell is saved for the rail ship).
-      for (const p of [ENEMY_CRUISER, RAIL_WAIT]) {
+      for (const p of [ENEMY_CRUISER, CRUISER_WAIT, RAIL_WAIT]) {
         expect(offBore(g, p), `(${p.x}, ${p.y}) is out of the arc`).toBeGreaterThan(ARC_DEG + 5);
       }
       // The shell's path to the landing passes clear of our line.

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { CameraCue } from '../../src/core/contracts/cameraScript.js';
-import { RAIL_ARRIVAL, TRAILER_LINE, ENEMY_CRUISER, TRAILER_WRECKS } from '../../src/server/rooms/showcaseTrailerRooms.js';
+import { CRUISER_WARP_AT_MS, ENEMY_CRUISER, RAIL_ARRIVAL, RAIL_WARP_AT_MS, TRAILER_LINE, TRAILER_WRECKS } from '../../src/server/rooms/showcaseTrailerRooms.js';
 import type { Shot, ShotContext } from '../types.js';
 import { touch, type Finger, type TouchPad } from '../touch.js';
 import { AS_PILOT } from './_helpers.js';
@@ -135,8 +135,18 @@ async function waitGone(ctx: ShotContext, kind: string, ms: number): Promise<num
   return -1;
 }
 
-/** Wall ms since this take's room was entered (set in `prepare`). */
+/** Wall ms when this take's `prepare` ran (the room is then ~ROOM_AT_PREPARE_MS old). */
 const entered = new Map<string, number>();
+/** Room game time when `prepare` runs (joining takes a few s; trial 2: the
+ *  rail ship warped 25 s into the room and came into view 26 s after prepare,
+ *  its landing being ~5.6 s after its warp). The films run at 1x. */
+const ROOM_AT_PREPARE_MS = 4500;
+const stamp = async (ctx: ShotContext): Promise<void> => { entered.set(ctx.testId, Date.now()); };
+/** Sleep until the take's room is `roomMs` old (game ms at 1x). */
+async function untilRoomTime(ctx: ShotContext, roomMs: number): Promise<void> {
+  const since = Date.now() - (entered.get(ctx.testId) ?? Date.now());
+  await ctx.sleep(Math.max(0, roomMs - ROOM_AT_PREPARE_MS - since));
+}
 
 /** Beat 1's line through the wrecks by the spawn (west of the lance
  *  battlecruiser, east of the missile frigate, then between the gunship and
@@ -192,8 +202,14 @@ export const trailerBroadside: Shot = {
   title: 'The battleship',
   caption: 'The V runs down a friendly battleship\'s flank and peels away; the view stays and pulls out as the battleship broadsides a light cruiser to pieces.',
   docs: ['fleet-command', 'capital-destruction'],
-  durationMs: 34_000,
-  async startWhen(ctx) { await artSettled(ctx); },
+  durationMs: 75_000,
+  prepare: stamp,
+  async startWhen(ctx) {
+    await artSettled(ctx);
+    // The cruiser warps at CRUISER_WARP_AT_MS and lands ~18 s later; the V
+    // needs ~13 s to reach the flank. Start so the turn comes just before it lands.
+    await untilRoomTime(ctx, CRUISER_WARP_AT_MS + 2000);
+  },
   async run(ctx) {
     const pad = await touch(ctx.page, ctx.log);
     try {
@@ -220,7 +236,9 @@ export const trailerBroadside: Shot = {
       await ctx.sleep(250);
       await panTo(ctx, pad, { x: (BATTLESHIP.x + ENEMY_CRUISER.x) / 2, y: (BATTLESHIP.y + ENEMY_CRUISER.y) / 2 }, 0.5, 0.45, 1600);
       await pinch(ctx, pad, ctx.viewport.width * 0.45, ctx.viewport.width * 0.25);
-      const ms = await waitGone(ctx, 'light-cruiser', 18_000);
+      // It lands ~18 s after its warp; our guns kill it 16-38 s after that
+      // (trailerBattleTimeline.test.ts).
+      const ms = await waitGone(ctx, 'light-cruiser', 55_000);
       ctx.log(`  [trailer-broadside] ${ms < 0 ? 'the light cruiser did not break inside the take' : `light cruiser broke after ${(ms / 1000).toFixed(1)}s`}`);
       if (ms >= 0) await ctx.sleep(3000);
     } finally { await pad.dispose(); }
@@ -283,9 +301,19 @@ export const trailerCommand: Shot = {
         await panTo(ctx, pad, { x: (c0.x + dest.x) / 2, y: (c0.y + dest.y) / 2 });
         s = await at(ctx.page, dest);
       }
-      const clear = s ? await ctx.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="game-surface"]'), [s.x, s.y] as const).catch(() => false) : false;
-      if (s && clear) await f.tap(s.x, s.y);
-      else ctx.log('  [trailer-command] the spot is not on open canvas: no tap');
+      // Tap the spot, or the nearest open-canvas point toward it from the wing
+      // (clear of the HUD), as a player taps where they can.
+      const from = (await at(ctx.page, centre(await myFighters(ctx.page), c0))) ?? { x: w / 2, y: h / 2 };
+      let goal: Pt | null = null;
+      for (const u of [1, 0.85, 0.7, 0.55, 0.4]) {
+        if (!s) break;
+        const p = { x: from.x + (s.x - from.x) * u, y: from.y + (s.y - from.y) * u };
+        if (p.x < w * 0.08 || p.x > w * 0.8 || p.y < h * 0.18 || p.y > h * 0.78) continue;
+        const open = await ctx.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="game-surface"]'), [p.x, p.y] as const).catch(() => false);
+        if (open) { goal = p; break; }
+      }
+      if (goal) await f.tap(goal.x, goal.y);
+      ctx.log(goal ? '  [trailer-command] Move tapped' : '  [trailer-command] no open-canvas point toward the spot: no tap');
       await ctx.sleep(1500);
       // Keep the wing in frame as it goes.
       for (let i = 0; i < 4; i++) {
@@ -312,30 +340,28 @@ export const trailerSiege: Shot = {
   title: 'Out of nowhere',
   caption: 'The railgun battleship is barely out of its warp when five 80 cm siege shells land at once; the view runs back along their path to the base.',
   docs: ['coastal-defences', 'capital-destruction', 'cinematic-camera'],
-  durationMs: 34_000,
+  durationMs: 45_000,
   async prepare(ctx) {
-    entered.set(ctx.testId, Date.now());
+    await stamp(ctx);
     await artSettled(ctx);
     const pad = await touch(ctx.page, ctx.log);
     try { await tapId(ctx, pad.finger(), 'spectator-toggle'); } finally { await pad.dispose(); }
     await ctx.sleep(600);
   },
   async startWhen(ctx) {
-    // The rail ship warps at 25 s of room time. The room was made before
-    // `prepare` (entering takes a few s; trial 1 started 21 s after prepare
-    // and it had landed), so start 10 s after prepare, framed on the arrival.
+    // The rail ship warps at RAIL_WARP_AT_MS and lands ~5.6 s later: start
+    // ~2 s after its warp, framed on the arrival.
     const k = ctx.viewport.width / 1920;
     await ctx.cinema.play([cue(0, 0, { kind: 'hold', x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, zoom: fit(16_000) * k })]);
-    const since = Date.now() - (entered.get(ctx.testId) ?? Date.now());
+    await untilRoomTime(ctx, RAIL_WARP_AT_MS + 2000);
     if ((await liveShip(ctx.page, 'battleship-rail')) !== null) ctx.log('  [trailer-siege] the rail ship is already in view at the start');
-    await ctx.sleep(Math.max(0, 10_000 - since));
   },
   async run(ctx) {
     const k = ctx.viewport.width / 1920;
     const t0 = Date.now();
     while (Date.now() - t0 < 16_000 && (await liveShip(ctx.page, 'battleship-rail')) === null) await ctx.sleep(150);
     ctx.log(`  [trailer-siege] rail ship in view ${((Date.now() - t0) / 1000).toFixed(1)}s into the take`);
-    const ms = await waitGone(ctx, 'battleship-rail', 14_000);
+    const ms = await waitGone(ctx, 'battleship-rail', 25_000);
     ctx.log(`  [trailer-siege] ${ms < 0 ? 'the rail ship did not break inside the take' : `rail ship broke ${(ms / 1000).toFixed(1)}s after it came in view`}`);
     await ctx.sleep(1500);
     // Back along the shells' path to the battery, a little wider on the way.

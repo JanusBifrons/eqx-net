@@ -28,8 +28,9 @@
  *   nearer (`mountPriority`), so the rail ship's slugs go down the line, not
  *   into the base. The siege shells' paths to the arrival pass clear of every
  *   hull of the line.
- * - A light cruiser and its fighters (hostile) south-east of our battleship,
- *   for the broadside. No hostile but the rail ship is in any gun's ±30° arc,
+ * - A light cruiser (hostile) that waits far east and warps in south-east of
+ *   our battleship at CRUISER_WARP_AT_MS, for the broadside; its fighters are
+ *   there from the start. The rail ship warps in after the cruiser is dead. No hostile but the rail ship is in any gun's ±30° arc,
  *   so the guns save their one shell in two minutes for it.
  * - A wreck field north of the battleship, the pilot's fighter on its south-
  *   east edge with a V of four fighters (`escort`, wedge).
@@ -63,7 +64,10 @@ export const TRAILER_BASE_PREBUILT: readonly PrebuiltEntry[] = [
 export const RAIL_ARRIVAL: Pt = { x: -11_000, y: -17_000 };
 /** It waits here (far west, out of everyone's reach) until it warps. */
 export const RAIL_WAIT: Pt = { x: -70_000, y: RAIL_ARRIVAL.y };
-export const RAIL_WARP_AT_MS = 25_000;
+/** After the broadside: the cruiser warps in at CRUISER_WARP_AT_MS and our
+ *  battleship kills it 16-38 s after it lands (the warp spools ~12 s and our
+ *  guns share their fire with its fighters; trailerBattleTimeline.test.ts). */
+export const RAIL_WARP_AT_MS = 100_000;
 const RAIL_KIND: ShipKindId = 'battleship-rail';
 
 /** Our line, nearest the arrival first, centres on y = RAIL_ARRIVAL.y. */
@@ -90,6 +94,11 @@ export const LINE_HEALTH_SHARE = 0.4;
 /** The enemy light cruiser, ~9.5 km south-east of our battleship (in its
  *  guns' reach, out of every siege gun's arc). */
 export const ENEMY_CRUISER: Pt = { x: BATTLESHIP.x + 3000, y: BATTLESHIP.y - 9000 };
+/** It waits far east (out of everyone's reach) and warps in at
+ *  CRUISER_WARP_AT_MS: a take needs ~20 s for the art to bake and the V to
+ *  reach the battleship, and a cruiser there from the start was dead at 11 s. */
+export const CRUISER_WAIT: Pt = { x: 70_000, y: ENEMY_CRUISER.y };
+export const CRUISER_WARP_AT_MS = 20_000;
 /** The wreck field's centre, north of our battleship. */
 export const TRAILER_WRECKS: Pt = { x: BATTLESHIP.x, y: -2_000 };
 /** The pilot's fighter, on the field's south-east edge. */
@@ -110,7 +119,8 @@ const SCENE: readonly Step[] = [
   })),
   // The pilot's V: four fighters escorting the flown ship.
   { atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 4, x: TRAILER_SPAWN.x, y: TRAILER_SPAWN.y - 400, spread: 200, mode: 'escort', shape: 'wedge', stance: 'aggressive' },
-  ...hostile('cruiser', 'light-cruiser', 1, ENEMY_CRUISER),
+  ...hostile('cruiser', 'light-cruiser', 1, CRUISER_WAIT),
+  { atMs: CRUISER_WARP_AT_MS, action: 'warp', tag: 'cruiser', x: ENEMY_CRUISER.x, y: ENEMY_CRUISER.y },
   ...hostile('raiders', 'fighter', 6, { x: ENEMY_CRUISER.x - 3000, y: ENEMY_CRUISER.y + 2000 }, 500),
   ...hostile('rail', RAIL_KIND, 1, RAIL_WAIT),
   { atMs: RAIL_WARP_AT_MS, action: 'warp', tag: 'rail', x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y },

@@ -140,16 +140,23 @@ made the same way (scene `fleet`, hostile `spawn` + `aggro`, `warp`):
   alike and takes the nearer, and a slug flies on through every deck plate
   it kills. Your fighter and a V of four fighters (`escort`, wedge) start by
   a wreck field north of the battleship.
-- **The enemy:** a light cruiser and six fighters south-east of your
-  battleship, and the rail battleship, which waits 59 km west and warps to
-  the arrival at 25 s.
+- **The enemy, in story order:** six fighters south-east of your battleship
+  from the start; a light cruiser that waits far east and warps in beside
+  them at 20 s (it lands about 18 s later, and your battleship's broadside
+  kills it 16-38 s after that: its guns share their fire with the fighters);
+  then the rail battleship, which waits 59 km west and warps to the arrival
+  at 100 s. A cruiser seeded on its spot was dead 11 s after the room
+  opened, before a take could start (the art bakes for ~15 s), so each
+  beat's take is timed off these warps (`showcase/shots/trailerBeats.ts`).
 
 Lock: `trailerBattleRoom.test.ts` (the arcs, the reach and flight time, the
 shell paths clear of every footprint of the base and of the line, the line
 nearer than the base, the interest sizes the shots were framed for, and the
 seeded room) and `trailerSiegeVolley.test.ts` (the ship lands on the point,
 all five guns lock and fire on it, the shells that land on it destroy it
-within 4 s, and the rest land in its wreck, hitting nothing else).
+within 4 s, and the rest land in its wreck, hitting nothing else), and
+`trailerBattleTimeline.test.ts` (at the real rules, your line kills the
+cruiser after its warp and before the rail ship's).
 
 Known gap (found here): an enemy capital's turrets aim only at ships a
 player flies and at buildings, never at a player's AI-flown fleet ships, so
