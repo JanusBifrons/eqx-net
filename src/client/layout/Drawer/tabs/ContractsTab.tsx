@@ -30,12 +30,13 @@ const PAGE_SECTIONS: Readonly<Record<JobsPage, readonly { title: string; kind: C
   contracts: [
     { title: 'Elites', kind: 'elite' },
     { title: 'Events', kind: 'event' },
+    { title: 'Supply contracts', kind: 'supply' },
   ],
   bounties: [{ title: 'Wanted pilots', kind: 'player' }],
 };
 
 const EMPTY_LINE: Readonly<Record<JobsPage, string>> = {
-  contracts: 'Elites and events appear every few minutes.',
+  contracts: 'Elites, events and supply contracts appear here.',
   bounties: 'No pilot has a price on their head.',
 };
 

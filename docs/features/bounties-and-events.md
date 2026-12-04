@@ -213,6 +213,7 @@ Moved verbatim from `src/client/CLAUDE.md`, which keeps the short form of each r
 ### Contracts tab (Living World P4c, plan peppy-jumping-pinwheel)
 
 - `layout/Drawer/tabs/ContractsTab.tsx` rebuilds ONLY from `GET /galaxy/contracts` (#16), polled only while `selectDrawerTabShown('contracts')`. It lives under `/galaxy` on purpose, so no new Vite proxy path is needed (see the `/trade` collision rule above).
+- **Supply contracts on the board (contracts C5).** The Contracts page has a Supply contracts section: one row per open contract (`kind: 'supply'`, `economy/supplyBoard.ts` over the `SupplyBook`), titled by what is wanted, the poster by display name, the reward "up to" qty × price (the sector holder's cut comes out of it), time left in hours. Sealed sectors are left out. Lock: `contractsProvider.test.ts`, `ContractsTab.test.tsx`.
 - World notices (`world_notice`: elites, events, bounties) reuse the trade toast stack with the gold `world` tone, which is not tappable. They are accelerators; the truth is the snapshot (`drones[].elite`) and the galaxy snapshot (`SectorLiveState.elite` / `.event`).
 - Lock: `ContractsTab.test.tsx`.
 ## Server implementation notes

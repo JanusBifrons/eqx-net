@@ -15,13 +15,18 @@ export async function fetchContracts(): Promise<Contract[] | null> {
   }
 }
 
-/** "4:05" — time left until `endsAtMs` (never negative). */
+/** "4:05" — time left until `endsAtMs` (never negative); "23h 5m" past an hour
+ *  (supply contracts run for hours). */
 export function formatTimeLeft(endsAtMs: number, nowMs: number): string {
   const s = Math.max(0, Math.round((endsAtMs - nowMs) / 1000));
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The reward line: "300¢ bounty" or "Loot". */
-export function formatReward(c: Pick<Contract, 'rewardCredits'>): string {
-  return c.rewardCredits !== null ? `${c.rewardCredits.toLocaleString('en-US')}¢ bounty` : 'Loot';
+/** The reward line: "300¢ bounty", "Loot", or a supply contract's "up to 2,000¢"
+ *  (paid per unit delivered). */
+export function formatReward(c: Pick<Contract, 'rewardCredits'> & Partial<Pick<Contract, 'kind'>>): string {
+  if (c.rewardCredits === null) return 'Loot';
+  const n = c.rewardCredits.toLocaleString('en-US');
+  return c.kind === 'supply' ? `up to ${n}¢` : `${n}¢ bounty`;
 }

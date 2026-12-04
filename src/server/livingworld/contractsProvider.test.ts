@@ -20,6 +20,19 @@ describe('buildContracts (P4c)', () => {
     expect(event).toMatchObject({ kind: 'event', title: 'Drone Mothership', rewardCredits: MOTHERSHIP_BOUNTY_CREDITS, endsAtMs: 5000 });
   });
 
+  it('C5: lists open supply contracts with what they pay in all', () => {
+    const board = buildContracts({
+      elites: () => [],
+      activeEvent: () => null,
+      supply: () => [{ id: 'dock-a:minerals', good: 'minerals', qty: 50, price: 40, sectorKey: 'greenfall', posterName: 'Ace', endsAtMs: 9000 }],
+    });
+    expect(ContractsResponseSchema.safeParse(board).success).toBe(true);
+    expect(board.contracts[0]).toMatchObject({
+      id: 'supply:dock-a:minerals', kind: 'supply', title: 'Wanted: 50 Minerals', sectorKey: 'greenfall', rewardCredits: 2000, endsAtMs: 9000,
+    });
+    expect(board.contracts[0]!.detail).toBe("40¢ each at Ace's Freight Dock");
+  });
+
   it('a loot event (incursion / salvage) has no credit bounty', () => {
     const board = buildContracts({
       elites: () => [],

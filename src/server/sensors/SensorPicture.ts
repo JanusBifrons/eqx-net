@@ -34,6 +34,7 @@ import {
   type SensorState,
 } from '../../shared-types/sensors/spotting.js';
 import { NO_ALLIANCES, type AllianceProvider } from '../../shared-types/relations.js';
+import { spanAddCircle, spanBegin, spanEnd, type SightSpan } from '../../core/sensors/sightSpan.js';
 
 /** Coarse cell (u) eyes are bucketed into: 8 swarm-grid cells (`CELL_SIZE`). */
 export const PICTURE_CELL = 16_384;
@@ -309,6 +310,38 @@ export class SensorPicture {
       if (o !== side && this.allies.areAllied(side, o) && this.eyeCovers(o, x, y, radius)) return true;
     }
     return false;
+  }
+
+  /**
+   * Shots from the dark D: the part of the segment (x0, y0) → (x1, y1) inside
+   * the eyes of `side` and its allies at `radius` (the `sideEyeCovers` sight:
+   * eye range + radius), into `out` (`core/sensors/sightSpan.ts`, the
+   * client's clip geometry, #15); false when none is. Cells whose box is
+   * beyond their widest eye + radius from the segment's box are skipped;
+   * one quadratic per remaining eye. No allocation.
+   */
+  sideEyeClip(side: string, x0: number, y0: number, x1: number, y1: number, radius: number, out: SightSpan): boolean {
+    const dx = x1 - x0, dy = y1 - y0;
+    spanBegin(out);
+    this.clipSide(this.sideOf.get(side), x0, y0, dx, dy, radius, out);
+    for (let i = 0; i < this.sideNames.length; i++) {
+      const o = this.sideNames[i]!;
+      if (o !== side && this.allies.areAllied(side, o)) this.clipSide(i, x0, y0, dx, dy, radius, out);
+    }
+    return spanEnd(out, x0, y0, dx, dy);
+  }
+
+  private clipSide(s: number | undefined, x0: number, y0: number, dx: number, dy: number, radius: number, out: SightSpan): void {
+    if (s === undefined) return;
+    const bx0 = Math.min(x0, x0 + dx), bx1 = Math.max(x0, x0 + dx), by0 = Math.min(y0, y0 + dy), by1 = Math.max(y0, y0 + dy);
+    for (let c = this.sideCellStart[s]!; c < this.sideCellEnd[s]!; c++) {
+      const reach = this.cMaxEye[c]! + radius, cx0 = this.cX0[c]!, cy0 = this.cY0[c]!;
+      if (cx0 - reach > bx1 || cx0 + PICTURE_CELL + reach < bx0 || cy0 - reach > by1 || cy0 + PICTURE_CELL + reach < by0) continue;
+      for (let k = this.cStart[c]!; k < this.cEnd[c]!; k++) {
+        const e = this.order[k]!;
+        spanAddCircle(out, x0, y0, dx, dy, this.eX[e]!, this.eY[e]!, this.eEye[e]! + radius);
+      }
+    }
   }
 
   /** Game ms `side` last spotted `targetId`; NaN if never (or not listed). */

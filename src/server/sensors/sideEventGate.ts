@@ -53,13 +53,24 @@
  *   sees that subject with its EYES (own or allied, or inside an eye now:
  *   `pointSubjectSeen`); a subject seen by radar alone no longer brings the
  *   spot. The event is withheld, never moved: the spot is all it says.
+ * Shots from the dark D (guide: "Shots from the dark — slice D"): a
+ * `laser_fired` is no longer withheld from a side its shooter is hidden
+ * from. The side gets the part of the beam inside its sight (its eyes and
+ * its allies', plus `SHOT_SIGHT_MARGIN_U`: `SideStructureView.shotClip`),
+ * from the clip's entry point (never the muzzle), the shooter masked as
+ * `HIDDEN_SHOOTER` + an anonymous per-side slot (`?<n>`, one per real
+ * shooter while it fires, so two hidden beams never share a client entry).
+ * A beam cut short of its end is a miss (no target). No part in sight: not
+ * sent. Cost per beam event: one clip per hidden-from SIDE (cached across
+ * that side's clients), a quadratic per eye in the cells near the beam.
  */
 import type { Client } from 'colyseus';
 import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent, MissileFiredEvent } from '../../shared-types/messages.js';
 import type { GridPulseEvent } from '../../shared-types/messages/gridMessages.js';
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
 import { shooterWireEntityId } from '../../shared-types/sensors/shooterWireId.js';
-import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
+import { HIDDEN_SHOOTER, SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
+import { newSightSpan } from '../../core/sensors/sightSpan.js';
 import { hullPictureId, swarmWireEntityId, type SideStructureView, type ViewHull } from './sideStructureView.js';
 import { DeferredDeaths } from './deferredDeaths.js';
 
@@ -94,6 +105,9 @@ export interface SideEventHost {
 const LIVE = false;
 const DEATH = true;
 const MAX_SUBJECTS = 2;
+/** Shots from the dark D: a side's slot table is cleared past this many
+ *  shooters (a cleared beam takes a new slot; the old entry times out). */
+const MAX_DARK_SLOTS = 64;
 
 export class SideEventGate {
   private readonly except: Client[] = [];
@@ -125,9 +139,20 @@ export class SideEventGate {
   private readonly cutPulse: GridPulseEvent = { type: 'grid_pulse', flashed: this.cutFlashed, material: 'minerals' };
   /** Events filtered (a ship, structure or point involved, switch on), sends
    *  withheld, and sends with the shooter blanked (B1b). */
-  readonly stats = { filtered: 0, withheld: 0, blanked: 0 };
+  readonly stats = { filtered: 0, withheld: 0, blanked: 0, clipped: 0 };
   /** B1d: structure deaths held for a remembering side, and held sends delivered (per client). */
   readonly deaths = { held: 0, delivered: 0 };
+  /** Shots from the dark D: the clients a beam's shooter is hidden from,
+   *  the per-side clip (cached by view for one event), and the masked copy. */
+  private dark = false;
+  private readonly darkClients: Client[] = [];
+  private readonly span = newSightSpan();
+  private clipView: SideStructureView | undefined;
+  private clipYes = false;
+  private readonly darkMsg: LaserFiredEvent = { type: 'laser_fired', shooterId: '', fromX: 0, fromY: 0, toX: 0, toY: 0, hit: false };
+  /** Per side: real shooter id → its anonymous slot, and the next slot. */
+  private readonly darkSlots = new Map<string, Map<string, string>>();
+  private readonly darkNext = new Map<string, number>();
 
   constructor(private readonly h: SideEventHost) {}
 
@@ -167,7 +192,54 @@ export class SideEventGate {
   }
 
   laserFired(msg: LaserFiredEvent): void {
-    if (this.begin('laser_fired', msg)) { this.subject(msg.shooterId); this.dispatch('laser_fired', msg, LIVE); }
+    if (!this.begin('laser_fired', msg)) return;
+    this.subject(msg.shooterId);
+    this.dark = this.nSubj > 0;
+    this.dispatch('laser_fired', msg, LIVE);
+    this.dark = false;
+    if (this.darkClients.length > 0) this.sendDark(msg);
+  }
+
+  /** D: each hidden-from client gets its side's clipped, masked beam (or none). */
+  private sendDark(msg: LaserFiredEvent): void {
+    const cs = this.darkClients, out = this.darkMsg, sp = this.span;
+    this.clipView = undefined;
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i]!;
+      const v = this.h.viewFor(this.h.playerOf(c.sessionId))!;
+      if (v !== this.clipView) {
+        this.clipView = v;
+        this.clipYes = v.shotClip(msg.fromX, msg.fromY, msg.toX, msg.toY, sp);
+        if (this.clipYes) {
+          out.shooterId = this.darkSlot(v.side, msg.shooterId);
+          out.mountId = msg.mountId;
+          out.fromX = sp.fromX; out.fromY = sp.fromY; out.toX = sp.toX; out.toY = sp.toY;
+          const whole = sp.t1 >= 1;
+          out.hit = whole && msg.hit;
+          out.targetId = whole ? msg.targetId : undefined;
+        }
+      }
+      if (!this.clipYes) { this.stats.withheld++; continue; }
+      c.send('laser_fired', out); // encoded at once: the copy is reused
+      this.stats.clipped++;
+    }
+    cs.length = 0;
+    this.clipView = undefined;
+  }
+
+  /** D: the anonymous slot id `?<n>` of real shooter `id` for `side`. */
+  private darkSlot(side: string, id: string): string {
+    let m = this.darkSlots.get(side);
+    if (m === undefined) { m = new Map(); this.darkSlots.set(side, m); }
+    let slot = m.get(id);
+    if (slot === undefined) {
+      if (m.size >= MAX_DARK_SLOTS) m.clear();
+      const n = this.darkNext.get(side) ?? 0;
+      this.darkNext.set(side, n + 1);
+      slot = HIDDEN_SHOOTER + n; // a new shooter only, never per event
+      m.set(id, slot);
+    }
+    return slot;
   }
 
   /** By the target; B1b: the shooter blanked for a side it is hidden from. */
@@ -390,7 +462,10 @@ export class SideEventGate {
       const v = this.h.viewFor(pid);
       if (v === undefined) continue;
       if (this.withholds(v, pid)) {
-        ex.push(c); this.stats.withheld++;
+        ex.push(c);
+        // D: a hidden shooter's beam goes clipped and masked (`sendDark`).
+        if (this.dark) { this.darkClients.push(c); continue; }
+        this.stats.withheld++;
         // B1d: a structure the side remembers: its death waits for the side's memory.
         if (death && this.eid[0]! >= 0 && v.remembersHidden(this.eid[0]!)) { this.held.hold(this.eid[0]!, msg as DestroyEvent, v.side); this.deaths.held++; }
         continue;

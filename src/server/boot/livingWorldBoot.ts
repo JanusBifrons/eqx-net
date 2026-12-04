@@ -12,6 +12,7 @@ import { FlagshipDirector, type FlagshipStatePayload } from '../livingworld/Flag
 import { EventDirector } from '../livingworld/EventDirector.js';
 import { sumCounts } from '../livingworld/countMaps.js';
 import { setContractsProvider } from '../livingworld/contractsProvider.js';
+import { openSupply } from '../economy/supplyBoard.js';
 import { BountyBoard, setBountyBoard } from '../economy/BountyBoard.js';
 import { DirectorPersistence, type DirectorStatePayload } from '../livingworld/DirectorPersistence.js';
 import { db } from '../db/Database.js';
@@ -220,13 +221,15 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
     const evd = world.eventDirector;
     // P4c-2 — player bounties: paid from the wallet, the board persisted as
     // one economy-state record (economy v2 W1).
+    // A pilot's display name (bounties, supply contracts), or null.
+    const nameOf = (pid: string): string | null => {
+      const uid = getPlayerShipStore().listByPlayer(pid).find((r) => r.userId !== null)?.userId ?? null;
+      const u = uid ? getUser(uid) : null;
+      return u ? (u.displayName ?? null) : null;
+    };
     const bounties = new BountyBoard(getWallet(), getPersistence, {
       maxShipLevel: (pid) => getPlayerShipStore().listByPlayer(pid).reduce((m, r) => Math.max(m, r.level), 0),
-      nameOf: (pid) => {
-        const uid = getPlayerShipStore().listByPlayer(pid).find((r) => r.userId !== null)?.userId ?? null;
-        const u = uid ? getUser(uid) : null;
-        return u ? (u.displayName ?? null) : null;
-      },
+      nameOf,
       // A bounty never points at a sealed (sandbox) sector.
       lastSectorOf: (pid) => getPlayerShipStore().listByPlayer(pid).find((r) => !isSealedSectorKey(r.lastSectorKey))?.lastSectorKey ?? null,
     });
@@ -235,7 +238,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       .get() as { payload_json: string } | undefined;
     bounties.hydrate(bountyRow?.payload_json);
     setBountyBoard(bounties);
-    setContractsProvider({ elites: () => ed.elites(), activeEvent: () => evd.activeEvent(), bounties: () => bounties.open() });
+    setContractsProvider({ elites: () => ed.elites(), activeEvent: () => evd.activeEvent(), bounties: () => bounties.open(), supply: () => openSupply(nameOf) });
     world.livingWorldDirector.start();
     // v4 T3 — teleporters carry drone bots across sectors.
     const lwMover = world.livingWorldDirector;
