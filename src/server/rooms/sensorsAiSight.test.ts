@@ -1,9 +1,10 @@
 /**
  * Sensors S7a (#19): AI pilots see only what their SIDE's picture SEES
  * (`SensorSubsystem.aiSees`, handed to brains as `view.sees`). FADING does not
- * count (the brain steers on live poses and has no last-known spot). The
- * out-of-range "known foe" fallback of the target pick reaches only SEEN
- * contacts. Switch off: always seen, so behaviour is unchanged.
+ * count for the pick (it steers on live poses). The out-of-range "known foe"
+ * fallback of the target pick reaches only SEEN contacts. S7d: a FADING target
+ * is chased to its last-seen spot (`aiLastKnown`, `view.lastKnown`), never
+ * its live pose. Switch off: always seen, no spot, so behaviour is unchanged.
  * Guide: docs/architecture/sensors.md "AI sight".
  */
 import { describe, expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.j
 import { SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { HostileDroneBehaviour } from '../../core/ai/HostileDroneBehaviour.js';
+import { stepKinematic } from '../../core/ai/pilotTestKit.js';
 import type { AiEntity, AiWorldView } from '../../core/contracts/IAiBehaviour.js';
 import { SensorSubsystem, type SensorHost, type SensorShipView } from './SensorSubsystem.js';
 
@@ -65,6 +67,21 @@ describe('sensors S7a: SensorSubsystem.aiSees', () => {
     expect(rig(false, FAR).s.aiSees('d1', 'alice')).toBe(true);
   });
 
+  it("S7d aiLastKnown: the last SEEN beat's spot while FADING; nothing while SEEN, GONE or switched off", () => {
+    const out = { x: 0, y: 0 };
+    const r = rig(true, 800);
+    expect(r.s.aiLastKnown('d1', 'alice', out)).toBe(false); // SEEN: the pick has the live contact
+    r.move(0, 900); r.t = 1_000; r.s.beat();
+    r.move(0, FAR); r.t = 2_000; r.s.beat(); // FADING
+    expect(r.s.aiLastKnown('d1', 'alice', out)).toBe(true);
+    expect(out.x).toBeCloseTo(900); // the last SEEN beat, not the live FAR
+    r.t = 14_000; r.s.beat(); // GONE
+    expect(r.s.aiLastKnown('d1', 'alice', out)).toBe(false);
+    const off = rig(false, 800);
+    off.move(0, FAR); off.t = 1_000; off.s.beat();
+    expect(off.s.aiLastKnown('d1', 'alice', out)).toBe(false);
+  });
+
   it('steady state: one clock read per lookup, no registry walk, the reused read object', () => {
     const r = rig(true, 800);
     const before = r.calls;
@@ -83,13 +100,14 @@ describe('sensors S7a: an AI pilot only chases what its side sees', () => {
       players: [{ id: 'alice', x, y: 0, vx: 0, vy: 0, angle: 0, health: 100, maxHealth: 100, kindId: 'scout' }],
       tick: 0, dtSec: 1 / 60,
       sees: on ? (o: string, t: string) => r.s.aiSees(o, t) : undefined,
+      lastKnown: on ? (o: string, t: string, out: { x: number; y: number }) => r.s.aiLastKnown(o, t, out) : undefined,
     } as unknown as AiWorldView & { tick: number };
   }
   function run(b: HostileDroneBehaviour, v: AiWorldView & { tick: number }, from: number): void {
     for (let t = from; t < from + 5; t++) { v.tick = t; self.x = 0; self.y = 0; b.tick(self, v); }
   }
 
-  it('a known foe far away is ignored until the side sees it, then dropped again once it fades', () => {
+  it('a known foe far away is ignored until the side sees it; once it fades, the pilot flies to the last-seen spot', () => {
     const r = rig(true, FAR);
     const b = new HostileDroneBehaviour(KIND);
     b.markHostile('alice', 100);
@@ -102,10 +120,15 @@ describe('sensors S7a: an AI pilot only chases what its side sees', () => {
     run(b, v, 110);
     expect(b.getTargetId()).toBe('alice');
 
-    r.move(0, FAR); r.t = 2_000; r.s.beat(); // gone off every radar: FADING
-    (v.players[0] as { x: number }).x = FAR;
+    r.move(0, -FAR); r.t = 2_000; r.s.beat(); // gone off every radar: FADING
+    (v.players[0] as { x: number }).x = -FAR;
     run(b, v, 120);
-    expect(b.getTargetId()).toBeNull();
+    expect(b.getPursuitId()).toBe('alice'); // picks stay SEEN-only: a chase, not a fight
+    expect(b.getActivity()).toBe('chasing');
+    // It heads for the last-seen spot (+x, 800), not the live pose (-x).
+    const body = { ...self };
+    for (let t = 130; t < 130 + 60 * 8; t++) { v.tick = t; stepKinematic(body, KIND, b.tick(body, v)); }
+    expect(body.x).toBeGreaterThan(400);
   });
 
   it('switch off (no view.sees): the known foe is chased from across the sector, as before', () => {

@@ -39,7 +39,7 @@ import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js'
 import { sectorSideCounts, type SideKnowledge, type SideSectorCounts } from '../sensors/sideCounts.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
-import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
+import { SENSOR_FADING, SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
 export { SideEventGate } from '../sensors/sideEventGate.js';
@@ -380,10 +380,24 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
    * its side SEES it now. FADING does not count: the brain steers on the
    * target's LIVE pose and has no last-known spot, so a FADING ghost would tell
    * it where the ship really is (a lock still builds through FADING,
-   * `trackableOn`). Switch off: always. O(1), no allocation.
+   * `trackableOn`). S7d: the brain chases a FADING one only through
+   * `aiLastKnown`'s spot. Switch off: always. O(1), no allocation.
    */
   aiSees(observerId: string, targetId: string): boolean {
     return !this.enabled || this.picture.stateOf(this.sideOf(observerId), targetId, this.h.now()).state === SENSOR_SEEN;
+  }
+
+  /**
+   * Sensors S7d: while AI pilot `observerId`'s side sees picture id
+   * `targetId` FADING, where it last SAW it (the pose on that beat, the
+   * client ghost's spot, #15), into `out`. Never the live pose. False when
+   * SEEN (the brain fights the live contact), GONE, never seen, or the switch
+   * is off. O(1), no allocation.
+   */
+  aiLastKnown(observerId: string, targetId: string, out: { x: number; y: number }): boolean {
+    if (!this.enabled) return false;
+    const side = this.sideOf(observerId), id = this.contactIdOf(targetId);
+    return this.picture.stateOf(side, id, this.h.now()).state === SENSOR_FADING && this.picture.lastKnownInto(side, id, out);
   }
 
   /**

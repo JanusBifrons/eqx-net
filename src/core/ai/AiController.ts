@@ -135,6 +135,9 @@ export class AiController {
   /** Sensors S3b/S7a: handed to brains as `view.sees` (the room's side picture,
    *  SEEN only, when its sensors switch is on). Absent ⇒ every target is seen. */
   sees: ((observerId: string, targetId: string) => boolean) | undefined = undefined;
+  /** Sensors S7d: handed to brains as `view.lastKnown` (a FADING contact's
+   *  last-seen spot). Absent (switch off) ⇒ no chase. */
+  lastKnown: ((observerId: string, targetId: string, out: { x: number; y: number }) => boolean) | undefined = undefined;
 
   constructor(private readonly sink: AiIntentSink) {}
 
@@ -332,7 +335,7 @@ export class AiController {
     // every behaviour. The 60/sec rate is negligible vs the rest of
     // the engine; leave as-is. See `swarmEntitySnapshot` doc for the
     // full GC-pressure story.
-    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees };
+    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees, lastKnown: this.lastKnown };
     this.inputsQueued = 0;
     for (const [id, reg] of this.entities) {
       this.runEntity(id, reg, view, tick, entitySnapshot);

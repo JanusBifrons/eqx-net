@@ -235,3 +235,54 @@ describe('SensorPicture', () => {
     expect(s.cellTests + s.eyeTests).toBeLessThan(1_000_000);
   });
 });
+
+describe('SensorPicture last-known spot (sensors S7d)', () => {
+  const out = { x: 0, y: 0 };
+  it('the spot is the pose of the last beat the side SAW it, never the live pose', () => {
+    const p = new SensorPicture();
+    beat(p, 0, 0, 0, [['b1', 1000, 0, REF]]);
+    beat(p, SENSOR_BEAT_MS, 0, 0, [['b1', 1100, 50, REF]]);
+    expect(p.lastKnownInto('A', 'b1', out)).toBe(true);
+    expect(out).toEqual({ x: 1100, y: 50 });
+    // It slips far beyond eye and radar and keeps flying.
+    beat(p, 2 * SENSOR_BEAT_MS, 0, 0, [['b1', 5_000_000, 0, REF]]);
+    beat(p, 3 * SENSOR_BEAT_MS, 0, 0, [['b1', 6_000_000, 7, REF]]);
+    expect(p.stateOf('A', 'b1', 3 * SENSOR_BEAT_MS).state).toBe(SENSOR_FADING);
+    expect(p.lastKnownInto('A', 'b1', out)).toBe(true);
+    expect(out).toEqual({ x: 1100, y: 50 });
+    // Never seen: no spot.
+    expect(p.lastKnownInto('A', 'nobody', out)).toBe(false);
+  });
+
+  it('allies share the spot', () => {
+    const p = new SensorPicture({ areAllied: (a, b) => (a === 'A' && b === 'C') || (a === 'C' && b === 'A') });
+    p.begin();
+    p.add('scoutA', 'A', 0, 0, REF, REF, EYE, RADAR);
+    p.add('c1', 'C', 9_000_000, 0, REF, REF, EYE, RADAR);
+    p.add('b1', 'B', 1000, 20, REF, REF, 0, 0);
+    p.run(0);
+    expect(p.lastKnownInto('C', 'b1', out)).toBe(true);
+    expect(out).toEqual({ x: 1000, y: 20 });
+  });
+
+  it("a lock hold stamps that beat's pose", () => {
+    const p = new SensorPicture();
+    beat(p, 0, 0, 0, [['b1', 1000, 0, REF]]);
+    beat(p, SENSOR_BEAT_MS, 0, 0, [['b1', 5_000_000, 3, REF]]);
+    p.holdSeen('A', 'b1');
+    expect(p.lastKnownInto('A', 'b1', out)).toBe(true);
+    expect(out).toEqual({ x: 5_000_000, y: 3 });
+    p.holdKnown('b1');
+    expect(p.lastKnownInto('A', 'b1', out)).toBe(true);
+    expect(out).toEqual({ x: 5_000_000, y: 3 });
+  });
+
+  it('a released slot has no spot', () => {
+    const p = new SensorPicture();
+    beat(p, 0, 0, 0, [['b1', 1000, 0, REF]]);
+    beat(p, SENSOR_BEAT_MS, 0, 0, []);
+    expect(p.lastKnownInto('A', 'b1', out)).toBe(false);
+    beat(p, 2 * SENSOR_BEAT_MS, 5_000_000, 0, [['b9', 500, 0, REF]]); // reuses b1's slot
+    expect(p.lastKnownInto('A', 'b9', out)).toBe(false);
+  });
+});
