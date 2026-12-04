@@ -67,11 +67,13 @@ describe('cold sectors C10b: a trade deal with an unloaded sector', () => {
     t.advance(1);
     expect(t.deal().state).toBe('inbound');
     const hauler = t.deal().run!.haulerId;
-    // The parked hauler closes on its dock in its flying time, never at once.
-    const start = t.room.getBotPose(hauler)!;
+    // Bigger sectors Z3: the gate-to-dock leg is long, so the parked hauler
+    // warps it (the stand-in's warp drops it at once, D1) and docks.
+    const run = t.deal().run!;
     for (let i = 0; i < 600 && t.deal().state === 'inbound'; i++) t.advance(1000);
     expect(t.deal().state).toBe('docked');
-    expect(t.room.getBotPose(hauler)).not.toEqual(start);
+    const at = t.room.getBotPose(hauler)!;
+    expect(Math.hypot(at.x - run.dockX, at.y - run.dockY)).toBeLessThan(1000);
     expect(t.holds.get(t.bay.uid!)!.hold.goods.salvage).toBe(30);
     expect(t.holds.get(hauler)!.hold.goods.salvage).toBe(20);
     t.advance(1000);

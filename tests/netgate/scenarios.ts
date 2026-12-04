@@ -28,7 +28,7 @@
 import type { GatedMetric, MetricBudget } from './netHealthBudget';
 
 /** Keyed interaction the spec drives for a scenario. */
-export type InteractionId = 'strafe-fire' | 'autopilot-course';
+export type InteractionId = 'strafe-fire' | 'autopilot-course' | 'ram-wall';
 
 /** `autopilot` scenario (navigation slice 15): a fighter spawned in open
  *  water at the cut field's rim (seed `look`) sets a helm course past a rim
@@ -46,6 +46,21 @@ const AUTOPILOT_GLOBS = [
   '^src/core/helm/',
   '^src/client/helm/',
   '^src/shared-types/messages/navMessages\\.ts$',
+  '^tests/netgate/',
+  '^tests/e2e/netcode-health\\.spec\\.ts$',
+];
+
+/** `sensors-wall` paths (sensors B2.5): the prediction bodies of remembered
+ *  structures, the side memory and its wire, the per-side structure view,
+ *  the room hook, plus the netgate harness. Mirrored in `select-scenarios.mjs`. */
+const SENSORS_WALL_GLOBS = [
+  '^src/client/net/prediction/',
+  '^src/client/net/entity/leaves/structureClientLeaf\\.ts$',
+  '^src/client/sensors/',
+  '^src/shared-types/sensors/',
+  '^src/server/sensors/',
+  '^src/server/rooms/SensorSubsystem\\.ts$',
+  '^src/server/rooms/testRooms/sensorsWallRoom\\.ts$',
   '^tests/netgate/',
   '^tests/e2e/netcode-health\\.spec\\.ts$',
 ];
@@ -162,6 +177,22 @@ export const SCENARIOS: readonly NetgateScenario[] = [
     reps: 8,
     gating: 'gate',
     triggerGlobs: AUTOPILOT_GLOBS,
+  },
+  // Sensors B2.5: a sensors room whose only structure (another side's
+  // Reactor) is never sent live (test hook `sensorsHideLiveStructures`), so
+  // the pilot's side has it only from its remembered list. The pilot rams it
+  // and slides along it; the local prediction must hold the remembered body
+  // (no rubber-band) as healthy as the baseline. Both arms join the gate's ONE
+  // server (HEAD's), so the room exists for the baseline client too.
+  {
+    name: 'sensors-wall',
+    room: 'sensors-wall-test',
+    urlParams: '&initialAngle=0',
+    liveSelector: '[data-testid="ship-count"]',
+    interaction: 'ram-wall',
+    reps: 8,
+    gating: 'gate',
+    triggerGlobs: SENSORS_WALL_GLOBS,
   },
   // Game time scale (stream/time-scale): the core strafe in a sector forced
   // to 0.7× and 2×. PRINT-ONLY by necessity: the baseline arm is origin/main,

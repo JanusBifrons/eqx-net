@@ -74,6 +74,23 @@ describe('capital point defence', () => {
     expect(fired.some((f) => f.target === 'missile-0')).toBe(false);
   });
 
+  it('a PDC that loses its missile is on the next one within its lock time, not a retarget wait', () => {
+    // Owner take 8: 8 guns fired ~27 rounds/s in all; guns sat idle up to
+    // 1.5 s holding a lost missile, then waiting for the 0.5 s search.
+    const hostile = [true, false];
+    const { fired, run, mounts } = rig('battleship', [
+      { x: 1500, y: 200, hostileTo: () => hostile[0]! },
+      { x: 1500, y: 260, hostileTo: () => hostile[1]! },
+    ]);
+    run(300);
+    expect(fired.some((f) => f.target === 'missile-0')).toBe(true);
+    hostile[0] = false; hostile[1] = true;
+    const from = fired.length;
+    run(40); // 0.3 s lock (18 ticks) + slew, well under the old 60 + 30 tick wait
+    const next = fired.slice(from).filter((f) => isOrdnanceOnlyWeapon(mounts[f.mount]!.weaponId) && f.target === 'missile-1');
+    expect(next.length).toBeGreaterThan(0);
+  });
+
   it('the missile frigate\'s PD mount engages a hostile missile on its own', () => {
     const { fired, run, mounts } = rig('missile-frigate', [{ x: -600, y: 0, hostileTo: () => true }]);
     run(600);

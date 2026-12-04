@@ -12,7 +12,10 @@
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { getShipKind } from '@shared-types/shipKinds';
 import { TAP_SLOP } from './pickEntity.js';
-import { isOwnedByMe, isParkedHull, isShipIAmFlying, shipOwner } from './shipOwnership.js';
+import { isOwnedByMe, isOwnStructureId, isParkedHull, isShipIAmFlying, shipOwner } from './shipOwnership.js';
+// Lives in the pure ownership module so the sensors fog never pulls this file
+// (and its pick/art imports) into the room handlers' boot graph; re-exported.
+export { isOwnStructureId } from './shipOwnership.js';
 
 export interface FleetShip {
   id: string;
@@ -211,5 +214,5 @@ export function isOwnShipPresent(id: string, mirror: RenderMirror): boolean {
 export function isOwnStructure(id: string, mirror: RenderMirror): boolean {
   const local = mirror.localPlayerId;
   if (local === null || !id.startsWith('swarm-')) return false;
-  return mirror.structures?.get(Number(id.slice(6)))?.owner === local;
+  return isOwnStructureId(Number(id.slice(6)), mirror);
 }

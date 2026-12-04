@@ -21,6 +21,7 @@ import { getStructureKind, isFlatDeckKind, isStructureKindId } from '../../../sh
 import { isAlienGateKind, isPadChamberKind } from '../../../shared-types/teleport.js';
 import { structureFamilyOf, type StructureFamilyId } from './structureFamilies.js';
 import { STRUCTURE_B_SHAPES_LIVE, structureBApron, structureBBays } from '../../../shared-types/structureKinds/outline.js';
+import { STALE_STRUCTURE_ALPHA, STALE_STRUCTURE_TINT } from '../../../shared-types/sensors/sensorFog.js';
 
 /** `?zones=on|off` (base platforms slice 33); default on (spike). */
 export function readZonesFlag(search: string): boolean {
@@ -241,7 +242,7 @@ export function deckZoneContext(kindId: string | undefined): GraphicsContext | n
   return ctx;
 }
 
-interface ZoneEntry { g: Graphics; kind: string; stamp: number; x: number; y: number; a: number }
+interface ZoneEntry { g: Graphics; kind: string; stamp: number; x: number; y: number; a: number; stale: boolean }
 
 /**
  * The zone paint of every marked structure on a deck. The swarm updater calls
@@ -271,8 +272,10 @@ export class StructureDeckZones {
 
   /** Structure `id` of kind `kindId` stands at game pose (x, y, angle) this frame.
    *  `building` (under construction, the hologram's `isUnderConstruction`): no
-   *  paint yet; a gun's danger zone appears the frame it is built. */
-  note(id: number, kindId: string | undefined, x: number, y: number, angle: number, building = false): void {
+   *  paint yet; a gun's danger zone appears the frame it is built. `stale`
+   *  (sensors S8): another side's structure drawn from memory: its paint is
+   *  greyed and dimmed like its remembered silhouette. */
+  note(id: number, kindId: string | undefined, x: number, y: number, angle: number, building = false, stale = false): void {
     let e = this.entries.get(id);
     if (building) { if (e !== undefined) this.drop(id, e); return; }
     if (e !== undefined && e.kind !== kindId) { this.drop(id, e); e = undefined; } // recycled id
@@ -284,10 +287,15 @@ export class StructureDeckZones {
       g.zIndex = DECK_ZONE_Z;
       this.shipContainer.sortableChildren = true;
       this.shipContainer.addChild(g);
-      e = { g, kind: kindId!, stamp: 0, x: Number.NaN, y: Number.NaN, a: Number.NaN };
+      e = { g, kind: kindId!, stamp: 0, x: Number.NaN, y: Number.NaN, a: Number.NaN, stale: false };
       this.entries.set(id, e);
     }
     e.stamp = this.stamp;
+    if (e.stale !== stale) {
+      e.stale = stale;
+      e.g.alpha = stale ? STALE_STRUCTURE_ALPHA : 1;
+      e.g.tint = stale ? STALE_STRUCTURE_TINT : 0xffffff;
+    }
     if (e.x === x && e.y === y && e.a === angle) return;
     e.x = x; e.y = y; e.a = angle;
     e.g.position.set(x, -y); // Y-flip

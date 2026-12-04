@@ -253,3 +253,135 @@ describe('ShellEventHub', () => {
     expect(ShellEndSchema.safeParse({ type: 'shell_end', e: [['p', 1, 0, 0, 0, 1, 1]] }).success).toBe(false);
   });
 });
+
+describe('ShellEventHub: sensors B2.6 (a hidden turret\'s shells)', () => {
+  it('a shell from a structure hidden from the viewer\'s side is not sent, even to its target; sent on the re-test once seen', () => {
+    let tick = 1_000;
+    const hidden = new Set<string>(['p-a']); // the turret is hidden from a's side
+    const sent: Array<{ to: string; type: string }> = [];
+    const viewers: ShellViewer[] = [
+      { sessionId: 'a', playerId: 'p-a', x: 3_000, y: 0, half: HALF },
+      { sessionId: 'b', playerId: 'p-b', x: 3_000, y: 0, half: HALF },
+    ];
+    const hub = new ShellEventHub({
+      serverTick: () => tick,
+      wireOwnerId: (o) => o,
+      ownerWideInView: () => false,
+      fireTargetOf: () => 'p-a',
+      forEachViewer: (fn) => { for (const v of viewers) fn(v); },
+      send: (to, type) => { sent.push({ to, type }); },
+      structureEntityOf: (o) => (o === 'turret-1' ? 101 : -1),
+      hidesStructureFor: (eid, pid) => eid === 101 && hidden.has(pid),
+    });
+    hub.onSpawn('proj-1', rec('turret-1', tick));
+    hub.onSpawn('proj-2', rec('pilot-9', tick, 0, 50)); // not a structure: unchanged
+    hub.flush();
+    const to = (s: string): number => sent.filter((m) => m.to === s && m.type === 'shell_salvo').length;
+    expect(to('a')).toBe(1); // only the pilot's salvo
+    expect(to('b')).toBe(2);
+    hidden.clear(); // seen now
+    tick = Math.ceil((tick + 1) / SHELL_RETEST_TICKS) * SHELL_RETEST_TICKS;
+    hub.flush();
+    expect(to('a')).toBe(2);
+  });
+});
+
+describe('ShellEventHub: shots from the dark C (a hidden shooter\'s shell in sight)', () => {
+  // Origin and velocity chosen so no coordinate of the muzzle recurs later.
+  const X0 = -137.5, Y0 = 42.25, VX = 600, VY = 60, FIRE = 1_000;
+  const setup = (): { hub: ShellEventHub; sent: Array<{ to: string; type: string; msg: unknown }>; at: (t: number) => void } => {
+    let tick = FIRE;
+    const sent: Array<{ to: string; type: string; msg: unknown }> = [];
+    const viewers: ShellViewer[] = [
+      { sessionId: 'a', playerId: 'p-a', x: 3_000, y: 0, half: HALF }, // the shooter is GONE for a's side
+      { sessionId: 'b', playerId: 'p-b', x: 3_000, y: 0, half: HALF }, // b's side sees it
+    ];
+    const hub = new ShellEventHub({
+      serverTick: () => tick,
+      wireOwnerId: (o) => o,
+      ownerWideInView: () => true, // never a way round the mask
+      fireTargetOf: () => 'p-a',
+      forEachViewer: (fn) => { for (const v of viewers) fn(v); },
+      send: (to, type, msg) => { sent.push({ to, type, msg: JSON.parse(JSON.stringify(msg)) as unknown }); },
+      hidesHullFor: (o, pid) => o === 'ghost' && pid === 'p-a',
+      // a's eyes (+ margin) cover x ≥ 1,500 only.
+      shotInSightFor: (pid, x) => pid === 'p-a' && x >= 1_500,
+    });
+    hub.onSpawn('proj-1', { x: X0, y: Y0, vx: VX, vy: VY, ownerId: 'ghost', birthTick: FIRE, damage: 100, radius: 4, maxTicks: MAX_TICKS, weaponId: 'naval_xl', ox: X0, oy: Y0 });
+    return { hub, sent, at: (t) => { tick = t; } };
+  };
+  const toA = (sent: Array<{ to: string; type: string; msg: unknown }>, type = 'shell_salvo'): ShellSalvo[] =>
+    sent.filter((m) => m.to === 'a' && m.type === type).map((m) => m.msg as ShellSalvo);
+  /** Any number in the record equal to a muzzle coordinate or the fire tick. */
+  const leaksOrigin = (v: unknown): boolean => typeof v === 'number' ? v === X0 || v === Y0 || v === FIRE : Array.isArray(v) ? v.some(leaksOrigin) : typeof v === 'object' && v !== null ? Object.values(v).some(leaksOrigin) : false;
+
+  it('not sent at the fire tick or while outside the eyes; once in sight: re-based, masked, never the origin', () => {
+    const { hub, sent, at } = setup();
+    hub.flush();
+    expect(toA(sent)).toHaveLength(0); // at the muzzle: never
+    expect(sent.filter((m) => m.to === 'b')).toHaveLength(1); // b sees the shooter: the plain salvo
+    let t = FIRE;
+    for (;;) {
+      t = (Math.floor(t / SHELL_RETEST_TICKS) + 1) * SHELL_RETEST_TICKS;
+      at(t);
+      hub.flush();
+      if (toA(sent).length > 0) break;
+      expect(X0 + VX * (t - FIRE) / 60).toBeLessThan(1_500); // still outside a's eyes
+    }
+    const s = toA(sent)[0]!;
+    expect(ShellSalvoSchema.safeParse(s).success).toBe(true);
+    expect(s.o).toBe('?');
+    expect(s.g).toBeUndefined(); // no target named either
+    expect(s.t).toBe(t);
+    expect(s.n).toBe(FIRE + MAX_TICKS - t); // the path still ends where it did
+    expect(s.sh[0]![1]).toBeCloseTo(X0 + VX * (t - FIRE) / 60, 6);
+    expect(s.sh[0]![2]).toBeCloseTo(Y0 + VY * (t - FIRE) / 60, 6);
+    expect(s.sh[0]![1]).toBeGreaterThanOrEqual(1_500);
+    expect(leaksOrigin(s)).toBe(false);
+    expect(s.t).not.toBe(FIRE);
+    // Sent once.
+    at(t + SHELL_RETEST_TICKS);
+    hub.flush();
+    expect(toA(sent)).toHaveLength(1);
+  });
+
+  it('its keyframe is re-based and masked too; the join never carries it', () => {
+    const { hub, sent, at } = setup();
+    hub.flush();
+    const sendAt = Math.ceil((FIRE + 180) / SHELL_RETEST_TICKS) * SHELL_RETEST_TICKS;
+    at(sendAt);
+    hub.flush();
+    expect(toA(sent)).toHaveLength(1);
+    const key = sendAt + SHELL_KEY_PERIOD_TICKS;
+    at(key);
+    const out: ShellKeyRecord[] = [];
+    expect(hub.keyframeFor('a', out)).toBe(1);
+    const r = out[0]!;
+    expect(ShellKeyRecordSchema.safeParse(r).success).toBe(true);
+    expect(r[2]).toBe('?');
+    expect(r[4]).toBe(key);
+    expect(r[5]).toBe(FIRE + MAX_TICKS - key);
+    expect(r[6]).toBeCloseTo(X0 + VX * (key - FIRE) / 60, 6);
+    expect(leaksOrigin(r)).toBe(false);
+    // b's keyframe is the plain record, origin included.
+    expect(hub.keyframeFor('b', out)).toBe(1);
+    expect(out[0]![2]).toBe('ghost');
+    expect(out[0]![4]).toBe(FIRE);
+    // A joiner on a's side: the join payload holds no masked shell.
+    expect(hub.joinPayload({ sessionId: 'c', playerId: 'p-a', x: 3_000, y: 0, half: HALF })).toBeUndefined();
+  });
+
+  it('without the sight dep (switch off / no view) a hidden shooter\'s shell is never sent', () => {
+    let tick = FIRE;
+    const sent: string[] = [];
+    const hub = new ShellEventHub({
+      serverTick: () => tick, wireOwnerId: (o) => o, ownerWideInView: () => false,
+      forEachViewer: (fn) => { fn({ sessionId: 'a', playerId: 'p-a', x: 3_000, y: 0, half: HALF }); },
+      send: (to) => { sent.push(to); },
+      hidesHullFor: (o) => o === 'ghost',
+    });
+    hub.onSpawn('proj-1', { x: X0, y: Y0, vx: VX, vy: VY, ownerId: 'ghost', birthTick: FIRE, damage: 100, radius: 4, maxTicks: MAX_TICKS, weaponId: 'naval_xl', ox: X0, oy: Y0 });
+    for (let k = 0; k < 10; k++) { hub.flush(); tick = (Math.floor(tick / SHELL_RETEST_TICKS) + 1) * SHELL_RETEST_TICKS; }
+    expect(sent).toHaveLength(0);
+  });
+});

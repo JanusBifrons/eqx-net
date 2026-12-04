@@ -65,12 +65,35 @@ export function mountCanEngage(
   return canTrack(m.rotationSpeed, dx, dy, rvx, rvy);
 }
 
+/** Seconds until a shell of `shellSpeed` (0 = instant) meets a target at
+ *  offset (dx, dy) moving at (rvx, rvy) relative to the gun: the smallest
+ *  t > 0 with |d + v·t| = s·t. Distance / speed alone aims far short of a
+ *  target flying at the gun (owner take 10: PDC streams "just missing"). With
+ *  no solution (a target outrunning the shell) it falls back to distance / speed. */
+export function interceptLeadTime(dx: number, dy: number, rvx: number, rvy: number, shellSpeed: number): number {
+  if (shellSpeed <= 0) return 0;
+  const c = dx * dx + dy * dy;
+  const b = 2 * (dx * rvx + dy * rvy);
+  const a = rvx * rvx + rvy * rvy - shellSpeed * shellSpeed;
+  let t = -1;
+  if (Math.abs(a) < 1e-9) t = b < 0 ? -c / b : -1;
+  else {
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const r = Math.sqrt(disc);
+      const t1 = (-b - r) / (2 * a), t2 = (-b + r) / (2 * a);
+      t = t1 > 0 && (t2 <= 0 || t1 < t2) ? t1 : t2;
+    }
+  }
+  return t > 0 ? t : Math.sqrt(c) / shellSpeed;
+}
+
 /** Arc-local bearing to lead a target at offset (dx, dy) moving at (rvx, rvy)
  *  relative to the mount, for a shell of `shellSpeed` (0 = instant, no lead). */
 export function leadArcBearing(
   dx: number, dy: number, rvx: number, rvy: number, shellSpeed: number, frameAngle: number, baseAngle: number,
 ): number {
-  const lead = shellSpeed > 0 ? Math.hypot(dx, dy) / shellSpeed : 0;
+  const lead = interceptLeadTime(dx, dy, rvx, rvy, shellSpeed);
   return arcLocalBearing(dx + rvx * lead, dy + rvy * lead, frameAngle, baseAngle);
 }
 

@@ -9,6 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { LayoutProvider } from '../layout/LayoutProvider';
 import { GalaxyPickerChrome } from './GalaxyPickerChrome';
 import { MENU_ARM_MS } from './touchClickActivate';
 
@@ -20,7 +21,7 @@ afterEach(() => { vi.useRealTimers(); });
 describe('GalaxyPickerChrome (warp map): the opening press never acts inside it', () => {
   it('the leftover release on Close does not close the map; a fresh press does', () => {
     const onClose = vi.fn();
-    render(<GalaxyPickerChrome context="warp" activeLimboSectorKey={null} onClose={onClose} />);
+    render(<LayoutProvider><GalaxyPickerChrome context="warp" activeLimboSectorKey={null} onClose={onClose} /></LayoutProvider>);
     const close = screen.getByTestId('galaxy-warp-close');
     tapClick(close);
     expect(onClose).not.toHaveBeenCalled();

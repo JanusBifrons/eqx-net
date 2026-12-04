@@ -17,6 +17,14 @@
  * redrawn only when the picked kind, the held turn / mirror, the player's
  * plates or the structure set change; an unchanged frame walks the structure
  * map once with a pre-bound callback for its signature and allocates nothing (#14).
+ *
+ * Sensors S11b: with the sensors switch on, a slot outside every one of my
+ * eyes is not offered (the server refuses it `out-of-sight`). The slot set
+ * itself ignores sight and is not recomputed when eyes move; each frame the
+ * shared `outOfSight` test (the server's rule, my eyes from
+ * `placementSightFor`) gates each slot into a grow-only flag array, and the
+ * outlines are redrawn only when a flag changes. Cost: one circle test per
+ * slot per eye per frame while placing; nothing allocated.
  */
 import { Graphics, type Container } from 'pixi.js';
 import type { RenderMirror, SwarmRenderState } from '@core/contracts/IRenderer';
@@ -25,6 +33,7 @@ import { DECK_HEX_SIZE, deckHexCentreInto, plateCentreHexInto } from '../../../c
 import { deckSlotOutline, rhombusCentroidInto, type DeckSlot, type DeckSnap } from '../../../core/hex/deckSnap.js';
 import { snapPlacementToDeck } from '../../../core/structures/deckPlacement.js';
 import type { PlacementDeck } from '../../../core/structures/placementRules.js';
+import { outOfSight, type PlacementSight } from '../../../core/sensors/placementSight.js';
 import { PlacementGhostVerdict, type GhostPose } from '../../structures/placementGhostVerdict.js';
 import { ghostDeckContext } from './placementDeckSnap.js';
 
@@ -113,8 +122,12 @@ function outlineFor(slot: DeckSlot, rhombus: number): number[][] {
 
 export class BuildSlotOutlines {
   readonly gfx = new Graphics();
-  /** The drawn slots, {@link SLOT_STRIDE} numbers each (tests, probes). */
+  /** The free slots ignoring sight, {@link SLOT_STRIDE} numbers each (tests,
+   *  probes); {@link shown} says which are drawn. */
   readonly slots: number[] = [];
+  /** Per slot: 1 = in sight (drawn), 0 = out of sight (S11b). Grow-only. */
+  private inSight = new Uint8Array(64);
+  private shownCount = 0;
   private readonly verdict = new PlacementGhostVerdict();
   private readonly seen = new Set<number>();
   // Last computed signature.
@@ -142,12 +155,15 @@ export class BuildSlotOutlines {
     shipContainer.addChild(this.gfx);
   }
 
-  /** Slots drawn now. */
-  get count(): number { return this.slots.length / SLOT_STRIDE; }
+  /** Slots drawn now (free and in sight). */
+  get count(): number { return this.shownCount; }
+
+  /** Is slot `i` (of {@link slots}) drawn: in sight, or no sight rule? */
+  shown(i: number): boolean { return this.inSight[i] === 1; }
 
   /** Per frame (the placement ghost pass): show the outlines for the live
    *  ghost, recomputing only on a change. */
-  update(preview: Preview | null | undefined, mirror: RenderMirror): void {
+  update(preview: Preview | null | undefined, mirror: RenderMirror, sight: PlacementSight | null = null): void {
     const swarm = mirror.swarm;
     if (!preview || preview.pending === true || !swarm) {
       this.gfx.visible = false;
@@ -168,8 +184,11 @@ export class BuildSlotOutlines {
       this.kind = preview.kind; this.angle = preview.angle; this.mirror = mirrorOn; this.owner = preview.deckOwner;
       this.plateCount = plateCount; this.plateVersion = plateVersion; this.structCount = structCount; this.structSig = this.sigAcc;
       this.recompute(preview, mirror);
+      this.gate(preview.kind, sight, true);
+    } else {
+      this.gate(preview.kind, sight, false);
     }
-    this.gfx.visible = this.slots.length > 0;
+    this.gfx.visible = this.shownCount > 0;
   }
 
   /** Recompute-time only: the slot set and its outline art. */
@@ -177,14 +196,33 @@ export class BuildSlotOutlines {
     this.verdict.prepare(mirror.structures, mirror.swarm!);
     const deck = ghostDeckContext(preview);
     collectBuildSlots(preview.kind, preview.angle * RAD_TO_DEG, preview.mirror === true, preview.deckPlates ?? [], this.verdict, deck, this.seen, this.slots);
-    this.redraw();
+  }
+
+  /** Sensors S11b: flag each slot in or out of `sight` (`outOfSight`, the
+   *  server's rule; null = no rule); redraw when a flag changed or `force`. */
+  private gate(kind: string, sight: PlacementSight | null, force: boolean): void {
+    const s = this.slots, n = s.length / SLOT_STRIDE;
+    if (n > this.inSight.length) {
+      const g = new Uint8Array(Math.max(n, this.inSight.length * 2)); // grows past the high-water mark only
+      g.set(this.inSight);
+      this.inSight = g;
+    }
+    let changed = force;
+    for (let i = 0; i < n; i++) {
+      const f = outOfSight(sight, kind, s[i * SLOT_STRIDE]!, s[i * SLOT_STRIDE + 1]!) ? 0 : 1;
+      if (this.inSight[i] !== f) { this.inSight[i] = f; changed = true; }
+    }
+    if (changed) this.redraw();
   }
 
   private redraw(): void {
     const g = this.gfx;
     g.clear();
     const s = this.slots;
+    this.shownCount = 0;
     for (let n = 0; n < s.length; n += SLOT_STRIDE) {
+      if (this.inSight[n / SLOT_STRIDE] !== 1) continue;
+      this.shownCount++;
       const x = s[n]!, y = s[n + 1]!, slot = SLOT_CODES[s[n + 2]!]!;
       const scale = slot === 'corner' ? 1 : INSET;
       for (const poly of outlineFor(slot, s[n + 3]!)) {

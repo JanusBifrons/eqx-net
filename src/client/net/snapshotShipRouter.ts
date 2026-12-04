@@ -14,6 +14,12 @@
  * snapshot (evicted by the 15-min timer, destroyed, re-keyed by a take
  * controls) goes through the ONE drop path (`ctx.dropShip`, i.e.
  * `ColyseusClient.dropRemoteShip`), which also drops its predWorld body.
+ *
+ * Sensors B1c (sensors rooms): a ship's room-state row is only in a client's
+ * view while its side may see the ship, so a remote ship's entry (pilot or
+ * hull) is made HERE, from the snapshot pose plus its row's kind, never from
+ * a pose-less row (`syncMirror` would seed it at the origin). One sent
+ * before its row arrives waits for the next snapshot.
  */
 
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -46,6 +52,10 @@ export interface ShipRouterCtx {
    *  them: a death held for its drawn shell (`DrawnShellTiming`
    *  `deferShipKill`, bounded by the hold). Optional. */
   keepLingering?: { has(id: string): boolean };
+  /** Sensors B1: a hull's kind from its room-state row, for an entry this
+   *  router (re)creates (a hidden hull sent again keeps no entry). Optional.
+   *  B1c: an active pilot's too (undefined: its row is not here yet). */
+  hullKindOf?: (shipInstanceId: string) => string | undefined;
 }
 
 /**
@@ -89,6 +99,8 @@ export function routeSnapshotShipStates(snap: SnapshotMessage, ctx: ShipRouterCt
       if (drawn !== undefined) {
         drawn.shipInstanceId = shipInstanceId;
         drawn.isActive = entry.isActive !== false;
+      } else if (key !== null && mirror.sensors === true && key !== mirror.localPlayerId) {
+        addPilotFromRow(mirror, key, shipInstanceId, entry, ctx.hullKindOf?.(shipInstanceId));
       }
       continue;
     }
@@ -99,12 +111,15 @@ export function routeSnapshotShipStates(snap: SnapshotMessage, ctx: ShipRouterCt
     hullSeen.add(shipInstanceId);
     let hull = mirror.ships.get(shipInstanceId);
     if (!hull) {
+      const rowKind = ctx.hullKindOf?.(shipInstanceId);
+      if (rowKind === undefined && mirror.sensors === true) continue; // B1c: its row is not here yet
       hull = {
         x: entry.x, y: entry.y, vx: entry.vx, vy: entry.vy, angle: entry.angle,
         ownerPlayerId: entry.playerId,
         isActive: false,
         shipInstanceId,
       };
+      if (rowKind !== undefined) hull.kind = rowKind;
       mirror.ships.set(shipInstanceId, hull);
     } else {
       hull.ownerPlayerId = entry.playerId;
@@ -124,6 +139,18 @@ export function routeSnapshotShipStates(snap: SnapshotMessage, ctx: ShipRouterCt
   toEvict.length = 0;
   // Probe 8 — swap in the re-keyed states (no spread of the whole snap).
   snap.states = statesByKey;
+}
+
+/** Sensors B1c: a remote pilot sent again (or first seen): its entry at the
+ *  snapshot pose, once its room-state row (`kind`) is here. Rare path. */
+function addPilotFromRow(
+  mirror: RenderMirror, key: string, shipInstanceId: string, entry: SnapshotMessage['states'][string], kind: string | undefined,
+): void {
+  if (kind === undefined) return;
+  mirror.ships.set(key, {
+    x: entry.x, y: entry.y, vx: entry.vx, vy: entry.vy, angle: entry.angle,
+    kind, ownerPlayerId: entry.playerId, isActive: true, shipInstanceId,
+  });
 }
 
 /**

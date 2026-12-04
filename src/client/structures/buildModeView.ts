@@ -74,6 +74,12 @@ export function scaleOfView(viewHalf: number, winW: number, winH: number): numbe
   return viewHalf > 0 ? Math.max(winW, winH) / 2 / viewHalf : 0;
 }
 
+/** The ship flown before Build (null = came from Command): the capital lock
+ *  (`buildCameraBounds.ts`) frames it. */
+export function buildFlyShipId(): string | null {
+  return st.flyShipId;
+}
+
 /** True while build mode holds the view (test + E2E read). */
 export function buildViewActive(): boolean {
   return st.active;

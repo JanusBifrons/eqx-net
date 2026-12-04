@@ -5,7 +5,7 @@
  * Each beat the feed lists every entity once (`add`): its side, pose, hull
  * radius, signature and, for an eye, its eye and radar ranges. `run` then
  * decides, per (side, target), whether the side spotted the target this beat
- * and records the game time it did. Reads (`stateOf`, `lastSeenAt`) are O(1)
+ * and records the game time (and pose, S7d) it did. Reads (`stateOf`, `lastSeenAt`) are O(1)
  * and allocate nothing.
  *
  * Cost: eyes are bucket-sorted per side into coarse cells (`PICTURE_CELL`,
@@ -34,6 +34,7 @@ import {
   type SensorState,
 } from '../../shared-types/sensors/spotting.js';
 import { NO_ALLIANCES, type AllianceProvider } from '../../shared-types/relations.js';
+import { spanAddCircle, spanBegin, spanEnd, type SightSpan } from '../../core/sensors/sightSpan.js';
 
 /** Coarse cell (u) eyes are bucketed into: 8 swarm-grid cells (`CELL_SIZE`). */
 export const PICTURE_CELL = 16_384;
@@ -92,6 +93,12 @@ export class SensorPicture {
   private lastSeen = new Float64Array(0);
   /** [side * slotCap + slot]: beat it was last spotted. */
   private seenBeat = new Int32Array(0);
+  /** [side * slotCap + slot]: its pose on that beat (sensors S7d: the AI's
+   *  last-known spot, the client's ghost). Written with `lastSeen`. */
+  private lastX = new Float64Array(0);
+  private lastY = new Float64Array(0);
+  /** Slot → its entity index on the current beat (for a hold's pose). */
+  private slotEnt = new Int32Array(0);
 
   // ── this beat's entities ──────────────────────────────────────────────
   private n = 0;
@@ -154,6 +161,7 @@ export class SensorPicture {
     this.slotBeat[slot] = this.beatIndex;
     this.slotSide[slot] = s;
     const i = this.n++;
+    this.slotEnt[slot] = i;
     this.eSlot[i] = slot; this.eSide[i] = s;
     this.eX[i] = x; this.eY[i] = y; this.eR[i] = radius; this.eSig[i] = signature;
     this.eEye[i] = eye; this.eRadar[i] = radar;
@@ -175,11 +183,7 @@ export class SensorPicture {
       for (let s = 0; s < nSides; s++) {
         let seen = s === own || this.allies.areAllied(this.sideNames[s]!, this.sideNames[own]!);
         if (!seen && this.sideCellEnd[s]! > this.sideCellStart[s]!) seen = this.spots(s, i);
-        if (seen) {
-          const k = s * this.slotCap + slot;
-          this.lastSeen[k] = nowMs;
-          this.seenBeat[k] = this.beatIndex;
-        }
+        if (seen) this.stamp(s * this.slotCap + slot, nowMs, i);
       }
     }
     this.shareWithAllies(nSides, nowMs);
@@ -197,10 +201,27 @@ export class SensorPicture {
     if (s === undefined || slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
     for (let o = 0; o < this.sideNames.length; o++) {
       if (o !== s && !this.allies.areAllied(this.sideNames[o]!, side)) continue;
-      const k = o * this.slotCap + slot;
-      this.lastSeen[k] = this.lastRunMs;
-      this.seenBeat[k] = this.beatIndex;
+      this.stamp(o * this.slotCap + slot, this.lastRunMs, this.slotEnt[slot]!);
     }
+  }
+
+  /**
+   * Sensors S9: a KNOWN target (a broadcasting main building,
+   * `isBroadcastingBase`): mark `targetId` SEEN this beat for EVERY side.
+   * Call after `run`. A target not listed this beat is skipped. No allocation.
+   */
+  holdKnown(targetId: string): void {
+    const slot = this.slotOf.get(targetId);
+    if (slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
+    for (let o = 0; o < this.sideNames.length; o++) this.stamp(o * this.slotCap + slot, this.lastRunMs, this.slotEnt[slot]!);
+  }
+
+  /** Spotted this beat: the time, the beat and entity `i`'s pose. */
+  private stamp(k: number, nowMs: number, i: number): void {
+    this.lastSeen[k] = nowMs;
+    this.seenBeat[k] = this.beatIndex;
+    this.lastX[k] = this.eX[i]!;
+    this.lastY[k] = this.eY[i]!;
   }
 
   /** The state of `targetId` in `side`'s picture, at game time `nowMs`.
@@ -216,6 +237,11 @@ export class SensorPicture {
     r.ageSec = last === last ? (nowMs - last) / 1000 : 0;
     if (r.state === SENSOR_SEEN && this.slotSide[slot] === s) r.ageSec = 0;
     return r;
+  }
+
+  /** Sensors S12: `a` is `b` or allied with it (one shared picture). */
+  isFriend(a: string, b: string): boolean {
+    return a === b || this.allies.areAllied(a, b);
   }
 
   /** Beats run so far: the picture changes only when this moves. */
@@ -244,12 +270,102 @@ export class SensorPicture {
     }
   }
 
+  /** Sides seen so far (they never shrink); `sideName(i)` for i below it. */
+  get sideCount(): number { return this.sideNames.length; }
+  sideName(i: number): string { return this.sideNames[i]!; }
+
+  /**
+   * Sensors B2.1: does one of `side`'s own EYES (not radar, not allies) on
+   * the last beat cover a hull of `radius` at (x, y)? The structure memory's
+   * "the side sees the spot" test. Cell boxes first, then single eyes.
+   * No allocation.
+   */
+  eyeCovers(side: string, x: number, y: number, radius: number): boolean {
+    const s = this.sideOf.get(side);
+    if (s === undefined) return false;
+    for (let c = this.sideCellStart[s]!; c < this.sideCellEnd[s]!; c++) {
+      const x0 = this.cX0[c]!, y0 = this.cY0[c]!, x1 = x0 + PICTURE_CELL, y1 = y0 + PICTURE_CELL;
+      const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+      const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+      if (edgeDistance(Math.sqrt(dx * dx + dy * dy), radius) > this.cMaxEye[c]!) continue;
+      for (let k = this.cStart[c]!; k < this.cEnd[c]!; k++) {
+        const e = this.order[k]!;
+        const ex = this.eX[e]! - x, ey = this.eY[e]! - y;
+        if (withinEye(this.eEye[e]!, edgeDistance(Math.sqrt(ex * ex + ey * ey), radius))) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Sensors B1b: does an eye of `side` OR of an ally (the picture shares
+   * sightings with allies) cover a hull of `radius` at (x, y), as of the last
+   * beat? The on-the-spot test for a point event (a blast, a wall hit, a warp)
+   * and for a ship or structure not yet listed on a beat. No allocation.
+   */
+  sideEyeCovers(side: string, x: number, y: number, radius: number): boolean {
+    if (this.eyeCovers(side, x, y, radius)) return true;
+    for (let i = 0; i < this.sideNames.length; i++) {
+      const o = this.sideNames[i]!;
+      if (o !== side && this.allies.areAllied(side, o) && this.eyeCovers(o, x, y, radius)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Shots from the dark D: the part of the segment (x0, y0) → (x1, y1) inside
+   * the eyes of `side` and its allies at `radius` (the `sideEyeCovers` sight:
+   * eye range + radius), into `out` (`core/sensors/sightSpan.ts`, the
+   * client's clip geometry, #15); false when none is. Cells whose box is
+   * beyond their widest eye + radius from the segment's box are skipped;
+   * one quadratic per remaining eye. No allocation.
+   */
+  sideEyeClip(side: string, x0: number, y0: number, x1: number, y1: number, radius: number, out: SightSpan): boolean {
+    const dx = x1 - x0, dy = y1 - y0;
+    spanBegin(out);
+    this.clipSide(this.sideOf.get(side), x0, y0, dx, dy, radius, out);
+    for (let i = 0; i < this.sideNames.length; i++) {
+      const o = this.sideNames[i]!;
+      if (o !== side && this.allies.areAllied(side, o)) this.clipSide(i, x0, y0, dx, dy, radius, out);
+    }
+    return spanEnd(out, x0, y0, dx, dy);
+  }
+
+  private clipSide(s: number | undefined, x0: number, y0: number, dx: number, dy: number, radius: number, out: SightSpan): void {
+    if (s === undefined) return;
+    const bx0 = Math.min(x0, x0 + dx), bx1 = Math.max(x0, x0 + dx), by0 = Math.min(y0, y0 + dy), by1 = Math.max(y0, y0 + dy);
+    for (let c = this.sideCellStart[s]!; c < this.sideCellEnd[s]!; c++) {
+      const reach = this.cMaxEye[c]! + radius, cx0 = this.cX0[c]!, cy0 = this.cY0[c]!;
+      if (cx0 - reach > bx1 || cx0 + PICTURE_CELL + reach < bx0 || cy0 - reach > by1 || cy0 + PICTURE_CELL + reach < by0) continue;
+      for (let k = this.cStart[c]!; k < this.cEnd[c]!; k++) {
+        const e = this.order[k]!;
+        spanAddCircle(out, x0, y0, dx, dy, this.eX[e]!, this.eY[e]!, this.eEye[e]! + radius);
+      }
+    }
+  }
+
   /** Game ms `side` last spotted `targetId`; NaN if never (or not listed). */
   lastSeenAt(side: string, targetId: string): number {
     const s = this.sideOf.get(side);
     const slot = this.slotOf.get(targetId);
     if (s === undefined || slot === undefined) return NaN;
     return this.lastSeen[s * this.slotCap + slot]!;
+  }
+
+  /**
+   * Sensors S7d: where `side` last spotted `targetId` (its pose on that
+   * beat, the client ghost's spot, #15), into `out`; false if never (or not
+   * listed). Never the live pose. No allocation.
+   */
+  lastKnownInto(side: string, targetId: string, out: { x: number; y: number }): boolean {
+    const s = this.sideOf.get(side);
+    const slot = this.slotOf.get(targetId);
+    if (s === undefined || slot === undefined) return false;
+    const k = s * this.slotCap + slot;
+    if (!(this.lastSeen[k]! === this.lastSeen[k]!)) return false;
+    out.x = this.lastX[k]!;
+    out.y = this.lastY[k]!;
+    return true;
   }
 
   // ── the spotting pass ─────────────────────────────────────────────────
@@ -304,8 +420,9 @@ export class SensorPicture {
           const ka = a * this.slotCap + slot, kb = b * this.slotCap + slot;
           const sa = this.seenBeat[ka] === this.beatIndex, sb = this.seenBeat[kb] === this.beatIndex;
           if (sa === sb) continue;
-          const k = sa ? kb : ka;
+          const k = sa ? kb : ka, from = sa ? ka : kb;
           this.lastSeen[k] = nowMs; this.seenBeat[k] = this.beatIndex;
+          this.lastX[k] = this.lastX[from]!; this.lastY[k] = this.lastY[from]!;
         }
       }
     }
@@ -415,6 +532,7 @@ export class SensorPicture {
     const h = new Uint32Array(cap); h.set(this.slotHash); this.slotHash = h;
     const sd = new Int32Array(cap); sd.set(this.slotSide); this.slotSide = sd;
     const b = new Int32Array(cap); b.set(this.slotBeat); this.slotBeat = b;
+    const e = new Int32Array(cap); e.set(this.slotEnt); this.slotEnt = e;
     this.slotCap = cap;
   }
 
@@ -430,13 +548,19 @@ export class SensorPicture {
   private regrid(sideCap: number, slotCap: number): void {
     const last = new Float64Array(sideCap * slotCap).fill(NaN);
     const beat = new Int32Array(sideCap * slotCap);
+    const lx = new Float64Array(sideCap * slotCap), ly = new Float64Array(sideCap * slotCap);
     for (let s = 0; s < this.sideCap; s++) {
       for (let slot = 0; slot < this.slotCap; slot++) {
-        last[s * slotCap + slot] = this.lastSeen[s * this.slotCap + slot]!;
-        beat[s * slotCap + slot] = this.seenBeat[s * this.slotCap + slot]!;
+        const to = s * slotCap + slot, from = s * this.slotCap + slot;
+        last[to] = this.lastSeen[from]!;
+        beat[to] = this.seenBeat[from]!;
+        lx[to] = this.lastX[from]!;
+        ly[to] = this.lastY[from]!;
       }
     }
     this.lastSeen = last;
     this.seenBeat = beat;
+    this.lastX = lx;
+    this.lastY = ly;
   }
 }

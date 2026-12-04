@@ -20,6 +20,7 @@ export const BATTLE_SECTOR_KEYS = [
   'battle-railguns-close',
   'battle-missile-storm',
   'battle-missile-storm-swarm',
+  'battle-scout-race',
 ] as const;
 export type BattleSectorKey = typeof BATTLE_SECTOR_KEYS[number];
 
