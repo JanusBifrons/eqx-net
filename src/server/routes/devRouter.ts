@@ -16,6 +16,7 @@ import { WORLD_EVENT_KINDS, type WorldEventKind } from '../../shared-types/world
 import type { ConvoyDirector } from '../economy/ConvoyDirector.js';
 import type { LivingWorldDirector } from '../livingworld/LivingWorldDirector.js';
 import type { EventDirector } from '../livingworld/EventDirector.js';
+import type { EconomyStore } from '../economy/EconomyStore.js';
 
 // Default 500; bump via `EQX_DEV_EVENTS_MAX` to match the ring's actual size
 // when ServerEventLog is configured larger (e.g. diagnostic captures).
@@ -27,6 +28,7 @@ export interface DevRouterDeps {
   livingWorldDirector: () => LivingWorldDirector | null;
   robotDirector: () => LivingWorldDirector | null;
   eventDirector: () => EventDirector | null;
+  economyStore: () => EconomyStore | null;
 }
 
 /** Builds the dev router; index.ts mounts it at the root outside production. */
@@ -132,6 +134,12 @@ export function createDevRouter(deps: DevRouterDeps): ExpressRouter {
   // players/bots, totals, in-transit/respawning) for E2E + diagnostics.
   // Read-only; mirrors /dev/limbo's inspection-only shape.
   router.get('/dev/population', (req, res) => {
+    // `?allegiance=treasuries`: every NPC faction's money (factions F2a).
+    if (req.query['allegiance'] === 'treasuries') {
+      const store = deps.economyStore();
+      res.json(store ? { ready: true, treasuries: store.treasuryReadout() } : { ready: false });
+      return;
+    }
     // `?allegiance=robots` inspects the robot director (Living World P1b).
     const d = req.query['allegiance'] === 'robots' ? deps.robotDirector() : deps.livingWorldDirector();
     res.json(d ? d.snapshot() : { ready: false });

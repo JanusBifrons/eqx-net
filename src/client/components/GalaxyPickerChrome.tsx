@@ -289,10 +289,10 @@ export function GalaxyPickerChrome({
   };
 
   // Living Galaxy Phase 6 — derive the hovered-sector tooltip content (pure).
-  const sectorTip = galaxyHover ? buildSectorTooltip(galaxyHover.sectorKey, galaxyStats) : null;
+  const sectorTip = galaxyHover ? buildSectorTooltip(galaxyHover.sectorKey, galaxyStats, storedPlayerId) : null;
   // Equinox Phase 9 (item 2) — the SELECTED sector's drawer content (sector
   // breakdown + the player's ships there + recent combat), all pure.
-  const drawerTip = selectedSectorKey ? buildSectorTooltip(selectedSectorKey, galaxyStats) : null;
+  const drawerTip = selectedSectorKey ? buildSectorTooltip(selectedSectorKey, galaxyStats, storedPlayerId) : null;
   const drawerShips = selectedSectorKey ? shipsInSector(shipRoster, selectedSectorKey, currentSectorKey) : [];
   const drawerRecentCombat = selectedSectorKey
     ? (galaxyStats.find((s) => s.key === selectedSectorKey)?.recentCombat ?? null)

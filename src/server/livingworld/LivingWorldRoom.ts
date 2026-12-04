@@ -69,6 +69,16 @@ export interface SectorLiveCounts {
   /** Sides with a BUILT Territory Lock structure here (control meter lock);
    *  absent when there is none. */
   lockSides?: readonly string[];
+  /** Sensors S9b — owners with a broadcasting main building here, each with
+   *  its building count in the sector (the map marker's rough size); absent
+   *  when there is none. */
+  broadcastBases?: readonly BroadcastBaseCount[];
+}
+
+/** Sensors S9b — one broadcasting base in a sector's counts. */
+export interface BroadcastBaseCount {
+  owner: string;
+  buildings: number;
 }
 
 export interface LivingWorldRoom {

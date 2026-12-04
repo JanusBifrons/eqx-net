@@ -3570,6 +3570,16 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Cause:** a warp lands at the nearest point clear of other hulls, each kept off by its own `spawnClearance` plus the landing ship's (~10 km for two capitals).
 - **Rule:** a scene that warps a ship to a point keeps every other hull more than both clearances away, or reads the real landing in its test.
 
+## 2026-12-03 — Six films to learn that build taps worked
+- **Symptom:** a touch Build shot's taps "never moved the ghost"; five refilms (about 90 minutes, best-of-3 each) tried theories about full screen, taps landing on HUD, and snap.
+- **Cause:** the taps did work. The build camera opens so close that the screen is smaller than one deck-plate lattice cell, so every tap snapped to the same cell; the cells near the base were taken (its plates, fence, wreck field), and the one accepted was off the deck, so it got no minerals.
+- **Rule:** read the mode's input code and log the values first; aim with `__eqxWorldToScreen`; find free cells with the server's placement check in a booted room; debug films are one take (`EQX_SHOWCASE_TAKES=1`). Full text: [showcase-pipeline](architecture/showcase-pipeline.md#filming-and-review-rules).
+
+## 2026-12-03 — A point on a hex corner belongs to whichever side rounds it
+- **Symptom:** the Build ghost refused "plate area not clear" for a plate beside the base's fence that the server accepted.
+- **Cause:** fence posts sit exactly on hex corners; the client tests the wire-rounded pose and the server the exact one, and half a unit decided which plate the post was "on".
+- **Rule:** a client check that classifies a slot-snapped pose (a corner or edge) first snaps the wire pose back to its slot with the same core snap the server used (`PlacementGhostVerdict.prepare`); changing the core rule instead changed what the base generator lays out.
+
 ## 2026-12-03 — A whole-sector weapon reach froze the page on a 10x sector
 - **Symptom:** after sectors went 10x wider, e2e `auto-fire-multitouch` (`?room=sector&worker=0`, phone context) hung on "Placing your ship"; the page main thread was blocked for 10–40 s whenever a missile frigate drone was near.
 - **Cause:** the dashed aim-line guide is drawn to the mount's reach, one dash per 10 u; the cruise missile's reach is the sector diagonal (`SECTOR_SPAN_REACH`, ~5,657 km at 10x), so each rack built ~565,000 dashes for Pixi to tessellate and draw.
