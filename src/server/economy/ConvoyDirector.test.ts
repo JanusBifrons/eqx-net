@@ -19,7 +19,7 @@ import { clearConvoyHaulers, convoyHaulerFactions } from './convoyCarriers.js';
 import { chooseCarrier } from '../../core/economy/freight.js';
 import { BASE_PRICES } from '../../shared-types/economy.js';
 import { MINOR_FACTIONS } from '../../shared-types/factions.js';
-import { aiLegBudgetMs, aiWarpLegMin } from '../livingworld/aiWarpLegs.js';
+import { aiLegBudgetMs, aiWarpFieldShort, aiWarpLegMin } from '../livingworld/aiWarpLegs.js';
 
 /** A mining company in the core region (it contracts its freight). */
 const MINING = MINOR_FACTIONS.find((f) => f.region === 'core' && f.specialty === 'mining')?.id ?? MINOR_FACTIONS.find((f) => f.region === 'core' && f.specialty !== 'freight')!.id;
@@ -542,7 +542,7 @@ describe('ConvoyDirector — long legs warp (bigger sectors Z3)', () => {
     const at = ra.getBotPose(id)!;
     const target = convoyDockTarget({ owner: 'npc:traders:ex', uid: 'u-ex', box: BOX_A }, DEFAULT_CONVOY_OPTIONS.dockMargin, at.x, at.y);
     const len = Math.hypot(target.x - at.x, target.y - at.y);
-    const budget = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + aiLegBudgetMs('trader-hauler', len, 200);
+    const budget = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + aiLegBudgetMs('trader-hauler', len, 200, aiWarpFieldShort('sol-prime', 'trader-hauler', at.x, at.y, target.x, target.y));
     const oldBudget = DEFAULT_CONVOY_OPTIONS.phaseTimeoutMs + (len / 200) * 1000;
     expect(budget).toBeLessThan(oldBudget);
     clock.t += budget - 1000; dir.tick();

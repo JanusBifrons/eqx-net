@@ -13,7 +13,7 @@ import { DEFAULT_TRADE_OPTIONS, TradeDirector, type TradeRoom } from './TradeDir
 import { REP_DEAL_COMPLETED, REP_PIRACY_HIT, REP_SELF_RAID, type TradeNotice } from '../../shared-types/economy.js';
 import { buyCost, sellProceeds } from '../../core/economy/deals.js';
 import { Wallet } from './Wallet.js';
-import { aiLegBudgetMs, aiWarpLegMin } from '../livingworld/aiWarpLegs.js';
+import { aiLegBudgetMs, aiWarpFieldShort, aiWarpLegMin } from '../livingworld/aiWarpLegs.js';
 
 const OWNER = 'p1';
 const NET_UID = 'st-1';
@@ -405,7 +405,7 @@ describe('TradeDirector — haulers warp long legs (bigger sectors Z3)', () => {
     expect(len).toBeGreaterThan(aiWarpLegMin('trader-hauler'));
     expect(room.warps).toEqual([{ id: run.haulerId, x: run.dockX, y: run.dockY }]);
     expect(room.moves.at(-1)).toEqual({ id: run.haulerId, x: run.dockX, y: run.dockY });
-    expect(run.inboundLegMs).toBe(Math.round(aiLegBudgetMs('trader-hauler', Math.hypot(start.x, start.y), 200)));
+    expect(run.inboundLegMs, 'plus the flight in from the rock field').toBe(Math.round(aiLegBudgetMs('trader-hauler', Math.hypot(start.x, start.y), 200, aiWarpFieldShort(SECTOR, 'trader-hauler', start.x, start.y, 0, 0))));
     expect(run.inboundLegMs!).toBeLessThan((len / 200) * 1000); // not the old flying budget
     t.advance(1); // still spooling: no second warp
     expect(room.warps).toHaveLength(1);
