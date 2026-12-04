@@ -164,6 +164,9 @@ export interface LivingWorldHooks {
   sectorElite?: (sectorKey: string) => string | null;
   /** W2a — a flagship fleet in a sector (galaxy snapshot), or null. */
   sectorCapital?: (sectorKey: string) => { name: string; kind: string } | null;
+  /** Sensors S9b — a structure owner's display name (the broadcasting-base
+   *  marker); null when unknown (the base is then listed as "Unknown"). */
+  ownerName?: (owner: string) => string | null;
   /** P4b — the world event running in a sector (galaxy snapshot), or null. */
   sectorEvent?: (sectorKey: string) => WorldEventView | null;
 }

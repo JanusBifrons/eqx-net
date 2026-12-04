@@ -24,8 +24,10 @@ export interface ICameraControl {
    * follow target, so the production `followLerpFactor:1` follow can't snap mid-
    * transition; once it completes, follow resumes on the new ship.
    * `toScale` > 0 also eases the camera zoom to that scale (build mode).
+   * `holdMs` > 0 makes it a look (missile FOCUS): out to the point, hold that
+   * long, then back to the followed ship over `durationMs`.
    */
-  glideCameraTo(gameX: number, gameY: number, durationMs: number, toScale?: number): void;
+  glideCameraTo(gameX: number, gameY: number, durationMs: number, toScale?: number, holdMs?: number): void;
   /**
    * Phase 5 — set the SPECTATOR WASD free-pan velocity in SCREEN px/sec. The
    * main thread computes it from the held WASD/arrow keys and calls this ONLY on

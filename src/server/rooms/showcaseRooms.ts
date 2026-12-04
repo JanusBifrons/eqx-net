@@ -29,6 +29,7 @@ import { linkId } from '../../core/bases/transitNetwork.js';
 import { HEART_SUPER_GUNS, heartSuperGunFunds } from '../../core/bases/galaxyBases.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { SHOWCASE_BARGE_ROOMS } from './showcaseBargeRooms.js';
+import { TRAILER_BATTLE_OPTS } from './showcaseTrailerRooms.js';
 import { SHOWCASE_LEVELUP_OPTS, SHOWCASE_LOOT_OPTS } from './showcaseLevelupRooms.js';
 
 export const SHOWCASE_PILOT_ID = '5ca5e000-0000-4000-8000-000000000001';
@@ -505,5 +506,6 @@ export const SHOWCASE_ROOMS = {
   'showcase-coastal-duel': SHOWCASE_COASTAL_DUEL_OPTS,
   'showcase-fleet-warp': SHOWCASE_FLEET_WARP_OPTS,
   ...SHOWCASE_BARGE_ROOMS,
+  'showcase-trailer-battle': { ...TRAILER_BATTLE_OPTS, prebuiltStructuresOwner: SHOWCASE_PILOT_ID },
   'showcase-rts': SHOWCASE_RTS_OPTS,
 } as const;

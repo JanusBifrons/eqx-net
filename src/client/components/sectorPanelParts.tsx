@@ -2,7 +2,7 @@ import { Box, Button, Stack, Typography } from '@mui/material';
 import { getShipKind } from '../../shared-types/shipKinds';
 import type { RecentCombat, SectorControl, SectorHistorySample } from '../../shared-types/galaxySnapshot';
 import { ShipSilhouette } from '../render/shipShapeSvg';
-import { entityLabel, type EntityKind } from '../render/entityVisuals';
+import { ENTITY_VISUALS, entityLabel, type EntityKind } from '../render/entityVisuals';
 import { factionColor } from '../render/galaxy/galaxyTerritories';
 import { EntityBadge } from './EntityBadge';
 import type { SectorShipEntry, SectorTooltipData } from './galaxyTooltip';
@@ -98,7 +98,10 @@ const STATS: ReadonlyArray<{ kind: EntityKind; label: string; pick: (t: SectorTo
   { kind: 'neutral', label: 'neutral drones', pick: (t) => t.neutrals },
 ];
 
-/** IN THE SECTOR: the 2×2 live-count grid plus any event / capital / elite here. */
+const BASE_CSS = ENTITY_VISUALS.base.cssColor;
+
+/** IN THE SECTOR: the 2×2 live-count grid plus any event / capital / elite
+ *  and broadcasting base (sensors S9b) here. */
 export function SectorStats({ tip, compact }: { tip: SectorTooltipData; compact: boolean }): JSX.Element {
   return (
     <Box sx={SECTION_SX}>
@@ -130,6 +133,12 @@ export function SectorStats({ tip, compact }: { tip: SectorTooltipData; compact:
       {tip.elite !== null && (
         <Typography sx={{ color: '#ffc850', fontSize: 10, mt: 0.5 }} data-testid="sector-drawer-elite">★ Elite: {tip.elite}</Typography>
       )}
+      {tip.bases.map((b) => (
+        <Box key={b} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }} data-testid="sector-drawer-base">
+          <EntityBadge kind="base" size={10} />
+          <Typography sx={{ color: BASE_CSS, fontSize: 10 }}>Base: {b}</Typography>
+        </Box>
+      ))}
     </Box>
   );
 }

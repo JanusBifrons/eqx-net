@@ -34,14 +34,41 @@ export const SECTOR_SPACE_SCALE: number = readSectorScale();
 export const SECTOR_BASE_HALF_EXTENT = 5000;
 
 /**
- * Solar-system sectors (plan prancy-squishing-donut Phase 4): ±200,000 u,
- * mostly empty, with active pockets (core/galaxy/sectorSites.ts). ON by
- * default (wrap-up plan W1c, 2026-11-08). The way out is env
- * `EQX_SOLAR_SECTORS=0` (Node) or `globalThis.__EQX_SOLAR_SECTORS__ = '0'`
- * (page, from `?solar=0`), which gives the old ±5,000 u sectors. Read once,
- * the same way on every side.
+ * Solar space scale (bigger sectors Z1): how many times wider a solar-system
+ * sector is than the ±200,000 u it was authored at. It widens the sector and
+ * the spacing of its pockets (core/galaxy/sectorSites.ts) only: ships, ranges,
+ * bases, spotting and the cut asteroid field keep their sizes. Not
+ * `SECTOR_SPACE_SCALE`, which spreads things inside a pocket. Read once, the
+ * same way on every side: env `EQX_SOLAR_SCALE` (Node),
+ * `globalThis.__EQX_SOLAR_SCALE__` (page, from `?solarScale=`), or
+ * `solarScale=<n>` in a Web Worker's name (`solarWorkerNameSuffix`).
+ * Default 10 (bigger sectors Z6: bases were spotted across a ±200 km
+ * sector); `EQX_SOLAR_SCALE=1` / `?solarScale=1` gives the old sectors.
  */
-export const SOLAR_SECTOR_HALF_EXTENT = 200_000;
+export const DEFAULT_SOLAR_SPACE_SCALE = 10;
+function readSolarScale(): number {
+  const g = globalThis as unknown as { process?: { env?: Record<string, string | undefined> }; __EQX_SOLAR_SCALE__?: unknown; name?: unknown; WorkerGlobalScope?: unknown };
+  let raw: unknown = g.process?.env?.['EQX_SOLAR_SCALE'] ?? g.__EQX_SOLAR_SCALE__;
+  if (raw === undefined && typeof g.WorkerGlobalScope !== 'undefined' && typeof g.name === 'string') {
+    raw = /(?:^|;)solarScale=([^;]*)/.exec(g.name)?.[1];
+  }
+  const n = Number(raw);
+  return raw !== undefined && raw !== '' && Number.isFinite(n) && n >= 1 && n <= 20 ? n : DEFAULT_SOLAR_SPACE_SCALE;
+}
+export const SOLAR_SPACE_SCALE: number = readSolarScale();
+
+/** The half extent solar-system sectors were authored at (solar scale 1). */
+export const SOLAR_BASE_HALF_EXTENT = 200_000;
+
+/**
+ * Solar-system sectors (plan prancy-squishing-donut Phase 4): ±200,000 u ×
+ * `SOLAR_SPACE_SCALE`, mostly empty, with active pockets
+ * (core/galaxy/sectorSites.ts). ON by default (wrap-up plan W1c, 2026-11-08).
+ * The way out is env `EQX_SOLAR_SECTORS=0` (Node) or
+ * `globalThis.__EQX_SOLAR_SECTORS__ = '0'` (page, from `?solar=0`), which
+ * gives the old ±5,000 u sectors. Read once, the same way on every side.
+ */
+export const SOLAR_SECTOR_HALF_EXTENT = SOLAR_BASE_HALF_EXTENT * SOLAR_SPACE_SCALE;
 function readSolar(): boolean {
   const g = globalThis as unknown as { process?: { env?: Record<string, string | undefined> }; __EQX_SOLAR_SECTORS__?: unknown; name?: unknown; WorkerGlobalScope?: unknown };
   const raw = g.process?.env?.['EQX_SOLAR_SECTORS'] ?? g.__EQX_SOLAR_SECTORS__;
@@ -53,9 +80,36 @@ function readSolar(): boolean {
 }
 export const SOLAR_SECTORS: boolean = readSolar();
 
-/** Appended to a worker's name so workers see the same solar switch. */
+/** Appended to a worker's name so workers see the same solar switch and
+ *  solar space scale. */
 export function solarWorkerNameSuffix(): string {
-  return SOLAR_SECTORS ? '' : ';solar=0';
+  const scale = SOLAR_SPACE_SCALE === DEFAULT_SOLAR_SPACE_SCALE ? '' : `;solarScale=${SOLAR_SPACE_SCALE}`;
+  return `${SOLAR_SECTORS ? '' : ';solar=0'}${scale}`;
+}
+
+/** The solar space scale on the join welcome (invariant #15): the page lays
+ *  out pockets (warp targets, gates, the map) from its own scale, the server
+ *  from its own, so a page at another scale draws them in the wrong places.
+ *  The client logs `solar_scale_mismatch`. Stamped by `withShipScale`
+ *  (joinConstants.ts); a welcome without it makes no mismatch claim. */
+export interface WelcomeSolarScaleFields {
+  solarScale?: number;
+}
+
+/** Server side: stamp this process's solar space scale onto a welcome. */
+export function stampSolarScale<W extends WelcomeSolarScaleFields>(w: W, scale: number = SOLAR_SPACE_SCALE): W {
+  return { ...w, solarScale: scale };
+}
+
+export type SolarScaleMismatch = { server: number; client: number; fix: string };
+
+/** Client side: how a welcome's solar scale differs from this client's, or
+ *  null. A welcome without the field makes no claim (a server not stamping
+ *  yet), so nothing is flagged. */
+export function solarScaleMismatch(msg: WelcomeSolarScaleFields, client: number = SOLAR_SPACE_SCALE): SolarScaleMismatch | null {
+  const server = msg.solarScale;
+  if (server === undefined || server === client) return null;
+  return { server, client, fix: `?solarScale=${server}` };
 }
 
 /** With solar-system sectors on, the half extent of a pocket an NPC base
@@ -71,7 +125,7 @@ export const HOME_POCKET_HALF_EXTENT = (SOLAR_SECTORS ? DECK_BASE_POCKET_HALF_EX
 export const SECTOR_PLAYABLE_HALF_EXTENT = SOLAR_SECTORS ? SOLAR_SECTOR_HALF_EXTENT : HOME_POCKET_HALF_EXTENT;
 
 /** The longest straight line inside a sector: the diagonal of the playable
- *  square (±200,000 u with solar sectors on ≈ 565,685 u). The reach of an
+ *  square (±200,000 u with solar sectors on at solar scale 1 ≈ 565,685 u). The reach of an
  *  `unlimitedReach` weapon (the cruise missile, plan ordnance cruise 1): finite
  *  on purpose, since an Infinity would poison every reach and lock-range sum. */
 export const SECTOR_SPAN_REACH = 2 * Math.SQRT2 * SECTOR_PLAYABLE_HALF_EXTENT;

@@ -28,6 +28,8 @@ export interface PrebuiltEntry {
   kind: string;
   x?: number;
   y?: number;
+  /** Degrees. On a kind-only entry: turn the laid structure to this facing
+   *  where it stands (a battery whose guns must all bear one way). */
   rot?: number;
   /** Kind-only: which laid structure of this kind (0 = the first). */
   nth?: number;
@@ -86,9 +88,10 @@ export function prebuiltPoses(entries: readonly PrebuiltEntry[]): PrebuiltPose[]
     const p = placements[i]!;
     const e = claimed.get(i);
     const recipe = e?.recipe ?? p.recipe;
+    const rot = e?.rot ?? p.rot;
     out.push({
       kind: p.kind, x: p.x, y: p.y,
-      ...(p.rot !== undefined ? { rot: p.rot } : {}),
+      ...(rot !== undefined ? { rot } : {}),
       ...(e?.gateAccess !== undefined ? { gateAccess: e.gateAccess } : {}),
       ...(recipe !== undefined ? { recipe } : {}),
     });

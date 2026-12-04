@@ -130,6 +130,7 @@ describe('placementRejectionNotice — the refused-placement notice', () => {
       'overlap-pad': "Can't build here: keep the landing pad clear",
       'off-deck': "Can't build here: off your deck",
       'plate-blocked': "Can't build here: plate area not clear",
+      'out-of-sight': "Can't build here: not in sight of your ships or buildings",
     };
     expect(Object.keys(PLACEMENT_REJECTION_TEXT).sort()).toEqual(Object.keys(expected).sort());
     for (const r of Object.keys(expected) as PlacementRejection[]) expect(placementRejectionNotice(r)).toBe(expected[r]);
