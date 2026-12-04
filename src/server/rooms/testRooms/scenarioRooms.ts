@@ -8,6 +8,7 @@ import { SectorRoom } from '../SectorRoom.js';
 import { GALAXY_WAVE_TEST_OPTIONS } from './waveTestRoom.js';
 import { RADAR_SANDBOX_PREBUILT } from '../radarSandboxLayout.js';
 import { buildStructureLattice, latticeExtent } from '../../../core/structures/structureLattice.js';
+import { SENSORS_WALL_TEST_OPTIONS } from './sensorsWallRoom.js';
 
 /** Registers this group's rooms. Called from `index.ts` inside the
  *  `shouldRegisterTestRooms()` gate; `define` order is the order here. */
@@ -226,4 +227,8 @@ export function defineScenarioRooms(gameServer: Server): void {
       maxClients: 4,
     })
     .filterBy(['testId']);
+  // Sensors B2.5 netgate (`sensors-wall`): a sensors room whose only
+  // structure (another side's Reactor) is never sent live, so the pilot
+  // rams a structure its side only REMEMBERS (sensorsWallRoom.ts).
+  gameServer.define('sensors-wall-test', SectorRoom, SENSORS_WALL_TEST_OPTIONS).filterBy(['testId']);
 }
