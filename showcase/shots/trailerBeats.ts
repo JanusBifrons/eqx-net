@@ -240,6 +240,7 @@ export const trailerBroadside: Shot = {
   caption: 'The V runs down a friendly battleship\'s flank and peels away; the view stays and pulls out as the battleship broadsides a light cruiser to pieces.',
   docs: ['fleet-command', 'capital-destruction'],
   durationMs: 75_000,
+  endsWithRun: true,
   async startWhen(ctx) {
     await artSettled(ctx);
     // The cruiser warps at CRUISER_WARP_AT_MS and lands ~18 s later; the V
@@ -269,16 +270,23 @@ export const trailerBroadside: Shot = {
       await thumb.up();
       await tapId(ctx, pad.finger(), 'spectator-toggle');
       await ctx.sleep(900);
-      // Pull out along the battleship toward the light cruiser.
-      await pinch(ctx, pad, ctx.viewport.width * 0.5, ctx.viewport.width * 0.2);
-      await ctx.sleep(250);
-      await panTo(ctx, pad, { x: (BATTLESHIP.x + ENEMY_CRUISER.x) / 2, y: (BATTLESHIP.y + ENEMY_CRUISER.y) / 2 }, 0.5, 0.45, 1600);
-      await pinch(ctx, pad, ctx.viewport.width * 0.45, ctx.viewport.width * 0.25);
+      // Pull out toward the light cruiser (the landscape frame is ~1.9x wider than tall).
+      const k = ctx.viewport.width / 1920;
+      const foe = (await liveShip(ctx.page, 'light-cruiser')) ?? ENEMY_CRUISER;
+      const here = (await myShip(ctx.page)) ?? flank;
+      // Weighted to the cruiser: the view stops widening at Command's zoom-out
+      // limit, so the battleship sits at the top edge and its shells cross the frame.
+      const mid = { x: BATTLESHIP.x + (foe.x - BATTLESHIP.x) * 0.7, y: BATTLESHIP.y + (foe.y - BATTLESHIP.y) * 0.7 };
+      const span = Math.max(Math.abs(BATTLESHIP.x - foe.x), Math.abs(BATTLESHIP.y - foe.y) * 1.9) + 4000;
+      await ctx.cinema.play([cue(0, 0, { kind: 'path', keys: [
+        { t: 0, x: here.x, y: here.y, zoom: fit(6_000) * k },
+        { t: 3500, x: mid.x, y: mid.y, zoom: fit(span) * k },
+      ] })]);
       // It lands ~18 s after its warp; our guns kill it 16-38 s after that
       // (trailerBattleTimeline.test.ts).
       const ms = await waitGone(ctx, 'light-cruiser', 55_000);
       ctx.log(`  [trailer-broadside] ${ms < 0 ? 'the light cruiser did not break inside the take' : `light cruiser broke after ${(ms / 1000).toFixed(1)}s`}`);
-      if (ms >= 0) await ctx.sleep(3000);
+      await ctx.sleep(4000);
     } finally { stop.done = true; await watch; await pad.dispose(); }
   },
 };
@@ -380,7 +388,7 @@ export const trailerSiege: Shot = {
   title: 'Out of nowhere',
   caption: 'The railgun battleship is barely out of its warp when five 80 cm siege shells land at once; the view runs back along their path to the base.',
   docs: ['coastal-defences', 'capital-destruction', 'cinematic-camera'],
-  durationMs: 45_000,
+  durationMs: 34_000,
   async prepare(ctx) {
     await artSettled(ctx);
     const pad = await touch(ctx.page, ctx.log);
@@ -389,10 +397,10 @@ export const trailerSiege: Shot = {
   },
   async startWhen(ctx) {
     // The rail ship warps at RAIL_WARP_AT_MS and lands ~5.6 s later: start
-    // ~2 s after its warp, framed on the arrival.
+    // just before its warp, framed on the arrival, so the warp-in is in the take.
     const k = ctx.viewport.width / 1920;
     await ctx.cinema.play([cue(0, 0, { kind: 'hold', x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, zoom: fit(16_000) * k })]);
-    await untilRoomTime(ctx, RAIL_WARP_AT_MS + 2000);
+    await untilRoomTime(ctx, RAIL_WARP_AT_MS - 1000);
     if ((await liveShip(ctx.page, 'battleship-rail')) !== null) ctx.log('  [trailer-siege] the rail ship is already in view at the start');
   },
   async run(ctx) {
@@ -417,9 +425,9 @@ async function siegeRun(ctx: ShotContext): Promise<void> {
     await ctx.cinema.play([cue(0, 0, { kind: 'path', keys: [
       { t: 0, x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, zoom: fit(16_000) * k },
       { t: 2200, x: mid.x, y: mid.y, zoom: fit(22_000) * k },
-      { t: 4500, x: 0, y: -1500, zoom: fit(14_000) * k },
+      { t: 4500, x: 0, y: -1500, zoom: fit(22_000) * k },
     ] })]);
-    await ctx.sleep(6500);
+    await ctx.sleep(3500);
   }
 }
 

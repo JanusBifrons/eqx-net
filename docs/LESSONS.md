@@ -3589,3 +3589,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** (sensors B2.2 trial) with `@view()` on `SectorState.structures`, a client with no `StateView` decoded no structure row at all, and every room would have paid one encode per client view per patch.
 - **Cause:** one view-tagged field anywhere in the state tree sets `TypeContext.hasFilters` for the room: the serializer switches to its filtered path and a viewless client gets only the shared, untagged part. And the `view()` decorator on a subclass writes into the field record it finds, which for an inherited field is the PARENT's (it would tag the base class too).
 - **Rule:** tag only a room-specific subclass (`SensorsSectorState`: `Metadata.initialize`, copy the field record, then `view()`), never register it with `TypeContext`, and lock `hasFilters === false` for the plain state (`tests/integration/wire/structureViews.test.ts`).
+
+## 2026-12-04 — Later takes in one showcase run share the server with every earlier battle
+- **Symptom:** (trailer B6, trial 4) four beats in one `pnpm showcase --shot a,b,c,d` run: the later beats' story never happened on screen (no light cruiser in the broadside, a still rail hull in the siege, no fighters in Command). The siege beat run alone was perfect.
+- **Cause:** a showcase room has a `sectorKey`, so it is `autoDispose: false`; `filterBy(['testId'])` gives each take a NEW room, but every earlier take's room keeps simulating its whole battle on the same server for the rest of the run.
+- **Rule:** film heavy scene-room beats (a scripted battle) one shot per `pnpm showcase` run; judge a beat from its run-alone take before blaming the shot's script.
