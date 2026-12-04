@@ -13,7 +13,8 @@ import { shipSenses } from '@core/sensors/kindSenses';
 import { fogHidesId, fogHidesSwarm, fogOfSwarm, freezeSensorGhosts, newFogLook } from './sensorFogView';
 import { buildContactRows } from '../components/contactRows';
 
-const KIND = STRUCTURE_KINDS_LIST[0].id;
+// Not the main building: a broadcasting one is never fogged (S9).
+const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== 'capital')!.id;
 const fade = (age: number): number => encodeContactCode(SENSOR_FADING, age);
 const EYE = shipSenses('fighter').eye;
 

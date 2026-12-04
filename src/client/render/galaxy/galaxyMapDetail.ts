@@ -15,7 +15,8 @@ import {
 
 /**
  * Pooled per-sector detail for the galaxy map: the sector name, and (zoomed
- * further in) the feature glyphs, count badges, owner sigil and combat mark.
+ * further in) the feature glyphs, count badges, owner sigil, combat mark and
+ * broadcasting-base mark (sensors S9b).
  * Only hexes on screen (plus a 1-hex margin) at a readable size hold one; the
  * tier and range come from the pure `galaxyMapLod.ts`. Slots are reused as the
  * view moves and parented into the hex's territory container, so they breathe
@@ -41,6 +42,8 @@ const COUNT_BADGE_R = 6;
 const COUNT_NUM_SIZE = 10;
 const COUNT_SEG_GAP = 4;
 const COUNT_ICON_LABEL_GAP = 2;
+/** Sensors S9b: the broadcasting-base mark's radius. */
+const BASE_MARK_R = 6;
 
 /** What the pool reads from one of the layer's hex entries. */
 export interface DetailHex {
@@ -54,11 +57,13 @@ export interface DetailHex {
   readonly counts: readonly number[];
   /** Recent fighting here (the ⚔ mark). */
   readonly combat: boolean;
+  /** Sensors S9b: a broadcasting base here (the base mark). */
+  readonly base: boolean;
   readonly labelAlpha: number;
 }
 
 interface CountSeg { box: Container; num: Text }
-interface Badges { root: Container; glyphs: Graphics; segs: CountSeg[]; sigil: Sprite; combat: Text }
+interface Badges { root: Container; glyphs: Graphics; segs: CountSeg[]; sigil: Sprite; combat: Text; base: Graphics }
 interface Slot { label: Text; labelKey: string; badges: Badges | null }
 
 export class GalaxyDetailPool {
@@ -116,6 +121,7 @@ export class GalaxyDetailPool {
     if (b && b.root.parent) {
       applyOwnerSigil(b.sigil, this.sigils, e.ownerId);
       b.combat.visible = e.combat;
+      b.base.visible = e.base;
       this.layoutCounts(b, e.counts);
     }
   }
@@ -138,6 +144,12 @@ export class GalaxyDetailPool {
     }
     this.slotOf.length = 0;
     this.tier = -1;
+  }
+
+  /** Sensors S9b: is entry `i`'s broadcasting-base mark showing (tests / debug)? */
+  baseMarkShown(i: number): boolean {
+    const b = this.slotOf[i]?.badges;
+    return b !== null && b !== undefined && b.root.parent !== null && b.base.visible;
   }
 
   /** Bound label Texts (tests / debug). */
@@ -198,6 +210,7 @@ export class GalaxyDetailPool {
     drawFeatureGlyphs(b.glyphs, e.sector.features, 0, this.hexR * 0.05);
     applyOwnerSigil(b.sigil, this.sigils, e.ownerId);
     b.combat.visible = e.combat;
+    b.base.visible = e.base;
     this.layoutCounts(b, e.counts);
     container.addChild(b.root);
   }
@@ -252,8 +265,17 @@ export class GalaxyDetailPool {
     });
     combat.anchor.set(0.5);
     combat.y = -this.hexR * 0.5;
-    root.addChild(glyphs, row, sigil, combat);
-    return { root, glyphs, segs, sigil, combat };
+    // Sensors S9b: the broadcasting-base mark, the entity-visuals 'base'
+    // badge, top-left of the combat mark (both can show).
+    const bv = ENTITY_VISUALS.base;
+    const base = new Graphics();
+    base.poly(entityBadgePolygon(bv.shape, BASE_MARK_R));
+    base.fill(bv.color);
+    base.x = -this.hexR * 0.32;
+    base.y = -this.hexR * 0.5;
+    base.visible = false;
+    root.addChild(glyphs, row, sigil, combat, base);
+    return { root, glyphs, segs, sigil, combat, base };
   }
 
   /** Lay out the counts as a centred row of "icon + count" segments; absent

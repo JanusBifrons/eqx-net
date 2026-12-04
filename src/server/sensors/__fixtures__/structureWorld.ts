@@ -8,10 +8,12 @@ import { slotBase, SLOT_ANGLE_OFF, SLOT_X_OFF, SLOT_Y_OFF } from '../../../share
 import { STRUCTURE_KINDS_LIST, getStructureKind } from '../../../shared-types/structureKinds.js';
 import { SWARM_KIND_STRUCTURE } from '../../../shared-types/swarmWireFormat.js';
 import { shipSenses, structureSenses } from '../../../core/sensors/kindSenses.js';
+import { BASE_MAIN_BUILDING_KIND } from '../../../shared-types/sensors/baseBroadcast.js';
 import { detectionRange } from '../../../shared-types/sensors/sensorRanges.js';
 import { SensorSubsystem, type SensorHost, type SensorShipView } from '../../rooms/SensorSubsystem.js';
 
-export const KIND = STRUCTURE_KINDS_LIST[0]!.id;
+// Not the base's main building: S9 makes a broadcasting one KNOWN (seen by every side).
+export const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== BASE_MAIN_BUILDING_KIND)!.id;
 /** My scout's eye: a structure inside it is SEEN for certain. */
 export const EYE = shipSenses('scout').eye;
 /** Beyond any chance of radar detection of KIND by a scout (no dice). */

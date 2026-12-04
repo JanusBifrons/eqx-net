@@ -153,28 +153,7 @@ export class RosterPersistence {
   resolveOwnerName(owner: string): string | null {
     const cached = this._ownerNameCache.get(owner);
     if (cached !== undefined) return cached;
-    // B2 — an NPC base is named for its side (never a raw id; client rule).
-    const party = parseOwner(owner);
-    // Capture plan 4E — a base that lost its Capital has no owner to name
-    // (not an orphaned structure: no warning).
-    if (party.kind === 'none') {
-      this._ownerNameCache.set(owner, 'Unowned base');
-      return 'Unowned base';
-    }
-    if (party.kind === 'npc') {
-      // v4 A — the alien gates belong to the Ancients, not a base.
-      const name = owner === ALIEN_GATE_OWNER
-        ? (factionDisplayName(party.faction) ?? 'The Ancients')
-        : `${factionDisplayName(party.faction) ?? 'NPC'} base`;
-      this._ownerNameCache.set(owner, name);
-      return name;
-    }
-    const userId =
-      this.deps.playerToUser.get(owner) ??
-      getPlayerShipStore().listByPlayer(owner)[0]?.userId ??
-      null;
-    const user = userId ? getUser(userId) : null;
-    const name = user ? (user.displayName ?? user.email ?? null) : null;
+    const name = ownerDisplayName(owner, this.deps.playerToUser.get(owner) ?? undefined);
     this._ownerNameCache.set(owner, name);
     if (name === null) {
       serverLogEvent('structure_owner_unresolved', { owner, sectorKey: this.deps.sectorKey() ?? '' });
@@ -185,4 +164,28 @@ export class RosterPersistence {
     }
     return name;
   }
+}
+
+/**
+ * A structure owner's DISPLAY NAME, uncached and silent (`RosterPersistence.resolveOwnerName`
+ * caches it and logs an orphan once; the galaxy feed's broadcasting-base marker,
+ * sensors S9b, reads it through the director's `ownerName` hook). An NPC base
+ * is named for its side, an ownerless one "Unowned base", a player through
+ * `liveUserId` (online) or the persistent roster; null when none resolves.
+ */
+export function ownerDisplayName(owner: string, liveUserId?: string): string | null {
+  // B2 — an NPC base is named for its side (never a raw id; client rule).
+  const party = parseOwner(owner);
+  // Capture plan 4E — a base that lost its Capital has no owner to name
+  // (not an orphaned structure: no warning).
+  if (party.kind === 'none') return 'Unowned base';
+  if (party.kind === 'npc') {
+    // v4 A — the alien gates belong to the Ancients, not a base.
+    return owner === ALIEN_GATE_OWNER
+      ? (factionDisplayName(party.faction) ?? 'The Ancients')
+      : `${factionDisplayName(party.faction) ?? 'NPC'} base`;
+  }
+  const userId = liveUserId ?? getPlayerShipStore().listByPlayer(owner)[0]?.userId ?? null;
+  const user = userId ? getUser(userId) : null;
+  return user ? (user.displayName ?? user.email ?? null) : null;
 }

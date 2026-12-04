@@ -83,6 +83,8 @@ export interface SectorSnapshotStructure {
   doorClip?: string;
   /** The owner switched it Off. Absent ⇒ On. */
   switchedOff?: boolean;
+  /** Sensors S9: the main building's Broadcast is off. Absent ⇒ on. */
+  broadcastOff?: boolean;
   /** The owner's power throttle in tenths. Absent ⇒ 100%. */
   throttle?: number;
   /** Production (P2b): the owner's recipe (a RecipeId) and a cycle in progress
@@ -197,6 +199,9 @@ export interface SectorColdNote {
   /** Structures per owner, `[owner, count]` (the counts sum to the total). */
   owners: Array<[string, number]>;
   teleporters: ColdTeleporter[];
+  /** Sensors S9b — owners with a broadcasting main building (the galaxy-map
+   *  marker of an unloaded sector). Absent: none (or an older save). */
+  broadcast?: string[];
   /** The trade record (`StorageService.coldTrade`), holds left out; absent
    *  on a room with none. */
   trade?: {

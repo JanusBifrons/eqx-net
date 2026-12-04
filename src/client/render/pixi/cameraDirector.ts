@@ -130,10 +130,19 @@ export class RendererCameraDirector {
     this.camera.setMaxScale(this._spectator || this._zoomKindId === null ? GAMEPLAY_MAX_ZOOM : this._zoomRange.maxScale);
   }
 
+  /** Sensors S11a: the build-mode bound (`mirror.buildCameraBounds`, game
+   *  space) onto the Camera (pixi space, Y flipped). Per frame, alloc-free. */
+  applyBuildBounds(mirror: RenderMirror): void {
+    const b = mirror.buildCameraBounds;
+    if (b == null) this.camera.setBounds(false);
+    else this.camera.setBounds(true, b.x0, -b.y1, b.x1, -b.y0);
+  }
+
   /** Per frame: the director drives the camera while a script plays, else the
    *  camera follows the local ship (not while spectating). Returns the sprite
    *  followed (the speed-FX sample reads it), or null. */
   updateFrame(mirror: RenderMirror, local: Container | null | undefined): { readonly x: number; readonly y: number } | null {
+    this.applyBuildBounds(mirror);
     if (this._director.isActive()) {
       // Cinematic script owns the camera — resolved from THIS frame's rendered
       // sprites (updated above), smoothed by the Camera's spring in tick().
