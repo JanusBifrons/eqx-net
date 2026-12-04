@@ -215,3 +215,57 @@ describe('sensors S10: the world blip (FarZoomIcons.baseBlips)', () => {
     expect(icons.baseBlips.count).toBe(0);
   });
 });
+
+describe('sensors S10c: a known main building replaces the ring', () => {
+  // Owner pick 2026-12-04 ("Main building replaces ring"): a broadcasting main
+  // building (KNOWN, S9) counts as a spotted building of its base. Base b7 is
+  // far out (radar range only); building 12 is its main building.
+  function withMain(): ReturnType<typeof world> {
+    const w = world();
+    w.m.swarm!.set(12, { kind: 2, shipKind: BASE_MAIN_BUILDING_KIND, x: FAR + 250, y: 0, vx: 0, vy: 0, angle: 0, radius: 60 } as never);
+    w.m.structures!.set(12, { owner: OWNER, built: true, buildPct: 1, powered: true } as never);
+    return w;
+  }
+  const names = (m: RenderMirror): string[] => buildContactRows(m, null, []).map((r) => r.name);
+
+  it('broadcasting: no ring and no "Base" row, even on a list that does not carry it yet', () => {
+    const { m, table } = withMain();
+    beat(m, table, blip()); // only the cluster blip: the main building is known from the room state
+    expect(shown(table)).toBe(0);
+    expect(names(m).filter((n) => n.startsWith('Base'))).toHaveLength(0);
+    const icons = new FarZoomIcons();
+    icons.update(m, sprites(), 0.01);
+    expect(icons.baseBlips.count).toBe(0);
+    beat(m, table, [12, 0, ...blip()]); // as the server sends it: SEEN for every side
+    expect(shown(table)).toBe(0);
+    expect(names(m)).toHaveLength(1); // the main building alone
+  });
+
+  it('a main building with its broadcast off keeps today\'s ring', () => {
+    const { m, table } = withMain();
+    (m.structures!.get(12) as { broadcastOff?: boolean }).broadcastOff = true;
+    beat(m, table, blip());
+    expect(shown(table)).toBe(1);
+  });
+
+  it('turned off later: remembered (S8) it still stands for the base; never on my list, the ring comes back', () => {
+    const a = withMain();
+    beat(a.m, a.table, [12, 0, ...blip()]);
+    (a.m.structures!.get(12) as { broadcastOff?: boolean }).broadcastOff = true;
+    beat(a.m, a.table, [12, encodeContactCode(SENSOR_FADING, 1), ...blip()]);
+    expect(shown(a.table)).toBe(0); // remembered like any spotted building
+    const b = withMain();
+    beat(b.m, b.table, blip());
+    (b.m.structures!.get(12) as { broadcastOff?: boolean }).broadcastOff = true;
+    beat(b.m, b.table, blip());
+    expect(shown(b.table)).toBe(1);
+  });
+
+  it('main building destroyed: the rest of the base is a ring again', () => {
+    const { m, table } = withMain();
+    beat(m, table, [12, 0, ...blip()]);
+    m.structures!.delete(12); m.swarm!.delete(12); // died while known (seen): S8 forgets it
+    beat(m, table, blip());
+    expect(shown(table)).toBe(1);
+  });
+});
