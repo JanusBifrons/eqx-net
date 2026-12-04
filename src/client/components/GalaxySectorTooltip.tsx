@@ -8,6 +8,7 @@
  */
 import { Box, Typography } from '@mui/material';
 import { ownerLine } from './galaxyTooltip';
+import { ENTITY_VISUALS } from '../render/entityVisuals';
 import type { buildSectorTooltip } from './galaxyTooltip';
 
 type SectorTip = NonNullable<ReturnType<typeof buildSectorTooltip>>;
@@ -82,6 +83,11 @@ export function GalaxySectorTooltip({ hover, tip: sectorTip }: GalaxySectorToolt
           ★ {sectorTip.elite} sighted
         </Typography>
       )}
+      {sectorTip.bases.map((b) => (
+        <Typography key={b} sx={{ color: ENTITY_VISUALS.base.cssColor, fontSize: 10, mt: 0.25 }} data-testid="galaxy-tooltip-base">
+          ⬡ Base: {b}
+        </Typography>
+      ))}
       {sectorTip.features.length > 0 && (
         <Typography sx={{ color: '#7a8499', fontSize: 9, mt: 0.25, textTransform: 'capitalize' }}>
           {sectorTip.features.join(' · ')}

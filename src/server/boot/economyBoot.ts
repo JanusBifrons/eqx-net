@@ -18,6 +18,7 @@ import { followColdRooms, followSectorRooms } from '../economy/tradeRoomFollow.j
 import { withColdRooms } from '../rooms/coldSectorRoom.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import type { ConvoyRoom } from '../economy/convoyRoom.js';
+import { startingFunds } from '../economy/factionTreasury.js';
 
 /**
  * Boot step 6 — the economy: market, trade director, NPC-base convoys and the
@@ -31,6 +32,7 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   // boot reconcile unwinds any run that was in flight when the server stopped.
   world.economyStore = new EconomyStore({ persistence: getPersistence });
   const econ = hydrateEconomyStore(world.economyStore, (sql) => db.prepare(sql).all());
+  world.economyStore.seedStartingFunds(startingFunds()); // factions F2a: a fresh galaxy's opening money
   world.tradeDirector = new TradeDirector(galaxyRooms, world.economyStore, getHoldStore(), {
     push: (pid, title, body, tag) => pushNotifier.notifyTrade(pid, title, body, tag),
     wallet: getWallet(),

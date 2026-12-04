@@ -16,7 +16,7 @@ import { carryWreckDeltas } from '../net/SnapshotCoalescer';
 import type { SnapshotMessage } from '@shared-types/messages';
 import { fogOfStructure, fogOfSwarm, freezeSensorGhosts, newFogLook } from './sensorFogView';
 
-/** Not the main building: S9 shows a broadcasting one to every side. */
+// Not the base's main building: S9 makes a broadcasting one KNOWN (seen by every side).
 const KIND = STRUCTURE_KINDS_LIST.find((k) => k.id !== BASE_MAIN_BUILDING_KIND)!.id;
 
 /** Me at the origin; enemy structure 10 far out (row + pose on the wire). */
