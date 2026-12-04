@@ -18,6 +18,7 @@ import {
 } from '@shared-types/sensors/sensorFog';
 import { SensorGhosts, writeSensorGhost, type SensorGhost } from '@shared-types/sensors/sensorGhosts';
 import { codeAgeSec, isFadingCode, type SensorContactTable } from '@shared-types/sensors/sensorWire';
+import { shooterWireEntityId } from '@shared-types/sensors/shooterWireId';
 import { parseOwner } from '@shared-types/relations';
 import { isBroadcastingBase } from '@shared-types/sensors/baseBroadcast';
 import { isOwnedByMe } from '../render/shipOwnership';
@@ -153,6 +154,23 @@ export function fogHidesId(mirror: RenderMirror, id: string): boolean {
   }
   const e = mirror.swarm.get(n);
   return e !== undefined && fogHidesSwarm(mirror, n, e);
+}
+
+/**
+ * Shots from the dark A: is the shooter of a shot or beam not drawn LIVE?
+ * Every shooter id shape: mine (`localPlayerId`, `localShipInstanceId`)
+ * never; a `mirror.ships` key (pilot playerId, parked hull shipInstanceId)
+ * per `fogHidesShip`; `swarm-<eid>` or bare `<eid>` (`shooterWireEntityId`)
+ * per `fogHidesSwarm`. Anything unresolved FAILS CLOSED (hidden) in a
+ * sensors room. Switch off: false. Allocation-free.
+ */
+export function fogHidesShooter(mirror: RenderMirror, id: string): boolean {
+  if (mirror.sensors !== true || id === mirror.localPlayerId || id === mirror.localShipInstanceId) return false;
+  const s = mirror.ships.get(id);
+  if (s !== undefined) return fogHidesShip(mirror, id, s);
+  const n = shooterWireEntityId(id);
+  const e = n >= 0 ? mirror.swarm?.get(n) : undefined;
+  return e === undefined || fogHidesSwarm(mirror, n, e);
 }
 
 // ── Ghost freeze: once per received list (1 Hz), never per frame ────────

@@ -154,6 +154,19 @@ describe('sensors B2.6: structure events per side', () => {
     expect(rig(false).gate.structureEntityOf('t1')).toBe(-1); // switch off: never a structure
   });
 
+  it('a structure beam on the wire id (bare entity id, shots from the dark A) is gated the same', () => {
+    const r = rig();
+    r.w.beat();
+    r.gate.laserFired(beam('101'));
+    expect([n(r, 'me:laser_fired'), n(r, 'other:laser_fired'), n(r, 'foe:laser_fired')]).toEqual([0, 0, 1]);
+    near(r.w);
+    r.w.beat();
+    r.gate.laserFired(beam('101'));
+    expect(n(r, 'me:laser_fired')).toBe(1);
+    r.gate.laserFired(beam('999')); // no such structure: a plain broadcast
+    expect(n(r, 'other:laser_fired')).toBe(1);
+  });
+
   it('parses swarm wire ids by hand', () => {
     expect(swarmWireEntityId('swarm-101')).toBe(101);
     expect(swarmWireEntityId('swarm-')).toBe(-1);

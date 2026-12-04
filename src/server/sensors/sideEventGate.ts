@@ -47,6 +47,7 @@ import type { Client } from 'colyseus';
 import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent, MissileFiredEvent } from '../../shared-types/messages.js';
 import type { GridPulseEvent } from '../../shared-types/messages/gridMessages.js';
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
+import { shooterWireEntityId } from '../../shared-types/sensors/shooterWireId.js';
 import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
 import { hullPictureId, swarmWireEntityId, type SideStructureView, type ViewHull } from './sideStructureView.js';
 
@@ -294,8 +295,17 @@ export class SideEventGate {
     this.eid[k] = n;
     if (n >= 0) return true;
     const hull = this.h.hullOf?.(id);
-    if (hull === undefined) return false;
+    if (hull === undefined) return this.structureBeamId(k, id);
     this.hullId[k] = hullPictureId(id, hull); this.hullOwner[k] = hull.playerId;
+    return true;
+  }
+
+  /** A structure's beam goes as its bare entity id (`wireBeamShooterId`,
+   *  shots from the dark A): read last, after every named id. */
+  private structureBeamId(k: number, id: string): boolean {
+    const n = id.startsWith('swarm-') ? -1 : shooterWireEntityId(id);
+    if (n < 0 || this.h.swarm().getByEntityId(n)?.kind !== SWARM_KIND_STRUCTURE) return false;
+    this.eid[k] = n;
     return true;
   }
 
