@@ -249,6 +249,9 @@ export interface SectorRoomOptions {
    *  (`structureWreckSwitchOn`). Needs `capitalWrecks` or `subcapWrecks` on. */
   structureWrecks?: boolean;
   subcapWrecks?: boolean; battleWreckStreaming?: boolean; // wreck fields 0b: a test room streams its saved battle wrecks (live rooms always do)
+  /** Sensors (testMode only): turn the room's sensors switch on in a test
+   *  room (it is on in the sealed sectors by key). */
+  sensors?: boolean;
   /** Wave-system E2E — owner id for `prebuiltStructures` (default `scenario`).
    *  Set to the joining test player's id so the seeded base is a real
    *  player-owned faction the WaveDirector can target. testMode-only. */

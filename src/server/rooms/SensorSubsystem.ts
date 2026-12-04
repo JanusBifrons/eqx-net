@@ -46,6 +46,11 @@ export function sensorsOnFor(sectorKey: string | null | undefined): boolean {
   return isSealedSectorKey(sectorKey);
 }
 
+/** The room's switch from its create options: `sensorsOnFor`, or a test room that opts in (perf scenes: `EQX_SCENE_SENSORS=1`). */
+export function sensorsRoomOn(o: { sectorKey?: string | null; testMode?: boolean; sensors?: boolean }): boolean {
+  return sensorsOnFor(o.sectorKey) || (o.testMode === true && o.sensors === true);
+}
+
 /** The welcome flag (#15/#16): the client learns the room's switch at join. */
 export type SensorsWelcomeFields = { sensors?: true };
 const SENSORS_WELCOME: SensorsWelcomeFields = Object.freeze({ sensors: true as const });

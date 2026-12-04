@@ -284,7 +284,7 @@ import { TransitOrchestrator } from '../transit/TransitOrchestrator.js';
 import { SelectionStatsSubsystem } from './SelectionStatsSubsystem.js';
 import { ownerGateStats, resolveSelectionStats, type SelectionStatsResolveHost } from './selectionStatsResolve.js';
 import { sectorLiveCountsCached, sectorPlayerCount, type SectorLiveCountsHost } from './sectorLiveCounts.js';
-import { SENSOR_BEAT_MS, SensorSubsystem, sensorsOnFor } from './SensorSubsystem.js';
+import { SENSOR_BEAT_MS, SensorSubsystem, sensorsRoomOn } from './SensorSubsystem.js';
 import { auditCombatDestruction, onShipDestroyed, type CombatDestructionAuditHost, type ShipDestroyedHost } from './combatDestructionAudit.js';
 import {
   // WEAPON_COOLDOWN_TICKS now used inside PlayerFireResolver + AiFireResolver
@@ -1216,7 +1216,7 @@ export class SectorRoom extends Room<SectorState> {
 
   private roomFeatures: { dispose: () => void } | null = null; // features/index.ts; disposed in onDispose
   override async onCreate(options: unknown): Promise<void> {
-    this.setState(newSectorState(sensorsOnFor((options as SectorRoomOptions | undefined)?.sectorKey))); // sensors B2.2: a sensors room's structure rows are per-client views
+    this.setState(newSectorState(sensorsRoomOn((options ?? {}) as SectorRoomOptions))); // sensors B2.2: a sensors room's structure rows are per-client views
     this.bus = new Bus();
     this.simClock = new SimulationClock(this.bus);
     this.shedder = new LoadShedder({
@@ -1268,7 +1268,7 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
-    this.sensors.enabled = sensorsOnFor(this.sectorKey); if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial
+    this.sensors.enabled = sensorsRoomOn(roomOpts); if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;

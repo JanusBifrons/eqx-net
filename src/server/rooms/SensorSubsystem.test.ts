@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../shared-types/sabLayout.js';
 import { SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 import { SWARM_KIND_ASTEROID, SWARM_KIND_DRONE } from '../../shared-types/swarmWireFormat.js';
-import { SensorSubsystem, sensorsOnFor, shipSenses, structureSenses, type SensorHost, type SensorShipView } from './SensorSubsystem.js';
+import { SensorSubsystem, sensorsOnFor, sensorsRoomOn, shipSenses, structureSenses, type SensorHost, type SensorShipView } from './SensorSubsystem.js';
 import { detectionRange } from '../../shared-types/sensors/sensorRanges.js';
 import type { SensorWire } from '../../shared-types/sensors/sensorWire.js';
 import { BASE_BLIP_STRIDE, BASE_CLUSTER_ID_PREFIX, baseSizeClass, type BaseBlipWire } from '../../shared-types/sensors/baseCluster.js';
@@ -73,6 +73,13 @@ describe('sensors room switch', () => {
     expect(sensorsOnFor('battle-capitals')).toBe(true);
     expect(sensorsOnFor(null)).toBe(false);
     expect(sensorsOnFor('alpha-1')).toBe(false);
+  });
+  it('a test room opts in with sensors: true; a non-test room cannot', () => {
+    expect(sensorsRoomOn({ sectorKey: 'sandbox' })).toBe(true);
+    expect(sensorsRoomOn({ testMode: true, sensors: true })).toBe(true);
+    expect(sensorsRoomOn({ testMode: true })).toBe(false);
+    expect(sensorsRoomOn({ sensors: true })).toBe(false);
+    expect(sensorsRoomOn({ sectorKey: 'alpha-1', testMode: false, sensors: true })).toBe(false);
   });
   it('welcome carries the flag only when on', () => {
     expect(new SensorSubsystem(fake().host, true).welcome()).toEqual({ sensors: true });
