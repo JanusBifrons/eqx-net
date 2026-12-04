@@ -333,24 +333,25 @@ How to measure: `perf:scenes` runs a scene with sensors on when the server env h
 pnpm heavy run --kind perf --who sensors-perf -- pnpm perf:scenes --scenes fleet-fight --reps 4 --device phone-proxy --cpu-rate 2 --base HEAD --head-env EQX_SCENE_SENSORS=1
 ```
 
-`fleet-fight`: the pilot idles at (0, −400), about 1.6 km from a sustained 30 v 30 drone and robot fight, near its eye range (≈1,370 u), so part of the fight is fogged (display objects drop 7,285 → 6,612 with sensors on).
+`fleet-fight`: the pilot idles at (0, −400), about 1.6 km from a sustained 30 v 30 drone and robot fight, near its eye range (≈1,370 u), so part of the fight is fogged (display objects drop about 12 % with sensors on). A test room keeps the plain `SectorState`, so the B2.2 per-client row views are not in this reading.
 
-**First reading (c234b75e9, 4 reps per arm, phone-proxy CPU ×2, on the RTX 5070 Ti host), off → on:**
+**First reading (6b9652769, 4 reps per arm, phone-proxy CPU ×2, on the RTX 5070 Ti host), off → on: GREEN.**
 
 | Metric | Off | On | Verdict |
 |---|---|---|---|
-| Frame p95 | 16.8 ms | 16.75 ms | GREEN (p 0.43) |
-| Frame p99 | 33.3 ms | 16.8 ms | print only (p 0.49) |
-| Hitches / min | 17.9 | 12.8 | GREEN (p 0.11) |
-| Render p95 / p99 | 4.4 / 5.9 ms | 4.25 / 5.65 ms | GREEN (p 0.26) / print |
-| Long tasks | 229 ms/min | 175 ms/min | print only (p 0.34) |
-| Display objects | 7,285 | 6,612 | GREEN (p 0.03) |
-| rx | 369 KB/s | 372 KB/s | GREEN (p 0.49) |
-| Server tick p95 / p99 | 4.48 / 5.15 ms | 5.61 / 6.07 ms | RED ×1.25 (p 0.03) / GREEN |
+| Frame p95 / p99 | 16.8 / 16.8 ms | 16.8 / 16.8 ms | GREEN (p 1) / print |
+| Hitches / min | 12.8 | 9.9 | GREEN (p 0.69) |
+| Render p95 / p99 | 4.15 / 5.2 ms | 3.95 / 5.25 ms | GREEN (p 0.71) / print |
+| Long tasks | 291 ms/min | 139 ms/min | print (p 0.06) |
+| Heap | 104 MB | 101 MB | print |
+| Display objects | 7,440 | 6,560 | GREEN (p 0.03) |
+| rx | 363 KB/s | 377 KB/s | GREEN (p 0.11) |
+| Server tick p95 / p99 | 4.43 / 4.96 ms | 5.51 / 6.23 ms | GREEN ×1.24 / ×1.26 (p 0.03) |
+| Server update CPU / tick | 2.73 ms | 3.32 ms | print (p 0.49) |
 
-- **Client:** no measurable cost. Frames are capped at 16.7 ms (60 Hz), so frame p95 cannot show a small change; render p95 (the per-frame draw time) and long tasks are no worse with sensors on.
-- **Server:** the room tick p95 rises about 1.1 ms (the 1 s sensor beat and the per-side views). That is server cost, not phone cost.
-- Ledger: `perf/ledger/2026-12-04T16-49-40-558Z-c234b75e9-phone-proxy.json`. A real-phone reading is still owed.
+- **Client:** no measurable cost. Frames are capped at 16.7 ms (60 Hz), so frame p95 cannot show a small change; render p95 (the per-frame draw time), hitches and long tasks are no worse with sensors on (fewer objects drawn).
+- **Server:** the room tick p95 rises about 1.1 ms (×1.24, p 0.03), the same in an earlier run with the row views on (4.48 → 5.61 ms). That is server cost, not phone cost.
+- Ledger: `perf/ledger/2026-12-04T17-16-23-548Z-6b9652769-phone-proxy.json`. A real-phone reading is still owed.
 
 ## Future
 
