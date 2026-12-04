@@ -42,6 +42,17 @@
  * to the links whose two structures it may see). A `damage` or `destroy`
  * that reaches a side its shooter is hidden from goes out with
  * `shooterId: ''`.
+ *
+ * Sensors B1d (guide: "B1d leftovers per side"):
+ * - `destroy` of a structure a side REMEMBERS but cannot see is held
+ *   (`DeferredDeaths`) and sent to that side's clients, shooter blanked, when
+ *   its memory learns of the death (`deathLearned`, from the beat); before,
+ *   it reached the side at once.
+ * - A point event (`pointEvent`: `shell_blast`, `wall_hit`,
+ *   `mine_detonated`) reaches a side through a subject only when the side
+ *   sees that subject with its EYES (own or allied, or inside an eye now:
+ *   `pointSubjectSeen`); a subject seen by radar alone no longer brings the
+ *   spot. The event is withheld, never moved: the spot is all it says.
  */
 import type { Client } from 'colyseus';
 import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent, MissileFiredEvent } from '../../shared-types/messages.js';
@@ -50,6 +61,7 @@ import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarm
 import { shooterWireEntityId } from '../../shared-types/sensors/shooterWireId.js';
 import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
 import { hullPictureId, swarmWireEntityId, type SideStructureView, type ViewHull } from './sideStructureView.js';
+import { DeferredDeaths } from './deferredDeaths.js';
 
 export { swarmWireEntityId };
 
@@ -73,6 +85,10 @@ export interface SideEventHost {
   /** B1b: does an eye of `side` or an ally cover (x, y) at `radius`
    *  (`SensorPicture.sideEyeCovers`)? Absent: never. */
   eyeCovers?(side: string, x: number, y: number, radius: number): boolean;
+  /** B1d: does `side` see subject `id` with its eyes (own, allied, or inside
+   *  an eye now), not by radar alone (`SensorSubsystem.pointSubjectSeen`)?
+   *  Absent: a subject's verdict is enough (the B1b rule). */
+  pointSubjectSeen?(side: string, id: string): boolean;
 }
 
 const LIVE = false;
@@ -89,6 +105,13 @@ export class SideEventGate {
   private readonly eid = new Int32Array(MAX_SUBJECTS + 1);
   private readonly hullId: string[] = ['', '', ''];
   private readonly hullOwner: string[] = ['', '', ''];
+  /** B1d: each subject's id as the event named it (the point rule's eye test). */
+  private readonly subjId: string[] = ['', '', ''];
+  /** B1d: a point event (`pointEvent`): subjects count only when seen by eye. */
+  private spotOnly = false;
+  /** B1d: deaths held for sides that remember but cannot see the structure. */
+  private readonly held = new DeferredDeaths();
+  private heldSide = '';
   /** The event's point (NaN x: none) and its radius. */
   private px = NaN;
   private py = 0;
@@ -103,6 +126,8 @@ export class SideEventGate {
   /** Events filtered (a ship, structure or point involved, switch on), sends
    *  withheld, and sends with the shooter blanked (B1b). */
   readonly stats = { filtered: 0, withheld: 0, blanked: 0 };
+  /** B1d: structure deaths held for a remembering side, and held sends delivered (per client). */
+  readonly deaths = { held: 0, delivered: 0 };
 
   constructor(private readonly h: SideEventHost) {}
 
@@ -181,8 +206,30 @@ export class SideEventGate {
     if (!this.begin(type, msg)) return;
     this.subject(a); this.subject(b);
     this.px = x; this.py = y; this.pr = radius;
+    this.spotOnly = true;
     this.dispatch(type, msg, LIVE);
   }
+
+  /**
+   * B1d: `side`'s memory has just learned of the death of remembered
+   * structure `entityId` (`SensorSubsystem.deathLearned`, on the beat): its
+   * held `destroy`, if any, goes to that side's clients now.
+   */
+  deathLearned(side: string, entityId: number): void {
+    this.heldSide = side;
+    this.held.learned(side, entityId, this.sendHeld);
+  }
+
+  /** Send a held death to every client of `heldSide` (bound once, #14). */
+  private readonly sendHeld = (msg: DestroyEvent): void => {
+    const clients = this.h.clients();
+    for (let i = 0; i < clients.length; i++) {
+      const c = clients[i]!;
+      if (this.h.viewFor(this.h.playerOf(c.sessionId))?.side !== this.heldSide) continue;
+      c.send('destroy', msg);
+      this.deaths.delivered++;
+    }
+  };
 
   /**
    * B1b: a grid pulse, cut per recipient to the links whose two structures
@@ -259,7 +306,7 @@ export class SideEventGate {
   /** Reset the subjects; false (and the plain broadcast sent) when the switch is off. */
   private begin(type: string, msg: unknown, options?: Except): boolean {
     if (!this.h.enabled()) { this.plain(type, msg, options); return false; }
-    this.nSubj = 0; this.px = NaN; this.always = ''; this.shooter = false;
+    this.nSubj = 0; this.px = NaN; this.always = ''; this.shooter = false; this.spotOnly = false;
     return true;
   }
 
@@ -293,6 +340,7 @@ export class SideEventGate {
       n = rec != null && (rec.kind === SWARM_KIND_STRUCTURE || rec.kind === SWARM_KIND_DRONE) ? rec.entityId : -1;
     }
     this.eid[k] = n;
+    this.subjId[k] = id;
     if (n >= 0) return true;
     const hull = this.h.hullOf?.(id);
     if (hull === undefined) return this.structureBeamId(k, id);
@@ -309,18 +357,22 @@ export class SideEventGate {
     return true;
   }
 
-  private hiddenAt(v: SideStructureView, k: number, death: boolean): boolean {
+  private hiddenAt(v: SideStructureView, k: number): boolean {
     const e = this.eid[k]!;
-    if (e >= 0) return death ? v.hidesDeath(e) : v.hidesEntity(e);
+    if (e >= 0) return v.hidesEntity(e);
     return v.hidesHull(this.hullId[k]!, this.hullOwner[k]!);
   }
 
   /** Withheld from this recipient: not its `always`, every subject hidden,
    *  and the point (if any) outside the side's eyes. */
-  private withholds(v: SideStructureView, pid: string | undefined, death: boolean): boolean {
+  private withholds(v: SideStructureView, pid: string | undefined): boolean {
     if (this.always !== '' && pid === this.always) return false;
     if (this.nSubj === 0 && this.px !== this.px) return false; // only a shooter to blank
-    for (let k = 0; k < this.nSubj; k++) if (!this.hiddenAt(v, k, death)) return false;
+    for (let k = 0; k < this.nSubj; k++) {
+      if (this.hiddenAt(v, k)) continue;
+      // B1d: a point event's subject counts only when seen by eye.
+      if (!this.spotOnly || this.h.pointSubjectSeen?.(v.side, this.subjId[k]!) !== false) return false;
+    }
     return !(this.px === this.px && this.h.eyeCovers?.(v.side, this.px, this.py, this.pr) === true);
   }
 
@@ -337,8 +389,13 @@ export class SideEventGate {
       const pid = this.h.playerOf(c.sessionId);
       const v = this.h.viewFor(pid);
       if (v === undefined) continue;
-      if (this.withholds(v, pid, death)) { ex.push(c); this.stats.withheld++; continue; }
-      if (this.shooter && this.hiddenAt(v, MAX_SUBJECTS, LIVE)) { ex.push(c); blind.push(c); }
+      if (this.withholds(v, pid)) {
+        ex.push(c); this.stats.withheld++;
+        // B1d: a structure the side remembers: its death waits for the side's memory.
+        if (death && this.eid[0]! >= 0 && v.remembersHidden(this.eid[0]!)) { this.held.hold(this.eid[0]!, msg as DestroyEvent, v.side); this.deaths.held++; }
+        continue;
+      }
+      if (this.shooter && this.hiddenAt(v, MAX_SUBJECTS)) { ex.push(c); blind.push(c); }
     }
     this.finish(type, msg, options);
     if (blind.length === 0) return;

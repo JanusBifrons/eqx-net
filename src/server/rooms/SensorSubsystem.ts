@@ -35,6 +35,8 @@ import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
 import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
+import { swarmWireEntityId } from '../sensors/sideStructureView.js';
+import type { StructureMemo } from '../../shared-types/sensors/structureMemory.js';
 import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import { sectorSideCounts, type SideKnowledge, type SideSectorCounts } from '../sensors/sideCounts.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
@@ -132,16 +134,22 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   private readonly hullIds = new Map<string, string>();
   /** Sensors B2.2: per-client structure-row views (the room sets it when its state is view-tagged). */
   views: StructureViews | null = null;
+  /** Sensors B1d: `side`'s memory has just learned of the death of remembered
+   *  structure `entityId` (the room hands it to `SideEventGate.deathLearned`). */
+  deathLearned: ((side: string, entityId: number) => void) | null = null;
+  private readonly allies: AllianceProvider | undefined;
 
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
     this.picture = new SensorPicture(allies);
+    this.allies = allies;
     this.wire = new SensorWireCache(this.picture, h.swarmRegistry, this.clusters);
     this.memory = new SideStructureMemory(this.picture, {
       swarmOf: (id) => h.swarmRegistry.get(id),
       sabF32: () => h.sabF32(),
       structureHealth: h.structureHealth === undefined ? undefined : (id) => h.structureHealth!(id),
       ownerName: h.ownerName === undefined ? undefined : (o) => h.ownerName!(o),
+      learnedDeath: (side, eid) => this.deathLearned?.(side, eid), // B1d
     }, allies);
     const mem = this.memory, pic = this.picture;
     this.memoryWire = new SideMemoryWireCache({
@@ -201,7 +209,7 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   /** Sensors B2.2: per-client structure-row views over the room's rows and
    *  clients; the structures and the side rule (SEEN or FADING) are ours.
    *  B1c: ship rows too (`ships`), by B1's per-side verdict (`hidesHull`). */
-  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf' | 'shipRows' | 'activeShipOf'>): void {
+  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf' | 'shipRows' | 'activeShipOf' | 'mineRows' | 'mines' | 'owners'>): void {
     const sv = this.structureViews;
     this.views = new StructureViews({
       rows: room.rows, clients: room.clients, playerOf: room.playerOf,
@@ -209,7 +217,33 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
       sees: (side, id) => this.sideSees(side, id),
       shipRows: room.shipRows, activeShipOf: room.activeShipOf,
       hidesShip: (side, key, row) => sv.forSide(side).hidesHull(hullPictureId(key, row), row.playerId || key),
+      // B1d: mine rows (a mine's spot inside an eye of the side) and owner entries (memory owners too).
+      mineRows: room.mineRows, mines: room.mines, owners: room.owners,
+      eyeCovers: (side, x, y) => this.picture.sideEyeCovers(side, x, y, 0),
+      forEachRememberedOwner: (side, visit) => { this.ownerVisit = visit; this.memory.forEachRemembered(side, this.rememberedOwner); this.ownerVisit = null; },
     });
+  }
+
+  /** B1d: `forEachRememberedOwner`'s memory visitor (bound once, #14). */
+  private ownerVisit: ((owner: string) => void) | null = null;
+  private readonly rememberedOwner = (memo: Readonly<StructureMemo>): void => { this.ownerVisit!(memo.owner); };
+
+  /**
+   * Sensors B1d: does `side` see point-event subject `id` (a structure or
+   * drone record id, a `swarm-<n>` wire id, a pilot id or a hull key) with
+   * its EYES, not by radar alone? Its own or an ally's: always; another
+   * side's: only while its live pose is inside an eye of the side or an ally
+   * (`inEyeNow`). A point event's spot follows the side's eyes, never its
+   * radar (`SideEventGate.pointEvent`). O(1) lookups plus one cell walk.
+   */
+  pointSubjectSeen(side: string, id: string): boolean {
+    const wire = swarmWireEntityId(id);
+    const rid = wire >= 0 ? this.h.swarmRegistry.getByEntityId(wire)?.id : id;
+    if (rid === undefined) return false;
+    const st = this.h.structureRegistry.get?.(rid);
+    const own = st !== undefined ? parseOwner(st.owner).faction : this.sideOf(rid);
+    if (own === side || this.allies?.areAllied(side, own) === true) return true;
+    return this.inEyeNow(side, rid);
   }
 
   /** Sensors B2.2 / B1c: a client has joined as `playerId`: build its view
