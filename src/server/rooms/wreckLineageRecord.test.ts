@@ -39,7 +39,7 @@ const step2: WreckChildStep = { pieceIndex: 0, killX: -1.5, killY: 2.25, snap: t
 function shipLineage() {
   const root = view({
     ...base, wreckId: 40, parentKind: 'battleship', seed: 0xdeadbeef, killX: 10, killY: -20,
-    killBlowDamage: 1.5, recentDamageRate: 0.4, snapChance: 0.2, cutKind: 'channel', cutAng: 900, cutW: 2, owner: 'player-1',
+    killBlowDamage: 1.5, recentDamageRate: 0.4, snapChance: 0.2, cutKind: 'channel', cutAng: 900, cutW: 2, owner: 'player-1', aim: [0, 1200, 64000],
   }, 0, 40, []);
   const dead = view({ ...base, wreckId: 7, parentKind: 'battleship', seed: 11, killX: 3, killY: -4, cutKind: 'slice', cutAng: 1234, extraCuts: [{ x: 1, y: 2, ang: 77, w: 0.5 }], parentWreck: 40, parentPiece: 2 }, 40, 40, [step1]);
   const grand = view({ ...base, wreckId: 300, parentKind: 'battleship', seed: 12, killX: -1.5, killY: 2.25, parentWreck: 7, parentPiece: 0 }, 7, 40, [step1, step2]);
@@ -81,6 +81,7 @@ describe('wreck lineage record', () => {
       expect(n.desc).not.toHaveProperty('deathTick');
     }
     expect(rec!.nodes[0]!.desc.owner).toBe('player-1');
+    expect(rec!.nodes[0]!.desc.aim).toEqual([0, 1200, 64000]); // the guns' last aim survives a restart
     // Pieces: pose only, no velocity; the foreign wreck's piece is not here.
     expect(rec!.pieces).toHaveLength(4);
     expect(rec!.pieces).toContainEqual({ node: grandIdx, piece: 1, x: 120.25, y: 205, angle: 2, integrity: 0 });

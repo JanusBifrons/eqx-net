@@ -7,6 +7,7 @@ import { arcSubpath } from './arcSubpath.js';
 import { MOVE_ORDER_COLOUR } from './orderMarkerColours.js';
 import { drawTargetLine, targetLineWanted, type ResolvePosFn } from './selectionTargetLine.js';
 import { drawnPoseInto, type DrawnSprites } from './drawnPose.js';
+import { fogHidesId } from '../sensors/sensorFogView.js';
 import { anyTargetLines, drawFleetTargetLines, FleetTargetMarks, type TargetLineCounts } from './fleetTargetLines.js';
 
 /**
@@ -155,7 +156,8 @@ export class FleetOverlay {
 
   /** @param drawn the renderer's sprites: lines end on the drawn pose (`drawnPose.ts`). */
   constructor(parent: Container, drawn?: DrawnSprites) {
-    this._resolve = (m, id, out) => resolveEntityPos(m, id, out, drawn);
+    // Sensors S2: no line, dot or mark to an entity the fog hides or ghosts.
+    this._resolve = (m, id, out) => !fogHidesId(m, id) && resolveEntityPos(m, id, out, drawn);
     this.gfx = new Graphics();
     this.gfx.visible = false;
     parent.addChild(this.gfx);

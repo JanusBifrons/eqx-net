@@ -76,7 +76,9 @@ holds it (`none` without a chip).
 
 Contacts is a right panel (UI language plan, job U2-3): the rail's **Contacts**
 item opens it in every control mode (Fly, Command and Build), like Galaxy, Jobs
-and Trade.
+and Trade. Distances are from the ship you fly, or in Command view from your
+own parked hull (`streamCentreShip`, the one centre rule); before that fix the
+list was empty in Command view.
 
 - **Desktop:** press **O** (any mode), or click the rail's Contacts item
   (Alt + its rail number works too).

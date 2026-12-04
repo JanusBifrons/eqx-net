@@ -48,6 +48,7 @@ import { deckBasesPhone, deckBasesRoadPhone } from './shots/deckBases.js';
 import { deckApproachStills } from './shots/deckApproach.js';
 import { edgePopPhone } from './shots/edgePop.js';
 import { edgeGatePhone } from './shots/edgeGate.js';
+import { trailerBuild } from './shots/trailerBuild.js';
 import { loot } from './shots/loot.js';
 import { robots } from './shots/robots.js';
 import { nexus } from './shots/nexus.js';
@@ -64,7 +65,7 @@ import { cockpitBounty, cockpitHaul, cockpitRobots, cockpitStronghold } from './
 import { fireControlShots } from './shots/fireControl.js';
 import { bargeLook, bargeStern, bargeThrust } from './shots/bargeLook.js';
 import { bargeMining } from './shots/bargeMining.js';
-import { beamSlice, beamVaporiseSubcap, beamCollateralSubcap, beamCollateralEdge, railChannel } from './shots/weaponCuts.js';
+import { beamSlice, beamVaporiseSubcap, beamCollateralSubcap, beamCollateralEdge, railChannel, railFollow } from './shots/weaponCuts.js';
 
 /** Every shot, in reel order. Catalogue = all of them; reel = `reel: true`. */
 export const SHOTS: readonly Shot[] = [
@@ -89,6 +90,7 @@ export const SHOTS: readonly Shot[] = [
   beamCollateralSubcap,
   beamCollateralEdge,
   railChannel,
+  railFollow,
   railRecut,
   capitalFleetWarp,
   capitalFleetArrive,
@@ -128,6 +130,7 @@ export const SHOTS: readonly Shot[] = [
   deckApproachStills,
   edgePopPhone,
   edgeGatePhone,
+  trailerBuild,
   machinedTurrets,
   robots,
   nexus,

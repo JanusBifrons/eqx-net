@@ -297,6 +297,7 @@ export class CapitalWreckSubsystem {
           ...(fracture.cutW !== undefined ? { cutW: fracture.cutW } : {}),
           ...(fracture.extraCuts !== undefined ? { extraCuts: fracture.extraCuts.slice() } : {}),
           ...(owner !== undefined && owner !== '' ? { owner } : {}),
+          ...(opts.aim !== undefined ? { aim: opts.aim.slice() } : {}), // the guns' last aim
           ...(src.rock !== null ? { rock: src.rock } : {}), // a rock source rides by its rock (#16)
           ...(src.structure !== null ? { structure: { k: src.structure.k } } : {}), // a structure by its kind
         },

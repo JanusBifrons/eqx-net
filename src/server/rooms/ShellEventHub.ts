@@ -9,6 +9,13 @@
  *  2. its remaining path (now → `shellPathEndTick`) crosses the viewer's view
  *     square (`shellViewHalfExtent` of the hull they fly);
  *  3. its owner is a wide entity in the viewer's interest (today's rule).
+ * Sensors rooms: a shooter hidden from the viewer's side sends nothing,
+ * except (shots from the dark, slice C) a shell that is now inside the side's
+ * eyes plus `SHOT_SIGHT_MARGIN_U` with its path in the view square: it is
+ * sent RE-BASED and masked (`t` = now, `x`/`y` = its pose now, `n` = ticks
+ * left, `o` = `HIDDEN_SHOOTER`, no `g`), never at its fire tick, so the
+ * fire-tick origin (the muzzle) never reaches that viewer. Its keyframes are
+ * re-based the same way.
  * New shells are tested at fire time; unsent live shells are re-tested every
  * `SHELL_RETEST_TICKS` against the viewer's current pose. `shell_end` reaches
  * every viewer that was sent the shell. A miss sends nothing.
@@ -34,6 +41,7 @@ import type { Client } from 'colyseus';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shellViewHalfExtent } from '../../shared-types/shipScale/tuning.js';
 import type { ProjectileRecord } from './ProjectilePipeline.js';
+import { HIDDEN_SHOOTER } from '../../shared-types/sensors/shotSight.js';
 
 /** Most viewers a room tracks for shell events. A viewer past the cap gets
  *  no events (it still has the per-tick shells while those exist). */
@@ -63,7 +71,24 @@ export interface ShellEventHubDeps {
   /** Call `fn` once per connected viewer with a pose. */
   forEachViewer: (fn: (v: ShellViewer) => void) => void;
   send: (sessionId: string, type: 'shell_salvo' | 'shell_end', msg: ShellSalvo | ShellEnd) => void;
+  /** Sensors B2.6: the owner's swarm entityId when it is a structure (B1: or
+   *  a drone; sensors rooms only), else -1; read once per shell at spawn. */
+  structureEntityOf?: (ownerId: string) => number;
+  /** Sensors B2.6: is structure (B1: or drone) `entityId` hidden from `playerId`'s side? */
+  hidesStructureFor?: (entityId: number, playerId: string) => boolean;
+  /** Sensors B1: is pilot hull `ownerId` hidden from `playerId`'s side? (Shooters with no entityId.) */
+  hidesHullFor?: (ownerId: string, playerId: string) => boolean;
+  /** Shots from the dark C: is (x, y) inside an eye of `playerId`'s side
+   *  (or an ally) plus `SHOT_SIGHT_MARGIN_U`? Absent: a hidden shooter's
+   *  shell is never sent. */
+  shotInSightFor?: (playerId: string, x: number, y: number) => boolean;
 }
+
+/** `eligible` verdicts. */
+const NO = 0;
+const SEND = 1;
+/** A hidden shooter's shell in the viewer's sight: re-based and masked. */
+const MASKED = 2;
 
 class ShellInfo {
   id = '';
@@ -71,6 +96,8 @@ class ShellInfo {
   salvo = 0;
   owner = '';
   ownerWire = '';
+  /** Sensors B2.6: the owner's structure entityId, -1 when not a structure. */
+  structEid = -1;
   w: NavalWeaponId = 'naval_s';
   t = 0;
   n = 1;
@@ -83,6 +110,8 @@ class ShellInfo {
   readonly sent = new Uint8Array(SHELL_MAX_VIEWERS);
   /** Tick this viewer slot last got it (salvo or keyframe). */
   readonly keyTick = new Int32Array(SHELL_MAX_VIEWERS);
+  /** 1 once this viewer slot was sent it re-based and masked (slice C). */
+  readonly masked = new Uint8Array(SHELL_MAX_VIEWERS);
   ended = false;
   silent = false;
   endTick = 0;
@@ -157,6 +186,7 @@ export class ShellEventHub {
     info.id = projId;
     info.owner = rec.ownerId;
     info.ownerWire = this.deps.wireOwnerId(rec.ownerId);
+    info.structEid = this.deps.structureEntityOf?.(rec.ownerId) ?? -1;
     info.w = rec.weaponId as NavalWeaponId;
     info.t = rec.birthTick;
     info.n = rec.maxTicks;
@@ -167,6 +197,7 @@ export class ShellEventHub {
     info.vy = rec.vy;
     info.sent.fill(0);
     info.keyTick.fill(0);
+    info.masked.fill(0);
     info.ended = false;
     info.silent = false;
     // One salvo per firer per gun per tick: consecutive spawns share an id.
@@ -240,22 +271,40 @@ export class ShellEventHub {
       const info = this.live[i]!;
       info.sent[s] = 0;
       info.keyTick[s] = 0;
+      info.masked[s] = 0;
     }
     this.freeSlots.push(s);
   }
 
   /** §3: does this viewer get this shell, judged from tick `now`? */
-  private eligible(info: ShellInfo, v: ShellViewer, now: number): boolean {
-    if (info.owner === v.playerId) return true;
-    if (info.g !== undefined && info.g === v.playerId) return true;
+  private eligible(info: ShellInfo, v: ShellViewer, now: number): number {
+    if (info.owner === v.playerId) return SEND;
+    // Sensors B2.6: a hidden turret's shell reaches no one on that side, its
+    // target included (the hit still shows: the `damage` event is never held
+    // without a shell). A later re-test sends it once the turret is seen, or
+    // (slice C) re-based and masked once the shell is in the side's sight.
+    if (info.structEid >= 0 ? this.deps.hidesStructureFor?.(info.structEid, v.playerId) === true : this.deps.hidesHullFor?.(info.owner, v.playerId) === true) return this.maskedEligible(info, v, now); // B1: ships too
+    if (info.g !== undefined && info.g === v.playerId) return SEND;
     const end = shellPathEndTick(info.t, info.n);
     if (now < end) {
       const from = now > info.t ? now : info.t;
       shellPoseAt(info.x, info.y, info.vx, info.vy, info.t, from, this.pose);
       shellPoseAt(info.x, info.y, info.vx, info.vy, info.t, end, this.poseEnd);
-      if (shellSegmentInView(this.pose.x, this.pose.y, this.poseEnd.x, this.poseEnd.y, v.x, v.y, v.half)) return true;
+      if (shellSegmentInView(this.pose.x, this.pose.y, this.poseEnd.x, this.poseEnd.y, v.x, v.y, v.half)) return SEND;
     }
-    return this.deps.ownerWideInView(info.owner, v.sessionId);
+    return this.deps.ownerWideInView(info.owner, v.sessionId) ? SEND : NO;
+  }
+
+  /** Slice C: a hidden shooter's shell, judged at `now`: MASKED when it has
+   *  left the muzzle (`now` past its fire tick), has a tick of flight left,
+   *  is inside the side's sight and its remaining path crosses the view. */
+  private maskedEligible(info: ShellInfo, v: ShellViewer, now: number): number {
+    const sight = this.deps.shotInSightFor;
+    if (sight === undefined || now <= info.t || shellLeft(info, now) < 1) return NO;
+    shellPoseAt(info.x, info.y, info.vx, info.vy, info.t, now, this.pose);
+    if (!sight(v.playerId, this.pose.x, this.pose.y)) return NO;
+    shellPoseAt(info.x, info.y, info.vx, info.vy, info.t, shellPathEndTick(info.t, info.n), this.poseEnd);
+    return shellSegmentInView(this.pose.x, this.pose.y, this.poseEnd.x, this.poseEnd.y, v.x, v.y, v.half) ? MASKED : NO;
   }
 
   // ── Flush (once per room update) ────────────────────────────────────────
@@ -322,30 +371,36 @@ export class ShellEventHub {
    *  splitting where the salvo id changes. */
   private sendGroup(v: ShellViewer, slot: number, list: ShellInfo[], count: number, atFire: boolean, now: number): void {
     let msg: MutSalvo | null = null;
+    let msgMasked = false;
     let k = 0;
     for (let i = 0; i < count; i++) {
       const info = list[i]!;
       if (info.sent[slot] === 1) continue;
-      if (!this.eligible(info, v, atFire ? info.t : now)) continue;
-      if (msg !== null && (msg.s !== info.salvo || k === SALVO_MAX_SHELLS)) {
+      const verdict = this.eligible(info, v, atFire ? info.t : now);
+      if (verdict === NO) continue;
+      const masked = verdict === MASKED;
+      if (msg !== null && (msg.s !== info.salvo || k === SALVO_MAX_SHELLS || masked !== msgMasked)) {
         this.sendSalvo(v.sessionId, msg, k);
         msg = null;
         k = 0;
       }
       if (msg === null) {
-        msg = info.g !== undefined ? this.salvoMsgG : this.salvoMsg;
+        msgMasked = masked;
+        msg = info.g !== undefined && !masked ? this.salvoMsgG : this.salvoMsg;
         msg.s = info.salvo;
-        msg.o = info.ownerWire;
+        msg.o = masked ? HIDDEN_SHOOTER : info.ownerWire;
         msg.w = info.w;
-        msg.t = info.t;
-        msg.n = info.n;
-        if (info.g !== undefined) msg.g = info.g;
+        msg.t = masked ? now : info.t;
+        msg.n = masked ? shellLeft(info, now) : info.n;
+        if (info.g !== undefined && !masked) msg.g = info.g;
       }
       let tup = this.shTuples[k];
       if (!tup) { tup = ['', 0, 0, 0, 0]; this.shTuples[k] = tup; }
-      tup[0] = info.id; tup[1] = info.x; tup[2] = info.y; tup[3] = info.vx; tup[4] = info.vy;
+      if (masked) shellPoseAt(info.x, info.y, info.vx, info.vy, info.t, now, this.pose);
+      tup[0] = info.id; tup[1] = masked ? this.pose.x : info.x; tup[2] = masked ? this.pose.y : info.y; tup[3] = info.vx; tup[4] = info.vy;
       msg.sh[k++] = tup;
       info.sent[slot] = 1;
+      info.masked[slot] = masked ? 1 : 0;
       info.keyTick[slot] = now;
     }
     if (msg !== null && k > 0) this.sendSalvo(v.sessionId, msg, k);
@@ -376,10 +431,17 @@ export class ShellEventHub {
     for (let seen = 0; seen < n && k < SHELL_KEY_PER_SNAPSHOT; seen++, i = (i + 1) % n) {
       const info = this.live[i]!;
       if (info.sent[slot] !== 1 || now - info.keyTick[slot]! < SHELL_KEY_PERIOD_TICKS) continue;
+      const masked = info.masked[slot] === 1;
+      if (masked && shellLeft(info, now) < 1) continue; // at its end: nothing to re-base
       let rec = out[k];
       if (!rec) { rec = ['', 0, '', 'naval_s', 0, 1, 0, 0, 0, 0]; out[k] = rec; }
       rec[0] = info.id; rec[1] = info.salvo; rec[2] = info.ownerWire; rec[3] = info.w;
       rec[4] = info.t; rec[5] = info.n; rec[6] = info.x; rec[7] = info.y; rec[8] = info.vx; rec[9] = info.vy;
+      if (masked) {
+        // Slice C: re-based and masked, as its salvo was (never the origin).
+        shellPoseAt(info.x, info.y, info.vx, info.vy, info.t, now, this.pose);
+        rec[2] = HIDDEN_SHOOTER; rec[4] = now; rec[5] = shellLeft(info, now); rec[6] = this.pose.x; rec[7] = this.pose.y;
+      }
       info.keyTick[slot] = now;
       k++;
     }
@@ -402,7 +464,8 @@ export class ShellEventHub {
     let cur: ShellSalvo | null = null;
     for (let i = 0; i < this.liveCount; i++) {
       const info = this.live[i]!;
-      if (info.sent[slot] === 1 || !this.eligible(info, v, now)) continue;
+      // A masked (slice C) shell waits for the 1 Hz re-test: the join sends plain shells only.
+      if (info.sent[slot] === 1 || this.eligible(info, v, now) !== SEND) continue;
       if (cur === null || cur.s !== info.salvo || cur.sh.length === SALVO_MAX_SHELLS) {
         cur = { type: 'shell_salvo', s: info.salvo, o: info.ownerWire, w: info.w, t: info.t, n: info.n, sh: [] };
         if (info.g !== undefined) cur.g = info.g;
@@ -414,6 +477,12 @@ export class ShellEventHub {
     }
     return out.length > 0 ? out : undefined;
   }
+}
+
+/** Slice C: ticks of flight left at `now` (the re-based `n`, so the path
+ *  still ends at `shellPathEndTick(t, n)`); below 1 = nothing to re-base. */
+function shellLeft(info: ShellInfo, now: number): number {
+  return info.t + info.n - now;
 }
 
 /** What `createRoomShellHub` reads from the room (getters for fields the
@@ -428,8 +497,17 @@ export interface RoomShellHubHost {
   sessionToPlayer: () => ReadonlyMap<string, string>;
   shipPoseCache: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
   getActiveShip: (playerId: string) => { readonly kind: string | null | undefined } | undefined;
+  /** The swarm broadcast's viewer centre (a spectator's camera view, a warp
+   *  run's interest point), or null to centre on the hull. The same hook as
+   *  `SwarmBroadcasterDeps.interestPointOf`, so shells and snapshots agree. */
+  interestPointOf: (playerId: string) => { readonly x: number; readonly y: number; readonly half?: number } | null;
   /** The room's one reused viewer object. */
   shellViewer: ShellViewer;
+  /** Sensors B2.6 (`ShellEventHubDeps`); absent = every shell as before. */
+  structureEntityOf?: (ownerId: string) => number;
+  hidesStructureFor?: (entityId: number, playerId: string) => boolean;
+  hidesHullFor?: (ownerId: string, playerId: string) => boolean;
+  shotInSightFor?: (playerId: string, x: number, y: number) => boolean;
 }
 
 /** Shells as events (shell-events.md): the hub that routes event shells to
@@ -446,13 +524,17 @@ export function createRoomShellHub(host: RoomShellHubHost): ShellEventHub {
       for (const client of host.clients()) {
         const pid = sessionToPlayer.get(client.sessionId);
         if (!pid) continue;
-        const pose = host.shipPoseCache.get(pid);
+        // The view (or warp point) first, as the swarm broadcast does; a
+        // spectator's view never narrows below the default hull's view.
+        const ip = host.interestPointOf(pid);
+        const pose = ip ?? host.shipPoseCache.get(pid);
         if (!pose) continue;
         v.sessionId = client.sessionId;
         v.playerId = pid;
         v.x = pose.x;
         v.y = pose.y;
-        v.half = shellViewHalfExtent(getShipKind(host.getActiveShip(pid)?.kind ?? null));
+        const hullHalf = shellViewHalfExtent(getShipKind(host.getActiveShip(pid)?.kind ?? null));
+        v.half = ip !== null && ip.half !== undefined && ip.half > hullHalf ? ip.half : hullHalf;
         current = client;
         fn(v);
       }
@@ -461,5 +543,9 @@ export function createRoomShellHub(host: RoomShellHubHost): ShellEventHub {
     send: (sessionId, type, msg) => {
       if (current !== null && current.sessionId === sessionId) current.send(type, msg);
     },
+    structureEntityOf: host.structureEntityOf,
+    hidesStructureFor: host.hidesStructureFor,
+    hidesHullFor: host.hidesHullFor,
+    shotInSightFor: host.shotInSightFor,
   });
 }

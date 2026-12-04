@@ -194,14 +194,23 @@ export interface RenderMirror {
    *  `splashRadius`, and triggers a camera shake with magnitude inverse
    *  to distance-from-camera (with a min-distance floor to prevent
    *  divide-by-zero / point-blank shake explosion). Cleared each frame. */
+  /** Point-defence rounds that ended this snapshot (their proximity or
+   *  end-of-flight fuse burst, owner take 15: "explode like a CIWS"), flat
+   *  `[x, y, ...]` in game space: a small flak puff at each. Derived from
+   *  the projectile list (a round left it), so no wire field. Cleared each
+   *  frame like `pendingMissileExplosions`. */
+  pendingPdcFlak?: number[];
   pendingMissileExplosions?: Array<{
     x: number;
     y: number;
     splashRadius: number;
     missileId: number;
     /** Shot down by point defence (`cause` `intercepted`, plan ordnance
-     *  1c): a small pop, not a warhead blast. Absent = a normal detonation. */
+     *  1c): a bright burst, not a warhead blast. Absent = a normal detonation. */
     intercepted?: true;
+    /** Not a detonation: a point-defence round hit this missile without
+     *  killing it (its snapshot `hp` dropped): a small hit spark at (x, y). */
+    hit?: true;
   }>;
   /** Effects subsystem (plan `wiggly-puppy` M2): one-shot effect-trigger
    *  drain queue, populated by `ColyseusClient` (impact sparks via
@@ -282,6 +291,13 @@ export interface RenderMirror {
    * ⇒ no skip.
    */
   worldTagEdgeId?: string | null;
+  /**
+   * Sensors S11a: the build-mode camera bound (GAME space box), written per
+   * frame on the main thread (`structures/buildCameraBounds.ts` via
+   * `gameRafLoop`): the camera centre and zoom-out stay inside it while
+   * placing. null/absent ⇒ no bound (the switch off, not placing, no base near).
+   */
+  buildCameraBounds?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Ships currently flashing due to recent damage (set of player IDs). */
   damagedShips?: Set<string>;
   /** Ships that just exploded (single-frame trigger). */
@@ -361,6 +377,10 @@ export interface RenderMirror {
   /** How many of those hold a completed lock (`lockedByL`); 0 ⇒ the locked
    *  `localLockedBy` rows are all of them. */
   localLockedByLocked?: number;
+  /** Sensors S4: completed locks on the local pilot by lockers its side can't
+   *  see, as quantised bearings (own-ship `lockedByB`, shared ref; decode with
+   *  `decodeLockedByBearing`). No id. Absent / empty ⇒ none. */
+  localLockedByBearings?: ReadonlyArray<number>;
   /** Sensors S1b: the room builds a sensor picture (welcome `sensors`). */
   sensors?: boolean;
   /** Sensors S1b: this side's picture from the snapshot `sns` (the contacts

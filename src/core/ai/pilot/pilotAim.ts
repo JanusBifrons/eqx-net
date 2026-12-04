@@ -10,7 +10,7 @@ import type { AiEntity, AiWorldView } from '../../contracts/IAiBehaviour.js';
 import { shipHitBound, shipHullDistance } from '../../combat/shipHitShape.js';
 import type { MountTargetView } from '../WeaponMountController.js';
 import { hullFireCone } from '../hullFireCone.js';
-import { DEFAULT_AIM_RADIUS } from '../hostileDroneTuning.js';
+import { DEFAULT_AIM_RADIUS, DRONE_AIM_TOLERANCE, DRONE_AIM_TOLERANCE_CLOSE, POINT_BLANK_RATIO } from '../hostileDroneTuning.js';
 import { facingOf, wrapAngle, type PilotState } from '../virtualPilot.js';
 import type { EngagementProfile } from './engagementProfile.js';
 
@@ -100,5 +100,50 @@ export class PilotAim {
     this.desiredAngle = desiredAngle;
     this.bearingError = bearingError;
     this.hullCone = hullCone;
+  }
+
+  /** The shot request for this tick's lead (`lead` first), written into the
+   *  brain's pooled `f`. */
+  fireAlong<F extends { dirX: number; dirY: number; targetId: string; cone: number }>(f: F, self: AiEntity, targetId: string): F {
+    // Fire along the EXACT lead vector, NOT the body-forward axis. The
+    // body only turns toward the lead at a rate-limited angvel and is
+    // allowed to fire anywhere inside the (wide) aim cone, so body-forward
+    // ≈ lead but off by up to the tolerance — enough to miss a moving
+    // target at range. Aiming the shot itself at the intercept point
+    // decouples accuracy from the imperfect body aim (2026-06-03).
+    const aimLen = Math.hypot(this.aimDx, this.aimDy);
+    if (aimLen > 1e-6) {
+      f.dirX = this.aimDx / aimLen;
+      f.dirY = this.aimDy / aimLen;
+    } else {
+      f.dirX = -Math.sin(self.angle);
+      f.dirY = Math.cos(self.angle);
+    }
+    f.targetId = targetId;
+    f.cone = this.hullCone;
+    return f;
+  }
+
+  /**
+   * Fire gating for this tick's lead (`lead` first): is the nose on? A
+   * standard 14° cone at normal distance widens to 26° at point-blank so
+   * brawls actually trade fire instead of dancing around each other waiting
+   * for a perfect line-up.
+   *
+   * Phase 4c (2026-05-11): kinds with rotating mounts add the widest mount's
+   * half-arc to the body-aim tolerance, so a drone fires when a turret can
+   * reach the target even when the body itself is off.
+   *
+   * Fixed guns (no turning mount) fire only when the nose is inside the cone
+   * the target's hull covers (`hullCone`, never wider than the player's
+   * `FC_MOUNT_FIRE_TOLERANCE` window): the shot leaves down the drawn barrel
+   * (owner 2026-11-14), and a nose up to 0.2 rad off the lead missed a
+   * fighter at range ~40 % of the time. A turret kind keeps the wide request;
+   * the resolver fires only the barrels that bear.
+   */
+  aimed(rangeDist: number): boolean {
+    const e = this.eng;
+    const base = rangeDist < e.fireRange * POINT_BLANK_RATIO ? DRONE_AIM_TOLERANCE_CLOSE : DRONE_AIM_TOLERANCE;
+    return Math.abs(this.bearingError) <= (e.maxTurretHalfArc > 0 ? base + e.maxTurretHalfArc : this.hullCone);
   }
 }

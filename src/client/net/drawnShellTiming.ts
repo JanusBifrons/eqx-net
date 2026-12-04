@@ -124,7 +124,7 @@ export class DrawnShellTiming implements SwarmSweepKeep {
     const store = this.host.store();
     const hold = this.host.hold();
     const mirror = this.host.mirror();
-    store.applyEnd(msg, mirror.pendingShellEnds ??= []);
+    store.applyEnd(msg, mirror.pendingShellEnds ??= [], mirror);
     if (hold.size === 0) return;
     const now = this.host.now();
     const offPilot = isSwarmDelayOffPilotActive();
@@ -142,7 +142,7 @@ export class DrawnShellTiming implements SwarmSweepKeep {
     const mirror = this.host.mirror();
     const hold = this.host.hold();
     if (mirror.projectiles && !Number.isNaN(displayTick)) {
-      this.host.store().place(mirror.projectiles, displayTick, mirror.pendingShellEnds ??= []);
+      this.host.store().place(mirror.projectiles, displayTick, mirror.pendingShellEnds ??= [], mirror);
     }
     const readPointMs = swarmReadPointMs(frameWallMs);
     if (hold.size > 0) hold.release(displayTick, this.host.now(), this.host.sink(), readPointMs);

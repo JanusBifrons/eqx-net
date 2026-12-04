@@ -12,11 +12,13 @@ import type { Shot, ShotContext } from '../types.js';
 import { sendRoom } from './_helpers.js';
 import { artSettled } from './capitals.js';
 import { localPose } from './_pilot.js';
+import { getShipKind } from '../../src/shared-types/shipKinds.js';
 
 interface MirrorView {
   swarm: Map<number, { kind: number; shipKind?: string; chargingMask?: number }>;
   wrecks: Map<number, { parentKind: string; cutKind?: string }>;
 }
+interface RailMirrorView { swarm: Map<number, { shipKind?: string; chargingMask?: number; angle: number }> }
 
 /** Wrecks in the pilot's mirror, by parent kind and cut ("heavy-cruiser:slice"). */
 async function wreckKinds(ctx: ShotContext): Promise<string[]> {
@@ -75,6 +77,18 @@ async function wreckCentre(ctx: ShotContext): Promise<{ x: number; y: number } |
       if (e.kind === 4) { n++; sx += e.x; sy += e.y; }
     });
     return n > 0 ? { x: sx / n, y: sy / n } : null;
+  }).catch(() => null);
+}
+
+/** Game-space bounding box of every wreck piece (null: none). */
+async function wreckBounds(ctx: ShotContext): Promise<{ x0: number; y0: number; x1: number; y1: number } | null> {
+  return ctx.page.evaluate(() => {
+    let n = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    (globalThis as { __eqxClient?: { mirror: { swarm: Map<number, { kind: number; x: number; y: number }> } } }).__eqxClient?.mirror.swarm.forEach((e) => {
+      if (e.kind !== 4) return;
+      n++; x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x); y1 = Math.max(y1, e.y);
+    });
+    return n > 0 ? { x0, y0, x1, y1 } : null;
   }).catch(() => null);
 }
 
@@ -483,6 +497,94 @@ export const railChannel: Shot = {
       });
     ctx.log(`  [rail-channel] ${at < 0 ? 'the cruiser did not die inside the cap' : `cruiser down at ${(at / 1000).toFixed(1)}s`}`);
     if (at >= 0) await ctx.sleep(9000);
+  },
+};
+
+/** Zoom of the camera riding the slug (× viewport width / 1920): close enough
+ *  that the cruiser's hull fills the frame as the slug goes through it. */
+const RAIL_FOLLOW_ZOOM = 0.3;
+/** Main railgun turrets (slot mounts 0..2, the `chargingMask` bits): their
+ *  hull-local y (they sit on the centreline, +y = nose). */
+const RAIL_MAIN_Y = (getShipKind('battleship-rail').mounts ?? []).filter((m) => m.weaponId === 'railgun').map((m) => m.localY);
+
+/**
+ * Trailer beat (plan trailer-tracer A3): the same fight as `rail-channel`,
+ * filmed from the slug. The camera sits on the rail battleship while its main
+ * turrets charge, latches its next railgun slug (`followProjectile`), rides
+ * it through the pilot's heavy cruiser and the light cruiser behind,
+ * then pulls back over the wreck and the light cruiser.
+ */
+export const railFollow: Shot = {
+  ...railChannel,
+  id: 'rail-follow',
+  title: 'Railgun slug, ridden',
+  caption: 'The camera rides a railgun slug out of the barrel: it punches a white-hot channel through a heavy cruiser and flies on into the light cruiser behind it.',
+  docs: ['cinematic-camera', 'capital-destruction'],
+  // A trailer beat: the picture tells it, no lower-third (the caption stays
+  // for the catalogue and the reviewer).
+  captionLayout: 'none',
+  durationMs: 40_000,
+  async startWhen(ctx) {
+    await railChannel.startWhen!(ctx);
+    // The main turrets charge for 6 s (360 ticks) from the first glow; start
+    // the take ~1.5 s before the release, not on a still flank.
+    await ctx.sleep(3000);
+  },
+  async run(ctx) {
+    const k = ctx.viewport.width / 1920;
+    const t0 = Date.now();
+    const bs = await ctx.page.evaluate(() => {
+      let hit: { id: number; angle: number; mask: number } | null = null;
+      (globalThis as { __eqxClient?: { mirror: RailMirrorView } }).__eqxClient?.mirror.swarm.forEach((e, eid) => {
+        if (hit === null && e.shipKind === 'battleship-rail') hit = { id: eid, angle: e.angle, mask: e.chargingMask ?? 0 };
+      });
+      return hit as { id: number; angle: number; mask: number } | null;
+    });
+    parked.delete(ctx.testId);
+    if (bs === null) { ctx.log('  [rail-follow] no rail battleship in the mirror'); return; }
+    // Frame the charging main turret(s), not the hull centre (a turret sits up
+    // to ~1.8 km from it), at the ride zoom so the latch changes no zoom: the
+    // turret at ~40 % across and down, clear of the caption.
+    const ys = RAIL_MAIN_Y.filter((_, i) => (bs.mask & (1 << i)) !== 0);
+    const ly = ys.length > 0 ? ys.reduce((a, b) => a + b, 0) / ys.length : (RAIL_MAIN_Y[0] ?? 0);
+    const z = RAIL_FOLLOW_ZOOM;
+    const offX = -ly * Math.sin(bs.angle) + (0.1 * 1920) / z;
+    const offY = ly * Math.cos(bs.angle) - (0.1 * 1080) / z;
+    ctx.log(`  [rail-follow] charging mask ${bs.mask}, turret y ${ly.toFixed(0)}, angle ${bs.angle.toFixed(2)}, offset ${offX.toFixed(0)},${offY.toFixed(0)}`);
+    await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: `swarm-${bs.id}`, weapon: 'railgun', zoom: z * k, waitOffsetX: offX, waitOffsetY: offY, latchEaseMs: 900, leadMs: 120 } }]);
+    let closed = false;
+    const at = await watchWrecks(ctx, t0, 35_000,
+      (kinds) => kinds.some((s) => s.startsWith('heavy-cruiser:')),
+      async (kind) => {
+        if (closed || !kind.startsWith('heavy-cruiser:')) return;
+        closed = true;
+        // The slug reaches the light cruiser ~0.3 s after the cut and flies on
+        // past it: start the pull-back as it hits, eased, over both cut ships,
+        // framed above the caption and the energy ring (bottom of the frame).
+        await ctx.sleep(300);
+        const b = await wreckBounds(ctx);
+        if (!b) return;
+        // Piece centres sit inside the hull: pad by the heavy cruiser's radius
+        // so bow and stern stay in, and box the light cruiser's whole hull.
+        const hr = getShipKind('heavy-cruiser').radius;
+        b.x0 -= hr; b.x1 += hr; b.y0 -= hr; b.y1 += hr;
+        const lc = (await npcPoses(ctx))['light-cruiser'];
+        if (lc) {
+          const lr = getShipKind('light-cruiser').radius;
+          b.x0 = Math.min(b.x0, lc.x - lr); b.x1 = Math.max(b.x1, lc.x + lr);
+          b.y0 = Math.min(b.y0, lc.y - lr); b.y1 = Math.max(b.y1, lc.y + lr);
+        }
+        // Fit the box, with a margin, into the top ~62 % of the frame (above
+        // the caption and the energy ring).
+        const w = (b.x1 - b.x0) * 1.15, h = (b.y1 - b.y0) * 1.15;
+        const zoom = Math.min(1920 / w, (0.62 * 1080) / h);
+        ctx.log(`  [rail-follow] frame ${w.toFixed(0)} × ${h.toFixed(0)}, zoom ${zoom.toFixed(3)}`);
+        // Camera centre below the box centre (game Y-up) puts the box in the
+        // upper part of the frame.
+        await ctx.cinema.play([hold((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 - 0.15 * 1080 / zoom, zoom * k, 2000)]);
+      });
+    ctx.log(`  [rail-follow] ${at < 0 ? 'the cruiser did not die inside the cap' : `cruiser down at ${(at / 1000).toFixed(1)}s`}`);
+    if (at >= 0) await ctx.sleep(3500);
   },
 };
 

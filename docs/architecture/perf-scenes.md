@@ -304,6 +304,19 @@ pnpm perf:scenes --scenes freight-terminal --reps 4 --base HEAD --base-env EQX_S
 
 **First reading (laptop phone-proxy, CPU ×2, 4 reps, no terminal → terminal):** GREEN on every gated metric. Frame p95 16.75 → 16.7 ms, render p95 0.6 → 0.7 ms, server tick p95 0.27 → 0.25 ms, hitches 1.5 → 3.0 a minute (p 0.11, within noise), rx 10.5 → 10.9 KB/s, display objects 764 → 831 (+67: the terminal, six arms and six words). Ledger: `perf/ledger/2026-12-01T15-08-22-554Z-ad268aee7-phone-proxy.json` (local). The real-phone reading (`pnpm perf:phone`) is still owed.
 
+## The galaxy map scene (`galaxy-map-250`, galaxy map at scale)
+
+The in-game galaxy map overlay at 252 sectors on a sideways phone. The server boots with `EQX_GALAXY_SECTORS=x12` (12 copies of the 21-sector galaxy); a Vite dev server started with an `xN` value bakes the same copies into the client (`__EQX_GALAXY_COPIES__`, `galaxyCopies.ts`), so the map draws what the server serves. Each run joins sol-prime (Pixel 7 landscape, touch, CPU ×2, `art=machined&fx=new`, main-thread renderer), opens the map from the right rail and measures one window: hold the opening view 5 s, pan with touch drags, zoom out with the wheel until the scale stops shrinking (a synthetic two-finger pinch only moved the map), hold 5 s, then wait for at least two 10 s galaxy-stat polls. It is a client gesture script, not a server scene, so it has its own runner (`perf/run-galaxy-map.ts`) on the same pieces (CaptureServers, `?perfprobe=1`, the host-load sample, `perf/verdict.ts`). The host CPU gate is judged before each arm's server boots (the 252-sector server is part of the scene). Display objects count the whole Pixi stage, the world behind the map included; there is no Text-count hook.
+
+```
+pnpm heavy run --kind perf -- pnpm perf:galaxy-map --reps 4 --base-dir <base checkout with the copies hook>
+pnpm perf:galaxy-map --stills <dir>     # open.png, mid.png, out.png of the overlay, no A/B
+```
+
+The base checkout must carry the two-file client hook (`galaxyCopies.ts`, `vite.config.ts`), else its map shows 21 sectors and the run is INVALID.
+
+**First reading (laptop, CPU ×2, 4 reps, origin/main → the step-2 galaxy-map stack): INVALID.** 7 of 8 runs were refused for a busy host (other sessions' load 26–39 % against the 25 % gate, and a foreign Vite on :24678); valid runs base 1, head 0. Unjudged readings: frame p50/p95/p99 16.7/16.7/16.8 ms and 0 hitches a minute in every run on both arms; render p95 0.7–0.8 ms base vs 0.8–1.0 ms head; display objects 6116–8037 base vs 1900–3821 head. The arms do not reach the same zoom: main's floor is scale 0.120, the stack's 0.024 (the whole 252-sector galaxy on screen). Ledger: `perf/ledger/2026-12-01T18-03-23-903Z-54fc90dcc-galaxy-map-250.json`. Rerun on a quiet host before calling it.
+
 ## Adding a scene
 
 Add one entry to `PERF_SCENES` with:
