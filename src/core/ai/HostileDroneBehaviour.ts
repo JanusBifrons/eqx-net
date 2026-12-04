@@ -71,9 +71,6 @@ import {
   FireLaneSteer,
 } from './tactics/fireLanes.js';
 import {
-  DRONE_AIM_TOLERANCE,
-  DRONE_AIM_TOLERANCE_CLOSE,
-  POINT_BLANK_RATIO,
   RUN_PILOT_PARAMS,
   BOOST_RESERVE_FRAC,
   COMBAT_NEIGHBOUR_K,
@@ -253,8 +250,9 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     if (playersSide) this.role = Object.freeze({ ...this.role, moraleWeights: NEVER_RUN_MORALE });
     this.sensorRange = roleSensorRange(this.kind.aiRole, this.eng.fireRange);
     this._travel = new TravelMode(this.eng, this._fireScratch);
-    this._search = new SearchMode(this.sensorRange);
-    this._pursue = new PursueMode(this.sensorRange, this.eng.broadside, this.eng.fireReach, this.allegiance, { tgt: this._tgt, guard: this._guardReturn, flock: this._flock, morale: this._moraleP });
+    const pb = { tgt: this._tgt, guard: this._guardReturn, flock: this._flock, morale: this._moraleP };
+    this._pursue = new PursueMode(this.sensorRange, this.eng.broadside, this.eng.fireReach, this.allegiance, pb);
+    this._search = new SearchMode(this.sensorRange, { ...pb, pursue: this._pursue, side: this.allegiance, capital: this.kind.sizeClass === 'capital', isFoe: (id, a, o, v) => this._targets.isFoe(id, a, o, true, v) });
     this._orders = { guard: this._guardReturn, travel: this._travel, search: this._search, flock: this._flock, course: this._patrol };
     this._flock.helm = this._moveTo = new MoveToHelm(this.kind, this.handling, this.shieldPad, this._avoid);
     this._tacFill.init(this._tac, this.kind, this.handling, this.eng, this.role, this.sensorRange, this.shieldPad);
@@ -279,6 +277,8 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   getTargetId(): string | null { return this._tgt.prevTargetId; }
   /** Test-visible: the contact chased to its last-seen spot (sensors S7d; null = none). */
   getPursuitId(): string | null { return this._pursue.targetId; }
+  /** Test-visible: the contact whose last-seen spot the Hunt searches (sensors S7f; null = none). */
+  getSearchSpotId(): string | null { return this._search.spotId; }
   getWeaponMode(): WeaponMode { return this.eng.weaponMode; }
 
   /** Test-visible peek at the current state. */
@@ -478,7 +478,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     // broadside capital keeps its route and lets its turrets fight.
     if (this._travel.state === TRAVEL_ON_THE_WAY && (!this._travel.fights || this.eng.broadside)) return this.tickTravel(self, view, target);
     // A hunter that found a fight searches again from wherever it ends.
-    if (this._search.on) this._search.reset = true;
+    this._search.fought();
     this._act.fought = true;
     return this.tickCombat(self, view, target);
   }
@@ -529,6 +529,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
   /** Fly the peacetime job: a mode file (`ai/modes/`) or a brain helper. */
   private tickJob(self: AiEntity, view: AiWorldView, order: number): AiIntent {
     this._pursue.sense(self, view);
+    this._search.sense(self, view); // sensors S7f: search where last seen
     const job = this.pilotJob(order);
     if (job !== JOB_PURSUE) this._pursue.stop();
     switch (job) {
@@ -584,7 +585,7 @@ export class HostileDroneBehaviour implements IAiBehaviour {
     if (this.eng.broadside) return this.tickBroadside(self, target, rawDx, rawDy, dist, rangeDist);
     a.lead(self, view, target, dist, rangeDist);
     const aimX = a.x, aimY = a.y;
-    const desiredAngle = a.desiredAngle, bearingError = a.bearingError, hullCone = a.hullCone;
+    const desiredAngle = a.desiredAngle, bearingError = a.bearingError;
 
     // Weapon-aware stand-off (`CombatSteer.standOff`).
     const ux = rawDx / dist;
@@ -626,28 +627,8 @@ export class HostileDroneBehaviour implements IAiBehaviour {
       if (d.fleeWarpDue(view.tick)) return this.requestWarpOut(self, intent);
     }
 
-    // Fire gating: standard 14° cone at normal distance widens to 26° at
-    // point-blank so brawls actually trade fire instead of dancing
-    // around each other waiting for a perfect line-up.
-    //
-    // Phase 4c (2026-05-11): kinds with rotating mounts add the widest
-    // mount's half-arc to the body-aim tolerance, so a drone fires when
-    // a turret can reach the target even when the body itself is off.
-    //
-    // Fixed guns (no turning mount) fire only when the nose is inside the
-    // cone the target's hull covers (`hullCone`, never wider than the
-    // player's `FC_MOUNT_FIRE_TOLERANCE` window): the shot leaves down the
-    // drawn barrel (owner 2026-11-14), and a nose up to 0.2 rad off the lead
-    // missed a fighter at range ~40 % of the time. A turret kind keeps the
-    // wide request; the resolver fires only the barrels that bear.
-    const baseTolerance = rangeDist < this.eng.fireRange * POINT_BLANK_RATIO
-      ? DRONE_AIM_TOLERANCE_CLOSE
-      : DRONE_AIM_TOLERANCE;
-    const aimTolerance = this.eng.maxTurretHalfArc > 0
-      ? baseTolerance + this.eng.maxTurretHalfArc
-      : hullCone;
-
-    const aimed = Math.abs(bearingError) <= aimTolerance;
+    // Fire gating (`PilotAim.aimed`).
+    const aimed = a.aimed(rangeDist);
     const inRange = rangeDist <= this.eng.fireReach;
     // The trigger is HELD while aimed and in range, as a pilot holds fire: the
     // resolver owns the cooldown, the lock, the line of fire, the barrel

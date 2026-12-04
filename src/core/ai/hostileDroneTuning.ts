@@ -205,6 +205,17 @@ export const PURSUE_BROADSIDE_REACH_FRAC = 0.8;
 /** A capital holds there this many ticks (its search) before
  *  it gives up. */
 export const PURSUE_BROADSIDE_HOLD_TICKS = 1200;
+/** Search where last seen (sensors S7f, `modes/searchMode.ts`): a Hunt pilot
+ *  with nothing SEEN searches a hostile FADING spot of its side only within
+ *  this many of its role's sensor ranges (owner 2026-12-04: stays local). */
+export const HUNT_SPOT_REACH_SENSOR_MUL = 2;
+/** At most this many fighters (non-capitals) search one contact's spot... */
+export const HUNT_SPOT_CAP = 2;
+/** ...or this many capitals. */
+export const HUNT_SPOT_CAP_CAPITAL = 1;
+/** A spot counts as fresher (switch to it) only when last seen at least this
+ *  many seconds later than the one being searched. */
+export const HUNT_SPOT_FRESHER_SEC = 1;
 /** Non-combat herding: a flock LEADER cruises its course at this fraction of the
  *  calm cruise, so its FOLLOWERS — moving at the full calm cruise
  *  — actually outrun it and tighten into the herd. Without the throttle the

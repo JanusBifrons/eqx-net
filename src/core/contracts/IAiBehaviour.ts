@@ -173,8 +173,14 @@ export interface AiWorldView {
    *  it was last SEEN at (the client ghost's, never the live pose) into `out`
    *  (`SensorSubsystem.aiLastKnown`); false otherwise. The brain may chase
    *  that spot (`modes/pursueMode.ts`). SERVER-ONLY, no wire surface.
-   *  Absent (switch off) ⇒ no chase. */
-  lastKnown?(observerId: string, targetId: string, out: { x: number; y: number }): boolean;
+   *  Absent (switch off) ⇒ no chase. S7f: `orGone` also answers GONE (an
+   *  attack order's one sweep), while the target is still in the sector. */
+  lastKnown?(observerId: string, targetId: string, out: { x: number; y: number }, orGone?: boolean): boolean;
+  /** Sensors S7f: `observerId`'s side's FADING ships with their last-seen
+   *  spots (`SensorSubsystem.aiFadingContacts`; once per side per beat,
+   *  pooled: read it at once). Hunt pilots search them. SERVER-ONLY.
+   *  Absent (switch off) ⇒ no search where last seen. */
+  fadingContacts?(observerId: string): AiFadingList | undefined;
   /** Sensors S7e: each pack leader's last threat-watch roll, which its
    *  followers take instead of rolling their own (`pilot/threatWatch.ts`).
    *  Owned by `AiController`. Absent ⇒ followers do not inherit. */
@@ -218,6 +224,25 @@ export interface IAiTargetClaims {
   /** Set (or clear, with `null`) this brain's claim. */
   claim(entityId: string, side: string, targetId: string | null): void;
   count(side: string, targetId: string): number;
+}
+
+/** Sensors S7f: a side's FADING ships this beat (`view.fadingContacts`). */
+export interface AiFadingList {
+  /** The sensor beat it was built on (a brain re-reads it once a beat). */
+  readonly beat: number;
+  readonly items: ReadonlyArray<AiFadingContact>;
+}
+
+/** One FADING ship: picture id, last-seen spot (exact, the ghost's), seconds
+ *  since, its allegiance ('players' for a pilot hull) and owner (pilot
+ *  hulls; null for an NPC). What its side knows, never its live pose. */
+export interface AiFadingContact {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly ageSec: number;
+  readonly allegiance: string;
+  readonly ownerId: string | null;
 }
 
 /** A leader's last threat-watch roll (sensors S7e), keyed by entity id.

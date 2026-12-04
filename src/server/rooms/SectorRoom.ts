@@ -1471,7 +1471,7 @@ export class SectorRoom extends Room<SectorState> {
     this.aiController.isCharging = (id) => this.mountTicker.charges.mask(id) !== 0;
     // Owned ships engage what is hostile to their owner: the room's one
     // truce-aware NPC→player answer (RTS Part B slice 6).
-    this.aiController.hostileToPlayer = (id, playerId) => this.aiStructures.hostileToPlayer(id, playerId); this.aiController.sees = (o, t) => this.sensors.aiSees(o, t); if (this.sensors.enabled) this.aiController.lastKnown = (o, t, out) => this.sensors.aiLastKnown(o, t, out); // sensors S7a: picks see only SEEN; S7d: chase a FADING one's last-seen spot
+    this.aiController.hostileToPlayer = (id, playerId) => this.aiStructures.hostileToPlayer(id, playerId); this.aiController.sees = (o, t) => this.sensors.aiSees(o, t); if (this.sensors.enabled) { this.aiController.lastKnown = (o, t, out, g) => this.sensors.aiLastKnown(o, t, out, g); this.aiController.fadingContacts = (o) => this.sensors.aiFadingContacts(o); } // sensors S7a: picks see only SEEN; S7d: chase a FADING one's last-seen spot; S7f: Hunt searches FADING spots
 
     // Two-layer shield/hull damage + regen routing. Owns the swarm-side
     // shield state + the three layered-damage methods. Composes the pure
