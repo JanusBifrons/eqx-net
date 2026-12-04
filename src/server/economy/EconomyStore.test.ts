@@ -96,6 +96,13 @@ describe('EconomyStore policies and the Factions view (F3)', () => {
     expect(s2.policyOf(P).hostileBelow).toBe(-25);
     s2.setPlayerPolicy(P, { hostileBelow: null, alliedAbove: null });
     expect(s2.policyOf(P).hostileBelow).toBe(-Infinity);
+    // Contracts C4: a contract cut alone still resolves and persists.
+    s2.setPlayerPolicy(P, { hostileBelow: null, alliedAbove: null, contractCut: 20 });
+    expect(s2.policyOf(P).contractCut).toBe(20);
+    const op2 = s2.playerOp(P) as Extract<PersistOp, { type: 'ECON_PLAYER_PUT' }>;
+    const { s: s3 } = store();
+    s3.hydrate({ players: [{ player_id: P, payload_json: op2.payloadJson }], deals: [], market: null });
+    expect(s3.policyOf(P).contractCut).toBe(20);
   });
 
   it('lists fixed factions always, minor ones only with standing, and players either side rates', () => {

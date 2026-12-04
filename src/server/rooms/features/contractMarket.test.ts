@@ -2,13 +2,16 @@
  * Contracts C2 — a pilot fills a supply contract at the poster's dock: the
  * goods, the seller's pay (out of escrow) and the saved book go in ONE group;
  * a partial fill keeps the rest of the contract; a failed move undoes the
- * fill and the pay; Take is refused; sealed sectors trade nothing.
+ * fill and the pay; Take is refused; sealed sectors trade nothing. C4: the
+ * sector holder's cut comes out of the seller's pay, in the same group.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IPersistenceSink, PersistOp } from '../../../core/contracts/IPersistenceSink.js';
 import type { StructureRecord } from '../../structures/StructureRegistry.js';
 import { SANDBOX_SECTOR_KEY } from '../sealedSectors.js';
 import { SUPPLY_STATE_KEY, SupplyBook, setSupplyBook } from '../../economy/SupplyBook.js';
+import { setTradeSink, type TradeSink } from '../../economy/tradeSink.js';
+import { DEFAULT_FACTION_POLICY, NPC_CONTRACT_CUT_PCT } from '../../../shared-types/factionPolicy.js';
 
 const bal = new Map<string, number>();
 const shipGoods: Record<string, number> = {};
@@ -107,5 +110,45 @@ describe('filling a supply contract (contracts C2)', () => {
     const sealed = contractMarket(storage, SANDBOX_SECTOR_KEY, 'seller', 7, access, put(10));
     expect(sealed.open).toBe(false);
     expect(sells).toHaveLength(0);
+  });
+
+  it('C4: the sector holder takes its cut out of the seller pay, in the same group', () => {
+    const { book, sells, storage } = rig();
+    setTradeSink({ policyOf: (f: string) => ({ ...DEFAULT_FACTION_POLICY, contractCut: f === 'lord' ? 10 : 0 }) } as unknown as TradeSink);
+    try {
+      book.post('poster', 'g-1-1', 'dock-a', 'minerals', 50, 40, 24);
+      shipGoods.minerals = 10;
+      contractMarket(storage, 'g-1-1', 'seller', 7, access, put(10), 'lord');
+      expect(bal.get('seller')).toBe(360);
+      expect(bal.get('lord')).toBe(40);
+      const keys = sells[0]!.ops.map((o) => (o.type === 'ECON_STATE_PUT' ? o.key : o.type));
+      expect(keys).toEqual([SUPPLY_STATE_KEY, 'wallet:seller', 'wallet:lord']);
+      // Delivering in your own sector: no cut.
+      contractMarket(storage, 'g-1-1', 'lord', 7, access, put(10), 'lord');
+      expect(bal.get('lord')).toBe(440);
+    } finally { setTradeSink(null); }
+  });
+
+  it('C4: an NPC power takes its fixed cut into its treasury; a failed move gives it back', () => {
+    const treasury = new Map<string, number>();
+    setTradeSink({
+      factionOp: (f: string, d: number) => { treasury.set(f, (treasury.get(f) ?? 0) + d); return { type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: '', ts: 0 }; },
+      spendFaction: (f: string, d: number) => { treasury.set(f, (treasury.get(f) ?? 0) - d); return true; },
+    } as unknown as TradeSink);
+    try {
+      const ok = rig();
+      ok.book.post('poster', 'g-1-1', 'dock-a', 'minerals', 50, 100, 24);
+      shipGoods.minerals = 10;
+      contractMarket(ok.storage, 'g-1-1', 'seller', 7, access, put(10), 'traders');
+      expect(treasury.get('traders')).toBe(10 * NPC_CONTRACT_CUT_PCT);
+      expect(bal.get('seller')).toBe(1000 - 10 * NPC_CONTRACT_CUT_PCT);
+      const bad = rig({ moves: false });
+      treasury.clear();
+      bad.book.post('poster', 'g-1-1', 'dock-a', 'minerals', 50, 100, 24);
+      shipGoods.minerals = 10;
+      contractMarket(bad.storage, 'g-1-1', 'seller', 7, access, put(10), 'traders');
+      expect(treasury.get('traders')).toBe(0);
+      expect(bal.get('seller') ?? 0).toBe(0);
+    } finally { setTradeSink(null); }
   });
 });
