@@ -12,7 +12,7 @@ import { isGarrisonYard, isRaidYard } from '../../core/bases/growBase.js';
 import { MINOR_FACTIONS } from '../../shared-types/factions.js';
 import type { SectorSnapshotStructure } from '../rooms/SectorSnapshot.js';
 import { NpcBaseSubsystem, garrisonShipCount, type NpcBaseSpec } from './NpcBaseSubsystem.js';
-import { GARRISON_HULL } from './garrisonStock.js';
+import { GARRISON_HULL, RAID_HULL_CRATE, RAID_START_CRATES } from './garrisonStock.js';
 import { adoptBaseYards, adoptGarrisonYards } from './savedBaseMatch.js';
 
 function rig() {
@@ -37,9 +37,9 @@ function rig() {
   return { registry, sub, spec };
 }
 
-const crates = (registry: StructureRegistry): number => {
+const crates = (registry: StructureRegistry, product: string = GARRISON_HULL): number => {
   let k = 0;
-  for (const r of registry.all()) k += r.hold?.packed?.filter((p) => p.product === GARRISON_HULL).length ?? 0;
+  for (const r of registry.all()) k += r.hold?.packed?.filter((p) => p.product === product).length ?? 0;
   return k;
 };
 
@@ -100,5 +100,24 @@ describe('a seeded garrison (F3 S3)', () => {
     const match = { at: { x: 0, y: 0 }, rows, unmatched: 0 };
     expect([...adoptBaseYards(grown.placements, match, false, false)], 'newer save: stays gone').toEqual([]);
     expect([...adoptBaseYards(grown.placements, match, false, true)], 'pre-R3 save: gains it').toEqual([raidAt]);
+  });
+
+  it('F6 R3: a new hideout starts with one raid party of gunship crates; a pre-R3 save gains only those, never a second patrol', () => {
+    const band = MINOR_FACTIONS.find((f) => f.specialty === 'raider')!.id;
+    const first = rig();
+    const spec: NpcBaseSpec = { ...first.spec, side: band };
+    first.sub.seed(spec);
+    expect(crates(first.registry, RAID_HULL_CRATE), 'one raid party').toBe(RAID_START_CRATES);
+    expect(crates(first.registry), 'and its first patrol').toBe(garrisonShipCount('settlement'));
+
+    const grown = rig().sub.grow(spec);
+    const raidAt = grown.placements.findIndex(isRaidYard);
+    const rows = new Map<number, SectorSnapshotStructure>();
+    grown.placements.forEach((p, i) => { if (i !== raidAt) rows.set(i, { kind: p.kind, x: p.x, y: p.y, health: 1 } as unknown as SectorSnapshotStructure); });
+    const fresh = adoptBaseYards(grown.placements, { at: { x: 0, y: 0 }, rows, unmatched: 0 }, false, true);
+    const old = rig();
+    old.sub.seed(spec, grown, rows, fresh);
+    expect(crates(old.registry, RAID_HULL_CRATE), 'the gained raid yard brings its party').toBe(RAID_START_CRATES);
+    expect(crates(old.registry), 'the saved garrison mints no second patrol').toBe(0);
   });
 });

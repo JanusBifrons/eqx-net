@@ -14,6 +14,7 @@
  * Turn cadence only (every few minutes per band), never a hot loop.
  */
 import { isChokepoint } from '../../core/bases/transitNetwork.js';
+import { RAID_START_CRATES } from '../bases/garrisonStock.js';
 import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import { hopDistance } from '../livingworld/population.js';
 import type { RaidHunt, RaidParties } from '../livingworld/raidParties.js';
@@ -21,8 +22,8 @@ import { isCompanyFaction, raidersOnly, type FactionMove } from './factionTurn.j
 
 /** How far (galaxy hops) a band ranges from its hideout. */
 export const RAID_REACH_HOPS = 8;
-/** Gunships in one raid party. */
-export const RAID_PARTY_SIZE = 2;
+/** Gunships in one raid party (a new hideout starts with one party's crates). */
+export const RAID_PARTY_SIZE = RAID_START_CRATES;
 /** The hull a raid party flies (the raid yard's `build_gunship`). */
 export const RAID_HULL: ShipKindId = 'gunship';
 /** How long a party lies in wait at its sector before it gives up and goes home (game ms). */
