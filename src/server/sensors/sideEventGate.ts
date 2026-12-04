@@ -58,6 +58,7 @@ import type { Client } from 'colyseus';
 import type { DamageEvent, DestroyEvent, LaserFiredEvent, MissileDetonatedEvent, MissileFiredEvent } from '../../shared-types/messages.js';
 import type { GridPulseEvent } from '../../shared-types/messages/gridMessages.js';
 import { SWARM_KIND_DRONE, SWARM_KIND_STRUCTURE } from '../../shared-types/swarmWireFormat.js';
+import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
 import { hullPictureId, swarmWireEntityId, type SideStructureView, type ViewHull } from './sideStructureView.js';
 import { DeferredDeaths } from './deferredDeaths.js';
 
@@ -157,6 +158,13 @@ export class SideEventGate {
     return hull !== undefined && this.h.viewFor(playerId)?.hidesHull(hullPictureId(id, hull), hull.playerId) === true;
   }
 
+  /** Shots from the dark C (the shell hub): is (x, y) inside the sight of
+   *  the side playing `playerId` (its eyes or an ally's, plus the margin)?
+   *  Switch off: never (no shooter is hidden then). */
+  shotInSightFor(playerId: string, x: number, y: number): boolean {
+    return this.h.enabled() && this.h.viewFor(playerId)?.shotInSight(x, y) === true;
+  }
+
   laserFired(msg: LaserFiredEvent): void {
     if (this.begin('laser_fired', msg)) { this.subject(msg.shooterId); this.dispatch('laser_fired', msg, LIVE); }
   }
@@ -175,9 +183,16 @@ export class SideEventGate {
     if (this.begin('missile_fired', msg)) { this.subject(msg.ownerId); this.dispatch('missile_fired', msg, LIVE); }
   }
 
-  /** B1: a detonation, by its missile's owner (the event names no owner). */
+  /** B1: a detonation, by its missile's owner (the event names no owner).
+   *  Shots from the dark C: also to a side whose eyes (or an ally's) cover
+   *  the blast point plus `SHOT_SIGHT_MARGIN_U`, the same sight that sends
+   *  the masked missile in the snapshot, so a missile drawn in sight ends. */
   missileDetonated(msg: MissileDetonatedEvent, ownerId: string | undefined): void {
-    if (this.begin('missile_detonated', msg)) { this.subject(ownerId); this.dispatch('missile_detonated', msg, LIVE); }
+    if (!this.begin('missile_detonated', msg)) return;
+    this.subject(ownerId);
+    // Only with a shooter a side can be hidden from: else it goes to all, as before.
+    if (this.nSubj > 0) { this.px = msg.x; this.py = msg.y; this.pr = SHOT_SIGHT_MARGIN_U; }
+    this.dispatch('missile_detonated', msg, LIVE);
   }
 
   /**

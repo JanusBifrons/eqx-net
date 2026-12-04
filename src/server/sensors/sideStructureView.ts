@@ -70,6 +70,11 @@ export interface StructureSliceFilter extends SwarmStructureFilter {
   /** B1: `src` (ship ids: `boostingIds` / `thrustingIds`) without the
    *  hidden ships; cut once per side per round into reused array `which`. */
   shipIds(src: string[], stamp: number, which: 0 | 1): string[];
+  /** Shots from the dark C: is a shot at (x, y) inside an eye of this side
+   *  or an ally, plus `SHOT_SIGHT_MARGIN_U`? With `stamp`, the verdict of
+   *  entry `i` of list `which` (0 bolts, 1 missiles) is cached for every
+   *  recipient on the side that round (the list's order is the round's). */
+  shotInSight(x: number, y: number, stamp?: number, which?: 0 | 1, i?: number): boolean;
 }
 
 /** A pilot hull as the room holds it (ShipState satisfies it). */
@@ -107,6 +112,9 @@ export interface SideViewHost {
    *  or a hull key), at its live pose, inside an eye of `side` or an ally on
    *  the last beat? The on-the-spot verdict of one not listed on the beat. */
   inEyeNow?(side: string, id: string): boolean;
+  /** Shots from the dark C: does an eye of `side` or an ally (the last
+   *  beat's) cover (x, y) plus `SHOT_SIGHT_MARGIN_U`? Absent: never. */
+  shotSight?(side: string, x: number, y: number): boolean;
 }
 
 /** Test-room hooks (testMode only, set by the room). */
@@ -140,8 +148,12 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
   private readonly cutIds: [string[], string[]] = [[], []];
   private readonly idsStamp = [NaN, NaN];
   private readonly idsSrc: [string[] | undefined, string[] | undefined] = [undefined, undefined];
+  /** Shots from the dark C: per-round shot-in-sight verdicts by list entry
+   *  (0 unknown, 1 in sight, 2 not), one table per list. */
+  private readonly sightCache: [Uint8Array, Uint8Array] = [new Uint8Array(64), new Uint8Array(64)];
+  private readonly sightStamp = [NaN, NaN];
   /** Work counters (tests and the cost note read them). */
-  readonly stats = { rebuilds: 0, structures: 0, ships: 0, fallbacks: 0, cuts: 0, eyeTests: 0 };
+  readonly stats = { rebuilds: 0, structures: 0, ships: 0, fallbacks: 0, cuts: 0, eyeTests: 0, shotTests: 0 };
 
   constructor(
     readonly side: string,
@@ -289,6 +301,26 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     for (let i = 0; i < src.length; i++) if (!this.hidesShooter(src[i]!)) out[n++] = src[i]!;
     out.length = n;
     return out;
+  }
+
+  shotInSight(x: number, y: number, stamp = NaN, which: 0 | 1 = 0, i = -1): boolean {
+    if (this.h.shotSight === undefined) return false;
+    if (i < 0 || stamp !== stamp) { this.stats.shotTests++; return this.h.shotSight(this.side, x, y); }
+    let c = this.sightCache[which];
+    if (stamp !== this.sightStamp[which]) { this.sightStamp[which] = stamp; c.fill(0); }
+    if (i >= c.length) {
+      let cap = c.length;
+      while (cap <= i) cap *= 2;
+      const next = new Uint8Array(cap); // grows to the room's peak once, then reused
+      next.set(c);
+      c = this.sightCache[which] = next;
+    }
+    const b = c[i]!;
+    if (b !== 0) return b === 1;
+    this.stats.shotTests++;
+    const yes = this.h.shotSight(this.side, x, y);
+    c[i] = yes ? 1 : 2;
+    return yes;
   }
 
   /** B2.6 / B1d: is structure `entityId` hidden from this side but in its
