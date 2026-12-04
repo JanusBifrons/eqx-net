@@ -22,6 +22,7 @@ import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
 import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { applySupplyOrders } from './supplyOrders.js';
 import { contractMarket, sellsUnderContract } from './contractMarket.js';
+import { audienceKey } from '../../../shared-types/dealAudience.js';
 import { sectorHeldBy } from '../../structures/territoryLockRules.js';
 import { liveSectorHolder } from '../../livingworld/RobotTerritory.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
@@ -174,10 +175,10 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
     const rec = swarmRec ? h.structureRegistry.get(swarmRec.id) : undefined;
     if (!rec || rec.owner !== owner || !isFreightDockKind(rec.kind) || !rec.isConstructed) return;
     const byGood = new Map<GoodId, { good: GoodId; mode: 'import' | 'export'; level: number }>();
-    const priced = new Map<GoodId, FreightOrder>();
+    const priced = new Map<string, FreightOrder>();
     for (const o of p.data.orders) {
       // A contract and a convoy order for the same good live side by side (C5).
-      if (o.price !== undefined) { priced.delete(o.good); priced.set(o.good, o); } else { byGood.delete(o.good); byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level }); }
+      if (o.price !== undefined) { const k = o.good + '|' + audienceKey(o); priced.delete(k); priced.set(k, o); } else { byGood.delete(o.good); byGood.set(o.good, { good: o.good, mode: o.mode, level: o.level }); }
     }
     // Contracts C1: priced orders are escrowed supply contracts, not convoy orders.
     const book = getSupplyBook();

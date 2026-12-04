@@ -18,6 +18,7 @@ import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { paysRealCredits } from '../rooms/sealedSectors.js';
 import { gameClearTimer, gameNow, gameSetInterval, type GameTimer } from '../time/gameTime.js';
 import type { Wallet } from './Wallet.js';
+import { audienceKey, type DealTerms } from '../../shared-types/dealAudience.js';
 
 export const SUPPLY_STATE_KEY = 'supply_contracts';
 const HOUR_MS = 3_600_000;
@@ -33,13 +34,19 @@ export interface SupplyContract {
   price: number;
   /** Game-time ms when unused escrow goes back to the poster. */
   expiresAt: number;
+  /** Deals D1 — who it is open to (absent = everyone not hostile). */
+  audience?: DealTerms['audience'];
+  pilots?: string[];
 }
 
 export interface SupplyVerdict { ok: boolean; message: string }
 
-export function supplyId(dockUid: string, good: GoodId): string {
-  return `${dockUid}|${good}`;
+/** A contract's key: dock, good and (deals D1) audience. A public contract
+ *  keeps the pre-deals key, so saved books load unchanged. */
+export function supplyId(dockUid: string, good: GoodId, aKey = 'all'): string {
+  return aKey === 'all' ? `${dockUid}|${good}` : `${dockUid}|${good}|${aKey}`;
 }
+const keyOf = (r: SupplyContract): string => supplyId(r.dockUid, r.good, audienceKey(r));
 
 export class SupplyBook {
   private readonly records = new Map<string, SupplyContract>();
@@ -56,8 +63,9 @@ export class SupplyBook {
     try {
       for (const r of JSON.parse(json) as SupplyContract[]) {
         if (typeof r.poster !== 'string' || typeof r.dockUid !== 'string' || typeof r.good !== 'string') continue;
-        if (!(r.qty >= 1) || !(r.price >= 1) || !Number.isFinite(r.expiresAt)) continue;
-        this.records.set(supplyId(r.dockUid, r.good), { ...r, qty: Math.floor(r.qty), price: Math.floor(r.price) });
+        if (!(r.qty >= 1) || !(r.price >= 0) || !Number.isFinite(r.expiresAt)) continue;
+        const rec = { ...r, qty: Math.floor(r.qty), price: Math.floor(r.price) };
+        this.records.set(keyOf(rec), rec);
       }
     } catch { /* corrupt ⇒ empty book */ }
   }
@@ -72,8 +80,8 @@ export class SupplyBook {
     this.timer = null;
   }
 
-  get(dockUid: string, good: GoodId): SupplyContract | undefined {
-    return this.records.get(supplyId(dockUid, good));
+  get(dockUid: string, good: GoodId, aKey = 'all'): SupplyContract | undefined {
+    return this.records.get(supplyId(dockUid, good, aKey));
   }
 
   /** The contracts on one dock (the owner's panel). Allocates. */
@@ -90,28 +98,30 @@ export class SupplyBook {
 
   /** Posts a contract: the escrow is debited and the book saved in ONE group.
    *  The caller has checked the poster owns this built Freight Dock. */
-  post(poster: string, sectorKey: string | null, dockUid: string, good: GoodId, qty: number, price: number, hours: number): SupplyVerdict {
+  post(poster: string, sectorKey: string | null, dockUid: string, good: GoodId, qty: number, price: number, hours: number, terms: DealTerms = {}): SupplyVerdict {
     if (!paysRealCredits(sectorKey) || sectorKey === null) return { ok: false, message: 'Contracts cannot be posted here.' };
-    const id = supplyId(dockUid, good);
-    if (this.records.has(id)) return { ok: false, message: 'This dock already has a contract for that good.' };
+    const id = supplyId(dockUid, good, audienceKey(terms));
+    if (this.records.has(id)) return { ok: false, message: 'This dock already has that deal for that good.' };
     const cost = qty * price;
-    const pay = this.wallet.debitDeferred(poster, cost, 'contract_escrow');
-    if (pay === null) return { ok: false, message: `You need ${cost}¢ to back this contract.` };
+    // A 0¢ deal locks nothing (deals D1).
+    const pay = cost > 0 ? this.wallet.debitDeferred(poster, cost, 'contract_escrow') : null;
+    if (cost > 0 && pay === null) return { ok: false, message: `You need ${cost}¢ to back this contract.` };
     const h = Math.min(SUPPLY_MAX_HOURS, Math.max(1, hours));
-    this.records.set(id, { poster, sectorKey, dockUid, good, qty, price, expiresAt: this.now() + h * HOUR_MS });
-    this.commit([pay]);
+    const deal = terms.audience === undefined || terms.audience === 'all' ? {} : terms.audience === 'pilots' ? { audience: terms.audience, pilots: [...(terms.pilots ?? [])] } : { audience: terms.audience };
+    this.records.set(id, { poster, sectorKey, dockUid, good, qty, price, expiresAt: this.now() + h * HOUR_MS, ...deal });
+    this.commit(pay !== null ? [pay] : []);
     auditEvent({ event: 'contract_posted', sector: sectorKey, playerId: poster, good, qty, price });
     return { ok: true, message: `Contract posted: ${qty} ${good} at ${price}¢ each.` };
   }
 
   /** Ends a contract and returns its unused escrow to the poster (cancel,
    *  expiry). False when there is no such contract. */
-  close(dockUid: string, good: GoodId, why: 'cancelled' | 'expired' | 'dock_lost'): boolean {
-    const id = supplyId(dockUid, good);
+  close(dockUid: string, good: GoodId, why: 'cancelled' | 'expired' | 'dock_lost', aKey = 'all'): boolean {
+    const id = supplyId(dockUid, good, aKey);
     const r = this.records.get(id);
     if (r === undefined) return false;
     this.records.delete(id);
-    const op = this.wallet.creditDeferred(r.poster, r.qty * r.price, 'contract_refund');
+    const op = r.qty * r.price > 0 ? this.wallet.creditDeferred(r.poster, r.qty * r.price, 'contract_refund') : null;
     this.commit(op ? [op] : []);
     auditEvent({ event: 'contract_closed', sector: r.sectorKey, playerId: r.poster, good: r.good, qty: r.qty, why });
     return true;
@@ -124,7 +134,7 @@ export class SupplyBook {
     let n = 0;
     for (const r of this.records.values()) {
       if (r.expiresAt > now) continue;
-      if (this.close(r.dockUid, r.good, 'expired')) n++;
+      if (this.close(r.dockUid, r.good, 'expired', audienceKey(r))) n++;
     }
     return n;
   }
@@ -133,7 +143,7 @@ export class SupplyBook {
    *  contract on it ends now and its escrow goes back to the poster. */
   closeDock(dockUid: string): number {
     let n = 0;
-    for (const r of [...this.records.values()]) if (r.dockUid === dockUid && this.close(r.dockUid, r.good, 'dock_lost')) n++;
+    for (const r of [...this.records.values()]) if (r.dockUid === dockUid && this.close(r.dockUid, r.good, 'dock_lost', audienceKey(r))) n++;
     return n;
   }
 
@@ -147,8 +157,8 @@ export class SupplyBook {
    *  `qty`). Takes them off the contract in memory and returns the book row
    *  for the delivery's atomic group, and an `undo` if that group is not
    *  committed. The escrow paid out is `n × price`. Null: no such contract. */
-  fill(dockUid: string, good: GoodId, n: number): { op: PersistOp; paid: number; undo: () => void } | null {
-    const id = supplyId(dockUid, good);
+  fill(dockUid: string, good: GoodId, n: number, aKey = 'all'): { op: PersistOp; paid: number; undo: () => void } | null {
+    const id = supplyId(dockUid, good, aKey);
     const r = this.records.get(id);
     if (r === undefined || !(n >= 1) || n > r.qty) return null;
     r.qty -= n;
@@ -181,6 +191,7 @@ export function supplyOrdersOf(book: SupplyBook | null, dockUid: string | undefi
   return book.onDock(dockUid).map((c) => ({
     good: c.good, mode: 'import' as const, level: c.qty, price: c.price,
     hours: Math.max(1, Math.ceil((c.expiresAt - now) / HOUR_MS)),
+    ...(c.audience !== undefined ? { audience: c.audience } : {}), ...(c.pilots !== undefined ? { pilots: [...c.pilots] } : {}),
   }));
 }
 

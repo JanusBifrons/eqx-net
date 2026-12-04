@@ -8,6 +8,7 @@
  * agree. Every move replies with a fresh `cargo_state` carrying a
  * player-facing `message`.
  */
+import { DEAL_AUDIENCES, DealPilotsSchema } from '../dealAudience.js';
 import { z } from 'zod';
 import { GOOD_IDS, HoldSchema } from '../goods.js';
 
@@ -47,8 +48,12 @@ export const FreightOrderSchema = z
     good: z.enum(GOOD_IDS),
     mode: z.enum(['import', 'export']),
     level: z.number().int().min(1).max(100_000),
-    price: z.number().int().min(1).max(1_000_000).optional(),
+    /** Deals D1: 0 is allowed (e.g. a free delivery deal for allies). */
+    price: z.number().int().min(0).max(1_000_000).optional(),
     hours: z.number().int().min(1).max(SUPPLY_MAX_HOURS).optional(),
+    /** Deals D1 — who a contract is open to (absent = everyone not hostile). */
+    audience: z.enum(DEAL_AUDIENCES).optional(),
+    pilots: DealPilotsSchema.optional(),
   })
   .strict();
 export type FreightOrder = z.infer<typeof FreightOrderSchema>;
