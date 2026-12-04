@@ -26,7 +26,13 @@ export interface StructureRoomState {
   structures?: { size: number; forEach(cb: (v: StructureStateView, k: string) => void): void };
   structureOwners?: StrMap;
   structureOwnerNames?: StrMap;
+  /** Sensors B1d: a sensors room's owner table (index → { id, name }), per
+   *  client view; the string tables above stay empty there. */
+  structureOwnerRows?: { forEach(cb: (v: OwnerRowView, k: string) => void): void };
 }
+
+/** Sensors B1d: one owner entry (the server's `StructureOwnerState`). */
+interface OwnerRowView { readonly id: string; readonly name: string }
 
 /** The schema decoder's change hook (`@colyseus/schema` `Decoder`). */
 type ChangeFeed = (changes: ReadonlyArray<{ readonly ref: unknown }>) => void;
@@ -86,6 +92,12 @@ export class StructureRowSync {
 
   private readonly readOwner = (v: string, k: string): void => { this.owners.ids[Number(k)] = v; };
   private readonly readOwnerName = (v: string, k: string): void => { this.owners.names[Number(k)] = v; };
+  /** Sensors B1d: an owner row; a changed one re-decodes every row (as a table change). */
+  private readonly readOwnerRow = (v: OwnerRowView, k: string): void => {
+    const i = Number(k);
+    if (this.dirty.has(v) || this.owners.ids[i] !== v.id || this.owners.names[i] !== v.name) this.all = true;
+    this.owners.ids[i] = v.id; this.owners.names[i] = v.name;
+  };
 
   private readonly markDirty: ChangeFeed = (changes) => {
     for (let i = 0; i < changes.length; i++) this.dirty.add(changes[i]!.ref);
@@ -181,6 +193,7 @@ export class StructureRowSync {
     // writes into persistent arrays).
     state?.structureOwners?.forEach(this.readOwner);
     state?.structureOwnerNames?.forEach(this.readOwnerName);
+    state?.structureOwnerRows?.forEach(this.readOwnerRow);
     if (!rows || rows.size === 0) {
       if (this.mirror.structures && this.mirror.structures.size > 0) this.mirror.structures.clear();
       this.gen.clear();

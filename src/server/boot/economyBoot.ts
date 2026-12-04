@@ -19,6 +19,7 @@ import { withColdRooms } from '../rooms/coldSectorRoom.js';
 import { getColdSectorSummary } from '../livingworld/director/coldSectorSummary.js';
 import type { ConvoyRoom } from '../economy/convoyRoom.js';
 import { startingFunds } from '../economy/factionTreasury.js';
+import { SupplyBook, SUPPLY_STATE_KEY, setSupplyBook } from '../economy/SupplyBook.js';
 
 /**
  * Boot step 6 — the economy: market, trade director, NPC-base convoys and the
@@ -40,6 +41,12 @@ export function startEconomy(deps: { logger: Logger; galaxyRooms: ReadonlyMap<st
   world.tradeDirector.start();
   setTradeSink(world.tradeDirector);
   setStarterGrantEconomy(world.economyStore);
+  // Contracts C1 — escrowed supply contracts, one saved economy-state row.
+  const supply = new SupplyBook(getWallet(), getPersistence);
+  const supplyRow = db.prepare('SELECT payload_json FROM economy_state WHERE key = ?').get(SUPPLY_STATE_KEY) as { payload_json: string } | undefined;
+  supply.hydrate(supplyRow?.payload_json);
+  supply.start();
+  setSupplyBook(supply);
   // T2 (plan soft-leaping-truffle v3) — convoys between the galaxy's NPC bases.
   if (!isConvoysDisabled() && !isNpcBasesDisabled()) {
     // A live view of the sector room list (`rooms/sectorRooms.ts`), never a

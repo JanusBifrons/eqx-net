@@ -24,6 +24,9 @@ import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import type { StructureRegistry } from '../structures/StructureRegistry.js';
 import { SensorPicture } from '../sensors/SensorPicture.js';
 import { SensorWireCache } from '../sensors/sensorWireCache.js';
+import { SideFadingList } from '../sensors/sideFadingList.js';
+import type { AiFadingList } from '../../core/contracts/IAiBehaviour.js';
+import { PLAYERS_SIDE } from '../../shared-types/allegiances.js';
 import { SideStructureMemory, type RememberedVisitor } from '../sensors/sideStructureMemory.js';
 import { BaseClusters, type BaseClusterRec } from '../sensors/baseClusters.js';
 import { SideMemoryWireCache } from '../sensors/sideMemoryWireCache.js';
@@ -35,11 +38,13 @@ import { isContactLockKind } from '../../core/combat/lockState.js';
 import { canLockState } from '../../shared-types/sensors/lockGate.js';
 import { swarmLockId } from './lockSalvage.js';
 import { StructureViews, type StructureViewHost, type ViewClient } from '../sensors/structureViews.js';
+import { swarmWireEntityId } from '../sensors/sideStructureView.js';
+import type { StructureMemo } from '../../shared-types/sensors/structureMemory.js';
 import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import { sectorSideCounts, type SideKnowledge, type SideSectorCounts } from '../sensors/sideCounts.js';
 import type { EyeCircles } from '../../core/sensors/placementSight.js';
 
-import { SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
+import { SENSOR_FADING, SENSOR_SEEN } from '../../shared-types/sensors/spotting.js';
 import { SHOT_SIGHT_MARGIN_U } from '../../shared-types/sensors/shotSight.js';
 export { SENSOR_BEAT_MS } from '../../shared-types/sensors/spotting.js';
 export { SideEventGate } from '../sensors/sideEventGate.js';
@@ -117,6 +122,8 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   /** Sensors S10: each owner's structures as one far-seen cluster. */
   readonly clusters = new BaseClusters();
   private readonly wire: SensorWireCache;
+  /** Sensors S7f: each hunting side's FADING ships, once per side per beat. */
+  readonly fading: SideFadingList;
   private readonly memory: SideStructureMemory;
   /** Sensors B2.3: each side's remembered list on the wire (`snsMem`). */
   readonly memoryWire: SideMemoryWireCache;
@@ -132,16 +139,36 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   private readonly hullIds = new Map<string, string>();
   /** Sensors B2.2: per-client structure-row views (the room sets it when its state is view-tagged). */
   views: StructureViews | null = null;
+  /** Sensors B1d: `side`'s memory has just learned of the death of remembered
+   *  structure `entityId` (the room hands it to `SideEventGate.deathLearned`). */
+  deathLearned: ((side: string, entityId: number) => void) | null = null;
+  private readonly allies: AllianceProvider | undefined;
 
   /** `enabled`: the room switch (`sensorsOnFor`), set once at `onCreate`. */
   constructor(private readonly h: SensorHost, public enabled = false, allies?: AllianceProvider) {
     this.picture = new SensorPicture(allies);
+    this.allies = allies;
     this.wire = new SensorWireCache(this.picture, h.swarmRegistry, this.clusters);
+    this.fading = new SideFadingList(this.picture, {
+      shipOf: (id, out) => {
+        const r = h.swarmRegistry.get(id);
+        if (r != null) {
+          if (r.kind !== SWARM_KIND_DRONE) return false;
+          out.allegiance = allegianceOfKind(r.shipKind); out.ownerId = null; // as `AiSwarmView.allegiance`
+          return true;
+        }
+        const ship = h.getActiveShip(id) ?? h.ship(id);
+        if (ship === undefined) return false;
+        out.allegiance = PLAYERS_SIDE; out.ownerId = ship.playerId || id;
+        return true;
+      },
+    });
     this.memory = new SideStructureMemory(this.picture, {
       swarmOf: (id) => h.swarmRegistry.get(id),
       sabF32: () => h.sabF32(),
       structureHealth: h.structureHealth === undefined ? undefined : (id) => h.structureHealth!(id),
       ownerName: h.ownerName === undefined ? undefined : (o) => h.ownerName!(o),
+      learnedDeath: (side, eid) => this.deathLearned?.(side, eid), // B1d
     }, allies);
     const mem = this.memory, pic = this.picture;
     this.memoryWire = new SideMemoryWireCache({
@@ -202,7 +229,7 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
   /** Sensors B2.2: per-client structure-row views over the room's rows and
    *  clients; the structures and the side rule (SEEN or FADING) are ours.
    *  B1c: ship rows too (`ships`), by B1's per-side verdict (`hidesHull`). */
-  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf' | 'shipRows' | 'activeShipOf'>): void {
+  attachViews(room: Pick<StructureViewHost, 'rows' | 'clients' | 'playerOf' | 'shipRows' | 'activeShipOf' | 'mineRows' | 'mines' | 'owners'>): void {
     const sv = this.structureViews;
     this.views = new StructureViews({
       rows: room.rows, clients: room.clients, playerOf: room.playerOf,
@@ -210,7 +237,33 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
       sees: (side, id) => this.sideSees(side, id),
       shipRows: room.shipRows, activeShipOf: room.activeShipOf,
       hidesShip: (side, key, row) => sv.forSide(side).hidesHull(hullPictureId(key, row), row.playerId || key),
+      // B1d: mine rows (a mine's spot inside an eye of the side) and owner entries (memory owners too).
+      mineRows: room.mineRows, mines: room.mines, owners: room.owners,
+      eyeCovers: (side, x, y) => this.picture.sideEyeCovers(side, x, y, 0),
+      forEachRememberedOwner: (side, visit) => { this.ownerVisit = visit; this.memory.forEachRemembered(side, this.rememberedOwner); this.ownerVisit = null; },
     });
+  }
+
+  /** B1d: `forEachRememberedOwner`'s memory visitor (bound once, #14). */
+  private ownerVisit: ((owner: string) => void) | null = null;
+  private readonly rememberedOwner = (memo: Readonly<StructureMemo>): void => { this.ownerVisit!(memo.owner); };
+
+  /**
+   * Sensors B1d: does `side` see point-event subject `id` (a structure or
+   * drone record id, a `swarm-<n>` wire id, a pilot id or a hull key) with
+   * its EYES, not by radar alone? Its own or an ally's: always; another
+   * side's: only while its live pose is inside an eye of the side or an ally
+   * (`inEyeNow`). A point event's spot follows the side's eyes, never its
+   * radar (`SideEventGate.pointEvent`). O(1) lookups plus one cell walk.
+   */
+  pointSubjectSeen(side: string, id: string): boolean {
+    const wire = swarmWireEntityId(id);
+    const rid = wire >= 0 ? this.h.swarmRegistry.getByEntityId(wire)?.id : id;
+    if (rid === undefined) return false;
+    const st = this.h.structureRegistry.get?.(rid);
+    const own = st !== undefined ? parseOwner(st.owner).faction : this.sideOf(rid);
+    if (own === side || this.allies?.areAllied(side, own) === true) return true;
+    return this.inEyeNow(side, rid);
   }
 
   /** Sensors B2.2 / B1c: a client has joined as `playerId`: build its view
@@ -381,10 +434,35 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
    * its side SEES it now. FADING does not count: the brain steers on the
    * target's LIVE pose and has no last-known spot, so a FADING ghost would tell
    * it where the ship really is (a lock still builds through FADING,
-   * `trackableOn`). Switch off: always. O(1), no allocation.
+   * `trackableOn`). S7d: the brain chases a FADING one only through
+   * `aiLastKnown`'s spot. Switch off: always. O(1), no allocation.
    */
   aiSees(observerId: string, targetId: string): boolean {
     return !this.enabled || this.picture.stateOf(this.sideOf(observerId), targetId, this.h.now()).state === SENSOR_SEEN;
+  }
+
+  /**
+   * Sensors S7d: while AI pilot `observerId`'s side sees picture id
+   * `targetId` FADING, where it last SAW it (the pose on that beat, the
+   * client ghost's spot, #15), into `out`. Never the live pose. False when
+   * SEEN (the brain fights the live contact), GONE, never seen, or the switch
+   * is off. S7f: `orGone` also answers GONE while the slot is listed (an
+   * attack order's one sweep; dead or warped ships are not). O(1), no allocation.
+   */
+  aiLastKnown(observerId: string, targetId: string, out: { x: number; y: number }, orGone = false): boolean {
+    if (!this.enabled) return false;
+    const side = this.sideOf(observerId), id = this.contactIdOf(targetId);
+    const st = this.picture.stateOf(side, id, this.h.now()).state;
+    return (st === SENSOR_FADING || (orGone && st !== SENSOR_SEEN)) && this.picture.lastKnownInto(side, id, out);
+  }
+
+  /**
+   * Sensors S7f: AI pilot `observerId`'s side's FADING ships with their
+   * last-seen spots (`SideFadingList`: built on the side's first ask of a
+   * beat, so only sides with a hunter pay). Undefined with the switch off.
+   */
+  aiFadingContacts(observerId: string): AiFadingList | undefined {
+    return this.enabled ? this.fading.listFor(this.sideOf(observerId)) : undefined;
   }
 
   /**

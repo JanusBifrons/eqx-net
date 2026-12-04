@@ -150,8 +150,10 @@ export function TradeMarket({ target, state, market, notice, onClose }: TradeMar
   const shipUsed = state.ship !== null ? holdWeight(state.ship) : 0;
   const cap = state.shipCapacity;
   const check = checkTrade(basket, shipUsed, cap, wallet);
-  const stockLeft = (it: DockItem): number => qtyLeft(basket, 'buy', it.key, it.stock);
-  const aboardLeft = (it: DockItem): number => qtyLeft(basket, 'sell', it.key, it.aboard);
+  // Contracts C5: a contract dock's "stock" is what it still wants; selling uses it up.
+  const contract = market.contract;
+  const stockLeft = (it: DockItem): number => qtyLeft(basket, contract !== undefined ? 'sell' : 'buy', it.key, it.stock);
+  const aboardLeft = (it: DockItem): number => Math.min(qtyLeft(basket, 'sell', it.key, it.aboard), contract !== undefined ? stockLeft(it) : Infinity);
   const canBuy = (it: DockItem): boolean => it.buy !== undefined && stockLeft(it) > 0;
   const canSell = (it: DockItem): boolean => it.sell !== undefined && aboardLeft(it) > 0;
   const can = (dir: TradeDir, it: DockItem): boolean => (dir === 'buy' ? canBuy(it) : canSell(it));
@@ -175,12 +177,17 @@ export function TradeMarket({ target, state, market, notice, onClose }: TradeMar
           <Box sx={HEAD_ROW_SX}>
             <Box />
             <Box>Item</Box>
-            <Box sx={NUM}>Stock</Box>
+            <Box sx={NUM}>{contract !== undefined ? 'Wanted' : 'Stock'}</Box>
             <Box sx={NUM}>Buy</Box>
             <Box sx={NUM}>Sell</Box>
             <Box />
             <Box />
           </Box>
+          {contract !== undefined && (
+            <Box sx={{ px: 0.75, fontSize: 10, color: C.inkDim }} data-testid="trade-contract-note" data-cut={contract.cutPct}>
+              Supply contracts: paid from the poster&apos;s locked credits{contract.cutPct > 0 ? `; the sector holder takes ${contract.cutPct}% of your pay` : ''}.
+            </Box>
+          )}
           <Box sx={LIST_SX} data-testid="cargo-here-list">
             {items.length === 0 && <Box sx={EMPTY_SX}>This dock trades nothing right now.</Box>}
             {items.map((it) => (

@@ -82,6 +82,7 @@ to read just the base story).
 | Structures | `structure_placed` · `structure_built` · `structure_removed` · `structure_attacked` (throttled) · `structure_destroyed` · `base_destroyed` (derived, Capital) |
 | Combat / ships | `ship_destroyed` · `drone_destroyed` · `player_killed` (PvP) · `shield_broken` (player only) · `wreck_cut` (railgun slug cut a wreck piece; throttled) |
 | Lifecycle | `player_joined` · `player_left` · `transit_started` · `ship_lingered` · `ship_abandoned` |
+| Contracts | `contract_posted` · `contract_closed` (cancelled or expired) · `contract_filled` |
 
 The exact per-variant fields are the discriminated union in
 [`GameplayAuditLog.ts`](../../src/server/audit/GameplayAuditLog.ts).
@@ -113,6 +114,8 @@ broadcast path.
 | `player_left` / `ship_lingered` | `LeaveHandler` |
 | `transit_started` | `TransitOrchestrator.commitTransit` |
 | `shield_broken` | `ShieldHullRouter` (player path only) |
+| `contract_posted` / `contract_closed` | `SupplyBook.post` / `SupplyBook.close` (cancel from `set_freight_orders`, expiry on its 1 s timer) |
+| `contract_filled` | `contractMarket` (rooms/features), once per good delivered under contract (`cut` / `cutTo`: the sector holder's cut, C4) |
 | `wreck_cut` | `WreckResplitter.auditCut` after a slug's cut spawns its halves (at most one line a second per room; `cuts` counts the cuts since the last line) |
 
 ## Querying — "what happened to my base?"

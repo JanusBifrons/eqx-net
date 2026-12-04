@@ -175,7 +175,7 @@ describe('relationOf — factions (v4 F1)', () => {
     let standing = 0;
     const ctx = createRelationContext({
       standing: { of: () => standing },
-      policyOf: () => ({ hostileBelow: -25, alliedAbove: 40, refuseTradeBelow: -Infinity, priceSwing: 0 }),
+      policyOf: () => ({ hostileBelow: -25, alliedAbove: 40, refuseTradeBelow: -Infinity, priceSwing: 0, contractCut: 0 }),
     });
     expect(relationOf(A, 'npc:core:b0', ctx)).toBe('neutral');
     standing = -30;
@@ -189,7 +189,7 @@ describe('relationOf — factions (v4 F1)', () => {
     const seen: string[] = [];
     const ctx = createRelationContext({
       standing: { of: (from, to) => { seen.push(`${from}>${to}`); return 0; } },
-      policyOf: () => ({ hostileBelow: -25, alliedAbove: 40, refuseTradeBelow: -Infinity, priceSwing: 0 }),
+      policyOf: () => ({ hostileBelow: -25, alliedAbove: 40, refuseTradeBelow: -Infinity, priceSwing: 0, contractCut: 0 }),
     });
     relationOf(A, 'npc:core:b0', ctx);
     expect(seen).toEqual([`core>${A}`]);
@@ -198,7 +198,7 @@ describe('relationOf — factions (v4 F1)', () => {
   it('never softens a hostile base relation, and skips the same faction', () => {
     const ctx = createRelationContext({
       standing: { of: () => 100 },
-      policyOf: () => ({ hostileBelow: 50, alliedAbove: 40, refuseTradeBelow: -Infinity, priceSwing: 0 }),
+      policyOf: () => ({ hostileBelow: 50, alliedAbove: 40, refuseTradeBelow: -Infinity, priceSwing: 0, contractCut: 0 }),
     });
     expect(relationOf(A, 'npc:robots:r1', ctx)).toBe('hostile');
     const zero = createRelationContext({ standing: { of: () => 0 } }); // robots' truce policy, no store

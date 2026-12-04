@@ -5,7 +5,7 @@
  * Each beat the feed lists every entity once (`add`): its side, pose, hull
  * radius, signature and, for an eye, its eye and radar ranges. `run` then
  * decides, per (side, target), whether the side spotted the target this beat
- * and records the game time it did. Reads (`stateOf`, `lastSeenAt`) are O(1)
+ * and records the game time (and pose, S7d) it did. Reads (`stateOf`, `lastSeenAt`) are O(1)
  * and allocate nothing.
  *
  * Cost: eyes are bucket-sorted per side into coarse cells (`PICTURE_CELL`,
@@ -93,6 +93,12 @@ export class SensorPicture {
   private lastSeen = new Float64Array(0);
   /** [side * slotCap + slot]: beat it was last spotted. */
   private seenBeat = new Int32Array(0);
+  /** [side * slotCap + slot]: its pose on that beat (sensors S7d: the AI's
+   *  last-known spot, the client's ghost). Written with `lastSeen`. */
+  private lastX = new Float64Array(0);
+  private lastY = new Float64Array(0);
+  /** Slot → its entity index on the current beat (for a hold's pose). */
+  private slotEnt = new Int32Array(0);
 
   // ── this beat's entities ──────────────────────────────────────────────
   private n = 0;
@@ -155,6 +161,7 @@ export class SensorPicture {
     this.slotBeat[slot] = this.beatIndex;
     this.slotSide[slot] = s;
     const i = this.n++;
+    this.slotEnt[slot] = i;
     this.eSlot[i] = slot; this.eSide[i] = s;
     this.eX[i] = x; this.eY[i] = y; this.eR[i] = radius; this.eSig[i] = signature;
     this.eEye[i] = eye; this.eRadar[i] = radar;
@@ -176,11 +183,7 @@ export class SensorPicture {
       for (let s = 0; s < nSides; s++) {
         let seen = s === own || this.allies.areAllied(this.sideNames[s]!, this.sideNames[own]!);
         if (!seen && this.sideCellEnd[s]! > this.sideCellStart[s]!) seen = this.spots(s, i);
-        if (seen) {
-          const k = s * this.slotCap + slot;
-          this.lastSeen[k] = nowMs;
-          this.seenBeat[k] = this.beatIndex;
-        }
+        if (seen) this.stamp(s * this.slotCap + slot, nowMs, i);
       }
     }
     this.shareWithAllies(nSides, nowMs);
@@ -198,9 +201,7 @@ export class SensorPicture {
     if (s === undefined || slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
     for (let o = 0; o < this.sideNames.length; o++) {
       if (o !== s && !this.allies.areAllied(this.sideNames[o]!, side)) continue;
-      const k = o * this.slotCap + slot;
-      this.lastSeen[k] = this.lastRunMs;
-      this.seenBeat[k] = this.beatIndex;
+      this.stamp(o * this.slotCap + slot, this.lastRunMs, this.slotEnt[slot]!);
     }
   }
 
@@ -212,11 +213,15 @@ export class SensorPicture {
   holdKnown(targetId: string): void {
     const slot = this.slotOf.get(targetId);
     if (slot === undefined || this.slotBeat[slot] !== this.beatIndex) return;
-    for (let o = 0; o < this.sideNames.length; o++) {
-      const k = o * this.slotCap + slot;
-      this.lastSeen[k] = this.lastRunMs;
-      this.seenBeat[k] = this.beatIndex;
-    }
+    for (let o = 0; o < this.sideNames.length; o++) this.stamp(o * this.slotCap + slot, this.lastRunMs, this.slotEnt[slot]!);
+  }
+
+  /** Spotted this beat: the time, the beat and entity `i`'s pose. */
+  private stamp(k: number, nowMs: number, i: number): void {
+    this.lastSeen[k] = nowMs;
+    this.seenBeat[k] = this.beatIndex;
+    this.lastX[k] = this.eX[i]!;
+    this.lastY[k] = this.eY[i]!;
   }
 
   /** The state of `targetId` in `side`'s picture, at game time `nowMs`.
@@ -347,6 +352,22 @@ export class SensorPicture {
     return this.lastSeen[s * this.slotCap + slot]!;
   }
 
+  /**
+   * Sensors S7d: where `side` last spotted `targetId` (its pose on that
+   * beat, the client ghost's spot, #15), into `out`; false if never (or not
+   * listed). Never the live pose. No allocation.
+   */
+  lastKnownInto(side: string, targetId: string, out: { x: number; y: number }): boolean {
+    const s = this.sideOf.get(side);
+    const slot = this.slotOf.get(targetId);
+    if (s === undefined || slot === undefined) return false;
+    const k = s * this.slotCap + slot;
+    if (!(this.lastSeen[k]! === this.lastSeen[k]!)) return false;
+    out.x = this.lastX[k]!;
+    out.y = this.lastY[k]!;
+    return true;
+  }
+
   // ── the spotting pass ─────────────────────────────────────────────────
 
   /** Does side `s` spot entity `i` this beat? Certain inside an eye; held
@@ -399,8 +420,9 @@ export class SensorPicture {
           const ka = a * this.slotCap + slot, kb = b * this.slotCap + slot;
           const sa = this.seenBeat[ka] === this.beatIndex, sb = this.seenBeat[kb] === this.beatIndex;
           if (sa === sb) continue;
-          const k = sa ? kb : ka;
+          const k = sa ? kb : ka, from = sa ? ka : kb;
           this.lastSeen[k] = nowMs; this.seenBeat[k] = this.beatIndex;
+          this.lastX[k] = this.lastX[from]!; this.lastY[k] = this.lastY[from]!;
         }
       }
     }
@@ -510,6 +532,7 @@ export class SensorPicture {
     const h = new Uint32Array(cap); h.set(this.slotHash); this.slotHash = h;
     const sd = new Int32Array(cap); sd.set(this.slotSide); this.slotSide = sd;
     const b = new Int32Array(cap); b.set(this.slotBeat); this.slotBeat = b;
+    const e = new Int32Array(cap); e.set(this.slotEnt); this.slotEnt = e;
     this.slotCap = cap;
   }
 
@@ -525,13 +548,19 @@ export class SensorPicture {
   private regrid(sideCap: number, slotCap: number): void {
     const last = new Float64Array(sideCap * slotCap).fill(NaN);
     const beat = new Int32Array(sideCap * slotCap);
+    const lx = new Float64Array(sideCap * slotCap), ly = new Float64Array(sideCap * slotCap);
     for (let s = 0; s < this.sideCap; s++) {
       for (let slot = 0; slot < this.slotCap; slot++) {
-        last[s * slotCap + slot] = this.lastSeen[s * this.slotCap + slot]!;
-        beat[s * slotCap + slot] = this.seenBeat[s * this.slotCap + slot]!;
+        const to = s * slotCap + slot, from = s * this.slotCap + slot;
+        last[to] = this.lastSeen[from]!;
+        beat[to] = this.seenBeat[from]!;
+        lx[to] = this.lastX[from]!;
+        ly[to] = this.lastY[from]!;
       }
     }
     this.lastSeen = last;
     this.seenBeat = beat;
+    this.lastX = lx;
+    this.lastY = ly;
   }
 }

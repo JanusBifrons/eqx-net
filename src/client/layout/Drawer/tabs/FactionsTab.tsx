@@ -29,6 +29,9 @@ const ALLIED_STEPS = [25, 50, 75] as const;
 const OFF = 'off';
 const HOSTILE_OPTIONS = [{ id: OFF, label: 'Off' }, ...HOSTILE_STEPS.map((v) => ({ id: String(v), label: String(v) }))];
 const ALLIED_OPTIONS = [{ id: OFF, label: 'Off' }, ...ALLIED_STEPS.map((v) => ({ id: String(v), label: `+${v}` }))];
+/** Contracts C4: your cut of supply-contract deliveries in sectors you hold (no cap). */
+const CUT_STEPS = [0, 2, 5, 10, 15, 25, 50, 100] as const;
+const CUT_OPTIONS = CUT_STEPS.map((v) => ({ id: String(v), label: v === 0 ? 'None' : `${v}%` }));
 
 /** The policy fields stacked under the heading, panel body gap apart. */
 const POLICY_SX = { display: 'flex', flexDirection: 'column', gap: `${HUD.panel.bodyGap}px` } as const;
@@ -70,6 +73,9 @@ export const FactionsTab = memo(function FactionsTab(): JSX.Element {
   const onAllied = (id: string | null): void => {
     setPolicy({ ...policy, alliedAbove: id === null || id === OFF ? null : Number(id) });
   };
+  const onCut = (id: string | null): void => {
+    setPolicy({ ...policy, contractCut: id === null ? 0 : Number(id) });
+  };
 
   return (
     <Box data-testid="factions-tab">
@@ -89,6 +95,13 @@ export const FactionsTab = memo(function FactionsTab(): JSX.Element {
           value={policy.alliedAbove === null ? OFF : String(policy.alliedAbove)}
           onChange={onAllied}
           data-testid="faction-policy-allied"
+        />
+        <EqxDropdown
+          label="Your cut of supply contracts delivered in sectors you hold"
+          options={CUT_OPTIONS}
+          value={String(policy.contractCut ?? 0)}
+          onChange={onCut}
+          data-testid="faction-policy-contract-cut"
         />
       </Box>
 

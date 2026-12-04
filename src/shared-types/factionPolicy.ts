@@ -19,13 +19,20 @@ export interface FactionPolicy {
   readonly refuseTradeBelow: number;
   /** How far standing moves its prices: ±swing at ±100. */
   readonly priceSwing: number;
+  /** Percent it takes of a supply-contract delivery in a sector it holds
+   *  (contracts C4; out of the seller's pay, no cap). */
+  readonly contractCut: number;
 }
+
+/** The NPC powers' fixed cut of supply contracts in sectors they hold (C4). */
+export const NPC_CONTRACT_CUT_PCT = 5;
 
 export const DEFAULT_FACTION_POLICY: FactionPolicy = Object.freeze({
   hostileBelow: -Infinity,
   alliedAbove: Infinity,
   refuseTradeBelow: -Infinity,
   priceSwing: 0,
+  contractCut: 0,
 });
 
 /** True when the policy can change a relation (a cheap gate for hot paths). */
@@ -44,6 +51,8 @@ export const PlayerPolicyWireSchema = z
   .object({
     hostileBelow: z.number().min(STANDING_MIN).max(0).nullable(),
     alliedAbove: z.number().min(0).max(STANDING_MAX).nullable(),
+    /** Contracts C4: your cut (%) of supply contracts in sectors you hold. */
+    contractCut: z.number().int().min(0).max(100).optional(),
   })
   .strict();
 export type PlayerPolicyWire = z.infer<typeof PlayerPolicyWireSchema>;
@@ -56,5 +65,6 @@ export function policyFromWire(w: PlayerPolicyWire): FactionPolicy {
     ...DEFAULT_FACTION_POLICY,
     hostileBelow: w.hostileBelow ?? -Infinity,
     alliedAbove: w.alliedAbove ?? Infinity,
+    contractCut: w.contractCut ?? 0,
   };
 }

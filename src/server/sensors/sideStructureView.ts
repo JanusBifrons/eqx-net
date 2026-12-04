@@ -336,13 +336,12 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
     return yes;
   }
 
-  /** B2.6: is structure `entityId`'s destroy withheld from this side? Hidden
-   *  AND not remembered (a remembered one's death still reaches the side;
-   *  its stale image stays until the B2.3 list drops it). One byte read. */
-  hidesDeath(entityId: number): boolean {
-    const b = entityId < this.verdict.length ? this.verdict[entityId]! : V_NONE;
-    if (b !== V_NONE) return b === V_HIDE;
-    return this.hidesEntity(entityId); // placed since the beat: never remembered
+  /** B2.6 / B1d: is structure `entityId` hidden from this side but in its
+   *  memory (as of the last beat)? Its `destroy` is then held until the
+   *  memory learns of the death (`SideEventGate`). One byte read; one placed
+   *  since the beat is never remembered. */
+  remembersHidden(entityId: number): boolean {
+    return entityId < this.verdict.length && this.verdict[entityId] === V_HIDE_KNOWN;
   }
 
   /** `structureTargets` for this side: a hidden structure's triple is left

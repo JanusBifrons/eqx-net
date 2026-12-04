@@ -110,6 +110,7 @@ The owner string is `npc:<faction>:<baseId>`, and the inspector names it ("Merro
 **Your policy.** A player edits their own faction's policy in the drawer's **Factions** tab (`set_faction_policy`, strict zod; `null` turns a rule off):
 - *Your turrets fire on anyone you rate below* −10 / −25 / −50 / −75. A player turret then scans pilots whenever its owner's policy can act on standing, not only after a hostile act.
 - *Anyone you rate above this is an ally:* +25 / +50 / +75, so they become `allied` (gates set to "owner + allies" admit them).
+- *Your cut of supply contracts delivered in sectors you hold:* None / 2 / 5 / 10 / 15 / 25 / 50 / 100 % (`contractCut`, optional on the wire, no cap; contracts C4). See [economy-and-trade](economy-and-trade.md).
 
 The policy is stored on the player's economy row and resolved once into a cached `FactionPolicy`, so `relationOf` reads it with one Map lookup (`EconomyStore.policyOf`, via `TradeSink.policyOf`).
 

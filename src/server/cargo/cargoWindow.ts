@@ -28,6 +28,8 @@ import type { StructureRecord } from '../structures/StructureRegistry.js';
 import type { PlayerShipRecord } from '../playerShips/PlayerShipStore.js';
 import type { StorageService } from './StorageService.js';
 import { isOperationalStorage } from './storageHolds.js';
+import { getSupplyBook, supplyOrdersOf } from '../economy/SupplyBook.js';
+import { gameNow } from '../time/gameTime.js';
 import type { HolderType, HoldRecord, HoldStore } from './HoldStore.js';
 import type { LootCollector, LootSubsystem } from './LootSubsystem.js';
 import type { LootSearch } from './LootSearch.js';
@@ -97,7 +99,7 @@ export function structureCargoState(
   return {
     type: 'cargo_state', entityId, open: true, hold: view.hold, used: view.used, capacity: view.capacity,
     ship: shipHold, shipCapacity: access.capacity,
-    ...(own ? { orders: (access.rec.freightOrders ?? []).map((o) => ({ ...o })) } : {}),
+    ...(own ? { orders: [...(access.rec.freightOrders ?? []).map((o) => ({ ...o })), ...supplyOrdersOf(getSupplyBook(), access.rec.uid, gameNow())] } : {}),
     ...(ownStorage ? { autoUnload: d.shipRecord(access.shipInstanceId)?.autoUnload !== false, acceptAutoUnload: access.rec.acceptAutoUnload !== false } : {}),
     ...(verdict ?? {}),
   };

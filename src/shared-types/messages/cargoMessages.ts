@@ -36,11 +36,19 @@ export type CargoItems = z.infer<typeof CargoItemsSchema>;
  *  `level` (delivered when it falls below half), `export` sells anything
  *  above `level`. Paid at the trade board's regional price. */
 export const MAX_FREIGHT_ORDERS = 6;
+/** Contracts C1 — a supply contract's longest and default run (game hours). */
+export const SUPPLY_MAX_HOURS = 168;
+export const SUPPLY_DEFAULT_HOURS = 24;
+/** Contracts C1 — an order with a `price` is a supply contract: buy `level`
+ *  units at `price` each from any pilot who delivers here, the credits locked
+ *  when posted; `hours` until unused credits come back. */
 export const FreightOrderSchema = z
   .object({
     good: z.enum(GOOD_IDS),
     mode: z.enum(['import', 'export']),
     level: z.number().int().min(1).max(100_000),
+    price: z.number().int().min(1).max(1_000_000).optional(),
+    hours: z.number().int().min(1).max(SUPPLY_MAX_HOURS).optional(),
   })
   .strict();
 export type FreightOrder = z.infer<typeof FreightOrderSchema>;
@@ -116,6 +124,9 @@ export const CargoStateSchema = z
         sell: z.partialRecord(z.enum(GOOD_IDS), z.number().nonnegative()),
         /** Packed items for sale here, by product (a Capital crate). */
         packed: z.record(z.string().min(1).max(64), z.number().nonnegative()).optional(),
+        /** Contracts C5 — a player's dock buying under supply contracts: `hold`
+         *  is what it still wants; the sector holder takes `cutPct` of your pay. */
+        contract: z.object({ cutPct: z.number().min(0).max(100) }).strict().optional(),
       })
       .strict()
       .optional(),
