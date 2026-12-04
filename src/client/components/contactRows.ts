@@ -13,6 +13,10 @@
  * `_lgVisitShip`): NPC ships (drones and capitals, swarm kind 1), structures
  * that aren't yours (swarm kind 2) and other players' ships, whether a pilot or
  * an AI pilot flies them (never one of your own).
+ *
+ * Sensors S10: a base your side knows only from far away is ONE row, "Base ·
+ * large", keyed `b:<owner>` (not lockable: a tap selects nothing), with a
+ * "SEEN" / "seen 12s ago" chip, until one of its buildings is spotted (S8).
  */
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { factionDisplayName, type FactionId } from '@shared-types/factions';
@@ -24,12 +28,13 @@ import { getStructureKind } from '@shared-types/structureKinds';
 import { ENTITY_VISUALS, type EntityKind } from '../render/entityVisuals';
 import { farIconRelation } from '../render/relationToLocal';
 import { acquiringPct } from '../hud/lockPct';
-import { isOwnedByMe, shipOwner } from '../render/shipOwnership';
+import { isOwnedByMe, shipOwner, streamCentreShip } from '../render/shipOwnership';
 import { factionColor as ownerColor } from '../render/galaxy/galaxyTerritories';
 import { HUD } from '../hud/tokens';
 import { structureOwnerLabel } from './ownerLabel';
 import { FOG_GHOST, FOG_HIDDEN, FOG_LIVE } from '@shared-types/sensors/sensorFog';
 import { fogOfShip, fogOfStructure, fogOfSwarm, newFogLook } from '../sensors/sensorFogView';
+import { baseBlipChip, baseBlipLive, baseSizeLabel } from '../sensors/baseBlipView';
 
 /** Sensors S2 scratch (the shared fog rule, `sensors/sensorFogView.ts`). */
 const _fog = newFogLook();
@@ -173,8 +178,9 @@ function lockOf(groupId: string, l: { s: number; p: number }): ContactLock {
 }
 
 /**
- * Pure: the lockable contacts around the local ship, unsorted. Empty when
- * there's no local ship in the mirror.
+ * Pure: the lockable contacts around the local ship, unsorted: the ship I
+ * fly, else (Command view, spectate) my own parked hull (`streamCentreShip`,
+ * the one centre rule). Empty with neither.
  */
 export function buildContactRows(
   mirror: RenderMirror,
@@ -182,7 +188,7 @@ export function buildContactRows(
   reaches: ReadonlyArray<GroupReach>,
 ): ContactRow[] {
   const localId = mirror.localPlayerId;
-  const me = localId ? mirror.ships.get(localId) : undefined;
+  const me = streamCentreShip(mirror);
   if (!localId || !me) return [];
   let activeReach = 0;
   let anyReach = 0;
@@ -278,6 +284,15 @@ export function buildContactRows(
     add(`p:${key}`, 'ship', name, 'ship', s.displayName || UNKNOWN, shipOwner(key, s), true, s.kind,
       fog === FOG_GHOST ? _fog.x : s.x, fog === FOG_GHOST ? _fog.y : s.y, false, sensors?.ships.get(key));
   });
+  if (sensors !== undefined && sensors.baseMemory.blips.size > 0) {
+    const nowMs = sensors.receivedAt + elapsed * 1000; // game clock (#20)
+    sensors.baseMemory.blips.forEach((b, owner) => {
+      if (!b.shown) return;
+      const who = structureFaction(owner, undefined, localId);
+      add(`b:${owner}`, 'structure', `Base · ${baseSizeLabel(b.size)}`, 'structure', who.faction, who.id, who.player, undefined, b.x, b.y, false, undefined);
+      rows[rows.length - 1]!.sensor = baseBlipChip(baseBlipLive(sensors, owner), b.seenAt, nowMs);
+    });
+  }
   return rows;
 }
 
