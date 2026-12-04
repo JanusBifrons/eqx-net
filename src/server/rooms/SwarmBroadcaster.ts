@@ -27,6 +27,7 @@ import { SpatialGrid } from '../interest/SpatialGrid.js';
 import type { SwarmEntityRegistry } from '../net/SwarmEntityRegistry.js';
 import { sabPoseTick, type BinarySwarmBroadcast } from '../net/BinarySwarmBroadcast.js';
 import type { SnapshotBroadcaster } from './SnapshotBroadcaster.js';
+import type { SwarmStructureFilter } from '../sensors/sideStructureView.js';
 import type { SceneWorkCounters } from './scene/SceneWorkCounters.js';
 
 export interface SwarmBroadcasterDeps {
@@ -54,6 +55,9 @@ export interface SwarmBroadcasterDeps {
   interestPointOf?: (playerId: string, spectating: boolean) => { x: number; y: number; half?: number } | null;
   /** Perf scenes (WS3): swarm records + bytes encoded, counted while a scene runs. */
   work?: SceneWorkCounters;
+  /** Sensors B2.4: the recipient side's structure filter (sensors rooms
+   *  only; undefined ⇒ every structure, as before). */
+  structureFilterFor?: (playerId: string | undefined) => SwarmStructureFilter | undefined;
 }
 
 export class SwarmBroadcaster {
@@ -93,7 +97,7 @@ export class SwarmBroadcaster {
       }
       // The packet names the tick its poses stand for, read right before the
       // encode: the worker may have stepped since the room read `serverTick`.
-      const swarmPacket = d.swarmEncoder.encode(d.swarmRegistry, d.sabF32, d.sabU32, serverTick, inInterest, sabPoseTick(d.sabU32, serverTick));
+      const swarmPacket = d.swarmEncoder.encode(d.swarmRegistry, d.sabF32, d.sabU32, serverTick, inInterest, sabPoseTick(d.sabU32, serverTick), d.structureFilterFor?.(playerId));
       if (swarmPacket) {
         const w = d.work;
         if (w !== undefined && w.active) {

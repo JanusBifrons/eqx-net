@@ -6,6 +6,7 @@ import { FactionLookWireSchema, MAX_FACTION_LOOKS, type FactionLookWire } from '
 import { ShellSalvoSchema, type ShellKeyRecord, type ShellSalvo } from './shellEvents.js';
 import { MAX_WELCOME_WRECKS, WreckDescriptorSchema, type WreckDescriptor, type WreckSync } from './wreckDescriptor.js';
 import type { SensorWire } from '../sensors/sensorWire.js';
+import { MAX_STRUCTURE_MEMORY_ENTRIES, STRUCTURE_MEMORY_STRIDE, type StructureMemoryWire } from '../sensors/structureMemoryWire.js';
 
 export interface WelcomeMessage {
   type: 'welcome';
@@ -42,6 +43,10 @@ export interface WelcomeMessage {
    *  ⇒ `legacy` (a server from before real became the default). The client's
    *  must match (combat/navalRange.ts). */
   navalRange?: 'legacy' | 'real';
+  /** The server's solar space scale (`EQX_SOLAR_SCALE`); absent ⇒ no claim
+   *  (the server stamps it once this reader is on main). The page's must match
+   *  (sectorBounds.ts `solarScaleMismatch`). */
+  solarScale?: number;
   /** Shells as events (shell-events.md §7): set only when the server sends
    *  naval shells as `shell_salvo` / `shell_end` (always, since slice 4). */
   shellEvents?: true;
@@ -65,6 +70,10 @@ export interface WelcomeMessage {
    *  join (#16). Snapshots then carry only `wreckAdds` / `wreckRemoves` and a
    *  slow `wreckSync`. Absent = none (or wrecks off). */
   wrecks?: WreckDescriptor[];
+  /** Sensors B2.3 (sensors rooms): the joiner's side's remembered enemy
+   *  structures (`shared-types/sensors/structureMemoryWire.ts`, #16).
+   *  Absent = none yet, or the switch is off. */
+  snsMem?: StructureMemoryWire;
   /** Macro terrain v2 (room flag `cutField`): the field seed; the client cuts
    *  the same rocks from it, minus `consumed`: the keys of rocks broken up
    *  (C3; later breaks arrive as `field_consumed`), and `moved`: where each
@@ -190,12 +199,16 @@ export const WelcomeSchema = z
     shipTuning: z.enum(['A', 'B']).optional(),
     shipKindScale: z.string().max(256).optional(),
     navalRange: z.enum(['legacy', 'real']).optional(),
+    solarScale: z.number().min(1).max(20).optional(),
     shellEvents: z.literal(true).optional(),
     shellsInFlight: z.array(ShellSalvoSchema).max(256).optional(),
     capitalWrecks: z.literal(true).optional(),
     subcapWrecks: z.literal(true).optional(),
     sensors: z.literal(true).optional(),
     wrecks: z.array(WreckDescriptorSchema).max(MAX_WELCOME_WRECKS).optional(),
+    // B2.6: the trailing owner table is a nested array (an index per entry + owner / name pairs).
+    snsMem: z.array(z.union([z.number(), z.string().max(64), z.array(z.union([z.number(), z.string().max(64)])).max(3 * MAX_STRUCTURE_MEMORY_ENTRIES)]))
+      .max(2 + STRUCTURE_MEMORY_STRIDE * MAX_STRUCTURE_MEMORY_ENTRIES).optional(),
     /** Macro terrain v2 (room flag `cutField`): the field seed. The client
      *  cuts the same rocks from it; none of them ride the wire. */
     cutField: z.object({
@@ -423,6 +436,11 @@ export interface SnapshotMessage {
      *  renderer fade the trail near end-of-life without round-tripping
      *  catalogue lookups. */
     lifePct: number;
+    /** Hit points left (point-defence redo). A drop between two snapshots is
+     *  a point-defence round that hit without killing: the client draws a hit
+     *  spark per point lost (`missileHitSparks.ts`). Optional for back-compat
+     *  (absent = no sparks). Parity: tests/unit/missileHitWireParity.test.ts. */
+    hp?: number;
     /** Present (true) only when this missile is locked on the RECIPIENT's
      *  piloted ship: per-recipient, so the inbound-missile warning needs no
      *  target id on the wire. Absent = aimed elsewhere or flying dumb. */
@@ -476,6 +494,11 @@ export interface SnapshotMessage {
    *  snapshot after each 1 Hz beat; absent = no change (a coalescer that
    *  drops a snapshot carries it forward). */
   sns?: SensorWire;
+  /** Sensors B2.3 (sensors rooms): the recipient side's FULL remembered
+   *  enemy structures (`structureMemoryWire.ts`), on the same snapshot as
+   *  `sns`; a structure missing from it is forgotten. Absent = no change
+   *  (a coalescer that drops a snapshot carries it forward). */
+  snsMem?: StructureMemoryWire;
 }
 
 /** A sector's game speed keyframe (time scale stream). */

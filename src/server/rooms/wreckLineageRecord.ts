@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { FRACTURE_ALGO_VERSION } from '../../core/destruction/fractureHull.js';
 import { ASTEROID_RESOURCE_IDS } from '../../shared-types/asteroidResources.js';
 import {
-  MAX_WRECK_EXTRA_CUTS, MAX_WRECK_OWNER_LEN, MAX_WRECK_PIECE_INDEX, MAX_WRECK_ROCK_ID_LEN,
+  MAX_WRECK_AIM, MAX_WRECK_EXTRA_CUTS, MAX_WRECK_OWNER_LEN, MAX_WRECK_PIECE_INDEX, MAX_WRECK_ROCK_ID_LEN,
   WRECK_ID_END, WRECK_ROCK_PARENT_KIND, WRECK_STRUCTURE_PARENT_KIND, WreckExtraCutSchema, WreckRockRefSchema,
   WreckStructureRefSchema,
   type WreckExtraCut,
@@ -54,6 +54,7 @@ const NodeDescSchema = z
     extraCuts: extraCuts.optional(),
     parentPiece: pieceIndex.optional(),
     owner: z.string().min(1).max(MAX_WRECK_OWNER_LEN).optional(),
+    aim: z.array(u16).min(1).max(MAX_WRECK_AIM).optional(),
     rock: WreckRockRefSchema.optional(),
     structure: WreckStructureRefSchema.optional(),
   })
@@ -175,6 +176,7 @@ function nodeOf(w: WreckLineageView, parent: number): WreckLineageNode {
       ...(d.extraCuts !== undefined ? { extraCuts: copyCuts(d.extraCuts) } : {}),
       ...(d.parentPiece !== undefined ? { parentPiece: d.parentPiece } : {}),
       ...(d.owner !== undefined ? { owner: d.owner } : {}),
+      ...(d.aim !== undefined ? { aim: d.aim.slice() } : {}),
       ...(d.rock !== undefined ? { rock: { ...d.rock } } : {}),
       ...(d.structure !== undefined ? { structure: { k: d.structure.k } } : {}),
     },

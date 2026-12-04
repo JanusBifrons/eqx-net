@@ -48,7 +48,24 @@ const lookup: CameraTargetLookup = {
     out.x = 1920;
     out.y = 1080;
   },
+  // followProjectile: latch at once, ride 300 frames, then the shell is gone.
+  armProjectileLatch() {
+    shellFrames = 0;
+  },
+  latchProjectile() {
+    return SHELL_ID;
+  },
+  projectilePose(_id: string, out: MutablePoint, vel: MutablePoint) {
+    if (++shellFrames > 300) return false;
+    out.x = shellFrames * 20;
+    out.y = 0;
+    vel.x = 1.2;
+    vel.y = 0;
+    return true;
+  },
 };
+const SHELL_ID = 'shell-1';
+let shellFrames = 0;
 
 describe('CameraDirector heap-delta', () => {
   it('update + directed Camera.tick allocate nothing per frame', () => {
@@ -66,6 +83,8 @@ describe('CameraDirector heap-delta', () => {
       { atMs: 20_000, shot: { kind: 'frame', group: 'drones' } },
       { atMs: 40_000, shot: { kind: 'path', keys: [{ t: 0, x: 0, y: 0, zoom: 1 }, { t: 10_000, x: 100, y: 100, zoom: 0.5 }] } },
       { atMs: 60_000, shot: { kind: 'orbit', x: 0, y: 0, radius: 300, periodMs: 8000, zoom: 0.6 } },
+      // Rides the shell ~5 s, then holds the impact to the end of the run.
+      { atMs: 70_000, shot: { kind: 'followProjectile', shooter: 'local', weapon: 'railgun', zoom: 1.2, leadMs: 100 } },
     ];
     d.play(cues, 0);
 

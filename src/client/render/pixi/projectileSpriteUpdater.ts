@@ -15,7 +15,7 @@
  */
 
 import type { Container, Graphics } from 'pixi.js';
-import { fxProjectileStyle, fxShellWidth, isBoltWeapon, fxStreakLen, fxStreakWidth, PDC_MIN_GLOW_PX, type FxProjectiles } from '../art/fx/FxWeapons.js';
+import { fxProjectileStyle, fxShellWidth, isBoltWeapon, fxStreakLen, fxStreakWidth, PDC_MIN_GLOW_PX, PDC_MIN_LEN_PX, type FxProjectiles } from '../art/fx/FxWeapons.js';
 import { NAVAL_SHELL_WEAPON_IDS } from '@core/combat/shellFlight';
 import { getWeapon, isWeaponId, type WeaponId } from '@core/combat/WeaponCatalogue';
 import type { RenderMirror } from '@core/contracts/IRenderer';
@@ -25,7 +25,8 @@ import {
   buildProjectileGfx,
   buildPulseOrbGfx,
 } from './spriteBuilders.js';
-import { minScreenSizeMul, minStreakSizeMul, PROJECTILE_MIN_SCREEN_PX, shellMinScreenPx } from '../incoming/incomingFire.js';
+import { minScreenSizeMul, minStreakSizeMul, shellMinScreenPx } from '../incoming/incomingFire.js';
+import { beginShotFog, shotHidden, shotShooterHidden } from '../../sensors/sensorShotFog.js';
 
 /** The classic dot's diameter (`buildProjectileGfx`): what the min-size
  *  floor measures (FxProjectiles shells: `fxShellWidth`). */
@@ -63,8 +64,13 @@ export function updateProjectileSprites(
   projSeen.clear();
   const fx = ctx.fx && ctx.fx.ready() ? ctx.fx : null;
   fx?.beginFrame();
+  beginShotFog();
   for (const [projId, proj] of mirror.projectiles) {
     projSeen.add(projId);
+    // Sensors S2: a fogged shooter's shot draws only inside my side's eyes;
+    // a hitscan line starts at the shooter, so it never draws (sensorShotFog).
+    const fogged = shotShooterHidden(mirror, proj.ownerId);
+    const hidden = fogged && (proj.beam !== undefined || shotHidden(mirror, proj.ownerId, proj.x, proj.y));
     let ps = ctx.projectileSprites.get(projId);
     if (!ps) {
       if (proj.beam) {
@@ -87,19 +93,22 @@ export function updateProjectileSprites(
     const naval = !proj.beam && proj.weaponId !== undefined && NAVAL_SHELL_WEAPON_IDS.has(proj.weaponId);
     const camScale = ctx.cameraScale ?? 1;
     const style = fx ? fxProjectileStyle(proj.weaponId, !!proj.beam) : null;
-    ps.visible = style === null;
+    ps.visible = style === null && !hidden;
+    if (hidden) continue;
     if (style) {
       let size = (style === 'shell' || style === 'slug') && isWeaponId(proj.weaponId) ? shellSize(proj.weaponId) : 1;
       if (naval) size *= minScreenSizeMul(fxShellWidth(style) * size, camScale, shellMinScreenPx(proj.weaponId));
       else if (style === 'bolt' || style === 'tracer') size = minStreakSizeMul(fxStreakLen(style), fxStreakWidth(style), camScale);
       // PDC: length and glow width floor apart, so the glow reads at play
-      // zoom without stretching a dash over the next round.
+      // zoom; the length floor is three glow widths so a dash never reads
+      // wider than long (owner take 10).
       let wsize = size;
       if (style === 'pdc') {
-        size = minScreenSizeMul(fxStreakLen(style), camScale, PROJECTILE_MIN_SCREEN_PX);
+        size = minScreenSizeMul(fxStreakLen(style), camScale, PDC_MIN_LEN_PX);
         wsize = minScreenSizeMul(fxStreakWidth(style), camScale, PDC_MIN_GLOW_PX);
       }
-      fx!.draw(projId, style, proj.x, proj.y, proj.vx, proj.vy, proj.alpha ?? 1, size, proj.flown, wsize);
+      // A fogged shooter's shot: no streak or slug wake back toward its gun.
+      fx!.draw(projId, style, proj.x, proj.y, proj.vx, proj.vy, proj.alpha ?? 1, size, fogged ? Infinity : proj.flown, wsize);
     } else if (naval) {
       ps.scale.set(minScreenSizeMul(CLASSIC_DOT_DIAMETER, camScale, shellMinScreenPx(proj.weaponId)));
     } else if (!proj.beam && proj.weaponId !== 'pulse-orb') {

@@ -31,6 +31,10 @@ export interface OffscreenFightOptions {
   readonly wreckShare: number;
   /** Share of destroyed hulls that leave scrap (S6c). */
   readonly scrapShare: number;
+  /** Sensors S7c: the sector's sensors switch (`sensorsOnFor`). On: each
+   *  round every ship rolls to be seen (live odds) and only seen ships can be
+   *  targeted. Off / absent: no roll, today's fight. */
+  readonly sensors?: boolean;
 }
 
 export const OFFSCREEN_FIGHT_OPTIONS: OffscreenFightOptions = Object.freeze({
