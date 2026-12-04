@@ -11,7 +11,8 @@ export const ELITE_BOUNTY_CREDITS = 300;
 /** Credits paid into the killer's hold for the Drone Mothership (P4b). */
 export const MOTHERSHIP_BOUNTY_CREDITS = 500;
 
-export const CONTRACT_KINDS = ['elite', 'event', 'player'] as const;
+/** `supply` (contracts C5): a player's supply contract, paid per unit delivered. */
+export const CONTRACT_KINDS = ['elite', 'event', 'player', 'supply'] as const;
 export type ContractKind = (typeof CONTRACT_KINDS)[number];
 
 export const ContractSchema = z

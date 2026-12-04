@@ -8,6 +8,7 @@ const BOARD = {
   contracts: [
     { id: 'elite:elite-0', kind: 'elite', title: 'Dread Vexis', detail: 'Gunship elite', sectorKey: 'greenfall', rewardCredits: 300, endsAtMs: null },
     { id: 'event:incursion:greenfall', kind: 'event', title: 'Robot Incursion', detail: 'Destroy every raider', sectorKey: 'greenfall', rewardCredits: null, endsAtMs: Date.now() + 65_000 },
+    { id: 'supply:dock-a:minerals', kind: 'supply', title: 'Wanted: 50 Minerals', detail: "40¢ each at Ace's Freight Dock", sectorKey: 'greenfall', rewardCredits: 2000, endsAtMs: Date.now() + 3_600_000 * 5 },
     { id: 'player:p-9', kind: 'player', title: 'Ace Nova', detail: 'Wanted pilot', sectorKey: '', rewardCredits: 1500, endsAtMs: null },
   ],
 };
@@ -25,9 +26,10 @@ describe('ContractsTab (P4c, U2-5 rows)', () => {
 
   it('Contracts: elites and events in their sections, from GET /galaxy/contracts (no raw ids)', async () => {
     render(<ContractsTab page="contracts" />);
-    await waitFor(() => expect(screen.getAllByTestId('contract-row')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId('contract-row')).toHaveLength(3));
     expect(screen.getByTestId('contracts-section-elite')).toHaveTextContent('Dread Vexis');
     expect(screen.getByTestId('contracts-section-event')).toHaveTextContent('Robot Incursion');
+    expect(screen.getByTestId('contracts-section-supply')).toHaveTextContent('Wanted: 50 Minerals');
     expect(screen.queryByText('Ace Nova')).toBeNull();
     expect(screen.getByText('300¢ bounty')).toBeTruthy();
     expect(screen.getByText('Loot')).toBeTruthy();
@@ -53,7 +55,7 @@ describe('ContractsTab (P4c, U2-5 rows)', () => {
 
   it('a row opens the galaxy map and closes the panel', async () => {
     render(<ContractsTab page="contracts" />);
-    await waitFor(() => expect(screen.getAllByTestId('contract-row')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId('contract-row')).toHaveLength(3));
     screen.getAllByTestId('contract-row')[0]!.click();
     expect(useUIStore.getState().rightPanel).toBeNull();
     expect(useUIStore.getState().isGalaxyMapOpen).toBe(true);
@@ -73,5 +75,8 @@ describe('contracts formatting', () => {
     expect(formatTimeLeft(0, 10_000)).toBe('0:00');
     expect(formatReward({ rewardCredits: 1500 })).toBe('1,500¢ bounty');
     expect(formatReward({ rewardCredits: null })).toBe('Loot');
+    // Contracts C5: supply contracts run for hours and pay per unit.
+    expect(formatTimeLeft(3600_000 * 23 + 5 * 60_000, 0)).toBe('23h 5m');
+    expect(formatReward({ rewardCredits: 2000, kind: 'supply' })).toBe('up to 2,000¢');
   });
 });
