@@ -7,6 +7,7 @@ import type { Client } from 'colyseus';
 import type { MapSchema } from '@colyseus/schema';
 import type { Logger } from 'pino';
 import type { ShellSalvo } from '../../../shared-types/messages/shellEvents.js';
+import type { StructureMemoryWire } from '../../../shared-types/sensors/structureMemoryWire.js';
 import type { Bus } from '../../../core/events/Bus.js';
 import type { AiController } from '../../../core/ai/AiController.js';
 import type { ShipPhysicsState } from '../../../core/physics/World.js';
@@ -72,6 +73,8 @@ export interface JoinHandlerDeps {
   postToWorker(cmd: WorkerCmd): void;
   broadcast(type: string, message: unknown): void;
   wreckWelcomeFields(): WreckWelcomeFields;
+  /** Sensors B2.3: the joiner's side remembered-structure list (`snsMem`); off = none. */
+  sensorsWelcomeFields?(playerId: string): { snsMem?: StructureMemoryWire };
   shellWelcomeFields(client: Client, playerId: string): { shellEvents?: true; shellsInFlight?: ShellSalvo[] };
   shipHullMax(kindMax: number, alloc: CoreStatAlloc | undefined, shipInstanceId: string): number;
   setTimeScale(scale: number): number;

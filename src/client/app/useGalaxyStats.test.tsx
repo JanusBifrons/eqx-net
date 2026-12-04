@@ -29,10 +29,19 @@ describe('useGalaxyStats', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderHook(() => useGalaxyStats(true));
     await vi.waitFor(() => expect(useUIStore.getState().galaxyStats).toEqual(sectors));
-    expect(fetchMock).toHaveBeenCalledWith('/galaxy/snapshot');
+    expect(fetchMock).toHaveBeenCalledWith('/galaxy/snapshot', undefined); // logged out: as before
     // 2026-06-19 — the loading flag flips on the first COMPLETED poll so icons
     // appear with the map (the gate covers the map until then).
     expect(useUIStore.getState().galaxyStatsLoaded).toBe(true);
+  });
+
+  it('sensors S12: logged in, the request carries the login token', async () => {
+    localStorage.setItem('eqxAuthToken', 'tok');
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ sectors: [] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    renderHook(() => useGalaxyStats(true));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/galaxy/snapshot', { headers: { Authorization: 'Bearer tok' } }));
+    localStorage.removeItem('eqxAuthToken');
   });
 
   it('reveals (galaxyStatsLoaded → true) even on a malformed response — the OPAQUE gate must never black-screen', async () => {

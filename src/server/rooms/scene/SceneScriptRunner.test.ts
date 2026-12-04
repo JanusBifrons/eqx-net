@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SceneScriptRunner, SceneScriptSchema, scenePoint, expandRepeats, type SceneHooks } from './SceneScriptRunner';
+import { sceneFormationSpacing, LANE_MARGIN_RADII } from './sceneFormation';
+import { getShipKind } from '../../../shared-types/shipKinds';
 
 function harness(capacity = Infinity): { hooks: SceneHooks; spawned: Array<{ id: string; x: number; y: number; warpIn: boolean }>; hostile: string[] } {
   const spawned: Array<{ id: string; x: number; y: number; warpIn: boolean }> = [];
@@ -90,7 +92,43 @@ describe('SceneScriptRunner', () => {
     const bare = new SceneScriptRunner(fleet, harness().hooks);
     bare.start(0); bare.tick(0);
     expect(bare.getStatus()).toMatchObject({ spawned: 0, refused: 3 });
-    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'fleet', tag: 'w', kind: 'fighter', count: 1, x: 0, y: 0, mode: 'escort' }]).success).toBe(false);
+    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'fleet', tag: 'w', kind: 'fighter', count: 1, x: 0, y: 0, mode: 'patrol' }]).success).toBe(false);
+    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'fleet', tag: 'w', kind: 'fighter', count: 1, x: 0, y: 0, shape: 'blob' }]).success).toBe(false);
+  });
+
+  it('fleet escort (trailer B1): the step\'s hulls escort the pilot\'s ship as one squad in the step shape (default wedge)', () => {
+    const run = (script: unknown): Array<{ ids: string[]; shape: string }> => {
+      const squads: Array<{ ids: string[]; shape: string }> = [];
+      let n = 0;
+      const r = new SceneScriptRunner(SceneScriptSchema.parse(script), {
+        ...harness().hooks,
+        ownedHull: (_k, _x, _y, o) => { o.ids.push(`ship-${n++}`); return true; },
+        escortSquad: (ids, shape) => { squads.push({ ids: [...ids], shape }); return true; },
+      });
+      r.start(0); r.tick(0);
+      return squads;
+    };
+    expect(run([{ atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 3, x: 0, y: 0, mode: 'escort', shape: 'lineAbreast' }]))
+      .toEqual([{ ids: ['ship-0', 'ship-1', 'ship-2'], shape: 'lineAbreast' }]);
+    expect(run([{ atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 2, x: 0, y: 0, mode: 'escort' }]))
+      .toEqual([{ ids: ['ship-0', 'ship-1'], shape: 'wedge' }]);
+    expect(run([{ atMs: 0, action: 'fleet', tag: 'd', kind: 'fighter', count: 2, x: 0, y: 0, mode: 'defend' }]), 'defend forms no squad').toEqual([]);
+  });
+
+  it('warp (trailer B2): sends scene ship `scene-<tag>-<index>` on a warp at its time; refused counts', () => {
+    const warps: Array<{ id: string; x: number; y: number }> = [];
+    const r = new SceneScriptRunner(SceneScriptSchema.parse([
+      { atMs: 0, action: 'warp', tag: 'line', x: 5000, y: -200 },
+      { atMs: 1000, action: 'warp', tag: 'line', index: 2, x: 6000, y: 300 },
+      { atMs: 1000, action: 'warp', tag: 'gone', x: 0, y: 0 },
+    ]), { ...harness().hooks, warpShip: (id, x, y) => { if (id.startsWith('scene-gone')) return false; warps.push({ id, x, y }); return true; } });
+    r.start(0); r.tick(0);
+    expect(warps).toEqual([{ id: 'scene-line-0', x: 5000, y: -200 }]);
+    r.tick(ticksFor(1000));
+    expect(warps[1]).toEqual({ id: 'scene-line-2', x: 6000, y: 300 });
+    expect(r.getStatus().spawned).toBe(2);
+    expect(r.getStatus().refused).toBe(1);
+    expect(SceneScriptSchema.safeParse([{ atMs: 0, action: 'warp', tag: 'x', x: 0, y: 0, speed: 3 }]).success, 'strict').toBe(false);
   });
 
   it('fleet moveTo: each hull gets the MOVE point (navigation slice 16); absent ⇒ null', () => {
@@ -108,6 +146,25 @@ describe('SceneScriptRunner', () => {
     const p = { x: 9, y: 9 };
     scenePoint(0, 1, 500, p);
     expect(p).toEqual({ x: 0, y: 0 });
+  });
+
+  it('a spawn with formation wedge lays the fleet wedge along heading: tip on the point, lanes a hull width + margin apart', () => {
+    // heading -π/2 = forward +x (ship angle convention).
+    const script = SceneScriptSchema.parse([
+      { atMs: 0, action: 'spawn', tag: 'w', kind: 'missile-frigate', count: 5, x: 1000, y: 0, formation: 'wedge', heading: -Math.PI / 2 },
+    ]);
+    const h = harness();
+    const r = new SceneScriptRunner(script, h.hooks);
+    r.start(0);
+    r.tick(0);
+    expect(h.spawned).toHaveLength(5);
+    expect(h.spawned[0]!.x).toBeCloseTo(1000); expect(h.spawned[0]!.y).toBeCloseTo(0);
+    const spacing = sceneFormationSpacing('missile-frigate', 'wedge');
+    const r0 = getShipKind('missile-frigate').radius;
+    expect(spacing * Math.SQRT1_2).toBeGreaterThanOrEqual((2 + LANE_MARGIN_RADII) * r0 - 1e-9);
+    for (const s of h.spawned.slice(1)) expect(s.x).toBeLessThan(1000); // behind the tip
+    const ys = h.spawned.map((s) => s.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeGreaterThan(2 * r0);
   });
 
   it('a repeating spawn plays every repeatEveryMs until repeatUntilMs, each with its own tag', () => {
