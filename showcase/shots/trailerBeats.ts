@@ -468,4 +468,78 @@ async function siegeRun(ctx: ShotContext): Promise<void> {
   }
 }
 
-export const trailerBeats: readonly Shot[] = [trailerV, trailerBroadside, trailerCommand, trailerSiege];
+/** The rail ship's swarm entity id (the `followProjectile` shooter key), or null. */
+async function railId(page: Page): Promise<number | null> {
+  return page.evaluate(() => {
+    let hit: number | null = null;
+    (globalThis as { __eqxClient?: { mirror: { swarm: Map<number, { kind: number; shipKind?: string }> } } }).__eqxClient?.mirror.swarm.forEach((e, eid) => {
+      if (hit === null && e.kind === 1 && e.shipKind === 'battleship-rail') hit = eid;
+    });
+    return hit as number | null;
+  }).catch(() => null);
+}
+
+/** The camera's zoom riding the slug (as `rail-follow`, weaponCuts.ts). */
+const RAIL_RIDE_ZOOM = 0.3;
+
+/**
+ * Beat 4, crossing the T: the railgun battleship comes out of warp off the
+ * head of our line, its main turrets swing and charge, and the camera rides
+ * its first slug (`followProjectile`) down our line as it cuts through what
+ * it kills; then it pulls back along the line. The siege volley that ends
+ * it is beat 5 (`trailer-siege`), its own take.
+ */
+export const trailerRail: Shot = {
+  ...BASE,
+  id: 'trailer-rail',
+  title: 'Crossing the T',
+  caption: 'A railgun battleship drops out of warp off the head of our line; the camera rides its slug down the line, through every hull it breaks.',
+  docs: ['capital-destruction', 'cinematic-camera'],
+  durationMs: 45_000,
+  endsWithRun: true,
+  async prepare(ctx) {
+    await artSettled(ctx);
+    const pad = await touch(ctx.page, ctx.log);
+    try { await tapId(ctx, pad.finger(), 'spectator-toggle'); } finally { await pad.dispose(); }
+    await ctx.sleep(600);
+  },
+  async startWhen(ctx) {
+    const k = ctx.viewport.width / 1920;
+    await ctx.cinema.play([cue(0, 0, { kind: 'hold', x: RAIL_ARRIVAL.x, y: RAIL_ARRIVAL.y, zoom: fit(16_000) * k })]);
+    await untilRoomTime(ctx, RAIL_WARP_AT_MS - 1000);
+  },
+  async run(ctx) {
+    const pad = await touch(ctx.page, ctx.log);
+    const stop = { done: false };
+    const watch = closeLevelUps(ctx, pad, stop);
+    try {
+      const k = ctx.viewport.width / 1920;
+      const t0 = Date.now();
+      let id: number | null = null;
+      while (Date.now() - t0 < 16_000 && (id = await railId(ctx.page)) === null) await ctx.sleep(150);
+      if (id === null) { ctx.log('  [trailer-rail] the rail ship never came in'); return; }
+      ctx.log(`  [trailer-rail] rail ship in ${((Date.now() - t0) / 1000).toFixed(1)}s into the take`);
+      // On it at the ride zoom while its turrets swing and charge; latch its first slug.
+      await ctx.cinema.play([{ atMs: 0, smoothMs: 0, shot: { kind: 'followProjectile', shooter: `swarm-${id}`, weapon: 'railgun', zoom: RAIL_RIDE_ZOOM * k, latchEaseMs: 900, leadMs: 120 } }]);
+      const head = TRAILER_LINE[0]!;
+      let seen = false, gone = -1;
+      while (Date.now() - t0 < 38_000) {
+        if ((await myCapital(ctx.page, head.kind)) !== null) seen = true;
+        else if (seen) { gone = Date.now() - t0; break; }
+        await ctx.sleep(150);
+      }
+      ctx.log(`  [trailer-rail] ${gone < 0 ? 'our heavy cruiser did not break inside the take' : `our heavy cruiser broke ${(gone / 1000).toFixed(1)}s in`}`);
+      await ctx.sleep(1200);
+      // Pull back along the line: the cut hulls and the slug's path down it.
+      const tail = TRAILER_LINE[TRAILER_LINE.length - 1]!;
+      const mid = { x: (RAIL_ARRIVAL.x + tail.x) / 2, y: RAIL_ARRIVAL.y };
+      await ctx.cinema.play([cue(0, 0, { kind: 'path', keys: [
+        { t: 0, x: head.x, y: head.y, zoom: RAIL_RIDE_ZOOM * k },
+        { t: 3500, x: mid.x, y: mid.y, zoom: fit(tail.x - RAIL_ARRIVAL.x + 8000) * k },
+      ] })]);
+      await ctx.sleep(4500);
+    } finally { stop.done = true; await watch; await pad.dispose(); }
+  },
+};
+
+export const trailerBeats: readonly Shot[] = [trailerV, trailerBroadside, trailerCommand, trailerRail, trailerSiege];

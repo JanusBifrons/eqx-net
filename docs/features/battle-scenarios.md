@@ -131,8 +131,9 @@ made the same way (scene `fleet`, hostile `spawn` + `aggro`, `warp`):
   footprint of the base. No other hostile is inside any gun's ±30° arc, so
   the one shell each gun has every two minutes is saved for the rail ship.
   Flight time is about 9-12 s, and the shells' paths pass clear of your line.
-- **Your line:** a heavy cruiser, a battlecruiser and a battleship (40 % hit
-  points) in a row running east from the arrival, so the rail ship's slugs
+- **Your line:** a heavy cruiser and a battlecruiser at 40 % hit points and a
+  battleship at 70 % (the light cruiser's turrets fire back; at 40 % the
+  battleship lost the broadside) in a row running east from the arrival, so the rail ship's slugs
   run down it. A warp sets a ship down clear of other hulls, each kept off by
   both ships' `spawnClearance` (~10 km for these two): the head stands 1 km
   past that, so the rail ship lands on the point. The head is still nearer
@@ -144,8 +145,12 @@ made the same way (scene `fleet`, hostile `spawn` + `aggro`, `warp`):
   from the start; a light cruiser that waits far east and warps in beside
   them at 20 s (it lands about 18 s later, and your battleship's broadside
   kills it 16-38 s after that: its guns share their fire with the fighters);
-  then the rail battleship, which waits 59 km west and warps to the arrival
-  at 100 s. A cruiser seeded on its spot was dead 11 s after the room
+  then the rail battleship, which waits 60 km off and warps to the arrival
+  at 100 s, landing 20° off your line. Head-on (from the west) its bow
+  masked its main guns; at 30-40° its turrets (4°/s) and charge (6 s) were
+  too slow and the volley killed it first. At 20°, without test caps, its
+  first slug kills down your line ~10.6 s after it lands and the siege
+  volley erases it ~13 s after (beat 4, then beat 5). A cruiser seeded on its spot was dead 11 s after the room
   opened, before a take could start (the art bakes for ~15 s), so each
   beat's take is timed off these warps (`showcase/shots/trailerBeats.ts`).
 
@@ -158,9 +163,11 @@ within 4 s, and the rest land in its wreck, hitting nothing else), and
 `trailerBattleTimeline.test.ts` (at the real rules, your line kills the
 cruiser after its warp and before the rail ship's).
 
-Known gap (found here): an enemy capital's turrets aim only at ships a
-player flies and at buildings, never at a player's AI-flown fleet ships, so
-until that is fixed the rail ship will not fire down your line.
+`trailerRailPierce.test.ts` locks beat 4: one rail slug kills two or more of
+your line, flying on down it. An enemy capital's turrets aim at your AI-flown
+fleet ships too (`fleetHullMountTargets.ts`; before that the rail ship never
+fired down your line). Known gap: your own capitals' small shells can kill
+your battlecruiser while they fire at the fighters among your line.
 
 ## Future plans
 

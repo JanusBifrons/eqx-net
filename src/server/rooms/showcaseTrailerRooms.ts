@@ -17,8 +17,9 @@
  *   thing in its path, own side included, and a laid battery stands in a
  *   clump: from these bastions, every gun's path to the arrival is clear of
  *   the base.
- * - The rail battleship waits far west and warps (`warp`) to RAIL_ARRIVAL at
- *   RAIL_WARP_AT_MS, due west of our line, so its slugs run down the line.
+ * - The rail battleship waits far west-north-west and warps (`warp`) to RAIL_ARRIVAL at
+ *   RAIL_WARP_AT_MS, due west of our line, landing 20° off it, so its
+ *   slugs run down the line.
  * - Our capital line on y = RAIL_ARRIVAL.y, running east from the arrival:
  *   heavy cruiser (nearest), battlecruiser, battleship. A warp lands clear of
  *   other hulls (each kept off by both ships' `spawnClearance`), so the head
@@ -62,8 +63,20 @@ export const TRAILER_BASE_PREBUILT: readonly PrebuiltEntry[] = [
 /** Where the rail battleship warps to and lands, south-south-west of the
  *  battery. */
 export const RAIL_ARRIVAL: Pt = { x: -11_000, y: -17_000 };
-/** It waits here (far west, out of everyone's reach) until it warps. */
-export const RAIL_WAIT: Pt = { x: -70_000, y: RAIL_ARRIVAL.y };
+/** The rail ship comes out of warp heading this far off our line (east), to
+ *  the south: its mains clear its own bow (`mountLineClear`; head-on, from the
+ *  west, they were masked and it turned onto a siege gun), yet traverse
+ *  (4°/s) and charge in time: measured without test caps, its first slug
+ *  kills down our line ~10.6 s after landing and the siege volley erases it
+ *  ~13 s after (beat 4, then beat 5). At 30° and 40° the volley killed it
+ *  first; landing north-south (edge-on to the shells) every shell missed. */
+const RAIL_LAND_OFF_LINE_RAD = (20 * Math.PI) / 180;
+/** It waits here, 60 km back along that heading (out of everyone's reach
+ *  and every siege gun's arc), until it warps. */
+export const RAIL_WAIT: Pt = {
+  x: Math.round(RAIL_ARRIVAL.x - 60_000 * Math.cos(RAIL_LAND_OFF_LINE_RAD)),
+  y: Math.round(RAIL_ARRIVAL.y + 60_000 * Math.sin(RAIL_LAND_OFF_LINE_RAD)),
+};
 /** After the broadside: the cruiser warps in at CRUISER_WARP_AT_MS and our
  *  battleship kills it 16-38 s after it lands (the warp spools ~12 s and our
  *  guns share their fire with its fighters; trailerBattleTimeline.test.ts). */
@@ -88,8 +101,11 @@ export const TRAILER_LINE: ReadonlyArray<{ kind: ShipKindId; x: number; y: numbe
 })();
 const BATTLESHIP = TRAILER_LINE[TRAILER_LINE.length - 1]!;
 /** Our line starts battered (plan: no railgun balancing): this share of each
- *  hull's hit points. */
+ *  hull's hit points, so the rail slug kills its way down it. The battleship
+ *  starts less battered: the light cruiser's turrets fight back (they engage
+ *  fleet ships), and at 0.4 it lost the broadside at 41-59 s. */
 export const LINE_HEALTH_SHARE = 0.4;
+export const BATTLESHIP_HEALTH_SHARE = 0.7;
 
 /** The enemy light cruiser, ~9.5 km south-east of our battleship (in its
  *  guns' reach, out of every siege gun's arc). */
@@ -115,7 +131,7 @@ const SCENE: readonly Step[] = [
   // Our line: the pilot's own hulls, AI-flown, holding their spots and firing.
   ...TRAILER_LINE.map((s) => ({
     atMs: 0, action: 'fleet', tag: 'line', kind: s.kind, count: 1, x: s.x, y: s.y,
-    mode: 'defend', stance: 'aggressive', health: Math.round(getShipKind(s.kind).maxHealth * LINE_HEALTH_SHARE),
+    mode: 'defend', stance: 'aggressive', health: Math.round(getShipKind(s.kind).maxHealth * (s.kind === 'battleship' ? BATTLESHIP_HEALTH_SHARE : LINE_HEALTH_SHARE)),
   })),
   // The pilot's V: four fighters escorting the flown ship.
   { atMs: 0, action: 'fleet', tag: 'v', kind: 'fighter', count: 4, x: TRAILER_SPAWN.x, y: TRAILER_SPAWN.y - 400, spread: 200, mode: 'escort', shape: 'wedge', stance: 'aggressive' },
