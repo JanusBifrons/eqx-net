@@ -64,7 +64,7 @@ export function updateProjectileSprites(
   projSeen.clear();
   const fx = ctx.fx && ctx.fx.ready() ? ctx.fx : null;
   fx?.beginFrame();
-  beginShotFog();
+  beginShotFog(mirror.frameTimeMs);
   for (const [projId, proj] of mirror.projectiles) {
     projSeen.add(projId);
     // Sensors S2: a fogged shooter's shot draws only inside my side's eyes;

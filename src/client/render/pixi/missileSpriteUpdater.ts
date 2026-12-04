@@ -89,7 +89,7 @@ export function updateMissileSprites(
     seen.clear();
     const poseNowMs = missilePoseNowMs(mirror, nowMs);
     const camScale = ctx.cameraScale ?? 1;
-    beginShotFog();
+    beginShotFog(mirror.frameTimeMs);
     for (const [id, m] of mirror.missiles) {
       seen.add(id);
       // Single-pose-per-frame resolution — every consumer reads through
