@@ -60,7 +60,7 @@ import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import type { BotCarry } from '../livingworld/botTypes.js';
 import { sectorEdgePose, type Rng } from '../livingworld/population.js';
 import { HAULER_ID_PREFIX } from '../livingworld/directorBotIds.js';
-import { aiLegBudgetMs, aiTravelTo } from '../livingworld/aiWarpLegs.js';
+import { aiLegBudgetMs, aiTravelTo, aiWarpFieldShort } from '../livingworld/aiWarpLegs.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { guarded } from '../rooms/guardedLoop.js';
 import type { HoldStore } from '../cargo/HoldStore.js';
@@ -564,8 +564,8 @@ export class TradeDirector implements TradeSink {
       dockX: snap!.x + (ax / len) * this.opts.dockOffset,
       dockY: snap!.y + (ay / len) * this.opts.dockOffset,
       // The leg at 200 u/s (well under the hauler's cruise), or its warp when
-      // long (bigger sectors Z3): a long leg neither times out nor gets hours.
-      inboundLegMs: Math.round(aiLegBudgetMs('trader-hauler', len, 200)),
+      // long (bigger sectors Z3), plus the flight in from a rock field's near side.
+      inboundLegMs: Math.round(aiLegBudgetMs('trader-hauler', len, 200, aiWarpFieldShort(deal.sectorKey, 'trader-hauler', edge.x, edge.y, snap!.x, snap!.y))),
     };
     const next: TradeDeal = { ...deal, state: 'inbound', run };
     const op = this.store.dealOp(next);
