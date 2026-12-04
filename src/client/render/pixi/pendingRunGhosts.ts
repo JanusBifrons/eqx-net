@@ -31,6 +31,7 @@ import type { RenderMirror } from '../../../core/contracts/IRenderer.js';
 import type { GridObstacle } from '../../../core/structures/Grid.js';
 import type { PlacementDeck } from '../../../core/structures/placementRules.js';
 import { BatchPlacementChecker, type BatchPlacementItem } from '../../../core/structures/batchPlacement.js';
+import type { PlacementSight } from '../../../core/sensors/placementSight.js';
 import { DECK_FENCE_POST_KIND } from '../../../core/structures/deckLinks.js';
 import { DECK_CORNER_TOLERANCE } from '../../../core/hex/deckCorners.js';
 import { getStructureKind, structureKindFromIndex } from '../../../shared-types/structureKinds.js';
@@ -83,10 +84,13 @@ const planItemPool: Array<{ kind: string; x: number; y: number; rot: number; mir
  * on a planned building reads red with the batch's reason. Returns the deck
  * to judge the ghost on: `deck` plus every plate a planned connector lays
  * (the core `BatchPlacementChecker`'s own plate rule), so a ghost on a planned
- * plate is on deck as the batch will find it. Allocation-free after warm-up.
+ * plate is on deck as the batch will find it. `sight` (sensors S11b, my eyes
+ * or null): the verdict judges by it, plus every planned building that lands
+ * built (a planned Capital sees, `sightWithBatch`). Allocation-free after warm-up.
  */
-export function addPlanFootprints(verdict: PlacementGhostVerdict, plan: readonly number[] | undefined, deck: PlacementDeck): PlacementDeck {
+export function addPlanFootprints(verdict: PlacementGhostVerdict, plan: readonly number[] | undefined, deck: PlacementDeck, sight: PlacementSight | null = null): PlacementDeck {
   verdict.clearAdded();
+  verdict.useSight(sight);
   planItems.length = 0;
   if (plan === undefined || plan.length < PLAN_STRIDE) return deck;
   for (let i = 0; i + PLAN_STRIDE <= plan.length; i += PLAN_STRIDE) {
@@ -98,7 +102,8 @@ export function addPlanFootprints(verdict: PlacementGhostVerdict, plan: readonly
     it.kind = kind; it.x = plan[i]!; it.y = plan[i + 1]!; it.rot = plan[i + 2]!; it.mirror = mirror;
     planItems.push(it);
   }
-  planChecker.begin(planItems, deck);
+  planChecker.begin(planItems, deck, '', sight);
+  verdict.useSight(planChecker.sightWithBatch());
   return planChecker.deckWithBatch() ?? deck; // non-null: begun with a deck
 }
 

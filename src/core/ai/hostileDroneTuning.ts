@@ -191,6 +191,20 @@ export type TravelState = typeof TRAVEL_NONE | typeof TRAVEL_ON_THE_WAY | typeof
 export const HUNT_LEG_SPACING_MUL = 1.5;
 /** Hunt search waypoints stay inside this share of the sector half extent. */
 export const HUNT_EDGE_FRAC = 0.95;
+/** Chase a ship that slipped away (sensors S7d, `modes/pursueMode.ts`): no
+ *  chase of a last-seen spot farther than this many of the role's sensor
+ *  ranges (owner 2026-12-04: chase and search stay local). */
+export const PURSUE_GIVE_UP_SENSOR_MUL = 2;
+/** At the spot it flies this many search legs (an expanding square: d, d, 2d, 2d). */
+export const PURSUE_SEARCH_LEGS = 4;
+/** The search leg unit d: this share of the role's sensor range. */
+export const PURSUE_LEG_SENSOR_MUL = 0.5;
+/** A broadside capital closes only until the spot is inside this share of
+ *  its fire reach, then holds broadside on it. */
+export const PURSUE_BROADSIDE_REACH_FRAC = 0.8;
+/** A capital holds there this many ticks (its search) before
+ *  it gives up. */
+export const PURSUE_BROADSIDE_HOLD_TICKS = 1200;
 /** Non-combat herding: a flock LEADER cruises its course at this fraction of the
  *  calm cruise, so its FOLLOWERS — moving at the full calm cruise
  *  — actually outrun it and tighten into the herd. Without the throttle the

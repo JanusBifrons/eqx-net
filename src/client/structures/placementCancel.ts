@@ -13,6 +13,7 @@ import { dropPlacementPlan, isPlanBuildInFlight, nextPlanBatchId, notePlanSent }
 export { isPlanBuildInFlight, onPlaceStructuresPlaced, onPlaceStructuresRefused, stepPlacementPlan } from './placementPlanFlight.js';
 import { commitFenceRun, endFenceRun, fenceRunRocks, isFenceRunKind } from './fenceRun';
 import { PlacementGhostVerdict } from './placementGhostVerdict.js';
+import { placementSightFor } from '../sensors/sensorShotFog.js';
 import {
   clearPlanRefused, getPlacementPlanCount, markPlannedRefused, plannedCountOfKind, plannedPlacementHitIndex,
   plannedPlacements, removePlannedPlacement,
@@ -98,7 +99,7 @@ export function buildPlacementPlan(): boolean {
   if (mirror.swarm) {
     verdict.prepare(mirror.structures, mirror.swarm);
     const rocks = fenceRunRocks(mirror);
-    batchPlacementRejections(checker, items, verdict.prepared(), ghostDeckContext(mirror.pendingPlacementPreview), badIndex, badCode, () => rocks);
+    batchPlacementRejections(checker, items, verdict.prepared(), ghostDeckContext(mirror.pendingPlacementPreview), badIndex, badCode, () => rocks, placementSightFor(mirror));
     if (badIndex.length > 0) {
       for (let k = 0; k < badIndex.length; k++) markPlannedRefused(badIndex[k]!);
       return false;

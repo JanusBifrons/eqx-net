@@ -17,6 +17,7 @@ import type { SwarmSpawner } from '../spawn/SwarmSpawner.js';
 import type { PhysicsWorkerProxy, WorkerCmd } from './PhysicsWorkerProxy.js';
 import type { LootSubsystem } from '../cargo/LootSubsystem.js';
 import type { LockSubsystem } from './LockSubsystem.js';
+import type { WeaponMountTicker } from './WeaponMountTicker.js';
 import type { BattleWreckSaves } from './wreckLineageSaves.js';
 import type { WreckFieldSource } from './WreckFieldSource.js';
 import type { CutFieldSubsystem } from './CutFieldSubsystem.js';
@@ -33,6 +34,8 @@ export interface CapitalWreckRoomHost {
   sectorKey: () => string | null;
   swarmRegistry: SwarmEntityRegistry;
   wreckKindAllowed: (kindId: string) => boolean;
+  /** The authoritative turret aims (a dying hull's go on its wreck). */
+  mountAngles: () => Pick<WeaponMountTicker, 'playerMountAngles' | 'droneMountAngles'>;
   getActiveShip: (playerId: string) => ShipState | undefined;
   state: () => SectorState;
   patrols: PatrolSubsystem;
@@ -88,6 +91,9 @@ export function buildCapitalWrecks(h: CapitalWreckRoomHost): CapitalWreckSubsyst
       const ship = h.getActiveShip(id) ?? h.state().ships.get(id);
       return ship !== undefined && ship.playerId !== '' ? ship.playerId : undefined;
     },
+    // A dying hull's turret aims: a drone's by its record id, a player
+    // hull's (active by playerId, an AI-flown or parked one by its key).
+    mountAnglesOf: (id) => h.mountAngles().droneMountAngles.get(id) ?? h.mountAngles().playerMountAngles.get(id),
     positionOf: (id) => {
       const p = h.shipPoseCache.get(id) ?? h.lingeringPoseCache.get(id);
       if (p) return { x: p.x, y: p.y };

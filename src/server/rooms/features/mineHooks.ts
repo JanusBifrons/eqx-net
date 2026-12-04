@@ -21,7 +21,8 @@ export interface MineHookHost {
   sabF32(): Float32Array;
   mineField(): Pick<MineFieldSubsystem, 'mines'>;
   applyDamage(targetId: string, shooterId: string, damage: number, hitX?: number, hitY?: number): boolean;
-  broadcast(type: string, msg: unknown): void;
+  /** Sensors B1b: the blast, sent per side by the layer, the ship it hit and the blast point. */
+  broadcastBlast(msg: MineDetonated, layerId: string, targetId: string): void;
 }
 
 export class MineHooks {
@@ -54,7 +55,7 @@ export class MineHooks {
   detonateMine(mine: MineRecord, target: MineTarget): void {
     this.h.applyDamage(target.id, mine.layerId, MINE_DAMAGE, mine.x, mine.y);
     const msg: MineDetonated = { type: 'mine_detonated', x: mine.x, y: mine.y, radius: MINE_BLAST_RADIUS };
-    this.h.broadcast('mine_detonated', msg);
+    this.h.broadcastBlast(msg, mine.layerId, target.id);
   }
 }
 

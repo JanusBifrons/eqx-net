@@ -16,6 +16,10 @@ import type { SquadPool } from './SquadPool.js';
 import { getColdSectorSummary, type ColdSectorSummary } from './coldSectorSummary.js';
 import type { SectorLiveCounts } from '../LivingWorldRoom.js';
 import type { RecentCombat } from '../../../shared-types/galaxySnapshot.js';
+import { broadcastBaseViews, coldBaseCounts } from './broadcastBaseViews.js';
+import { coldSideCounts, sideEntryOf } from './galaxySideEntry.js';
+import { sensorsOnFor } from '../../rooms/SensorSubsystem.js';
+import type { ColdSector } from './coldSectorSummary.js';
 
 export interface GalaxyStatsViewDeps {
   rooms: ReadonlyMap<string, LivingWorldRoom>;
@@ -27,11 +31,17 @@ export interface GalaxyStatsViewDeps {
     sectorOwner?: (sectorKey: string) => SectorOwner | null | undefined;
     sectorElite?: (sectorKey: string) => string | null;
     sectorCapital?: (sectorKey: string) => { name: string; kind: string } | null;
+    ownerName?: (owner: string) => string | null;
     sectorEvent?: (sectorKey: string) => WorldEventView | null;
   };
   /** Cold sectors C7 — sectors with no room (default: the process-wide summary). */
   cold?: ColdSectorSummary;
+  /** Sensors S12 — an unloaded sector's `sensors` switch (default: the rooms' rule, `sensorsOnFor`). */
+  sensorsOn?: (sectorKey: string) => boolean;
 }
+
+/** Sensors S12 — where a switch-on sector's side view comes from. */
+interface SidedSource { room?: LivingWorldRoom; cold?: ColdSector }
 
 export class GalaxyStatsView {
   private readonly rooms: ReadonlyMap<string, LivingWorldRoom>;
@@ -39,9 +49,24 @@ export class GalaxyStatsView {
   private readonly squadPool: SquadPool;
   private readonly hooks: GalaxyStatsViewDeps['hooks'];
   private readonly cold: ColdSectorSummary;
+  private readonly sensorsOn: (sectorKey: string) => boolean;
   /** Phase-3 — cached live per-sector snapshot for `GET /galaxy/snapshot`,
    *  recomputed once per ~1.5 s control tick so HTTP requests are O(1). */
   private galaxyStatsCache: SectorLiveState[] = [];
+  /** Sensors S12 — sectors with the `sensors` switch on, by key: the loaded
+   *  room, or an unloaded sector's saved note. Rebuilt with the cache. */
+  private sided = new Map<string, SidedSource>();
+  private sidedKeys: ReadonlySet<string> = new Set();
+  /** Sensors S9b — resolved base-owner names (a DB read at most once per
+   *  owner; an unresolved one is asked again next tick). */
+  private readonly ownerNames = new Map<string, string>();
+  private readonly nameOf = (owner: string): string | null => {
+    const hit = this.ownerNames.get(owner);
+    if (hit !== undefined) return hit;
+    const name = this.hooks.ownerName?.(owner) ?? null;
+    if (name !== null) this.ownerNames.set(owner, name);
+    return name;
+  };
 
   constructor(deps: GalaxyStatsViewDeps) {
     this.rooms = deps.rooms;
@@ -49,6 +74,7 @@ export class GalaxyStatsView {
     this.squadPool = deps.squadPool;
     this.hooks = deps.hooks;
     this.cold = deps.cold ?? getColdSectorSummary();
+    this.sensorsOn = deps.sensorsOn ?? sensorsOnFor;
   }
 
   /** Recompute the cached `/galaxy/snapshot` live state — one entry per galaxy
@@ -71,23 +97,49 @@ export class GalaxyStatsView {
     // P1b — robots (another director) are enemies of every player on sight.
     const extraEnemies = this.hooks.extraEnemyCounts?.();
     const out: SectorLiveState[] = [];
+    const sided = new Map<string, SidedSource>();
     for (const [key, room] of this.rooms) {
+      if (room.sensors?.enabled === true) sided.set(key, { room });
       const counts = room.liveCounts?.() ?? {
         players: room.playerCount(),
         enemies: 0,
         neutrals: 0,
         structures: 0,
       };
-      out.push(this.entry(key, counts, room.recentCombat?.() ?? null, enemyBySector, extraEnemies));
+      const e = this.entry(key, counts, room.recentCombat?.() ?? null, enemyBySector, extraEnemies);
+      const bases = broadcastBaseViews(counts.broadcastBases, this.nameOf);
+      if (bases !== undefined) e.bases = bases;
+      out.push(e);
     }
     // Cold sectors C7 — a sector with no room keeps its last structure count
     // and shows its parked ships; nobody is there and nothing is fighting.
     for (const [key, c] of this.cold.sectors()) {
       if (this.rooms.has(key)) continue;
+      if (this.sensorsOn(key)) sided.set(key, { cold: c });
       const counts = { players: 0, enemies: 0, neutrals: this.cold.drones(key), structures: c.structures };
-      out.push(this.entry(key, counts, null, enemyBySector, extraEnemies));
+      const e = this.entry(key, counts, null, enemyBySector, extraEnemies);
+      const bases = broadcastBaseViews(coldBaseCounts(c), this.nameOf);
+      if (bases !== undefined) e.bases = bases;
+      out.push(e);
     }
     this.galaxyStatsCache = out;
+    this.sided = sided;
+    this.sidedKeys = new Set(sided.keys());
+  }
+
+  /** Sensors S12 — sectors whose entry depends on the viewer's side. */
+  sensorSectorKeys(): ReadonlySet<string> {
+    return this.sidedKeys;
+  }
+
+  /** Sensors S12 — `shared` as `side` knows it (`galaxySideEntry.ts`); a
+   *  sector without the switch (or gone since the tick) is returned as is.
+   *  Allocates: the feed calls it once per side per window. */
+  sideEntry(shared: SectorLiveState, side: string): SectorLiveState {
+    const src = this.sided.get(shared.key);
+    if (src === undefined) return shared;
+    const counts = src.cold !== undefined ? coldSideCounts(src.cold, side) : src.room?.sensors?.sideCounts(side);
+    return counts ? sideEntryOf(shared, counts) : shared;
   }
 
   /** One sector's map entry from its counts (the enemy split is by wave). */

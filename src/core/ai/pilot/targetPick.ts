@@ -1,4 +1,4 @@
-import type { AiEntity, AiWorldView } from '../../contracts/IAiBehaviour.js';
+import type { AiEntity, AiWorldView, IAiTargetClaims } from '../../contracts/IAiBehaviour.js';
 import { shipAimRadius } from '../../combat/shipHitShape.js';
 import {
   isOnSightHostile,
@@ -156,11 +156,15 @@ export class TargetPick {
    * free of the on-sight range and the stance (Defensive): the live lock is
    * the order, so lock range decides its reach, not `engageR2`. A ship is
    * sighted once its hull EDGE (`hitRadius`) is inside `engageR2`'s range.
+   * Sensors S3b (#19): with `view.sees`, a contact the brain's side can't
+   * see (GONE) is never hostile here (ledger, on sight, order or kept), so
+   * the pick never chooses one and no lock starts that the gate refuses.
    */
   build(self: AiEntity, view: AiWorldView, engageR2: number, onSight: boolean, ordered: string | null, kept: string | null = null): number {
     const cand = this.cand;
     const ownerId = this.ownerId;
     const ownerFoe = view.hostileToPlayer;
+    const sees = view.sees;
     const engageR = Math.sqrt(engageR2); // ships are sighted by hull edge
     let n = 0;
     let anyHostile = false;
@@ -195,6 +199,7 @@ export class TargetPick {
         const r = engageR + c.hitRadius;
         h = k || dx * dx + dy * dy <= r * r;
       }
+      if (h && sees !== undefined && !sees(self.id, p.id)) { h = false; c.ledger = false; } // sensors S3b
       c.hostile = h;
       if (h) anyHostile = true;
       n++;
@@ -206,7 +211,7 @@ export class TargetPick {
         if (s.ownerFoeOnly === true && ownerId === null) continue;
         let h = this.hostileTo.has(s.id);
         if (ownerId !== null && s.owner === ownerId) h = false; // never my own base
-        const ledger = h;
+        let ledger = h;
         // An enemy base (hostile to my OWNER) in range is a target on every
         // stance but Hold fire (which never reaches the build), Defensive too.
         if (!h && ownerId !== null && ownerFoe !== undefined) {
@@ -214,6 +219,7 @@ export class TargetPick {
           const dy = s.y - self.y;
           h = (s.id === kept || dx * dx + dy * dy <= engageR2) && ownerFoe(s.id, ownerId);
         }
+        if (h && sees !== undefined && !sees(self.id, s.id)) { h = false; ledger = false; } // sensors S3b
         if (!h && s.ownerFoeOnly === true) continue;
         let c = cand[n];
         if (!c) {
@@ -261,7 +267,7 @@ export class TargetPick {
           const r = engageR + (s.kindId != null ? shipAimRadius(s.kindId, s.shieldUp === true) : DEFAULT_AIM_RADIUS);
           h = k || dx * dx + dy * dy <= r * r;
         }
-        if (!h) continue;
+        if (!h || (sees !== undefined && !sees(self.id, s.id))) continue; // sensors S3b: never a GONE contact
         let c = cand[n];
         if (!c) {
           c = { id: '', x: 0, y: 0, vx: 0, vy: 0, angle: undefined, priority: 0, ship: true, hostile: false, ledger: false, claims: 0, hitRadius: 0 };
@@ -292,10 +298,43 @@ export class TargetPick {
   }
 
   /**
+   * Hold fire under an attack order: the ordered target is the only foe.
+   * Narrows the first `n` candidates in place (hostile and ledger only for
+   * the ordered one); returns whether it is still hostile. No allocation.
+   */
+  narrowToOrder(n: number, ordered: string | null): boolean {
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cand[i]!;
+      c.hostile = c.ledger = c.id === ordered && c.hostile;
+      if (c.hostile) any = true;
+    }
+    return any;
+  }
+
+  /**
+   * Spread targets (owner 2026-11-14): how many of my side already hold each
+   * hostile candidate; the pick scores a held one worse, so a free enemy wins
+   * and the surplus doubles up only when we outnumber them. Returns whether
+   * the ordered target is a hostile candidate (`orderedLive`). No allocation.
+   */
+  countClaims(n: number, claims: IAiTargetClaims | undefined, ordered: string | null): boolean {
+    let orderedLive = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cand[i]!;
+      c.claims = claims !== undefined && c.hostile ? claims.count(this.allegiance, c.id) : 0;
+      if (c.hostile && c.id === ordered) orderedLive = true;
+    }
+    return orderedLive;
+  }
+
+  /**
    * Pick the body target from the built buffer: an attack order uncapped
    * (other targets leashed), else the guard leash round (`guardX`, `guardY`)
    * with its retaliation reach, else the sensor-capped pick with the uncapped
-   * fallback.
+   * fallback. Sensors S7a: with `view.sees` (a sensors room) the fallback is
+   * no longer "see anything": `build` left only contacts the side SEES
+   * hostile, so it reaches a known foe only while the side's picture has it.
    */
   pick(
     self: AiEntity, n: number, prevTargetId: string | null, sinceTicks: number, ordered: string | null,

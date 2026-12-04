@@ -55,6 +55,7 @@ import { DECK_LINK_NONE, deckLinkKind } from '../../../core/structures/deckLinks
 import { drawMines, drawNoPowerChip, drawStatusBar } from './structureStatusMarks.js';
 import { hasBodyStatus } from './structureSocketNubs.js';
 import { visitDerivedWalls, type DerivedWallVisitor } from '../../structures/derivedWalls.js';
+import { LiveStructureView } from '../../sensors/liveStructures.js';
 import {
   structureMirrorToGridNode,
   ghostToGridNode,
@@ -90,6 +91,7 @@ export class ConnectorRenderer {
   /** The STATIC layer (idle edges, turret range rings, wall rails, open-iris
    *  guides), drawn BEHIND `gfx` in spatial chunks: see connectorStaticLayer.ts. */
   readonly staticLayer: ConnectorStaticLayer = new ConnectorStaticLayer(this);
+  private readonly _live = new LiveStructureView();
   /** The static layer's scene node (one Graphics child per chunk). */
   readonly staticGfx = this.staticLayer.container;
   /** The cable band (under roads, rig pads, bodies): the static cables, then their per-frame flow (cleared each frame). */
@@ -355,7 +357,7 @@ export class ConnectorRenderer {
     const g = this.gfx;
     g.clear();
     const cg = this.cableGfx.clear();
-    const structures = mirror.structures;
+    const structures = this._live.of(mirror); // sensors S8: only structures drawn live get lines
     const swarm = mirror.swarm;
     // The preview can run even with zero PLACED structures (the ghost still
     // wants to know there's nothing to connect to), but it needs the swarm to
@@ -414,7 +416,7 @@ export class ConnectorRenderer {
         // Draw each undirected edge once, from the lower-id endpoint.
         if (id > otherId) continue;
         const b = swarm.get(otherId);
-        if (!b) continue;
+        if (!b || !structures.has(otherId)) continue; // S8: both ends drawn live
         // id < otherId here, so the packed key's lo = id (the (ax,ay) end).
         const key = id * 65536 + otherId;
         const flashUntil = flashes ? (flashes.get(key) ?? 0) : 0;

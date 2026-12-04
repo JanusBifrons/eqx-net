@@ -45,6 +45,7 @@ import { PlacementGhostVerdict, type GhostPose } from './placementGhostVerdict.j
 import { asteroidObstaclesFromSwarm, RockObstacleShapes } from './mirrorToGridNode.js';
 import { holdOnPlanned, planStructureAt } from './structurePlacementClient.js';
 import { plannedPlacements } from './placementPlan.js';
+import { placementSightFor } from '../sensors/sensorShotFog.js';
 
 type MirrorPreview = NonNullable<RenderMirror['pendingPlacementPreview']>;
 
@@ -297,6 +298,7 @@ export function mirrorFenceWorld(
   deckCtx.owner = pv?.deckOwner ?? '';
   liveWorld.mirror = mirror;
   liveWorld.obstacles = obstacles;
+  verdict.useSight(placementSightFor(mirror)); // sensors S11b: posts only in sight
   // Plan then Build: every planned building counts as placed for the run's
   // verdict, as the core batch check judges a later item (pooled, #14).
   verdict.clearAdded();

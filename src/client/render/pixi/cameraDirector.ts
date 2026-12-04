@@ -16,6 +16,9 @@ import type { CameraCue, CameraGroup } from '@core/contracts/cameraScript';
 import { getShipKind } from '../../../shared-types/shipKinds';
 import { zoomFloorFor } from '../../../shared-types/shipScale/commandZoom.js';
 import { localCameraKey } from '../camera/localCameraKey';
+import { sensorZoomFloor } from '../camera/sensorZoomCap';
+import { shipSenses } from '@core/sensors/kindSenses';
+import { ProjectileLatch, projectilePixiPose } from '../camera/projectileLatch';
 
 // Default gameplay camera zoom (world Container scale). 1.0 preserves the
 // historical framing; tune here once the `?zoom=` on-device A/B settles.
@@ -67,6 +70,8 @@ export class RendererCameraDirector {
   private _viewW = 0;
   private _viewH = 0;
   _zoomPinned = false;
+  /** Sensors S5: the room's sensors switch as last applied (`mirror.sensors`). */
+  private _sensors = false;
   private readonly _zoomRange = { minScale: GAMEPLAY_MIN_ZOOM, startZoom: 0, maxScale: GAMEPLAY_MAX_ZOOM };
   /** Cinematic camera (docs/architecture/cinematic-camera.md). While a script
    *  plays the director is the sole camera driver: `update()` stops re-issuing
@@ -81,6 +86,11 @@ export class RendererCameraDirector {
   applyHullZoom(mirror: RenderMirror): void {
     const ship = mirror.localPlayerId ? mirror.ships.get(mirror.localPlayerId) : undefined;
     const id = ship?.kind ?? null;
+    const sensors = mirror.sensors === true;
+    if (sensors !== this._sensors) {
+      this._sensors = sensors;
+      if (id === null || id === this._zoomKindId) this.applyZoomCap(); // else the kind change below applies it
+    }
     if (id === null || id === this._zoomKindId) return;
     this._zoomKindId = id;
     const kind = getShipKind(id);
@@ -108,16 +118,31 @@ export class RendererCameraDirector {
   /** The zoom-in cap: the hull you fly fits on screen (`zoomCeilingForView`,
    *  owner decision 2026-11-12), eased down by the Camera, never snapped.
    *  Spectator keeps the ordinary cap (there may be no ship to fit). Also the
-   *  zoom-out floor: command view reaches the widest ship floor (`zoomFloorFor`). */
+   *  zoom-out floor: command view reaches the widest ship floor (`zoomFloorFor`);
+   *  Fly view in a sensors room stops where your eye circle fits the screen
+   *  (`sensorZoomFloor`, Sensors S5), never past the zoom-in cap. Cold path. */
   applyZoomCap(): void {
-    if (this._zoomKindId !== null) this.camera.setMinScale(zoomFloorFor(getShipKind(this._zoomKindId), this._spectator, this._viewW, this._viewH, NAVAL_RANGE));
+    if (this._zoomKindId !== null) {
+      const floor = zoomFloorFor(getShipKind(this._zoomKindId), this._spectator, this._viewW, this._viewH, NAVAL_RANGE);
+      const eye = this._sensors && !this._spectator ? shipSenses(this._zoomKindId).eye : 0;
+      this.camera.setMinScale(sensorZoomFloor(floor, this._zoomRange.maxScale, eye, this._viewW, this._viewH, eye > 0));
+    }
     this.camera.setMaxScale(this._spectator || this._zoomKindId === null ? GAMEPLAY_MAX_ZOOM : this._zoomRange.maxScale);
+  }
+
+  /** Sensors S11a: the build-mode bound (`mirror.buildCameraBounds`, game
+   *  space) onto the Camera (pixi space, Y flipped). Per frame, alloc-free. */
+  applyBuildBounds(mirror: RenderMirror): void {
+    const b = mirror.buildCameraBounds;
+    if (b == null) this.camera.setBounds(false);
+    else this.camera.setBounds(true, b.x0, -b.y1, b.x1, -b.y0);
   }
 
   /** Per frame: the director drives the camera while a script plays, else the
    *  camera follows the local ship (not while spectating). Returns the sprite
    *  followed (the speed-FX sample reads it), or null. */
   updateFrame(mirror: RenderMirror, local: Container | null | undefined): { readonly x: number; readonly y: number } | null {
+    this.applyBuildBounds(mirror);
     if (this._director.isActive()) {
       // Cinematic script owns the camera — resolved from THIS frame's rendered
       // sprites (updated above), smoothed by the Camera's spring in tick().
@@ -189,6 +214,8 @@ export class RendererCameraDirector {
     };
     // Half the sprite's longer side: covers any rotation. Cinematic-only path.
     const extentOf = (sprite: Container): number => Math.max(sprite.width, sprite.height) / 2;
+    // `followProjectile`: one latch, alloc-free (#14).
+    const latch = new ProjectileLatch();
     return {
       pose: (id: string, out: MutablePoint): boolean => {
         const sp = this.cameraSprite(id);
@@ -212,7 +239,21 @@ export class RendererCameraDirector {
         out.x = this.camera ? this.camera.screenWidth : 0;
         out.y = this.camera ? this.camera.screenHeight : 0;
       },
+      armProjectileLatch: (shooter: string, weapon: string | undefined): void => {
+        latch.arm(this._lastMirror?.projectiles, this.shellOwner(shooter), weapon);
+      },
+      latchProjectile: (shooter: string, weapon: string | undefined): string | null =>
+        latch.latch(this._lastMirror?.projectiles, this.shellOwner(shooter), weapon),
+      projectilePose: (id: string, out: MutablePoint, vel: MutablePoint): boolean =>
+        projectilePixiPose(this._lastMirror?.projectiles, id, out, vel),
     };
+  }
+
+  /** A shell's wire owner for a cue's shooter: `'local'` is the local
+   *  player's id (shells carry the playerId even while the hull is parked). */
+  private shellOwner(shooter: string): string {
+    if (shooter !== 'local') return shooter;
+    return this._lastMirror?.localPlayerId ?? '';
   }
 
   /** The sprite a camera cue follows. `'local'` resolves through

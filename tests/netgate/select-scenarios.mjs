@@ -67,6 +67,17 @@ export const GATED_SCENARIO_GLOBS = {
     '^tests/netgate/',
     '^tests/e2e/netcode-health\\.spec\\.ts$',
   ],
+  'sensors-wall': [
+    '^src/client/net/prediction/',
+    '^src/client/net/entity/leaves/structureClientLeaf\\.ts$',
+    '^src/client/sensors/',
+    '^src/shared-types/sensors/',
+    '^src/server/sensors/',
+    '^src/server/rooms/SensorSubsystem\\.ts$',
+    '^src/server/rooms/testRooms/sensorsWallRoom\\.ts$',
+    '^tests/netgate/',
+    '^tests/e2e/netcode-health\\.spec\\.ts$',
+  ],
 };
 
 /**

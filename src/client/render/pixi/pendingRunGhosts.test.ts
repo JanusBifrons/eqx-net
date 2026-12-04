@@ -9,6 +9,7 @@ import { PlacementGhostVerdict } from '../../structures/placementGhostVerdict.js
 import { HOVER_ALPHA, HOVER_BEAM_ALPHA, PendingRunGhosts, PLANNED_GHOST_CAP, RUN_GHOST_CAP, addPlanFootprints, type RunGhostFrame } from './pendingRunGhosts.js';
 import { PLACE_STRUCTURES_MAX } from '../../../shared-types/messages.js';
 import { structureKindToIndex } from '../../../shared-types/structureKinds.js';
+import { EyeCircles } from '../../../core/sensors/placementSight.js';
 import { GHOST_BLOCKED_COLOR, GHOST_PLANNED_COLOR } from './structureHologram.js';
 import { BatchPlacementChecker, batchPlacementRejections, type BatchPlacementItem } from '../../../core/structures/batchPlacement.js';
 import type { PlacementDeck, PlacementRejection } from '../../../core/structures/placementRules.js';
@@ -130,6 +131,22 @@ describe('planned ghosts (plan then Build)', () => {
     expect(f.verdict.check({ kind: 'solar', x: 10, y: 0, angle: 0 }, new Map(), new Map(), null)).toBe('overlap-structure');
     addPlanFootprints(f.verdict, undefined, none);
     expect(f.verdict.check({ kind: 'solar', x: 10, y: 0, angle: 0 }, new Map(), new Map(), null)).toBeNull();
+  });
+
+  it('sensors S11b: the live ghost is out-of-sight past my eyes; a planned Capital sees for it', () => {
+    const f = frame({});
+    const none: PlacementDeck = { plates: new PlateSet<string>(), owner: 'me' };
+    const eyes = new EyeCircles();
+    eyes.add(0, 0, 1400);
+    addPlanFootprints(f.verdict, undefined, none, eyes);
+    expect(f.verdict.check({ kind: 'solar', x: 600, y: 0, angle: 0 }, new Map(), new Map(), null)).toBeNull();
+    expect(f.verdict.check({ kind: 'solar', x: 9000, y: 0, angle: 0 }, new Map(), new Map(), null)).toBe('out-of-sight');
+    // A planned Capital at 6 km lands built: its eye covers 9 km.
+    addPlanFootprints(f.verdict, [6000, 0, 0, structureKindToIndex('capital'), 0], none, eyes);
+    expect(f.verdict.check({ kind: 'solar', x: 9000, y: 0, angle: 0 }, new Map(), new Map(), null)).toBeNull();
+    // Switch off (no sight): unchanged.
+    addPlanFootprints(f.verdict, undefined, none, null);
+    expect(f.verdict.check({ kind: 'solar', x: 90_000, y: 0, angle: 0 }, new Map(), new Map(), null)).toBeNull();
   });
 
   it('a planned plate-laying connector makes its plate deck for the live ghost; the batch check agrees (parity)', () => {

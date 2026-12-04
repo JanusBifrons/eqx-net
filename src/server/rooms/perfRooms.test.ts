@@ -21,6 +21,15 @@ describe('perfRoomOptions', () => {
     expect(perfRoomOptions(scene, { EQX_SCENE_GALAXY_FIELD: '0' })['cutField']).toBeUndefined();
   });
 
+  it('EQX_SCENE_SENSORS=1 turns the sensors switch on in a perf room (testMode); default off', () => {
+    const scene = perfSceneById('fleet-fight')!;
+    expect(perfRoomOptions(scene, {})['sensors']).toBeUndefined();
+    expect(perfRoomOptions(scene, { EQX_SCENE_SENSORS: '0' })['sensors']).toBeUndefined();
+    const on = perfRoomOptions(scene, { EQX_SCENE_SENSORS: '1' });
+    expect(on['sensors']).toBe(true);
+    expect(on['testMode']).toBe(true);
+  });
+
   it('a scene without galaxyField keeps its own room options', () => {
     const scene = perfSceneById('cut-field')!;
     const o = perfRoomOptions(scene, {});
