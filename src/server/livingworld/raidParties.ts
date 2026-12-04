@@ -42,6 +42,8 @@ export interface RaidPartyState {
   home: string;
   goal: string;
   phase: RaidPartyPhase;
+  /** F6 R4: when it reached its goal and began to lie in wait (game ms). */
+  heldAtMs?: number;
   /** Where the lead ship last stood (a restore puts the party back there). */
   x: number;
   y: number;
@@ -55,6 +57,8 @@ interface Party extends RaidPartyState {
 export class RaidParties {
   private readonly parties = new Map<string, Party>();
   private generation = 0;
+  /** The last control tick's game time (F6 R4: stamps `heldAtMs`). */
+  private nowMs = 0;
 
   constructor(
     private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
@@ -92,7 +96,7 @@ export class RaidParties {
       else if (q !== undefined) room.bankRaidHull?.(band, kinds[i]!, q);
     }
     if (ships.length === 0) return false;
-    this.parties.set(band, { band, ships, sectorKey: home, home, goal, phase: home === goal ? 'hold' : 'out', x, y, placed: true });
+    this.parties.set(band, { band, ships, sectorKey: home, home, goal, phase: home === goal ? 'hold' : 'out', x, y, placed: true, ...(home === goal ? { heldAtMs: this.nowMs } : {}) });
     serverLogEvent('raid_party_launched', { band, home, goal, ships: ships.length });
     return true;
   }
@@ -150,7 +154,8 @@ export class RaidParties {
   }
 
   /** Control tick: put restored parties back, fly the others a step. */
-  tick(): void {
+  tick(nowMs = this.nowMs): void {
+    this.nowMs = nowMs;
     for (const p of this.parties.values()) {
       const room = this.rooms.get(p.sectorKey);
       if (!room) continue;
@@ -179,6 +184,7 @@ export class RaidParties {
 
   private arrive(p: Party): void {
     p.phase = p.phase === 'out' ? 'hold' : 'docked';
+    if (p.phase === 'hold') p.heldAtMs = this.nowMs;
     serverLogEvent('raid_party_arrived', { band: p.band, sectorKey: p.sectorKey, phase: p.phase });
   }
 
@@ -240,5 +246,5 @@ function travel(room: SpecialsRoom, id: string, x: number, y: number, gate: Sect
 }
 
 function stateOf(p: RaidPartyState): RaidPartyState {
-  return { band: p.band, ships: p.ships.map((s) => ({ ...s })), sectorKey: p.sectorKey, home: p.home, goal: p.goal, phase: p.phase, x: p.x, y: p.y };
+  return { band: p.band, ships: p.ships.map((s) => ({ ...s })), sectorKey: p.sectorKey, home: p.home, goal: p.goal, phase: p.phase, x: p.x, y: p.y, ...(p.heldAtMs !== undefined ? { heldAtMs: p.heldAtMs } : {}) };
 }

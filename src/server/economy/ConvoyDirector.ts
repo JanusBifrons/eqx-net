@@ -221,10 +221,10 @@ export class ConvoyDirector {
     });
   }
 
-  /** Convoys in flight (tests / diagnostics). */
-  active(): ReadonlyArray<{ id: string; haulerId: string; phase: Phase; from: string; to: string; good: GoodId; qty: number; inSector: string | null }> {
+  /** Convoys in flight (tests / diagnostics; F6 R4 the raid move: who owns and carries it, where it is bound and when it arrives). */
+  active(): ReadonlyArray<{ id: string; haulerId: string; phase: Phase; from: string; to: string; good: GoodId; qty: number; inSector: string | null; owner: string; carrier: string; toSector: string; arriveAtMs: number }> {
     return [...this.convoys.values()].map((c) => ({
-      id: c.id, haulerId: c.haulerId, phase: c.phase, from: c.plan.from, to: c.plan.to, good: c.plan.good, qty: c.plan.qty, inSector: c.inSector,
+      id: c.id, haulerId: c.haulerId, phase: c.phase, from: c.plan.from, to: c.plan.to, good: c.plan.good, qty: c.plan.qty, inSector: c.inSector, owner: c.ownerFaction, carrier: c.carrier, toSector: c.toSector, arriveAtMs: c.transitUntilMs,
     }));
   }
 

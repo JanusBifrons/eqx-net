@@ -50,6 +50,7 @@ const FlagshipStateSchema = z.object({
     home: z.string(),
     goal: z.string(),
     phase: z.enum(['out', 'hold', 'home', 'docked']),
+    heldAtMs: z.number().optional(),
     x: z.number(),
     y: z.number(),
   })).optional(),

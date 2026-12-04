@@ -28,6 +28,8 @@ import { COMPANY_MARKUP_KEY, newCompanyMarkup, priceMoves, setCompanyMarkup } fr
 import { bountyMove } from '../economy/bountyMove.js';
 import { getBountyBoard } from '../economy/BountyBoard.js';
 import { convoyRaidersOf, forgetConvoyRaider } from '../economy/convoyCarriers.js';
+import { raidMoves } from '../economy/raidMove.js';
+import { raiderHideouts } from '../../core/bases/companyHomes.js';
 
 export interface FactionTurnsBootDeps {
   database: typeof db;
@@ -103,14 +105,16 @@ export function bootFactionTurns(d: FactionTurnsBootDeps): FactionTurns {
     nameOf: (f) => factionDisplayName(f) ?? f,
     room: { broadcastWorldNotice: (n) => getSectorRooms().view().forEach((r) => r.broadcastWorldNotice?.(n)) },
   });
+  // F6 R4 — the raider bands' parties (in the fleets' director) and the convoys they lie in wait for.
+  const raids = raidMoves({ parties: () => d.fleets?.()?.parties ?? null, convoys: () => d.convoys?.()?.active() ?? [], hideoutOf: (b) => raiderHideouts().get(b) });
   return new FactionTurns({
     factions: [...npcFactions()].filter(earnsMoney).map((f) => f.id),
     treasuryOf,
     restore: readRow(d, FACTION_TURNS_KEY),
     save: saver(d, FACTION_TURNS_KEY),
     // Priority order (F4 plan): short of money → raise tax; fort a border; push; rich → cut tax;
-    // F5 company moves; hold.
-    moves: [raise, fort, push, cut, bounty, prices.raise, prices.cut, route, HOLD_MOVE],
+    // F5 company moves; F6 raider moves; hold.
+    moves: [raise, fort, push, cut, bounty, prices.raise, prices.cut, route, raids.home, raids.raid, HOLD_MOVE],
     extraReadout: () => ({ tradeTax: tax.readout(), forts: getFortList()?.readout() ?? {}, routes: getCompanyRoutes()?.readout() ?? {}, markups: markup.readout() }),
   });
 }

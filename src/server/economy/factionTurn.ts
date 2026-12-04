@@ -25,7 +25,7 @@ import { z } from 'zod';
 import { auditEvent } from '../audit/GameplayAuditLog.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { gameNow } from '../time/gameTime.js';
-import { REGION_POWER_IDS, npcFactionDef } from '../../shared-types/factions.js';
+import { REGION_POWER_IDS, isRaiderBand, npcFactionDef } from '../../shared-types/factions.js';
 
 /** Shortest and longest gap between one faction's turns (game ms). */
 export const FACTION_TURN_MIN_MS = 3 * 60_000;
@@ -90,8 +90,7 @@ export function companiesOnly(m: FactionMove): FactionMove {
 
 /** A raider band: kind `minor`, specialty `raider` (from the faction table). */
 export function isRaiderFaction(faction: string): boolean {
-  const d = npcFactionDef(faction);
-  return d?.kind === 'minor' && d.specialty === 'raider';
+  return isRaiderBand(faction);
 }
 
 /** F6: the same move, made only by the raider bands. */

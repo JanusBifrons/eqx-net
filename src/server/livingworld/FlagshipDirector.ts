@@ -234,7 +234,7 @@ export class FlagshipDirector {
       }
       this.steer(f, nowMs);
     }
-    this.parties.tick();
+    this.parties.tick(nowMs);
     if (this.opts.save && nowMs >= this.nextPersistAtMs) {
       this.nextPersistAtMs = nowMs + (this.opts.persistMs ?? 60_000);
       this.persist();
