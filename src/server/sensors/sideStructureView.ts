@@ -67,6 +67,16 @@ export interface SideViewHost {
   ownerOf?(id: string): string | undefined;
 }
 
+/** Test-room hooks (testMode only, set by the room). */
+export interface SideViewTestHooks {
+  /** Netgate `sensors-wall` (B2.5): send NO other-side structure live,
+   *  seen or not, so a side only ever has it from its B2.3 memory. Lets a
+   *  ship touch a structure its side remembers but is not sent. */
+  hideLive: boolean;
+}
+
+const NO_TEST_HOOKS: SideViewTestHooks = Object.freeze({ hideLive: false });
+
 export class SideStructureView implements SwarmStructureFilter, StructureSliceFilter {
   private verdict = new Uint8Array(256);
   /** Entity ids holding a verdict (reset on the next rebuild). */
@@ -85,7 +95,12 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
   /** Work counters (tests and the cost note read them). */
   readonly stats = { rebuilds: 0, structures: 0, fallbacks: 0, cuts: 0 };
 
-  constructor(readonly side: string, private readonly h: SideViewHost, private readonly allies: AllianceProvider = NO_ALLIANCES) {}
+  constructor(
+    readonly side: string,
+    private readonly h: SideViewHost,
+    private readonly allies: AllianceProvider = NO_ALLIANCES,
+    private readonly test: SideViewTestHooks = NO_TEST_HOOKS,
+  ) {}
 
   /** Own or allied structure: always sent. */
   private friendly(owner: string): boolean {
@@ -94,7 +109,7 @@ export class SideStructureView implements SwarmStructureFilter, StructureSliceFi
   }
 
   private visible(id: string, owner: string): boolean {
-    return this.friendly(owner) || this.h.stateOf(this.side, id) !== SENSOR_GONE;
+    return this.friendly(owner) || (!this.test.hideLive && this.h.stateOf(this.side, id) !== SENSOR_GONE);
   }
 
   /** Decide every structure for the current beat (once per side per beat). */
@@ -222,12 +237,15 @@ function grow(a: Int32Array<ArrayBuffer>): Int32Array<ArrayBuffer> {
 export class SideStructureViews {
   private readonly views = new Map<string, SideStructureView>();
 
+  /** Test-room hooks, shared by every side's view (testMode only). */
+  readonly test: SideViewTestHooks = { hideLive: false };
+
   constructor(private readonly h: SideViewHost, private readonly allies: AllianceProvider = NO_ALLIANCES) {}
 
   /** `side`'s view, decided for the current beat. */
   forSide(side: string): SideStructureView {
     let v = this.views.get(side);
-    if (v === undefined) { v = new SideStructureView(side, this.h, this.allies); this.views.set(side, v); }
+    if (v === undefined) { v = new SideStructureView(side, this.h, this.allies, this.test); this.views.set(side, v); }
     const beat = this.h.beat();
     if (v.builtBeat !== beat) v.rebuild(beat);
     return v;

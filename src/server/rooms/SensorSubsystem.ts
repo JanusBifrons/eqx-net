@@ -144,6 +144,15 @@ export class SensorSubsystem implements LockedVisitor, SideKnowledge {
     }, allies);
   }
 
+  /** Set the room switch at `onCreate`. `hideLiveStructures` is a
+   *  testMode-only hook (netgate `sensors-wall`, B2.5): no other-side
+   *  structure is sent live, so every one reaches a side only through its
+   *  remembered list. */
+  configure(enabled: boolean, hideLiveStructures = false): void {
+    this.enabled = enabled;
+    this.structureViews.test.hideLive = enabled && hideLiveStructures;
+  }
+
   /** Sensors B2.1: visit `side`'s remembered enemy structures (swarm
    *  entityId, last-seen record). Off: none. No allocation. */
   forEachRemembered(side: string, visitor: RememberedVisitor): void {
