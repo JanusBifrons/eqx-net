@@ -445,8 +445,12 @@ export class SnapshotBroadcaster {
   /** A projectile's owner on the wire. A drone shooter's internal id means
    *  nothing to the client, which knows it as `swarm-<entityId>`: without this
    *  the renderer never matched a drone's shot to its gun, so drone and capital
-   *  turrets never recoiled or flashed (capitals review, 2026-11-07). Players
-   *  and structures pass through. Alloc-free once each entity is cached. */
+   *  turrets never recoiled or flashed (capitals review, 2026-11-07). Every
+   *  swarm-registry shooter (drones, AI capitals, structures' `pstruct-` ids)
+   *  goes as `swarm-<eid>`, bolts and missiles alike (shots from the dark A:
+   *  the client's `fogHidesShooter` reads it back, `shooterWireEntityId`);
+   *  pilot hulls (playerId / shipInstanceId) pass through. Alloc-free once
+   *  each entity is cached. */
   wireOwnerId(ownerId: string): string {
     const rec = this.deps.swarmRegistry.get?.(ownerId);
     if (!rec) return ownerId;
@@ -455,6 +459,25 @@ export class SnapshotBroadcaster {
       if (this._wireOwnerIds.size > 4096) this._wireOwnerIds.clear();
       w = `swarm-${rec.entityId}`;
       this._wireOwnerIds.set(rec.entityId, w);
+    }
+    return w;
+  }
+  /** Structure eid → its beam wire id (bare `<eid>`), built once per entity. */
+  private readonly _wireBeamIds = new Map<number, string>();
+  /** A beam's shooter on the wire (`laser_fired.shooterId`). A structure's
+   *  `pstruct-` id means nothing to the client, so it goes as its bare entity
+   *  id: the client resolves it (`shooterWireEntityId`), and a bare id keeps
+   *  the beam on the wire end points (no barrel rebuild, as before). Drones
+   *  already send `swarm-<eid>` (AiFireResolver); pilots pass through.
+   *  Alloc-free once each structure is cached (shots from the dark A). */
+  wireBeamShooterId(shooterId: string): string {
+    const rec = this.deps.swarmRegistry.get?.(shooterId);
+    if (!rec || rec.kind !== SWARM_KIND_STRUCTURE) return shooterId;
+    let w = this._wireBeamIds.get(rec.entityId);
+    if (w === undefined) {
+      if (this._wireBeamIds.size > 4096) this._wireBeamIds.clear();
+      w = String(rec.entityId);
+      this._wireBeamIds.set(rec.entityId, w);
     }
     return w;
   }
@@ -965,7 +988,7 @@ export class SnapshotBroadcaster {
         SnapshotBroadcaster.writeMissileSlot(
           missilesScratch, missilesCount,
           m.id, m.x, m.y, m.vx, m.vy, m.angle, m.angvel,
-          m.ownerId, m.weaponId, lifePct > 0 ? lifePct : 0, m.hp, m.lockedTargetId === recipientPlayerId,
+          this.wireOwnerId(m.ownerId), m.weaponId, lifePct > 0 ? lifePct : 0, m.hp, m.lockedTargetId === recipientPlayerId,
         );
         missilesCount++;
       }

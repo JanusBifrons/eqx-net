@@ -2166,7 +2166,7 @@ export class SectorRoom extends Room<SectorState> {
       // Friendly fire slice 2: a turret holds over its own base / its owner.
       lineOfFireBlocked: (rec, targetId, fx, fy, dx, dy, max, w, k) => this.lineOfFire.structureLineBlocked(rec, targetId, fx, fy, dx, dy, max, w, k),
       // WS-4: the Miner's drill beam passes mountId 'drill' (the client routes / tints it); a turret omits it (undefined: dropped on the wire). Sensors B2.6: per side.
-      broadcastBeam: (shooterId, fromX, fromY, toX, toY, targetId, mountId) => this.sensorEvents.laserFired({ type: 'laser_fired', shooterId, fromX, fromY, toX, toY, hit: true, targetId, mountId }),
+      broadcastBeam: (shooterId, fromX, fromY, toX, toY, targetId, mountId) => this.sensorEvents.laserFired({ type: 'laser_fired', shooterId: this.snapshotBroadcaster.wireBeamShooterId(shooterId), fromX, fromY, toX, toY, hit: true, targetId, mountId }),
       damagePlayersInBeam: (minerId, fromX, fromY, toX, toY, perHit) =>
         this.damagePlayersInMiningBeam(minerId, fromX, fromY, toX, toY, perHit),
       // WS-8 (R2.15) — a Bolt Turret spawns a server projectile toward its drone
