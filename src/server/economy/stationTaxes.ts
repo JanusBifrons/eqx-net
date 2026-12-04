@@ -12,6 +12,8 @@ import { RECIPES, recipeCredits, type RecipeId } from '../../shared-types/recipe
 import { parseOwner } from '../../shared-types/relations.js';
 import { paysRealCredits } from '../rooms/sealedSectors.js';
 import { earnsMoney } from './factionTreasury.js';
+import { getTradeSink } from './tradeSink.js';
+import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 
 export interface StationTaxPayees {
   /** A player's wallet credit (`Wallet.credit`). */
@@ -49,6 +51,19 @@ export function npcPayer(owner: string, sectorKey: string | null | undefined): s
   if (party.kind !== 'npc') return null;
   const def = npcFactionDef(party.faction);
   return def !== undefined && earnsMoney(def) ? party.faction : null;
+}
+
+/** Factions C0 — pays `n` into the treasury of the NPC faction that owns
+ *  `owner`, as an op that rides the caller's atomic group with the goods and
+ *  wallet. `undo` takes it back if that group is not committed. Null when no
+ *  faction is paid (a player, a wild side, the sandbox, no economy). */
+export function npcOwnerCreditOp(owner: string, n: number, sectorKey: string | null | undefined): { op: PersistOp; undo: () => void } | null {
+  if (!(n > 0)) return null;
+  const faction = npcPayer(owner, sectorKey);
+  const sink = getTradeSink();
+  const op = faction === null ? null : sink?.factionOp?.(faction, n) ?? null;
+  if (op === null || faction === null) return null;
+  return { op, undo: () => { sink?.spendFaction?.(faction, n); } };
 }
 
 /** Credits per game second by processor kind, from every recipe with a

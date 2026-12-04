@@ -361,6 +361,14 @@ export class EconomyStore {
   spendTreasury(faction: string, n: number): boolean { return this.treasuries.spend(faction, n); }
   /** Opening funds, only for a galaxy that never saved treasuries. */
   seedStartingFunds(funds: ReadonlyMap<string, number>): boolean { return this.treasuries.seedIfNew(funds); }
+  /** Factions C0: moves `delta` (credit > 0, spend < 0) in memory and returns
+   *  the treasuries row for the caller's atomic GROUP (NOT enqueued); null when
+   *  nothing moved (zero, or the faction is short). The timer flush still saves. */
+  treasuryOp(faction: string, delta: number): PersistOp | null {
+    if (delta > 0) this.treasuries.credit(faction, delta);
+    else if (!(delta < 0) || !this.treasuries.spend(faction, -delta)) return null;
+    return { type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: JSON.stringify(this.treasuries.snapshot()), ts: this.now() };
+  }
   flushTreasuries(): void {
     const json = this.treasuries.takeDirty();
     if (json !== null) this.enqueue({ type: 'ECON_STATE_PUT', key: 'treasuries', payloadJson: json, ts: this.now() });
