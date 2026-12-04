@@ -54,7 +54,7 @@ describe('company routes (F5 C3)', () => {
     const routes = new CompanyRoutes();
     const views = [view(SELLER, 'sol-prime', { stock: { alloy: 2000 } }), view(NEAR, 'x', { uses: { alloy: 40 } })];
     const m = routeMove({ routes: () => routes, views: () => views, hops, treasuryOf: rich });
-    const look = (faction: string, isCompany = true) => ({ faction, treasury: 0, isPower: false, isCompany, nowMs: 7 });
+    const look = (faction: string, isCompany = true) => ({ faction, treasury: 0, isPower: false, isCompany, isRaider: false, nowMs: 7 });
     expect(m.canDo(look(SELLER, false)), 'companies only').toBe(false);
     expect(m.canDo(look(SELLER))).toBe(true);
     expect(m.act(look(SELLER))).toBe(true);

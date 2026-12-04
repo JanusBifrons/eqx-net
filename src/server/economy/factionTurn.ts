@@ -46,6 +46,8 @@ export interface FactionLook {
   isPower: boolean;
   /** A minor company (F5 company moves): not a raider band, not the guild. */
   isCompany: boolean;
+  /** A raider band (F6 raider moves). */
+  isRaider: boolean;
   nowMs: number;
 }
 
@@ -84,6 +86,17 @@ export function isCompanyFaction(faction: string): boolean {
 /** F5: the same move, made only by the minor companies. */
 export function companiesOnly(m: FactionMove): FactionMove {
   return { ...m, canDo: (l) => l.isCompany && m.canDo(l) };
+}
+
+/** A raider band: kind `minor`, specialty `raider` (from the faction table). */
+export function isRaiderFaction(faction: string): boolean {
+  const d = npcFactionDef(faction);
+  return d?.kind === 'minor' && d.specialty === 'raider';
+}
+
+/** F6: the same move, made only by the raider bands. */
+export function raidersOnly(m: FactionMove): FactionMove {
+  return { ...m, canDo: (l) => l.isRaider && m.canDo(l) };
 }
 
 /** A faction's last turn, as saved and shown in the readout. */
@@ -204,7 +217,7 @@ export class FactionTurns {
   }
 
   private lookAt(faction: string, nowMs: number): FactionLook {
-    return { faction, treasury: this.deps.treasuryOf(faction), isPower: POWERS.has(faction), isCompany: isCompanyFaction(faction), nowMs };
+    return { faction, treasury: this.deps.treasuryOf(faction), isPower: POWERS.has(faction), isCompany: isCompanyFaction(faction), isRaider: isRaiderFaction(faction), nowMs };
   }
 
   private ready(slot: Slot, m: FactionMove, look: FactionLook): boolean {

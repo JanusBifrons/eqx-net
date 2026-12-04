@@ -28,7 +28,7 @@ function rig(levels: Record<string, number>, raids: Array<[string, number]>) {
     nameOf: () => 'Kestrel',
     room: { broadcastWorldNotice: (n) => { notices.push(n.message); } },
   });
-  const look = (nowMs: number, isCompany = true) => ({ faction: 'kestrel', treasury, isPower: false, isCompany, nowMs });
+  const look = (nowMs: number, isCompany = true) => ({ faction: 'kestrel', treasury, isPower: false, isCompany, isRaider: false, nowMs });
   return { board, move, look, memory, notices, treasury: () => treasury };
 }
 
