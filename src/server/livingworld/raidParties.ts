@@ -1,0 +1,222 @@
+/**
+ * Factions F6 R2 — raid parties: a raider band's small fleet, owned by the
+ * flagship director (the one director for faction-owned fleets; it ticks,
+ * saves and loses these with its fleets). A party is a few ships of the band
+ * (`factionId`: attributed, tinted and engaging like any faction ship) that
+ * flies sector by sector, gate to gate, to a goal and back home.
+ *
+ * Unlike a power fleet, a party has no capital and no elite tag, and its ships
+ * KEEP their ids when they cross a sector: a ship's hold (the loot it scooped)
+ * is keyed by its id in the one HoldStore, so it rides along, as a convoy
+ * hauler's cargo does. Ships never appear from nowhere: a party launches where
+ * its ships stand (the hideout yard, R3) and arrives in each sector at the
+ * gate it came through.
+ *
+ * Phases: `out` (flying to the goal) → `hold` (there; the raid steps take
+ * over) → `home` (recalled) → `docked` (at home; unloaded and stood down by
+ * the raid move). Control cadence only, never the 60 Hz tick.
+ */
+import { sectorSites, warpDropPoint, type SectorSite } from '../../core/galaxy/sectorSites.js';
+import type { ShipKindId } from '../../shared-types/shipKinds.js';
+import { serverLogEvent } from '../debug/ServerEventLog.js';
+import { FLAGSHIP_BOT_ID_PREFIX } from './directorBotIds.js';
+import type { BotCarry } from './botTypes.js';
+import type { SpecialsRoom } from './LivingWorldRoom.js';
+import { nextHopToward } from './population.js';
+
+/** Every raid-party ship id starts with this (a flagship-director id, so the
+ *  room classifies it as an AI ship, never a pilot, and never sheds it). */
+export const RAID_PARTY_ID_PREFIX = `${FLAGSHIP_BOT_ID_PREFIX}raid-`;
+
+/** A ship this close to its gate (beyond the gate's own radius) crosses. */
+export const PARTY_GATE_REACH = 1500;
+
+export type RaidPartyPhase = 'out' | 'hold' | 'home' | 'docked';
+
+/** One party as saved (and shown): its ships by id, where it is, where it goes. */
+export interface RaidPartyState {
+  band: string;
+  ships: Array<{ id: string; kind: ShipKindId }>;
+  sectorKey: string;
+  home: string;
+  goal: string;
+  phase: RaidPartyPhase;
+  /** Where the lead ship last stood (a restore puts the party back there). */
+  x: number;
+  y: number;
+}
+
+interface Party extends RaidPartyState {
+  /** In the world now (false after a restore until it is put back). */
+  placed: boolean;
+}
+
+export class RaidParties {
+  private readonly parties = new Map<string, Party>();
+  private generation = 0;
+
+  constructor(
+    private readonly rooms: ReadonlyMap<string, SpecialsRoom>,
+    restore: readonly RaidPartyState[] = [],
+  ) {
+    for (const p of restore) this.parties.set(p.band, { ...p, ships: p.ships.map((s) => ({ ...s })), placed: false });
+  }
+
+  /** The band's party, if it has one out. */
+  partyOf(band: string): Readonly<RaidPartyState> | undefined {
+    return this.parties.get(band);
+  }
+
+  /** Every party (dev readout, galaxy view). */
+  view(): RaidPartyState[] {
+    return [...this.parties.values()].map(stateOf);
+  }
+
+  /**
+   * Launch `band`'s party of `kinds` at (x, y) in `home` (where its ships
+   * stand: the hideout yard), bound for `goal`. False (nothing spawned) when
+   * the band already has a party out, the room is missing, or no ship fits.
+   */
+  launch(band: string, home: string, kinds: readonly ShipKindId[], x: number, y: number, goal: string): boolean {
+    const room = this.rooms.get(home);
+    if (this.parties.has(band) || !room || kinds.length === 0) return false;
+    const gen = this.generation++;
+    const ships: Party['ships'] = [];
+    for (let i = 0; i < kinds.length; i++) {
+      const id = `${RAID_PARTY_ID_PREFIX}${band}-${gen}-${i}`;
+      if (room.hasFreeSlot() && room.spawnLivingWorldBot({ botId: id, kind: kinds[i]!, x: x + i * 120, y, factionId: band })) ships.push({ id, kind: kinds[i]! });
+    }
+    if (ships.length === 0) return false;
+    this.parties.set(band, { band, ships, sectorKey: home, home, goal, phase: home === goal ? 'hold' : 'out', x, y, placed: true });
+    serverLogEvent('raid_party_launched', { band, home, goal, ships: ships.length });
+    return true;
+  }
+
+  /** Send the party home (from wherever it is). */
+  recall(band: string): boolean {
+    const p = this.parties.get(band);
+    if (!p || p.phase === 'docked') return false;
+    p.phase = p.sectorKey === p.home ? 'docked' : 'home';
+    return true;
+  }
+
+  /** Stand the party down (it is home and unloaded): its ships leave the world. */
+  disband(band: string): Array<{ id: string; kind: ShipKindId }> {
+    const p = this.parties.get(band);
+    if (!p) return [];
+    const room = this.rooms.get(p.sectorKey);
+    if (p.placed) for (const s of p.ships) room?.despawnLivingWorldBot(s.id);
+    this.parties.delete(band);
+    serverLogEvent('raid_party_disbanded', { band, ships: p.ships.length });
+    return p.ships;
+  }
+
+  /** A party ship was destroyed (or fled): true when it was one of ours. */
+  lost(id: string): boolean {
+    if (!id.startsWith(RAID_PARTY_ID_PREFIX)) return false;
+    for (const p of this.parties.values()) {
+      const i = p.ships.findIndex((s) => s.id === id);
+      if (i < 0) continue;
+      p.ships.splice(i, 1);
+      if (p.ships.length === 0) {
+        this.parties.delete(p.band);
+        serverLogEvent('raid_party_lost', { band: p.band, sectorKey: p.sectorKey });
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** Control tick: put restored parties back, fly the others a step. */
+  tick(): void {
+    for (const p of this.parties.values()) {
+      const room = this.rooms.get(p.sectorKey);
+      if (!room) continue;
+      if (!p.placed) { this.place(p, room); continue; }
+      const lead = room.getBotPose(p.ships[0]!.id);
+      if (!lead) continue;
+      p.x = lead.x; p.y = lead.y;
+      const dest = p.phase === 'out' ? p.goal : p.phase === 'home' ? p.home : null;
+      if (dest === null) continue;
+      if (p.sectorKey === dest) { this.arrive(p); continue; }
+      const next = nextHopToward(p.sectorKey, dest);
+      const gate = next !== null ? sectorSites(p.sectorKey).find((s) => s.id === `gate:${next}`) : undefined;
+      if (next === null || gate === undefined) continue;
+      if (Math.hypot(lead.x - gate.x, lead.y - gate.y) <= gate.r + PARTY_GATE_REACH) { this.cross(p, room, next); continue; }
+      for (const s of p.ships) {
+        const pose = room.getBotPose(s.id);
+        if (pose) travel(room, s.id, pose.x, pose.y, gate);
+      }
+    }
+  }
+
+  /** The abstract state to save (in the flagship director's row). */
+  state(): RaidPartyState[] {
+    return this.view();
+  }
+
+  private arrive(p: Party): void {
+    p.phase = p.phase === 'out' ? 'hold' : 'docked';
+    serverLogEvent('raid_party_arrived', { band: p.band, sectorKey: p.sectorKey, phase: p.phase });
+  }
+
+  /** Put a restored party back where it stood; ships that don't fit are lost. */
+  private place(p: Party, room: SpecialsRoom): void {
+    const kept: Party['ships'] = [];
+    for (let i = 0; i < p.ships.length; i++) {
+      const s = p.ships[i]!;
+      if (room.hasFreeSlot() && room.spawnLivingWorldBot({ botId: s.id, kind: s.kind, x: p.x + i * 120, y: p.y, factionId: p.band })) kept.push(s);
+    }
+    p.ships = kept;
+    p.placed = true;
+    if (kept.length === 0) this.parties.delete(p.band);
+  }
+
+  /** Cross to `toKey` through the gate, all or nothing: every ship leaves
+   *  `from` and arrives at `toKey`'s gate back with the SAME id (its hold
+   *  rides along). If the destination can't take them all, every ship goes
+   *  back where it stood and the party tries again next tick. */
+  private cross(p: Party, from: SpecialsRoom, toKey: string): void {
+    const to = this.rooms.get(toKey);
+    const arrival = sectorSites(toKey).find((s) => s.id === `gate:${p.sectorKey}`);
+    if (!to || !arrival || !to.hasFreeSlot()) return;
+    const carries: Array<BotCarry | null> = [];
+    for (const s of p.ships) carries.push(from.despawnLivingWorldBot(s.id));
+    let moved = 0;
+    for (let i = 0; i < p.ships.length; i++) {
+      const s = p.ships[i]!, c = carries[i];
+      if (!c) continue;
+      const a = (i / p.ships.length) * Math.PI * 2;
+      if (!to.hasFreeSlot() || !to.spawnLivingWorldBot({ botId: s.id, kind: s.kind, x: arrival.x + Math.cos(a) * arrival.r, y: arrival.y + Math.sin(a) * arrival.r, health: c.health, factionId: p.band })) break;
+      moved = i + 1;
+    }
+    if (moved < p.ships.length) {
+      for (let i = 0; i < moved; i++) to.despawnLivingWorldBot(p.ships[i]!.id);
+      for (let i = 0; i < p.ships.length; i++) {
+        const s = p.ships[i]!, c = carries[i];
+        if (c) from.spawnLivingWorldBot({ botId: s.id, kind: s.kind, x: c.x, y: c.y, health: c.health, factionId: p.band });
+      }
+      return;
+    }
+    serverLogEvent('raid_party_crossed', { band: p.band, from: p.sectorKey, to: toKey });
+    p.sectorKey = toKey;
+    p.x = arrival.x; p.y = arrival.y;
+  }
+}
+
+/** A ship this far from its drop warps there (the fleets' own bot warp). */
+export const PARTY_WARP_MIN = 5000;
+
+/** Fly (or, when far, warp) one ship toward a gate's drop point, leaving a
+ *  warp already under way alone, as the fleets move. */
+function travel(room: SpecialsRoom, id: string, x: number, y: number, gate: SectorSite): void {
+  const phase = room.botWarpPhase?.(id) ?? 0;
+  if (phase === 1 || phase === 2) return;
+  const drop = warpDropPoint(gate, x, y);
+  if (Math.hypot(drop.x - x, drop.y - y) > PARTY_WARP_MIN) room.warpBot?.(id, drop.x, drop.y);
+  room.setBotMoveTarget(id, drop.x, drop.y);
+}
+
+function stateOf(p: RaidPartyState): RaidPartyState {
+  return { band: p.band, ships: p.ships.map((s) => ({ ...s })), sectorKey: p.sectorKey, home: p.home, goal: p.goal, phase: p.phase, x: p.x, y: p.y };
+}
