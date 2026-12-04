@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { Texture, type Sprite } from 'pixi.js';
 import type { ArtHandle, ArtService } from '../ArtService.js';
 import { getWeapon } from '@core/combat/WeaponCatalogue';
-import { FX_BOLT_TINT, FX_PDC_CORE_SHARE, FX_PDC_CORE_TINT, FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase } from './FxWeapons.js';
+import { FX_BOLT_TINT, FX_PDC_CORE_SHARE, FX_PDC_CORE_TINT, FX_PDC_STYLE, FxProjectiles, fxProjectileStyle, fxStreakLen, fxStreakWidth, fxStyleBase, PDC_MIN_GLOW_PX } from './FxWeapons.js';
 
 function fakeArt(): ArtService {
   const h = (): ArtHandle => ({ key: 'k', job: { type: 'fx', id: 'x' }, rig: undefined as never, state: 'ready', ship: null, struct: null,
@@ -63,14 +63,18 @@ describe('the PDC round look', () => {
     // (the 80 u half-spacing dash was ~5 px on a phone: invisible).
     expect(fxStreakLen('pdc')).toBeGreaterThanOrEqual(spacing * 0.8);
     expect(FX_PDC_STYLE.trail, 'no trail piece: the next round is the next dash').toBe(0);
+    // Wider than the old 6 u glow and the length floor never shrinks it.
+    expect(fxStreakWidth('pdc')).toBeGreaterThanOrEqual(10);
+    expect(PDC_MIN_GLOW_PX).toBeGreaterThanOrEqual(3);
   });
 
-  it('a glow thinner than the bolt, with a pale-yellow core down its middle', () => {
-    expect(fxStreakWidth('pdc')).toBeLessThan(fxStreakWidth('bolt'));
+  it('a glow at least as thick as the bolt, with a whiter-yellow core down its middle', () => {
+    // Owner take 5: "the arc should be quite thicker", so the stream reads at play zoom.
+    expect(fxStreakWidth('pdc')).toBeGreaterThanOrEqual(fxStreakWidth('bolt'));
     const [r, g, b] = rgb(FX_PDC_CORE_TINT);
     expect(r).toBe(255);
     expect(g).toBeGreaterThan(rgb(FX_PDC_STYLE.tint)[1]);
-    expect(b, 'yellow, not white').toBeLessThan(160);
+    expect(b, 'yellow, not white').toBeLessThanOrEqual(170);
   });
 
   it('the core is pale yellow for a PDC round and white again for the next style', () => {
@@ -80,6 +84,8 @@ describe('the PDC round look', () => {
     p.endFrame();
     const core = (p.container.children as Sprite[])[1]!;
     expect(core.tint).toBe(FX_PDC_CORE_TINT);
+    // Owner take 13 ("way too bright"): the glow is dimmed under the core.
+    expect((p.container.children as Sprite[])[0]!.alpha).toBeLessThan(core.alpha);
     expect(core.scale.y).toBeCloseTo(FX_PDC_STYLE.width * FX_PDC_CORE_SHARE);
     // The pooled view is reused by a tracer: its core is white again.
     p.beginFrame(); p.endFrame();
@@ -119,5 +125,15 @@ describe('the PDC round look', () => {
     const kids = p.container.children as Sprite[];
     expect(kids[0]!.rotation).toBeCloseTo(0);
     expect(kids[5]!.rotation).toBeCloseTo(-Math.PI / 2);
+  });
+});
+
+describe('the PDC dash at play zoom', () => {
+  it('is floored longer than its glow is wide, so it never reads as a fat block', async () => {
+    const { PDC_MIN_LEN_PX } = await import('./FxWeapons.js');
+    // Owner take 10: "the bolts look wider than long".
+    expect(PDC_MIN_LEN_PX).toBeGreaterThanOrEqual(PDC_MIN_GLOW_PX * 2);
+    // Owner take 13: a 3× floor fused the dashes into one bright whip.
+    expect(PDC_MIN_LEN_PX).toBeLessThan(PDC_MIN_GLOW_PX * 3);
   });
 });

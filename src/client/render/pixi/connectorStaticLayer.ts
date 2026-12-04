@@ -232,7 +232,7 @@ export class ConnectorStaticLayer {
         const otherId = conn[c]!;
         if (id > otherId) continue;
         const b = swarm.get(otherId);
-        if (!b || !cables.isFenceBeam(a, b) || !fenceBeamUp(st, structures.get(otherId))) continue;
+        if (!b || !structures.has(otherId) || !cables.isFenceBeam(a, b) || !fenceBeamUp(st, structures.get(otherId))) continue;
         if ((n + 1) * 4 > this._cover.length) {
           const grown = new Float64Array(this._cover.length * 2);
           grown.set(this._cover);
@@ -358,7 +358,7 @@ export class ConnectorStaticLayer {
         const otherId = conn[c]!;
         if (id > otherId) continue;
         const b = swarm.get(otherId);
-        if (!b) continue;
+        if (!b || !structures.has(otherId)) continue; // sensors S8: both ends drawn live (`LiveStructureView`)
         grow(ch, b.x, -b.y, b.radius + 16);
         if (cables) {
           const cab = linkCableOf(host.cables, id, st, c, a, b, structures);
@@ -446,7 +446,7 @@ export class ConnectorStaticLayer {
         const otherId = conn[c]!;
         if (id > otherId) continue; // each undirected edge once
         const b = swarm.get(otherId);
-        if (!b) continue;
+        if (!b || !structures.has(otherId)) continue; // sensors S8: both ends drawn live (`LiveStructureView`)
         // Slice 30: a deck fence link is a shield beam, not a cable (`?fenceLook=new`).
         if (host.cables.isFenceBeam(a, b)) { drawFenceBeamBody(g, ax, ay, b.x, -b.y, scale, a.radius, b.radius, fenceBeamUp(st, structures.get(otherId)), host.cables.edgeLook); continue; }
         // Cables / idle edges go on the cable band (under roads, pads, bodies).

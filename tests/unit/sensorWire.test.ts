@@ -8,6 +8,7 @@ import { Packr } from '@colyseus/msgpackr';
 import {
   codeAgeSec, codeState, encodeContactCode, SensorContactTable, SENSOR_MAX_FADE_CODE, SENSOR_NO_CODE, type SensorWire,
 } from '../../src/shared-types/sensors/sensorWire.js';
+import { BASE_SIZE_LARGE } from '../../src/shared-types/sensors/baseCluster.js';
 import { FADE_SECONDS, SENSOR_FADING, SENSOR_GONE, SENSOR_SEEN } from '../../src/shared-types/sensors/spotting.js';
 import type { SnapshotMessage } from '../../src/shared-types/messages.js';
 import { carryWreckDeltas } from '../../src/client/net/SnapshotCoalescer.js';
@@ -106,5 +107,55 @@ describe('SensorContactTable rides the render mirror (structured clone)', () => 
     expect(c.ships.get('p:a')).toBe(5);
     expect(c.receivedAt).toBe(1000);
     expect(t.elapsedSec()).toBe(0);
+  });
+});
+
+describe('sensors S10: base blips on the list (trailing array)', () => {
+  const OWNER = 'npc:robots:b7';
+  it('parses the blip through both encoders, keeps the pairs, and remembers the spot once it drops out', () => {
+    const fading = encodeContactCode(SENSOR_FADING, 2);
+    const wire: SensorWire = [101, 0, 'inst-7', fading, [OWNER, 0, 50_000, -2000, BASE_SIZE_LARGE]];
+    for (const p of Object.values(ENCODERS)) {
+      let t = 5000;
+      const table = new SensorContactTable(() => t);
+      table.apply(p.unpack(p.pack({ sns: wire })).sns as SensorWire);
+      expect(table.swarm.size + table.ships.size).toBe(2);
+      expect(table.bases.get(OWNER)).toBe(0);
+      const m = table.baseMemory.blips.get(OWNER)!;
+      expect([m.x, m.y, m.size, m.seenAt]).toEqual([50_000, -2000, BASE_SIZE_LARGE, 5000]);
+      // Next beat: out of every radar. The live list forgets; the memory keeps the spot.
+      t = 60_000;
+      table.apply([101, 0]);
+      expect(table.bases.size).toBe(0);
+      expect(table.baseMemory.blips.size).toBe(1);
+      expect(table.baseMemory.blips.get(OWNER)!.seenAt).toBe(5000);
+    }
+  });
+  it('a pre-S10 reader (pairs while i + 1 < length) skips the trailing array', () => {
+    const wire: SensorWire = [101, 0, [OWNER, 0, 1, 2, 0]];
+    let pairs = 0;
+    for (let i = 0; i + 1 < wire.length; i += 2) pairs++;
+    expect(pairs).toBe(1);
+  });
+  it('first met FADING (a late joiner): recorded at its age; a FADING update does not move a known spot', () => {
+    let t = 10_000;
+    const table = new SensorContactTable(() => t);
+    table.apply([[OWNER, encodeContactCode(SENSOR_FADING, 3), 100, 200, 0]]);
+    expect(table.baseMemory.blips.get(OWNER)!.seenAt).toBe(7000);
+    t = 11_000;
+    table.apply([[OWNER, encodeContactCode(SENSOR_FADING, 4), 900, 900, 1]]);
+    const m = table.baseMemory.blips.get(OWNER)!;
+    expect([m.x, m.y, m.seenAt]).toEqual([100, 200, 7000]);
+  });
+  it('reset forgets; records are pooled; the table still clones', () => {
+    const table = new SensorContactTable(() => 0);
+    table.apply([[OWNER, 0, 1, 2, 3]]);
+    const rec = table.baseMemory.blips.get(OWNER);
+    const c = structuredClone(table) as unknown as SensorContactTable;
+    expect(c.baseMemory.blips.get(OWNER)!.size).toBe(3);
+    table.reset();
+    expect(table.bases.size + table.baseMemory.blips.size).toBe(0);
+    table.apply([['npc:robots:b9', 0, 5, 6, 0]]);
+    expect(table.baseMemory.blips.get('npc:robots:b9')).toBe(rec); // reused
   });
 });

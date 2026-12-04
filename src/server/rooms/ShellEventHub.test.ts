@@ -253,3 +253,35 @@ describe('ShellEventHub', () => {
     expect(ShellEndSchema.safeParse({ type: 'shell_end', e: [['p', 1, 0, 0, 0, 1, 1]] }).success).toBe(false);
   });
 });
+
+describe('ShellEventHub: sensors B2.6 (a hidden turret\'s shells)', () => {
+  it('a shell from a structure hidden from the viewer\'s side is not sent, even to its target; sent on the re-test once seen', () => {
+    let tick = 1_000;
+    const hidden = new Set<string>(['p-a']); // the turret is hidden from a's side
+    const sent: Array<{ to: string; type: string }> = [];
+    const viewers: ShellViewer[] = [
+      { sessionId: 'a', playerId: 'p-a', x: 3_000, y: 0, half: HALF },
+      { sessionId: 'b', playerId: 'p-b', x: 3_000, y: 0, half: HALF },
+    ];
+    const hub = new ShellEventHub({
+      serverTick: () => tick,
+      wireOwnerId: (o) => o,
+      ownerWideInView: () => false,
+      fireTargetOf: () => 'p-a',
+      forEachViewer: (fn) => { for (const v of viewers) fn(v); },
+      send: (to, type) => { sent.push({ to, type }); },
+      structureEntityOf: (o) => (o === 'turret-1' ? 101 : -1),
+      hidesStructureFor: (eid, pid) => eid === 101 && hidden.has(pid),
+    });
+    hub.onSpawn('proj-1', rec('turret-1', tick));
+    hub.onSpawn('proj-2', rec('pilot-9', tick, 0, 50)); // not a structure: unchanged
+    hub.flush();
+    const to = (s: string): number => sent.filter((m) => m.to === s && m.type === 'shell_salvo').length;
+    expect(to('a')).toBe(1); // only the pilot's salvo
+    expect(to('b')).toBe(2);
+    hidden.clear(); // seen now
+    tick = Math.ceil((tick + 1) / SHELL_RETEST_TICKS) * SHELL_RETEST_TICKS;
+    hub.flush();
+    expect(to('a')).toBe(2);
+  });
+});

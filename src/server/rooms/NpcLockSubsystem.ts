@@ -28,6 +28,7 @@
  * hostiles lock on. The pick is an insertion into a reused top-N scratch.
  */
 import { LOCK_TUNING, LOCKED_BY_WIRE_ROWS, sensorFor, signatureFor } from '../../shared-types/combat/lockProfile.js';
+import { unseenLockFails } from '../../core/combat/lockState.js';
 import { capLockSeconds, lockSeconds, pastLockRange, type LockInputs } from '../../core/combat/lockTime.js';
 import type { ShipKind } from '../../shared-types/shipKinds/types.js';
 import { groupGeometry } from './LockSubsystem.js';
@@ -64,6 +65,11 @@ export interface NpcLockDeps {
    *  the 30 s decay runs from when the pilot leaves its fire range (a lock
    *  holds out to lock range, so the lock itself needn't end it). */
   refreshHostility?(npcId: string, pilotId: string): void;
+  /** Sensors S3b (#19): `npcId`'s side SEES or sees FADING the pilot
+   *  (`SensorSubsystem.trackableOn`, the shared `canLockState`). False:
+   *  no lock starts, and one still building fails (`unseenLockFails`, the
+   *  rule `stepLock` uses); a completed lock holds. Absent = always. */
+  trackable?(npcId: string, pilotId: string): boolean;
 }
 
 interface Entry {
@@ -188,6 +194,20 @@ export class NpcLockSubsystem {
     return this.isPilot(targetId);
   }
 
+  /** Sensors S3b: visit every COMPLETED NPC lock (a sensor for the NPC's
+   *  side, `SensorSubsystem.lockedOn`). Once per sensor beat; no allocation
+   *  beyond the map iterators. S4: `lockerKey` is its wire key (`s:<entityId>`). */
+  forEachLocked(v: { lockedOn(lockerId: string, targetId: string, lockerKey: string): void }): void {
+    for (const [pilotId, st] of this.pilots) {
+      if (st.lockedN === 0) continue;
+      for (const e of st.entries.values()) if (e.locked) v.lockedOn(e.npcId, pilotId, e.wire.t);
+    }
+  }
+
+  private sees(npcId: string, pilotId: string): boolean {
+    return this.deps.trackable?.(npcId, pilotId) !== false;
+  }
+
   /** Advance every NPC lock by one lock step. Call every 6 server ticks. */
   step(): void {
     this.gen++;
@@ -216,6 +236,8 @@ export class NpcLockSubsystem {
       // grace window, then drop.
       for (const [id, e] of st.entries) {
         if (e.gen === this.gen) continue;
+        // Sensors S3b: one still building fails the moment the side loses it.
+        if (unseenLockFails(e.locked, this.sees(id, pilotId))) { st.entries.delete(id); continue; }
         e.lostFor += LOCK_DT;
         if (e.lostFor > LOCK_TUNING.lostGraceSeconds) st.entries.delete(id);
       }
@@ -235,6 +257,12 @@ export class NpcLockSubsystem {
 
   private readonly visit = (npcId: string, entityId: number): void => {
     const st = this.curState!;
+    // Sensors S3b (#19): no lock starts on, and none keeps building toward, a
+    // pilot this NPC's side can't see (GONE); a completed lock holds.
+    if (unseenLockFails(st.entries.get(npcId)?.locked === true, this.sees(npcId, this.curPilotId))) {
+      st.entries.delete(npcId);
+      return;
+    }
     const kind = this.deps.npcPose(npcId, this.npc);
     if (!kind) return;
     const gs = this.geos(kind);

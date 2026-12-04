@@ -132,6 +132,9 @@ export class AiController {
   /** Routes round rock handed to brains as `view.nav` (the room's
    *  `NavRoutes` when its sector has a cut field). SERVER-ONLY. */
   nav: IAiNavRoutes | undefined = undefined;
+  /** Sensors S3b/S7a: handed to brains as `view.sees` (the room's side picture,
+   *  SEEN only, when its sensors switch is on). Absent ⇒ every target is seen. */
+  sees: ((observerId: string, targetId: string) => boolean) | undefined = undefined;
 
   constructor(private readonly sink: AiIntentSink) {}
 
@@ -329,7 +332,7 @@ export class AiController {
     // every behaviour. The 60/sec rate is negligible vs the rest of
     // the engine; leave as-is. See `swarmEntitySnapshot` doc for the
     // full GC-pressure story.
-    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav };
+    const view: AiWorldView = { players, structures, swarms, tick, dtSec, resolveEntityInto, neighbours, debris, stats: this.stats, aims: this.aims, claims: this.claims, isCharging: this.isCharging, hostileToPlayer: this.hostileToPlayer, nav: this.nav, sees: this.sees };
     this.inputsQueued = 0;
     for (const [id, reg] of this.entities) {
       this.runEntity(id, reg, view, tick, entitySnapshot);

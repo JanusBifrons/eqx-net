@@ -425,3 +425,80 @@ sends AI salvage ships (owned hulls flown by the AI pilot, per the "owned or
 scrap" rule) that collect them through the existing salvage and cargo
 paths; the caps become a last-resort backstop. Extend the salvage stream's
 systems, never a second cleanup system.
+
+## Sound effects: the spike that didn't land (parked 2026-12-01)
+
+Owner, after five rounds of films: "Let's park this work for now, it's just not working."
+The aim was cinematic battle sound (The Expanse, Star Trek), led by the railgun: a deep,
+slow charge, then a shot that lands on the frame the slug appears. Nothing from the spike
+is merged. The code is on branch `spike/sound-slice` (never to be PR'd as is). The sound
+files are not in git because the library licence forbids redistributing them.
+
+**What was tried, in order.**
+
+1. **Kenney's free arcade pack.** Rejected twice: too arcade-like.
+2. **Sonniss GDC bundles, picked by ear.** An audition page with about 32 candidates per sound.
+   The owner picked the railgun shot, charge and hit; the rest were chosen for them.
+   Verdict: "No sounds for impact, charge up weak, no sound when it fires, no sound when
+   the ship breaks apart. Lame."
+3. **Louder key sounds, plus ducking.** Key sounds were made louder and everything else
+   was turned down around them (−10 dB after a shot, −16 dB under a charge). Anything on
+   screen played at full volume. It took five filmed rounds of tuning. The shot never stood
+   more than +7 dB over the battle (target +12). Verdict: "Still sounds wrong, although
+   better. No sound for the cannons... the breaking sound is almost non existent."
+4. **"Loudest wins" mix (DICE-style HDR audio)**, plus a sound lab. Each sound has a
+   loudness in dB. The mix follows the loudest sound playing, and anything more than 30 dB
+   below it is silenced. Each type of sound has a voice limit. The lab is a web page that
+   replays a battle recorded in the game, so different mixes and sounds can be compared on
+   identical gunfire. Verdict: "Still very underwhelming... Make a palette rather than
+   making me pick individual sounds."
+5. **Palettes.** Three complete sets (Hard sci-fi, all synthesised; Hybrid; Heavy) to
+   switch between in the lab. First reaction: "Wtf is with the bell?!" Once the ringing was
+   removed the owner picked Hard sci-fi. In the game film, break-ups stood out by +9 to
+   +24 dB (previously +2 or less) and the shot by +7 dB. Verdict: park it.
+
+**Lessons.**
+
+- **The sounds themselves are the problem, not the mixing.** Two rounds of mixing work
+  made things measurably louder and clearer, and the verdict barely moved. Next time,
+  settle the sounds first (in the lab), then the mix.
+- **No ringing pitched tones on hits or shots.** Sustained metal partials, a held tail on a
+  laser "zap", and library "ring", "chord" or "bowed" samples all read as a bell or a
+  gong. Metal hits should be a short noise clank with no held note.
+- **Don't ask the owner to pick sound by sound.** Offer whole palettes to switch between,
+  played over a real battle, never sounds heard alone.
+- **Measure first, then send.** A hostile check of each film (does the shot jump ≥ 12 dB
+  over the half second before it? does the charge cut on the shot's frame?) caught six bad
+  takes before the owner heard them. Keep that gate.
+- **Free library sounds run out quickly.** The 2026 Sonniss bundle has no sci-fi guns.
+  The older bundles' download mirrors were over quota or timing out. Synthesis plus
+  re-layering the files already downloaded was not enough. A next attempt needs a better
+  source: a paid sci-fi weapons library or a sound designer.
+- **"Play everything, then turn the rest down" is the weak method.** With 10+ ships firing,
+  every key moment gets buried. "Loudest wins" with voice limits per sound type (the DICE
+  method plus RTS voice budgets) is the right base if this restarts.
+- **Practical gotchas:**
+  - Record the sound shot with `EQX_SHOWCASE_TAKES=1`, because the audio file is always
+    the last take's.
+  - An AI ship's projectile owner on the wire is `swarm-<id>`, not the bare id.
+  - Artifacts serve `.ogg` but not `.m4a`.
+  - Pull single files from a sound bundle (byte ranges), never the whole multi-GB zip.
+
+**Real game bugs it found.** These were fixed separately, not in the spike:
+- Player and fleet rail battleships never charged (#1546).
+- A spectator only gets charge and HP detail around their own hull, not around the
+  camera (fix planned on branch `fix/spectator-view-interest`).
+
+**Where the pieces are.**
+- Branch `spike/sound-slice`: the "loudest wins" engine and its tests, the battle-tape
+  recorder (`?sfxrec=1`), the live sound list (`?sfxdebug=1`), and the railgun charge-to-shot
+  timing (`SoundDirector`).
+- The palette builder and the sound lab: `.resume/sound-spike-tools/` on the owner's
+  laptop.
+
+**Doing it properly.**
+1. Get better source sounds.
+2. Build complete palettes in the lab, with no ringing tones, and have the owner pick one
+   by ear over the battle replay.
+3. Only then bring the "loudest wins" engine onto `main` as normal PRs, with the usual
+   docs and tests.

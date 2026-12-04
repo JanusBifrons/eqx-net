@@ -37,7 +37,8 @@ import { notePlacementGhost, resetPlacementTelemetry } from '../structures/place
 import { updatePlacementHints } from '../structures/placementHints.js';
 import { updateWorldTag } from '../hud/worldTag.js';
 import { commitPlacement, stepPlacementPlan } from '../structures/placementCancel.js';
-import { stepBuildModeView, takeBuildRestoreScale } from '../structures/buildModeView.js';
+import { buildFlyShipId, stepBuildModeView, takeBuildRestoreScale } from '../structures/buildModeView.js';
+import { stepBuildCameraBounds } from '../structures/buildCameraBounds.js';
 import { sendSelectEntity, sendDeselectEntity } from '../net/selectionClient.js';
 import { sendSpectatorView } from '../net/spectatorViewClient.js';
 import { resetSelectionStats } from '../net/selectionStats.js';
@@ -378,6 +379,10 @@ export function createGameRafLoop(deps: GameRafLoopDeps): (now: number) => void 
     gameClient.mirror.worldTagEdgeId = typeof window === 'undefined' ? null
       : updateWorldTag(selFb, window.innerWidth, window.innerHeight, renderer);
     _helmGate.frame(gameClient, useUIStore.getState(), selFb);
+    // Sensors S11a: bound the build camera to the base (or lock it on the ship for a Capital).
+    const bui = useUIStore.getState();
+    gameClient.mirror.buildCameraBounds = stepBuildCameraBounds(gameClient.mirror.sensors === true, bui.buildMode, bui.placementKind,
+      selFb, gameClient.mirror, gameClient.plates ?? null, buildFlyShipId());
     // THE selection (RTS Part A): the selected ships (`fleetSelIds`) and the
     // focus (`selectedPickId/Kind`, the entity whose details panel shows) are
     // ONE renderer-owned selection, mirrored into the ONE store shape in one

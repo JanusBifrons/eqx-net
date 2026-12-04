@@ -5,6 +5,7 @@ import type { RosterEntry } from '../state/storeTypes';
 import { factionDisplayName } from '../../shared-types/factions.js';
 import { splitChallenger } from '../render/galaxy/galaxyTerritories';
 import { NEUTRAL_OWNER } from '../render/galaxy/sectorOwnership';
+import { broadcastBaseLabel } from '../../shared-types/sensors/baseBroadcast.js';
 
 /**
  * Living Galaxy Phase 6 — the content of the galaxy-map sector tooltip, derived
@@ -29,6 +30,9 @@ export interface SectorTooltipData {
   elite: string | null;
   /** W2a — a flagship fleet here: its name, or null. */
   capital: string | null;
+  /** Sensors S9b — broadcasting bases here, one line each ("Nova · outpost",
+   *  "Your base · citadel"); never a raw id. */
+  bases: string[];
   /** Living World P4b — the title of the world event running here, or null. */
   event: string | null;
   /** Holder owner id (livery colour lookups only, never shown), or null. */
@@ -82,6 +86,8 @@ function titleCase(s: string): string {
 export function buildSectorTooltip(
   sectorKey: string,
   stats: readonly SectorLiveState[],
+  /** The viewer's playerId ("Your base"), or null. */
+  me: string | null = null,
 ): SectorTooltipData | null {
   const sector = getSector(sectorKey);
   if (!sector) return null;
@@ -110,6 +116,7 @@ export function buildSectorTooltip(
     structures: live?.structures ?? 0,
     elite: live?.elite ?? null,
     capital: live?.capital?.name ?? null,
+    bases: (live?.bases ?? []).map((b) => broadcastBaseLabel(b, me !== null && me !== '' && b.owner === me)),
     event: live?.event?.title ?? null,
     holderId: live?.owner?.factionId ?? null,
     challengerId: challenger,

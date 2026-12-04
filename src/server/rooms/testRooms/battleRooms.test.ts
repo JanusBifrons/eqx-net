@@ -22,9 +22,9 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
   getPlayerShipStore: () => ({ all: () => [{ shipId: 'old', lastSectorKey: 'battle-subcaps' }, { shipId: 'real', lastSectorKey: 'galaxy-a' }], delete: (id: string) => { purged.push(id); return true; } }),
   getHoldStore: () => ({ delete: () => undefined }),
 }));
-import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms } from './battleRooms.js';
+import { BATTLE_ROOMS, BATTLE_PILOT_KIND, BATTLE_STARTS_IN_RANGE, BATTLE_MISSILE_STARTS, BattleRoom, defineBattleRooms, spotReach } from './battleRooms.js';
 import { BATTLE_SECTOR_KEYS, isSealedSectorKey } from '../sealedSectors.js';
-import { SceneScriptSchema } from '../scene/SceneScriptRunner.js';
+import { SceneScriptSchema, sceneGroupPoint } from '../scene/SceneScriptRunner.js';
 import { MAX_SEED_ENTRIES } from '../roomSeedBounds.js';
 import { getShipKind, type ShipKindId } from '../../../shared-types/shipKinds.js';
 import { shipLockRange, mountWeaponReach } from '../../../core/combat/mountReach.js';
@@ -38,9 +38,16 @@ function sides(key: (typeof BATTLE_SECTOR_KEYS)[number]): { own: Body[]; enemy: 
   const steps = SceneScriptSchema.parse(o.sceneScript);
   const own: Body[] = [{ kind: BATTLE_PILOT_KIND[key], x: o.defaultSpawnX!, y: o.defaultSpawnY!, spread: 0 }];
   const enemy: Body[] = [];
+  // Every ship where the runner puts it (wings start in a wedge since the
+  // battle-wing-wedge change, so a group's disc `spread` no longer bounds it):
+  // one Body per hull, spread 0.
+  const p = { x: 0, y: 0 };
   for (const s of steps) {
-    if (s.action === 'fleet') own.push({ kind: s.kind as ShipKindId, x: s.x, y: s.y, spread: s.spread ?? 0 });
-    if (s.action === 'spawn') enemy.push({ kind: s.kind as ShipKindId, x: s.x, y: s.y, spread: s.spread ?? 0 });
+    if (s.action !== 'fleet' && s.action !== 'spawn') continue;
+    for (let i = 0; i < s.count; i++) {
+      sceneGroupPoint(s, i, p);
+      (s.action === 'fleet' ? own : enemy).push({ kind: s.kind as ShipKindId, x: s.x + p.x, y: s.y + p.y, spread: 0 });
+    }
   }
   return { own, enemy };
 }
@@ -151,9 +158,37 @@ describe('battle rooms', () => {
       for (const k of Object.keys(r.own)) expect(cruiseRacks(k as ShipKindId), k).toBeGreaterThan(0);
     });
 
-    it('point defence needs 3 hits per cruise missile; no room overrides it', () => {
-      expect(getWeapon('cruise-missile').interceptHp).toBe(3);
+    it('point defence needs 2 hits per cruise missile; no room overrides it', () => {
+      expect(getWeapon('cruise-missile').interceptHp).toBe(2);
       for (const key of BATTLE_MISSILE_STARTS) expect(JSON.stringify(BATTLE_ROOMS[key])).not.toContain('interceptHp');
+    });
+
+    // Owner: a frigate at the back fired its fixed forward racks into a sister
+    // ahead of it. Wings now start in the fleet wedge pointing at the enemy:
+    // no hull of the same side sits in a frigate's forward lane (one hull
+    // width each side of its line toward the enemy) at the start.
+    for (const key of BATTLE_MISSILE_STARTS) {
+      it(`${key}: no ship sits in a frigate's forward lane toward the enemy at spawn`, () => {
+        const { own, enemy } = sides(key);
+        for (const [side, foe] of [[own, enemy], [enemy, own]] as const) {
+          const toward = Math.sign(foe[0]!.x - side[0]!.x);
+          for (const a of side.filter((b) => b.kind === 'missile-frigate')) {
+            for (const b of side) {
+              if (b === a || (b.x - a.x) * toward <= 0) continue;
+              const lane = getShipKind(a.kind).radius + getShipKind(b.kind).radius;
+              expect(Math.abs(b.y - a.y), `${b.kind} at ${b.x},${b.y} is in the lane of the frigate at ${a.x},${a.y}`).toBeGreaterThan(lane);
+            }
+          }
+        }
+      });
+    }
+
+    it('battle-missile-storm: the six frigates start in a wedge, tip toward you', () => {
+      const frigates = sides('battle-missile-storm').enemy;
+      expect(frigates).toHaveLength(6);
+      const tip = frigates.reduce((m, f) => (f.x < m.x ? f : m));
+      for (const f of frigates) if (f !== tip) expect(f.x).toBeGreaterThan(tip.x);
+      expect(new Set(frigates.map((f) => Math.round(f.y))).size).toBe(6); // six lanes, none shared
     });
 
     for (const key of BATTLE_MISSILE_STARTS) {
@@ -176,6 +211,68 @@ describe('battle rooms', () => {
         for (const b of all) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
       });
     }
+  });
+
+  describe('scout race (sensors S3c)', () => {
+    const KEY = 'battle-scout-race';
+    /** Clearance from `a` to the nearest hull of group `b` past what `a`
+     *  spots (sensors.md: distance to the hull edge), at t = 0. */
+    const unseen = (a: Body, b: Body): number =>
+      Math.hypot(a.x - b.x, a.y - b.y) - a.spread - b.spread - getShipKind(b.kind).radius - spotReach(a.kind, b.kind);
+    const speed = (k: ShipKindId): number => getShipKind(k).maxSpeed;
+    function race(): { ownScout: Body; enemyScout: Body; ownStrike: Body[]; enemyStrike: Body[] } {
+      const { own, enemy } = sides(KEY);
+      const isScout = (b: Body): boolean => b.kind === 'scout';
+      expect(own.filter(isScout)).toHaveLength(1);
+      expect(enemy.filter(isScout)).toHaveLength(1);
+      return { ownScout: own.find(isScout)!, enemyScout: enemy.find(isScout)!, ownStrike: own.filter((b) => !isScout(b)), enemyStrike: enemy.filter((b) => !isScout(b)) };
+    }
+
+    it('you join as a scout, ahead of your strike group; the enemy mirrors it', () => {
+      expect(BATTLE_PILOT_KIND[KEY]).toBe('scout');
+      const r = race();
+      const roster = (bs: Body[]): string => bs.map((b) => b.kind).sort().join(',');
+      expect(roster(r.ownStrike)).toBe(roster(r.enemyStrike));
+      expect(r.ownStrike.length).toBeGreaterThanOrEqual(4);
+      for (const b of r.ownStrike) expect(r.ownScout.x, 'own scout leads').toBeGreaterThan(b.x + b.spread);
+      for (const b of r.enemyStrike) expect(r.enemyScout.x, 'enemy scout leads').toBeLessThan(b.x - b.spread);
+    });
+
+    it('at the start no strike-group ship can spot any ship of the enemy strike group', () => {
+      const r = race();
+      for (const a of r.ownStrike) for (const b of r.enemyStrike) {
+        expect(unseen(a, b), `${a.kind} spots ${b.kind}`).toBeGreaterThan(0);
+        expect(unseen(b, a), `${b.kind} spots ${a.kind}`).toBeGreaterThan(0);
+      }
+    });
+
+    it('at the start nobody spots any enemy at all (scouts included): no enemy on screen', () => {
+      const { own, enemy } = sides(KEY);
+      for (const a of own) for (const b of enemy) {
+        expect(unseen(a, b), `${a.kind} spots ${b.kind}`).toBeGreaterThan(0);
+        expect(unseen(b, a), `${b.kind} spots ${a.kind}`).toBeGreaterThan(0);
+      }
+      for (const b of [...own, ...enemy]) expect(Math.abs(b.x) + b.spread).toBeLessThan(SECTOR_PLAYABLE_HALF_EXTENT);
+    });
+
+    it('each scout spots the enemy strike group before the strike groups could spot each other at full closing speed', () => {
+      const r = race();
+      // Strike groups flying straight at each other at their top speeds.
+      let groupsMeet = Infinity;
+      for (const a of r.ownStrike) for (const b of r.enemyStrike) {
+        for (const [s, t] of [[a, b], [b, a]] as const) groupsMeet = Math.min(groupsMeet, unseen(s, t) / (speed(s.kind) + speed(t.kind)));
+      }
+      // A scout flying at the enemy group, which flies at it (worst case for the scout: none).
+      for (const [scout, strike] of [[r.ownScout, r.enemyStrike], [r.enemyScout, r.ownStrike]] as const) {
+        let finds = Infinity;
+        for (const b of strike) finds = Math.min(finds, unseen(scout, b) / (speed(scout.kind) + speed(b.kind)));
+        expect(finds, 'scout spots the enemy group').toBeLessThan(groupsMeet);
+        // Even flying alone at an idle group it still wins.
+        let alone = Infinity;
+        for (const b of strike) alone = Math.min(alone, unseen(scout, b) / speed(scout.kind));
+        expect(alone, 'scout alone spots the enemy group').toBeLessThan(groupsMeet);
+      }
+    });
   });
 
   it('onCreate keeps only its battle (client options dropped), clears the last run, and auto-disposes', async () => {

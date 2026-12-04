@@ -1,7 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { isShipIAmFlying } from './shipOwnership';
-import { resolveSelectable, type SelectableTarget } from './SelectionBracket';
+import { resolveDrawnSelectable, type SelectableTarget } from './SelectionBracket';
 
 /**
  * Hover outline (WS-10 / R2.4) — a SIBLING of {@link SelectionBracket} drawn
@@ -62,7 +62,7 @@ export class HoverBracket {
     // Same id → pose + half-extents resolution as the selection bracket (a
     // structure is its quarter-turn footprint box, not its bounding circle).
     const t = this._t;
-    if (!resolveSelectable(mirror, hoveredId, t)) {
+    if (!resolveDrawnSelectable(mirror, hoveredId, t)) {
       this.gfx.visible = false;
       return false;
     }
