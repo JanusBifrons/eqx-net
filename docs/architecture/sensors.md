@@ -297,6 +297,7 @@ Against [server-thresholds](server-thresholds.md): the tick is 1/60 s (16.7 ms) 
 **Verdict: GO** for structure rows at citadel scale (a few hundred rows, a handful of clients), with two conditions on B2.3: keep `sync` under a tenth of a tick (split it across ticks or drop to changed rows if the counts grow), and re-measure with the real client count of a busy sector. **Fallback if a later measurement says no:** a per-side off-state stream for structures (one list per side, built once per beat like `sns`, sent to every client of the side) instead of room state.
 
 ## Future
+
 - Bolts, missiles and shells from a fogged shooter still draw from its muzzle (each carries `ownerId` client-side, so a later gate needs no wire change); a beam whose shooter is out of interest still draws at the wire end points; lock marks are S3a's.
 - AI pilots read the picture for more than targets (where to search, what to flee); a FADING last-known spot to steer to.
 
