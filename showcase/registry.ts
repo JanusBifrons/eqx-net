@@ -48,6 +48,7 @@ import { deckBasesPhone, deckBasesRoadPhone } from './shots/deckBases.js';
 import { deckApproachStills } from './shots/deckApproach.js';
 import { edgePopPhone } from './shots/edgePop.js';
 import { edgeGatePhone } from './shots/edgeGate.js';
+import { trailerBuild } from './shots/trailerBuild.js';
 import { loot } from './shots/loot.js';
 import { robots } from './shots/robots.js';
 import { nexus } from './shots/nexus.js';
@@ -129,6 +130,7 @@ export const SHOTS: readonly Shot[] = [
   deckApproachStills,
   edgePopPhone,
   edgeGatePhone,
+  trailerBuild,
   machinedTurrets,
   robots,
   nexus,

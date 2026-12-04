@@ -134,6 +134,7 @@ if (process.env['NODE_ENV'] !== 'production') {
     livingWorldDirector: () => world.livingWorldDirector,
     robotDirector: () => world.robotDirector,
     eventDirector: () => world.eventDirector,
+    economyStore: () => world.economyStore,
   }));
 }
 

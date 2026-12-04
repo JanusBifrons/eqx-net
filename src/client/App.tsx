@@ -66,6 +66,7 @@ import { IntentReadout } from './components/IntentReadout';
 import { PlacementFenceHint } from './components/PlacementFenceHint';
 import { PlacementLinkHint } from './components/PlacementLinkHint';
 import { TeleportWarning } from './components/TeleportWarning';
+import { CapitalLockBanner } from './components/CapitalLockBanner';
 import { TeleportPrompts } from './components/TeleportPrompts';
 import { DisabledIndicator } from './components/DisabledIndicator';
 import { UpgradeModalHost } from './components/UpgradeModalHost';
@@ -948,6 +949,7 @@ function GameSurface({
       <Slot anchor="top-center-prompt" order={2}><TeleportPrompts /></Slot>
       <Slot anchor="top-center-prompt" order={3}><WarpInWarningBanner /></Slot>
       <Slot anchor="top-center-prompt" order={3}><TeleportWarning /></Slot>
+      <Slot anchor="top-center-prompt" order={3}><CapitalLockBanner /></Slot>
       <Slot anchor="top-center" order={3}><DisabledIndicator /></Slot>
       <Slot anchor="top-center-prompt" order={3}><WarpStatusChip /></Slot>
       {/* Ship intent S4: Course + Guns for your selected ships in Command. */}
