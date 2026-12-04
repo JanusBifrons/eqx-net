@@ -30,7 +30,7 @@ Shared rule code: `src/shared-types/sensors/spotting.ts` (one source for server 
 
 ## The switch
 
-The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sandbox and the battle rooms) until the feature is tuned for the galaxy. Off: no beat is armed and `beat()` returns at once. The welcome carries `sensors: true` when on (rides with the wreck flags in `wreckWelcomeFields`).
+The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sandbox and the battle rooms) until the feature is tuned for the galaxy. A test room may opt in with the room option `sensors: true` (testMode only; a live room ignores it; such a room keeps the plain `SectorState`, so the B2.2 per-client row views stay off); perf rooms set it when the server env has `EQX_SCENE_SENSORS=1` (see Phone-proxy cost below). Off: no beat is armed and `beat()` returns at once. The welcome carries `sensors: true` when on (rides with the wreck flags in `wreckWelcomeFields`).
 
 ## On the wire
 
@@ -364,6 +364,34 @@ Slice S12 (plan v5, "Cross-sector"): the galaxy map's per-sector numbers show on
 - **Tests:** `src/server/sensors/sideCounts.test.ts` (own, allied, seen, unseen, broadcast, logged out, switch off), `src/server/livingworld/galaxyFeedSide.test.ts` (switch-off parity byte for byte, loaded and unloaded, once per side per window, the token rule), `src/server/routes/galaxyRouterSide.test.ts` (headers; a side in the query is ignored), `src/client/app/galaxyFeedRequest.test.ts`, `useGalaxyStats.test.tsx`.
 - **Known gaps.** `/galaxy/presence` still takes a `playerId` query (no token) and counts that player's buildings in every sector. Logged-out players, an account that has never joined, and test-fixture accounts (per-browser ids, never bound) get the `NO_SIDE` view. An unloaded sector shows none of a side's parked ships (the note does not say whose they are), and its alliances are not applied (own buildings only).
 - **History.** S12: the galaxy feed by side for sensors-on sectors; side from the login token; switch-off feed unchanged.
+
+## Phone-proxy cost
+
+How to measure: `perf:scenes` runs a scene with sensors on when the server env has `EQX_SCENE_SENSORS=1` (`perfRooms.ts` sets the test-room option `sensors: true`), so one build A/Bs the switch:
+
+```
+pnpm heavy run --kind perf --who sensors-perf -- pnpm perf:scenes --scenes fleet-fight --reps 4 --device phone-proxy --cpu-rate 2 --base HEAD --head-env EQX_SCENE_SENSORS=1
+```
+
+`fleet-fight`: the pilot idles at (0, −400), about 1.6 km from a sustained 30 v 30 drone and robot fight, near its eye range (≈1,370 u), so part of the fight is fogged (display objects drop about 12 % with sensors on). A test room keeps the plain `SectorState`, so the B2.2 per-client row views are not in this reading.
+
+**First reading (6b9652769, 4 reps per arm, phone-proxy CPU ×2, on the RTX 5070 Ti host), off → on: GREEN.**
+
+| Metric | Off | On | Verdict |
+|---|---|---|---|
+| Frame p95 / p99 | 16.8 / 16.8 ms | 16.8 / 16.8 ms | GREEN (p 1) / print |
+| Hitches / min | 12.8 | 9.9 | GREEN (p 0.69) |
+| Render p95 / p99 | 4.15 / 5.2 ms | 3.95 / 5.25 ms | GREEN (p 0.71) / print |
+| Long tasks | 291 ms/min | 139 ms/min | print (p 0.06) |
+| Heap | 104 MB | 101 MB | print |
+| Display objects | 7,440 | 6,560 | GREEN (p 0.03) |
+| rx | 363 KB/s | 377 KB/s | GREEN (p 0.11) |
+| Server tick p95 / p99 | 4.43 / 4.96 ms | 5.51 / 6.23 ms | GREEN ×1.24 / ×1.26 (p 0.03) |
+| Server update CPU / tick | 2.73 ms | 3.32 ms | print (p 0.49) |
+
+- **Client:** no measurable cost. Frames are capped at 16.7 ms (60 Hz), so frame p95 cannot show a small change; render p95 (the per-frame draw time), hitches and long tasks are no worse with sensors on (fewer objects drawn).
+- **Server:** the room tick p95 rises about 1.1 ms (×1.24, p 0.03), the same in an earlier run with the row views on (4.48 → 5.61 ms). That is server cost, not phone cost.
+- Ledger: `perf/ledger/2026-12-04T17-16-23-548Z-6b9652769-phone-proxy.json`. A real-phone reading is still owed.
 
 ## Future
 
