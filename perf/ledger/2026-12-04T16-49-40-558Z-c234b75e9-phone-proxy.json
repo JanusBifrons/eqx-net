@@ -1,0 +1,896 @@
+{
+  "when": "2026-12-04T16:49:40.558Z",
+  "device": "phone-proxy",
+  "reps": 4,
+  "cpuRate": 2,
+  "noiseCheck": false,
+  "host": {
+    "hostname": "2T9394",
+    "platform": "win32 10.0.26200",
+    "node": "v24.14.0",
+    "cpuModel": "AMD Ryzen 7 9800X3D 8-Core Processor",
+    "threads": 16,
+    "totalMemMb": 31849,
+    "freeMemMbAtStart": 7726,
+    "gpuRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "browserArgs": [
+      "--use-angle=d3d11",
+      "--ignore-gpu-blocklist",
+      "--enable-gpu-rasterization",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows"
+    ],
+    "headed": false
+  },
+  "load": {
+    "gate": true,
+    "limits": {
+      "minFreeMemMb": 1024,
+      "maxCpuPct": 25
+    },
+    "ignorePorts": [],
+    "portOffset": 0,
+    "atStart": {
+      "at": "2026-12-04T16:43:38.578Z",
+      "cpuPct": 16.4,
+      "cpuWindowMs": 1000,
+      "threads": 16,
+      "freeMemMb": 4249,
+      "totalMemMb": 31849,
+      "foreignListeners": [],
+      "foreignProcs": {
+        "node": 16,
+        "chrome": 0
+      }
+    }
+  },
+  "arms": [
+    {
+      "name": "base",
+      "sha": "c234b75e9",
+      "clientParams": {
+        "shipKind": "fighter",
+        "initialHull": "1000000",
+        "art": "machined",
+        "fx": "new",
+        "diag": "0",
+        "perfprobe": "1"
+      },
+      "serverEnv": {}
+    },
+    {
+      "name": "head",
+      "sha": "c234b75e9",
+      "clientParams": {
+        "shipKind": "fighter",
+        "initialHull": "1000000",
+        "art": "machined",
+        "fx": "new",
+        "diag": "0",
+        "perfprobe": "1"
+      },
+      "serverEnv": {
+        "EQX_SCENE_SENSORS": "1"
+      }
+    }
+  ],
+  "scenes": {
+    "fleet-fight": {
+      "title": "Two 30-ship fleets fight, reinforced every 10 s (drones vs robots)",
+      "injected": {
+        "serverBurnMs": 0,
+        "clientBurnMs": 0
+      },
+      "verdict": {
+        "status": "RED",
+        "rows": [
+          {
+            "metric": "serverTickP95",
+            "base": 4.48,
+            "head": 5.61,
+            "ratio": 1.25,
+            "p": 0.03,
+            "status": "RED"
+          },
+          {
+            "metric": "clientFrameP95",
+            "base": 16.8,
+            "head": 16.75,
+            "ratio": 1,
+            "p": 0.43,
+            "status": "GREEN"
+          },
+          {
+            "metric": "clientHitchesPerMin",
+            "base": 17.92,
+            "head": 12.83,
+            "ratio": 0.72,
+            "p": 0.11,
+            "status": "GREEN"
+          },
+          {
+            "metric": "displayObjects",
+            "base": 7285,
+            "head": 6612,
+            "ratio": 0.91,
+            "p": 0.03,
+            "status": "GREEN"
+          },
+          {
+            "metric": "renderP95",
+            "base": 4.4,
+            "head": 4.25,
+            "ratio": 0.97,
+            "p": 0.26,
+            "status": "GREEN"
+          },
+          {
+            "metric": "rxKBps",
+            "base": 369.01,
+            "head": 372.31,
+            "ratio": 1.01,
+            "p": 0.49,
+            "status": "GREEN"
+          },
+          {
+            "metric": "serverTickP99",
+            "base": 5.15,
+            "head": 6.07,
+            "ratio": 1.18,
+            "p": 0.03,
+            "status": "GREEN"
+          },
+          {
+            "metric": "clientFrameP99",
+            "base": 33.3,
+            "head": 16.8,
+            "ratio": 0.5,
+            "p": 0.49,
+            "status": "PRINT"
+          },
+          {
+            "metric": "heapMb",
+            "base": 104,
+            "head": 101,
+            "ratio": 0.97,
+            "p": 0.43,
+            "status": "PRINT"
+          },
+          {
+            "metric": "longTaskMsPerMin",
+            "base": 229.33,
+            "head": 175.48,
+            "ratio": 0.77,
+            "p": 0.34,
+            "status": "PRINT"
+          },
+          {
+            "metric": "navExpanded",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "navInFlightMax",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "navMessages",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "navRoutes",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "renderP99",
+            "base": 5.9,
+            "head": 5.65,
+            "ratio": 0.96,
+            "p": 0.37,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverAiAgentsPerTick",
+            "base": 103.96,
+            "head": 105.82,
+            "ratio": 1.02,
+            "p": 0.2,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverBodiesPerTick",
+            "base": 131.73,
+            "head": 133.45,
+            "ratio": 1.01,
+            "p": 0.49,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverContactsPerTick",
+            "base": 4.37,
+            "head": 4.6,
+            "ratio": 1.05,
+            "p": 0.49,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverCpuMsPerTick",
+            "base": 17.18,
+            "head": 17.4,
+            "ratio": 1.01,
+            "p": 0.89,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverEntitiesPerSnapshot",
+            "base": 99.69,
+            "head": 99.37,
+            "ratio": 1,
+            "p": 0.89,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverSwarmBytesPerTick",
+            "base": 3882.5,
+            "head": 3924,
+            "ratio": 1.01,
+            "p": 0.89,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverSwarmRecordsPerTick",
+            "base": 107.63,
+            "head": 108.78,
+            "ratio": 1.01,
+            "p": 0.89,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverTickMax",
+            "base": 14.9,
+            "head": 9.17,
+            "ratio": 0.62,
+            "p": 0.11,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverUpdateCpuMsPerTick",
+            "base": 2.68,
+            "head": 2.92,
+            "ratio": 1.09,
+            "p": 0.89,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverWingmanHostileQueriesPerTick",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverWingmanHostileScansPerTick",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverWingmanReplansPerTick",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "serverWingmenPerTick",
+            "base": 0,
+            "head": 0,
+            "ratio": 1,
+            "p": 1,
+            "status": "PRINT"
+          },
+          {
+            "metric": "sprites",
+            "base": 244.5,
+            "head": 250,
+            "ratio": 1.02,
+            "p": 0.4,
+            "status": "PRINT"
+          },
+          {
+            "metric": "swarmAtEnd",
+            "base": 243,
+            "head": 248,
+            "ratio": 1.02,
+            "p": 0.4,
+            "status": "PRINT"
+          },
+          {
+            "metric": "workerElu",
+            "base": 0.04,
+            "head": 0.03,
+            "ratio": 0.97,
+            "p": 0.77,
+            "status": "PRINT"
+          },
+          {
+            "metric": "workerTickP95",
+            "base": 0.83,
+            "head": 0.84,
+            "ratio": 1.02,
+            "p": 0.69,
+            "status": "PRINT"
+          }
+        ]
+      },
+      "base": [
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 4.42,
+            "serverTickP99": 5.13,
+            "serverTickMax": 15.47,
+            "workerTickP95": 0.84,
+            "clientFrameP95": 16.8,
+            "clientFrameP99": 16.8,
+            "clientHitchesPerMin": 16.071787316681174,
+            "renderP95": 4.4,
+            "renderP99": 5.7,
+            "longTaskMsPerMin": 122.54737828969397,
+            "serverCpuMsPerTick": 14.917,
+            "serverUpdateCpuMsPerTick": 2.738,
+            "workerElu": 0.035
+          },
+          "counts": {
+            "rxKBps": 365.7758888137849,
+            "displayObjects": 7281,
+            "sprites": 234,
+            "swarmAtEnd": 233,
+            "heapMb": 104,
+            "serverBodiesPerTick": 129.26,
+            "serverContactsPerTick": 4.25,
+            "serverAiAgentsPerTick": 106.19,
+            "serverSwarmRecordsPerTick": 105.28,
+            "serverSwarmBytesPerTick": 3798,
+            "serverEntitiesPerSnapshot": 99.6,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:43:54.224Z",
+              "cpuPct": 15.4,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 2632,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:44:39.038Z",
+              "cpuPct": 28.2,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 2109,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        },
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 4.54,
+            "serverTickP99": 5.17,
+            "serverTickMax": 15.88,
+            "workerTickP95": 0.84,
+            "clientFrameP95": 16.8,
+            "clientFrameP99": 33.3,
+            "clientHitchesPerMin": 21.74629324546952,
+            "renderP95": 4.3,
+            "renderP99": 5.8,
+            "longTaskMsPerMin": 290.60955518945633,
+            "serverCpuMsPerTick": 18.219,
+            "serverUpdateCpuMsPerTick": 2.656,
+            "workerElu": 0.035
+          },
+          "counts": {
+            "rxKBps": 362.61133134266885,
+            "displayObjects": 7289,
+            "sprites": 247,
+            "swarmAtEnd": 245,
+            "heapMb": 104,
+            "serverBodiesPerTick": 132.65,
+            "serverContactsPerTick": 3.98,
+            "serverAiAgentsPerTick": 104.36,
+            "serverSwarmRecordsPerTick": 105.84,
+            "serverSwarmBytesPerTick": 3818,
+            "serverEntitiesPerSnapshot": 99,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:46:15.701Z",
+              "cpuPct": 12.2,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 3263,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:46:51.554Z",
+              "cpuPct": 16.7,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 4853,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        },
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 5.03,
+            "serverTickP99": 5.66,
+            "serverTickMax": 7.29,
+            "workerTickP95": 0.81,
+            "clientFrameP95": 16.8,
+            "clientFrameP99": 33.3,
+            "clientHitchesPerMin": 19.770660340055358,
+            "renderP95": 4.6,
+            "renderP99": 6,
+            "longTaskMsPerMin": 168.05061289047055,
+            "serverCpuMsPerTick": 16.851,
+            "serverUpdateCpuMsPerTick": 1.77,
+            "workerElu": 0.034
+          },
+          "counts": {
+            "rxKBps": 372.2421473408462,
+            "displayObjects": 7501,
+            "sprites": 242,
+            "swarmAtEnd": 241,
+            "heapMb": 104,
+            "serverBodiesPerTick": 130.81,
+            "serverContactsPerTick": 4.48,
+            "serverAiAgentsPerTick": 103.55,
+            "serverSwarmRecordsPerTick": 109.41,
+            "serverSwarmBytesPerTick": 3947,
+            "serverEntitiesPerSnapshot": 100.25,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:46:52.953Z",
+              "cpuPct": 13.1,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 4875,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:47:28.664Z",
+              "cpuPct": 13.6,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 4962,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        },
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 4.38,
+            "serverTickP99": 5.09,
+            "serverTickMax": 14.32,
+            "workerTickP95": 0.81,
+            "clientFrameP95": 16.8,
+            "clientFrameP99": 33.3,
+            "clientHitchesPerMin": 15.797268389007735,
+            "renderP95": 4.4,
+            "renderP99": 6,
+            "longTaskMsPerMin": 296.198782293895,
+            "serverCpuMsPerTick": 17.508,
+            "serverUpdateCpuMsPerTick": 2.71,
+            "workerElu": 0.035
+          },
+          "counts": {
+            "rxKBps": 384.3342148161099,
+            "displayObjects": 7118,
+            "sprites": 249,
+            "swarmAtEnd": 247,
+            "heapMb": 104,
+            "serverBodiesPerTick": 134.32,
+            "serverContactsPerTick": 4.88,
+            "serverAiAgentsPerTick": 101.64,
+            "serverSwarmRecordsPerTick": 114.17,
+            "serverSwarmBytesPerTick": 4118,
+            "serverEntitiesPerSnapshot": 99.78,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:49:04.380Z",
+              "cpuPct": 18.1,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 6102,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:49:40.185Z",
+              "cpuPct": 13.7,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 6160,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        }
+      ],
+      "head": [
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 5.3,
+            "serverTickP99": 5.89,
+            "serverTickMax": 11.7,
+            "workerTickP95": 0.8,
+            "clientFrameP95": 16.7,
+            "clientFrameP99": 16.8,
+            "clientHitchesPerMin": 13.828526274199922,
+            "renderP95": 4.2,
+            "renderP99": 5.7,
+            "longTaskMsPerMin": 0,
+            "serverCpuMsPerTick": 17.517,
+            "serverUpdateCpuMsPerTick": 2.295,
+            "workerElu": 0.032
+          },
+          "counts": {
+            "rxKBps": 372.2555159768866,
+            "displayObjects": 6664,
+            "sprites": 247,
+            "swarmAtEnd": 245,
+            "heapMb": 98,
+            "serverBodiesPerTick": 130.82,
+            "serverContactsPerTick": 4.49,
+            "serverAiAgentsPerTick": 107.31,
+            "serverSwarmRecordsPerTick": 107.64,
+            "serverSwarmBytesPerTick": 3883,
+            "serverEntitiesPerSnapshot": 104.16,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:44:50.455Z",
+              "cpuPct": 23.4,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 1875,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:45:26.519Z",
+              "cpuPct": 18.3,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 2129,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        },
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 5.91,
+            "serverTickP99": 6.56,
+            "serverTickMax": 7.14,
+            "workerTickP95": 0.85,
+            "clientFrameP95": 16.8,
+            "clientFrameP99": 33.3,
+            "clientHitchesPerMin": 19.72192091509713,
+            "renderP95": 4.5,
+            "renderP99": 6.3,
+            "longTaskMsPerMin": 232.71866679814613,
+            "serverCpuMsPerTick": 17.292,
+            "serverUpdateCpuMsPerTick": 1.191,
+            "workerElu": 0.035
+          },
+          "counts": {
+            "rxKBps": 372.3681635810078,
+            "displayObjects": 6599,
+            "sprites": 253,
+            "swarmAtEnd": 251,
+            "heapMb": 104,
+            "serverBodiesPerTick": 133.96,
+            "serverContactsPerTick": 4.7,
+            "serverAiAgentsPerTick": 105.78,
+            "serverSwarmRecordsPerTick": 108.95,
+            "serverSwarmBytesPerTick": 3930,
+            "serverEntitiesPerSnapshot": 98.82,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:45:27.956Z",
+              "cpuPct": 14.5,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 2063,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:46:04.079Z",
+              "cpuPct": 24.6,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 2951,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 16,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        },
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 5.61,
+            "serverTickP99": 6.09,
+            "serverTickMax": 11.2,
+            "workerTickP95": 0.87,
+            "clientFrameP95": 16.8,
+            "clientFrameP99": 16.8,
+            "clientHitchesPerMin": 9.857720237899649,
+            "renderP95": 4.3,
+            "renderP99": 5.6,
+            "longTaskMsPerMin": 228.69910951927184,
+            "serverCpuMsPerTick": 18.188,
+            "serverUpdateCpuMsPerTick": 5.033,
+            "workerElu": 0.036
+          },
+          "counts": {
+            "rxKBps": 366.4448658220517,
+            "displayObjects": 6303,
+            "sprites": 240,
+            "swarmAtEnd": 239,
+            "heapMb": 104,
+            "serverBodiesPerTick": 132.93,
+            "serverContactsPerTick": 4.9,
+            "serverAiAgentsPerTick": 105.61,
+            "serverSwarmRecordsPerTick": 108.6,
+            "serverSwarmBytesPerTick": 3918,
+            "serverEntitiesPerSnapshot": 99.05,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:47:39.940Z",
+              "cpuPct": 13.6,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 5153,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:48:15.823Z",
+              "cpuPct": 16,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 5533,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        },
+        {
+          "valid": true,
+          "timing": {
+            "serverTickP95": 5.6,
+            "serverTickP99": 6.04,
+            "serverTickMax": 6.85,
+            "workerTickP95": 0.83,
+            "clientFrameP95": 16.7,
+            "clientFrameP99": 16.8,
+            "clientHitchesPerMin": 11.831596936931016,
+            "renderP95": 4.1,
+            "renderP99": 5.6,
+            "longTaskMsPerMin": 122.25983501495382,
+            "serverCpuMsPerTick": 15.226,
+            "serverUpdateCpuMsPerTick": 3.541,
+            "workerElu": 0.033
+          },
+          "counts": {
+            "rxKBps": 374.89350792470503,
+            "displayObjects": 6625,
+            "sprites": 255,
+            "swarmAtEnd": 252,
+            "heapMb": 98,
+            "serverBodiesPerTick": 134.27,
+            "serverContactsPerTick": 4.19,
+            "serverAiAgentsPerTick": 105.86,
+            "serverSwarmRecordsPerTick": 112.91,
+            "serverSwarmBytesPerTick": 4072,
+            "serverEntitiesPerSnapshot": 99.68,
+            "serverWingmenPerTick": 0,
+            "serverWingmanReplansPerTick": 0,
+            "serverWingmanHostileQueriesPerTick": 0,
+            "serverWingmanHostileScansPerTick": 0,
+            "navRoutes": 0,
+            "navExpanded": 0,
+            "navMessages": 0,
+            "navInFlightMax": 0
+          },
+          "load": {
+            "before": {
+              "at": "2026-12-04T16:48:17.216Z",
+              "cpuPct": 13.9,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 5601,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            },
+            "after": {
+              "at": "2026-12-04T16:48:52.988Z",
+              "cpuPct": 14.3,
+              "cpuWindowMs": 1000,
+              "threads": 16,
+              "freeMemMb": 5931,
+              "totalMemMb": 31849,
+              "foreignListeners": [],
+              "foreignProcs": {
+                "node": 18,
+                "chrome": 0
+              }
+            }
+          },
+          "raw": null
+        }
+      ]
+    }
+  }
+}

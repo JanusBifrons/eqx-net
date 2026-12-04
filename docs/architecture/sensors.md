@@ -30,7 +30,7 @@ Shared rule code: `src/shared-types/sensors/spotting.ts` (one source for server 
 
 ## The switch
 
-The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sandbox and the battle rooms) until the feature is tuned for the galaxy. Off: no beat is armed and `beat()` returns at once. The welcome carries `sensors: true` when on (rides with the wreck flags in `wreckWelcomeFields`).
+The `sensors` room switch (`sensorsOnFor`) is on for the sealed sectors only (sandbox and the battle rooms) until the feature is tuned for the galaxy. A test room may opt in with the room option `sensors: true` (`sensorsRoomOn`: testMode only; a live room ignores it); perf rooms set it when the server env has `EQX_SCENE_SENSORS=1` (see Phone-proxy cost below). Off: no beat is armed and `beat()` returns at once. The welcome carries `sensors: true` when on (rides with the wreck flags in `wreckWelcomeFields`).
 
 ## On the wire
 
@@ -288,6 +288,33 @@ Phase B (the server stops sending what your side cannot see), slice B2.2: a go /
 Against [server-thresholds](server-thresholds.md): the tick is 1/60 s (16.7 ms) and a tick over `OVER_BUDGET_MS` (14 ms) counts as overloaded. The bookkeeping runs once a second: at the citadel case it is ~2.5 ms of main-thread time per 1000 ms (0.25 %), and the one piece that lands inside a tick (`sync`) is ~0.9 ms, about 6 % of the 14 ms line; the encode is spread over the 20 patches (p99 1.6 ms for the heaviest). That is ~12× today's room-state encode, and it grows with clients × rows (sync 2 ms, 12–17 % of a tick, at 900 rows); the p95 tails come from the patch carrying a beat's view adds and from GC.
 
 **Verdict: GO** for structure rows at citadel scale (a few hundred rows, a handful of clients), with two conditions on B2.3: keep `sync` under a tenth of a tick (split it across ticks or drop to changed rows if the counts grow), and re-measure with the real client count of a busy sector. **Fallback if a later measurement says no:** a per-side off-state stream for structures (one list per side, built once per beat like `sns`, sent to every client of the side) instead of room state.
+
+## Phone-proxy cost
+
+How to measure: `perf:scenes` runs a scene with sensors on when the server env has `EQX_SCENE_SENSORS=1` (`perfRooms.ts` sets the test-room option `sensors: true`), so one build A/Bs the switch:
+
+```
+pnpm heavy run --kind perf --who sensors-perf -- pnpm perf:scenes --scenes fleet-fight --reps 4 --device phone-proxy --cpu-rate 2 --base HEAD --head-env EQX_SCENE_SENSORS=1
+```
+
+`fleet-fight`: the pilot idles at (0, −400), about 1.6 km from a sustained 30 v 30 drone and robot fight, near its eye range (≈1,370 u), so part of the fight is fogged (display objects drop 7,285 → 6,612 with sensors on).
+
+**First reading (c234b75e9, 4 reps per arm, phone-proxy CPU ×2, on the RTX 5070 Ti host), off → on:**
+
+| Metric | Off | On | Verdict |
+|---|---|---|---|
+| Frame p95 | 16.8 ms | 16.75 ms | GREEN (p 0.43) |
+| Frame p99 | 33.3 ms | 16.8 ms | print only (p 0.49) |
+| Hitches / min | 17.9 | 12.8 | GREEN (p 0.11) |
+| Render p95 / p99 | 4.4 / 5.9 ms | 4.25 / 5.65 ms | GREEN (p 0.26) / print |
+| Long tasks | 229 ms/min | 175 ms/min | print only (p 0.34) |
+| Display objects | 7,285 | 6,612 | GREEN (p 0.03) |
+| rx | 369 KB/s | 372 KB/s | GREEN (p 0.49) |
+| Server tick p95 / p99 | 4.48 / 5.15 ms | 5.61 / 6.07 ms | RED ×1.25 (p 0.03) / GREEN |
+
+- **Client:** no measurable cost. Frames are capped at 16.7 ms (60 Hz), so frame p95 cannot show a small change; render p95 (the per-frame draw time) and long tasks are no worse with sensors on.
+- **Server:** the room tick p95 rises about 1.1 ms (the 1 s sensor beat and the per-side views). That is server cost, not phone cost.
+- Ledger: `perf/ledger/2026-12-04T16-49-40-558Z-c234b75e9-phone-proxy.json`. A real-phone reading is still owed.
 
 ## Future
 
