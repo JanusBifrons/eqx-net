@@ -197,6 +197,14 @@ describe('GalaxyPickerChrome', () => {
     useUIStore.setState({ playersOnline: null });
   });
 
+  it('landing map: the bottom hint is a backed readout card too (labels no longer show through it)', () => {
+    render(<GalaxyPickerChrome activeLimboSectorKey={null} />);
+    const hint = screen.getByTestId('galaxy-map-hint');
+    expect(hint).toHaveAttribute('data-tone', 'plain');
+    expect(hint).toHaveAttribute('role', 'status');
+    expect(hint).toHaveTextContent('Tap a sector to see the fight.');
+  });
+
   it('Quick launch is hidden on the in-game warp map and while a sector is selected', () => {
     useUIStore.setState({ galaxyStatsLoaded: true });
     act(() => { useUIStore.getState().setGalaxyStats([{ key: 'sol-prime', players: 1, enemies: 0, neutrals: 0, structures: 0, owner: null }]); });
