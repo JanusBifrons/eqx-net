@@ -10,6 +10,7 @@ import type { GoodId } from '../../shared-types/goods.js';
 import type { TradeRoom } from './TradeDirector.js';
 import { defaultFactionPolicy, type FactionLookClaim, type FactionPolicy, type PlayerPolicyWire } from '../../shared-types/factions.js';
 import type { StandingQuery } from '../../shared-types/relations.js';
+import type { PersistOp } from '../../core/contracts/IPersistenceSink.js';
 
 export type AcceptOfferMsg = z.infer<typeof AcceptOfferSchema>;
 export type SendGiftMsg = z.infer<typeof SendGiftSchema>;
@@ -56,6 +57,9 @@ export interface TradeSink {
   creditFaction?(faction: string, credits: number): void;
   /** Factions F2a — a faction pays from its treasury; false (nothing taken) if short. */
   spendFaction?(faction: string, credits: number): boolean;
+  /** Factions C0 — a treasury move (credit > 0, spend < 0) applied in memory and
+   *  returned as an op for the caller's atomic group; null if nothing moved. */
+  factionOp?(faction: string, delta: number): PersistOp | null;
   /** Robot reputation ≥ ROBOT_TRUCE_AT. Hot-path safe (one Map lookup). */
   robotTruce(playerId: string): boolean;
   /** Drone-reputation wave spacing multiplier (≥ 1). */

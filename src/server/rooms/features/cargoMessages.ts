@@ -18,8 +18,7 @@ import { isOperationalStorage } from '../../cargo/storageHolds.js';
 import { getPlayerShipStore, getHoldStore, getWallet } from '../../db/PersistenceWorker.js';
 import { paysRealCredits } from '../sealedSectors.js';
 import { getTradeSink } from '../../economy/tradeSink.js';
-import { payNpcOwner } from '../../economy/stationTaxes.js';
-import { STATION_TAX_PAYEES } from '../../economy/stationTaxPayees.js';
+import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import { emptyHold, holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
@@ -280,11 +279,12 @@ function dockMarket(
         const cost = Math.ceil(n * unit);
         const op = cost > 0 ? wallet.debitDeferred(playerId, cost, 'dock_buy') : null;
         if (cost > 0 && op === null) continue;
-        const moved = storage.marketBuy(shipId, playerId, dock, g, n, op ? [op] : []);
-        if (moved <= 0) { if (cost > 0) wallet.credit(playerId, cost, 'dock_refund'); continue; }
+        // Factions F2d/C0: what the pilot paid goes to the base owner's
+        // treasury in the SAME atomic group as the goods and the wallet.
+        const pay = op ? npcOwnerCreditOp(dock.owner, cost, sectorKey) : null;
+        const moved = storage.marketBuy(shipId, playerId, dock, g, n, op ? (pay ? [op, pay.op] : [op]) : []);
+        if (moved <= 0) { if (cost > 0) wallet.credit(playerId, cost, 'dock_refund'); pay?.undo(); continue; }
         sink.recordDockFill(playerId, g, moved, 'buy', cost);
-        // Factions F2d: what the pilot paid goes to the base owner's treasury.
-        payNpcOwner(dock.owner, cost, sectorKey, STATION_TAX_PAYEES.creditFaction);
         total += cost;
         any = true;
       } else {
