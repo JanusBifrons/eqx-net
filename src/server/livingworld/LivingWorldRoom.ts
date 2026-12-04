@@ -15,6 +15,7 @@ import type { BotCarry } from './botTypes.js';
 import type { WorldNotice } from '../../shared-types/worldNotice.js';
 import type { Hold } from '../../shared-types/goods.js';
 import type { FactionPresenceMap } from './factionPresence.js';
+import type { SideSectorCounts } from '../sensors/sideCounts.js';
 
 /**
  * Per-(owner, sector) faction base summary the `WaveDirector` polls (wave-system
@@ -100,6 +101,10 @@ export interface LivingWorldRoom {
    *  OPTIONAL: a mock room may omit it → the director counts 0 for this sector.
    *  Off the 60 Hz tick (the ~4 s presence poll). */
   ownedStructureCount?(playerId: string): number;
+  /** Sensors S12 — the room's sensors: `enabled` is the switch; `sideCounts`
+   *  this room's map counts as one side knows them (null with the switch off).
+   *  Feed cadence. OPTIONAL: a mock room may omit it (switch off). */
+  readonly sensors?: { readonly enabled: boolean; sideCounts(side: string): SideSectorCounts | null };
   hasFreeSlot(): boolean;
   /** Living World P3b — nearest live loot pod (not a derelict) to (x, y), or
    *  null. Control cadence only (allocates). OPTIONAL for mock rooms. */

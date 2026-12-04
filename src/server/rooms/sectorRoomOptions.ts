@@ -252,6 +252,10 @@ export interface SectorRoomOptions {
   /** Sensors (testMode only): turn the room's sensors switch on in a test
    *  room (it is on in the sealed sectors by key). */
   sensors?: boolean;
+  /** Sensors B2.5 netgate hook (testMode only, needs `sensors`): no
+   *  other-side structure is sent live, so a side has it only from its
+   *  remembered list (`SideViewTestHooks.hideLive`). */
+  sensorsHideLiveStructures?: boolean;
   /** Wave-system E2E — owner id for `prebuiltStructures` (default `scenario`).
    *  Set to the joining test player's id so the seeded base is a real
    *  player-owned faction the WaveDirector can target. testMode-only. */
