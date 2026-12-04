@@ -20,6 +20,8 @@ export interface ListedSectorRoom {
   /** Sector sleep (SectorRoom): whether it sleeps now; wake it (false). */
   isSectorAsleep?(): boolean;
   setSectorAsleep?(asleep: boolean): boolean;
+  /** Factions F2f: bank the living garrison as money (server shutdown). */
+  bankGarrisons?(): void;
 }
 
 let _list: SectorRoomList<ListedSectorRoom> | null = null;
