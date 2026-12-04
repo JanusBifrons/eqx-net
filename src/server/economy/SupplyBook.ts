@@ -129,6 +129,30 @@ export class SupplyBook {
     return n;
   }
 
+  /** Any open contract on this dock? Allocation-free (cargo access check). */
+  hasDock(dockUid: string): boolean {
+    for (const r of this.records.values()) if (r.dockUid === dockUid) return true;
+    return false;
+  }
+
+  /** Contracts C2 — a pilot delivers `n` units (the caller clamped `n` to
+   *  `qty`). Takes them off the contract in memory and returns the book row
+   *  for the delivery's atomic group, and an `undo` if that group is not
+   *  committed. The escrow paid out is `n × price`. Null: no such contract. */
+  fill(dockUid: string, good: GoodId, n: number): { op: PersistOp; paid: number; undo: () => void } | null {
+    const id = supplyId(dockUid, good);
+    const r = this.records.get(id);
+    if (r === undefined || !(n >= 1) || n > r.qty) return null;
+    r.qty -= n;
+    if (r.qty === 0) this.records.delete(id);
+    const undo = (): void => {
+      const cur = this.records.get(id);
+      if (cur !== undefined) cur.qty += n;
+      else { r.qty = n; this.records.set(id, r); }
+    };
+    return { op: this.rowOp(), paid: n * r.price, undo };
+  }
+
   /** The book row + the wallet ops, as ONE atomic group. */
   private commit(ops: PersistOp[]): void {
     const sink = this.persistence();

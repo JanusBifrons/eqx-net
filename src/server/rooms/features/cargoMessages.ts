@@ -21,6 +21,7 @@ import { getTradeSink } from '../../economy/tradeSink.js';
 import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
 import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { applySupplyOrders } from './supplyOrders.js';
+import { contractMarket } from './contractMarket.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import type { ParsedMessageHost, RoomFeature } from './parsedMessage.js';
 import { emptyHold, holdWeight, isHoldEmpty } from '../../../core/cargo/hold.js';
@@ -126,6 +127,7 @@ export function registerCargoMessages(h: CargoMessageHost): RoomFeature {
       send({ type: 'cargo_state', entityId, open: false, hold: null, used: 0, capacity: 0, ship: null, shipCapacity: 0, message: access.message, ...(breakIn ? { breakIn } : {}), ...(move ? { ok: false } : {}) });
       return;
     }
+    if (access.market && !isNpcOwner(access.rec.owner)) { send(contractMarket(h.storage(), h.sectorKey(), playerId, entityId, access, move)); return; }
     if (access.market) { send(dockMarket(h, playerId, entityId, access, move)); return; }
     send(structureCargoState(structureCargo, playerId, entityId, access, move));
   };
@@ -216,6 +218,8 @@ function cargoAccess(h: CargoMessageHost, playerId: string, entityId: number):
     // T4 — an NPC Freight Dock trades with anyone who isn't hostile.
     if (isNpcOwner(rec.owner) && isFreightDockKind(rec.kind) && relation !== 'hostile' && getTradeSink() !== null) {
       market = true;
+    } else if (isFreightDockKind(rec.kind) && relation !== 'hostile' && rec.uid !== undefined && getSupplyBook()?.hasDock(rec.uid) === true) {
+      market = true; // Contracts C2: a player's dock with open contracts buys under contract.
     } else {
       return { ok: false, locked: rec, message: relation === 'hostile' ? 'Locked. They will not trade with you.' : 'Locked. That cargo is not yours.' };
     }
