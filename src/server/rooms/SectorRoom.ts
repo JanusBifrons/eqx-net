@@ -1422,7 +1422,8 @@ export class SectorRoom extends Room<SectorState> {
       // RTS slice 5: a wingman's hull (shipInstanceId) gates on its own locks.
       fireAllowed: (pid, slotId) => this.fireLocks.locksFor(pid).hasLocked(pid, slotId),
       mountFireHold: (pid, mountId, k, ox, oy, angle, weaponId, size) => this.fireLocks.mountFireHold(pid, mountId, k, ox, oy, angle, weaponId, size),
-      hullLineBlocked: (sid, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(sid, fx, fy, dx, dy, weaponId, svx, svy, size),
+      hullLineBlocked: (sid, mountId, fx, fy, dx, dy, weaponId, svx, svy, size) => this.lineOfFire.hullLineBlocked(
+        sid, lockKeyBodyId(this.fireLocks.locksFor(sid).aimKeyFor(sid, mountId), this.swarmRegistry), fx, fy, dx, dy, weaponId, svx, svy, size),
       fireTractor: (pid, m) => this.forceFields.renewTractor(pid, m, lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, m.id), this.swarmRegistry)),
       missileLockTarget: (pid, mountId) => lockKeyBodyId(this.fireLocks.locksFor(pid).aimKeyFor(pid, mountId), this.swarmRegistry),
       mountCharges: this.mountTicker.charges, chargeTicksCap: () => this.testChargeTicksCap,

@@ -3594,3 +3594,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** (sensors B1c) with ship rows per client view, a ship re-entering a view could arrive as its row before its snapshot pose; `syncMirror` made the mirror entry from the pose-less row, at the world origin, until the next snapshot.
 - **Cause:** ship rows carry no pose (by design); before view filtering a row only appeared at a join, so the origin seed was rarely seen.
 - **Rule:** in a sensors room a remote ship entry is made only by the snapshot router (pose from the snapshot, kind from the row); a row alone never makes one (`src/client/sensors/hiddenShipRows.test.ts`).
+
+## 2026-12-04 — A fleet capital's shells killed the capital beside it
+- **Symptom:** in the trailer battle room the pilot's AI-flown heavy cruiser and battleship killed their own battlecruiser (~1,500 u apart on one line) with 5" and 8" shells in 33-51 s, while their turrets engaged raider fighters.
+- **Cause:** two holes in `NpcLineOfFire.hullLineBlocked`. It measured the line to the brain's trigger target, but a capital's turrets fire on their own group locks with no brain trigger, so it found no target and let every shell through unchecked. And a naval shell's line ended at its target, while a shell that misses a small fighter flies on for its whole reach.
+- **Rule:** a line-of-fire check measures to the target THAT barrel fires at (its mount's group lock), never a per-ship stand-in, and runs as far as the shot can fly; only a homing missile's line ends at its target. A gate that finds no target must not mean "clear" for a gun that is firing. Lock: `fleetCapitalShellLine.test.ts`.

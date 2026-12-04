@@ -109,7 +109,11 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   is its lock. Each barrel then passes the AI pilots' one `LineOfFireGate`
   (`hullLineBlocked`; [allegiances](allegiances.md) "Line of fire"): a
   player's ship, the owner's structures or a wreck piece on the line holds it,
-  and the brain hears the blocker (`noteBlocked`). Charges: the player
+  and the brain hears the blocker (`noteBlocked`). The line is measured to
+  that MOUNT's group lock (else the brain's trigger target) and runs the
+  shot's whole reach, naval shells included (a missed shell flies on): a
+  fleet capital never fires a shell along a line with a friendly capital on
+  it, before or beyond its target. Lock: `fleetCapitalShellLine.test.ts`. Charges: the player
   pipeline has no wind-up, so a hull never writes the one charge store
   (`WeaponMountTicker.charges`); `isCharging` reads false for it and nothing
   there needs re-keying in `shipKeyMoved`. Locks:

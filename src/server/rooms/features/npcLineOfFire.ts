@@ -29,7 +29,6 @@ import { slotBase, SLOT_X_OFF, SLOT_Y_OFF } from '../../../shared-types/sabLayou
 import { tuningFor } from '../../../shared-types/shipScale/lookup.js';
 import { getWeapon, type WeaponId } from '../../../core/combat/WeaponCatalogue.js';
 import { weaponIdReach } from '../../../core/combat/mountReach.js';
-import { NAVAL_SHELL_WEAPON_IDS } from '../../../core/combat/shellFlight.js';
 
 /** What the line-of-fire gate needs from the room; getters read the live field. */
 export interface NpcLineOfFireHost {
@@ -228,7 +227,9 @@ export class NpcLineOfFire {
 
   /**
    * RTS Part B: an owned hull's barrel line (`PlayerFireResolver.fireHull`),
-   * from its muzzle to the target its AI pilot holds the trigger on. The one
+   * from its muzzle toward the barrel's own target: its group's LOCK
+   * (`lockTargetId`), else the target its AI pilot holds the trigger on (a
+   * capital's turrets fire on their locks with no brain trigger at all). The one
    * gate: a player's ship, the owner's structures or a wreck piece on the
    * line holds the shot, and the brain hears which ally blocked it (as an NPC
    * ship does). The line runs the shot's whole reach, not just to the target:
@@ -237,11 +238,11 @@ export class NpcLineOfFire {
    * holds it too). A pilot's own fire never comes here.
    */
   hullLineBlocked(
-    sid: string, fx: number, fy: number, dx: number, dy: number, weaponId: WeaponId, svx: number, svy: number, size: WeaponMount['size'],
+    sid: string, lockTargetId: string | null, fx: number, fy: number, dx: number, dy: number, weaponId: WeaponId, svx: number, svy: number, size: WeaponMount['size'],
   ): boolean {
     if (!this.enabled) return false;
     const wingmen = this.host.wingmen();
-    const targetId = wingmen.hullTrigger.get(sid) ?? wingmen.wingmanFireKeys.get(sid)?.id;
+    const targetId = lockTargetId ?? wingmen.hullTrigger.get(sid) ?? wingmen.wingmanFireKeys.get(sid)?.id;
     const ship = this.host.ships().get(sid);
     const p = this.hullLofTarget;
     if (targetId === undefined || ship === undefined || !wingmen.entityPoseInto(targetId, p)) return false;
@@ -252,9 +253,10 @@ export class NpcLineOfFire {
     const gate = this.gate();
     const w = getWeapon(weaponId);
     const dist = Math.hypot(p.x - fx, p.y - fy);
-    // A beam or bolt that misses flies on to its reach; a missile homes and a
-    // naval shell's line is checked to its target (as an AI capital's turret).
-    const reach = w.mode === 'missile' || NAVAL_SHELL_WEAPON_IDS.has(weaponId) ? 0 : weaponIdReach(weaponId, size);
+    // A beam, bolt or naval shell that misses flies on to its reach (a 5"
+    // shell at a diving fighter misses often and flies on into the capital
+    // beside it); only a missile homes, so its line ends at its target.
+    const reach = w.mode === 'missile' ? 0 : weaponIdReach(weaponId, size);
     const shotSpeed = w.mode === 'hitscan' ? 0 : w.speed;
     // A bolt hits by its catalogue radius (the projectile sweep's): the line is that wide.
     const shotRadius = w.mode === 'projectile' ? w.radius : 0;
