@@ -8,6 +8,7 @@
  * Runs on the production pulse: allocation-free (`parseOwner` is cached).
  */
 import { npcFactionDef } from '../../shared-types/factions.js';
+import { RECIPES, recipeCredits, type RecipeId } from '../../shared-types/recipes.js';
 import { parseOwner } from '../../shared-types/relations.js';
 import { paysRealCredits } from '../rooms/sealedSectors.js';
 import { earnsMoney } from './factionTreasury.js';
@@ -27,4 +28,19 @@ export function payStationTaxes(owner: string, n: number, sectorKey: string | nu
   if (party.kind !== 'npc') return;
   const def = npcFactionDef(party.faction);
   if (def !== undefined && earnsMoney(def)) to.creditFaction(party.faction, n);
+}
+
+/** Credits per game second by processor kind, from every recipe with a
+ *  credits output (one cycle per `cyclePulses` 1 Hz production pulses). */
+const TAX_PER_SEC = new Map<string, number>();
+for (const [id, r] of Object.entries(RECIPES)) {
+  const credits = recipeCredits(id as RecipeId);
+  if (credits <= 0) continue;
+  for (const p of r.processors) TAX_PER_SEC.set(p, Math.max(TAX_PER_SEC.get(p) ?? 0, credits / r.cyclePulses));
+}
+
+/** Station taxes one running module of `kind` pays per game second (0 for
+ *  a kind that pays none): the cold-sector stand-in's rate (factions F2c). */
+export function stationTaxPerSec(kind: string): number {
+  return TAX_PER_SEC.get(kind) ?? 0;
 }

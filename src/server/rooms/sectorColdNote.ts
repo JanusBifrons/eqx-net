@@ -13,6 +13,8 @@
 import type { StructureRecord } from '../structures/StructureRegistry.js';
 import type { ColdTradeRecord } from '../cargo/tradeNetwork.js';
 import { isTeleporterKind } from '../../shared-types/teleport.js';
+import { parseOwner } from '../../shared-types/relations.js';
+import { stationTaxPerSec } from '../economy/stationTaxes.js';
 import { isBroadcastingBase } from '../../shared-types/sensors/baseBroadcast.js';
 import { STRUCTURE_KIND_CATALOGUE_VERSION } from '../../shared-types/structureKinds.js';
 import { CURRENT_SCHEMA_VERSION, type ColdTeleporter, type SectorColdNote } from './SectorSnapshot.js';
@@ -28,9 +30,14 @@ export function coldNoteOf(
 ): SectorColdNote {
   const owners = new Map<string, number>();
   const teleporters: ColdTeleporter[] = [];
+  const taxes = new Map<string, number>();
   let broadcast: string[] | undefined;
   for (const r of structures) {
     owners.set(r.owner, (owners.get(r.owner) ?? 0) + 1);
+    // F2c: an NPC base's built habitats keep paying while the sector is
+    // unloaded (a player's need goods the stand-in can't see: none).
+    const tax = r.isConstructed ? stationTaxPerSec(r.kind) : 0;
+    if (tax > 0 && parseOwner(r.owner).kind === 'npc') taxes.set(r.owner, (taxes.get(r.owner) ?? 0) + tax);
     if (isBroadcastingBase(r.kind, r.broadcastOff)) (broadcast ??= []).push(r.owner); // S9b
     const kind = r.kind as StructureRecord['kind'];
     if (r.uid !== undefined && isTeleporterKind(kind)) {
@@ -38,6 +45,7 @@ export function coldNoteOf(
     }
   }
   const note: SectorColdNote = { owners: [...owners], teleporters };
+  if (taxes.size > 0) note.taxes = [...taxes];
   if (broadcast !== undefined) note.broadcast = broadcast;
   if (trade !== undefined) {
     note.trade = {
@@ -87,6 +95,13 @@ export function parseColdNote(raw: unknown): SectorColdNote | null {
     const tp = t as Record<string, unknown>;
     if (typeof tp['uid'] !== 'string' || typeof tp['owner'] !== 'string' || typeof tp['isConstructed'] !== 'boolean') return null;
     if (typeof tp['kind'] !== 'string' || !isTeleporterKind(tp['kind'] as StructureRecord['kind'])) return null;
+  }
+  const taxes = o['taxes'];
+  if (taxes !== undefined) {
+    if (!Array.isArray(taxes)) return null;
+    for (const e of taxes) {
+      if (!Array.isArray(e) || typeof e[0] !== 'string' || typeof e[1] !== 'number' || !Number.isFinite(e[1]) || !(e[1] >= 0)) return null;
+    }
   }
   const broadcast = o['broadcast'];
   if (broadcast !== undefined && !isStringArray(broadcast)) return null;
