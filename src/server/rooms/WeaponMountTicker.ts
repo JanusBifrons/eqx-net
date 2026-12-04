@@ -35,6 +35,7 @@ import { burstOpen, hasPointDefence, isOrdnanceOnlyWeapon, ORDNANCE_LOCK_SECS, p
 import { PdCover } from './pdCover.js';
 import { MountCharges } from './mountCharges.js';
 import { CapitalTargetList } from './capitalTargetList.js';
+import { FleetHullMountTargets, type FleetHullTargetDeps } from './fleetHullMountTargets.js';
 import { PilotPdFire, type SpawnRound } from './pilotPointDefence.js';
 import type { MissileNearVisitor } from './MissileSimulation.js';
 import { turretShotBears, leadArcBearing, interceptLeadTime, mountCanEngage } from '../../core/combat/mountFireControl.js';
@@ -100,7 +101,7 @@ export interface PlayerSlotSource {
   [Symbol.iterator](): IterableIterator<[string, number]>;
 }
 
-export interface WeaponMountTickerDeps extends TurretSightDeps {
+export interface WeaponMountTickerDeps extends TurretSightDeps, FleetHullTargetDeps {
   /** SAB Float32 view — drones read pose from here, slot-indexed. */
   sabF32: Float32Array;
   /** Iterable of `[playerId, slot]` (i.e. the `playerToSlot` Map). */
@@ -249,6 +250,8 @@ export class WeaponMountTicker {
   /** The hull pose a capital's mounts aim from this tick: every shot leaves from it (#14). */
   private readonly shotFrom = { x: 0, y: 0, angle: 0 };
 
+  /** NPC turrets engage fleet hulls too (trailer B6 beat 4). */
+  private readonly fleetHulls = new FleetHullMountTargets(() => this.deps);
   /** tickDrone's candidate count while the parked-hull visitor appends. */
   private targetCount = 0;
   /** Append one spectate-parked pilot hull to this tick's candidates. Bound
@@ -443,6 +446,7 @@ export class WeaponMountTicker {
     }
     this.targetCount = count;
     d.visitParkedPilotHulls?.(this.addParkedTarget);
+    this.fleetHulls.append(this.addParkedTarget);
     count = this.targetCount;
     targets.length = count;
 
@@ -481,7 +485,7 @@ export class WeaponMountTicker {
       const isHostile = (playerId: string): boolean => {
         if (!behaviour) return false;
         const ho = (behaviour as unknown as { hostileTo?: Set<string> }).hostileTo;
-        return ho ? ho.has(playerId) : false;
+        return ho ? this.fleetHulls.hostile(ho, playerId) : false;
       };
 
       // Capitals: every turret picks its own target (review round 2026-11-07).

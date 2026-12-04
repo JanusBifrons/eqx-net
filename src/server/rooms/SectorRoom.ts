@@ -1373,7 +1373,7 @@ export class SectorRoom extends Room<SectorState> {
       traverseTicksCap: () => this.testTraverseTicksCap, visitOrdnance: (v) => this.missileSim.forEachMissileNear(0, 0, Infinity, v), spawnServerProjectile: (o, x, y, vx, vy, dm, r, mt, w) => this.spawnServerProjectile(o, x, y, vx, vy, dm, r, mt, w),
       onClearPlayer: (pid) => this.locks.clearLocks(pid),
       aimTargetFor: (pid, mountId, out) => this.fireLocks.lockAimTarget(pid, mountId, out), trackable: (id, t) => this.sensors.trackableOn(id, t), // sensors S3b
-      visitParkedPilotHulls: this.pilotSwap.visitParkedPilotHulls,
+      visitParkedPilotHulls: this.pilotSwap.visitParkedPilotHulls, visitLingeringTargets: this._visitLingeringTargets, parkedHullOf: (id) => this.pilotSwap.parkedHullOf(id), // + fleet hulls (B6 beat 4)
     });
 
     // Player weapon-fire resolver. Owns the zod parse, cooldown gate,
