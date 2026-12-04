@@ -21,7 +21,7 @@ import { getTradeSink } from '../../economy/tradeSink.js';
 import { npcOwnerCreditOp } from '../../economy/stationTaxes.js';
 import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { applySupplyOrders } from './supplyOrders.js';
-import { contractMarket } from './contractMarket.js';
+import { contractMarket, sellsUnderContract } from './contractMarket.js';
 import { sectorHeldBy } from '../../structures/territoryLockRules.js';
 import { liveSectorHolder } from '../../livingworld/RobotTerritory.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
@@ -218,13 +218,15 @@ function cargoAccess(h: CargoMessageHost, playerId: string, entityId: number):
   // Allies may open only if the owner allows it; there is no owner setting yet.
   const relation = relationOf(playerId, rec.owner, h.relationCtx);
   let market = false;
+  // Contracts C2/C6: a player's dock with open contracts buys under contract
+  // from every pilot but its owner (allies included) and a hostile.
+  if (!isNpcOwner(rec.owner) && sellsUnderContract(relation, isFreightDockKind(rec.kind), rec.uid !== undefined && getSupplyBook()?.hasDock(rec.uid) === true)) {
+    market = true;
   // C2 — a successful break-in opens it for a short window.
-  if (!cargoOpensFor(relation, false) && !h.breakIns.hasGrant(playerId, rec.id)) {
+  } else if (!cargoOpensFor(relation, false) && !h.breakIns.hasGrant(playerId, rec.id)) {
     // T4 — an NPC Freight Dock trades with anyone who isn't hostile.
     if (isNpcOwner(rec.owner) && isFreightDockKind(rec.kind) && relation !== 'hostile' && getTradeSink() !== null) {
       market = true;
-    } else if (isFreightDockKind(rec.kind) && relation !== 'hostile' && rec.uid !== undefined && getSupplyBook()?.hasDock(rec.uid) === true) {
-      market = true; // Contracts C2: a player's dock with open contracts buys under contract.
     } else {
       return { ok: false, locked: rec, message: relation === 'hostile' ? 'Locked. They will not trade with you.' : 'Locked. That cargo is not yours.' };
     }

@@ -31,7 +31,7 @@ vi.mock('../../db/PersistenceWorker.js', () => ({
   getHoldStore: () => ({ get: () => ({ hold: { goods: shipGoods, blueprints: [] } }) }),
 }));
 
-const { contractMarket } = await import('./contractMarket.js');
+const { contractMarket, sellsUnderContract } = await import('./contractMarket.js');
 
 const dock = { uid: 'dock-a', owner: 'poster', kind: 'freight_dock' } as unknown as StructureRecord;
 const access = { rec: dock, shipInstanceId: 'ship-1', capacity: 100 };
@@ -57,6 +57,18 @@ function rig(opts: { moves?: boolean; free?: number } = {}) {
 }
 
 const put = (minerals: number) => ({ dir: 'put' as const, items: { goods: { minerals }, blueprints: [] } }) as never;
+
+describe('who sells under contract (contracts C6)', () => {
+  it('everyone but the owner and a hostile, at a dock with open contracts', () => {
+    expect(sellsUnderContract('friendly', true, true)).toBe(true);
+    expect(sellsUnderContract('allied', true, true)).toBe(true);
+    expect(sellsUnderContract('neutral', true, true)).toBe(true);
+    expect(sellsUnderContract('self', true, true)).toBe(false);
+    expect(sellsUnderContract('hostile', true, true)).toBe(false);
+    expect(sellsUnderContract('friendly', true, false)).toBe(false);
+    expect(sellsUnderContract('friendly', false, true)).toBe(false);
+  });
+});
 
 describe('filling a supply contract (contracts C2)', () => {
   beforeEach(() => setSupplyBook(null));

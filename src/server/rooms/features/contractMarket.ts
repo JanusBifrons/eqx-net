@@ -18,6 +18,17 @@ import { getSupplyBook } from '../../economy/SupplyBook.js';
 import { auditEvent } from '../../audit/GameplayAuditLog.js';
 import { paysRealCredits } from '../sealedSectors.js';
 import { contractCutOp, contractCutPct } from '../../economy/contractCut.js';
+import type { Relation } from '../../../shared-types/relations.js';
+
+/**
+ * Contracts C6 — does this pilot get the contract market at a player's
+ * Freight Dock? Everyone but its owner and a hostile does, while it has open
+ * contracts: a pilot on the owner's own side sells into them too (owner's
+ * call, 2026-12-03), instead of moving goods in and out unpaid.
+ */
+export function sellsUnderContract(relation: Relation, freightDock: boolean, hasContracts: boolean): boolean {
+  return freightDock && hasContracts && relation !== 'self' && relation !== 'hostile';
+}
 
 export function contractMarket(
   storage: Pick<StorageService, 'marketSell' | 'dockFreeWeight'>,
