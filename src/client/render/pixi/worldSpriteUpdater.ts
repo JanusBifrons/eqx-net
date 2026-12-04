@@ -143,7 +143,7 @@ export function updateEntitySprites(mirror: RenderMirror, ctx: RendererFrameCtx)
 }
 
 /** Explosion sprites spawned this frame for destroyed ships. */
-function spawnShipExplosions(mirror: RenderMirror, ctx: RendererFrameCtx): void {
+export function spawnShipExplosions(mirror: RenderMirror, ctx: RendererFrameCtx): void {
   const r = ctx.r;
   if (mirror.explodingShips) {
     for (const targetId of mirror.explodingShips) {
@@ -155,6 +155,9 @@ function spawnShipExplosions(mirror: RenderMirror, ctx: RendererFrameCtx): void 
         shipSprites: r.sprites,
       });
       if (!pose) continue; // ship not in any map — skip the VFX
+      // Sensors S2: an enemy the side could not see (hidden, or a ghost whose
+      // live pose never shows) dies unseen: no blast at its live pose.
+      if (r.farIcons.hidByFog(targetId)) continue;
 
       // M4 (effects subsystem plan `wiggly-puppy`): dispatch to the
       // EffectsService when present; fall back to today's inline

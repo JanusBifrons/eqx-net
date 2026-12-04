@@ -27,7 +27,7 @@ function circleClearsBox(cx: number, cy: number, r: number, pts: Pt[]): boolean 
 }
 
 const EXPECTED: Record<string, number> = {
-  destroyer: 2, 'light-cruiser': 4, 'heavy-cruiser': 4, battlecruiser: 6, battleship: 6,
+  destroyer: 2, 'light-cruiser': 4, 'heavy-cruiser': 4, battlecruiser: 6, battleship: 8,
 };
 
 describe('point-defence tubs on every capital class', () => {
@@ -87,7 +87,7 @@ describe('point-defence tubs on every capital class', () => {
   it('groups the PDCs as their own weapon group', () => {
     const k = getShipKind('battleship');
     const g = (k as unknown as { groups?: Array<{ id: string; mountIds: string[] }> }).groups;
-    expect(k.mounts.filter((m) => m.weaponId === 'pdc').length).toBe(6);
+    expect(k.mounts.filter((m) => m.weaponId === 'pdc').length).toBe(8);
     if (g !== undefined) {
       const pd = g.find((x) => x.id === 'pd');
       expect(pd?.mountIds.every((m) => m.startsWith('pdc-'))).toBe(true);

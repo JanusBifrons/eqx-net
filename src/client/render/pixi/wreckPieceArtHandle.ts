@@ -15,7 +15,10 @@ import type { WreckSource } from '../../../core/destruction/wreckSource.js';
 import type { ArtHandle, ShipArt, StructArt } from '../art/ArtService.js';
 import { structHandleFor, wreckArtHandleFor, type ShipArtCtx } from '../art/shipArtSprites.js';
 import { wreckSourceKindOf } from '../../net/wreckRootSource.js';
-import { structureTurrets, turretBakeJobs } from '../art/turretLayout.js';
+import { shipTurrets, structureTurrets, turretBakeJobs } from '../art/turretLayout.js';
+import { getShipKind, isShipKindId } from '../../../shared-types/shipKinds.js';
+import { shipPrimaryColor } from '../../../core/geometry/shipHullOutline.js';
+import { bakedHullPaint } from '../art/fields.js';
 import { getStructureKind } from '../../../shared-types/structureKinds.js';
 
 /** Per parent kind: do its wreck pieces draw the dead bake (`fx.deadArt`)?
@@ -26,6 +29,17 @@ export function wreckDeadArtFor(kindId: string): boolean {
   if (v === undefined) {
     v = destructionProfileOf({ type: 'ship', kindId }).fx.deadArt;
     wreckDeadArt.set(kindId, v);
+  }
+  return v;
+}
+
+/** Per parent kind: do its wreck pieces wear its guns (`fx.pieceGuns`)? */
+const wreckPieceGuns = new Map<string, boolean>();
+function wreckPieceGunsFor(kindId: string): boolean {
+  let v = wreckPieceGuns.get(kindId);
+  if (v === undefined) {
+    v = destructionProfileOf({ type: 'ship', kindId }).fx.pieceGuns;
+    wreckPieceGuns.set(kindId, v);
   }
   return v;
 }
@@ -109,6 +123,29 @@ export function structureWreckGunArts(actx: ShipArtCtx, h: ArtHandle | null, kin
   const out: Array<ShipArt | null> = [];
   for (const p of places) {
     const g = actx.art.acquire(turretBakeJobs(p, paint, true).gun);
+    out.push(g.state === 'ready' ? g.ship : null);
+  }
+  return out;
+}
+
+/**
+ * A wreck piece's gun bakes, per turret place, by what it was cut from: a
+ * structure's (`structureWreckGunArts`) or a ship's (`shipTurrets(kindId)`,
+ * painted as `machinedGunFor` paints the live hull's: `bakedHullPaint` of
+ * the bake job the piece wears, so the handle is the one the live gun wore).
+ * Null for a rock, a bare-piece profile (`fx.pieceGuns` off: sub-capitals),
+ * with Machined turrets off, or no bake. Build time only.
+ */
+export function wreckGunArts(actx: ShipArtCtx, h: ArtHandle | null, ship: boolean, kindId: string | undefined): Array<ShipArt | null> | null {
+  if (kindId === undefined) return null;
+  if (!ship) return structureWreckGunArts(actx, h, kindId);
+  if (actx.art === null || actx.turrets !== true || h === null || h.job.type !== 'ship' || !isShipKindId(kindId) || !wreckPieceGunsFor(kindId)) return null;
+  const places = shipTurrets(kindId);
+  if (places.length === 0) return null;
+  const paint = bakedHullPaint(shipPrimaryColor(getShipKind(kindId)), kindId, h.job.paint, h.job.livery);
+  const out: Array<ShipArt | null> = [];
+  for (const p of places) {
+    const g = actx.art.acquire(turretBakeJobs(p, paint, false).gun);
     out.push(g.state === 'ready' ? g.ship : null);
   }
   return out;

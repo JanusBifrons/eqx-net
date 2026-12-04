@@ -121,6 +121,10 @@ export interface CapitalWreckDeps {
    *  parked), an NPC patrol's faction, else undefined (the kind's
    *  allegiance). Optional: absent ⇒ no owner on the wire. */
   ownerOf?: (targetId: string) => string | undefined;
+  /** A dying hull's authoritative turret aims (`mountAngles`: radians off
+   *  each mount's `baseAngle`, catalogue order), read before its body goes,
+   *  for the descriptor's `aim`. Optional: absent ⇒ wreck guns at rest. */
+  mountAnglesOf?: (targetId: string) => ArrayLike<number> | undefined;
   /** World position of an entity (the attacker fallback), or null. */
   positionOf: (id: string) => Vec2 | null;
   /** The room's sector (audit lines); null on engineering rooms. Optional. */
@@ -248,9 +252,11 @@ export interface HitEntry {
  *  `battle`): the lineage's origin, its FIFO list. `sleeping`: every piece
  *  spawns asleep (laid out at rest). `owner`: the descriptor's livery owner
  *  as given (a field hull's faction id) instead of `ownerOf`. `cool`: no
- *  `deathTick` on the descriptor (a joiner draws it long dead). */
+ *  `deathTick` on the descriptor (a joiner draws it long dead). `aim`: the
+ *  descriptor's `aim` (the dying hull's turret aims, u16 per mount). */
 export interface SpawnWreckOpts {
   readonly held: boolean;
+  readonly aim?: readonly number[];
   readonly owner?: string;
   readonly cool?: boolean;
   readonly origin?: WreckOrigin;

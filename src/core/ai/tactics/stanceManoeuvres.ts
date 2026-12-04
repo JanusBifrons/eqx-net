@@ -416,9 +416,13 @@ export class FleeManoeuvre implements IManoeuvre {
   dirY = 1;
   /** The evasive run (test-visible). */
   readonly evade = new EvasiveRun();
+  /** Sensors S7e: the threat watch's scan owns the clear clock while the
+   *  ship has no target (`noteScan`); "no target" alone no longer counts. */
+  private watched = false;
   begin(ctx: TacticalContext): void {
     this.start = ctx.tick;
     this.clearSince = -1;
+    this.watched = false;
     this.evade.reset(ctx);
   }
   writeGoal(ctx: TacticalContext, maps: ContextMaps, out: ManoeuvreGoal): void {
@@ -443,7 +447,14 @@ export class FleeManoeuvre implements IManoeuvre {
   /** No hostile target at all (the brain has nothing to fight): as clear as
    *  no enemy in sensors. Starts the clear clock if it isn't running. */
   noteClear(tick: number): void {
-    if (this.clearSince < 0) this.clearSince = tick;
+    if (!this.watched && this.clearSince < 0) this.clearSince = tick;
+  }
+  /** Sensors S7e: the watch's beat scan; anything SEEN in sensor range stops
+   *  the clear clock, nothing SEEN starts it (warp 2 s after seeing nothing). */
+  noteScan(tick: number, seen: boolean): void {
+    this.watched = true;
+    if (seen) this.clearSince = -1;
+    else if (this.clearSince < 0) this.clearSince = tick;
   }
   /** Clear for long enough, or fled for long enough: time to jump. */
   wantsWarpOut(tick: number): boolean {

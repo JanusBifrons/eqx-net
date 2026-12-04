@@ -18,7 +18,7 @@ import { SWARM_KIND_DRONE } from '../../../shared-types/swarmWireFormat.js';
 import { slotBase, SLOT_X_OFF, SLOT_Y_OFF, SLOT_VX_OFF, SLOT_VY_OFF, SLOT_ANGLE_OFF, SLOT_ANGVEL_OFF } from '../../../shared-types/sabLayout.js';
 import { pilotKindFor, type FleetCommandSubsystem, type FleetPose, type FleetShipOrders } from '../../fleet/FleetCommandSubsystem.js';
 import { clearFleetOrder, defendAt, noteTargetLost, noteTargetSeen, stepFleetPatrol } from '../../fleet/fleetShipOrders.js';
-import { followSquadLeader } from '../../fleet/squadFollowSlot.js';
+import { followEscorted, followSquadLeader } from '../../fleet/squadFollowSlot.js';
 import type { SwarmEntityRecord, SwarmEntityRegistry } from '../../net/SwarmEntityRegistry.js';
 import type { TransitOrchestrator } from '../../transit/TransitOrchestrator.js';
 import type { ShipState } from '../schema/SectorState.js';
@@ -239,8 +239,9 @@ export class WingmanPilots {
    *  Squads and Escort (slice 10), on the AI pilots' pack seams: a squad
    *  member flies as a loose pack on its leader (`setFlockFollow`; the AI
    *  leader flies the squad mode, `holdHullAt` `leads`, a patrol on its
-   *  legs). Escort (a ship's own, or its squad's) packs on the escorted ship
-   *  and guards a zone that follows it (`setGuardPost` anchored to it, as a
+   *  legs). Escort (a ship's own, or its squad's) flies on the escorted ship
+   *  (a squad in its shape, the escorted ship as slot 0, `followEscorted`;
+   *  a lone ship as a loose pack) and guards a zone that follows it (`setGuardPost` anchored to it, as a
    *  flagship's escorts); hits on it turn the escorts (`ownedHullRetaliates`).
    *  An escorted ship that cannot be found: hold where the hull is. */
   applyHullMode(id: string): void {
@@ -255,12 +256,8 @@ export class WingmanPilots {
     const pack = this.hullPackIds;
     const esc = fleet.escortTargetOf(id);
     if (esc !== null && brain.setFlockFollow !== undefined && this.entityPoseInto(esc, this.wingmanTargetPose)) {
-      pack.length = 0;
-      if (sq !== null) for (let k = 0; k < sq.memberIds.length; k++) pack.push(sq.memberIds[k]!);
-      else pack.push(id);
-      pack.push(esc);
-      brain.setHunt?.(false);
-      brain.setFlockFollow(esc, pack);
+      if (sq !== null) followEscorted(brain, esc, sq.memberIds, id, this.h.state().ships, sq.shape, pack); // trailer B1: the squad's shape
+      else { pack.length = 0; pack.push(id, esc); brain.setHunt?.(false); brain.setFlockFollow(esc, pack); }
       brain.setGuardPost?.(this.wingmanTargetPose.x, this.wingmanTargetPose.y, 0, esc);
       return;
     }

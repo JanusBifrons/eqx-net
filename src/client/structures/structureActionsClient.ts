@@ -60,6 +60,17 @@ export function sendSetStructurePower(entityId: number, on: boolean, throttle?: 
   return true;
 }
 
+/** Sensors S9: send `set_base_broadcast`, the owner's Broadcast switch on a
+ *  base's main building. Owner-gated server-side. */
+export function sendSetBaseBroadcast(entityId: number, on: boolean): boolean {
+  const client = getGameClient();
+  if (!client) return false;
+  const room = client.getRoom();
+  if (!room) return false;
+  room.send('set_base_broadcast', { type: 'set_base_broadcast', entityId, on });
+  return true;
+}
+
 /** P2b — send `set_recipe` (the owner picks what a processor makes). The
  *  server validates owner + that the kind runs the recipe. `count` (job 2E):
  *  build that many, then stop; absent = repeat forever. */

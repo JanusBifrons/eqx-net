@@ -13,7 +13,8 @@
  *   yard, else the recipe (+ Change), build count and blueprint slot
  *   (`ProductionTab`, structureSettingsBuild.tsx).
  * - Manage, for every building: a gate's Access control
- *   (structureSettingsGate.tsx) over deconstruct, reconnect, clear connections
+ *   (structureSettingsGate.tsx) or a main building's Broadcast switch
+ *   (structureSettingsBroadcast.tsx, sensors S9) over deconstruct, reconnect, clear connections
  *   and upgrade (StructureManageActions.tsx).
  * Labels read Power / Build / Manage; the page ids (and test ids) keep their
  * old names (`power`, `production`, `access`).
@@ -28,6 +29,8 @@ import { getGameClient } from '../net/clientSingleton';
 import { selectControlMode, useUIStore } from '../state/store';
 import { canChangeRecipe, makesThings } from './structureSettingsProduction';
 import { GateTab, hasGateAccess } from './structureSettingsGate';
+import { BroadcastControl } from './structureSettingsBroadcast';
+import { hasBroadcastSwitch } from '@shared-types/sensors/baseBroadcast';
 import { ProductionTab } from './structureSettingsBuild';
 import { PowerTab, readStructureKind } from './structureSettingsPowerControls';
 import { StructureManageTab } from './StructureManageActions';
@@ -81,6 +84,9 @@ export function StructureSettings({ entityId }: { entityId: number }): JSX.Eleme
       {tab === 'production' && <ProductionTab entityId={entityId} />}
       {tab === 'access' && hasGateAccess(kindId) && (
         <GateTab entityId={entityId} pollMs={SETTINGS_POLL_MS} gridSx={GRID_SX} labelSx={LABEL_SX} valueSx={VALUE_SX} btnSx={STEP_BTN_SX} />
+      )}
+      {tab === 'access' && hasBroadcastSwitch(kindId) && (
+        <BroadcastControl entityId={entityId} pollMs={SETTINGS_POLL_MS} />
       )}
       {tab === 'access' && <StructureManageTab entityId={entityId} pollMs={SETTINGS_POLL_MS} />}
     </EqxSection>

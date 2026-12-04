@@ -93,3 +93,50 @@ test('cinematic HUD + scripted camera take over and release cleanly', async ({ p
     .toBeLessThan(20);
   expect(await page.evaluate(() => (window as unknown as { __eqxCinema: { isScripted: () => boolean } }).__eqxCinema.isScripted())).toBe(false);
 });
+
+/**
+ * `followProjectile` rides a drawn naval shell (cinematic-camera.md
+ * "Projectile follow"). The shell is a `shell_salvo` handed to the client's
+ * shell store, the same path the wire message takes, so this locks the seam
+ * store → `mirror.projectiles` → renderer lookup → director: the camera
+ * leaves the ship and moves along the shell's line (+x, game y = -300).
+ */
+test('followProjectile rides the local ship\'s next shell', async ({ page }) => {
+  test.setTimeout(45_000);
+  await join(page);
+  await play(page, [{ atMs: 0, shot: { kind: 'followProjectile', shooter: 'local', weapon: 'railgun', zoom: 1 }, smoothMs: 0 }]);
+  // Waiting: on the shooter.
+  await expect
+    .poll(async () => {
+      const c = await cameraCenter(page);
+      return Math.hypot(c.x - 400, c.y - -300);
+    }, { timeout: 5_000 })
+    .toBeLessThan(20);
+
+  type Client = {
+    _shellEvents: boolean;
+    clockAnchorServerTick: number;
+    _shellStore: { applySalvo: (m: unknown) => void };
+  };
+  const shellEvents = await page.evaluate(() => {
+    const c = (window as unknown as { __eqxClient: Client }).__eqxClient;
+    if (!c._shellEvents) return false;
+    const playerId = document.querySelector('[data-testid="game-surface"]')!.getAttribute('data-local-player-id')!;
+    // Fired a few ticks behind the clock anchor so it is already on screen; 1,200 u/s
+    // for 10 s along +x from the ship.
+    c._shellStore.applySalvo({
+      type: 'shell_salvo', s: 1, o: playerId, w: 'railgun',
+      t: c.clockAnchorServerTick - 30, n: 600, sh: [['e2e-follow-shell', 400, -300, 1200, 0]],
+    });
+    return true;
+  });
+  expect(shellEvents, 'the server must enable shell events for this room').toBe(true);
+
+  // Riding: the camera runs well past the ship along the shell's line.
+  await expect
+    .poll(async () => {
+      const c = await cameraCenter(page);
+      return Math.abs(c.y - -300) < 40 ? c.x : 0;
+    }, { timeout: 5_000 })
+    .toBeGreaterThan(1600);
+});

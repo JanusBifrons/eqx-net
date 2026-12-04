@@ -234,6 +234,10 @@ export interface StructureRecord {
   /** The owner switched it OFF: draws nothing and does no work (reads
    *  unpowered to every subsystem). Persisted; rides as STRUCTURE_FLAG_OFF. */
   switchedOff?: boolean;
+  /** Sensors S9: the owner turned the main building's Broadcast OFF (absent ⇒
+   *  on: KNOWN to every side, `isBroadcastingBase`). Persisted; rides room
+   *  state as `broadcastOff`. */
+  broadcastOff?: boolean;
   /** The owner's power throttle in tenths (0..9; absent ⇒ 100%): its draw
    *  scales with it (`structureDraw`). Persisted; rides bits of `flags`. */
   throttle?: number;
