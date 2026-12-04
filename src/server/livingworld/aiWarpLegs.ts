@@ -12,8 +12,12 @@
  * Control cadence only (the directors' ~1 s loops), never the 60 Hz tick.
  */
 import { engagementProfile } from '../../core/ai/pilot/engagementProfile.js';
-import { WARP_MIN_DISTANCE } from '../../core/galaxy/warpTarget.js';
+import { sectorCutField } from '../../core/galaxy/sectorSites.js';
+import { newWarpTarget, warpStopMargin, warpTargetFor, WARP_MIN_DISTANCE } from '../../core/galaxy/warpTarget.js';
+import { CoarseFieldMap } from '../../core/nav/coarseField.js';
+import { cutFieldOpts } from '../../core/terrain/chunkStreamer.js';
 import { WARP_MIN_TURN, WARP_SPEED, WARP_SPOOL_TICKS } from '../../core/physics/warpDrive.js';
+import { SOLAR_SECTORS } from '../../shared-types/sectorBounds.js';
 import { roleSensorRange } from '../../shared-types/sensors/sensorRanges.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 
@@ -62,17 +66,50 @@ export function aiLegWarps(kindId: string, dist: number): boolean {
  * `AI_WARP_FLY_BUDGET_CAP` flown. So a 1,700 km leg (10× sectors) gets about
  * 5 min, not 2.4 h, and a 170 km one (today) about 5 min, not 14 min.
  */
-export function aiLegBudgetMs(kindId: string, dist: number, flySpeed: number): number {
+export function aiLegBudgetMs(kindId: string, dist: number, flySpeed: number, fieldShort = 0): number {
   if (!aiLegWarps(kindId, dist)) return (dist / flySpeed) * 1000;
-  return (AI_WARP_WINDUP_S + dist / WARP_SPEED + Math.min(dist, AI_WARP_FLY_BUDGET_CAP) / flySpeed) * 1000;
+  const flown = Math.max(Math.min(dist, AI_WARP_FLY_BUDGET_CAP), fieldShort);
+  return (AI_WARP_WINDUP_S + dist / WARP_SPEED + flown / flySpeed) * 1000;
 }
 
 /** Expected travel time (ms) of a leg at the ship's top speed, warping when
  *  long: the paced leg of a sector nobody is simulating (its ships don't fly). */
-export function aiLegTravelMs(kindId: string, dist: number): number {
+export function aiLegTravelMs(kindId: string, dist: number, fieldShort = 0): number {
   const v = getShipKind(kindId).maxSpeed;
   if (!aiLegWarps(kindId, dist)) return (dist / v) * 1000;
-  return (WARP_SPOOL_TICKS / 60 + dist / WARP_SPEED) * 1000;
+  return (WARP_SPOOL_TICKS / 60 + dist / WARP_SPEED + fieldShort / v) * 1000;
+}
+
+/** Sector field maps by key, a few at a time (~300 KB each; built in ms). */
+const FIELD_MAPS = new Map<string, CoarseFieldMap | null>();
+const FIELD_MAPS_MAX = 16;
+const fieldShortScratch = newWarpTarget();
+
+function fieldMapOf(sectorKey: string): CoarseFieldMap | null {
+  let m = FIELD_MAPS.get(sectorKey);
+  if (m !== undefined) { FIELD_MAPS.delete(sectorKey); FIELD_MAPS.set(sectorKey, m); return m; }
+  const cf = SOLAR_SECTORS ? sectorCutField(sectorKey, true) : null;
+  m = null;
+  if (cf !== null) { m = new CoarseFieldMap(); m.build(cutFieldOpts(cf.seed, cf.clearings)); }
+  if (FIELD_MAPS.size >= FIELD_MAPS_MAX) FIELD_MAPS.delete(FIELD_MAPS.keys().next().value!);
+  FIELD_MAPS.set(sectorKey, m);
+  return m;
+}
+
+/**
+ * How far short of (toX, toY) a `kindId` ship's warp from (fromX, fromY) in
+ * sector `sectorKey` stops at the near side of the sector's rock field (u):
+ * the stretch it flies after the drop (a warp never crosses rock, owner rule;
+ * the same `warpTargetFor` and field map as the room's `WarpRouteCheck`).
+ * 0 for a clear line, a short leg, or a sector without a field. Control
+ * cadence only (a leg's start), never per tick.
+ */
+export function aiWarpFieldShort(sectorKey: string | null, kindId: string, fromX: number, fromY: number, toX: number, toY: number): number {
+  if (sectorKey === null || !aiLegWarps(kindId, Math.hypot(toX - fromX, toY - fromY))) return 0;
+  const field = fieldMapOf(sectorKey);
+  if (field === null) return 0;
+  const t = warpTargetFor(toX, toY, fromX, fromY, field, null, warpStopMargin(getShipKind(kindId)), fieldShortScratch);
+  return t.blocked ? Math.hypot(toX - t.x, toY - t.y) : 0;
 }
 
 /** The room calls a leg needs (SectorRoom and the cold stand-in answer them). */

@@ -3589,3 +3589,8 @@ Chrome's screencast sometimes reports a capture surface twice the page (`deviceW
 - **Symptom:** (sensors B2.2 trial) with `@view()` on `SectorState.structures`, a client with no `StateView` decoded no structure row at all, and every room would have paid one encode per client view per patch.
 - **Cause:** one view-tagged field anywhere in the state tree sets `TypeContext.hasFilters` for the room: the serializer switches to its filtered path and a viewless client gets only the shared, untagged part. And the `view()` decorator on a subclass writes into the field record it finds, which for an inherited field is the PARENT's (it would tag the base class too).
 - **Rule:** tag only a room-specific subclass (`SensorsSectorState`: `Metadata.initialize`, copy the field record, then `view()`), never register it with `TypeContext`, and lock `hasFilters === false` for the plain state (`tests/integration/wire/structureViews.test.ts`).
+
+## 2026-12-03 — A room-state row that comes and goes must not make a drawn ship
+- **Symptom:** (sensors B1c) with ship rows per client view, a ship re-entering a view could arrive as its row before its snapshot pose; `syncMirror` made the mirror entry from the pose-less row, at the world origin, until the next snapshot.
+- **Cause:** ship rows carry no pose (by design); before view filtering a row only appeared at a join, so the origin seed was rarely seen.
+- **Rule:** in a sensors room a remote ship entry is made only by the snapshot router (pose from the snapshot, kind from the row); a row alone never makes one (`src/client/sensors/hiddenShipRows.test.ts`).
