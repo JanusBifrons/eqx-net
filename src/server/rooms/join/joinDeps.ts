@@ -43,6 +43,8 @@ export interface JoinHandlerDeps {
   readonly sabF32: Float32Array;
   readonly sabU32: Uint32Array;
   readonly shipsMap: MapSchema<ShipState>;
+  /** Sensors B1c: a new ship row (into every client view that may see it, at once). */
+  readonly shipRowCreated?: (row: ShipState, key: string) => void;
   readonly sessionToPlayer: Map<string, string>;
   readonly playerToSession: Map<string, string>;
   readonly sessionRegisteredPlayer: Map<string, string>;

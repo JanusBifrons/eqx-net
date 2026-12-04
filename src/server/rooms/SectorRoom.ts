@@ -284,7 +284,7 @@ import { TransitOrchestrator } from '../transit/TransitOrchestrator.js';
 import { SelectionStatsSubsystem } from './SelectionStatsSubsystem.js';
 import { ownerGateStats, resolveSelectionStats, type SelectionStatsResolveHost } from './selectionStatsResolve.js';
 import { sectorLiveCountsCached, sectorPlayerCount, type SectorLiveCountsHost } from './sectorLiveCounts.js';
-import { SENSOR_BEAT_MS, SensorSubsystem, SideEventGate, sensorsOnFor } from './SensorSubsystem.js';
+import { SENSOR_BEAT_MS, SensorSubsystem, SideEventGate, sensorsRoomOn } from './SensorSubsystem.js';
 import { auditCombatDestruction, onShipDestroyed, type CombatDestructionAuditHost, type ShipDestroyedHost } from './combatDestructionAudit.js';
 import {
   // WEAPON_COOLDOWN_TICKS now used inside PlayerFireResolver + AiFireResolver
@@ -770,7 +770,7 @@ export class SectorRoom extends Room<SectorState> {
     researchLabs: () => this.researchLabs, storage: () => this.storage, mineField: () => this.mineField,
     turretTargeting: () => this.turretTargeting, relationCtx: () => this.relationCtx,
     testTeleportFullCharge: () => this.testTeleportFullCharge, rebuildStructuresSlice: () => this.rebuildStructuresSlice(),
-    broadcastGridPulse: (msg) => { this.sensorEvents.gridPulse(msg); }, rowCreated: (st, owner) => this.sensors.views?.rowCreated(st, owner), // sensors B1b: per side; B2.2
+    broadcastGridPulse: (msg) => { this.sensorEvents.gridPulse(msg); }, rowCreated: (st, owner) => this.sensors.views?.rowCreated(st, owner), // sensors B1b: per side; B2.2 views
   });
   /** B2 (plan soft-leaping-truffle v3) — hostile acts against owners in this
    *  room (attacking an NPC base's structure), read by `relationOf`. */
@@ -1219,7 +1219,7 @@ export class SectorRoom extends Room<SectorState> {
 
   private roomFeatures: { dispose: () => void } | null = null; // features/index.ts; disposed in onDispose
   override async onCreate(options: unknown): Promise<void> {
-    this.setState(newSectorState(sensorsOnFor((options as SectorRoomOptions | undefined)?.sectorKey))); // sensors B2.2: a sensors room's structure rows are per-client views
+    this.setState(newSectorState(sensorsRoomOn((options ?? {}) as SectorRoomOptions))); // sensors B2.2: a sensors room's structure rows are per-client views
     this.bus = new Bus();
     this.simClock = new SimulationClock(this.bus);
     this.shedder = new LoadShedder({
@@ -1271,8 +1271,8 @@ export class SectorRoom extends Room<SectorState> {
     // so a malicious / mis-targeted galaxy join can't ever speed it up.
     this.testTimeScale = this.testMode ? Math.max(1, roomOpts.testTimeScale ?? 1) : 1;
     this.sectorKey = roomOpts.sectorKey ?? null;
-    this.sensors.configure(sensorsOnFor(this.sectorKey) || (this.testMode && roomOpts.sensors === true), this.testMode && roomOpts.sensorsHideLiveStructures === true); // test rooms may opt in (netgate sensors-wall, B2.5)
-    if (sensorsOnFor(this.sectorKey)) this.sensors.attachViews({ rows: () => this.state.structures, clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 StateView trial: only a view-tagged state (SensorsSectorState)
+    this.sensors.configure(sensorsRoomOn(roomOpts), this.testMode && roomOpts.sensorsHideLiveStructures === true); // test rooms may opt in (netgate sensors-wall, B2.5)
+    if (this.sensors.enabled) this.sensors.attachViews({ rows: () => this.state.structures, shipRows: () => this.state.ships, activeShipOf: (pid) => this.getActiveShip(pid), clients: () => this.clients, playerOf: (sid) => this.sessionToPlayer.get(sid) }); // B2.2 / B1c StateView
     this.state.freeBuilds = roomOpts.freeBuilds === true && isSealedSectorKey(this.sectorKey); // sandbox (synced for the build menu); sealed rooms only: create options are client-suppliable
     this.tickBurnMs = Math.max(0, Math.min(50, roomOpts.tickBurnMs ?? 0));
     this.defaultSpawnX = roomOpts.defaultSpawnX ?? null;
@@ -1799,7 +1799,7 @@ export class SectorRoom extends Room<SectorState> {
       set testTraverseTicksCap(v: number | undefined) { room.testTraverseTicksCap = v; },
       get sabF32() { return room.sabF32; },
       get sabU32() { return room.sabU32; },
-      get shipsMap() { return room.state.ships; },
+      get shipsMap() { return room.state.ships; }, shipRowCreated: (row, key) => room.sensors.views?.shipRowCreated(row, key), // sensors B1c
       get sessionToPlayer() { return room.sessionToPlayer; },
       get playerToSession() { return room.playerToSession; },
       get sessionRegisteredPlayer() { return room.sessionRegisteredPlayer; },
@@ -3838,7 +3838,7 @@ export class SectorRoom extends Room<SectorState> {
 
   override async onJoin(client: Client, options: unknown): Promise<void> {
     this.sectorSleep?.wake(); // a sleeping sector wakes before the join runs
-    await this.joinHandler.handle(client, options);
+    await this.joinHandler.handle(client, options); this.sensors.joined(client, this.sessionToPlayer.get(client.sessionId)); // B2.2 / B1c: the full state holds its rows
   }
 
   override onLeave(client: Client, consented: boolean): void {

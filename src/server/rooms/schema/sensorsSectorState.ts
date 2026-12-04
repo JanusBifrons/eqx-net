@@ -1,7 +1,8 @@
 /**
  * Sensors B2.2 (StateView trial): the room state of a `sensors` room. The same
- * fields as `SectorState`, but the `structures` map is tagged `@view()`, so a
- * client receives only the rows its `StateView` holds (`StructureViews`).
+ * fields as `SectorState`, but the `structures` map (and, since B1c, the
+ * `ships` map) is tagged `@view()`, so a client receives only the rows its
+ * `StateView` holds (`StructureViews`).
  * Guide: docs/architecture/sensors.md "B2.2 StateView trial".
  *
  * Why a subclass and not `@view()` on `SectorState` itself: Colyseus 0.16
@@ -26,9 +27,11 @@ export class SensorsSectorState extends SectorState {}
 
 {
   const meta = Metadata.initialize(SensorsSectorState) as unknown as Record<string | number, unknown>;
-  const index = meta['structures'] as number;
-  meta[index] = { ...(meta[index] as object) }; // own copy: never tag SectorState's record
-  view()(SensorsSectorState.prototype, 'structures');
+  for (const field of ['structures', 'ships'] as const) { // B2.2 structure rows; B1c ship rows
+    const index = meta[field] as number;
+    meta[index] = { ...(meta[index] as object) }; // own copy: never tag SectorState's record
+    view()(SensorsSectorState.prototype, field);
+  }
 }
 
 /** The room state for a room with the `sensors` switch `on` (`sensorsOnFor`). */
