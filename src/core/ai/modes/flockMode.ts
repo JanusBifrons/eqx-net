@@ -42,7 +42,7 @@ import {
   type FlockOutput,
   type FormationSlotPoint,
 } from '../flocking.js';
-import { CALM_CRUISE_FRAC, FLOCK_ACTIVITY_GAP_MUL, FLOCK_CATCH_UP, FLOCK_LEADER_CLEAR_AIM, FLOCK_SLOT_CLOSE_CRUISE_FRAC, FLOCK_SLOT_HEADING_MIN_FRAC, TRAVEL_NONE } from '../hostileDroneTuning.js';
+import { CALM_CRUISE_FRAC, FLOCK_ACTIVITY_GAP_MUL, FLOCK_CATCH_UP, FLOCK_LEADER_CLEAR_AIM, FLOCK_SLOT_ACROSS_TAN, FLOCK_SLOT_CLOSE_CRUISE_FRAC, FLOCK_SLOT_EASE_SEPS, FLOCK_SLOT_HEADING_MIN_FRAC, TRAVEL_NONE } from '../hostileDroneTuning.js';
 import { arrive, makeSteerOutput, type SteerOutput } from '../steering.js';
 import { brakingSpeed, DEFAULT_PILOT_PARAMS, facingOf, type PilotHandling } from '../virtualPilot.js';
 import {
@@ -84,6 +84,8 @@ export class FlockMode implements IPilotMode {
   private slotHeading = NaN;
   /** Keep this far from the leader's centre (`FlockSlotOffset.leaderClear`). */
   private leaderClear = 0;
+  /** The slots' spacing share (`FlockSlotOffset.spacing`): separation scales with it. */
+  private slotSpacing = 1;
   /** The brain's fly-to: a formation slot's leg rounds a parked hull on its
    *  hull detour (`MoveToHelm.roundHull`), as a Move does. */
   helm: MoveToHelm | null = null;
@@ -99,6 +101,7 @@ export class FlockMode implements IPilotMode {
     this.slotAcross = slot?.across ?? 0;
     this.slotHeading = slot?.heading ?? NaN;
     this.leaderClear = slot?.leaderClear ?? 0;
+    this.slotSpacing = slot?.spacing ?? 1;
     if (this.leaderPrev !== leaderId) this.gap2 = Infinity;
     this.leaderPrev = leaderId;
     this.memberIds.length = 0;
@@ -162,7 +165,7 @@ export class FlockMode implements IPilotMode {
       const mx = mid === this.leaderId ? leaderX : (resolve(mid, this.neighbour) ? this.neighbour.x : NaN);
       if (Number.isNaN(mx)) continue;
       const my = mid === this.leaderId ? leaderY : this.neighbour.y;
-      addSeparation(acc, self.x, self.y, mx, my, tuning.flockSeparation);
+      addSeparation(acc, self.x, self.y, mx, my, slotted ? tuning.flockSeparation * this.slotSpacing : tuning.flockSeparation);
     }
     if (!slotted) addAlignment(acc, this.leader.angle);
     const lv = Math.hypot(this.leader.vx, this.leader.vy);
@@ -177,7 +180,7 @@ export class FlockMode implements IPilotMode {
     out.boost = false;
     out.params = DEFAULT_PILOT_PARAMS;
     if (this.singleFile(ctx, self, resolve, leaderX, leaderY, pace, out)) return;
-    if (slotted) { this.slotGoal(self, h, pace, out); return; }
+    if (slotted) { this.slotGoal(self, h, pace, tuning.flockSeparation * this.slotSpacing, out); return; }
     const flock = resolveFlock(acc, this.out);
     if (flock.thrustScale <= 1e-4) {
       out.facing = self.angle;
@@ -210,7 +213,7 @@ export class FlockMode implements IPilotMode {
    * (`detour`), and one through any other parked hull on the Move's hull
    * detour (`helm`): a slot path keeps the steering rule, never through a hull.
    */
-  private slotGoal(self: AiEntity, h: PilotHandling, pace: number, out: PilotModeGoal): void {
+  private slotGoal(self: AiEntity, h: PilotHandling, pace: number, sep: number, out: PilotModeGoal): void {
     const slot = this.slot;
     const d = Math.hypot(slot.x - self.x, slot.y - self.y);
     const hm = this.helm;
@@ -226,8 +229,24 @@ export class FlockMode implements IPilotMode {
     let vx = hull ? 0 : this.leader.vx, vy = hull ? 0 : this.leader.vy;
     if (d > 1e-6 && e > 1e-6) {
       const c = Math.min(pace, brakingSpeed(h, d));
-      const s = hull ? Math.max(c, Math.hypot(this.leader.vx, this.leader.vy)) : c;
-      vx += (ex / e) * s; vy += (ey / e) * s;
+      const lv = Math.hypot(this.leader.vx, this.leader.vy);
+      const s = hull ? Math.max(c, lv) : c;
+      let cx = (ex / e) * s, cy = (ey / e) * s;
+      // Beside a FAST leader, ease across onto the slot: the sideways part of
+      // the correction is capped near the slot so the nose stays close to the
+      // leader's course (a ship turns to slide sideways; a full-pace
+      // correction swung the nose ~36° off it and hunted left / right). The
+      // speed this ship has to spare over the leader may always go sideways:
+      // behind a slow leader the cap never bites.
+      if (!round && lv >= h.cruiseSpeed * FLOCK_SLOT_HEADING_MIN_FRAC) {
+        const fx = slot.fx, fy = slot.fy;
+        const along = cx * fx + cy * fy;
+        let across = cy * fx - cx * fy; // + = to the left of the course
+        const cap = Math.max(lv * FLOCK_SLOT_ACROSS_TAN, h.cruiseSpeed - lv) * Math.max(1, d / (FLOCK_SLOT_EASE_SEPS * sep));
+        if (across > cap) across = cap; else if (across < -cap) across = -cap;
+        cx = fx * along - fy * across; cy = fy * along + fx * across;
+      }
+      vx += cx; vy += cy;
     }
     const calm = h.cruiseSpeed * CALM_CRUISE_FRAC;
     vx += this.acc.x * calm; vy += this.acc.y * calm;

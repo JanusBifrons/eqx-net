@@ -5,6 +5,8 @@ import type { Shot, ShotContext } from '../types.js';
 import { touch, type Finger, type TouchPad } from '../touch.js';
 import { AS_PILOT } from './_helpers.js';
 import { artSettled } from './capitals.js';
+import { getShipKind } from '../../src/shared-types/shipKinds.js';
+import { shipHullOutline } from '../../src/core/geometry/shipHullOutline.js';
 
 /**
  * Trailer beats 1, 2, 3 and 5 (plan trailer-tracer B6, vision
@@ -19,6 +21,13 @@ import { artSettled } from './capitals.js';
 
 type Pt = { x: number; y: number };
 const BATTLESHIP = TRAILER_LINE[TRAILER_LINE.length - 1]!;
+/** The battleship hull's half-length and half-width (its outline). */
+const BS_OUTLINE = shipHullOutline(getShipKind('battleship'));
+const BS_HALF_LEN = Math.max(...BS_OUTLINE.map((p) => Math.abs(p[1])));
+const BS_HALF_WIDTH = Math.max(...BS_OUTLINE.map((p) => Math.abs(p[0])));
+/** Beat 2 runs this far off the battleship's keel: the hull's half-width, the
+ *  V's inner arm and room to spare, so no fighter crosses the hull. */
+const FLANK_OFF = BS_HALF_WIDTH + 850;
 
 const TARGET = {
   room: 'showcase-trailer-battle',
@@ -99,6 +108,16 @@ async function myFighters(page: Page): Promise<Pt[]> {
 
 const centre = (ps: readonly Pt[], or: Pt): Pt =>
   ps.length === 0 ? or : { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length };
+
+/** One of my own (AI-flown) capitals of `kind`, live pose. */
+async function myCapital(page: Page, kind: string): Promise<{ x: number; y: number; angle: number } | null> {
+  return page.evaluate((k) => {
+    const m = (globalThis as { __eqxClient?: { mirror: { localPlayerId: string | null; ships: Map<string, { ownerPlayerId?: string; kind?: string; x: number; y: number; angle: number }> } } }).__eqxClient?.mirror;
+    let hit: { x: number; y: number; angle: number } | null = null;
+    m?.ships.forEach((e) => { if (hit === null && e.ownerPlayerId === m.localPlayerId && e.kind === k) hit = { x: e.x, y: e.y, angle: e.angle }; });
+    return hit as { x: number; y: number; angle: number } | null;
+  }, kind).catch(() => null);
+}
 
 /** My flown ship's pose (null off it). */
 async function myShip(page: Page): Promise<Pt | null> {
@@ -253,18 +272,30 @@ export const trailerBroadside: Shot = {
     const watch = closeLevelUps(ctx, pad, stop);
     try {
       const thumb = pad.finger();
-      // Down the battleship's east flank, ~4 km off its centreline.
-      const flank = { x: BATTLESHIP.x + 4500, y: BATTLESHIP.y + 1500 };
-      const me = await myShip(ctx.page);
-      await steer(ctx, thumb, me ? flank.x - me.x : -0.1, me ? flank.y - me.y : -1);
+      // Alongside the battleship where it is NOW (it is AI-flown and moves):
+      // in past its near end on the pilot's side, FLANK_OFF off its
+      // centreline (clear of the hull with the V's inner arm), down the flank
+      // parallel to its keel, then the 90° turn away from it.
+      const bs = (await myCapital(ctx.page, 'battleship')) ?? { ...BATTLESHIP, angle: Math.PI / 2 };
+      const me0 = (await myShip(ctx.page)) ?? TRAILER_WRECKS;
+      const fx = -Math.sin(bs.angle), fy = Math.cos(bs.angle); // keel
+      const sx = fy, sy = -fx; // starboard
+      const side = (me0.x - bs.x) * sx + (me0.y - bs.y) * sy >= 0 ? 1 : -1;
+      const end = (me0.x - bs.x) * fx + (me0.y - bs.y) * fy >= 0 ? 1 : -1; // the near end
+      const at2 = (along: number): Pt => ({ x: bs.x + fx * along * end + sx * side * FLANK_OFF, y: bs.y + fy * along * end + sy * side * FLANK_OFF });
+      const flank = at2(-BS_HALF_LEN * 0.4);
       const t0 = Date.now();
-      while (Date.now() - t0 < 16_000) {
-        const p = await myShip(ctx.page);
-        if (p && p.y < flank.y) break;
-        await ctx.sleep(150);
+      for (const wp of [at2(BS_HALF_LEN * 0.9), flank]) {
+        while (Date.now() - t0 < 30_000) {
+          const p = await myShip(ctx.page);
+          if (!p || Math.hypot(wp.x - p.x, wp.y - p.y) < 400) break;
+          await steer(ctx, thumb, wp.x - p.x, wp.y - p.y, 200);
+          await ctx.sleep(200);
+        }
       }
-      // The 90° turn, east, away from the hull.
-      await steer(ctx, thumb, 1, 0, 300);
+      ctx.log(`  [trailer-broadside] down the flank after ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      // The 90° turn, away from the hull.
+      await steer(ctx, thumb, sx * side, sy * side, 300);
       await ctx.sleep(1000);
       // Thumb off the stick, then Command (a second touch gets no click).
       await thumb.up();

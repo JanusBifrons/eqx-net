@@ -9,13 +9,16 @@ import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import { formationSlotOffset } from './fleetSpreadMove.js';
 import { followEscorted } from './squadFollowSlot.js';
+import { FLOCK_ESCORT_SPACING_FRAC } from '../../core/ai/hostileDroneTuning.js';
 
 const ships = new Map<string, { kind: string }>([
   ['boss', { kind: 'fighter' }], ['a', { kind: 'fighter' }], ['b', { kind: 'fighter' }],
 ]);
 const members = ['a', 'b'];
 const F_SEP = shipTuning(getShipKind('fighter')).flockSeparation;
-const SIZES = [F_SEP, F_SEP, F_SEP];
+// An escort V flies at FLOCK_ESCORT_SPACING_FRAC of the group-Move spacing (B6).
+const E_SEP = F_SEP * FLOCK_ESCORT_SPACING_FRAC;
+const SIZES = [E_SEP, E_SEP, E_SEP];
 
 type Call = [string, ...unknown[]];
 function fakeBrain(calls: Call[]): Parameters<typeof followEscorted>[0] {

@@ -213,6 +213,19 @@ export const FLOCK_SLOT_CLOSE_CRUISE_FRAC = 1;
 /** Formation slots (F2b): a leader slower than this share of the
  *  follower's cruise lays the slots out along its facing, not its drift. */
 export const FLOCK_SLOT_HEADING_MIN_FRAC = 0.1;
+/** Formation slots beside a MOVING leader (trailer B6, owner: the V was
+ * "too loose and jerky"): the sideways part of the slot correction is at
+ * most this share of the leader's speed (tan of the nose's angle off its
+ * course, ~11°, just over the snap turn's dead-band) within FLOCK_SLOT_EASE_SEPS separations of the slot, growing
+ * in proportion beyond, so a wingman eases across instead of swinging. */
+export const FLOCK_SLOT_ACROSS_TAN = 0.2;
+/** See FLOCK_SLOT_ACROSS_TAN: the near-slot range, in the follower's own
+ * flock separations (#18). */
+export const FLOCK_SLOT_EASE_SEPS = 1;
+/** An escort's formation (a V on the ship it escorts, trailer B1/B6) is laid
+ *  at this share of the group-Move spacing, its separation with it (owner
+ *  2026-12-04: the V was "too loose"; a fighter V sat ~330 / ~700 u back). */
+export const FLOCK_ESCORT_SPACING_FRAC = 0.5;
 /** Form up, then go (F3, `formUpWait.ts`): the leader of a group Move goes
  *  once every follower is within this many spacings of its formation slot. */
 export const FORM_UP_SLOT_TOL_MUL = 1;

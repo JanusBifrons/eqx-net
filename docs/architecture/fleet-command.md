@@ -142,7 +142,15 @@ brain. The fleet vocabulary (`FleetMode`, `FleetStance`, `FleetOrder`,
   slots 1..n (`followEscorted`, the one `squadFollowSlot` generator; Keep
   shape and a lone escort stay a loose pack; locked by
   `squadFollowSlot.escort.test.ts`; a scene `fleet` step with `mode:
-  'escort'` and `shape` builds one, trailer B1) and guard
+  'escort'` and `shape` builds one, trailer B1). An escort's slots are laid
+  at `FLOCK_ESCORT_SPACING_FRAC` (0.5) of the group-Move spacing, its
+  separation from wingmates scaled the same (`FlockSlotOffset.spacing`), and
+  beside a leader near the follower's own cruise the sideways part of the
+  slot correction is capped at `FLOCK_SLOT_ACROSS_TAN` (0.2) of the leader's
+  speed within one separation of the slot, growing in proportion beyond
+  (owner 2026-12-04: the trailer V was "too loose and jerky"; before, ~330 /
+  ~700 u back and 36° off the course through a weave; after, ~350 u and
+  12-15°; `escortVHoldsShape.test.ts`). The ship guards
   a zone that follows it (`setGuardPost(x, y, 0, escorted)`, the flagship
   escorts' anchored post). `resolveEntityInto` covers owned hulls and
   pilots' active ships (`entityPoseInto`). (Un)registering a hull clears

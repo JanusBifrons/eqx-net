@@ -18,7 +18,7 @@
  * reused scratch (#14): pass it on at once (the brain copies it).
  */
 import type { FlockSlotOffset, IAiBehaviour } from '../../core/contracts/IAiBehaviour.js';
-import { FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
+import { FLOCK_ESCORT_SPACING_FRAC, FLOCK_LEADER_CLEAR_SEP_FRAC } from '../../core/ai/hostileDroneTuning.js';
 import { getShipKind } from '../../shared-types/shipKinds.js';
 import { shipTuning } from '../../shared-types/shipScale/tuning.js';
 import { DEFAULT_GROUP_MOVE_SHAPE, groupSlotOffset, type FleetFormationShape } from './fleetSpreadMove.js';
@@ -64,19 +64,21 @@ export function fillSquadSlotKinds(
 }
 
 let kinds: SquadShipKinds | undefined;
+let spacingNow = 1;
 const kindIdOf = (id: string): string => kinds?.get(id)?.kind ?? '';
 const kindSize = (id: string): number => {
   const kind = kinds?.get(id)?.kind;
-  return kind === undefined ? 0 : shipTuning(getShipKind(kind)).flockSeparation;
+  return kind === undefined ? 0 : shipTuning(getShipKind(kind)).flockSeparation * spacingNow;
 };
 
 /** Follower `id`'s slot behind `leaderId` among `memberIds`, or undefined
  *  (it is the leader, not a member, or `shape` has no fixed layout: then it
  *  flies the cohesion pack). `heading` (the ship angle convention) is the
- *  frame while the leader is near-stopped; absent = the leader's facing. */
+ *  frame while the leader is near-stopped; absent = the leader's facing.
+ *  `spacing` scales the slots (an escort's tighter V, `FlockSlotOffset.spacing`). */
 export function squadFollowSlot(
   memberIds: readonly string[], leaderId: string, id: string, ships: SquadShipKinds,
-  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE, heading?: number,
+  shape: FleetFormationShape = DEFAULT_GROUP_MOVE_SHAPE, heading?: number, spacing = 1,
 ): Readonly<FlockSlotOffset> | undefined {
   if (shape === 'keepShape' || id === leaderId) return undefined;
   let k = 0, slot = -1;
@@ -90,11 +92,14 @@ export function squadFollowSlot(
   if (sizes.length < k + 1) sizes = new Float64Array(2 * (k + 1)); // event-driven, rare
   while (slotKinds.length < k + 1) slotKinds.push(''); // event-driven, rare
   kinds = ships;
+  spacingNow = spacing;
   const n = fillSquadSlotSizes(memberIds, leaderId, kindSize, sizes);
   fillSquadSlotKinds(memberIds, leaderId, kindIdOf, slotKinds);
   kinds = undefined;
+  spacingNow = 1;
   groupSlotOffset(slot, n, sizes, slotKinds, shape, scratch);
   scratch.heading = heading;
+  scratch.spacing = spacing === 1 ? undefined : spacing;
   const lk = ships.get(leaderId)?.kind, ok = ships.get(id)?.kind;
   scratch.leaderClear = lk === undefined || ok === undefined ? 0
     : getShipKind(lk).radius + getShipKind(ok).radius + FLOCK_LEADER_CLEAR_SEP_FRAC * shipTuning(getShipKind(ok)).flockSeparation;
@@ -128,5 +133,5 @@ export function followEscorted(
   pack.push(escortedId);
   for (let k = 0; k < memberIds.length; k++) if (memberIds[k] !== escortedId) pack.push(memberIds[k]!);
   brain.setHunt?.(false);
-  brain.setFlockFollow?.(escortedId, pack, squadFollowSlot(pack, escortedId, id, ships, shape));
+  brain.setFlockFollow?.(escortedId, pack, squadFollowSlot(pack, escortedId, id, ships, shape, undefined, FLOCK_ESCORT_SPACING_FRAC));
 }

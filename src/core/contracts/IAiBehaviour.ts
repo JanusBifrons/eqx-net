@@ -267,6 +267,10 @@ export interface FlockSlotOffset {
    *  follower's + a margin (`FLOCK_LEADER_CLEAR_SEP_FRAC`). A follower whose
    *  straight line to the slot crosses it flies round. Absent = 0. */
   leaderClear?: number | undefined;
+  /** The slots' spacing as a share of the group-Move spacing (an escort V
+   *  flies tighter, `FLOCK_ESCORT_SPACING_FRAC`); the follower's separation
+   *  from its wingmates shrinks with it. Absent = 1. */
+  spacing?: number | undefined;
 }
 
 /** Mutable pose buffer for `AiWorldView.resolveEntityInto` (caller-owned, so
