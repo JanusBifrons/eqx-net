@@ -130,8 +130,11 @@ Allegiance decides **targeting** only. It never decides what a shot hits.
   fire). Its line runs toward the BARREL's own target, its group's lock
   (`fireBearMask` passes the mount; a capital's turrets have no brain
   trigger), and on for the shot's whole reach: a beam, bolt or naval shell
-  that misses flies on, so only a missile's line ends at its target. Lock:
-  `tests/integration/sectorRoom/fleetCapitalShellLine.test.ts`.
+  that misses flies on, so only a missile's line ends at its target. A
+  salvage shot (its lock is a wreck piece) never holds over wreck pieces,
+  only over friends. Locks:
+  `tests/integration/sectorRoom/fleetCapitalShellLine.test.ts`,
+  `fleetSalvageTravel.test.ts`.
   **Bodies:** the swarm registry plus the players' ships (the gate's `ships`
   input, `fillLofShips`: every ACTIVE ship in the world and every LINGERING
   hull, as `LofShipBody` records, hit-tested with the ship's own shape).

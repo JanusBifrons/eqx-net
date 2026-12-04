@@ -65,6 +65,8 @@ export class NpcLineOfFire {
   private lofShooterKind = 0; // 1 = NPC ship, 2 = structure, 3 = owned hull (AI pilot)
   /** An owned hull's target (kind 3): never a blocker by any of its keys. */
   private lofTarget = '';
+  /** An owned hull's salvage shot (`hullLineBlocked`, target a wreck piece): wreck pieces don't hold it. */
+  private lofWrecksClear = false;
   /** Players' ships as gate bodies, one per ship key (`fillLofShips`). */
   private readonly lofShipBodies = new Map<string, LofShipBody>();
   private lofSide: NpcAllegianceId = 'drones';
@@ -90,7 +92,7 @@ export class NpcLineOfFire {
     // wreck piece on its line: each shot would stop on it and its knock-back
     // shove it on ahead of the shooter, a dead hull flying beside a live
     // ship (take 11 "ghost ship").
-    if (isWreckPiece(rec)) return this.lofShooterKind !== 2;
+    if (isWreckPiece(rec)) return this.lofShooterKind !== 2 && !this.lofWrecksClear;
     if (rec.kind === SWARM_KIND_DRONE) {
       if (this.lofShooterKind === 1) return isFriendly(this.lofSide, allegianceOfKind(rec.shipKind));
       return this.lofOwnerIsNpc
@@ -260,7 +262,13 @@ export class NpcLineOfFire {
     const shotSpeed = w.mode === 'hitscan' ? 0 : w.speed;
     // A bolt hits by its catalogue radius (the projectile sweep's): the line is that wide.
     const shotRadius = w.mode === 'projectile' ? w.radius : 0;
-    if (!gate.blocked(fx, fy, dx, dy, reach > dist ? reach : dist, sid, targetId, this.lofFriendly, shotSpeed, svx, svy, shotRadius)) return false;
+    // A salvage shot (its target is a wreck piece) never holds over wreck
+    // pieces: cutting the wreck is its job. A friend on its line still holds it.
+    const tr = this.host.swarmRegistry.get(targetId);
+    this.lofWrecksClear = tr != null && isWreckPiece(tr);
+    const blocked = gate.blocked(fx, fy, dx, dy, reach > dist ? reach : dist, sid, targetId, this.lofFriendly, shotSpeed, svx, svy, shotRadius);
+    this.lofWrecksClear = false;
+    if (!blocked) return false;
     this.host.noteBlocked(sid, this.host.serverTick(), gate.lastBlockerX, gate.lastBlockerY);
     return true;
   }
