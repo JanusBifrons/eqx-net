@@ -64,3 +64,10 @@ export function streamCentreShip(mirror: RenderMirror): ShipRenderState | null {
   for (const s of mirror.ships.values()) if (s.ownerPlayerId === localId) return s;
   return null;
 }
+
+/** Whether structure `entityId` (swarm entityId) is mine: its grid row
+ *  (`mirror.structures`) names me as owner (per-frame callers: no string). */
+export function isOwnStructureId(entityId: number, mirror: RenderMirror): boolean {
+  const local = mirror.localPlayerId;
+  return local !== null && mirror.structures?.get(entityId)?.owner === local;
+}

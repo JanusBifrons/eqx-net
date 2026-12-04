@@ -19,6 +19,7 @@ import type { PlateIndex } from '../../core/hex/plates.js';
 import type { PlacementDeck, PlacementRejection } from '../../core/structures/placementRules.js';
 import { logEvent } from '../debug/ClientLogger.js';
 import { PlacementGhostVerdict, type GhostPose } from './placementGhostVerdict.js';
+import { placementSightFor } from '../sensors/sensorShotFog.js';
 
 type Preview = NonNullable<RenderMirror['pendingPlacementPreview']>;
 
@@ -91,6 +92,7 @@ export function buildGhostLine(
     pose.kind = preview.kind; pose.x = gx; pose.y = gy; pose.angle = preview.angle; pose.mirror = preview.mirror === true;
     // No rocks here (the worker's verdict has them): a difference that is not
     // 'overlap-obstacle' / 'plate-blocked' means the two sides disagree.
+    verdict.useSight(placementSightFor(mirror)); // sensors S11b, as the ghost
     mainVerdict = verdict.check(pose, mirror.structures, mirror.swarm, null, owner !== undefined ? deckCtx : null);
   }
   const atCentre = plateCentreAtWorldInto(gx, gy, plateIdx);

@@ -587,7 +587,7 @@ mutated in place, #14). The reasons are one append-only list,
 | `no_lock` | `fireAllowed` false: no LOCKED target (#19) |
 | `out_of_reach` / `off_bearing` | `FireControlLocks.mountFireHold`: the gate is still `mountFiresOn` (#15); `mountInReach` only names which half refused |
 | `line_blocked` | a held beam/railgun line (`BlockedLineHold`) |
-| `friendly_in_line` | an AI-flown hull's `hullLineBlocked` (`LineOfFireGate`) |
+| `friendly_in_line` | an AI-flown hull's `hullLineBlocked` (`LineOfFireGate`): a friendly on the barrel's line toward its own group lock, out to the shot's reach (naval shells too: a miss flies on; only a missile's line ends at its target) |
 | `reloading` | the group or per-mount reload; `readyTick` is the server tick it is ready |
 | `no_energy` | the shot costs more energy than the ship has |
 | `firing` | the shot went out |

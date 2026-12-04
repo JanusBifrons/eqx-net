@@ -4,6 +4,8 @@ import {
   MORALE_OUTCOME,
   MoraleTracker,
   MORALE_TRIGGER,
+  MORALE_THREAT_REARM,
+  MORALE_THREAT_SIZE_RATIO,
   moraleSeed,
   moraleWeightsFor,
   rollMorale,
@@ -173,5 +175,19 @@ describe('MoraleTracker', () => {
     t.reset();
     expect(t.triggerCount).toBe(0);
     expect(t.update(0, 0.2, 0, 0)).toBe(MORALE_TRIGGER.Hull25);
+  });
+});
+
+describe('MoraleTracker ThreatSpotted (sensors S7e)', () => {
+  it('fires once at k × own size, re-arms below the re-arm ratio or with nothing seen', () => {
+    const t = new MoraleTracker();
+    expect(t.update(1, 1, 0, 1, MORALE_THREAT_SIZE_RATIO - 0.1)).toBe(-1);
+    expect(t.update(2, 1, 0, 1, MORALE_THREAT_SIZE_RATIO)).toBe(MORALE_TRIGGER.ThreatSpotted);
+    expect(t.update(3, 1, 0, 1, 100)).toBe(-1); // spent
+    expect(t.update(4, 1, 0, 1, MORALE_THREAT_REARM - 0.1)).toBe(-1); // re-armed
+    expect(t.update(5, 1, 0, 1, 100)).toBe(MORALE_TRIGGER.ThreatSpotted);
+    t.rearmThreat();
+    expect(t.update(6, 1, 0, 1, 100)).toBe(MORALE_TRIGGER.ThreatSpotted);
+    expect(t.update(7, 1, 0, 1)).toBe(-1); // sensors off: ratio 0 never fires
   });
 });

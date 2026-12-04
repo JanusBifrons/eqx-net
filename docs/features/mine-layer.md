@@ -23,7 +23,7 @@ A defence structure that seeds a base's approaches with proximity mines (plan so
   - It shares the turrets' magazine field (`rec.ammo`, `AMMO_SHOTS_PER_UNIT.mine_layer`).
   - It uses the same active-power switch (`setActive`).
   - Spots are chosen by the golden angle round the ring, skipping any spot within 90 u of a structure, asteroid or other mine, or the sector edge (`MineHooks.mineSpotClear`).
-- **Wire.** Mines are static, so they live in **room state**: `SectorState.mines`, a `MineState { ownerIdx, x, y }` keyed by mine id. The join payload has every mine; laying or detonating one is one patch (#16). `mine_detonated` is only an accelerator for the blast visual.
+- **Wire.** Mines are static, so they live in **room state**: `SectorState.mines`, a `MineState { ownerIdx, x, y }` keyed by mine id. The join payload has every mine; laying or detonating one is one patch (#16). `mine_detonated` is only an accelerator for the blast visual. In a sensors room (sandbox, battle rooms) a client holds only its own side's mines and another side's while its side sees the layer or an eye covers the mine ([sensors](../architecture/sensors.md) "B1d leftovers per side").
 - **Rack lamps.** The layer's own `StructureState` row carries `minesOut` (0..`MINES_PER_LAYER`), written on change from `MineFieldSubsystem`'s per-layer count through the `setMinesOut` hook (`rooms/features/mineHooks.ts`); the client lights one of the six rack lamps per mine out through the body-status overlay (`status` in `structureStyleC.turretsHeavy.ts`), dark while unbuilt.
 - **Client.** `ColyseusClient.syncMines` mirrors room state into `mirror.mines` in place, and `ConnectorRenderer.drawMines` draws them on the per-frame layer.
 - **Not persisted.** Mines are laid again after a restart.

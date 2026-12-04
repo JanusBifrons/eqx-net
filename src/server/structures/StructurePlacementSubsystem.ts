@@ -49,6 +49,7 @@ import { effectiveStructureMaxHealth } from '../../core/leveling/structureLevel.
 import type { HoldStore } from '../cargo/HoldStore.js';
 import type { StorageService } from '../cargo/StorageService.js';
 import { moveParkedHullsClear, shipInsideFootprint, type HullCircle, type ParkedHullClearHost } from './blueprintBody.js';
+import { EyeCircles } from '../../core/sensors/placementSight.js';
 
 /** A packed-structure check for one placement (Living World W4). `ok` false
  *  rejects it; `commit` consumes the packed item, as ONE HoldStore group, once
@@ -121,6 +122,9 @@ export interface StructurePlacementHooks {
   /** Parked hulls inside a hologram's footprint are ordered clear
    *  (`moveParkedHullsClear`). Absent ⇒ they are left where they are. */
   parkedHulls?: ParkedHullClearHost;
+  /** Sensors S11b: list `owner`'s eyes into `into` (`SensorSubsystem.listOwnerEyes`);
+   *  false = the room's sensors switch is off (no sight rule). Absent = no rule. */
+  listEyes?(owner: string, into: EyeCircles): boolean;
 }
 
 /** The notice for a batch the room's entity slots can't hold. */
@@ -148,6 +152,8 @@ export class StructurePlacementSubsystem {
   private readonly batch = new BatchPlacementChecker();
   private readonly batchItems: Array<{ kind: string; x: number; y: number; rot: number; mirror: boolean }> = [];
   private readonly batchView: Array<{ kind: string; x: number; y: number; rot: number; mirror: boolean }> = [];
+  /** Sensors S11b scratch: the placer's eyes for one `place` / `checkBatch` (#14). */
+  private readonly eyes = new EyeCircles();
 
   constructor(private readonly hooks: StructurePlacementHooks) {}
 
@@ -167,13 +173,18 @@ export class StructurePlacementSubsystem {
    * `deck` — base platforms: the room's deck flag is on and this is a
    * PLAYER's placement (`place_structure`): the centre must be on the owner's
    * deck (`off-deck` otherwise). System placements never pass it.
+   *
+   * `sight` — sensors S11b: a PLAYER's placement (`place_structure`): in a
+   * sensors room the point must be inside one of the owner's eyes
+   * (`out-of-sight` otherwise; the first Capital of a placer with no eyes is
+   * exempt, `outOfSight`). The batch commit and system placements never pass it.
    */
   place(
     owner: string,
     kindId: string,
     x: number,
     y: number,
-    opts?: { skipAutoConnect?: boolean; rot?: number; mirror?: boolean; requirePacked?: boolean; ignoreObstacles?: boolean; deck?: boolean },
+    opts?: { skipAutoConnect?: boolean; rot?: number; mirror?: boolean; requirePacked?: boolean; ignoreObstacles?: boolean; deck?: boolean; sight?: boolean },
   ): string | null {
     if (!this.validate(owner, kindId, x, y, opts, -1)) return null;
     // validate() passed: the kind is real and `v` holds the checked pose.
@@ -190,7 +201,7 @@ export class StructurePlacementSubsystem {
    * refused item's index and code into `outIndex`/`outCode` (cleared first);
    * `lastRefusal` is the first refused item's notice text, if any.
    */
-  checkBatch(owner: string, items: readonly BatchPlacementItem[], deck: boolean, outIndex: number[], outCode: PlaceRefusalCode[]): boolean {
+  checkBatch(owner: string, items: readonly BatchPlacementItem[], deck: boolean, outIndex: number[], outCode: PlaceRefusalCode[], sight = false): boolean {
     outIndex.length = 0;
     outCode.length = 0;
     // The checker sees the same clamped, normalised pose validate() checks.
@@ -203,7 +214,7 @@ export class StructurePlacementSubsystem {
       b.kind = it.kind; b.x = pos.x; b.y = pos.y; b.rot = normaliseStructureRotation(it.rot); b.mirror = it.mirror === true;
       this.batchView.push(b);
     }
-    this.batch.begin(this.batchView, deck ? this.deckFor(owner) : null, owner);
+    this.batch.begin(this.batchView, deck ? this.deckFor(owner) : null, owner, sight ? this.sightFor(owner) : null);
     let firstText: string | null = null;
     for (let i = 0; i < this.batchView.length; i++) {
       const it = this.batchView[i]!;
@@ -229,6 +240,12 @@ export class StructurePlacementSubsystem {
     return this.batch.isAnchor(index);
   }
 
+  /** Sensors S11b: `owner`'s eyes (scratch, #14), or null when the room has
+   *  no sight rule (switch off, or no hook). */
+  private sightFor(owner: string): EyeCircles | null {
+    return this.hooks.listEyes?.(owner, this.eyes) === true ? this.eyes : null;
+  }
+
   /** The room's deck context for `owner`'s placement (scratch, #14). */
   private deckFor(owner: string): PlacementDeck {
     const deck = this.deckScratch;
@@ -249,7 +266,7 @@ export class StructurePlacementSubsystem {
     kindId: string,
     x: number,
     y: number,
-    opts: { rot?: number; mirror?: boolean; requirePacked?: boolean; ignoreObstacles?: boolean; deck?: boolean } | undefined,
+    opts: { rot?: number; mirror?: boolean; requirePacked?: boolean; ignoreObstacles?: boolean; deck?: boolean; sight?: boolean } | undefined,
     batchIndex: number,
   ): boolean {
     this.lastRefusal = null;
@@ -279,7 +296,7 @@ export class StructurePlacementSubsystem {
     const obstacles = opts?.ignoreObstacles === true ? undefined : this.hooks.getObstacles?.(near, true);
     const rejection = batchIndex >= 0
       ? this.batch.rejection(batchIndex, this.hooks.registry.all(), obstacles)
-      : placementRejection(kindId, pos.x, pos.y, this.hooks.registry.all(), obstacles, rot, mirror, deck);
+      : placementRejection(kindId, pos.x, pos.y, this.hooks.registry.all(), obstacles, rot, mirror, deck, opts?.sight === true ? this.sightFor(owner) : null);
     if (rejection !== null) {
       this.lastRefusal = placementRejectionNotice(rejection);
       this.lastRefusalCode = rejection;

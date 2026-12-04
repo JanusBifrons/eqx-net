@@ -89,12 +89,14 @@ export class GalaxyMapFx {
     this.hotAny = this.motion.anyHot();
   }
 
-  /** Feed cadence: redraw flip rings and hot glows (the ticker only fades them). */
-  redraw(entries: readonly FxHex[], containers: readonly Container[], hexSize: number, hexFlat: readonly number[]): void {
+  /** Feed cadence: redraw flip rings, and the hot glows of the territories
+   *  flagged in `dirty` (all when null); the ticker only fades them. */
+  redraw(entries: readonly FxHex[], containers: readonly Container[], hexSize: number, hexFlat: readonly number[], dirty: Uint8Array | null = null): void {
     this.redrawRings(entries, containers, hexSize);
-    for (const g of this.hots) g.clear();
+    for (let t = 0; t < this.hots.length; t++) if (!dirty || dirty[t] === 1) this.hots[t]!.clear();
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]!;
+      if (dirty && dirty[e.territoryIndex] !== 1) continue;
       const container = containers[e.territoryIndex];
       if (!container) continue;
       const ox = e.x - container.x;

@@ -26,6 +26,9 @@
  * breaking off). A patrol's owner is the room's patrol subsystem: a dead
  * patrol is simply missing when the room is rebuilt.
  *
+ * Sensors S7c — with the sector's sensors switch on (`sensorsOnFor`) the dice
+ * roll each ship's spotting every round (`OffscreenFightOptions.sensors`).
+ *
  * Lazy sectors S4 — a logged-off player's hull fights too, on the PLAYERS
  * side (owner, 2026-11-30: players aren't special). Its death deletes its
  * roster row, as a death in a loaded room does, so the rebuilt room's restore
@@ -41,7 +44,13 @@ import type { HoldRecord, HoldStore } from '../cargo/HoldStore.js';
 import { rollHullLoot } from '../cargo/hullLoot.js';
 import { LOOT_POD_TTL_MS } from '../cargo/LootSubsystem.js';
 import { pacedFightMs, resolveFight, type FightShipInput } from '../livingworld/offscreenFight.js';
+import { OFFSCREEN_FIGHT_OPTIONS, type OffscreenFightOptions } from '../livingworld/OffscreenFightOptions.js';
+import { sensorsOnFor } from './SensorSubsystem.js';
 import { parkedBot, parkedBots, takeParkedBot, type ParkedBot } from './coldBotPark.js';
+
+/** Sensors S7c: the dice with the spot roll on, for a sector whose sensors
+ *  switch (`sensorsOnFor`) is on. */
+const SENSORS_FIGHT_OPTIONS: OffscreenFightOptions = Object.freeze({ ...OFFSCREEN_FIGHT_OPTIONS, sensors: true });
 
 /** Game timers, injectable for tests (default: game time). */
 export interface ColdTimers {
@@ -71,7 +80,8 @@ export function planColdFight(sectorKey: string, now: number): ColdFightPlan | n
   }
   const pair = hostilePair(bySide);
   if (pair === null) return null;
-  const f = resolveFight(pair[0].map(input), pair[1].map(input), fnv1a32(`${sectorKey}:${now}`));
+  const opts = sensorsOnFor(sectorKey) ? SENSORS_FIGHT_OPTIONS : OFFSCREEN_FIGHT_OPTIONS;
+  const f = resolveFight(pair[0].map(input), pair[1].map(input), fnv1a32(`${sectorKey}:${now}`), opts);
   const total = pacedFightMs(f.round);
   const perRound = total / Math.max(1, f.round);
   const deaths: { at: number; id: string }[] = [];

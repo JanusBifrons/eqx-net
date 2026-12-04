@@ -8,6 +8,7 @@
     "noEmit": true,
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
+    "experimentalDecorators": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "baseUrl": ".",
