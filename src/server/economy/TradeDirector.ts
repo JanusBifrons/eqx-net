@@ -60,6 +60,7 @@ import type { ShipKindId } from '../../shared-types/shipKinds.js';
 import type { BotCarry } from '../livingworld/botTypes.js';
 import { sectorEdgePose, type Rng } from '../livingworld/population.js';
 import { HAULER_ID_PREFIX } from '../livingworld/directorBotIds.js';
+import { aiLegBudgetMs, aiTravelTo, aiWarpFieldShort } from '../livingworld/aiWarpLegs.js';
 import { serverLogEvent } from '../debug/ServerEventLog.js';
 import { guarded } from '../rooms/guardedLoop.js';
 import type { HoldStore } from '../cargo/HoldStore.js';
@@ -80,6 +81,9 @@ export interface TradeRoom {
   despawnLivingWorldBot(botId: string): BotCarry | null;
   getBotPose(botId: string): { x: number; y: number; angle: number } | null;
   setBotMoveTarget(botId: string, x: number, y: number): void;
+  /** Bigger sectors Z3: a long leg warps (`aiTravelTo`); absent = flown. */
+  warpBot?(botId: string, x: number, y: number): boolean;
+  botWarpPhase?(botId: string): 0 | 1 | 2 | 3;
   tradeSnapshot(ownerId: string, networkUid: string): TradeNetworkSnapshot | null;
   tradeTransfer(ownerId: string, networkUid: string, spec: TradeTransferSpec): TradeTransferResult | null;
   tradeBaseUnderAttack(ownerId: string): boolean;
@@ -559,9 +563,9 @@ export class TradeDirector implements TradeSink {
       attackers: [],
       dockX: snap!.x + (ax / len) * this.opts.dockOffset,
       dockY: snap!.y + (ay / len) * this.opts.dockOffset,
-      // The leg at 200 u/s (well under the hauler's cruise): a 170 km
-      // solar-system leg must not time out on the way.
-      inboundLegMs: Math.round((len / 200) * 1000),
+      // The leg at 200 u/s (well under the hauler's cruise), or its warp when
+      // long (bigger sectors Z3), plus the flight in from a rock field's near side.
+      inboundLegMs: Math.round(aiLegBudgetMs('trader-hauler', len, 200, aiWarpFieldShort(deal.sectorKey, 'trader-hauler', edge.x, edge.y, snap!.x, snap!.y))),
     };
     const next: TradeDeal = { ...deal, state: 'inbound', run };
     const op = this.store.dealOp(next);
@@ -580,7 +584,7 @@ export class TradeDirector implements TradeSink {
     } else {
       this.store.saveDeal(next);
     }
-    room!.setBotMoveTarget(haulerId, run.dockX, run.dockY);
+    aiTravelTo(room!, haulerId, 'trader-hauler', edge.x, edge.y, run.dockX, run.dockY, deal.sectorKey);
     this.notify(next, 'inbound', `A trade hauler is inbound to your base in ${sectorLabel(deal.sectorKey)}.`);
     serverLogEvent('trade_run_start', { dealId: deal.dealId, haulerId, sectorKey: deal.sectorKey });
   }
@@ -597,7 +601,7 @@ export class TradeDirector implements TradeSink {
       } else if (elapsed >= this.opts.inboundTimeoutMs + (run.inboundLegMs ?? 0)) {
         this.abortRun(deal, run, room, 'Visit aborted: the hauler never reached the base');
       } else {
-        room.setBotMoveTarget(run.haulerId, run.dockX, run.dockY);
+        aiTravelTo(room, run.haulerId, 'trader-hauler', pose.x, pose.y, run.dockX, run.dockY, deal.sectorKey);
       }
     } else if (run.phase === 'docked') {
       room.setBotMoveTarget(run.haulerId, run.dockX, run.dockY);

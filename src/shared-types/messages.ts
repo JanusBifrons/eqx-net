@@ -30,6 +30,8 @@ import { ClaimFactionLookResultSchema, FactionLookClaimedSchema } from './messag
 import { LabStateSchema } from './messages/labMessages.js';
 import { ShellSalvoSchema, ShellEndSchema } from './messages/shellEvents.js';
 import { PlaceStructuresPlacedSchema, PlaceStructuresRefusedSchema } from './messages/clientMessages.js';
+// Sensors S9 — its own file (clientMessages.ts is at the line ceiling).
+export { SetBaseBroadcastSchema, type SetBaseBroadcastMessage } from './messages/baseBroadcastMessage.js';
 
 // Inbound (client → server)
 export {

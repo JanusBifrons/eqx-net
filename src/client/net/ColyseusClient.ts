@@ -15,6 +15,7 @@ import { GameClock } from '@core/clock/GameClock';
 import { glideToward } from '@shared-types/timeScale';
 import type { SnapshotMessage, DamageEvent, DestroyEvent, RespawnAckMessage, ShieldEventMessage } from '@shared-types/messages';
 import { SensorContactTable } from '@shared-types/sensors/sensorWire';
+import { freezeSensorGhosts } from '../sensors/sensorFogView';
 import { depositReadout } from '@shared-types/messages/snapshotMessages';
 /** RTS slice 6a: the fleet command messages `sendFleetCommand` dispatches. */
 export type { FleetCommandMessage } from './connection/roomCommands.js';
@@ -122,6 +123,7 @@ import { syncTidiFromRoom } from './tidiSync.js';
 import { updateRttAndLookahead } from './rttLookaheadUpdater.js';
 import { stepTravel, TRAVEL_OUT_S, holdingPicture, noteSwarmPacket, type TravelTrip } from './mirror/travelPass.js';
 import { DisplayPoseHitscan } from '../combat/displayPoseHitscan.js';
+import { dropUnsentShipBodies, roomHullKind } from '../sensors/hiddenShips';
 import { preResetRemoteShips, applyRemoteShipInputs, type RemoteInput, type PreResetEntry, applyDroneMountAngles, applyAsteroidResources, applyShipLevels, applyShipWarp, applyActivatedMounts, applyParkedHullShieldDown, type PreResetRemoteCtx } from './snapshotRemoteSync.js';
 import { applyShipCharges } from './shipChargeSync.js';
 import { computeRemoteLerpOffsets, type RemoteShipOffset } from './remoteLerpOffsets.js';
@@ -794,7 +796,11 @@ export class ColyseusGameClient {
     dropShip: this._boundDropRemoteShip,
     rekeyShip: this._boundRekeyShip,
     keepLingering: this._shellTiming.shipKills,
+    hullKindOf: (sid) => roomHullKind(this.room?.state, sid), // sensors B1: a hidden hull sent again
   };
+  /** Sensors B1: remote ships with a body but not in the snapshot (left out for this side). */
+  private readonly _unsentBodies: string[] = [];
+  private readonly _boundDropOutOfWorld = (key: string): void => { this.dropRemoteShip(key, 'outOfWorld'); };
   /** 2026-05-26 heap-growth gate step 12 — pooled ctx for
    *  `preResetRemoteShips`. Same pattern as above; `predWorld` is the
    *  only volatile field. Pre-fix allocated a fresh 6-field ctx per
@@ -1643,6 +1649,7 @@ export class ColyseusGameClient {
     // Remote bodies (other pilots + parked hulls) spawn here, from the
     // snapshot pose only (B2).
     this.spawnRemoteShipBodies(snap);
+    dropUnsentShipBodies(snap, this.mirror, this.predRemoteShipIds, this._unsentBodies, this._boundDropOutOfWorld); // sensors B1: no body for a ship we can't see
 
     // Wire-discipline P3: projectiles arrive on the snapshot, interest-filtered
     // per recipient. Sync into the mirror first so the rest of this handler can
@@ -1711,6 +1718,8 @@ export class ColyseusGameClient {
     });
     this.lastSnapshotAt = wireArrivalAtMs;
     this.mirror.sensorContacts!.apply(snap.sns); // sensors S1b: absent = no change
+    this.mirror.sensorContacts!.adoptMemory(snap.snsMem); // sensors B2.3: the server's side memory (absent = no change)
+    if (snap.sns !== undefined) freezeSensorGhosts(this.mirror); // S2: last-seen poses, once a beat
 
     // Re-anchor the input clock against this snapshot. Phase 6.5 Sub-phase B
     // EWMA-smooths the anchor instead of snapping on every packet — a 30 ms-
@@ -1872,7 +1881,7 @@ export class ColyseusGameClient {
       this.fc.applyFcGroups(serverState.groups);
       this.mirror.localLockedBy = serverState.lockedBy ?? NO_LOCKED_BY;
       this.mirror.localLockedByTotal = serverState.lockedByN ?? 0;
-      this.mirror.localLockedByLocked = serverState.lockedByL ?? 0;
+      this.mirror.localLockedByLocked = serverState.lockedByL ?? 0; this.mirror.localLockedByBearings = serverState.lockedByB; // sensors S4
 
       // Probe 5 (mobile-perf-investigation, 2026-05-24) — instrument
       // reconcile separately from the rest of handleSnapshot. The
@@ -2281,7 +2290,7 @@ export class ColyseusGameClient {
           if (from !== null) this.rekeyShip(from, shipInstanceId);
         }
         let lEntry = this.mirror.ships.get(shipInstanceId);
-        if (!lEntry) {
+        if (!lEntry) { if (this.mirror.sensors === true) continue; // sensors B1c: a hull (back) in view is made by the router (pose + kind)
           lEntry = {
             x: 0, y: 0, vx: 0, vy: 0, angle: 0,
             ownerPlayerId: playerId,
@@ -2374,7 +2383,7 @@ export class ColyseusGameClient {
         if (prevEntry) {
           if (kind !== undefined) prevEntry.kind = kind;
           if (displayName !== undefined) prevEntry.displayName = displayName;
-        } else {
+        } else if (this.mirror.sensors !== true) { // sensors B1c: a pilot (back) in view is made by the router, at its snapshot pose
           this.mirror.ships.set(playerId, mirrorEntry);
         }
         // No body spawn here (B2): the schema has no pose. The next snapshot
@@ -2406,7 +2415,7 @@ export class ColyseusGameClient {
         // or fell out of state). Mirror the server's `purgeHostility` call
         // so client-side drones forget them at the same Colyseus state-diff
         // point the server forgets them at its own `onLeave`.
-        this._aiController.purgeHostility(key);
+        if (this.mirror.sensors !== true) this._aiController.purgeHostility(key); // sensors B1c: a row leaving the view is not a leave (hostility decays)
       }
     }
 
@@ -2429,6 +2438,7 @@ export class ColyseusGameClient {
     // handleShield) just stash the latest pending value; this is the
     // single dispatch site. Owned by `HudDispatcher.ts`.
     this.hudDispatcher.tick(this.clock.now());
+    this.mirror.sensorContacts!.tick(); // S2: fade ages for the fog (game clock)
     // F1 (warp-spool perf — `docs/HANDOFF-warp-spool-perf-followup.md`).
     // Per-frame mirror rebuild + snapshot-apply is a candidate for the
     // in-game-vs-sandbox differential (sandbox has 1 ship). Single exit

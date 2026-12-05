@@ -3,6 +3,11 @@ import type { RenderMirror } from '@core/contracts/IRenderer';
 import { fnv1a32 } from '@core/random/rng';
 import { isOwnedByMe, isParkedHull } from './shipOwnership.js';
 import { moveKey } from './shipRekey.js';
+import { FOG_LIVE } from '@shared-types/sensors/sensorFog';
+import { fogOfShip, fogOfSwarm, newFogLook } from '../sensors/sensorFogView.js';
+
+/** Sensors S2 scratch: an enemy the side doesn't see now carries no label. */
+const _fog = newFogLook();
 
 /**
  * Per-entity text label manager. One small text label appears above every
@@ -163,6 +168,7 @@ export class LabelManager {
       if (key0 === localId || key0 === hideId || isOwnedByMe(mirror, key0, ship)) continue;
       // Phase 4 warp travel: a ship on its warp run is out of the world.
       if (ship.warp === 2) continue;
+      if (fogOfShip(mirror, key0, ship, _fog) !== FOG_LIVE) continue; // sensors S2: hidden or a ghost (no live pose)
       const aiFlown = isParkedHull(mirror, key0, ship);
       if (aiFlown && !this.showDroneLabels) continue;
       let key = this.shipKeys.get(key0);
@@ -182,6 +188,7 @@ export class LabelManager {
     if (mirror.swarm) {
       for (const [entityId, sw] of mirror.swarm) {
         if (sw.kind !== 1 || entityId === hideSwarm) continue;
+        if (fogOfSwarm(mirror, entityId, sw, _fog) !== FOG_LIVE) continue; // sensors S2
         const elite = sw.eliteName;
         if (elite === undefined && !this.showDroneLabels) continue;
         const key = `d:${entityId}`;

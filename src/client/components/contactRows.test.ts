@@ -326,7 +326,7 @@ describe('sensors S1b: SEEN / FADING chips', () => {
     expect(sensorChip(1 + 9 * 4, 1)).toBeNull(); // 10 s: GONE
     expect(sensorChip(undefined, 0)).toBeNull(); // never seen / GONE
   });
-  it('rows get chips only with the flag on; never-seen rows are still listed', () => {
+  it('rows get chips only with the flag on; a never-seen structure is not listed (S8)', () => {
     let t = 0;
     const table = new SensorContactTable(() => t);
     table.apply([7, 0, 8, 1 + 2 * 4, PLAYER_ID, 0]);
@@ -335,9 +335,9 @@ describe('sensors S1b: SEEN / FADING chips', () => {
     expect(on.get('s:7')!.sensor).toBe('SEEN');
     expect(on.get('s:8')!.sensor).toBe('FADING 3s');
     expect(on.get('p:' + PLAYER_ID)!.sensor).toBe('SEEN');
-    expect(on.get('s:10')!.sensor).toBeNull(); // not in the picture: listed, no chip
+    expect(on.has('s:10')).toBe(false); // never-seen enemy structure: not listed (S8)
     const off = buildContactRows(mirror({ sensors: false, sensorContacts: table }), 'guns', REACHES);
     expect(off.every((r) => r.sensor === null)).toBe(true);
-    expect(off.length).toBe(on.size);
+    expect(off.length).toBe(on.size + 1); // switch off lists it
   });
 });

@@ -4,7 +4,8 @@
  * lock now, and, when none may, why not. A mount fires only when
  * `mountFireHold` says so (reach + bearing + a held line, #19); an AI-flown
  * hull's barrel also holds while a friendly is on its line (the AI pilots' one
- * line-of-fire gate, `hullLineBlocked`); a pilot's never does.
+ * line-of-fire gate, `hullLineBlocked`, measured to THIS mount's group lock);
+ * a pilot's never does.
  *
  * Allocation-free (#14): the reason comes back on a caller-owned scratch.
  */
@@ -56,7 +57,7 @@ export function groupBearMask(
     if (hullShot && d.hullLineBlocked) {
       const dx = -Math.sin(a), dy = Math.cos(a);
       const mz = shipShotMuzzle(shipKind, mount);
-      if (d.hullLineBlocked(shooterId, ox + dx * mz, oy + dy * mz, dx, dy, mount.weaponId, pose.vx, pose.vy, mount.size)) {
+      if (d.hullLineBlocked(shooterId, mount.id, ox + dx * mz, oy + dy * mz, dx, dy, mount.weaponId, pose.vx, pose.vy, mount.size)) {
         out.near = FIRE_HOLD.friendlyInLine;
         continue;
       }

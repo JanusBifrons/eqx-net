@@ -23,6 +23,10 @@
  *     caller passes `salvage = true` (the Command view: tap scrap to target
  *     it). Fly keeps skipping them, so a Fly tap on scrap stays a helm course.
  *
+ * Sensors S2: a ship fogged for my side (hidden, or a ghost) is not
+ * selectable either (`fogHidesShip` / `fogHidesSwarm`); a tap at its live
+ * pose must not reveal it.
+ *
  * Explicitly NOT selectable: weapons fire (projectiles / missiles / beams live
  * in their own mirror maps, never scanned here).
  *
@@ -47,6 +51,7 @@ import { isLootPod, SWARM_KIND_SCRAP, SWARM_KIND_WRECK } from '@shared-types/swa
 import { craneBayAt, hasCraneBay } from '../../core/articulation/craneRig.js';
 import { structureParts } from '../../shared-types/structureKinds/outline.js';
 import { pointInRing } from './pixi/wreckGlowStrip.js';
+import { fogHidesShip, fogHidesSwarm } from '../sensors/sensorFogView.js';
 
 /** Selectable entity classes. `drone`/`asteroid`/`lingering` read from
  *  the mirror directly (no server stats channel); `ship`/`structure` use
@@ -100,6 +105,7 @@ export function pickEntityAt(
   // ACTIVE + LINGERING). Exclude the ship I'm flying. ──
   for (const [id, ship] of mirror.ships) {
     if (isShipIAmFlying(mirror, id)) continue; // own ship — never selectable
+    if (fogHidesShip(mirror, id, ship)) continue; // sensors S2: unseen / ghost (live pose hidden)
     const radius = shipRadius(ship.kind);
     const dx = ship.x - worldX;
     const dy = ship.y - worldY;
@@ -122,6 +128,7 @@ export function pickEntityAt(
       const pod = isLootPod(sw);
       const piece = !pod && salvage && (sw.kind === SWARM_KIND_SCRAP || sw.kind === SWARM_KIND_WRECK);
       if (sw.kind !== 0 && sw.kind !== 1 && sw.kind !== 2 && !pod && !piece) continue; // unknown kind / scrap outside Command
+      if (fogHidesSwarm(mirror, entityId, sw)) continue; // sensors S2: unseen / ghost NPC ship
       const dx = sw.x - worldX;
       const dy = sw.y - worldY;
       const distSq = dx * dx + dy * dy;

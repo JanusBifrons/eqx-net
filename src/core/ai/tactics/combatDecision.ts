@@ -91,13 +91,14 @@ export class CombatDecision {
       this.lod = !this.senses.pilotNear(self, view);
       c.recentHits = this.senses.recentHitsAt(tick);
       c.recentBlocks = this.lanes.getRecentBlocks(tick);
-      this.senses.countSides(self, nb, c);
-      this.senses.scanSensors(self, nb, c);
+      this.senses.countSides(self, nb, c, view.sees);
+      this.senses.scanSensors(self, nb, c, view.sees, view.lastKnown);
       if (view.stats !== undefined) view.stats.decisions++;
       if (isTailed(c)) this.tailedDecisions++;
-      // Morale: a trigger (hull 50 / 25 %, burst, capital lost, outnumbered)
-      // rolls the die; FallBack / Flee then run locked. A fleeing ship keeps
-      // fleeing.
+      // Morale: a trigger (hull 50 / 25 %, burst, capital lost, outnumbered,
+      // a far bigger threat SEEN: sensors S7e, so a lone Aggressive fighter
+      // that picks a battleship rolls on its first decision) rolls the die;
+      // FallBack / Flee then run locked. A fleeing ship keeps fleeing.
       const outcome = this.moraleP.decide(
         tick, c, p.current === MANOEUVRE_FLEE, this.senses, radius, role.moraleWeights, this.idHash,
       );
