@@ -25,6 +25,7 @@ import {
   COMBAT_SEP_CORE,
   COMBAT_SEP_REACH,
   ENGAGE_DISTANCE_RATIO,
+  RUN_IN_ENERGY_FRAC,
   FACE_MOVE_ENTER,
   FACE_MOVE_EXIT,
   FACE_MOVE_MIN_SPEED,
@@ -50,9 +51,13 @@ export interface CombatSteerTune {
    *  backs off inside fireRange × `backoffInsideFactor` (0 = never). */
   readonly stopDistFactor: number;
   readonly backoffInsideFactor: number;
-  /** Cruise-armed (`EngagementProfile.holdStation`): never close in; only
-   *  the backoff moves it along the target line. */
+  /** Cruise- or torpedo-armed (`EngagementProfile.holdStation`): close only
+   *  to `fireReach` (the sector for a cruise ship: never), then hold; the
+   *  backoff and a recharge break-off move it along the target line. */
   readonly holdStation: boolean;
+  /** `EngagementProfile.fireReach` / `.salvoEnergy` (stand-off run). */
+  readonly fireReach: number;
+  readonly salvoEnergy: number;
 }
 
 export class CombatSteer {
@@ -74,6 +79,8 @@ export class CombatSteer {
    *  the far engagement may boost. */
   along = 0;
   standBoost = false;
+  /** Torpedo run: broke off to recharge; runs in at RUN_IN_ENERGY_FRAC. */
+  recharging = false;
 
   constructor(
     private readonly tune: CombatSteerTune,
@@ -95,7 +102,7 @@ export class CombatSteer {
    * speed along it (`targetAlong`), so a moving target is matched rather
    * than chased past.
    */
-  standOff(rangeDist: number, targetAlong: number): void {
+  standOff(rangeDist: number, targetAlong: number, energy: number, energyMax: number): void {
     const tu = this.tune;
     const h = tu.handling;
     const STOP_DIST = tu.fireRange * tu.stopDistFactor;
@@ -104,11 +111,19 @@ export class CombatSteer {
     if (tu.backoffInsideFactor > 0 && rangeDist < tu.fireRange * tu.backoffInsideFactor) {
       // Missile kite — too close for artillery: open the gap.
       closing = -h.cruiseSpeed;
+    } else if (tu.holdStation && this.breakOff(energy, energyMax)) {
+      // Torpedo run (plan ordnance 3c): salvo away, break off to recharge.
+      closing = -h.cruiseSpeed;
     } else if (tu.holdStation) {
-      // Cruise missiles reach the sector: hold here, whatever the target does.
-      this.along = 0;
-      this.standBoost = false;
-      return;
+      // Close to the launch reach (a cruise ship's is the sector: it holds
+      // where it is), never boosting (boost spends the salvo's energy).
+      const hold = tu.fireReach * tu.stopDistFactor;
+      closing = rangeDist > hold ? Math.min(h.cruiseSpeed, brakingSpeed(h, rangeDist - hold)) : 0;
+      if (closing === 0) {
+        this.along = 0;
+        this.standBoost = false;
+        return;
+      }
     } else if (rangeDist > tu.fireRange * ENGAGE_DISTANCE_RATIO) {
       // Far engagement — close at full speed, boosting while it can.
       closing = Math.min(h.maxSpeed, brakingSpeed(h, rangeDist - STOP_DIST));
@@ -127,6 +142,16 @@ export class CombatSteer {
     else if (along < -h.maxSpeed) along = -h.maxSpeed;
     this.along = along;
     this.standBoost = boostOk;
+  }
+
+  /** The recharge latch: on below one salvo, off at RUN_IN_ENERGY_FRAC of
+   *  full. Never on for a launcher with no salvo cost (the cruise ship). */
+  private breakOff(energy: number, energyMax: number): boolean {
+    const salvo = this.tune.salvoEnergy;
+    if (salvo <= 0) return false;
+    if (energy < salvo) this.recharging = true;
+    else if (energy >= energyMax * RUN_IN_ENERGY_FRAC) this.recharging = false;
+    return this.recharging;
   }
 
   /**

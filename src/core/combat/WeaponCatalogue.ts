@@ -205,6 +205,11 @@ export interface MissileWeaponDef extends WeaponDefBase {
   /** "As long as it can lock, you can fire": `weaponAutoFireRange` is the
    *  finite `SECTOR_SPAN_REACH` (never Infinity), and so is the launch lock range. */
   unlimitedReach?: boolean;
+  /** Stand-off launch (the torpedo, plan ordnance 3c): an AI pilot whose
+   *  first weapon this is closes to its reach (`weaponAutoFireRange`), holds
+   *  there and launches, and breaks off while its energy cannot pay another
+   *  launch (`EngagementProfile.salvoEnergy`, `CombatSteer.standOff`). */
+  aiStandOff?: boolean;
   /** Lost-target clear-up: while the missile has its target it has NO time
    *  limit; once the target is gone (dead or out of the sim) it coasts straight
    *  and is cleared after this many ticks. A missile with this set never

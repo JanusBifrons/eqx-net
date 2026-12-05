@@ -627,6 +627,7 @@ History: 2026-12-01, plan ordnance 4b: cruise missiles route round the field and
 - **Life.** Finite: `lifetimeTicks` 2400 (40 s, 12 km of run), so its reach is 300 x 2400 / 60 x 0.5 = 6 km, the bomber's release distance. No `lostTargetTicks`: like the heat-seeker it re-acquires if its target dies.
 - **Numbers.** Absolute: damage 4000 (railgun 7500; two or three hits break a battleship's 11.3k hull), cooldown 600 ticks, energy 120, radius 10, `interceptHp` 5 (five PDC rounds).
 - **Look.** `TORPEDO_LOOK` in `client/render/pixi/missileLooks.ts`: a fat teal body on a thick wake that fades at end of life.
+- **Who flies it (plan ordnance 3c).** The Torpedo Bomber (`torpedo-bomber`, two L tubs first, a nose laser) flies the torpedo run: `aiStandOff` on the def holds it at the torpedo's reach and breaks it off to recharge ([ai-pilots](ai-pilots.md), "Torpedo run"). A cruise pilot's close-threat distance leaves the torpedo out (`cruiseThreatRange`): it out-runs one.
 
 ## Inbound-missile flag `atYou` (plan ordnance 4d)
 

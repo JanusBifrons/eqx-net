@@ -25,6 +25,11 @@ export const DEFAULT_AIM_RADIUS = shipBubbleRadius(null);
  *  gets a thrust boost to close engagement faster. Tuned so the boost
  *  fires only when the drone is meaningfully out of combat range. */
 export const ENGAGE_DISTANCE_RATIO = 1.5;
+
+/** Torpedo run (plan ordnance 3c): a stand-off launcher that broke off because
+ *  it could not pay a salvo runs in again once its pool is back to this
+ *  fraction of full (the latch stops it bobbing at the salvo cost). */
+export const RUN_IN_ENERGY_FRAC = 0.9;
 /** Capital broadside (Phase 3): hold this fraction of main-battery reach. */
 export const BROADSIDE_STANDOFF = 0.75;
 /** Max heading bias (rad) toward / away from the target to keep the stand-off. */

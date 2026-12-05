@@ -453,7 +453,7 @@ describe('havok composite kind — catalogue registration (composite-ships Phase
   });
 
   it('SHIP_KIND_CATALOGUE_VERSION is bumped to 27 (energy pool x2; 26 = nose guns become small-arc turrets, owner 2026-11-14; 25 = arcade handling + toughness layer, owner 2026-11-13: "make it more like micro machines and make fights a bit longer"; 24 = fire-control weapon groups + frigate PD turret; 23 = capital AA mounts + realistic reloads; 22 = capital naval guns, turret rates + spacing; 21 = capital flat transom; 20 = turrets T3: gunship mounts moved to nose / tail; 19 = P3c orb charge-laser mount; 18 = P3b robot-harvester)', () => {
-    expect(SHIP_KIND_CATALOGUE_VERSION).toBe(32); // 32 = missile frigate racks carry cruise missiles; 31 = mining skiff appended (2026-11-20)
+    expect(SHIP_KIND_CATALOGUE_VERSION).toBe(33); // 33 = torpedo bomber appended; 32 = missile frigate racks carry cruise missiles; 31 = mining skiff appended (2026-11-20)
   });
 
   it('HAVOK is registered in SHIP_KINDS and parses its own schema', () => {
@@ -475,6 +475,21 @@ describe('havok composite kind — catalogue registration (composite-ships Phase
   it('havok round-trips through the swarm wire index at the end of the list', () => {
     expect(shipKindToIndex('havok')).toBe(8);
     expect(shipKindFromIndex(shipKindToIndex('havok'))).toBe('havok');
+  });
+});
+
+describe('torpedo bomber (plan ordnance 3c)', () => {
+  it('is appended after the mining skiff (wire-stable) and round-trips the swarm index', () => {
+    const skiff = shipKindToIndex('mining-skiff');
+    expect(shipKindToIndex('torpedo-bomber')).toBe(skiff + 1);
+    expect(shipKindFromIndex(skiff + 1)).toBe('torpedo-bomber');
+  });
+
+  it('carries two L torpedo tubs FIRST (the AI flies it as a torpedo boat) and a nose laser', () => {
+    const k = SHIP_KINDS['torpedo-bomber'];
+    expect(ShipKindSchema.safeParse(k).success).toBe(true);
+    expect(k.mounts!.map((m) => m.weaponId)).toEqual(['torpedo', 'torpedo', 'laser']);
+    expect(k.mounts!.slice(0, 2).every((m) => m.size === 'L')).toBe(true);
   });
 });
 

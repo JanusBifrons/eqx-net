@@ -59,6 +59,7 @@ export const TORPEDO_DEF: MissileWeaponDef = {
   damage: 4000,
   cooldownTicks: 600, // 10 s per tube
   energyCost: 120,
+  aiStandOff: true,
   speed: 300,
   radius: 10,
   lifetimeTicks: 2400, // 40 s, 12 km of run

@@ -81,8 +81,9 @@ describe('the catalogue capitals', () => {
     // (plan section 9) the fitted variants.
     const variants = [...CAPITAL_CLASS_IDS.flatMap((id) => [`${id}-b`, `${id}-c`]), 'battleship-rail', 'heavy-cruiser-beam', 'battlecruiser-lance'];
     // The mining barge (salvage PR 15) and the mining skiff (base loop 1D,
-    // a sub-cap appended after it) follow them; neither is a warship.
-    const NOT_WARSHIPS = new Set(['barge', 'barge-look', 'mining-skiff']);
+    // a sub-cap appended after it) follow them; neither is a warship. The
+    // torpedo bomber (plan ordnance 3c) is a sub-cap appended after those.
+    const NOT_WARSHIPS = new Set(['barge', 'barge-look', 'mining-skiff', 'torpedo-bomber']);
     const warships = ids.filter((id) => !NOT_WARSHIPS.has(id));
     expect(warships.slice(-18)).toEqual([...CAPITAL_CLASS_IDS, ...variants]);
     // Player capitals (owner 2026-11-17): the five classes and three fits are

@@ -56,6 +56,7 @@ export { MISSILE_FRIGATE } from './shipKinds/missileFrigate.js';
 export { CROSSGUARD } from './shipKinds/crossguard.js';
 export { HAVOK } from './shipKinds/composite/havok.js';
 export { MINING_SKIFF } from './shipKinds/miningSkiff.js';
+export { TORPEDO_BOMBER } from './shipKinds/torpedoBomber.js';
 
 // Re-export the canonical-order list.
 export { SHIP_KINDS_LIST } from './shipKinds/catalogueOrder.js';
@@ -82,6 +83,7 @@ import {
   BARGE, BARGE_LOOK_KIND,
 } from './shipKinds/capitals/index.js';
 import { MINING_SKIFF } from './shipKinds/miningSkiff.js';
+import { TORPEDO_BOMBER } from './shipKinds/torpedoBomber.js';
 import { SHIP_KINDS_LIST } from './shipKinds/catalogueOrder.js';
 import type { NpcAllegianceId } from './allegiances.js';
 import type { ShipKind, ShipKindId } from './shipKinds/types.js';
@@ -170,6 +172,7 @@ const CATALOGUE_KINDS = Object.freeze({
   'battlecruiser-lance': BATTLECRUISER_LANCE,
   barge: BARGE,
   'mining-skiff': MINING_SKIFF,
+  'torpedo-bomber': TORPEDO_BOMBER,
 } as const) satisfies Readonly<Record<string, ShipKind>>;
 
 /** The catalogue, plus the mining-barge look kind at the very end when the
@@ -218,7 +221,8 @@ export const SHIP_KINDS: typeof CATALOGUE_KINDS = BARGE_LOOK_KIND
 // 30 → 31 (2026-11-20): the mining skiff kind appended (playable base loop).
 // 31 → 32 (2026-12-01): the missile frigate's two racks carry `cruise-missile`,
 // not `heat-seeker` (plan ordnance cruise 4).
-export const SHIP_KIND_CATALOGUE_VERSION = 32;
+// 32 → 33 (2026-12-01): the torpedo bomber kind appended (plan ordnance 3c).
+export const SHIP_KIND_CATALOGUE_VERSION = 33;
 
 // The shield bubble pad is `shipTuning(kind).shieldPad` (shipScale/tuning.ts),
 // and the bubble radius is `shieldBubbleRadius(kind)`. The fixed
