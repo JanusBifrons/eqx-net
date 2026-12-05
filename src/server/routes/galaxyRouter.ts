@@ -13,6 +13,7 @@ import { getGalaxyFeed } from '../livingworld/galaxyFeed.js';
 import { feedSideOf } from '../livingworld/galaxyFeedSide.js';
 import { liveSectorHistory } from '../livingworld/RobotTerritory.js';
 import { buildContracts, getContractsProvider } from '../livingworld/contractsProvider.js';
+import { getAccountPlayerRegistry } from '../identity/AccountPlayerRegistry.js';
 
 export const galaxyRouter: ExpressRouter = Router();
 
@@ -91,6 +92,17 @@ galaxyRouter.get('/presence', (req: Request, res: Response) => {
  * only while the tab is open; it is the tab's sole source of truth (#16).
  * Off the 60 Hz tick — no netgate.
  */
-galaxyRouter.get('/contracts', (_req: Request, res: Response) => {
-  res.json(buildContracts(getContractsProvider()));
+galaxyRouter.get('/contracts', (req: Request, res: Response) => {
+  // Deals D4: a signed-in viewer (Bearer token → account → player) also sees
+  // the restricted deals open to them; a guest sees public ones only.
+  void viewerOf(req).then((viewer) => { res.json(buildContracts(getContractsProvider(), viewer)); }, () => { res.json(buildContracts(getContractsProvider())); });
 });
+
+async function viewerOf(req: Request): Promise<string | null> {
+  const auth = req.headers['authorization'];
+  if (!auth?.startsWith('Bearer ')) return null;
+  // Loaded on demand: AuthService opens the account DB (route tests run without one).
+  const { validateToken } = await import('../auth/AuthService.js');
+  const userId = await validateToken(auth.slice(7));
+  return userId ? getAccountPlayerRegistry().canonicalForUser(userId) : null;
+}

@@ -238,7 +238,7 @@ export function startLivingWorld(deps: { logger: Logger; galaxyRooms: ReadonlyMa
       .get() as { payload_json: string } | undefined;
     bounties.hydrate(bountyRow?.payload_json);
     setBountyBoard(bounties);
-    setContractsProvider({ elites: () => ed.elites(), activeEvent: () => evd.activeEvent(), bounties: () => bounties.open(), supply: () => openSupply(nameOf) });
+    setContractsProvider({ elites: () => ed.elites(), activeEvent: () => evd.activeEvent(), bounties: () => bounties.open(), supply: (viewer) => openSupply(nameOf, viewer) });
     world.livingWorldDirector.start();
     // v4 T3 — teleporters carry drone bots across sectors.
     const lwMover = world.livingWorldDirector;
