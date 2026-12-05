@@ -42,7 +42,8 @@ and battle rooms), you can only lock something your side sees now or saw a
 moment ago (SEEN or FADING in Contacts). A lock still building fails if the
 target is lost; a finished lock is a sensor of its own: it keeps the target
 seen for your whole side until it breaks. Rocks, pods and wreck pieces are
-always lockable. How it works: [sensors](../architecture/sensors.md#locks).
+always lockable. AI pilots, wingmen and turrets follow the same rule for
+their own side. How it works: [sensors](../architecture/sensors.md#locks).
 
 There are two ways to lock:
 

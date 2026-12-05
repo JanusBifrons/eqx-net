@@ -13,6 +13,7 @@ import { SLOT_X_OFF, SLOT_Y_OFF, slotBase } from '../../shared-types/sabLayout.j
 import type { MissileDetonatedEvent } from '../../shared-types/messages/missileMessages.js';
 import { MissileSimulation } from './MissileSimulation.js';
 import { PdcRoundSweep } from './pdcRoundSweep.js';
+import { PD_BURST_RADIUS, PD_FUSE_RADIUS } from '../../core/combat/pointDefence.js';
 import { ProjectilePipeline } from './ProjectilePipeline.js';
 import { CapitalTargetList } from './capitalTargetList.js';
 
@@ -75,6 +76,41 @@ describe('PdcRoundSweep', () => {
     const left: number[] = [];
     sim.forEachMissileNear(0, 0, Infinity, (id) => { left.push(id); });
     expect(left).toEqual([far]);
+  });
+
+  it('a round passing near a missile bursts at its closest pass (proximity fuse)', () => {
+    const { sim } = makeSim();
+    sim.spawn('raider', 300, PD_BURST_RADIUS - 10, -1, 0, HEAT_SEEKER, () => true);
+    const sweep = new PdcRoundSweep(() => sim);
+    // Still closing at the end of this step: no burst yet.
+    expect(sweep.sweep(round(0, 0, PDC.speed, 0), 200, 0)).toBe(false);
+    // It passes x=300 on the next step: it bursts there.
+    expect(sweep.sweep(round(200, 0, PDC.speed, 0), 200, 0)).toBe(true);
+    expect(sweep.bursts).toBe(1);
+    expect(sweep.hits).toBe(1);
+  });
+
+  it('a pass beyond PD_FUSE_RADIUS, or near only its own side missile, does not burst', () => {
+    const { sim } = makeSim();
+    sim.spawn('raider', 100, PD_FUSE_RADIUS + 20, -1, 0, HEAT_SEEKER, () => true);
+    sim.spawn('capital-1', 100, 10, -1, 0, HEAT_SEEKER, () => true);
+    const sweep = new PdcRoundSweep(() => sim);
+    expect(sweep.sweep(round(0, 0, PDC.speed, 0), 200, 0)).toBe(false);
+    expect(sweep.bursts).toBe(0);
+    expect(sweep.duds).toBe(0);
+    expect(sim.size()).toBe(2);
+  });
+
+  it('a pass inside the fuse but beyond PD_BURST_RADIUS bursts harmlessly (flak, owner take 15)', () => {
+    const { sim } = makeSim();
+    sim.spawn('raider', 100, PD_BURST_RADIUS + 20, -1, 0, HEAT_SEEKER, () => true);
+    const sweep = new PdcRoundSweep(() => sim);
+    expect(PD_FUSE_RADIUS).toBeGreaterThan(PD_BURST_RADIUS + 20);
+    // The round ends (true) but the missile is untouched.
+    expect(sweep.sweep(round(0, 0, PDC.speed, 0), 200, 0)).toBe(true);
+    expect(sweep.duds).toBe(1);
+    expect(sweep.hits).toBe(0);
+    expect(sim.size()).toBe(1);
   });
 
   it('no missile owner ⇒ no hit', () => {

@@ -45,6 +45,9 @@ export function perfRoomOptions(scene: PerfScene, env: NodeJS.ProcessEnv = proce
   };
   // A wreck field scene's no-field arm: `EQX_SCENE_WRECK_FIELD=0`.
   if (scene.wreckFieldSwitch === true && env['EQX_SCENE_WRECK_FIELD'] === '0') delete o['wreckField'];
+  // Sensors on in any scene (`EQX_SCENE_SENSORS=1`): the fog, Contacts and
+  // ring cost A/B (`--head-env EQX_SCENE_SENSORS=1`; docs/architecture/sensors.md).
+  if (env['EQX_SCENE_SENSORS'] === '1') o['sensors'] = true;
   // The freight-terminal scene's no-terminal arm: `EQX_SCENE_TERMINAL=0`.
   if (scene.prebuiltLayout === 'rig-terminal' && env['EQX_SCENE_TERMINAL'] === '0') {
     o['prebuiltStructures'] = RIG_TERMINAL.prebuiltStructures.filter((p) => p.kind !== 'freight_terminal');

@@ -16,6 +16,7 @@ import type { RenderMirror } from '@core/contracts/IRenderer';
 import type { EffectsService } from '../../effects/EffectsService';
 import type { FxFences, FxShields, ShieldPoseFn } from '../art/fx/FxShields.js';
 import { HOLOGRAM_COLOR } from './structureHologram.js';
+import { fogHidesId } from '../../sensors/sensorFogView.js';
 
 export interface HitEventCtx {
   /** Written by the caller each frame (nulled on dispose). */
@@ -58,6 +59,9 @@ export function updateHitEvents(mirror: RenderMirror, ctx: HitEventCtx): void {
   // explodingShips). DO NOT add `.length = 0` here.
   if (ctx.effects && mirror.pendingEffectTriggers) {
     for (const ev of mirror.pendingEffectTriggers) {
+      // Sensors S2: no spark or shield flash on a ship the side cannot see
+      // (hidden, or a ghost: the hit is at its LIVE pose). Switch off: never true.
+      if (ev.entityId !== undefined && fogHidesId(mirror, ev.entityId)) continue;
       if (ev.kind === 'wall-hit') {
         // A fence stopped a shot: a ripple on the wall (new look), else
         // shield-tinted sparks (today's look).

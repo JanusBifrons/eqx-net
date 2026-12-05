@@ -1,4 +1,4 @@
-import type { AiEntity, AiWorldView } from '../../contracts/IAiBehaviour.js';
+import type { AiEntity, AiWorldView, IAiTargetClaims } from '../../contracts/IAiBehaviour.js';
 import { shipAimRadius } from '../../combat/shipHitShape.js';
 import {
   isOnSightHostile,
@@ -156,11 +156,15 @@ export class TargetPick {
    * free of the on-sight range and the stance (Defensive): the live lock is
    * the order, so lock range decides its reach, not `engageR2`. A ship is
    * sighted once its hull EDGE (`hitRadius`) is inside `engageR2`'s range.
+   * Sensors S3b (#19): with `view.sees`, a contact the brain's side can't
+   * see (GONE) is never hostile here (ledger, on sight, order or kept), so
+   * the pick never chooses one and no lock starts that the gate refuses.
    */
   build(self: AiEntity, view: AiWorldView, engageR2: number, onSight: boolean, ordered: string | null, kept: string | null = null): number {
     const cand = this.cand;
     const ownerId = this.ownerId;
     const ownerFoe = view.hostileToPlayer;
+    const sees = view.sees;
     const engageR = Math.sqrt(engageR2); // ships are sighted by hull edge
     let n = 0;
     let anyHostile = false;
@@ -183,8 +187,7 @@ export class TargetPick {
       c.priority = p.id === ordered ? ORDERED_TARGET_PRIORITY : 0;
       c.ship = true;
       c.hitRadius = p.kindId != null ? shipAimRadius(p.kindId, p.shieldUp === true) : DEFAULT_AIM_RADIUS;
-      let h = this.hostileTo.has(p.id) || (p.ownerId !== undefined && this.hostileTo.has(p.ownerId));
-      if (h && this.ownerId !== null && (p.id === this.ownerId || p.ownerId === this.ownerId)) h = false;
+      let h = this.ledgerFoe(p.id, p.ownerId ?? null);
       c.ledger = h;
       const k = p.id === kept;
       if (!h && (onSight || k) && this.onSightPlayers && p.truce !== true) {
@@ -195,6 +198,7 @@ export class TargetPick {
         const r = engageR + c.hitRadius;
         h = k || dx * dx + dy * dy <= r * r;
       }
+      if (h && sees !== undefined && !sees(self.id, p.id)) { h = false; c.ledger = false; } // sensors S3b
       c.hostile = h;
       if (h) anyHostile = true;
       n++;
@@ -206,7 +210,7 @@ export class TargetPick {
         if (s.ownerFoeOnly === true && ownerId === null) continue;
         let h = this.hostileTo.has(s.id);
         if (ownerId !== null && s.owner === ownerId) h = false; // never my own base
-        const ledger = h;
+        let ledger = h;
         // An enemy base (hostile to my OWNER) in range is a target on every
         // stance but Hold fire (which never reaches the build), Defensive too.
         if (!h && ownerId !== null && ownerFoe !== undefined) {
@@ -214,6 +218,7 @@ export class TargetPick {
           const dy = s.y - self.y;
           h = (s.id === kept || dx * dx + dy * dy <= engageR2) && ownerFoe(s.id, ownerId);
         }
+        if (h && sees !== undefined && !sees(self.id, s.id)) { h = false; ledger = false; } // sensors S3b
         if (!h && s.ownerFoeOnly === true) continue;
         let c = cand[n];
         if (!c) {
@@ -251,17 +256,14 @@ export class TargetPick {
         // On sight: the stance table, a players-side ship's foes of players,
         // and (owned ships) anything hostile to the OWNER (slice 6).
         const k = s.id === kept;
-        if (!h && (onSight || k) && isNpcAllegianceId(s.allegiance)
-          && (isOnSightHostile(this.allegiance, s.allegiance)
-            || (this.foesOfPlayers && isOnSightHostile(s.allegiance, PLAYERS_SIDE))
-            || (ownerId !== null && ownerFoe !== undefined && ownerFoe(s.id, ownerId)))) {
+        if (!h && (onSight || k) && this.swarmFoe(s.id, s.allegiance, view)) {
           const dx = s.x - self.x;
           const dy = s.y - self.y;
           // Spot by hull edge (as the players loop above).
           const r = engageR + (s.kindId != null ? shipAimRadius(s.kindId, s.shieldUp === true) : DEFAULT_AIM_RADIUS);
           h = k || dx * dx + dy * dy <= r * r;
         }
-        if (!h) continue;
+        if (!h || (sees !== undefined && !sees(self.id, s.id))) continue; // sensors S3b: never a GONE contact
         let c = cand[n];
         if (!c) {
           c = { id: '', x: 0, y: 0, vx: 0, vy: 0, angle: undefined, priority: 0, ship: true, hostile: false, ledger: false, claims: 0, hitRadius: 0 };
@@ -291,11 +293,78 @@ export class TargetPick {
     return n;
   }
 
+  /** A pilot hull (`id`, owner `ownerId`) on the retaliation ledger, never
+   *  my owner's own. Range-free. */
+  private ledgerFoe(id: string, ownerId: string | null): boolean {
+    const h = this.hostileTo.has(id) || (ownerId !== null && this.hostileTo.has(ownerId));
+    return h && !(this.ownerId !== null && (id === this.ownerId || ownerId === this.ownerId));
+  }
+
+  /** A swarm ship of `allegiance` hostile on sight: the stance table, a
+   *  players-side ship's foes of players, and (owned ships) anything hostile
+   *  to the OWNER (slice 6). Range-free: `build` adds the sighting range. */
+  private swarmFoe(id: string, allegiance: string, view: AiWorldView): boolean {
+    const ownerId = this.ownerId, ownerFoe = view.hostileToPlayer;
+    return isNpcAllegianceId(allegiance)
+      && (isOnSightHostile(this.allegiance, allegiance)
+        || (this.foesOfPlayers && isOnSightHostile(allegiance, PLAYERS_SIDE))
+        || (ownerId !== null && ownerFoe !== undefined && ownerFoe(id, ownerId)));
+  }
+
+  /**
+   * Sensors S7f: is a ship my side knows only as a contact (no range test,
+   * no live pose: a FADING spot's `id`, `allegiance` and `ownerId`) my foe?
+   * The same rules `build` applies, minus the sighting range: the ledger,
+   * then (`onSight`, Aggressive) the stance table and the owner's foes; a
+   * pilot hull on sight only for a side on-sight to players, never one in
+   * truce. No allocation.
+   */
+  isFoe(id: string, allegiance: string, ownerId: string | null, onSight: boolean, view: AiWorldView): boolean {
+    if (allegiance !== PLAYERS_SIDE) return this.hostileTo.has(id) || (onSight && this.swarmFoe(id, allegiance, view));
+    if (this.ledgerFoe(id, ownerId)) return true;
+    if (!onSight || !this.onSightPlayers || (this.ownerId !== null && (id === this.ownerId || ownerId === this.ownerId))) return false;
+    for (const p of view.players) if (p.id === id) return p.truce !== true;
+    return true;
+  }
+
+  /**
+   * Hold fire under an attack order: the ordered target is the only foe.
+   * Narrows the first `n` candidates in place (hostile and ledger only for
+   * the ordered one); returns whether it is still hostile. No allocation.
+   */
+  narrowToOrder(n: number, ordered: string | null): boolean {
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cand[i]!;
+      c.hostile = c.ledger = c.id === ordered && c.hostile;
+      if (c.hostile) any = true;
+    }
+    return any;
+  }
+
+  /**
+   * Spread targets (owner 2026-11-14): how many of my side already hold each
+   * hostile candidate; the pick scores a held one worse, so a free enemy wins
+   * and the surplus doubles up only when we outnumber them. Returns whether
+   * the ordered target is a hostile candidate (`orderedLive`). No allocation.
+   */
+  countClaims(n: number, claims: IAiTargetClaims | undefined, ordered: string | null): boolean {
+    let orderedLive = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cand[i]!;
+      c.claims = claims !== undefined && c.hostile ? claims.count(this.allegiance, c.id) : 0;
+      if (c.hostile && c.id === ordered) orderedLive = true;
+    }
+    return orderedLive;
+  }
+
   /**
    * Pick the body target from the built buffer: an attack order uncapped
    * (other targets leashed), else the guard leash round (`guardX`, `guardY`)
    * with its retaliation reach, else the sensor-capped pick with the uncapped
-   * fallback.
+   * fallback. Sensors S7a: with `view.sees` (a sensors room) the fallback is
+   * no longer "see anything": `build` left only contacts the side SEES
+   * hostile, so it reaches a known foe only while the side's picture has it.
    */
   pick(
     self: AiEntity, n: number, prevTargetId: string | null, sinceTicks: number, ordered: string | null,

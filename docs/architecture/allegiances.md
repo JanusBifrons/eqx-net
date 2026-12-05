@@ -118,10 +118,23 @@ Allegiance decides **targeting** only. It never decides what a shot hits.
   structure turret; refusing returns false so the reload is kept). All three
   call the room's `NpcLineOfFire` (`features/npcLineOfFire.ts`:
   `npcShipLineBlocked` / `droneLineBlocked` / `structureLineBlocked`), which
-  runs `LineOfFireGate`. An RTS **owned hull**
+  runs `LineOfFireGate`. A drone slot's target line runs to the target's live
+  pose: a pilot's ship, a swarm body or a LINGERING hull (by its slot; before
+  2026-12-03 a parked-hull target was "unknown" and never checked). Each
+  missile rack also checks its own launch heading for `missileLaunchStretch`
+  (`AiFireResolver.bearingMask`, same gate): the missile flies forward down
+  that line until it can have turned a quarter turn, so a friend there holds
+  the rack, target or not. An RTS **owned hull**
   flown by the AI pilot is gated too, per barrel in
   `PlayerFireResolver.fireHull` (`hullLineBlocked`; never on a pilot's own
-  fire).
+  fire). Its line runs toward the BARREL's own target, its group's lock
+  (`fireBearMask` passes the mount; a capital's turrets have no brain
+  trigger), and on for the shot's whole reach: a beam, bolt or naval shell
+  that misses flies on, so only a missile's line ends at its target. A
+  salvage shot (its lock is a wreck piece) never holds over wreck pieces,
+  only over friends. Locks:
+  `tests/integration/sectorRoom/fleetCapitalShellLine.test.ts`,
+  `fleetSalvageTravel.test.ts`.
   **Bodies:** the swarm registry plus the players' ships (the gate's `ships`
   input, `fillLofShips`: every ACTIVE ship in the world and every LINGERING
   hull, as `LofShipBody` records, hit-tested with the ship's own shape).

@@ -137,11 +137,10 @@ export interface PlayerFireResolverDeps {
   mountFireHold?: (playerId: string, mountId: string, mountIdx: number, ox: number, oy: number, angle: number, weaponId: WeaponId, size: WeaponMount['size']) => FireHoldCode;
   /** RTS Part B: the AI pilot's line of fire for a `fireHull` shot only (the
    *  room's one `LineOfFireGate`): true holds this barrel's `weaponId`
-   *  shot (mount size `size`), from its muzzle (fx, fy) along unit (dx, dy),
-   *  fired from a hull moving at (svx, svy), because a friendly body is (or
-   *  will be) on its line. A pilot's own fire is never gated. */
+   *  shot (mount `mountId`, size `size`) from its muzzle (fx, fy) along (dx, dy), hull
+   *  moving at (svx, svy): a friendly body is (or will be) on its line. Never a pilot's fire. */
   hullLineBlocked?: (
-    shipInstanceId: string, fx: number, fy: number, dx: number, dy: number,
+    shipInstanceId: string, mountId: string, fx: number, fy: number, dx: number, dy: number,
     weaponId: WeaponId, svx: number, svy: number, size: WeaponMount['size'],
   ) => boolean;
   /** Tractor fire: renew `mount`'s lease on its group lock (as the AI's). */

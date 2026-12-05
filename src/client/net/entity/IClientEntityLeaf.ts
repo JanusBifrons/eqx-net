@@ -92,6 +92,10 @@ export interface ClientSpawnCtx {
    *  (build mirror). Absent ⇒ no structure state: every structure body is
    *  solid and unmirrored. */
   structures?: ReadonlyMap<number, ClientStructureFacts>;
+  /** Sensors B2.5: the facts a structure body is built from when it has no
+   *  row (a remembered structure hidden from the side: its memo's built
+   *  flag). Set only by the remembered-structure pass, else undefined. */
+  rememberedFacts?: ClientStructureFacts;
   /** Numeric wire entityId. */
   entityId: number;
   /** Pre-cached `swarm-${entityId}` predWorld body key. */

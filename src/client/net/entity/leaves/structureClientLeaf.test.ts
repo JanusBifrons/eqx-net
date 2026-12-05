@@ -117,6 +117,20 @@ describe('StructureClientLeaf — build mirror on the prediction body', () => {
     expect(poses).toBe(N + 2);
   });
 
+  it('sensors B2.5: the row hidden (B2.2) keeps the mirrored body as built, no rebuild', () => {
+    const f = fakeWorld();
+    const rows = new Map<number, ClientStructureFacts>([[7, { mirror: true }]]);
+    const ctx = ctxFor(f.world, rows);
+    const leaf = new StructureClientLeaf();
+    leaf.spawnBody(ctx);
+    leaf.onSync(ctx);
+    rows.delete(7); // the side stopped seeing it: the row is withheld, the server body is unchanged
+    for (let i = 0; i < 3; i++) leaf.onSync(ctx);
+    expect(f.parts('swarm-7')).toEqual(gateColliderPolygons('shipyard', true));
+    expect(f.spawns).toBe(1);
+    expect(f.despawns).toBe(0);
+  });
+
   it('an unmirrored Shipyard is never rebuilt', () => {
     const f = fakeWorld();
     const ctx = ctxFor(f.world, new Map([[7, {}]]));

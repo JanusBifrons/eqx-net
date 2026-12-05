@@ -22,6 +22,7 @@ import { selectControlMode, useShouldRenderHud, useUIStore } from '../state/stor
 import { selectRightPanelOpen } from '../state/rightPanel';
 import type { TouchInput } from '../input/TouchInput';
 import type { IFleetView } from '@core/contracts/render/IFleetView';
+import type { FocusCamera } from './inboundMissiles';
 import { Slot } from '../layout/Slot';
 import { DoHexesHost } from '../layout/DoHexesHost';
 import { RAIL_W_CSS } from '../layout/railWidth';
@@ -42,7 +43,7 @@ interface Props {
   /** Present on touch devices only. */
   touchInput: TouchInput | null;
   /** The renderer (it owns the selection): the target do-hexes' Attack and Clear. */
-  rendererRef?: { readonly current: Pick<IFleetView, 'selectFleetShips' | 'attackFocus'> | null };
+  rendererRef?: { readonly current: (Pick<IFleetView, 'selectFleetShips' | 'attackFocus'> & FocusCamera) | null };
 }
 
 /** Edge inset for thumb controls (px), on top of the safe-area padding. */
@@ -72,7 +73,7 @@ export function GameHud({ touchInput, rendererRef }: Props): JSX.Element | null 
   return (
     <>
       {/* ── Top ─────────────────────────────────────────────────────────── */}
-      {flying && <Slot anchor="top-center" order={1}><LockStatusBand scale={scale} /></Slot>}
+      {flying && <Slot anchor="top-center" order={1}><LockStatusBand scale={scale} {...(rendererRef !== undefined ? { cameraRef: rendererRef } : {})} /></Slot>}
       {/* Net health sits beside the sector chip (same row), so its appearing never shifts the column. */}
       <Slot anchor="top-left" order={1}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>

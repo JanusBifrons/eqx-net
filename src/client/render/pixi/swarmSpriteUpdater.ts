@@ -28,6 +28,7 @@
 
 import { npcFactionDef } from '../../../shared-types/factions.js';
 import { isSpriteInView } from '../spriteUpdateDecisions.js';
+import { FOG_LIVE, structureFog } from '../../sensors/sensorFogView.js';
 import type { Container, Graphics } from 'pixi.js';
 import type { RenderMirror } from '@core/contracts/IRenderer';
 import { getShipKind, type WeaponMount } from '../../../shared-types/shipKinds';
@@ -67,7 +68,7 @@ import { resolveEntityDisplayPose } from '../../net/swarmDisplayPose';
 import { wreckSourceKindOf } from '../../net/wreckRootSource';
 import { mainThreadNowMs } from '../mainThreadNow.js';
 import { WreckPieceSprite, coolWreckInfo, wreckPieceSpeckColor } from './wreckArt.js';
-import { structureWreckGunArts, wreckPieceArtHandle, wreckPieceArtOf } from './wreckPieceArtHandle.js';
+import { wreckGunArts, wreckPieceArtHandle, wreckPieceArtOf } from './wreckPieceArtHandle.js';
 import { buildRockPieceArt, classicRockTint, isRockWreck } from './rockPieceArt.js';
 import { isFieldRockMesh } from '../field/CutFieldLayer.js';
 import { placedRockMeshData } from '../field/placedRockMesh.js';
@@ -315,7 +316,7 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
         sprite = new WreckPieceSprite(
           g, wreckParent, pieceArt, info, index, pieceRock !== undefined ? buildRockPieceArt(g, pieceRock, ctx.fieldRocks ?? null) : null,
           pieceArt !== null ? wreckPieceSpeckColor(wreckParent, wreckArtHandle!.job) : null, wreckShip ? null : wreckSrc ?? ctx.wrecks!.sourceOf(entry.wreckId!) ?? null,
-          pieceArt !== null && wreckSrc?.structure ? structureWreckGunArts(ctx.art, wreckArtHandle, wreckSrc.structure.k) : null, // its guns (build time)
+          pieceArt !== null ? wreckGunArts(ctx.art, wreckArtHandle, wreckShip, wreckShip ? wreckParent : wreckSrc?.structure?.k) : null, wreckShip ? ctx.wrecks!.rootOf(entry.wreckId!)?.aim : undefined, // its guns and their last aim (build time)
         );
       } else {
         // An awake cut-field rock keeps its cut shape and rock surface; a
@@ -353,9 +354,9 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
       : interpolateSwarmPose(entry, poseNow, ctx.swarmPoseScratch);
     sprite.x = lerped.x;
     sprite.y = -lerped.y;
-    // A3 — don't draw structures that are off screen (static, so the bounding
-    // radius is a safe margin; mount barrels are children and hide with it).
-    if (entry.kind === 2) sprite.visible = isSpriteInView(sprite.x, sprite.y, cullRadiusForStructure(entry.shipKind, entry.radius), ctx.viewBounds);
+    // A3 — off-screen structures are not drawn (static: the bounding radius is a safe margin; barrels hide with it).
+    const sFog = entry.kind === 2 ? structureFog(mirror, entityId) : FOG_LIVE; // sensors S8: not live = memory draws it (or nothing)
+    if (entry.kind === 2) sprite.visible = sFog === FOG_LIVE && isSpriteInView(sprite.x, sprite.y, cullRadiusForStructure(entry.shipKind, entry.radius), ctx.viewBounds);
     // W2a — an NPC on its warp run is out of the world: hidden (WarpFx draws
     // the departure from its spool pose), like a remote pilot's ship.
     else if (entry.kind === 1) sprite.visible = entry.warp !== 2;
@@ -410,7 +411,7 @@ export function updateSwarmSprites(mirror: RenderMirror, ctx: SwarmSpriteCtx): v
     } else if (entry.kind === 2) {
       // Build mirror (4C): flip in the local frame before the rig follows it.
       structMirrored = applyStructureMirror(sprite, mirror.structures?.get(entityId)?.mirror === true);
-      ctx.deckPlates?.note(entityId, entry.shipKind, lerped.x, lerped.y, lerped.angle, isUnderConstruction(mirror.structures?.get(entityId))); // floor paint (none while building) + gate lights
+      ctx.deckPlates?.note(entityId, entry.shipKind, lerped.x, lerped.y, lerped.angle, isUnderConstruction(mirror.structures?.get(entityId)), sFog); // floor paint (none while building) + gate lights; S8 fog
       // Restyle 2c: pose the structure's rig (visible structures only); its
       // parts hang off this sprite and `shipContainer` (structureRigs.ts).
       let rigView: StructureRigView | null = null;
